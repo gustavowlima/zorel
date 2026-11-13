@@ -5,7 +5,7 @@
 // account, as ranked bars) and the most expensive turns (each opens its chat). Subscriptions show the API equivalent.
 use std::rc::Rc;
 
-use gpui_kit::{prelude::FluentBuilder, *};
+use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::{
@@ -243,7 +243,7 @@ impl Usage {
                 cx,
             ))
         } else {
-            page.child(self.headline(&rows, since, now, window))
+            page.child(self.headline(&rows, since, now, window, cx))
                 .child(self.totals(&rows, window))
                 .children(self.subscriptions(now, window, cx))
                 .child(self.breakdown(&rows, window, cx))
@@ -258,7 +258,7 @@ impl Usage {
     }
 
     /// The number, its providers with their share, and the days as stacked areas.
-    fn headline(&self, rows: &[UsageRow], since: f64, now: f64, window: &Window) -> AnyElement {
+    fn headline(&self, rows: &[UsageRow], since: f64, now: f64, window: &mut Window, cx: &mut App) -> AnyElement {
         let p = theme::palette(window);
         let total: f64 = rows.iter().map(|r| self.value(r)).sum();
         let turns = rows.iter().map(|r| r.turns).sum::<f64>();
@@ -277,22 +277,53 @@ impl Usage {
         // One column per day from the range's start to today.
         let first = (since / DAY).floor() * DAY;
         let days = (((now / DAY).floor() * DAY - first) / DAY) as usize + 1;
-        let series: Vec<(Rgba, Vec<f32>)> = harnesses
+        // The chart: one line per model (the five that weigh most), one column per day.
+        let palette = [p.series_1, p.series_2, p.series_3, p.series_4, p.series_5];
+        let mut models: Vec<(String, f64)> = Vec::new();
+        for r in rows {
+            let v = self.value(r);
+            match models.iter_mut().find(|(m, _)| *m == r.model) {
+                Some(m) => m.1 += v,
+                None => models.push((r.model.clone(), v)),
+            }
+        }
+        models.sort_by(|a, b| b.1.total_cmp(&a.1));
+        models.truncate(palette.len());
+        let model_names = self.store.read(cx).models.clone();
+        let series: Vec<chart::Series> = models
             .iter()
-            .map(|(h, _)| {
+            .enumerate()
+            .map(|(n, (model, _))| {
                 let mut values = vec![0f32; days];
-                for r in rows.iter().filter(|r| labels::split_model(&r.model).0 == *h) {
+                for r in rows.iter().filter(|r| r.model == *model) {
                     let i = ((r.day - first) / DAY).round() as isize;
                     if (0..days as isize).contains(&i) {
                         values[i as usize] += self.value(r) as f32;
                     }
                 }
-                (colour_of(h, p), values)
+                chart::Series {
+                    name: labels::model_name(model, &model_names).into(),
+                    color: palette[n],
+                    values,
+                }
             })
             .collect();
-        let peak = (0..days)
-            .map(|i| series.iter().map(|(_, v)| v[i]).sum::<f32>())
+        let peak = series
+            .iter()
+            .flat_map(|s| s.values.iter().copied())
             .fold(0f32, f32::max);
+        let day_labels: Vec<SharedString> = (0..days)
+            .map(|i| format::day_month(first + i as f64 * DAY + DAY / 2., format::lang()).into())
+            .collect();
+        let metric = self.metric;
+        let show: Rc<dyn Fn(f32) -> String> = Rc::new(move |v| {
+            if metric == 0 {
+                format::cost(v as f64)
+            } else {
+                format::compact(v as f64)
+            }
+        });
+        let chart = chart::lines("usage-days", day_labels, series, peak * 1.15, show, window, cx);
         let legend = harnesses.iter().map(|(h, v)| {
             let share = if total > 0. { v / total } else { 0. };
             div()
@@ -332,12 +363,6 @@ impl Usage {
                         ),
                 )
         });
-        let axis = |at: f64| {
-            div()
-                .text_xs()
-                .text_color(p.text_dim)
-                .child(format::date(at + DAY / 2., format::lang()))
-        };
         div()
             .flex()
             .gap(px(space::X8))
@@ -388,20 +413,7 @@ impl Usage {
                     } else {
                         t!("usage.chart.tokens").into_owned()
                     }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h(px(180.))
-                            .child(chart::stacked(series, peak * 1.12)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .child(axis(first))
-                            .when(days > 2, |d| d.child(axis(first + (days / 2) as f64 * DAY)))
-                            .child(axis(first + (days - 1) as f64 * DAY)),
-                    ),
+                    .child(div().flex_1().min_h(px(260.)).child(chart)),
             )
             .into_any_element()
     }
@@ -461,81 +473,59 @@ impl Usage {
         }
         let mut cards: Vec<AnyElement> = Vec::new();
         for a in &subs {
-            let mut windows: Vec<AnyElement> = Vec::new();
-            for w in a
+            let windows: Vec<_> = a
                 .usage
                 .iter()
                 .flat_map(|u| u.windows.iter())
                 .filter(|w| labels::window_minutes(&w.id).is_some())
-            {
-                let pace = labels::pace_of(&w.id, w.used_percent, w.resets_at, now);
-                let color = match labels::tone_of(&pace) {
-                    labels::Tone::Ok => p.accent,
-                    labels::Tone::Warning => p.warning,
-                    labels::Tone::Critical => p.danger,
-                };
-                // Its readings over the day, then now.
-                let mut readings: Vec<(f64, f64)> = self
-                    .history
-                    .iter()
-                    .filter(|s| now - s.at <= DAY)
-                    .filter_map(|s| {
-                        s.limits
-                            .iter()
-                            .flatten()
-                            .find(|l| l.account == a.id && l.window == w.id)
-                            .map(|l| (s.at, l.used))
-                    })
-                    .collect();
-                readings.push((now, w.used_percent));
-                let start = readings.first().map_or(now - DAY, |(at, _)| *at).max(now - DAY);
-                let span = (now - start).max(60_000.);
-                let points: Vec<(f32, f32, SharedString)> = readings
-                    .iter()
-                    .map(|(at, used)| {
-                        (
-                            ((at - start) / span) as f32,
-                            (used / 100.) as f32,
-                            format!(
-                                "{} · {}",
-                                format::percent(used / 100.),
-                                format::time(*at, now, format::lang())
-                            )
-                            .into(),
+                .cloned()
+                .collect();
+            // The day's readings (the engine's every 5 minutes), then now: one column each, one line per window.
+            let samples: Vec<&UsageSample> = self.history.iter().filter(|s| now - s.at <= DAY).collect();
+            let mut times: Vec<f64> = samples.iter().map(|s| s.at).collect();
+            times.push(now);
+            let palette = [p.series_1, p.series_3, p.series_5, p.series_2, p.series_4];
+            let series: Vec<chart::Series> = windows
+                .iter()
+                .enumerate()
+                .map(|(n, w)| {
+                    let mut values: Vec<f32> = samples
+                        .iter()
+                        .map(|s| {
+                            s.limits
+                                .iter()
+                                .flatten()
+                                .find(|l| l.account == a.id && l.window == w.id)
+                                .map_or(0., |l| l.used as f32)
+                        })
+                        .collect();
+                    values.push(w.used_percent as f32);
+                    chart::Series {
+                        name: labels::window_label(&w.id).into(),
+                        color: palette[n % palette.len()],
+                        values,
+                    }
+                })
+                .collect();
+            let time_labels: Vec<SharedString> = times
+                .iter()
+                .map(|at| format::clock(*at, format::lang()).into())
+                .collect();
+            let show: Rc<dyn Fn(f32) -> String> = Rc::new(|v| format::percent(v as f64 / 100.));
+            let resets: Vec<String> = windows
+                .iter()
+                .filter_map(|w| {
+                    w.resets_at.map(|at| {
+                        format!(
+                            "{} {}",
+                            labels::window_label(&w.id),
+                            t!("usage.resets", time = format::time(at, now, format::lang()))
                         )
                     })
-                    .collect();
-                let line = chart::line(format!("limit-{}-{}", a.id, w.id), points, color, window, cx);
-                windows.push(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X5))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .w(px(170.))
-                                .flex_none()
-                                .child(div().text_sm().child(labels::window_label(&w.id)))
-                                .when_some(w.resets_at, |d, at| {
-                                    d.child(div().text_xs().text_color(p.text_muted).child(
-                                        t!("usage.resets", time = format::time(at, now, format::lang())).into_owned(),
-                                    ))
-                                }),
-                        )
-                        .child(div().flex_1().h(px(40.)).child(line))
-                        .child(
-                            div()
-                                .w(px(52.))
-                                .text_right()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(color)
-                                .child(format::percent(w.used_percent / 100.)),
-                        )
-                        .into_any_element(),
-                );
-            }
+                })
+                .collect();
+            let chart = (!windows.is_empty())
+                .then(|| chart::lines(format!("limits-{}", a.id), time_labels, series, 100., show, window, cx));
             cards.push(
                 div()
                     .flex()
@@ -561,19 +551,19 @@ impl Usage {
                                     .child(a.identity.clone().unwrap_or_default()),
                             ),
                     )
-                    .child(if windows.is_empty() {
-                        div()
+                    .child(match chart {
+                        Some(chart) => div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::X3))
+                            .child(div().h(px(220.)).child(chart))
+                            .child(div().text_xs().text_color(p.text_muted).child(resets.join(" · ")))
+                            .into_any_element(),
+                        None => div()
                             .text_sm()
                             .text_color(p.text_muted)
                             .child(t!("usage.noReading").into_owned())
-                            .into_any_element()
-                    } else {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(space::X4))
-                            .children(windows)
-                            .into_any_element()
+                            .into_any_element(),
                     })
                     .into_any_element(),
             );

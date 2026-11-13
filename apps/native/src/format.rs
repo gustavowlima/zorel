@@ -123,7 +123,7 @@ pub fn age(at: f64, now: f64, l: Lang) -> String {
     }
 }
 
-fn day_month(at: f64, l: Lang) -> String {
+pub fn day_month(at: f64, l: Lang) -> String {
     let d = local(at);
     let month = MONTHS_SHORT[l as usize][d.month0() as usize];
     match l {
@@ -141,7 +141,7 @@ pub fn date(at: f64, l: Lang) -> String {
     }
 }
 
-fn clock(at: f64, l: Lang) -> String {
+pub fn clock(at: f64, l: Lang) -> String {
     let d = local(at);
     match l {
         Lang::En => {
