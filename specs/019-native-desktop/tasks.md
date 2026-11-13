@@ -131,8 +131,8 @@ component tests per research R7). No pixel-size tests.
 - [X] T058 [P] [US2] Terminal on alacritty_terminal (`shell.tsx`, `processes.tsx`) → `apps/native/src/screens/terminal.rs`: colours, resize, selection, copy/paste, IME — Terminal tab on alacritty_terminal done (several shells) (2026-11-13)
 - [X] T059 [P] [US2] Chat extras: mentions, model picker, queue, question, context meter, run trace, steps, attachments, image viewer, browser card, palette (`mention.tsx`, `model-picker.tsx`, `queue.tsx`, `question.tsx`, `context-meter.tsx`, `run-trace.tsx`, `steps.ts`, `browser-card.tsx`, `palette.tsx`) → `apps/native/src/screens/chat/` — done: mentions, model picker, queue, question (options and own words), context meter, steps, attachments, image viewer, browser card, palette, task cards and a routine run's trace (`screens/routines/flow/trace.rs`)
 - [X] T060 [US2] Keyboard shortcuts parity (`apps/web/src/features/palette.tsx` and global handlers) as GPUI actions + keybindings in `apps/native/src/actions.rs` — `shell/menus.rs`: ⌘K palette, ⌘B sidebar (the web's two global ones), plus ⌘N new chat and ⌘, Settings (Ctrl on Windows/Linux), in the macOS menus too
-- [ ] T061 [US2] Parity checklist table (data-model ParityItem) appended to this file; every row done or n/a on macOS, Windows, Linux (SC-007)
-- [ ] T062 [US2] Accessibility pass: every interactive element has role/name/state from the catalog; UI integration tests assert focus order and accessibility for chat, composer, approval card, Needs you (`apps/native/tests/a11y.rs`) — Note (2026-11-12): rows set role/label/description/selected/expanded (NavRow), but gpui-pre 0.3.12 exposes no element tree to macOS accessibility yet (agent-desktop sees only the window controls); recheck on each gpui-pre bump
+- [~] T061 [US2] Parity checklist table (data-model ParityItem) appended to this file; every row done or n/a on macOS, Windows, Linux (SC-007) — the table at the end of this file; Windows and Linux rows still to be exercised
+- [~] T062 [US2] Accessibility pass: every interactive element has role/name/state from the catalog; UI integration tests assert focus order and accessibility for chat, composer, approval card, Needs you (`apps/native/tests/a11y.rs`) — Note (2026-11-12): rows set role/label/description/selected/expanded (NavRow), but gpui-pre 0.3.12 exposes no element tree to macOS accessibility yet (agent-desktop sees only the window controls); recheck on each gpui-pre bump — 2026-11-13: the macOS accessibility tree now carries the elements (agent-desktop reads roles and names); NavRow rows, step cards, settings tabs, page rows, day chips, switches and kind filters set role/name/state. Pending: `apps/native/tests/a11y.rs` focus-order tests
 
 **Checkpoint**: native app is a full replacement on 3 OSes.
 
@@ -144,13 +144,13 @@ component tests per research R7). No pixel-size tests.
 
 **Independent Test**: recordings of the main flows; reduce-motion on stops decorative motion.
 
-- [ ] T063 [P] [US3] Motion tokens wired in `apps/native/src/theme/motion.rs` added to the `--z-*` block in `apps/web/src/styles.css` and exported by `scripts/export-tokens.ts` (duration tiers, easing, control/movement springs)
-- [ ] T064 [P] [US3] Screen transitions (Home ↔ chat ↔ Needs you) with `gpui_base` presence/transition in `apps/native/src/screens/router.rs`, keeping scroll position and no layout jump
-- [ ] T065 [P] [US3] Springy side panels (task, browser, files) with `gpui_base::spring` in `apps/native/src/ui/panel.rs`
-- [ ] T066 [P] [US3] Streaming text smoothing (fade/advance per chunk, opacity only) in `apps/native/src/ui/markdown.rs`
-- [ ] T067 [P] [US3] Faces alive (glance, blink, ring dot, waiting breath) and scenes in `apps/native/src/ui/face.rs` and `apps/native/src/ui/scene.rs`, matching `apps/web/src/ui/face.tsx` and the restrained illustration rule
-- [ ] T068 [US3] Reduced-motion audit: every motion reads the theme flag; theme/light-dark change repaints all windows at once (`cx.refresh_windows()`)
-- [ ] T069 [US3] Identity review against `apps/web/DESIGN.md` with the gpui-kit Design review checklist; no element reads as a stock kit (SC-008)
+- [~] T063 [P] [US3] Motion tokens wired in `apps/native/src/theme/motion.rs` added to the `--z-*` block in `apps/web/src/styles.css` and exported by `scripts/export-tokens.ts` (duration tiers, easing, control/movement springs) — partial: durations, springs and easings live in `apps/native/src/ui/motion.rs` (PAGE, ENTER, MENU_IN, DRAWER, SLIDE, SETTLE, HOVER, PRESS, REORDER) and `specs/019-native-desktop/motion-map.md`; not yet exported to the web's `--z-*` block
+- [~] T064 [P] [US3] Screen transitions (Home ↔ chat ↔ Needs you) with `gpui_base` presence/transition in `apps/native/src/screens/router.rs`, keeping scroll position and no layout jump — partial: every screen fades in and rises 6 px keyed by its route (app.rs card), Settings sections and Memory/Routines views likewise; scroll position is kept per screen entity, not across a re-open
+- [X] T065 [P] [US3] Springy side panels (task, browser, files) with `gpui_base::spring` in `apps/native/src/ui/panel.rs` — drawers (ui/drawer), the chat's side panel, a task's panel and the browser slide in (motion::slide_in, DRAWER_MS)
+- [X] T066 [P] [US3] Streaming text smoothing (fade/advance per chunk, opacity only) in `apps/native/src/ui/markdown.rs` — a live reply's text reveals a few characters per frame (screens/chat/live.rs), opacity only
+- [X] T067 [P] [US3] Faces alive (glance, blink, ring dot, waiting breath) and scenes in `apps/native/src/ui/face.rs` and `apps/native/src/ui/scene.rs`, matching `apps/web/src/ui/face.tsx` and the restrained illustration rule — faces blink, look at the pointer, ring while working, breathe while waiting (ui/face.rs); empty-state scenes float (ui/scene.rs), restrained
+- [X] T068 [US3] Reduced-motion audit: every motion reads the theme flag; theme/light-dark change repaints all windows at once (`cx.refresh_windows()`) — GPUI's animation element renders one still frame under reduce motion (gpui-pre animation.rs), so every with_animation follows it; timers that tick decorations check cx.reduce_motion(); the app is dark only, so no theme switch to repaint
+- [~] T069 [US3] Identity review against `apps/web/DESIGN.md` with the gpui-kit Design review checklist; no element reads as a stock kit (SC-008) — partial: screen-by-screen review on 2026-11-13 (Home, Notifications, Agents, agent page, chat, Usage, Routines week/list/steps/trace, Memory facts/map/pages, Settings sections, first run); fixes committed
 
 ---
 
@@ -189,3 +189,24 @@ US3:     T063–T067 together.
    chat extras, tasks, settings…).
 3. US3 in parallel with late US2 screens.
 4. Switch (Phase 6) only when SC-005..SC-008 pass; no data migration (Zorel is in development).
+
+
+## Parity checklist (T061, 2026-11-13)
+
+| Area | Web | Native (macOS checked) | Windows / Linux |
+|---|---|---|---|
+| Home, Today, composer | ✓ | ✓ | not exercised |
+| Notifications (approvals, questions, memories) | ✓ | ✓ | not exercised |
+| Chat (stream, steps, side panel, git, files, terminal, browser card, tasks) | ✓ | ✓ | not exercised |
+| Agents, agent page (5 tabs), Builder | ✓ | ✓ | not exercised |
+| Project page | ✓ | ✓ | not exercised |
+| Routines: week, list, steps editor, run trace, delivery | ✓ | ✓ (no drag on the week) | not exercised |
+| Memory: facts, map, pages | ✓ | ✓ | not exercised |
+| Usage | ✓ | ✓ | not exercised |
+| Settings: general, providers, connectors, skills, appearance, channels, processes, storage, audit | ✓ | ✓ | not exercised |
+| Settings: team, sign-in, server picker | ✓ | — (T047) | — |
+| First run | ✓ | ✓ | not exercised |
+| Shortcuts ⌘K ⌘B (+ ⌘N ⌘,) | ✓ | ✓ | Ctrl variants bound |
+| Tray, menus, notifications, single instance, open at login, keep awake | Electron | ✓ | built, not exercised |
+| Agents' browser download on first use | Electron bundle | — (T049, decision pending) | — |
+| Packaging, updates, SBOM, Electron removal | Electron | — (T048, T070–T075) | — |
