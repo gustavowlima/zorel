@@ -1801,6 +1801,7 @@ export const en = {
       remove: "Remove this step",
       when: "Runs",
       cron: "Schedule",
+      asCron: "Edit as cron",
       cronHint: "Minute, hour, day of month, month, weekday. 0 9 * * 1-5 is weekdays at 9:00.",
       date: "Date",
       day: "Day of the month",

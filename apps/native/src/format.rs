@@ -181,6 +181,14 @@ pub fn weekday_name(cron_day: u32) -> String {
     WEEKDAYS[lang() as usize][((cron_day + 6) % 7) as usize].to_string()
 }
 
+/// A weekday's short name as cron counts it (0 = Sunday): Mon / seg.
+pub fn weekday_abbr(cron_day: u32) -> String {
+    WEEKDAYS[lang() as usize][((cron_day + 6) % 7) as usize]
+        .chars()
+        .take(3)
+        .collect()
+}
+
 /// A weekday's short name (Mon / seg) and the day of the month, for a calendar's column head.
 pub fn weekday_short(at: f64) -> (String, u32) {
     let d = local(at);

@@ -102,6 +102,8 @@ pub struct FlowEditor {
     /// The connector destination being added, edited like a step.
     pub(super) adding: Option<super::model::Node>,
     pub(super) pages: Vec<super::delivery::PageRef>,
+    /// Schedules shown as their cron (asked for, or one the days and a time can't say).
+    pub(super) raw_cron: std::collections::HashSet<String>,
 }
 
 impl FlowEditor {
@@ -125,6 +127,7 @@ impl FlowEditor {
             delivery_saved: None,
             adding: None,
             pages: Vec::new(),
+            raw_cron: Default::default(),
         };
         this.load(cx);
         this
@@ -508,6 +511,8 @@ impl FlowEditor {
         };
         let head = div()
             .id(SharedString::from(format!("step-{id}")))
+            .role(Role::Button)
+            .aria_label(format!("{}: {}", kinds::title(n), kinds::detail(n, &self.servers)))
             .flex()
             .items_center()
             .gap(px(space::X3))

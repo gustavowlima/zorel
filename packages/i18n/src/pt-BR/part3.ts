@@ -276,6 +276,7 @@ export const part3 = {
       remove: "Remover esta etapa",
       when: "Executa",
       cron: "Agendamento",
+      asCron: "Editar como cron",
       cronHint: "Minuto, hora, dia do mês, mês, dia da semana. 0 9 * * 1-5 é de segunda a sexta às 9:00.",
       date: "Data",
       day: "Dia do mês",

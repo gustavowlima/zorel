@@ -271,20 +271,7 @@ impl FlowEditor {
             )
         };
         match on.as_str() {
-            "schedule" => {
-                let cron = self.text(&n.id, "cron", n.text("cron"), "0 9 * * 1-5", false, window, cx);
-                out.push(field(
-                    t!("flows.panel.cron").into_owned(),
-                    Some(t!("flows.panel.cronHint").into_owned()),
-                    framed(
-                        div()
-                            .font_family(crate::ui::code::MONO)
-                            .child(Input::new(&cron).appearance(false)),
-                        p,
-                    ),
-                    window,
-                ));
-            }
+            "schedule" => out.extend(self.schedule_fields(n, window, cx)),
             "once" => {
                 let date = self.text(&n.id, "date", n.text("date"), "2026-12-24", false, window, cx);
                 out.push(field(
@@ -382,6 +369,136 @@ impl FlowEditor {
             out.push(self.test_button(&n.id, true, window, cx));
         }
         out
+    }
+
+    /// A weekly schedule as the days (chips, Monday first) and a time; its cron only when asked or when the days and a
+    /// time can't say it.
+    fn schedule_fields(&mut self, n: &Node, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let p = theme::palette(window);
+        let cron = n.text("cron").to_string();
+        let parsed = if cron.trim().is_empty() {
+            Some((vec![1, 2, 3, 4, 5], 9, 0))
+        } else {
+            kinds::weekly(&cron)
+        };
+        let raw = self.raw_cron.contains(&n.id);
+        let (Some((days, h, m)), false) = (parsed, raw) else {
+            let input = self.text(&n.id, "cron", &cron, "0 9 * * 1-5", false, window, cx);
+            return vec![field(
+                t!("flows.panel.cron").into_owned(),
+                Some(t!("flows.panel.cronHint").into_owned()),
+                framed(
+                    div()
+                        .font_family(crate::ui::code::MONO)
+                        .child(Input::new(&input).appearance(false)),
+                    p,
+                ),
+                window,
+            )];
+        };
+        // A schedule left empty starts on weekdays at 9:00, written down at once.
+        if cron.trim().is_empty() {
+            self.set(&n.id, "cron", Some(json!(kinds::weekly_cron(&days, h, m))), cx);
+        }
+        let view = cx.entity().downgrade();
+        let chips = [1u32, 2, 3, 4, 5, 6, 0].into_iter().map(|d| {
+            let on = days.contains(&d);
+            let (view, id, days) = (view.clone(), n.id.clone(), days.clone());
+            div()
+                .id(SharedString::from(format!("{}-day-{d}", n.id)))
+                .role(Role::CheckBox)
+                .aria_label(crate::format::weekday_name(d))
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(36.))
+                .rounded_full()
+                .border_1()
+                .border_color(if on { p.accent_line } else { p.border_strong })
+                .bg(if on { p.accent_faint } else { p.bg_field })
+                .text_sm()
+                .text_color(if on { p.accent_text } else { p.text_secondary })
+                .cursor_pointer()
+                .hover(|s| s.border_color(p.accent_line))
+                .child(
+                    crate::format::weekday_abbr(d)
+                        .chars()
+                        .next()
+                        .unwrap_or(' ')
+                        .to_uppercase()
+                        .to_string(),
+                )
+                .on_click(move |_, _, cx| {
+                    let mut next = days.clone();
+                    if on {
+                        next.retain(|x| *x != d);
+                    } else {
+                        next.push(d);
+                    }
+                    if next.is_empty() {
+                        return; // at least one day
+                    }
+                    next.sort_unstable();
+                    let id = id.clone();
+                    let _ = view.update(cx, |this, cx| {
+                        this.set(&id, "cron", Some(json!(kinds::weekly_cron(&next, h, m))), cx)
+                    });
+                })
+        });
+        let (id, at) = (n.id.clone(), days.clone());
+        let time = self.choose(
+            format!("{}-weekly-time", n.id),
+            t!("flows.panel.time").into_owned(),
+            (0..96)
+                .map(|q| {
+                    let hm = format!("{:02}:{:02}", q / 4, (q % 4) * 15);
+                    (hm.clone(), hm)
+                })
+                .collect(),
+            format!("{h:02}:{m:02}"),
+            move |this, v, cx| {
+                let (h, m) = v.split_once(':').unwrap_or(("9", "0"));
+                let cron = kinds::weekly_cron(&at, h.parse().unwrap_or(9), m.parse().unwrap_or(0));
+                this.set(&id, "cron", Some(json!(cron)), cx)
+            },
+            cx,
+        );
+        let id = n.id.clone();
+        vec![
+            field(
+                t!("newRoutine.days").into_owned(),
+                None,
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(space::X1_5))
+                    .children(chips)
+                    .into_any_element(),
+                window,
+            ),
+            field(
+                t!("flows.panel.time").into_owned(),
+                None,
+                div().w(px(160.)).child(time).into_any_element(),
+                window,
+            ),
+            div()
+                .flex()
+                .child(
+                    Button::new(
+                        SharedString::from(format!("{}-as-cron", n.id)),
+                        t!("flows.panel.cron").into_owned(),
+                    )
+                    .variant(Variant::Ghost)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.raw_cron.insert(id.clone());
+                        cx.notify();
+                    })),
+                )
+                .into_any_element(),
+        ]
     }
 
     fn agent_fields(&mut self, n: &Node, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
