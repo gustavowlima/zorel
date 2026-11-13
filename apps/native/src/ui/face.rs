@@ -84,7 +84,8 @@ pub fn mix(a: Rgba, share: f32, b: Rgba) -> Rgba {
     }
 }
 
-const TINT: f32 = 0.26;
+// How much of its hue a face takes over the surface: vivid, so each agent reads at a glance.
+const TINT: f32 = 0.85;
 
 /// Where the pointer is and where every face was drawn: faces look toward a pointer that comes near.
 #[derive(Default)]

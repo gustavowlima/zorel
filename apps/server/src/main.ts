@@ -1034,10 +1034,11 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         return [] // none yet, or unreadable: the day starts now
       }
     })()
-    const sampleUse = processes.pipe(
-      Effect.map(({ usage }) => {
+    const sampleUse = Effect.all([processes, accounts.list]).pipe(
+      Effect.map(([{ usage }, all]) => {
         const at = Date.now()
-        history = [...history.filter((s) => at - s.at < 24 * 60 * 60 * 1000), { at, cpu: usage.cpu, memory: usage.memory, parts: usage.parts }]
+        const limits = all.flatMap((a) => (a.usage?.windows ?? []).map((w) => ({ account: a.id, window: w.id, used: w.usedPercent })))
+        history = [...history.filter((s) => at - s.at < 24 * 60 * 60 * 1000), { at, cpu: usage.cpu, memory: usage.memory, parts: usage.parts, limits }]
         writeFileSync(historyFile, JSON.stringify(history))
       }),
       Effect.catchCause((c) => Effect.logWarning("usage sample failed", String(c)))

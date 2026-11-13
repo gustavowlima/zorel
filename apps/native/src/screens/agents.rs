@@ -17,7 +17,6 @@ use crate::{
     ui::{
         button::{Button, Size, Variant},
         face::{AgentFace, FaceState},
-        layout,
         menu::{self, Menu},
         nav::NavRow,
         space,
@@ -186,6 +185,34 @@ impl Agents {
     }
 }
 
+/// A group of agents, as every list in the app: a quiet title (with its action on the right) over one card of rows.
+fn group(p: &theme::tokens::Palette, title: String, action: Option<AnyElement>, rows: Vec<AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .min_h(px(28.))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.text_muted)
+                        .child(title),
+                )
+                .children(action),
+        )
+        .when(!rows.is_empty(), |d| {
+            // The hairline starts where a row's words do (past its 28px face).
+            d.child(crate::screens::settings::list(String::new(), rows, 52., p))
+        })
+        .into_any_element()
+}
+
 impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::hot::call(|| self.view(window, cx))
@@ -209,21 +236,12 @@ impl Agents {
             .filter(|a| a.builtin.is_none() && a.archived_at.is_some())
             .cloned()
             .collect();
-        let groups: Vec<(Option<String>, String, Option<String>)> = std::iter::once((
-            None,
-            t!("agents.global").into_owned(),
-            Some(t!("agents.globalHint").into_owned()),
-        ))
-        .chain(
-            store
-                .projects
-                .iter()
-                .map(|pr| (Some(pr.id.clone()), pr.name.clone(), None)),
-        )
-        .collect();
+        let groups: Vec<(Option<String>, String)> = std::iter::once((None, t!("agents.global").into_owned()))
+            .chain(store.projects.iter().map(|pr| (Some(pr.id.clone()), pr.name.clone())))
+            .collect();
         let last = team.len() == 1;
         let mut sections: Vec<AnyElement> = Vec::new();
-        for (project, name, hint) in groups {
+        for (project, name) in groups {
             let list: Vec<&Agent> = team.iter().filter(|a| a.project_id == project).collect();
             if list.is_empty() {
                 continue;
@@ -244,16 +262,7 @@ impl Agents {
                 }))
                 .into_any_element()
             });
-            sections.push(
-                layout::section(
-                    p,
-                    format!("{name} · {}", list.len()),
-                    hint,
-                    add,
-                    layout::rows(p).children(rows),
-                )
-                .into_any_element(),
-            );
+            sections.push(group(p, format!("{name} · {}", list.len()), add, rows));
         }
         if !archived.is_empty() {
             let open = self.show_archived;
@@ -278,17 +287,12 @@ impl Agents {
             } else {
                 Vec::new()
             };
-            let has_rows = !rows.is_empty();
-            sections.push(
-                layout::section(
-                    p,
-                    format!("{} · {}", t!("agents.archived"), archived.len()),
-                    Some(t!("agents.archivedHint").into_owned()),
-                    Some(toggle),
-                    div().when(has_rows, |d| d.child(layout::rows(p).children(rows))),
-                )
-                .into_any_element(),
-            );
+            sections.push(group(
+                p,
+                format!("{} · {}", t!("agents.archived"), archived.len()),
+                Some(toggle),
+                rows,
+            ));
         }
         let empty = team.is_empty();
         div().id("agents").size_full().overflow_y_scroll().child(

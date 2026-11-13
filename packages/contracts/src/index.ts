@@ -455,8 +455,14 @@ export const ProcessList = Schema.Struct({
   usage: Schema.Struct({ ...Use, cores: Schema.Number, totalMemory: Schema.Number, parts: Schema.Array(Schema.Struct({ id: UsagePart, ...Use })) })
 }).annotate({ identifier: "ProcessList" })
 export type ProcessList = typeof ProcessList.Type
-// Zorel's use at one moment, kept for the last 24 hours (a sample every 5 minutes) for Settings › Processes' chart.
-export const UsageSample = Schema.Struct({ at: Schema.Number, ...Use, parts: Schema.Array(Schema.Struct({ id: UsagePart, ...Use })) }).annotate({ identifier: "UsageSample" })
+// Zorel's use at one moment, kept for the last 24 hours (a sample every 5 minutes) for Settings › Processes' chart;
+// limits: each subscription's limit windows at that moment (percent used), for Usage's lines.
+export const UsageSample = Schema.Struct({
+  at: Schema.Number,
+  ...Use,
+  parts: Schema.Array(Schema.Struct({ id: UsagePart, ...Use })),
+  limits: Schema.optional(Schema.Array(Schema.Struct({ account: Schema.String, window: Schema.String, used: Schema.Number })))
+}).annotate({ identifier: "UsageSample" })
 export type UsageSample = typeof UsageSample.Type
 export type LocalServer = typeof LocalServer.Type
 // A file to open in the computer's default app, from a path printed in the terminal (relative to the chat's folder).

@@ -1,6 +1,6 @@
 // A small area chart (Settings › Processes' last 24 hours): points as fractions of the box (x 0..1 left to right, y 0..1
 // bottom to top), drawn as a smooth line over a soft fill in one colour. Decoration plus a reading: no hit testing.
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 
 /// The chart, filling its box; `points` sorted by x. Fewer than two points draw nothing.
 pub fn area(points: Vec<(f32, f32)>, color: Rgba) -> impl IntoElement {
@@ -124,35 +124,108 @@ fn paint_band(bounds: Bounds<Pixels>, points: &[(f32, f32)], color: Rgba, window
     }
 }
 
-/// A ring gauge (a subscription's limit window): a faint track and the used share as an arc from the top, clockwise.
-pub fn ring(share: f32, color: Rgba, track: Rgba, width: f32) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let size = f32::from(bounds.size.width.min(bounds.size.height));
-            let r = (size - width) / 2.;
-            let c = bounds.center();
-            let arc = |from: f32, to: f32| {
-                let mut path = PathBuilder::stroke(px(width));
-                let steps = ((to - from) * 64.).ceil().max(1.) as usize;
-                for i in 0..=steps {
-                    let t = from + (to - from) * i as f32 / steps as f32;
-                    let a = t * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-                    let p = point(c.x + px(r * a.cos()), c.y + px(r * a.sin()));
-                    if i == 0 { path.move_to(p) } else { path.line_to(p) }
-                }
-                path.build()
-            };
-            if let Ok(path) = arc(0., 1.) {
-                window.paint_path(path, track);
+/// A line over time with a tooltip (Usage's limit windows): points as (x 0..1, y 0..1, what the tooltip says).
+/// Hovering shows a guide at the nearest point, a dot on the line and its words above it.
+pub fn line(
+    id: impl Into<SharedString>,
+    points: Vec<(f32, f32, SharedString)>,
+    color: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let id: SharedString = id.into();
+    let p = crate::theme::palette(window);
+    // Where the box was last painted, and the hovered point (by index).
+    let bounds = window.use_keyed_state(ElementId::from(format!("{id}-bounds")), cx, |_, _| {
+        std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()))
+    });
+    let hovered = window.use_keyed_state(ElementId::from(format!("{id}-hover")), cx, |_, _| None::<usize>);
+    let cell = bounds.read(cx).clone();
+    let at = *hovered.read(cx);
+    let xs: Vec<f32> = points.iter().map(|(x, _, _)| *x).collect();
+    let line_points: Vec<(f32, f32)> = points.iter().map(|(x, y, _)| (*x, *y)).collect();
+    let seen = cell.clone();
+    let (b, w, h) = {
+        let b = cell.get();
+        (b, f32::from(b.size.width), f32::from(b.size.height))
+    };
+    let pin = at
+        .and_then(|i| points.get(i))
+        .map(|(x, y, label)| (*x, *y, label.clone()));
+    let (track, leave) = (hovered.clone(), hovered.clone());
+    div()
+        .id(ElementId::from(id.clone()))
+        .relative()
+        .size_full()
+        .child(area(line_points, color))
+        .child(
+            canvas(move |b, _, _| seen.set(b), |_, _, _, _| {})
+                .absolute()
+                .size_full(),
+        )
+        .on_mouse_move(move |e: &MouseMoveEvent, _, cx| {
+            let b = cell.get();
+            let w = f32::from(b.size.width).max(1.);
+            let x = (f32::from(e.position.x - b.origin.x) / w).clamp(0., 1.);
+            let nearest = xs
+                .iter()
+                .enumerate()
+                .min_by(|a, c| (a.1 - x).abs().total_cmp(&(c.1 - x).abs()))
+                .map(|(i, _)| i);
+            if *track.read(cx) != nearest {
+                track.update(cx, |h, cx| {
+                    *h = nearest;
+                    cx.notify();
+                });
             }
-            let share = share.clamp(0., 1.);
-            if share > 0.
-                && let Ok(path) = arc(0., share)
-            {
-                window.paint_path(path, color);
+        })
+        .on_hover(move |inside, _, cx| {
+            if !inside {
+                leave.update(cx, |h, cx| {
+                    *h = None;
+                    cx.notify();
+                });
             }
-        },
-    )
-    .size_full()
+        })
+        .when_some(pin.filter(|_| w > 0. && b.size.height > px(0.)), |d, (x, y, label)| {
+            let (px_x, px_y) = (x * w, 2. + (1. - y.clamp(0., 1.)) * (h - 4.));
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(px_x))
+                    .w(px(1.))
+                    .bg(p.border_strong),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(px_x - 4.))
+                    .top(px(px_y - 4.))
+                    .size(px(8.))
+                    .rounded_full()
+                    .bg(color)
+                    .border_2()
+                    .border_color(p.bg_surface),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(-30.))
+                    // Kept inside the box: left of the point near its right edge.
+                    .when(x <= 0.6, |t| t.left(px(px_x + 8.)))
+                    .when(x > 0.6, |t| t.right(px(w - px_x + 8.)))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .rounded(px(crate::theme::tokens::RADIUS_CONTROL_SM))
+                    .bg(p.bg_float)
+                    .border_1()
+                    .border_color(p.border_strong)
+                    .text_xs()
+                    .whitespace_nowrap()
+                    .child(label),
+            )
+        })
+        .into_any_element()
 }

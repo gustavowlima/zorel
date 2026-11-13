@@ -12,7 +12,7 @@ use crate::{
     format,
     i18n::tn,
     labels,
-    net::types::{ProviderAccountKind, SettingsTopTurnsSuccessItem, UsageRow},
+    net::types::{ProviderAccountKind, SettingsTopTurnsSuccessItem, UsageRow, UsageSample},
     route::Route,
     runtime,
     screens::model_picker::mark,
@@ -54,6 +54,8 @@ pub struct Usage {
     store: Entity<Store>,
     rows: Remote<Vec<UsageRow>>,
     top: Vec<SettingsTopTurnsSuccessItem>,
+    /// The last 24 hours of readings (the engine's every 5 minutes): the limit windows' lines.
+    history: Vec<UsageSample>,
     /// Cost (0) or tokens (1).
     metric: usize,
     range: usize,
@@ -96,6 +98,7 @@ impl Usage {
             store,
             rows: Remote::Loading,
             top: Vec::new(),
+            history: Vec::new(),
             metric: 0,
             range: 0,
             group: 0,
@@ -110,10 +113,11 @@ impl Usage {
         let since = start_of(RANGES[self.range], format::now_ms());
         cx.spawn(async move |this, cx| {
             let top_path = format!("/api/usage/top?since={}", since as i64);
-            let Ok((rows, top)) = runtime::spawn(async move {
+            let Ok((rows, top, history)) = runtime::spawn(async move {
                 tokio::join!(
                     http.get::<Vec<UsageRow>>("/api/usage"),
                     http.get::<Vec<SettingsTopTurnsSuccessItem>>(&top_path),
+                    http.get::<Vec<UsageSample>>("/api/processes/history"),
                 )
             })
             .await
@@ -129,6 +133,7 @@ impl Usage {
                     }
                 };
                 this.top = top.unwrap_or_default();
+                this.history = history.unwrap_or_default();
                 cx.notify();
             });
         })
@@ -439,63 +444,79 @@ impl Usage {
             .into_any_element()
     }
 
-    /// Each subscription: its limit windows as rings, how full and when they reset.
-    fn subscriptions(&self, now: f64, window: &Window, cx: &App) -> Option<AnyElement> {
+    /// Each subscription: its limit windows, one per line — how full now, when it resets, and the last 24 hours as
+    /// a line with a tooltip.
+    fn subscriptions(&self, now: f64, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         let p = theme::palette(window);
-        let store = self.store.read(cx);
-        let subs: Vec<_> = store
+        let subs: Vec<_> = self
+            .store
+            .read(cx)
             .accounts
             .iter()
             .filter(|a| a.logged_in && matches!(a.kind, ProviderAccountKind::Subscription))
+            .cloned()
             .collect();
         if subs.is_empty() {
             return None;
         }
-        let cards = subs.iter().map(|a| {
-            let windows: Vec<AnyElement> = a
+        let mut cards: Vec<AnyElement> = Vec::new();
+        for a in &subs {
+            let mut windows: Vec<AnyElement> = Vec::new();
+            for w in a
                 .usage
                 .iter()
                 .flat_map(|u| u.windows.iter())
                 .filter(|w| labels::window_minutes(&w.id).is_some())
-                .map(|w| {
-                    let pace = labels::pace_of(&w.id, w.used_percent, w.resets_at, now);
-                    let color = match labels::tone_of(&pace) {
-                        labels::Tone::Ok => p.accent,
-                        labels::Tone::Warning => p.warning,
-                        labels::Tone::Critical => p.danger,
-                    };
+            {
+                let pace = labels::pace_of(&w.id, w.used_percent, w.resets_at, now);
+                let color = match labels::tone_of(&pace) {
+                    labels::Tone::Ok => p.accent,
+                    labels::Tone::Warning => p.warning,
+                    labels::Tone::Critical => p.danger,
+                };
+                // Its readings over the day, then now.
+                let mut readings: Vec<(f64, f64)> = self
+                    .history
+                    .iter()
+                    .filter(|s| now - s.at <= DAY)
+                    .filter_map(|s| {
+                        s.limits
+                            .iter()
+                            .flatten()
+                            .find(|l| l.account == a.id && l.window == w.id)
+                            .map(|l| (s.at, l.used))
+                    })
+                    .collect();
+                readings.push((now, w.used_percent));
+                let start = readings.first().map_or(now - DAY, |(at, _)| *at).max(now - DAY);
+                let span = (now - start).max(60_000.);
+                let points: Vec<(f32, f32, SharedString)> = readings
+                    .iter()
+                    .map(|(at, used)| {
+                        (
+                            ((at - start) / span) as f32,
+                            (used / 100.) as f32,
+                            format!(
+                                "{} · {}",
+                                format::percent(used / 100.),
+                                format::time(*at, now, format::lang())
+                            )
+                            .into(),
+                        )
+                    })
+                    .collect();
+                let line = chart::line(format!("limit-{}-{}", a.id, w.id), points, color, window, cx);
+                windows.push(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(space::X3))
-                        .child(
-                            div()
-                                .relative()
-                                .size(px(56.))
-                                .flex_none()
-                                .child(chart::ring(
-                                    (w.used_percent / 100.) as f32,
-                                    color,
-                                    p.bg_control,
-                                    5.,
-                                ))
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(format::percent(w.used_percent / 100.)),
-                                ),
-                        )
+                        .gap(px(space::X5))
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
-                                .min_w_0()
+                                .w(px(170.))
+                                .flex_none()
                                 .child(div().text_sm().child(labels::window_label(&w.id)))
                                 .when_some(w.resets_at, |d, at| {
                                     d.child(div().text_xs().text_color(p.text_muted).child(
@@ -503,61 +524,67 @@ impl Usage {
                                     ))
                                 }),
                         )
-                        .into_any_element()
-                })
-                .collect();
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .p(px(space::X4))
-                .rounded(px(tokens::RADIUS_CARD))
-                .bg(p.bg_surface)
-                .border_1()
-                .border_color(p.border)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X2_5))
-                        .child(mark(&a.provider, 24., p.text))
+                        .child(div().flex_1().h(px(40.)).child(line))
                         .child(
                             div()
-                                .flex()
-                                .flex_col()
-                                .min_w_0()
-                                .child(div().font_weight(FontWeight::MEDIUM).child(a.label.clone()))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_xs()
-                                        .text_color(p.text_muted)
-                                        .child(a.identity.clone().unwrap_or_default()),
-                                ),
-                        ),
-                )
-                .child(if windows.is_empty() {
-                    div()
-                        .text_sm()
-                        .text_color(p.text_muted)
-                        .child(t!("usage.noReading").into_owned())
-                        .into_any_element()
-                } else {
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(space::X6))
-                        .children(windows)
-                        .into_any_element()
-                })
-        });
+                                .w(px(52.))
+                                .text_right()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color)
+                                .child(format::percent(w.used_percent / 100.)),
+                        )
+                        .into_any_element(),
+                );
+            }
+            cards.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X4))
+                    .p(px(space::X5))
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .bg(p.bg_surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X2_5))
+                            .child(mark(&a.provider, 24., p.text))
+                            .child(div().font_weight(FontWeight::MEDIUM).child(a.label.clone()))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(p.text_muted)
+                                    .child(a.identity.clone().unwrap_or_default()),
+                            ),
+                    )
+                    .child(if windows.is_empty() {
+                        div()
+                            .text_sm()
+                            .text_color(p.text_muted)
+                            .child(t!("usage.noReading").into_owned())
+                            .into_any_element()
+                    } else {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::X4))
+                            .children(windows)
+                            .into_any_element()
+                    })
+                    .into_any_element(),
+            );
+        }
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(space::X3))
                 .child(section_title(t!("usage.subscriptions").into_owned(), p))
-                .child(div().grid().grid_cols(2).gap(px(space::X3)).children(cards))
+                .children(cards)
                 .into_any_element(),
         )
     }
