@@ -107,6 +107,8 @@ pub struct Settings {
     channels: channels::Channels,
     storage: storage::Storage,
     audit: audit::Audit,
+    /// Whether Zorel opens at login, read from the system once.
+    open_at_login: Option<bool>,
 }
 
 /// What Settings asks of the window: going to a chat (a large one in Storage).
@@ -174,6 +176,7 @@ impl Settings {
             channels: Default::default(),
             storage: Default::default(),
             audit: Default::default(),
+            open_at_login: None,
         };
         this.load_connectors(cx);
         this.load_prefs(cx);
@@ -287,6 +290,55 @@ impl Settings {
     }
 
     /// Zorel itself: what a new memory becomes, how many agents work at once, the version.
+    /// Startup: opening at login (the system's login item) and keeping the computer awake while plugged in.
+    fn startup_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let p = theme::palette(window);
+        let login = self
+            .open_at_login
+            .get_or_insert_with(crate::shell::system::opens_at_login)
+            .to_owned();
+        let view = cx.entity().downgrade();
+        let login_switch = crate::ui::switch::bare(
+            "settings-open-at-login",
+            t!("appearance.openAtLogin").into_owned(),
+            login,
+            Rc::new(move |on, _, cx| {
+                let done = crate::shell::system::set_open_at_login(on);
+                let _ = view.update(cx, |this, cx| {
+                    this.open_at_login = Some(if done { on } else { !on });
+                    cx.notify();
+                });
+            }),
+            window,
+            cx,
+        );
+        let awake = crate::ui::switch::bare(
+            "settings-keep-awake",
+            t!("appearance.keepAwake").into_owned(),
+            Prefs::get(cx).keep_awake,
+            Rc::new(|on, _, cx| {
+                Prefs::update(cx, |p| p.keep_awake = on);
+                crate::shell::system::sync_awake(cx);
+            }),
+            window,
+            cx,
+        );
+        vec![
+            row(
+                t!("appearance.openAtLogin").into_owned(),
+                t!("appearance.openAtLoginHint").into_owned(),
+                login_switch,
+                p,
+            ),
+            row(
+                t!("appearance.keepAwake").into_owned(),
+                t!("appearance.keepAwakeHint").into_owned(),
+                awake,
+                p,
+            ),
+        ]
+    }
+
     fn general(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let prefs = self.prefs.clone();
@@ -392,6 +444,11 @@ impl Settings {
                         p,
                     ),
                 ],
+                p,
+            ))
+            .child(group(
+                t!("appearance.startup").into_owned(),
+                self.startup_rows(window, cx),
                 p,
             ))
             .child(group(

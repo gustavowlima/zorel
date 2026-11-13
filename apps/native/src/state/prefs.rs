@@ -33,6 +33,8 @@ pub struct Prefs {
     pub opening_seen: bool,
     /// The first agent is being made from the first run: once it exists, its ready screen shows.
     pub first_agent_pending: bool,
+    /// Keep the computer awake while plugged in (shell/system.rs).
+    pub keep_awake: bool,
 }
 
 fn file() -> Option<PathBuf> {

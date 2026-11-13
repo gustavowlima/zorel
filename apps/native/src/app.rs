@@ -976,6 +976,10 @@ pub fn show_window(cx: &mut App) {
 }
 
 pub fn run() {
+    // One Zorel at a time: a second launch leaves (the first one is in the tray or the Dock).
+    if !crate::shell::system::single() {
+        return;
+    }
     i18n::init();
     let target = target();
     let app = gpui_kit::application()
@@ -999,6 +1003,10 @@ pub fn run() {
             _tray: tray,
         });
         cx.on_action(|_: &crate::shell::tray::OpenZorel, cx| show_window(cx));
-        show_window(cx);
+        crate::shell::system::install(cx);
+        // Opened at login on Windows: it waits in the tray.
+        if !std::env::args().any(|a| a == crate::shell::system::HIDDEN) {
+            show_window(cx);
+        }
     });
 }
