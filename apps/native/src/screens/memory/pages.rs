@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use super::{MemoryScreen, facts::owner_name};
 use crate::{
     format, runtime,
-    screens::settings::{heading, list},
+    screens::settings::list,
     state::{remote::Remote, store::Method},
     theme::{self, tokens::Palette},
     ui::{
@@ -43,7 +43,7 @@ pub struct Page {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct PageVersion {
+struct PageVersion {
     pub n: f64,
     pub by: String,
     pub at: f64,
@@ -270,8 +270,8 @@ impl MemoryScreen {
                 .py(px(space::X2_5))
                 .rounded(px(theme::tokens::RADIUS_ROW))
                 .cursor_pointer()
-                .when(active, |d| d.bg(p.bg_control))
-                .hover(|d| d.bg(p.bg_control))
+                .map(|d| crate::ui::layout::chosen(d, active, p))
+                .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
                 .child(
                     div()
                         .flex()
@@ -609,7 +609,7 @@ impl MemoryScreen {
             .pt(px(space::X5))
             .border_t_1()
             .border_color(p.border)
-            .child(heading(t!("pages.versions").into_owned(), p))
+            .child(crate::ui::layout::heading(p, t!("pages.versions").into_owned()))
             .child(list(String::new(), rows, space::X3, p))
             .into_any_element()
     }

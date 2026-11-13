@@ -1,6 +1,7 @@
 // The first run (apps/web/src/features/first-run.tsx, first-run-connect.tsx; spec 015): in Zorel you always talk to
 // agents, so the person makes their first one before anything else, over the orbits of Zorel's mark. The opening
-// (once, skippable) shows the mark; then connecting an AI (Claude, ChatGPT, Gemini: found, installed from the
+// (once, skippable) carries on from the splash: the same mark at the same size, the agents landing on its orbits as
+// faces, the words rising in; then connecting an AI (Claude, ChatGPT, Gemini: found, installed from the
 // official source or signed in from here; other AIs in Providers); then the first agent, made in the app's Builder.
 // "Set up later" makes a general agent instead. Once the first agent exists, a ready screen says how to go on.
 use std::collections::HashSet;
@@ -24,6 +25,7 @@ use crate::{
         button::{Button, Size, Variant},
         face::AgentFace,
         icon::icon,
+        mark::Mark,
         motion,
         orbit::Orbit,
         space,
@@ -33,6 +35,17 @@ use crate::{
 /// The general agent "Set up later" makes (plain instructions; everything changes later on its page).
 const GENERAL: &str = "You help me with whatever I ask. Understand the request first, ask when something important is unclear, keep answers short, and tell me what you did.";
 const FALLBACK_MODEL: &str = "claude-cli/sonnet";
+/// How much of the orbits shows behind a step's card (the opening shows all of it).
+const DIMMED: f32 = 0.35;
+/// The steps' card: as wide as a reading column, padded like a sheet.
+const CARD_W: f32 = 600.;
+/// The band over the steps (the mark, where you are, "Set up later").
+const BAND_H: f32 = 56.;
+/// The opening's words: right after the splash, or once the mark has drawn itself again.
+const WORDS_SOON_MS: u64 = 250;
+const WORDS_DRAWN_MS: u64 = 700;
+/// Rows and tips come in one after another, this far apart.
+const STAGGER_MS: u64 = 70;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
@@ -53,6 +66,11 @@ pub struct Onboarding {
     /// 1 forward, -1 back: the way the next step slides in.
     dir: f32,
     orbit: Entity<Orbit>,
+    /// The opening's mark: shown drawn when it follows the splash, drawn again on a replay.
+    mark: Entity<Mark>,
+    /// When the opening's words rise in: soon after the splash (the mark is already drawn), later on a replay (as the
+    /// mark finishes drawing itself).
+    words_ms: u64,
     /// The CLIs being installed now.
     installing: HashSet<&'static str>,
     /// Each CLI's version on this computer (none: not installed).
@@ -70,7 +88,15 @@ impl Onboarding {
             store,
             step: if seen { Step::Connect } else { Step::Opening },
             dir: 1.,
-            orbit: cx.new(Orbit::new),
+            orbit: cx.new(|cx| {
+                let mut orbit = Orbit::opening(false, true, cx);
+                if seen {
+                    orbit.dim(DIMMED, cx);
+                }
+                orbit
+            }),
+            mark: cx.new(|cx| Mark::new(false, cx)),
+            words_ms: WORDS_SOON_MS,
             installing: HashSet::new(),
             cli: None,
             error: None,
@@ -121,9 +147,14 @@ impl Onboarding {
         let order = |s: Step| s as i32;
         self.dir = if order(step) >= order(self.step) { 1. } else { -1. };
         self.step = step;
-        if step != Step::Opening {
+        if step == Step::Opening {
+            self.mark = cx.new(|cx| Mark::new(true, cx));
+            self.words_ms = WORDS_DRAWN_MS;
+        } else {
             Prefs::update(cx, |p| p.opening_seen = true);
         }
+        let shown = if step == Step::Opening { 1. } else { DIMMED };
+        self.orbit.update(cx, |o, cx| o.dim(shown, cx));
         cx.notify();
     }
 
@@ -201,36 +232,33 @@ impl Onboarding {
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
+        let opening = self.step == Step::Opening;
         let body = match self.step {
             Step::Opening => self.opening(p, cx),
             Step::Connect => self.connect(p, window, cx),
             Step::Agent => self.agent(p, cx),
         };
-        let steps = (self.step != Step::Opening).then(|| {
-            let at = if self.step == Step::Connect { 0 } else { 1 };
-            div().flex().items_center().gap(px(space::X3)).children(
-                [t!("firstRun.steps.connect"), t!("firstRun.steps.agent")]
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, s)| {
-                        let on = i == at;
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .child(
-                                div()
-                                    .w(px(if on { 28. } else { 12. }))
-                                    .h(px(4.))
-                                    .rounded_full()
-                                    .bg(if on { p.accent } else { p.border_strong }),
-                            )
-                            .when(on, |d| {
-                                d.child(div().text_sm().text_color(p.text_muted).child(s.into_owned()))
-                            })
-                    }),
+        // The steps sit on an opaque card over the dimmed orbits; the opening stands on the orbits themselves (and
+        // doesn't slide: it carries on from the splash).
+        let body = if opening {
+            body
+        } else {
+            motion::slide_in(
+                div()
+                    .w_full()
+                    .max_w(px(CARD_W))
+                    .p(px(space::X8))
+                    .rounded(px(theme::tokens::RADIUS_SHEET))
+                    .bg(p.bg_surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .shadow_lg()
+                    .child(body),
+                SharedString::from(format!("onboarding-{:?}", self.step)),
+                motion::SLIDE_MS,
+                24. * self.dir,
             )
-        });
+        };
         div()
             .id("onboarding")
             .relative()
@@ -240,92 +268,176 @@ impl Onboarding {
             .child(div().absolute().inset_0().child(self.orbit.clone()))
             .child(
                 div()
-                    .relative()
-                    .size_full()
+                    .absolute()
+                    .inset_0()
                     .flex()
-                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .px(px(space::X6))
-                    .gap(px(space::X6))
-                    .children(steps)
-                    .child(motion::slide_in(
-                        div().w_full().max_w(px(600.)).child(body),
-                        SharedString::from(format!("onboarding-{:?}", self.step)),
-                        motion::SLIDE_MS,
-                        24. * self.dir,
-                    )),
+                    .when(!opening, |d| d.px(px(space::X6)))
+                    .child(body),
             )
+            .child(self.band(p, cx))
             .into_any_element()
     }
 
-    /// The opening: the mark, the name, one line, and on.
+    /// Over the steps: the mark and name, where you are (a pill per step, the current one long), "Set up later".
+    /// Over the opening: only "Skip", once the words are in.
+    fn band(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let band = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .h(px(BAND_H))
+            .px(px(space::X6))
+            .flex()
+            .items_center();
+        if self.step == Step::Opening {
+            return band
+                .justify_end()
+                .child(motion::enter_after(
+                    div().child(
+                        Button::new("opening-skip", t!("firstRun.skip").into_owned())
+                            .variant(Variant::Ghost)
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Step::Connect, cx))),
+                    ),
+                    "opening-skip",
+                    self.words_ms + 600,
+                    motion::RISE_MS,
+                    0.,
+                ))
+                .into_any_element();
+        }
+        let at = if self.step == Step::Connect { 0 } else { 1 };
+        let label = [t!("firstRun.steps.connect"), t!("firstRun.steps.agent")][at].clone();
+        let pill = |i: usize| {
+            let current = i == at;
+            let pill = div()
+                .h(px(4.))
+                .w(px(12.))
+                .rounded_full()
+                .bg(if i <= at { p.accent } else { p.border_strong });
+            if current {
+                pill.with_animation(
+                    SharedString::from(format!("onboarding-pill-{at}")),
+                    Animation::new(motion::ms(motion::SLIDE_MS)).with_easing(ease_out_quint()),
+                    |el, t| el.w(px(12. + 16. * t)),
+                )
+                .into_any_element()
+            } else {
+                pill.into_any_element()
+            }
+        };
+        band.child(
+            div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .gap(px(space::X2))
+                .child(svg().path(assets::LOGO).size(px(18.)).text_color(p.text))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(t!("firstRun.brand").into_owned()),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X1_5))
+                        .child(pill(0))
+                        .child(pill(1)),
+                )
+                .child(div().text_sm().text_color(p.text_muted).child(label.into_owned())),
+        )
+        .child(
+            div().flex_1().flex().justify_end().child(
+                Button::new("onboarding-later", t!("firstRun.later").into_owned())
+                    .variant(Variant::Ghost)
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.later(cx))),
+            ),
+        )
+        .into_any_element()
+    }
+
+    /// The opening: the splash's mark, where the splash left it, with the agents landing on its orbits; then one line,
+    /// what happens next, and on.
     fn opening(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        let words_ms = self.words_ms;
+        let words = |el: Div, key: &'static str, delay: u64| {
+            motion::enter_after(el, key, words_ms + delay, motion::RISE_MS, 12.)
+        };
+        let under = div()
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(space::X5))
             .text_center()
-            .child(motion::enter(
+            .child(words(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(72.))
-                    .rounded(px(22.))
-                    .bg(p.bg_surface)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(svg().path(assets::LOGO).size(px(40.)).text_color(p.text)),
-                "opening-mark",
-                700,
-                12.,
-            ))
-            .child(
-                div()
-                    .text_size(px(40.))
+                    .mt(px(space::X10))
+                    .text_size(px(34.))
+                    .line_height(px(42.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(t!("firstRun.brand").into_owned()),
-            )
-            .child(
+                    .child(t!("firstRun.openingTitle").into_owned()),
+                "opening-title",
+                0,
+            ))
+            .child(words(
                 div()
-                    .text_size(px(17.))
+                    .mt(px(space::X2_5))
+                    .text_size(px(16.))
                     .text_color(p.text_secondary)
-                    .max_w(px(420.))
-                    .child(t!("firstRun.opening").into_owned()),
-            )
-            .child(
-                Button::new("opening-go", t!("firstRun.continue").into_owned())
-                    .icon(IconName::ArrowRight)
-                    .variant(Variant::Primary)
-                    .on_click(cx.listener(|this, _, _, cx| this.go(Step::Connect, cx))),
-            )
-            .into_any_element()
+                    .child(t!("firstRun.openingLede").into_owned()),
+                "opening-lede",
+                120,
+            ))
+            .child(words(
+                div().mt(px(space::X8)).child(
+                    Button::new("opening-go", t!("firstRun.continue").into_owned())
+                        .trailing(IconName::ArrowRight)
+                        .variant(Variant::Primary)
+                        .size(Size::Lg)
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Step::Connect, cx))),
+                ),
+                "opening-go",
+                260,
+            ));
+        crate::ui::mark::centred(self.mark.clone(), crate::app::SPLASH_MARK, under).into_any_element()
     }
 
-    /// The step's foot: back, and "Set up later".
-    fn foot(&self, back: Option<(String, Step)>, cx: &mut Context<Self>) -> Div {
+    /// A step's foot, under a hairline: a quiet way aside on the left, back and the step's main move on the right.
+    fn foot(
+        &self,
+        aside: AnyElement,
+        back: Option<(String, Step)>,
+        main: AnyElement,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         div()
             .flex()
             .items_center()
-            .justify_between()
-            .child(match back {
-                Some((label, to)) => Button::new("onboarding-back", label)
-                    .icon(IconName::ChevronLeft)
-                    .variant(Variant::Ghost)
-                    .size(Size::Sm)
-                    .on_click(cx.listener(move |this, _, _, cx| this.go(to, cx)))
-                    .into_any_element(),
-                None => div().into_any_element(),
+            .gap(px(space::X2))
+            .pt(px(space::X5))
+            .border_t_1()
+            .border_color(p.border)
+            .child(aside)
+            .child(div().flex_1())
+            .when_some(back, |d, (label, to)| {
+                d.child(
+                    Button::new("onboarding-back", label)
+                        .variant(Variant::Ghost)
+                        .on_click(cx.listener(move |this, _, _, cx| this.go(to, cx))),
+                )
             })
-            .child(
-                Button::new("onboarding-later", t!("firstRun.later").into_owned())
-                    .variant(Variant::Ghost)
-                    .size(Size::Sm)
-                    .disabled(self.busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.later(cx))),
-            )
+            .child(main)
     }
 
     fn connect(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -345,78 +457,58 @@ impl Onboarding {
             self.subscription("codex", "codex", codex, p, window, cx),
             self.antigravity(p, cx),
         ];
-        let card = div()
-            .flex()
-            .flex_col()
-            .rounded(px(theme::tokens::RADIUS_CARD))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.bg_surface)
-            .shadow_lg()
-            .children(rows.into_iter().enumerate().map(|(i, r)| {
-                div()
-                    .when(i > 0, |d| {
-                        d.border_t_1().border_color(crate::screens::settings::divider(p))
-                    })
-                    .child(r)
-            }));
+        let main = if looking && !ready {
+            div()
+                .text_sm()
+                .text_color(p.text_muted)
+                .child(t!("firstRun.looking").into_owned())
+                .into_any_element()
+        } else {
+            Button::new("onboarding-continue", t!("firstRun.continue").into_owned())
+                .trailing(IconName::ArrowRight)
+                .variant(Variant::Primary)
+                .disabled(!ready)
+                .on_click(cx.listener(|this, _, _, cx| this.go(Step::Agent, cx)))
+                .into_any_element()
+        };
+        let aside = Button::new("onboarding-other", t!("firstRun.otherAi").into_owned())
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(|_, _, _, cx| {
+                cx.emit(OnboardingEvent::Navigate(Route::Settings {
+                    section: Section::Providers,
+                }))
+            }))
+            .into_any_element();
         div()
             .flex()
             .flex_col()
             .gap(px(space::X6))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X2))
-                    .child(
-                        div()
-                            .text_size(px(30.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("firstRun.connectTitle").into_owned()),
+            .child(heading(
+                t!("firstRun.connectTitle").into_owned(),
+                t!("firstRun.connectLede").into_owned(),
+                p,
+            ))
+            .child(div().flex().flex_col().gap(px(space::X1)).mx(px(-space::X3)).children(
+                rows.into_iter().enumerate().map(|(i, r)| {
+                    motion::enter_after(
+                        div().child(r),
+                        SharedString::from(format!("engine-row-{i}")),
+                        120 + STAGGER_MS * i as u64,
+                        motion::RISE_MS,
+                        8.,
                     )
-                    .child(
-                        div()
-                            .text_color(p.text_muted)
-                            .child(t!("firstRun.connectLede").into_owned()),
-                    ),
-            )
-            .child(card)
+                }),
+            ))
             .when_some(self.error.clone(), |d, e| {
                 d.child(div().text_sm().text_color(p.danger).child(e))
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        Button::new("onboarding-other", t!("firstRun.otherAi").into_owned())
-                            .icon(IconName::KeyRound)
-                            .variant(Variant::Ghost)
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(OnboardingEvent::Navigate(Route::Settings {
-                                    section: Section::Providers,
-                                }))
-                            })),
-                    )
-                    .child(if ready {
-                        Button::new("onboarding-continue", t!("firstRun.continue").into_owned())
-                            .icon(IconName::ArrowRight)
-                            .variant(Variant::Primary)
-                            .on_click(cx.listener(|this, _, _, cx| this.go(Step::Agent, cx)))
-                            .into_any_element()
-                    } else if looking {
-                        div()
-                            .text_sm()
-                            .text_color(p.text_muted)
-                            .child(t!("firstRun.looking").into_owned())
-                            .into_any_element()
-                    } else {
-                        div().into_any_element()
-                    }),
-            )
-            .child(self.foot(Some((t!("firstRun.replay").into_owned(), Step::Opening)), cx))
+            .child(self.foot(
+                aside,
+                Some((t!("firstRun.back").into_owned(), Step::Opening)),
+                main,
+                p,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -447,7 +539,7 @@ impl Onboarding {
             (_, s) => t!(format!("firstRun.engineState.{s}")).into_owned(),
         };
         let action: AnyElement = match state {
-            "ready" => icon(IconName::Check, 16.).text_color(p.success).into_any_element(),
+            "ready" => done_check(provider, p),
             "missing" => Button::new(
                 SharedString::from(format!("install-{cli}")),
                 t!("providers.install").into_owned(),
@@ -508,7 +600,7 @@ impl Onboarding {
         }
         .into_owned();
         let action: AnyElement = match state {
-            "ready" => icon(IconName::Check, 16.).text_color(p.success).into_any_element(),
+            "ready" => done_check("antigravity", p),
             "missing" => Button::new("install-antigravity", t!("providers.install").into_owned())
                 .icon(IconName::ArrowUp)
                 .variant(Variant::Secondary)
@@ -523,7 +615,7 @@ impl Onboarding {
                 .child(
                     div()
                         .px(px(space::X1_5))
-                        .rounded(px(4.))
+                        .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.bg_control)
                         .font_family(crate::ui::code::MONO)
                         .text_xs()
@@ -560,6 +652,46 @@ impl Onboarding {
             t!("firstRun.howPropose"),
             t!("firstRun.howReview"),
         ];
+        let mut steps = div().flex().flex_wrap().items_center().gap(px(space::X3));
+        for (i, s) in how.into_iter().enumerate() {
+            if i > 0 {
+                steps = steps.child(div().w(px(16.)).h(px(1.)).bg(p.border_strong));
+            }
+            steps = steps.child(motion::enter_after(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .text_sm()
+                    .text_color(p.text_secondary)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(20.))
+                            .rounded_full()
+                            .bg(p.bg_control)
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child((i + 1).to_string()),
+                    )
+                    .child(s.into_owned()),
+                SharedString::from(format!("how-{i}")),
+                160 + STAGGER_MS * i as u64,
+                motion::RISE_MS,
+                6.,
+            ));
+        }
+        let main = Button::new("onboarding-create", t!("firstRun.createAgent").into_owned())
+            .trailing(IconName::ArrowRight)
+            .variant(Variant::Primary)
+            .disabled(!ready)
+            .on_click(cx.listener(|_, _, _, cx| {
+                Prefs::update(cx, |p| p.first_agent_pending = true);
+                cx.emit(OnboardingEvent::Navigate(Route::Builder { project_id: None }))
+            }))
+            .into_any_element();
         div()
             .flex()
             .flex_col()
@@ -567,64 +699,83 @@ impl Onboarding {
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(space::X2))
-                    .child(
-                        div()
-                            .text_size(px(30.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("firstRun.agentTitle").into_owned()),
-                    )
-                    .child(
-                        div()
-                            .text_color(p.text_muted)
-                            .child(t!("firstRun.agentLede").into_owned()),
-                    ),
+                    .items_start()
+                    .gap(px(space::X4))
+                    .child(motion::enter_after(
+                        div().flex_none().child(AgentFace::new("first-agent-face", 0).size(48.)),
+                        "first-agent-face",
+                        80,
+                        motion::RISE_MS,
+                        10.,
+                    ))
+                    .child(heading(
+                        t!("firstRun.agentTitle").into_owned(),
+                        t!("firstRun.agentLede").into_owned(),
+                        p,
+                    )),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_x(px(space::X4))
-                    .gap_y(px(space::X1))
-                    .children(how.into_iter().enumerate().map(|(i, s)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .text_sm()
-                            .text_color(p.text_muted)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(px(18.))
-                                    .rounded_full()
-                                    .bg(p.bg_control)
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.text_secondary)
-                                    .child((i + 1).to_string()),
-                            )
-                            .child(s.into_owned())
-                    })),
-            )
-            .child(
-                div().flex().child(
-                    Button::new("onboarding-create", t!("firstRun.createAgent").into_owned())
-                        .icon(IconName::ArrowRight)
-                        .variant(Variant::Primary)
-                        .disabled(!ready)
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            Prefs::update(cx, |p| p.first_agent_pending = true);
-                            cx.emit(OnboardingEvent::Navigate(Route::Builder { project_id: None }))
-                        })),
-                ),
-            )
-            .child(self.foot(Some((t!("firstRun.back").into_owned(), Step::Connect)), cx))
+            .child(steps)
+            .child(self.foot(
+                div().into_any_element(),
+                Some((t!("firstRun.back").into_owned(), Step::Connect)),
+                main,
+                p,
+                cx,
+            ))
             .into_any_element()
     }
+}
+
+/// A step's title and the line under it.
+fn heading(title: String, lede: String, p: &Palette) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(space::X2))
+        .child(
+            div()
+                .text_size(px(28.))
+                .line_height(px(34.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(
+            div()
+                .text_size(px(15.))
+                .line_height(px(23.))
+                .text_color(p.text_secondary)
+                .child(lede),
+        )
+}
+
+/// An AI that is ready: a green disc with a check that pops in when it gets there.
+fn done_check(provider: &str, p: &Palette) -> AnyElement {
+    const SIZE: f32 = 26.;
+    let (bg, fg) = (p.success, p.bg_canvas);
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(SIZE))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(bg)
+                .size(px(SIZE))
+                .child(icon(IconName::Check, 14.).text_color(fg))
+                .with_animation(
+                    SharedString::from(format!("ready-check-{provider}")),
+                    Animation::new(motion::ms(motion::RISE_MS)),
+                    |el, t| el.size(px(SIZE * crate::ui::mark::pop(t).max(0.))).opacity(t),
+                ),
+        )
+        .into_any_element()
 }
 
 /// One AI on "Connect an AI": its mark, name and where it stands, and the one move that fits.
@@ -641,9 +792,12 @@ fn engine_line(
         .flex()
         .items_center()
         .gap(px(space::X3))
-        .px(px(space::X4))
-        .py(px(space::X3))
-        .child(brand::tile(mark, &name, assets::provider_tint(mark.unwrap_or("")), 28.))
+        .min_h(px(64.))
+        .px(px(space::X3))
+        .py(px(space::X2_5))
+        .rounded(px(theme::tokens::RADIUS_CARD - 4.))
+        .when(ready, |d| d.bg(p.success_faint))
+        .child(brand::tile(mark, &name, assets::provider_tint(mark.unwrap_or("")), 40.))
         .child(
             div()
                 .flex()
@@ -702,13 +856,8 @@ pub(crate) fn ready(
         .px(px(space::X6))
         .bg(p.bg_canvas)
         .text_center()
-        .child(motion::enter(
-            div().child(AgentFace::new("ready-face", tone).size(64.)),
-            "ready-face",
-            700,
-            16.,
-        ))
-        .child(
+        .child(arrival(tone, p))
+        .child(motion::enter_after(
             div()
                 .flex()
                 .flex_col()
@@ -727,23 +876,33 @@ pub(crate) fn ready(
                         .text_color(p.text_secondary)
                         .child(t!("firstRun.readyLede").into_owned()),
                 ),
-        )
-        .child(
+            "ready-words",
+            READY_WORDS_MS,
+            motion::RISE_MS,
+            12.,
+        ))
+        .child(motion::enter_after(
             div()
                 .flex()
                 .gap(px(space::X2))
                 .child(
                     Button::new("ready-start", t!("firstRun.readyStart").into_owned())
                         .variant(Variant::Primary)
+                        .size(Size::Lg)
                         .on_click(done(Route::Home { project_id: None })),
                 )
                 .child(
                     Button::new("ready-more", t!("firstRun.readyMore").into_owned())
                         .variant(Variant::Ghost)
+                        .size(Size::Lg)
                         .on_click(done(Route::Builder { project_id: None })),
                 ),
-        )
-        .child(
+            "ready-actions",
+            READY_WORDS_MS + 160,
+            motion::RISE_MS,
+            12.,
+        ))
+        .child(motion::enter_after(
             div()
                 .flex()
                 .flex_wrap()
@@ -772,7 +931,7 @@ pub(crate) fn ready(
                         .child(
                             div()
                                 .px(px(space::X1_5))
-                                .rounded(px(4.))
+                                .rounded(px(crate::theme::tokens::RADIUS_TAG))
                                 .border_1()
                                 .border_color(p.border_strong)
                                 .text_xs()
@@ -780,6 +939,82 @@ pub(crate) fn ready(
                                 .child("⌘K"),
                         )
                         .child(t!("firstRun.readyTipSearch").into_owned()),
+                ),
+            "ready-tips",
+            READY_WORDS_MS + 360,
+            motion::RISE_MS,
+            8.,
+        ))
+        .into_any_element()
+}
+
+/// When the ready screen's words rise in: as the face settles on its orbit.
+const READY_WORDS_MS: u64 = 650;
+/// The arrival's stage, the face on it, and how long a ripple takes to fade out.
+const STAGE: f32 = 200.;
+const ARRIVING: f32 = 80.;
+const RIPPLE_MS: u64 = 2400;
+
+/// The new agent arrives (Onb4): its face drops onto an orbit and lands with a little bounce, a dot settles on the
+/// orbit's top, and the orbit answers with two ripples in the agent's hue, over and over, quietly.
+fn arrival(tone: usize, p: &Palette) -> AnyElement {
+    let hue = crate::ui::face::hue(p, tone);
+    let ripple = |key: &'static str, phase: f32| {
+        div()
+            .absolute()
+            .rounded_full()
+            .border_1()
+            .border_color(hue)
+            .with_animation(key, Animation::new(motion::ms(RIPPLE_MS)).repeat(), move |el, t| {
+                let t = (t + phase).fract();
+                let k = crate::ui::motion::ease_out_cubic(t);
+                let side = ARRIVING + (STAGE * 1.36 - ARRIVING) * k;
+                el.size(px(side))
+                    .left(px((STAGE - side) / 2.))
+                    .top(px((STAGE - side) / 2.))
+                    .opacity(0.7 * (1. - t))
+            })
+    };
+    let start = (STAGE - ARRIVING) / 2.;
+    div()
+        .relative()
+        .flex_none()
+        .size(px(STAGE))
+        .child(ripple("ready-ripple-a", 0.))
+        .child(ripple("ready-ripple-b", 0.5))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_full()
+                .border_1()
+                .border_color(p.border_strong),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(start))
+                .top(px(start))
+                .child(AgentFace::new("ready-face", tone).size(ARRIVING))
+                .with_animation("ready-land", Animation::new(motion::ms(900)), move |el, t| {
+                    el.top(px(start - 120. * (1. - crate::ui::mark::pop(t))))
+                        .opacity((t * 3.).min(1.))
+                }),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(STAGE / 2. - 8.))
+                .top(px(-8.))
+                .size(px(16.))
+                .rounded_full()
+                .bg(p.text)
+                .border_4()
+                .border_color(p.bg_canvas)
+                .with_animation(
+                    "ready-dot",
+                    Animation::new(motion::ms(900)).with_easing(|t| ((t - 0.55) / 0.45).clamp(0., 1.)),
+                    |el, t| el.opacity(t),
                 ),
         )
         .into_any_element()

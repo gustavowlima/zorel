@@ -6,6 +6,7 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui_kit::*;
 
+use crate::ui::Action;
 use crate::ui::text_select;
 
 pub struct Selectable {
@@ -19,9 +20,6 @@ pub struct Selectable {
     /// Rounded washes under ranges of the text (a mention's chip).
     chips: Vec<(Range<usize>, Hsla)>,
 }
-
-/// What clicking a range does (open a URL, open an agent).
-pub type Action = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 impl Selectable {
     /// `highlights` style ranges of `text`; `color` paints the selection.

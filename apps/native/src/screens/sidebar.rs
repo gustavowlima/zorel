@@ -3,7 +3,7 @@
 // (waiting for you, then working), then chats never placed by hand by latest activity, then the placed ones. Five chats
 // per group until "Show more"; the open chat always shows. Folded (⌘B) it is a 56px rail of the places. Its folded
 // state, open projects and closed sections are remembered (state/prefs.rs).
-// Row menus and new project: sidebar_actions.rs; the foot (usage, pause, settings): sidebar_foot.rs.
+// Row menus and new project: sidebar_actions.rs; the foot (where you work, usage, pause, settings): sidebar_foot.rs.
 // ponytail: Routines and Memory stay disabled until their screens exist.
 use std::{
     collections::{HashMap, HashSet},
@@ -21,7 +21,7 @@ use order::*;
 pub use order::{face_state, lifted, ordered};
 use rows::*;
 
-use crate::ui::button::{Button, Size};
+use crate::ui::button::{Button, Size, Variant};
 use crate::ui::icon::{self, icon};
 use crate::ui::{motion, space};
 
@@ -81,6 +81,9 @@ pub struct Sidebar {
     pub pending: usize,
     /// The chats and projects list: whether more lies past its top or bottom edge (its fades).
     list_scroll: ScrollHandle,
+    /// Whether each team server answered when last asked, and when that was (the place picker's dots).
+    answers: HashMap<String, bool>,
+    asked_at: Option<std::time::Instant>,
 }
 
 impl Sidebar {
@@ -98,7 +101,119 @@ impl Sidebar {
             route: Route::default(),
             pending: 0,
             list_scroll: ScrollHandle::new(),
+            answers: HashMap::new(),
+            asked_at: None,
         }
+    }
+
+    /// Asks each team server whether it answers (GET /api/server), at most every half minute while the sidebar draws:
+    /// the picker's dots. The open place answers by being here.
+    fn ask_servers(&mut self, cx: &mut Context<Self>) {
+        // ponytail: re-asked on redraw after 30s, not on the picker opening (the menu's items can't reach cx).
+        if self
+            .asked_at
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(30))
+        {
+            return;
+        }
+        self.asked_at = Some(std::time::Instant::now());
+        let origins: Vec<String> = cx
+            .global::<crate::shell::servers::Servers>()
+            .servers
+            .iter()
+            .map(|s| s.origin.clone())
+            .collect();
+        for origin in origins {
+            cx.spawn(async move |this, cx| {
+                let key = origin.clone();
+                let ok = crate::runtime::spawn(crate::shell::servers::answers(origin))
+                    .await
+                    .unwrap_or(false);
+                let _ = this.update(cx, |this, cx| {
+                    this.answers.insert(key, ok);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// The foot's place switcher: with team servers, the place picker (this computer and each server, whether it answers,
+    /// ⌘1…⌘9, Add a server); without, Zorel.
+    pub(crate) fn place_picker(&mut self, folded: bool, cx: &mut Context<Self>) -> AnyElement {
+        use crate::shell::servers::{LOCAL, Servers, host_of};
+        let servers = cx.global::<Servers>().clone();
+        if !servers.servers.is_empty() {
+            self.ask_servers(cx);
+        }
+        let current = crate::app::current_place(cx);
+        let answers = self.answers.clone();
+        let mac = cfg!(target_os = "macos");
+        let items: crate::ui::menu::Items = std::rc::Rc::new(move || {
+            let mut menu = crate::ui::menu::Menu::default();
+            for (i, place) in servers.places().into_iter().enumerate() {
+                let here = place == current;
+                let online = place == LOCAL || here || answers.get(place).copied().unwrap_or(true);
+                let (name, hint, mark) = match place {
+                    LOCAL => (
+                        t!("servers.thisComputer").into_owned(),
+                        t!("servers.thisComputerHint").into_owned(),
+                        IconName::Monitor,
+                    ),
+                    origin => (
+                        servers.name_of(origin).unwrap_or(host_of(origin)).to_string(),
+                        if online {
+                            host_of(origin).to_string()
+                        } else {
+                            t!("servers.offline").into_owned()
+                        },
+                        IconName::Server,
+                    ),
+                };
+                let target = place.to_string();
+                menu = menu
+                    .item(name, move |_, cx| crate::app::switch_place(target.clone(), cx))
+                    .icon(mark)
+                    .hint(hint, !online)
+                    .checked(here);
+                if place != LOCAL {
+                    menu = menu.online(online);
+                }
+                if i < 9 {
+                    menu = menu.shortcut(format!("{}{}", if mac { "⌘" } else { "Ctrl " }, i + 1));
+                }
+            }
+            // Adding a server lives in this computer's Settings.
+            if current == LOCAL {
+                menu = menu
+                    .separator()
+                    .act("servers.add", crate::screens::settings::places::add_dialog);
+            }
+            menu.build()
+        });
+        // Where you work now: this computer or a team server, its mark and name; the list opens upward.
+        let here = crate::app::current_place(cx);
+        let mark = if here == LOCAL {
+            IconName::Monitor
+        } else {
+            IconName::Server
+        };
+        let name = crate::app::place_name(&here, cx);
+        let trigger = if folded {
+            Button::icon_only("place-picker", mark, t!("servers.pick").into_owned()).size(Size::Md)
+        } else {
+            Button::new("place-picker", name)
+                .icon(mark)
+                .variant(Variant::Ghost)
+                .trailing(IconName::ChevronUp)
+                .name(t!("servers.pick").into_owned())
+        };
+        div()
+            .flex()
+            .min_w_0()
+            .items_center()
+            .child(crate::ui::menu::dropdown("place-picker-menu", trigger, items).anchor(Anchor::BottomLeft))
+            .into_any_element()
     }
 
     /// Whether it is the narrow rail (the window's title strip then clears the traffic lights itself).
@@ -132,7 +247,7 @@ fn place_look(id: &str) -> (String, IconName) {
     const LOOK: [(&str, &str, IconName); 5] = [
         ("nav-home", "nav.homeScreen", IconName::House),
         ("nav-inbox", "nav.needsYou", IconName::Inbox),
-        ("nav-agents", "nav.agents", IconName::Bot),
+        ("nav-agents", "nav.agents", IconName::Orbit),
         ("nav-routines", "nav.routines", IconName::AlarmClock),
         ("nav-memory", "nav.memory", IconName::Brain),
     ];
@@ -165,6 +280,7 @@ impl Sidebar {
         let p = theme::palette(window);
         // A narrow window keeps the rail (the web folds below 900px), whatever was chosen.
         let folded = Prefs::get(cx).sidebar_folded || window.viewport_size().width < px(NARROW);
+        let place_switch = self.place_picker(folded, cx);
         let width = spring(
             "sidebar-width",
             px(if folded { RAIL_WIDTH } else { OPEN_WIDTH }),
@@ -295,7 +411,7 @@ impl Sidebar {
             place(
                 self,
                 "nav-agents",
-                IconName::Bot,
+                IconName::Orbit,
                 t!("nav.agents").into_owned(),
                 Some(Route::Agents),
                 cx,
@@ -629,35 +745,19 @@ impl Sidebar {
             .icon(IconName::Search)
             .rail(true)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SidebarEvent::Palette)));
-        let search = div()
-            .id("search")
-            .cursor_pointer()
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(SidebarEvent::Palette)))
-            .flex()
-            .items_center()
-            .gap(px(space::X2))
-            .h(px(tokens::CONTROL_H))
-            // Folded, the search is a square on the rail's column, its glass centred like the places' marks.
-            .px(px(space::X2_5))
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(p.bg_control)
-            .text_color(p.text_muted)
-            .child(icon(IconName::Search, icon::MD))
-            .when(!folded, |s| {
-                s.child(div().flex_1().truncate().child(t!("nav.searchOrGo").into_owned()))
-                    .child(
-                        div()
-                            .px(px(space::X1))
-                            .h(px(18.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(5.))
-                            .border_1()
-                            .border_color(p.border_strong)
-                            .text_size(px(10.5))
-                            .child(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }),
-                    )
-            });
+        // Open, the search is one icon beside the fold (the palette says the rest; ⌘K in its name).
+        let search = Button::icon_only(
+            "search",
+            IconName::Search,
+            format!(
+                "{} ({})",
+                t!("nav.searchOrGo"),
+                if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }
+            ),
+        )
+        .size(Size::Sm)
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(SidebarEvent::Palette)));
+        let pause = crate::screens::sidebar_foot::pause_button(&self.store, Size::Sm, cx);
 
         div()
             .w(width)
@@ -673,7 +773,7 @@ impl Sidebar {
                 space::X3
             }))
             .pt(px(crate::ui::header::TOP)) // clears the traffic lights; the title strip shares it
-            .bg(p.bg_sidebar)
+            .bg(theme::frame(p))
             .text_color(p.text_secondary)
             .child(
                 div()
@@ -698,10 +798,12 @@ impl Sidebar {
                                 .text_color(p.text)
                                 .child(t!("app.name").into_owned()),
                         )
+                        .child(search)
+                        .child(pause)
                     })
                     .child(fold),
             )
-            .map(|c| if folded { c.child(rail_search) } else { c.child(search) })
+            .when(folded, |c| c.child(rail_search))
             .child({
                 let view = cx.entity().downgrade();
                 self.flip.list("places", places, space::X0_5, reordering, move |cx| {
@@ -721,8 +823,8 @@ impl Sidebar {
                         .map(|d| if top { d.top_0() } else { d.bottom_0() })
                         .bg(linear_gradient(
                             if top { 180. } else { 0. },
-                            linear_color_stop(p.bg_sidebar, 0.),
-                            linear_color_stop(motion::fade(p.bg_sidebar, 0.), 1.),
+                            linear_color_stop(theme::frame(p), 0.),
+                            linear_color_stop(motion::fade(theme::frame(p), 0.), 1.),
                         ))
                 };
                 c.child(
@@ -752,6 +854,6 @@ impl Sidebar {
                 )
             })
             .when(folded, |c| c.items_center().child(div().flex_1())) // folded: one centred column, the foot at the bottom
-            .child(self.foot(folded, window, cx))
+            .child(self.foot(folded, place_switch, window, cx))
     }
 }

@@ -15,7 +15,7 @@ use gpui_kit::{
 /// A colour easing between states (hover, focus, selection).
 pub const HOVER_MS: u64 = 150;
 /// A press sinking and springing back.
-pub const PRESS_MS: u64 = 220;
+const PRESS_MS: u64 = 220;
 /// Something opening or closing in place (the sidebar's width, a section's chevron).
 pub const SETTLE_MS: u64 = 200;
 /// A marker moving to the new choice (segmented, tabs).
@@ -40,7 +40,7 @@ pub fn slide_in<E: IntoElement + Styled + 'static>(
     element
         .with_animation(
             key,
-            Animation::new(ms(ms_)).with_easing(ease_out_quint),
+            Animation::new(ms(ms_)).with_easing(ease_out_quint()),
             move |el, t| el.opacity(t).relative().left(px(from * (1. - t))),
         )
         .into_any_element()
@@ -60,7 +60,29 @@ pub fn enter<E: IntoElement + Styled + 'static>(
     element
         .with_animation(
             key,
-            Animation::new(ms(ms_)).with_easing(ease_out_quint),
+            Animation::new(ms(ms_)).with_easing(ease_out_quint()),
+            move |el, t| el.opacity(t).relative().top(px(rise * (1. - t))),
+        )
+        .into_any_element()
+}
+
+/// Something rising into a composed screen (the splash's and first run's words): slower than a list row.
+pub const RISE_MS: u64 = 520;
+
+/// `enter` after `delay` ms (staggered openings): invisible and low until then, once per `key`.
+pub fn enter_after<E: IntoElement + Styled + 'static>(
+    element: E,
+    key: impl Into<ElementId>,
+    delay: u64,
+    ms_: u64,
+    rise: f32,
+) -> AnyElement {
+    let wait = delay as f32 / (delay + ms_) as f32;
+    let ease = ease_out_quint();
+    element
+        .with_animation(
+            key,
+            Animation::new(ms(delay + ms_)).with_easing(move |t| ease(((t - wait) / (1. - wait)).max(0.))),
             move |el, t| el.opacity(t).relative().top(px(rise * (1. - t))),
         )
         .into_any_element()
@@ -87,11 +109,6 @@ pub fn settle(ms_: u64) -> Spring {
 /// A gentle ease-out (cubic): the motion spreads over the whole duration, so a slide reads as a slide.
 pub fn ease_out_cubic(t: f32) -> f32 {
     1. - (1. - t).powi(3)
-}
-
-/// Zeron's EASE_OUT_QUINT feel for entrances: fast out, soft landing.
-pub fn ease_out_quint(t: f32) -> f32 {
-    1. - (1. - t).powi(5)
 }
 
 /// A control's live pointer state, kept across renders under its element id.
@@ -144,7 +161,7 @@ pub fn color(id: &ElementId, channel: &str, target: Rgba, window: &mut Window, c
 
 /// A colour with premultiplied alpha, the space colours mix in without fringes.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Paint([f32; 4]);
+struct Paint([f32; 4]);
 
 impl From<Rgba> for Paint {
     fn from(c: Rgba) -> Self {

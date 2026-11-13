@@ -8,10 +8,14 @@ pub mod diff;
 pub mod drawer;
 pub mod face;
 pub mod field;
+pub mod file_kind;
+pub mod folder_browser;
 pub mod header;
 pub mod icon;
+pub mod layer;
 pub mod layout;
 pub mod loader;
+pub mod mark;
 pub mod markdown;
 pub mod menu;
 pub mod motion;
@@ -29,3 +33,6 @@ pub mod space;
 pub mod step_tree;
 pub mod switch;
 pub mod text_select;
+
+/// A handler with nothing to pass (a click, a close, a toggle, a menu pick): the one callback shape they all share.
+pub type Action = std::rc::Rc<dyn Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + 'static>;

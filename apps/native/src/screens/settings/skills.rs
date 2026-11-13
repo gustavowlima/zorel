@@ -395,7 +395,7 @@ impl Settings {
             )
             .child(
                 div()
-                    .p(px(space::X4))
+                    .p(px(crate::ui::layout::CONTENT_PAD))
                     .rounded(px(theme::tokens::RADIUS_CARD))
                     .border_1()
                     .border_color(p.border)
@@ -479,7 +479,7 @@ impl Settings {
             ))
             .child(
                 div()
-                    .p(px(space::X4))
+                    .p(px(crate::ui::layout::CONTENT_PAD))
                     .rounded(px(theme::tokens::RADIUS_CARD))
                     .border_1()
                     .border_color(p.border)

@@ -13,7 +13,9 @@ use crate::{
     ui::diff,
 };
 
-pub const MIN_WIDTH: f32 = 360.;
+const MIN_WIDTH: f32 = 360.;
+/// What the conversation keeps beside the panel: room for a reply and the message box.
+const CHAT_MIN: f32 = 420.;
 const DEFAULT_WIDTH: f32 = 560.;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -79,19 +81,24 @@ pub(super) fn delta(added: f64, removed: f64, p: &Palette) -> Div {
         .child(div().text_color(p.danger).child(format!("−{removed:.0}")))
 }
 
-fn status_mark(status: FileChangeStatus, p: &Palette) -> Div {
+/// A changed file's status letter (A, M, D) in its colour.
+pub(super) fn status_mark(letter: &'static str, color: Rgba) -> Div {
+    div()
+        .flex_none()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(letter)
+}
+
+/// A change's status as its mark, in a fixed column so the paths line up.
+fn change_mark(status: FileChangeStatus, p: &Palette) -> Div {
     let (letter, color) = match status {
         FileChangeStatus::Added => ("A", p.success),
         FileChangeStatus::Modified => ("M", p.warning),
         FileChangeStatus::Deleted => ("D", p.danger),
     };
-    div()
-        .flex_none()
-        .w(px(14.))
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color)
-        .child(letter)
+    status_mark(letter, color).w(px(14.))
 }
 
 impl ChatScreen {
@@ -203,10 +210,21 @@ impl ChatScreen {
         Remote::Loading
     }
 
+    /// The widest the panel may be: what leaves the conversation its room (measured; before the first frame, 70% of
+    /// the window), never under its own minimum.
+    fn side_max(&self, window: &Window) -> f32 {
+        let room = self.room.get();
+        let max = if room > 0. {
+            room - CHAT_MIN
+        } else {
+            f32::from(window.viewport_size().width) * 0.7
+        };
+        max.max(MIN_WIDTH)
+    }
+
     /// The panel's width now (the preference, within what the window allows).
     pub(super) fn side_width(&self, window: &Window) -> f32 {
-        let max = f32::from(window.viewport_size().width) * 0.7;
-        self.side_width.clamp(MIN_WIDTH, max.max(MIN_WIDTH))
+        self.side_width.clamp(MIN_WIDTH, self.side_max(window))
     }
 
     /// The left edge was pressed: a drag resizes until the button is let go.
@@ -216,8 +234,7 @@ impl ChatScreen {
 
     pub(super) fn resize_to(&mut self, x: f32, window: &Window, cx: &mut Context<Self>) {
         let Some((start, width)) = self.resizing else { return };
-        let max = f32::from(window.viewport_size().width) * 0.7;
-        self.side_width = (width + (start - x)).clamp(MIN_WIDTH, max.max(MIN_WIDTH));
+        self.side_width = (width + (start - x)).clamp(MIN_WIDTH, self.side_max(window));
         cx.notify();
     }
 
@@ -255,7 +272,8 @@ impl ChatScreen {
                 .pr(px(space::X1))
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
                 .text_sm()
-                .when(selected, |d| d.bg(p.bg_control).text_color(p.text))
+                .map(|d| crate::ui::layout::chosen(d, selected, p))
+                .when(selected, |d| d.text_color(p.text))
                 .when(!selected, |d| d.text_color(p.text_muted).hover(|s| s.bg(p.bg_control)))
                 .child(icon(tab.icon(), icon::XS))
                 .child(tab.label())
@@ -379,7 +397,7 @@ impl ChatScreen {
                 .flex()
                 .items_center()
                 .gap(px(space::X2_5))
-                .h(px(44.))
+                .h(px(tokens::CONTROL_H_LG))
                 .px(px(space::X3))
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .border_1()
@@ -524,9 +542,9 @@ impl ChatScreen {
                     .h(px(tokens::CONTROL_H))
                     .px(px(space::X2))
                     .rounded(px(tokens::RADIUS_ROW))
-                    .when(selected, |d| d.bg(p.bg_control))
-                    .hover(|s| s.bg(p.bg_control))
-                    .child(status_mark(c.status, p))
+                    .map(|d| crate::ui::layout::chosen(d, selected, p))
+                    .when(!selected, |d| d.hover(|s| s.bg(p.bg_control)))
+                    .child(change_mark(c.status, p))
                     .child(
                         div()
                             .flex_1()

@@ -1,10 +1,10 @@
 // Routines › one run as a row (its outcome, summary, when and how it started) and deleting a routine.
-use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, component::WindowExt as _, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::Value;
 
+use crate::ui::Action;
 use crate::{
     format,
     net::types::{Routine, RoutineRun, RoutineRunOutcome, RoutineRunState},
@@ -17,11 +17,8 @@ use crate::{
 };
 
 /// One run: the outcome's dot, its summary, and when and how it started.
-/// What pressing a run does (its steps, or the reply in its chat).
-pub(super) type OpenRun = Rc<dyn Fn(&mut Window, &mut App)>;
-
 /// `open`: what pressing it does (its steps, or the reply in its chat); none for a row that only tells.
-pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<OpenRun>, p: &theme::tokens::Palette) -> AnyElement {
+pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<Action>, p: &theme::tokens::Palette) -> AnyElement {
     let outcome = run.outcome.as_ref().map(|o| match o {
         RoutineRunOutcome::Nothing => "nothing",
         RoutineRunOutcome::Something => "something",

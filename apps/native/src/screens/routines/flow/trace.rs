@@ -15,7 +15,7 @@ use crate::{
     net::types::{RoutineRunOutcome, RoutineRunState, RoutinesRunDetailSuccess, RunStep, RunStepState},
     route::Route,
     runtime,
-    screens::settings::{heading, list, note},
+    screens::settings::{list, note},
     state::{remote::Remote, store::Store},
     theme::{self, tokens::Palette},
     ui::{
@@ -319,7 +319,7 @@ impl RunTrace {
                     .flex()
                     .flex_col()
                     .gap(px(space::X2))
-                    .child(heading(t!("flows.run.steps").into_owned(), p))
+                    .child(crate::ui::layout::heading(p, t!("flows.run.steps").into_owned()))
                     .child(steps),
             )
             .when(live, |c| {

@@ -247,12 +247,7 @@ impl FlowEditor {
             this.choose(
                 format!("{}-time", n.id),
                 t!("flows.panel.time").into_owned(),
-                (0..96)
-                    .map(|q| {
-                        let hm = format!("{:02}:{:02}", q / 4, (q % 4) * 15);
-                        (hm.clone(), hm)
-                    })
-                    .collect(),
+                crate::format::day_times(15).map(|hm| (hm.clone(), hm)).collect(),
                 n.text("time").to_string(),
                 move |this, v, cx| this.set(&id, "time", Some(json!(v)), cx),
                 cx,
@@ -439,13 +434,8 @@ impl FlowEditor {
         let time = self.choose(
             format!("{}-weekly-time", n.id),
             t!("flows.panel.time").into_owned(),
-            (0..96)
-                .map(|q| {
-                    let hm = format!("{:02}:{:02}", q / 4, (q % 4) * 15);
-                    (hm.clone(), hm)
-                })
-                .collect(),
-            format!("{h:02}:{m:02}"),
+            crate::format::day_times(15).map(|hm| (hm.clone(), hm)).collect(),
+            crate::format::hm(h * 60 + m),
             move |this, v, cx| {
                 let (h, m) = v.split_once(':').unwrap_or(("9", "0"));
                 let cron = kinds::weekly_cron(&at, h.parse().unwrap_or(9), m.parse().unwrap_or(0));
@@ -899,7 +889,7 @@ impl FlowEditor {
             .unwrap_or_default();
         let args = n.config.get("args").cloned().unwrap_or_else(|| json!({}));
         let sources = g.earlier_values(&n.id);
-        let mut out = vec![crate::screens::settings::heading(t!("flows.form.args").into_owned(), p).into_any_element()];
+        let mut out = vec![crate::ui::layout::heading(p, t!("flows.form.args").into_owned()).into_any_element()];
         // A destination's text input is the result itself: not one of the inputs set here.
         let omit = n.text("textField").to_string();
         for (name, prop) in props.into_iter().filter(|(k, _)| *k != omit) {

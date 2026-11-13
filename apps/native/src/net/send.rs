@@ -10,7 +10,8 @@ use crate::net::{http::Http, rpc::Rpc, types::Attachment};
 
 pub async fn deliver(http: &Http, rpc: &Rpc, chat_id: &str, text: &str, files: Vec<PathBuf>) -> Result<(), String> {
     let attachment_ids = upload_all(http, chat_id, files).await?;
-    let mut payload = json!({ "chatId": chat_id, "clientId": format!("native-{}", client_id()), "text": text });
+    let mut payload =
+        json!({ "chatId": chat_id, "clientId": format!("native-{}", super::random_hex(16)), "text": text });
     if !attachment_ids.is_empty() {
         payload["attachmentIds"] = json!(attachment_ids);
     }
@@ -59,7 +60,7 @@ async fn upload_all(http: &Http, chat_id: &str, files: Vec<PathBuf>) -> Result<V
 }
 
 /// A file's media type by its extension (the engine stores it with the attachment).
-pub fn mime_of(path: &Path) -> &'static str {
+fn mime_of(path: &Path) -> &'static str {
     const TYPES: [(&str, &str); 12] = [
         ("png", "image/png"),
         ("jpg", "image/jpeg"),
@@ -82,11 +83,4 @@ pub fn mime_of(path: &Path) -> &'static str {
         .iter()
         .find(|(e, _)| *e == ext)
         .map_or("application/octet-stream", |(_, m)| m)
-}
-
-/// A client id for `send` (idempotency): 16 random bytes as hex.
-pub fn client_id() -> String {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).expect("the system's random source");
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

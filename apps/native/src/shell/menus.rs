@@ -57,7 +57,14 @@ pub fn install(cx: &mut App) {
         KeyBinding::new(new_chat, NewChat, None),
         KeyBinding::new(settings, OpenSettings, None),
     ]);
+    cx.bind_keys(crate::shell::servers::key_bindings());
+    set(cx);
+}
+
+/// The macOS menu bar (none on Windows and Linux: the tray holds the servers); set again when the places change.
+pub fn set(cx: &mut App) {
     if cfg!(target_os = "macos") {
+        let servers = crate::shell::servers::menu_items(cx);
         cx.set_menus(vec![
             Menu::new(t!("app.name").into_owned()).items([
                 MenuItem::action(t!("settings.title").into_owned(), OpenSettings),
@@ -80,6 +87,7 @@ pub fn install(cx: &mut App) {
                 MenuItem::os_action(m("paste"), Paste, OsAction::Paste),
                 MenuItem::os_action(m("selectAll"), SelectAll, OsAction::SelectAll),
             ]),
+            Menu::new(t!("servers.title").into_owned()).items(servers),
             Menu::new(m("window")).items([
                 MenuItem::action(m("minimize"), Minimize),
                 MenuItem::action(m("zoom"), Zoom),

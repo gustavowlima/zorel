@@ -18,7 +18,7 @@ pub enum Moment {
 }
 
 /// What a status change is worth telling (labels.ts `noteworthy`).
-pub fn noteworthy(before: Option<&State>, now: &State) -> Option<Moment> {
+fn noteworthy(before: Option<&State>, now: &State) -> Option<Moment> {
     match (before, now) {
         (Some(b), n) if b == n => None,
         (_, State::Waiting) => Some(Moment::Waiting),

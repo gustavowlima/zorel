@@ -53,7 +53,7 @@ impl Routines {
         if let Some((day, minutes)) = slot {
             first.one = Some(day);
             first.days = 2;
-            first.time = format!("{:02}:{:02}", minutes / 60, minutes % 60);
+            first.time = format::hm(minutes);
         }
         let form = Rc::new(RefCell::new(first));
         let error: Rc<RefCell<Option<String>>> = Rc::default();
@@ -121,14 +121,11 @@ impl Routines {
             let time = Select::new(
                 "routine-time",
                 t!("flows.panel.time").into_owned(),
-                (0..48)
-                    .map(|half| {
-                        let hm = format!("{:02}:{:02}", half / 2, (half % 2) * 30);
-                        SelectOption {
-                            id: hm.clone(),
-                            label: hm.into(),
-                            mark: select::Mark::None,
-                        }
+                format::day_times(30)
+                    .map(|hm| SelectOption {
+                        id: hm.clone(),
+                        label: hm.into(),
+                        mark: select::Mark::None,
                     })
                     .collect(),
                 f.time.clone(),

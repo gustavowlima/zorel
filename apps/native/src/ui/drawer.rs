@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
+use crate::ui::Action;
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -14,12 +15,11 @@ use crate::{
     },
 };
 
-pub type OnClose = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 /// A choice picked (its index).
 pub type OnPick = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 
 /// How wide a drawer is.
-pub const WIDTH: f32 = 440.;
+const WIDTH: f32 = 440.;
 
 pub struct Drawer {
     pub id: SharedString,
@@ -29,7 +29,7 @@ pub struct Drawer {
     pub sections: Vec<AnyElement>,
     pub actions: Vec<AnyElement>,
     pub close_label: String,
-    pub on_close: OnClose,
+    pub on_close: Action,
 }
 
 impl Drawer {

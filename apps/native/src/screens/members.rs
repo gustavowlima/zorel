@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
+use crate::ui::Action;
 use crate::{
     i18n::tn,
     net::types::Agent,
@@ -34,14 +35,14 @@ const SEARCH_AT: usize = 8;
 
 /// What adding a team does: the chat's members then, who joins, how many didn't fit.
 #[derive(Debug, PartialEq)]
-pub struct TeamAdd {
+struct TeamAdd {
     pub ids: Vec<String>,
     pub added: Vec<String>,
     pub overflow: usize,
 }
 
 /// The web's withTeam: the team's members in reach and not here yet join in its order, up to what a chat holds.
-pub fn with_team(team: &[String], callable: &[&str], members: &[String]) -> TeamAdd {
+fn with_team(team: &[String], callable: &[&str], members: &[String]) -> TeamAdd {
     let fresh: Vec<String> = team
         .iter()
         .filter(|id| callable.contains(&id.as_str()) && !members.contains(id))
@@ -57,7 +58,7 @@ pub fn with_team(team: &[String], callable: &[&str], members: &[String]) -> Team
 }
 
 /// The agents that could join: teammates of this chat's project (or global) not in it yet.
-pub fn candidates<'a>(store: &'a Store, chat_id: &str) -> Vec<&'a Agent> {
+fn candidates<'a>(store: &'a Store, chat_id: &str) -> Vec<&'a Agent> {
     let Some(chat) = store.chat(chat_id) else {
         return Vec::new();
     };
@@ -67,7 +68,6 @@ pub fn candidates<'a>(store: &'a Store, chat_id: &str) -> Vec<&'a Agent> {
         .collect()
 }
 
-pub type OnOpen = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 /// An agent of the chat picked in the list: open its session.
 pub type OnSession = Rc<dyn Fn(String, &mut Window, &mut App) + 'static>;
 
@@ -77,7 +77,7 @@ pub struct Faces {
     store: Entity<Store>,
     chat_id: String,
     open: bool,
-    on_open: Option<OnOpen>,
+    on_open: Option<Action>,
 }
 
 impl gpui_kit::component::Selectable for Faces {
@@ -92,7 +92,7 @@ impl gpui_kit::component::Selectable for Faces {
 }
 
 impl Faces {
-    pub fn new(store: Entity<Store>, chat_id: impl Into<String>, open: bool, on_open: OnOpen) -> Self {
+    pub fn new(store: Entity<Store>, chat_id: impl Into<String>, open: bool, on_open: Action) -> Self {
         Self {
             store,
             chat_id: chat_id.into(),
@@ -217,7 +217,7 @@ impl RenderOnce for Picker {
             .trigger(Faces::trigger(store.clone(), chat_id.clone()))
             .content(move |_, window, cx| {
                 let popover = cx.entity();
-                let dismiss: OnOpen = Rc::new(move |window, cx| popover.update(cx, |s, cx| s.dismiss(window, cx)));
+                let dismiss: Action = Rc::new(move |window, cx| popover.update(cx, |s, cx| s.dismiss(window, cx)));
                 list(&store, &chat_id, on_session.clone(), dismiss, window, cx)
             })
     }
@@ -228,7 +228,7 @@ fn list(
     store: &Entity<Store>,
     chat_id: &str,
     on_session: OnSession,
-    dismiss: OnOpen,
+    dismiss: Action,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -396,7 +396,7 @@ fn list(
 }
 
 /// The agents that could join, each a row with a +; a search field on top past 8.
-pub fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
+fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let p = theme::palette(window);
     let key = format!("join-{chat_id}");
     let (ids, candidates) = {
@@ -476,7 +476,7 @@ pub fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, 
 }
 
 /// The teams that could join: one press adds whoever isn't here yet (up to 8 in all), then says what didn't fit.
-pub fn teams_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
+fn teams_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
     let p = theme::palette(window);
     let key = format!("join-{chat_id}");
     let overflow = window.use_keyed_state(SharedString::from(format!("{key}-overflow")), cx, |_, _| 0usize);

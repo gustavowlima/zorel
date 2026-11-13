@@ -62,7 +62,7 @@ impl ChatScreen {
         }
         let view = cx.entity().downgrade();
         let head_key = key.to_string();
-        let toggle: step_tree::OnToggle = Rc::new(move |_, cx| {
+        let toggle: crate::ui::Action = Rc::new(move |_, cx| {
             let _ = view.update(cx, |this, cx| this.toggle(head_key.clone(), cx));
         });
         let head = step_tree::head(
@@ -158,7 +158,7 @@ impl ChatScreen {
             let (view, k) = (cx.entity().downgrade(), key.to_string());
             Rc::new(move |_: &mut Window, cx: &mut App| {
                 let _ = view.update(cx, |this, cx| this.toggle(k.clone(), cx));
-            }) as step_tree::OnToggle
+            }) as crate::ui::Action
         });
         let result: String = s.result.lines().take(3).collect::<Vec<_>>().join("\n");
         let mut body = Vec::new();
@@ -248,7 +248,7 @@ impl ChatScreen {
             );
         }
         let view = cx.entity().downgrade();
-        let toggle: step_tree::OnToggle = Rc::new(move |_, cx| {
+        let toggle: crate::ui::Action = Rc::new(move |_, cx| {
             let _ = view.update(cx, |this, cx| this.toggle(closed_key.clone(), cx));
         });
         let head = step_tree::head(

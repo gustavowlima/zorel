@@ -241,7 +241,7 @@ impl RenderOnce for Trigger {
             .bg(bg)
             .map(|r| {
                 if filled {
-                    r.w_full().h(px(tokens::CONTROL_H)).border_1().border_color(if lit {
+                    r.w_full().h(px(tokens::FIELD_H)).border_1().border_color(if lit {
                         p.text_dim
                     } else {
                         p.border_strong

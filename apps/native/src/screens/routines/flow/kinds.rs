@@ -18,7 +18,7 @@ fn look(kind: Kind, p: &Palette) -> (IconName, Rgba) {
     match kind {
         Kind::Trigger => (IconName::Zap, p.accent),
         Kind::Tool => (IconName::Wrench, p.series_3),
-        Kind::Agent => (IconName::Bot, p.series_7),
+        Kind::Agent => (IconName::Orbit, p.series_7),
         Kind::Check => (IconName::Funnel, p.series_5),
         Kind::Condition => (IconName::Split, p.series_2),
         Kind::Approval => (IconName::ShieldCheck, p.warning),
@@ -163,7 +163,7 @@ pub fn weekly_cron(days: &[u32], h: u32, m: u32) -> String {
 }
 
 /// "Mon–Fri · 09:00", "Every day · 18:30", "Mon, Wed · 08:00".
-pub fn schedule_words(cron: &str) -> Option<String> {
+fn schedule_words(cron: &str) -> Option<String> {
     let (days, h, m) = weekly(cron)?;
     let which = match days.as_slice() {
         [0, 1, 2, 3, 4, 5, 6] => t!("newRoutine.everyDay").into_owned(),

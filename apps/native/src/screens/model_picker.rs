@@ -33,7 +33,7 @@ use crate::{
     },
 };
 
-pub const DEFAULT_MODEL: &str = "claude-cli/sonnet";
+const DEFAULT_MODEL: &str = "claude-cli/sonnet";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelChoice {
@@ -343,7 +343,7 @@ impl ModelPicker {
                     &id,
                     "bg",
                     if selected {
-                        p.bg_control_active
+                        p.select
                     } else if lit {
                         p.bg_hover
                     } else {

@@ -89,7 +89,7 @@ const TINT: f32 = 0.85;
 
 /// Where the pointer is and where every face was drawn: faces look toward a pointer that comes near.
 #[derive(Default)]
-pub struct Gaze {
+struct Gaze {
     pointer: Option<Point<Pixels>>,
     faces: std::collections::HashMap<ElementId, Bounds<Pixels>>,
 }

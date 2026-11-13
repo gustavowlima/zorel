@@ -374,7 +374,7 @@ impl Routines {
                         .right(px(space::X1))
                         .top(px(top_of(now_minutes) - 8.))
                         .px(px(space::X1))
-                        .rounded(px(4.))
+                        .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.accent)
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -430,21 +430,14 @@ impl Routines {
         let p = theme::palette(window);
         let weekday = ((d + 1) % 7) as u32; // cron counts Sunday as 0; d counts from Monday
         let view = cx.entity();
-        // Each empty half hour, pressed, starts a new routine there; hovered, it shows its time, dashed.
+        // Each empty half hour, pressed, starts a new routine there; hovered, it shows its time, dashed. A pointer
+        // shortcut only: the header's New routine (whose dialog takes the schedule) is the way for keyboard and screen
+        // readers, so these 336 cells are not announced as buttons.
         let slots = (0..48).map(|half| {
             let minutes = half * 30;
             let view = view.clone();
             div()
                 .id(SharedString::from(format!("slot-{d}-{half}")))
-                .role(Role::Button)
-                .aria_label(
-                    t!(
-                        "routines.newAt",
-                        day = format::weekday_name(weekday),
-                        time = format!("{:02}:{:02}", minutes / 60, minutes % 60)
-                    )
-                    .into_owned(),
-                )
                 .absolute()
                 .left_0()
                 .right_0()
@@ -456,7 +449,7 @@ impl Routines {
                     div()
                         .absolute()
                         .inset(px(2.))
-                        .rounded(px(6.))
+                        .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .border_1()
                         .border_dashed()
                         .border_color(p.border_strong)
@@ -465,7 +458,7 @@ impl Routines {
                         .text_color(p.text_muted)
                         .invisible()
                         .group_hover("slot", |s| s.visible())
-                        .child(format!("{:02}:{:02}", minutes / 60, minutes % 60)),
+                        .child(crate::format::hm(minutes)),
                 )
                 .on_click(move |_, window, cx| Routines::new_dialog(&view, Some((weekday, minutes)), window, cx))
         });
@@ -536,7 +529,7 @@ impl Routines {
                     .flex_col()
                     .px(px(space::X1_5))
                     .py(px(space::X1))
-                    .rounded(px(6.))
+                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
                     .border_1()
                     .when(b.look == Look::Planned, |d| d.border_dashed())
                     .border_color(border)
@@ -577,7 +570,7 @@ impl Routines {
                         SharedString::from(format!("week-in-{}-{}", self.offset, b.key)),
                         Animation::new(motion::ms(total)),
                         move |el, t| {
-                            let t = motion::ease_out_quint(
+                            let t = ease_out_quint()(
                                 ((t * total as f32 - delay as f32) / motion::ENTER_MS as f32).clamp(0., 1.),
                             );
                             el.opacity(t).top(px(4. * (1. - t)))

@@ -16,7 +16,7 @@ use crate::{
     i18n::tn,
     net::types::MemoryState,
     runtime,
-    screens::settings::{heading, list},
+    screens::settings::list,
     state::{remote::Remote, store::Method},
     theme::{self, tokens::Palette},
     ui::{
@@ -55,7 +55,7 @@ pub struct Link {
 }
 
 #[derive(Clone, Debug, Deserialize, Default, PartialEq)]
-pub struct MapData {
+struct MapData {
     pub points: Vec<Point>,
     pub links: Vec<Link>,
 }
@@ -867,7 +867,7 @@ impl MemoryScreen {
                         })),
                 ),
             )
-            .child(heading(tn("memory.linkedTo", mine.len() as i64), p))
+            .child(crate::ui::layout::heading(p, tn("memory.linkedTo", mine.len() as i64)))
             .child(list(String::new(), linked, space::X3, p))
             .child(
                 div()

@@ -14,9 +14,13 @@ use futures_util::{SinkExt, StreamExt};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
+use tokio_tungstenite::tungstenite::Message;
 
-use crate::{engine::Engine, net::http::SESSION_HEADER, runtime};
+use crate::{
+    engine::Engine,
+    net::http::{Credential, socket_request},
+    runtime,
+};
 
 const BACKOFF_FIRST: Duration = Duration::from_millis(500);
 const BACKOFF_MAX: Duration = Duration::from_secs(10);
@@ -70,7 +74,7 @@ impl Rpc {
         let (commands, rx) = mpsc::unbounded_channel();
         let (up, connected) = watch::channel(false);
         let url = format!("{}/rpc", engine.url.replacen("http", "ws", 1));
-        runtime::spawn(run(url, engine.token.clone(), rx, up));
+        runtime::spawn(run(url, engine.credential.clone(), rx, up));
         Self { commands, connected }
     }
 
@@ -126,13 +130,18 @@ struct Live {
 }
 
 // The connection task: (re)connects, sends requests, routes answers, acks chunks.
-async fn run(url: String, token: String, mut commands: mpsc::UnboundedReceiver<Command>, up: watch::Sender<bool>) {
+async fn run(
+    url: String,
+    credential: Credential,
+    mut commands: mpsc::UnboundedReceiver<Command>,
+    up: watch::Sender<bool>,
+) {
     let mut next_id: u64 = 0;
     let mut streams: HashMap<String, Live> = HashMap::new();
     let mut calls: HashMap<String, oneshot::Sender<Result<Value, RpcError>>> = HashMap::new();
     let mut backoff = BACKOFF_FIRST;
     loop {
-        let Ok(socket) = open(&url, &token).await else {
+        let Ok(socket) = open(&url, &credential).await else {
             tokio::time::sleep(backoff).await;
             backoff = (backoff * 2).min(BACKOFF_MAX);
             continue;
@@ -208,15 +217,13 @@ async fn run(url: String, token: String, mut commands: mpsc::UnboundedReceiver<C
 
 async fn open(
     url: &str,
-    token: &str,
+    credential: &Credential,
 ) -> Result<
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
     tokio_tungstenite::tungstenite::Error,
 > {
-    let mut req = url.into_client_request()?;
-    let mut secret = HeaderValue::from_str(token).expect("the secret is hex");
-    secret.set_sensitive(true);
-    req.headers_mut().insert(SESSION_HEADER, secret);
+    // Read at each (re)connect: a renewed session is the one that goes.
+    let req = socket_request(url, credential).map_err(|_| tokio_tungstenite::tungstenite::Error::ConnectionClosed)?;
     Ok(tokio_tungstenite::connect_async(req).await?.0)
 }
 

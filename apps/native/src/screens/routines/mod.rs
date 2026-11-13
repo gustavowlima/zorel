@@ -55,6 +55,8 @@ pub struct Routines {
 }
 
 const DAY_MS: f64 = 86_400_000.;
+/// The list's lane for a routine's time of day.
+const TIME_LANE: f32 = 56.;
 
 /// The agenda's groups that aren't a day, in order, each with what puts a routine there.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -245,12 +247,17 @@ impl Routines {
         }
         let now = format::now_ms();
         let groups = agenda(&store.routines, now, store.day_start);
+        // One lane for the time in every row when any group has times: a row without one keeps the lane empty, so
+        // the faces and names of every group sit on the same line.
+        let lane = groups.iter().any(|(g, _)| matches!(g, Group::Day(_)));
         let blocks: Vec<AnyElement> = groups
             .into_iter()
             .map(|(g, rows)| {
-                let timed = matches!(g, Group::Day(_));
-                let rows: Vec<AnyElement> = rows.iter().map(|(r, at)| self.row(r, *at, now, window, cx)).collect();
-                let inset = space::X3 + if timed { 56. + space::X3 } else { 0. } + 28. + space::X3;
+                let rows: Vec<AnyElement> = rows
+                    .iter()
+                    .map(|(r, at)| self.row(r, *at, lane, now, window, cx))
+                    .collect();
+                let inset = space::X3 + if lane { TIME_LANE + space::X3 } else { 0. } + 28. + space::X3;
                 list(group_title(g, now), rows, inset, p).into_any_element()
             })
             .collect();
@@ -267,7 +274,15 @@ impl Routines {
     }
 
     /// One routine: (its time), the agent's face, its name and what it says about itself, Run now, ⋯ and on/off.
-    fn row(&self, r: &Routine, at: Option<f64>, now: f64, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        r: &Routine,
+        at: Option<f64>,
+        lane: bool,
+        now: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = theme::palette(window);
         let (agent, tone) = {
             let store = self.store.read(cx);
@@ -292,14 +307,14 @@ impl Routines {
             .gap(px(space::X3))
             .px(px(space::X3))
             .py(px(space::X2_5))
-            .when_some(at, |d, at| {
+            .when(lane, |d| {
                 d.child(
                     div()
                         .flex_none()
-                        .w(px(56.))
+                        .w(px(TIME_LANE))
                         .text_sm()
                         .text_color(p.text_muted)
-                        .child(format::clock(at, format::lang())),
+                        .children(at.map(|at| format::clock(at, format::lang()))),
                 )
             })
             .child(AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(28.))
@@ -375,18 +390,12 @@ impl Routines {
             let (store_d, rh, rd) = (store.clone(), r.clone(), r.clone());
             let (run, run_id) = (view.clone(), r.id.clone());
             Menu::default()
-                .item(t!("routines.runNow").into_owned(), move |_, cx| {
+                .act("routines.runNow", move |_, cx| {
                     let _ = run.update(cx, |this, cx| this.run_now(run_id.clone(), cx));
                 })
-                .item(
-                    t!("flows.edit").into_owned(),
-                    go(Route::RoutineFlow { id: r.id.clone() }),
-                )
-                .item(
-                    t!("routines.openChat").into_owned(),
-                    go(Route::Chat { id: r.chat_id.clone() }),
-                )
-                .item(t!("routines.history").into_owned(), {
+                .act("flows.edit", go(Route::RoutineFlow { id: r.id.clone() }))
+                .act("routines.openChat", go(Route::Chat { id: r.chat_id.clone() }))
+                .act("routines.history", {
                     let (view, id) = (view.clone(), rh.id.clone());
                     move |window, cx| {
                         if let Some(page) = view.upgrade() {
@@ -398,8 +407,9 @@ impl Routines {
                     t!("routines.openAgent", name = agent).into_owned(),
                     go(Route::Agent { id: r.agent_id.clone() }),
                 )
+                .icon(IconName::Orbit)
                 .separator()
-                .danger(t!("common.delete").into_owned(), move |window, cx| {
+                .act_danger("common.delete", move |window, cx| {
                     delete_dialog(&store_d, &rd, window, cx)
                 })
                 .build()

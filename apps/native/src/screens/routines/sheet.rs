@@ -13,7 +13,7 @@ use crate::{
     net::types::{Routine, RoutineRun},
     route::Route,
     runtime,
-    screens::settings::{heading, list, note},
+    screens::settings::{list, note},
     theme,
     ui::{
         button::{Button, Size, Variant},
@@ -144,12 +144,12 @@ impl Routines {
                 )
                 .child(
                     Button::new("sheet-agent", t!("routines.openAgent", name = agent).into_owned())
-                        .icon(IconName::Bot)
+                        .icon(IconName::Orbit)
                         .variant(Variant::Ghost)
                         .size(Size::Sm)
                         .on_click(go(Route::Agent { id: r.agent_id.clone() })),
                 );
-            let open_run = |x: &RoutineRun| -> Option<super::runs::OpenRun> {
+            let open_run = |x: &RoutineRun| -> Option<crate::ui::Action> {
                 let route = match x.version {
                     Some(_) => Route::RoutineRun {
                         id: r.id.clone(),
@@ -190,7 +190,7 @@ impl Routines {
                             .flex()
                             .flex_col()
                             .gap(px(space::X2))
-                            .child(heading(t!("routines.thisRun").into_owned(), p))
+                            .child(crate::ui::layout::heading(p, t!("routines.thisRun").into_owned()))
                             .child(list(
                                 String::new(),
                                 vec![run_row(&x, now, open_run(&x), p)],

@@ -27,9 +27,6 @@ pub struct DragRow {
 /// How a row takes part in a live reorder (ui/reorder): its payload, what to do while dragging over it, on a drop.
 pub type Reorder = (DragRow, crate::ui::reorder::OnOver, crate::ui::reorder::OnDrop);
 
-/// A row's actions, built on demand: the right-click menu and its ⋯ button share one builder.
-pub type MenuBuilder = crate::ui::menu::Items;
-
 #[derive(IntoElement)]
 pub struct NavRow {
     id: ElementId,
@@ -47,11 +44,13 @@ pub struct NavRow {
     emphasis: bool,
     disabled: bool,
     on_click: Option<OnClick>,
-    menu: Option<MenuBuilder>,
+    menu: Option<crate::ui::menu::Items>,
     expanded: Option<bool>,
     reorder: Option<Reorder>,
     /// Being dragged: lifted in place while the list reorders around it.
     lifted: bool,
+    /// A row in a card list (Home's blocks): the card row's height, roomier than the sidebar's.
+    in_card: bool,
 }
 
 impl NavRow {
@@ -67,6 +66,7 @@ impl NavRow {
             beside: false,
             indent: 0.,
             rail: false,
+            in_card: false,
             active: false,
             emphasis: false,
             disabled: false,
@@ -122,6 +122,12 @@ impl NavRow {
         self
     }
 
+    /// A row in a card list: the card row's height.
+    pub fn in_card(mut self) -> Self {
+        self.in_card = true;
+        self
+    }
+
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
         self
@@ -157,7 +163,7 @@ impl NavRow {
     }
 
     /// The row's actions on right-click (ui/menu).
-    pub fn menu(mut self, menu: MenuBuilder) -> Self {
+    pub fn menu(mut self, menu: crate::ui::menu::Items) -> Self {
         self.menu = Some(menu);
         self
     }
@@ -173,13 +179,24 @@ impl RenderOnce for NavRow {
         let p = theme::palette(window);
         let pointer = motion::pointer(&self.id, window, cx);
         let hovered = pointer.read(cx).hovered && !self.disabled;
-        // One tone at three strengths (prototype: hover wash 4.5%, open wash-2 7%), so moving between them never flashes.
+        // Open is the selection (the action's blue, soft, with a line); hover is the control wash. Each eases.
         let wash = match (self.active, hovered) {
-            (true, _) => p.bg_control,
-            (false, true) => motion::fade(p.bg_control, 0.65),
+            (true, _) => p.select,
+            (false, true) => motion::fade(p.bg_control, 0.75),
             (false, false) => motion::fade(p.bg_control, 0.),
         };
         let bg = motion::color(&self.id, "wash", wash, window, cx);
+        let line = motion::color(
+            &self.id,
+            "line",
+            if self.active {
+                p.select_line
+            } else {
+                motion::fade(p.select_line, 0.)
+            },
+            window,
+            cx,
+        );
         let lit = self.active || hovered;
         let fg = motion::color(
             &self.id,
@@ -264,6 +281,8 @@ impl RenderOnce for NavRow {
             .relative()
             .rounded(px(tokens::RADIUS_ROW))
             .bg(bg)
+            .border_1()
+            .border_color(line)
             // Its ghost follows the pointer: the row's own place stays open (it keeps its size).
             .when(self.lifted, |r| r.opacity(0.))
             .text_color(fg)
@@ -275,7 +294,11 @@ impl RenderOnce for NavRow {
                     r.size(px(tokens::CONTROL_H)).justify_center() // the rail's square, as every rail item
                 } else {
                     r.gap(px(space::X2_5))
-                        .h(px(if tall { 52. } else { 32. }))
+                        .h(px(match (self.in_card, tall) {
+                            (true, _) => tokens::ROW_H,
+                            (false, true) => tokens::NAV_H_TALL,
+                            (false, false) => tokens::NAV_H,
+                        }))
                         .pl(px(space::X2_5 + self.indent))
                         .pr(px(space::X2))
                 }
@@ -338,25 +361,5 @@ impl RenderOnce for NavRow {
             Some(items) => crate::ui::menu::on_right_click(&key, row, items, window, cx),
             None => row.into_any_element(),
         }
-    }
-}
-
-/// Moves `dragged` before `target` in a group's ids (the order sent to the engine).
-pub fn moved_before(ids: &[String], dragged: &str, target: &str) -> Vec<String> {
-    let mut out: Vec<String> = ids.iter().filter(|id| *id != dragged).cloned().collect();
-    let at = out.iter().position(|id| id == target).unwrap_or(out.len());
-    out.insert(at, dragged.to_string());
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::moved_before;
-
-    #[test]
-    fn a_dropped_row_goes_before_its_target() {
-        let ids: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(moved_before(&ids, "d", "b"), ["a", "d", "b", "c"]);
-        assert_eq!(moved_before(&ids, "a", "c"), ["b", "a", "c", "d"]);
     }
 }

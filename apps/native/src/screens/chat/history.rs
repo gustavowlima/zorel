@@ -319,10 +319,7 @@ impl ChatScreen {
 
 /// The files an engine conflict names (`{"files": [...]}` in its 409 body), joined for a message.
 fn conflict_files(e: &crate::net::http::HttpError) -> Option<String> {
-    let crate::net::http::HttpError::Status(_, body) = e else {
-        return None;
-    };
-    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let v = e.body_json()?;
     let files: Vec<&str> = v["files"].as_array()?.iter().filter_map(|f| f.as_str()).collect();
     (!files.is_empty()).then(|| files.join(", "))
 }

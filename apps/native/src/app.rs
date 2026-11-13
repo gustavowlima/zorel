@@ -9,7 +9,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{component as gpui_component, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
-use crate::ui::{header::Header, space};
+use crate::ui::{header::Header, orbit::Orbit, space};
 use crate::{
     engine::Launch,
     i18n,
@@ -58,6 +58,9 @@ pub(crate) struct Root {
     /// Build with AI: a fresh conversation with the Builder per visit.
     builder: Option<Entity<Builder>>,
     sidebar: Option<Entity<Sidebar>>,
+    /// The splash's orbits and mark while the first data loads; dropped once the first screen is up.
+    splash_orbit: Option<Entity<Orbit>>,
+    splash_mark: Option<Entity<crate::ui::mark::Mark>>,
     notifier: Notifier,
     /// A clicked notification sends its chat id here.
     clicked: tokio::sync::mpsc::UnboundedSender<String>,
@@ -83,10 +86,19 @@ impl Root {
                     cx.activate(true);
                     window.activate_window();
                     this.navigate(Route::Chat { id: chat_id }, window, cx);
+                    // A notification from a place switched away from brings that place back.
+                    let place = this.connection.read(cx).origin.clone();
+                    switch_place(place.unwrap_or_else(|| crate::shell::servers::LOCAL.into()), cx);
                 });
             }
         })
         .detach();
+        // A connection already up (the window opened again, or a place shown again) sends no change: start now.
+        cx.defer_in(window, |this, window, cx| {
+            if this.store.is_none() && matches!(this.connection.read(cx).state, ConnectionState::Ready) {
+                this.start(window, cx);
+            }
+        });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let open_first = flag("--open");
@@ -110,6 +122,8 @@ impl Root {
             settings: None,
             builder: None,
             sidebar: None,
+            splash_orbit: None,
+            splash_mark: None,
             notifier: Notifier::default(),
             clicked,
             open_first,
@@ -488,7 +502,22 @@ impl Root {
             ConnectionState::Ready => None,
             ConnectionState::Reconnecting => Some(t!("app.offline").into_owned()),
             ConnectionState::Down(reason) => Some(t!("app.stopped", reason = reason).into_owned()),
+            ConnectionState::SignedOut | ConnectionState::SigningIn => None,
         };
+        let loaded = self.store.as_ref().is_some_and(|s| s.read(cx).loaded);
+        let place = self.connection.read(cx).origin.clone();
+        if let Some(screen) = self.sign_in(place.as_deref(), window, cx) {
+            return screen;
+        }
+        if let Some((text, failed)) = boot_status(&self.connection.read(cx).state, loaded) {
+            let text = match &place {
+                Some(origin) => place_status(origin, &self.connection.read(cx).state).unwrap_or(text),
+                None => text,
+            };
+            return self.splash(text, failed, !failed, Vec::new(), window, cx);
+        }
+        self.splash_orbit = None;
+        self.splash_mark = None;
         if let Some(first) = self.first_run(window, cx) {
             return first;
         }
@@ -519,9 +548,9 @@ impl Root {
         div()
             .size_full()
             .flex()
-            .bg(p.bg_frame)
+            .bg(theme::frame(p))
             .text_color(p.text)
-            .text_size(px(13.5))
+            .text_size(px(theme::tokens::FONT_SIZE))
             .track_focus(&self.focus)
             // Faces look toward the pointer when it comes near (ui/face).
             .on_mouse_move(|event: &MouseMoveEvent, window, cx| crate::ui::face::follow(event.position, window, cx))
@@ -562,14 +591,138 @@ impl Root {
                     .pr(px(space::X2))
                     .pb(px(space::X2))
                     .child(strip)
-                    .child(self.card(main, status, p)),
+                    .child(self.card(main, status, self.paused_notice(p, cx), p)),
             )
             .into_any_element()
+    }
+
+    /// The splash: the first thing on screen until the data is in. The orbits open out of the centre while the mark
+    /// draws itself, then the name and what is happening rise in; the mark turns while `busy` (it is the loader), a
+    /// failed start says why in the danger tone, and `actions` sit under it (a team server's sign-in).
+    fn splash(
+        &mut self,
+        text: String,
+        failed: bool,
+        busy: bool,
+        actions: Vec<AnyElement>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = theme::palette(window);
+        // A team server's splash names that server; this computer's, Zorel.
+        let title = self
+            .connection
+            .read(cx)
+            .origin
+            .as_deref()
+            .map(|o| place_name(o, cx))
+            .unwrap_or_else(|| t!("app.name").into_owned());
+        let orbit = self
+            .splash_orbit
+            .get_or_insert_with(|| cx.new(|cx| Orbit::opening(true, false, cx)))
+            .clone();
+        let mark = self
+            .splash_mark
+            .get_or_insert_with(|| cx.new(|cx| crate::ui::mark::Mark::new(true, cx)))
+            .clone();
+        mark.update(cx, |m, cx| m.busy(busy, cx));
+        let line = div()
+            .text_size(px(14.))
+            .text_color(if failed { p.danger } else { p.text_muted })
+            .max_w(px(440.))
+            .child(text);
+        let after = |el: Div, key: &'static str, delay: u64| {
+            crate::ui::motion::enter_after(el, key, delay, crate::ui::motion::RISE_MS, 10.)
+        };
+        let under = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .text_center()
+            .child(after(
+                div()
+                    .mt(px(space::X8))
+                    .text_size(px(34.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+                "splash-title",
+                SPLASH_WORDS_MS,
+            ))
+            .child(after(
+                div().mt(px(space::X2)).child(line),
+                "splash-line",
+                SPLASH_WORDS_MS + 120,
+            ))
+            .when(!actions.is_empty(), |c| {
+                c.child(after(
+                    div()
+                        .mt(px(space::X6))
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .children(actions),
+                    "splash-actions",
+                    SPLASH_WORDS_MS + 240,
+                ))
+            });
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(theme::frame(p))
+            .text_color(p.text)
+            .child(div().absolute().inset_0().child(orbit))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(crate::ui::mark::centred(mark, SPLASH_MARK, under)),
+            )
+            .into_any_element()
+    }
+
+    /// A team server this app isn't signed in to: the splash with what happens next and the way in (the server's own
+    /// sign-in page, in the browser), or back to this computer. None when signed in (or on this computer).
+    fn sign_in(&mut self, place: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let place = place?;
+        let waiting = match self.connection.read(cx).state {
+            ConnectionState::SignedOut => false,
+            ConnectionState::SigningIn => true,
+            _ => return None,
+        };
+        let name = place_name(place, cx);
+        let text = if waiting {
+            t!("servers.signingIn").into_owned()
+        } else {
+            t!("servers.signInHint", name = name).into_owned()
+        };
+        let connection = self.connection.clone();
+        let mut actions = vec![
+            Button::new("sign-in", t!("servers.signInOpen").into_owned())
+                .icon(IconName::LogIn)
+                .disabled(waiting)
+                .on_click(move |_, _, cx| connection.update(cx, |c, cx| c.sign_in(cx)))
+                .into_any_element(),
+        ];
+        actions.push(
+            Button::new("sign-in-back", t!("servers.back").into_owned())
+                .icon(IconName::Monitor)
+                .variant(Variant::Ghost)
+                .on_click(|_, _, cx| switch_place(crate::shell::servers::LOCAL.into(), cx))
+                .into_any_element(),
+        );
+        Some(self.splash(text, false, waiting, actions, window, cx))
     }
 
     /// The first run (spec 015), before anything else while the person has no agent of their own: it fills the window
     /// (the Builder and Providers open from it as usual); once the first agent made from it exists, its ready screen.
     fn first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // A team server was set up by its owner: the first run is this computer's only.
+        if self.connection.read(cx).origin.is_some() {
+            return None;
+        }
         let store = self.store.clone()?;
         let s = store.read(cx);
         if !s.loaded {
@@ -584,7 +737,7 @@ impl Root {
                 .flex_col()
                 .bg(p.bg_canvas)
                 .text_color(p.text)
-                .text_size(px(13.5))
+                .text_size(px(theme::tokens::FONT_SIZE))
                 .child(div().h(px(crate::ui::header::HEIGHT)).flex_none())
                 .child(div().flex_1().min_h_0().child(child))
                 .into_any_element()
@@ -627,7 +780,7 @@ impl Root {
         if self.route == Route::Agents {
             return Header::new(t!("agents.title").into_owned()).trailing(
                 Button::new("agents-new", t!("agents.withAi").into_owned())
-                    .icon(IconName::Sparkles)
+                    .icon(IconName::Plus)
                     .variant(Variant::Primary)
                     .size(btn::Size::Sm)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -794,47 +947,6 @@ impl Root {
                 .size(btn::Size::Sm)
                 .on_click(to_project);
                 let (title, chat_id) = (crate::labels::chat_title(chat), chat.id.clone());
-                let more: crate::ui::menu::Items = {
-                    let (store, root, title, chat_id) =
-                        (store_entity.clone(), root.clone(), title.clone(), chat_id.clone());
-                    std::rc::Rc::new(move || {
-                        let (rename_store, delete_store) = (store.clone(), store.clone());
-                        let (rename_id, delete_id, title) = (chat_id.clone(), chat_id.clone(), title.clone());
-                        let (root, project_id) = (root.clone(), project_id.clone());
-                        crate::ui::menu::Menu::default()
-                            .item(t!("common.rename").into_owned(), move |window, cx| {
-                                crate::screens::chat_actions::rename(
-                                    rename_store.clone(),
-                                    rename_id.clone(),
-                                    title.clone(),
-                                    window,
-                                    cx,
-                                )
-                            })
-                            .icon(IconName::Pencil)
-                            .separator()
-                            .danger(t!("common.delete").into_owned(), move |window, cx| {
-                                // Gone: back to Home, in the chat's project (the project stays).
-                                let (root, project_id) = (root.clone(), project_id.clone());
-                                let after: crate::screens::chat_actions::AfterDelete =
-                                    std::rc::Rc::new(move |window, cx| {
-                                        let route = Route::Home {
-                                            project_id: project_id.clone(),
-                                        };
-                                        let _ = root.update(cx, |this, cx| this.navigate(route, window, cx));
-                                    });
-                                crate::screens::chat_actions::delete(
-                                    delete_store.clone(),
-                                    delete_id.clone(),
-                                    after,
-                                    window,
-                                    cx,
-                                )
-                            })
-                            .icon(IconName::Trash)
-                            .build()
-                    })
-                };
                 // ponytail: Fallbacks… (failover), pinned tabs, Run and the chat's processes come with the side
                 // panel's other tabs (parity/chat.md › C).
                 let side = self.chat.as_ref().map(|(_, screen)| {
@@ -868,19 +980,55 @@ impl Root {
                                 .on_click(move |_, _, cx| screen.update(cx, |s, cx| s.toggle_side(cx))),
                         )
                     })
-                    .trailing(crate::ui::menu::dropdown(
-                        "chat-more",
-                        Button::icon_only("chat-more-trigger", IconName::Ellipsis, t!("common.more").into_owned())
-                            .variant(Variant::Ghost)
-                            .size(btn::Size::Sm),
-                        more,
-                    ))
             }
         }
     }
 
     /// The canvas card the screen lives on.
-    fn card(&self, main: Option<AnyElement>, status: Option<String>, p: &theme::tokens::Palette) -> Div {
+    /// While every agent is paused: a fixed notice on top of whatever screen is open, saying so, with Resume.
+    fn paused_notice(&self, p: &theme::tokens::Palette, cx: &App) -> Option<AnyElement> {
+        let store = self.store.clone().filter(|s| s.read(cx).paused)?;
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(space::X3))
+                .min_h(px(theme::tokens::ROW_H - space::X2))
+                .px(px(space::X4))
+                .py(px(space::X2))
+                // GPUI clips children square: the strip rounds its top corners with the card's (inside its 1px line).
+                .rounded_t(px(theme::tokens::RADIUS_CARD - 1.))
+                .bg(p.wait_soft)
+                .border_b_1()
+                .border_color(p.border)
+                .child(crate::ui::icon::icon(IconName::Pause, crate::ui::icon::MD).text_color(p.warning))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .text_color(p.text)
+                        .child(t!("pause.banner").into_owned()),
+                )
+                .child(
+                    Button::new("paused-resume", t!("pause.resume").into_owned())
+                        .icon(IconName::Play)
+                        .variant(Variant::Secondary)
+                        .size(crate::ui::button::Size::Sm)
+                        .on_click(move |_, _, cx| store.update(cx, |s, cx| s.set_paused(false, cx))),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn card(
+        &self,
+        main: Option<AnyElement>,
+        status: Option<String>,
+        paused: Option<AnyElement>,
+        p: &theme::tokens::Palette,
+    ) -> Div {
         div()
             .flex_1()
             .min_h_0()
@@ -894,6 +1042,7 @@ impl Root {
             .when_some(status, |c, s| {
                 c.child(div().p(px(space::X2)).text_color(p.text_muted).child(s))
             })
+            .children(paused)
             // A new screen fades in and rises a little (keyed by the route, so each navigation plays it once).
             .when_some(main, |c, screen| {
                 c.child(crate::ui::motion::enter(
@@ -906,13 +1055,59 @@ impl Root {
     }
 }
 
+/// The splash's tile, the mark in it, and the small turning mark beside its line.
+/// The splash's mark (the first run's opening shows it at the same size and place, so one flows into the other), and
+/// when the words under it rise in: as the mark finishes drawing.
+pub const SPLASH_MARK: f32 = 96.;
+const SPLASH_WORDS_MS: u64 = 700;
+
+/// What the window shows before the first screen: the splash's line, and whether the start failed. None once the
+/// data is in; an engine that stops after that is the card's status line, not the splash.
+fn boot_status(state: &ConnectionState, loaded: bool) -> Option<(String, bool)> {
+    if loaded {
+        return None;
+    }
+    Some(match state {
+        ConnectionState::Down(reason) => (t!("app.stopped", reason = reason).into_owned(), true),
+        ConnectionState::Reconnecting => (t!("app.offline").into_owned(), false),
+        ConnectionState::Starting
+        | ConnectionState::Ready
+        | ConnectionState::SignedOut
+        | ConnectionState::SigningIn => (t!("app.starting").into_owned(), false),
+    })
+}
+
+/// A team server's splash line while it starts or fails (this computer's says "Starting Zorel…").
+fn place_status(origin: &str, state: &ConnectionState) -> Option<String> {
+    let host = crate::shell::servers::host_of(origin);
+    match state {
+        ConnectionState::Starting | ConnectionState::Ready => Some(t!("servers.connecting", name = host).into_owned()),
+        ConnectionState::Down(reason) => Some(t!("servers.unreachable", name = host, reason = reason).into_owned()),
+        _ => None,
+    }
+}
+
+/// A place's name: this computer, or the server's saved name.
+pub(crate) fn place_name(place: &str, cx: &App) -> String {
+    use crate::shell::servers::{LOCAL, Servers, host_of};
+    if place == LOCAL {
+        return t!("servers.thisComputer").into_owned();
+    }
+    cx.global::<Servers>()
+        .name_of(place)
+        .unwrap_or(host_of(place))
+        .to_string()
+}
+
 /// Where the macOS window buttons sit: the sidebar's icon column (its 12px side + the rows' 10px), level with the
 /// screen title.
 const TRAFFIC_LIGHTS_X: f32 = 22.;
 /// Their middle on the title strip's middle (the buttons are ~14px tall).
 const TRAFFIC_LIGHTS_Y: f32 = crate::ui::header::HEIGHT / 2. - 7.;
 /// How far the macOS window buttons reach from the left, and the folded rail's width.
-const TRAFFIC_LIGHTS_W: f32 = 90.;
+pub(crate) const TRAFFIC_LIGHTS_W: f32 = 90.;
+/// The window's smallest size (width, height).
+const MIN_WINDOW: (f32, f32) = (960., 600.);
 const RAIL_W: f32 = 56.;
 
 fn flag(name: &str) -> Option<String> {
@@ -931,27 +1126,157 @@ fn target() -> Target {
     }
 }
 
-/// What outlives any window: the engine connection and the tray. Closing the window never quits (the engine keeps
-/// running turns and routines); the Dock (macOS), the tray (Windows, Linux) or a second launch brings it back.
+/// What outlives any window: each place's engine connection and the tray. Closing the window never quits (the engine
+/// keeps running turns and routines); the Dock (macOS), the tray (Windows, Linux) or a second launch brings it back.
 struct Shell {
-    connection: Entity<EngineConnection>,
+    /// Every place opened in this run ("local" or a server's origin): its connection, and its screen while the window
+    /// is open. Switching away keeps both (turns, notifications and the page go on), as each server's window stayed
+    /// alive in Electron; switching back is instant.
+    places: std::collections::HashMap<String, Place>,
+    current: String,
     window: Option<AnyWindowHandle>, // the kit wraps our Root in its own root view, so this stays untyped
-    _tray: Option<gpui_tray::Tray>,
+    /// How this computer's engine is reached (`--engine`/`--token`, or started); taken when "local" first opens.
+    local: Option<Target>,
+    tray: Option<gpui_tray::Tray>,
+}
+
+struct Place {
+    connection: Entity<EngineConnection>,
+    root: Option<Entity<Root>>,
 }
 
 impl Global for Shell {}
 
-/// Brings the main window forward, opening it again if it was closed.
-pub fn show_window(cx: &mut App) {
-    let (existing, connection) = {
-        let shell = cx.global::<Shell>();
-        (shell.window, shell.connection.clone())
+impl Shell {
+    /// The place's connection, made on first use.
+    fn connection(&mut self, place: &str, cx: &mut App) -> Entity<EngineConnection> {
+        if let Some(p) = self.places.get(place) {
+            return p.connection.clone();
+        }
+        let target = if place == crate::shell::servers::LOCAL {
+            self.local.take().unwrap_or_else(target)
+        } else {
+            Target::Remote { origin: place.into() }
+        };
+        let connection = cx.new(|cx| EngineConnection::new(target, cx));
+        self.places.insert(
+            place.into(),
+            Place {
+                connection: connection.clone(),
+                root: None,
+            },
+        );
+        connection
+    }
+}
+
+/// The place this window shows ("local" or a server's origin).
+pub(crate) fn current_place(cx: &App) -> String {
+    cx.global::<Shell>().current.clone()
+}
+
+/// Shows `place` in the window, where the current one was; remembered for the next start. Deferred: it is called from
+/// inside the window's own events (a menu row, a button), where the window can't be updated yet.
+pub(crate) fn switch_place(place: String, cx: &mut App) {
+    cx.defer(move |cx| show_in_window(place, cx));
+}
+
+fn show_in_window(place: String, cx: &mut App) {
+    if !cx
+        .global::<crate::shell::servers::Servers>()
+        .places()
+        .contains(&place.as_str())
+    {
+        return;
+    }
+    crate::shell::servers::Servers::update(cx, |s| s.last = Some(place.clone()));
+    let same = cx.global::<Shell>().current == place;
+    cx.global_mut::<Shell>().current = place.clone();
+    refresh_menus(cx);
+    let Some(handle) = cx.global::<Shell>().window else {
+        return show_window(cx);
     };
+    if same {
+        return show_window(cx);
+    }
+    let shown = handle.update(cx, |_, window, cx| show_place(&place, window, cx));
+    if shown.is_err() {
+        show_window(cx); // the window was closed: open it on the new place
+    }
+}
+
+/// Forgets a team server: this computer signs out of it (its device key leaves the keychain), its connection and
+/// screen close, and the window goes back to this computer when it was showing it.
+pub(crate) fn forget_place(origin: String, cx: &mut App) {
+    if current_place(cx) == origin {
+        show_in_window(crate::shell::servers::LOCAL.into(), cx);
+    }
+    // The server stops knowing this device too (best effort: an unreachable one keeps it until someone removes it).
+    let http = cx
+        .global_mut::<Shell>()
+        .places
+        .remove(&origin)
+        .and_then(|p| p.connection.read(cx).http.clone());
+    if let Some(http) = http
+        && let Some(device) = http.credential.device.clone()
+    {
+        crate::runtime::spawn(async move {
+            if let Err(e) = http.delete(&format!("/api/devices/{}", device.id)).await {
+                eprintln!("forget: couldn't remove this device from the server: {e}");
+            }
+        });
+    }
+    crate::shell::servers::Servers::update(cx, |s| s.forget(&origin));
+    crate::net::link::Device::forget(&origin);
+    refresh_menus(cx);
+}
+
+/// The app menu and the tray follow the places (their list and which one is open).
+pub(crate) fn refresh_menus(cx: &mut App) {
+    crate::shell::menus::set(cx);
+    cx.update_global(|shell: &mut Shell, cx| {
+        if let Some(tray) = &shell.tray
+            && let Err(e) = tray.refresh_menu(cx)
+        {
+            eprintln!("tray: {e}");
+        }
+    });
+}
+
+/// Puts `place`'s screen in `window` (made on first visit, kept after).
+fn show_place(place: &str, window: &mut Window, cx: &mut App) {
+    let connection = cx.update_global(|shell: &mut Shell, cx| shell.connection(place, cx));
+    let root = match cx.global::<Shell>().places.get(place).and_then(|p| p.root.clone()) {
+        Some(root) => root,
+        None => {
+            let root = cx.new(|cx| Root::new(connection, window, cx));
+            if let Some(p) = cx.global_mut::<Shell>().places.get_mut(place) {
+                p.root = Some(root.clone());
+            }
+            root
+        }
+    };
+    window.replace_root(cx, |window, cx| gpui_kit::base::Root::new(root.clone(), window, cx));
+    root.read(cx).focus.clone().focus(window, cx);
+    let title = match place {
+        crate::shell::servers::LOCAL => "Zorel".to_string(),
+        origin => format!("Zorel · {}", crate::shell::servers::host_of(origin)),
+    };
+    window.set_window_title(&title);
+}
+
+/// Brings the main window forward, opening it again if it was closed.
+fn show_window(cx: &mut App) {
+    let existing = cx.global::<Shell>().window;
     if let Some(handle) = existing
         && handle.update(cx, |_, window, _| window.activate_window()).is_ok()
     {
         cx.activate(true);
         return;
+    }
+    // A closed window took its screens with it: each place makes its own again (the connections stay).
+    for p in cx.global_mut::<Shell>().places.values_mut() {
+        p.root = None;
     }
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -965,11 +1290,22 @@ pub fn show_window(cx: &mut App) {
             // The window buttons on the sidebar's icon column, centred in the space above the logo.
             traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_X), px(TRAFFIC_LIGHTS_Y))),
         }),
+        window_background: theme::window_background(),
+        // The smallest the window goes: the sidebar's rail, the conversation's room and the side panel's minimum.
+        window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Root::new(connection, window, cx)));
+    let place = current_place(cx);
+    let opened = cx.open_window(options, |window, cx| {
+        // A placeholder root, replaced at once by the place's screen (which needs the window to be made).
+        cx.new(|cx| gpui_kit::base::Root::new(cx.new(|_| gpui_kit::Empty), window, cx))
+    });
     match opened {
-        Ok((handle, _)) => cx.global_mut::<Shell>().window = Some(handle),
+        Ok(handle) => {
+            let handle: AnyWindowHandle = handle.into();
+            cx.global_mut::<Shell>().window = Some(handle);
+            let _ = handle.update(cx, |_, window, cx| show_place(&place, window, cx));
+        }
         Err(e) => eprintln!("couldn't open the window: {e}"),
     }
     cx.activate(true);
@@ -994,19 +1330,64 @@ pub fn run() {
         theme::install(cx);
         #[cfg(feature = "hotreload")]
         crate::hot::install(cx);
-        crate::shell::menus::install(cx);
-        let connection = cx.new(|cx| EngineConnection::new(target, cx));
-        let tray = crate::shell::tray::install(cx);
+        let servers = crate::shell::servers::Servers::load();
+        // `--engine` attaches this run to that engine: it opens on this computer.
+        let current = if flag("--engine").is_some() {
+            crate::shell::servers::LOCAL.to_string()
+        } else {
+            servers.start()
+        };
+        cx.set_global(servers);
         cx.set_global(Shell {
-            connection,
+            places: Default::default(),
+            current,
             window: None,
-            _tray: tray,
+            local: Some(target),
+            tray: None,
         });
+        crate::shell::menus::install(cx);
+        let tray = crate::shell::tray::install(cx);
+        cx.global_mut::<Shell>().tray = tray;
         cx.on_action(|_: &crate::shell::tray::OpenZorel, cx| show_window(cx));
+        cx.on_action(|a: &crate::shell::servers::SwitchPlace, cx| {
+            let place = cx
+                .global::<crate::shell::servers::Servers>()
+                .places()
+                .get(a.0)
+                .map(|p| p.to_string());
+            if let Some(place) = place {
+                switch_place(place, cx);
+            }
+        });
         crate::shell::system::install(cx);
         // Opened at login on Windows: it waits in the tray.
         if !std::env::args().any(|a| a == crate::shell::system::HIDDEN) {
             show_window(cx);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::boot_status;
+    use crate::state::connection::ConnectionState;
+
+    #[test]
+    fn the_splash_stays_until_the_data_is_in_and_says_when_the_engine_failed() {
+        assert!(matches!(
+            boot_status(&ConnectionState::Starting, false),
+            Some((_, false))
+        ));
+        assert!(matches!(boot_status(&ConnectionState::Ready, false), Some((_, false))));
+        assert!(matches!(
+            boot_status(&ConnectionState::Reconnecting, false),
+            Some((_, false))
+        ));
+        assert!(matches!(
+            boot_status(&ConnectionState::Down("gone".into()), false),
+            Some((_, true))
+        ));
+        assert!(boot_status(&ConnectionState::Starting, true).is_none());
+        assert!(boot_status(&ConnectionState::Down("gone".into()), true).is_none());
+    }
 }

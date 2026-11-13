@@ -199,6 +199,16 @@ pub fn weekday_short(at: f64) -> (String, u32) {
     (name, d.day())
 }
 
+/// Minutes after midnight as a 24-hour clock: 9:30 → "09:30".
+pub fn hm(minutes: u32) -> String {
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// A day's times every `step` minutes ("00:00", "00:15", …): what a time picker offers.
+pub fn day_times(step: u32) -> impl Iterator<Item = String> {
+    (0..24 * 60).step_by(step as usize).map(hm)
+}
+
 /// Minutes after local midnight.
 pub fn minutes_of(at: f64) -> f64 {
     let d = local(at);

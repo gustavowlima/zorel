@@ -51,7 +51,7 @@ impl ChatScreen {
             .flex()
             .items_center()
             .gap(px(space::X2))
-            .h(px(28.))
+            .h(px(tokens::CONTROL_H_SM))
             .px(px(space::X2))
             .rounded(px(tokens::RADIUS_CONTROL_SM))
             .text_sm()

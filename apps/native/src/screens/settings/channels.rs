@@ -181,7 +181,7 @@ impl Settings {
                     Some(c) => div()
                         .px(px(space::X2))
                         .py(px(space::X1))
-                        .rounded(px(6.))
+                        .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.bg_control)
                         .font_family(crate::ui::code::MONO)
                         .child(format!("/pair {c}"))

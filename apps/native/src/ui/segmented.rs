@@ -12,7 +12,8 @@ use crate::{
 };
 
 const TRACK: f32 = 3.;
-const OPTION_H: f32 = 24.;
+/// An option: the small control height less the track, so the whole control is a small control plus its rim.
+const OPTION_H: f32 = tokens::CONTROL_H_SM - 2.;
 
 pub type OnPick = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 
@@ -24,7 +25,7 @@ pub struct Segmented {
     options: Vec<SharedString>,
     selected: usize,
     on_pick: OnPick,
-    /// No track: the options on the background, the chosen one on a soft pill (a page's tabs in the window strip).
+    /// No track: the options on the background, the chosen one on the selection's pill (a page's tabs in the window strip).
     quiet: bool,
 }
 
@@ -75,7 +76,10 @@ impl RenderOnce for Segmented {
                 .w(width)
                 .h(px(OPTION_H))
                 .rounded(px(tokens::RADIUS_SEG))
-                .bg(if quiet { p.bg_control } else { p.bg_control_active })
+                // The chosen one is the selection, track or not (as the sidebar's open place).
+                .bg(p.select)
+                .border_1()
+                .border_color(p.select_line)
         });
         let measured = marker.is_some();
         let options = self.options.into_iter().enumerate().map(|(i, label)| {
@@ -97,7 +101,7 @@ impl RenderOnce for Segmented {
                 .px(px(space::X2_5))
                 .rounded(px(tokens::RADIUS_SEG))
                 .when(on && !measured, |o| {
-                    o.bg(if quiet { p.bg_control } else { p.bg_control_active })
+                    o.bg(p.select).border_1().border_color(p.select_line)
                 })
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)

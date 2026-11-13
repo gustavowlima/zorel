@@ -1,4 +1,4 @@
-// What a message of yours carries (the web's user row): images as thumbnails that open in a viewer over the chat (its
+// What a message of yours carries (the web's user row): images as thumbnails that open full window (ui/layer; its
 // name, Open original, close on the dimmed screen or ×), other files as chips that open in their own app. The bytes
 // come from the engine (/api/attachments/:id, behind its session header), once each, then stay in memory.
 use std::sync::Arc;
@@ -135,77 +135,57 @@ impl ChatScreen {
             cx.notify();
         });
         let original = a.clone();
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .id("viewer-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .rounded(px(tokens::RADIUS_CARD))
-                        .bg(p.overlay)
-                        .on_click(close),
-                )
-                .child(
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .gap(px(space::X2))
-                        .px(px(space::X4))
-                        .py(px(space::X3))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(p.text)
-                                .child(a.name.clone()),
-                        )
-                        .child(
-                            Button::new("viewer-open", t!("chat.openOriginal").into_owned())
-                                .variant(Variant::Secondary)
-                                .size(Size::Sm)
-                                .on_click(cx.listener(move |this, _, _, cx| this.open_attachment(&original, cx))),
-                        )
-                        .child(
-                            Button::icon_only("viewer-close", IconName::Close, t!("common.close").into_owned())
-                                .variant(Variant::Secondary)
-                                .size(Size::Sm)
-                                .on_click(close_button),
-                        ),
-                )
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p(px(space::X6))
-                        .child(match picture {
-                            Remote::Ready(image) => img(image)
-                                .max_w_full()
-                                .max_h_full()
-                                .object_fit(ObjectFit::Contain)
-                                .rounded(px(tokens::RADIUS_CARD))
-                                .into_any_element(),
-                            Remote::Loading => Loader::new("viewer-loading").size(icon::MD).into_any_element(),
-                            Remote::Failed => div()
-                                .text_sm()
-                                .text_color(p.text_muted)
-                                .child(t!("common.loadFailed").into_owned())
-                                .into_any_element(),
-                        }),
-                )
+        let view = cx.entity().downgrade();
+        let actions = vec![
+            Button::new("viewer-open", t!("chat.openOriginal").into_owned())
+                .variant(Variant::Secondary)
+                .size(Size::Sm)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_attachment(&original, cx)))
                 .into_any_element(),
-        )
+            Button::icon_only("viewer-close", IconName::Close, t!("common.close").into_owned())
+                .variant(Variant::Secondary)
+                .size(Size::Sm)
+                .on_click(close_button)
+                .into_any_element(),
+        ];
+        // The picture, as large as the window lets it; a click beside it closes.
+        let body = div()
+            .id("viewer-backdrop")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(space::X6))
+            .on_click(close)
+            .child(match picture {
+                Remote::Ready(image) => img(image)
+                    .max_w_full()
+                    .max_h_full()
+                    .object_fit(ObjectFit::Contain)
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .into_any_element(),
+                Remote::Loading => Loader::new("viewer-loading").size(icon::MD).into_any_element(),
+                Remote::Failed => div()
+                    .text_sm()
+                    .text_color(p.text_muted)
+                    .child(t!("common.loadFailed").into_owned())
+                    .into_any_element(),
+            })
+            .into_any_element();
+        Some(crate::ui::layer::full(
+            "viewer",
+            Some(div().child(a.name.clone()).into_any_element()),
+            actions,
+            body,
+            move |_, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.viewing = None;
+                    cx.notify();
+                });
+            },
+            window,
+        ))
     }
 
     /// A chat whose agents are all gone (archived or deleted): who continues it, picked before the next message.

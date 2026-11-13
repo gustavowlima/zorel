@@ -184,7 +184,7 @@ pub fn resolve(texts: &[(&str, &str)], a: (usize, usize), b: (usize, usize)) -> 
 }
 
 /// The word around byte `ix` (letters, digits, _ and -), or the single character there.
-pub fn word_range(text: &str, ix: usize) -> Range<usize> {
+fn word_range(text: &str, ix: usize) -> Range<usize> {
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let ix = ix.min(text.len());
     // On a space or punctuation: just that character.

@@ -19,6 +19,24 @@ pub fn palette(_: &Window) -> &'static Palette {
     &DARK
 }
 
+/// Whether the system blurs what is behind the window (macOS, Windows): then the frame (sidebar, title strip) is
+/// see-through glass over that blur, and only the content card is opaque.
+const GLASS: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+/// The window's frame tone: glass over the system's blur, or the opaque frame where there is none.
+pub fn frame(p: &Palette) -> gpui_kit::Rgba {
+    if GLASS { p.bg_glass } else { p.bg_frame }
+}
+
+/// How the window asks the system for its background (the blur behind the glass).
+pub fn window_background() -> gpui_kit::WindowBackgroundAppearance {
+    if GLASS {
+        gpui_kit::WindowBackgroundAppearance::Blurred
+    } else {
+        gpui_kit::WindowBackgroundAppearance::Opaque
+    }
+}
+
 /// Installs Zorel's dark theme for gpui-component, so the kit's components wear it too.
 pub fn install(cx: &mut App) {
     let set: ThemeSet = serde_json::from_str(KIT_THEME).expect("themes/zorel.json is a gpui-component theme set");

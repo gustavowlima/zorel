@@ -103,6 +103,8 @@ enum Row {
     /// A note between messages (state/chat.rs › Note), by index.
     Note(usize),
     Live(String),
+    /// A memory learned in this chat (its id, and whether it is still waiting: deciding changes its height).
+    Memory(String, bool),
     Empty,
     /// The Builder's chat: its intro before the first message, its proposal, the agents it made.
     Intro,
@@ -173,6 +175,8 @@ pub struct ChatScreen {
     browser_polls: HashMap<String, Task<()>>,
     diffs: HashMap<String, Remote<Rc<side::TurnDiff>>>,
     side_width: f32,
+    /// How wide the chat and its side panel are together (measured each frame): the panel leaves the chat its room.
+    room: Rc<std::cell::Cell<f32>>,
     resizing: Option<(f32, f32)>,
     /// A task a teammate was given from this chat, open beside it.
     task: Option<Entity<ChatScreen>>,
@@ -198,13 +202,10 @@ impl ChatScreen {
             let _ = view.update(cx, |this, cx| this.set_model(choice, cx));
         });
         let model = cx.new(|cx| ModelPicker::new(store.clone(), true, on_change, window, cx));
-        // Beside Send: the model, and Stop while a reply runs (the web's composer).
+        // Under the box: access, context and the model (Stop lives on the running reply).
         let (tools, chat) = (model.clone(), cx.entity().downgrade());
         composer.update(cx, |c, _| {
             c.set_tools(Rc::new(move |window, cx| {
-                let busy = chat
-                    .upgrade()
-                    .is_some_and(|v| v.read(cx).busy() && v.read(cx).proposal().is_none());
                 let usage = chat.upgrade().and_then(|v| v.read(cx).context.clone());
                 let meter = context::meter(chat.clone(), usage, window);
                 let level = chat.upgrade().and_then(|v| {
@@ -212,23 +213,17 @@ impl ChatScreen {
                     v.store.read(cx).chat(&v.chat_id).and_then(|c| c.access)
                 });
                 let access = access::chip(chat.clone(), level);
-                let chat = chat.clone();
+                // Under the box: who may do what and how full the context is on the left, the model on the right.
                 div()
+                    .w_full()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(space::X1))
                     .child(access)
                     .child(meter)
+                    .child(div().flex_1())
                     .child(tools.clone())
-                    .when(busy, |r| {
-                        r.child(
-                            Button::stop("composer-stop", t!("composer.stop").into_owned())
-                                .variant(Variant::Secondary)
-                                .on_click(move |_, _, cx| {
-                                    let _ = chat.update(cx, |this, cx| this.stop(cx));
-                                }),
-                        )
-                    })
                     .into_any_element()
             }))
         });
@@ -259,6 +254,7 @@ impl ChatScreen {
                 if this.rows == [Row::Empty] {
                     this.relayout_all(cx);
                 } else {
+                    this.relayout(cx);
                     cx.notify();
                 }
             }),
@@ -309,6 +305,7 @@ impl ChatScreen {
             browser_polls: HashMap::new(),
             diffs: HashMap::new(),
             side_width: Self::initial_side_width(cx),
+            room: Rc::new(std::cell::Cell::new(0.)),
             resizing: None,
             task: None,
             context: None,
@@ -326,6 +323,10 @@ impl ChatScreen {
                 | SubscribeChatItem::TurnFailed { .. }
                 | SubscribeChatItem::Interrupted { .. }
         );
+        // Memories learned here (kept at once or waiting for you) show as chips: read the list again.
+        if matches!(event, SubscribeChatItem::Remembered { .. }) {
+            self.store.update(cx, |s, cx| s.reload_memories(cx));
+        }
         let known: HashSet<String> = self.log.messages.iter().map(|m| m.id.clone()).collect();
         self.log.apply(event);
         if ended {
@@ -370,7 +371,7 @@ impl ChatScreen {
     }
 
     fn relayout(&mut self, cx: &mut Context<Self>) {
-        let rows = self.rows();
+        let rows = self.rows(cx);
         if rows == self.rows {
             // Same rows: only the live ones grew.
             let live: Vec<usize> = rows
@@ -390,8 +391,21 @@ impl ChatScreen {
         }
     }
 
-    fn rows(&self) -> Vec<Row> {
-        // Messages and notes in time order, then the turns running now.
+    fn rows(&self, cx: &App) -> Vec<Row> {
+        // Messages, notes and the memories learned here in time order, then the turns running now.
+        let memories: Vec<(f64, Row)> = self
+            .store
+            .read(cx)
+            .memories
+            .iter()
+            .filter(|m| m.chat_id.as_deref() == Some(self.chat_id.as_str()))
+            .filter(|m| !matches!(m.state, crate::net::types::MemoryState::Forgotten))
+            .filter(|m| matches!(m.origin, crate::net::types::MemoryOrigin::Auto))
+            .map(|m| {
+                let pending = matches!(m.state, crate::net::types::MemoryState::Pending);
+                (m.created_at, Row::Memory(m.id.clone(), pending))
+            })
+            .collect();
         let mut timed: Vec<(f64, Row)> = self
             .log
             .messages
@@ -399,6 +413,7 @@ impl ChatScreen {
             .enumerate()
             .map(|(i, m)| (m.at, Row::Message(i)))
             .chain(self.log.notes.iter().enumerate().map(|(i, n)| (n.at(), Row::Note(i))))
+            .chain(memories)
             .collect();
         timed.sort_by(|a, b| a.0.total_cmp(&b.0));
         let live = self.log.turns.iter().map(|t| Row::Live(t.id.clone()));
@@ -562,6 +577,18 @@ impl ChatScreen {
             Row::Note(i) => {
                 let text = self.note_text(i, cx);
                 (format!("note-{i}"), separator(text, window))
+            }
+            Row::Memory(id, _) => {
+                let store = self.store.clone();
+                let decide: crate::screens::memory_chip::Decide = Rc::new(move |id, state, _, cx| {
+                    store.update(cx, |s, cx| s.set_memory(&id, state, cx));
+                });
+                let s = self.store.read(cx);
+                let body = match s.memories.iter().find(|m| m.id == id) {
+                    Some(m) => crate::screens::memory_chip::chip(m, s, decide, theme::palette(window)),
+                    None => div().into_any_element(),
+                };
+                (format!("memory-{id}"), body)
             }
         };
         let row = div()
@@ -814,11 +841,17 @@ impl ChatScreen {
             )
         });
         let task = self.task_panel(window, cx);
+        let room = self.room.clone();
         // The conversation, and the side panel beside it when open (its left edge drags the width).
         div()
             .relative()
             .flex()
             .size_full()
+            .child(
+                canvas(move |b, _, _| room.set(f32::from(b.size.width)), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             // No background of its own: the canvas card paints it, rounded (GPUI clips children to a square, so a
             // square fill here would show past the card's corners).
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, window, cx| {

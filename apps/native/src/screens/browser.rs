@@ -74,7 +74,7 @@ fn doing_key(tool: &str) -> &'static str {
 }
 
 /// A key as Playwright names it ("Control+A", "Enter"); printable text without modifiers goes as text.
-pub fn key_frame(k: &Keystroke) -> Option<Value> {
+fn key_frame(k: &Keystroke) -> Option<Value> {
     let m = &k.modifiers;
     if let Some(text) = k.key_char.as_ref().filter(|_| !m.control && !m.platform && !m.alt) {
         return Some(json!({ "t": "text", "text": text }));
@@ -217,7 +217,7 @@ impl Browser {
         self.cards = false;
     }
 
-    pub fn new_tab(&mut self) {
+    fn new_tab(&mut self) {
         let owner = self.shown_owner();
         self.send(if is_yours(&owner) {
             json!({ "t": "newtab" })
@@ -444,30 +444,21 @@ impl Render for Browser {
         if !self.full {
             return body;
         }
-        // Full screen: over the whole window, above everything else.
-        let p = theme::palette(window);
-        let size = window.viewport_size();
-        deferred(
-            anchored().position(point(px(0.), px(0.))).child(
-                div()
-                    .id("browser-full")
-                    .occlude()
-                    .w(size.width)
-                    .h(size.height)
-                    .flex()
-                    .flex_col()
-                    .bg(p.bg_canvas)
-                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                        if e.keystroke.key == "escape" {
-                            this.full = false;
-                            cx.notify();
-                        }
-                    }))
-                    .child(body),
-            ),
+        // Full screen: over the whole window, above everything else (the shared layer clears the window buttons).
+        let view = cx.entity().downgrade();
+        crate::ui::layer::full(
+            "browser-full",
+            None,
+            Vec::new(),
+            body,
+            move |_, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.full = false;
+                    cx.notify();
+                });
+            },
+            window,
         )
-        .with_priority(2)
-        .into_any_element()
     }
 }
 

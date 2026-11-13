@@ -1,6 +1,7 @@
 // The tray icon (spec 019 T041), as Electron had it: Windows and Linux only (macOS keeps Zorel in the Dock). "Open
 // Zorel" and a click bring the window back (closing it never quits: the engine keeps working); Quit quits.
-// gpui-tray draws natively on each system on GPUI's own loop (no GTK). Servers join the menu with T047.
+// gpui-tray draws natively on each system on GPUI's own loop (no GTK). The places (this computer and the team servers)
+// are in its menu, as in Electron (shell/servers.rs).
 use gpui_kit::*;
 use gpui_tray::{Icon, Tray};
 use rust_i18n::t;
@@ -26,12 +27,15 @@ pub fn install(cx: &mut App) -> Option<Tray> {
             .title("Zorel")
             .tooltip("Zorel")
             .on_activate(OpenZorel)
-            .menu(|_| {
-                vec![
+            .menu(|cx| {
+                let mut items = vec![
                     MenuItem::action(t!("desktop.tray.open").into_owned(), OpenZorel),
                     MenuItem::separator(),
-                    MenuItem::action(t!("desktop.menu.quit").into_owned(), Quit),
-                ]
+                ];
+                items.extend(crate::shell::servers::menu_items(cx));
+                items.push(MenuItem::separator());
+                items.push(MenuItem::action(t!("desktop.menu.quit").into_owned(), Quit));
+                items
             })
             .build(cx)
     });

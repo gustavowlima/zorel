@@ -38,7 +38,15 @@ pub struct Prefs {
 }
 
 fn file() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("Zorel").join("native-prefs.json"))
+    config_dir().map(|d| d.join("native-prefs.json"))
+}
+
+/// Where the app keeps its own files (prefs, servers): the system's config folder, or `ZOREL_CONFIG_DIR` (a clean
+/// profile for checks, e.g. the first run, without touching the real one).
+pub fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("ZOREL_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| dirs::config_dir().map(|d| d.join("Zorel")))
 }
 
 impl Global for Prefs {}

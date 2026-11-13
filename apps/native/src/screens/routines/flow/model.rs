@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-pub const MAX_STEPS: usize = 30;
+const MAX_STEPS: usize = 30;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -593,49 +593,6 @@ fn refs_of(n: &Node) -> Vec<(String, &str, Option<&str>)> {
             .map(|(f, p)| vec![("input".to_string(), f, p)])
             .unwrap_or_default(),
         _ => Vec::new(),
-    }
-}
-
-/// A routine saved before steps (its single prompt): its trigger, one agent step, the end.
-pub fn from_routine(r: &crate::net::types::Routine) -> Graph {
-    let on = match () {
-        _ if r.watch.is_some() => {
-            let w = serde_json::to_value(&r.watch).unwrap_or_default();
-            json!({ "on": "watch", "serverId": w["serverId"], "tool": w["tool"], "args": w["args"], "lookFirst": r.look_first })
-        }
-        _ if r.cron.is_some() => json!({ "on": "schedule", "cron": r.cron }),
-        _ if r.on_day_start => json!({ "on": "dayStart" }),
-        _ if r.token.is_some() => json!({ "on": "webhook" }),
-        _ => json!({ "on": "manual" }),
-    };
-    let node = |id: &str, kind, y, config| Node {
-        id: id.into(),
-        kind,
-        x: 0.,
-        y,
-        label: None,
-        config,
-    };
-    Graph {
-        nodes: vec![
-            node("trigger", Kind::Trigger, 0., on),
-            node("agent", Kind::Agent, 160., json!({ "prompt": r.prompt })),
-            node("end", Kind::End, 320., json!({})),
-        ],
-        edges: vec![
-            Edge {
-                id: "e1".into(),
-                from: "trigger".into(),
-                to: "agent".into(),
-                branch: None,
-            },
-            Edge {
-                id: "e2".into(),
-                from: "agent".into(),
-                to: "end".into(),
-                branch: None,
-            },
-        ],
     }
 }
 

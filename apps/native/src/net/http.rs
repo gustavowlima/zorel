@@ -1,18 +1,61 @@
-// HTTP to the engine (spec 019 T018): the contract's REST routes, with the session secret on every request. Local
-// engine only for now; team servers bring their own credential (T047).
+// HTTP to the engine (spec 019 T018): the contract's REST routes, with the engine's credential on every request: this
+// computer's session secret, or a team server's device session (a bearer, renewed every hour by net/link.rs, T047).
+use std::sync::{Arc, RwLock};
+
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::engine::Engine;
+use crate::{engine::Engine, net::link::Device};
 
-pub const SESSION_HEADER: &str = "x-zorel-token"; // packages/contracts session.ts
+const SESSION_HEADER: &str = "x-zorel-token"; // packages/contracts session.ts
 const ATTACHMENT_NAME_HEADER: &str = "x-file-name"; // packages/contracts routes.ts
+
+/// Who the app is to an engine: one header, read on every request and socket, so a renewed session reaches every
+/// clone at once. A team server's also carries the device that signs (its approvals go signed, spec 014 FR-014).
+#[derive(Clone)]
+pub struct Credential {
+    header: Arc<RwLock<(&'static str, String)>>,
+    pub device: Option<Arc<Device>>,
+}
+
+impl Credential {
+    /// This computer's engine: the per-launch secret.
+    pub fn secret(token: String) -> Self {
+        Self {
+            header: Arc::new(RwLock::new((SESSION_HEADER, token))),
+            device: None,
+        }
+    }
+
+    /// A team server: a device session.
+    pub fn device(device: Device, token: &str) -> Self {
+        Self {
+            header: Arc::new(RwLock::new(("authorization", format!("Bearer {token}")))),
+            device: Some(Arc::new(device)),
+        }
+    }
+
+    /// A new session for the same device.
+    pub fn renew(&self, token: &str) {
+        if let Ok(mut h) = self.header.write() {
+            h.1 = format!("Bearer {token}");
+        }
+    }
+
+    /// The header's name and value (marked sensitive: never printed).
+    pub fn header(&self) -> (&'static str, reqwest::header::HeaderValue) {
+        let (name, value) = self.header.read().map(|h| h.clone()).unwrap_or_default();
+        let mut value =
+            reqwest::header::HeaderValue::from_str(&value).unwrap_or(reqwest::header::HeaderValue::from_static(""));
+        value.set_sensitive(true);
+        (name, value)
+    }
+}
 
 #[derive(Clone)]
 pub struct Http {
     base: String,
     client: reqwest::Client,
-    /// The session secret, for sockets (a terminal) that can't share the client's headers.
-    token: String,
+    pub credential: Credential,
 }
 
 #[derive(Debug)]
@@ -33,43 +76,54 @@ impl std::fmt::Display for HttpError {
 
 impl std::error::Error for HttpError {}
 
+impl HttpError {
+    /// The engine's error body as JSON (its `_tag`, `message`, …), when it answered with one.
+    pub fn body_json(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::Status(_, body) => serde_json::from_str(body).ok(),
+            Self::Network(_) => None,
+        }
+    }
+}
+
 impl Http {
     pub fn new(engine: &Engine) -> Self {
-        let mut headers = reqwest::header::HeaderMap::new();
-        let mut token = reqwest::header::HeaderValue::from_str(&engine.token).expect("the secret is hex");
-        token.set_sensitive(true);
-        headers.insert(SESSION_HEADER, token);
-        let client = reqwest::Client::builder()
-            .default_headers(headers)
-            .build()
-            .expect("an HTTP client");
         Self {
             base: engine.url.clone(),
-            client,
-            token: engine.token.clone(),
+            client: reqwest::Client::new(),
+            credential: engine.credential.clone(),
         }
     }
 
-    /// A WebSocket request to the engine's `path` (with its query), carrying the session secret.
+    /// The engine's address (a team server's origin, or this computer's loopback one).
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// A WebSocket request to the engine's `path` (with its query), carrying the credential.
     pub fn socket(&self, path: &str) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, String> {
-        use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue};
-        let url = format!("{}{path}", self.base.replacen("http", "ws", 1));
-        let mut req = url.into_client_request().map_err(|e| e.to_string())?;
-        let mut secret = HeaderValue::from_str(&self.token).map_err(|e| e.to_string())?;
-        secret.set_sensitive(true);
-        req.headers_mut().insert(SESSION_HEADER, secret);
-        Ok(req)
+        socket_request(
+            &format!("{}{path}", self.base.replacen("http", "ws", 1)),
+            &self.credential,
+        )
+    }
+
+    /// A request to `path` with the credential.
+    fn to(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        let (name, value) = self.credential.header();
+        self.client
+            .request(method, format!("{}{path}", self.base))
+            .header(name, value)
     }
 
     pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, HttpError> {
-        Self::read(self.client.get(format!("{}{path}", self.base)).send().await).await
+        Self::read(self.to(reqwest::Method::GET, path).send().await).await
     }
 
     /// A file's bytes as the engine serves it (an attachment).
     pub async fn bytes(&self, path: &str) -> Result<Vec<u8>, HttpError> {
         let response = self
-            .client
-            .get(format!("{}{path}", self.base))
+            .to(reqwest::Method::GET, path)
             .send()
             .await
             .map_err(HttpError::Network)?;
@@ -81,22 +135,15 @@ impl Http {
     }
 
     pub async fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, HttpError> {
-        Self::read(self.client.post(format!("{}{path}", self.base)).json(body).send().await).await
+        Self::read(self.to(reqwest::Method::POST, path).json(body).send().await).await
     }
 
     pub async fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, HttpError> {
-        Self::read(
-            self.client
-                .patch(format!("{}{path}", self.base))
-                .json(body)
-                .send()
-                .await,
-        )
-        .await
+        Self::read(self.to(reqwest::Method::PATCH, path).json(body).send().await).await
     }
 
     pub async fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, HttpError> {
-        Self::read(self.client.put(format!("{}{path}", self.base)).json(body).send().await).await
+        Self::read(self.to(reqwest::Method::PUT, path).json(body).send().await).await
     }
 
     /// A file's raw bytes (an attachment): its name travels URI-encoded in `x-file-name`, as the web sends it.
@@ -108,8 +155,7 @@ impl Http {
         bytes: Vec<u8>,
     ) -> Result<T, HttpError> {
         Self::read(
-            self.client
-                .post(format!("{}{path}", self.base))
+            self.to(reqwest::Method::POST, path)
                 .header("content-type", mime)
                 .header(ATTACHMENT_NAME_HEADER, uri_encode(name))
                 .body(bytes)
@@ -122,8 +168,7 @@ impl Http {
     /// DELETE; the engine answers 204 or a small JSON body, neither read.
     pub async fn delete(&self, path: &str) -> Result<(), HttpError> {
         let response = self
-            .client
-            .delete(format!("{}{path}", self.base))
+            .to(reqwest::Method::DELETE, path)
             .send()
             .await
             .map_err(HttpError::Network)?;
@@ -144,6 +189,18 @@ impl Http {
         let text = if body.is_empty() { &b"null"[..] } else { &body[..] };
         serde_json::from_slice(text).map_err(|e| HttpError::Status(status, format!("bad JSON: {e}")))
     }
+}
+
+/// A WebSocket request to `url` carrying the credential (RPC, terminals, the browser panel).
+pub fn socket_request(
+    url: &str,
+    credential: &Credential,
+) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut req = url.into_client_request().map_err(|e| e.to_string())?;
+    let (name, value) = credential.header();
+    req.headers_mut().insert(name, value);
+    Ok(req)
 }
 
 /// JavaScript's encodeURIComponent: what the engine decodes the file name with.

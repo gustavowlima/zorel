@@ -1,4 +1,4 @@
-// The sidebar's foot (parity/sidebar.md › Foot): Usage (a popover with every signed-in account's limit windows, the
+// The sidebar's foot (parity/sidebar.md › Foot): where you work (this computer or a team server, the place picker), Usage (a popover with every signed-in account's limit windows, the
 // account most at risk marked on the icon), Pause / Resume all agents, Settings. Folded, the same in a column.
 // ponytail: Usage's "See all" opens its screen once that exists; until then it isn't offered.
 use gpui_kit::{assets::IconName, component::popover::Popover, prelude::FluentBuilder, *};
@@ -73,12 +73,11 @@ fn tone_color(tone: Tone, p: &Palette) -> Rgba {
 }
 
 impl Sidebar {
-    pub(super) fn foot(&self, folded: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn foot(&self, folded: bool, place: AnyElement, window: &Window, cx: &Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let store = self.store.read(cx);
         let rows = rows(store);
         let risk = rows.first().and_then(|r| r.worst_tone).filter(|t| *t != Tone::Ok);
-        let paused = store.paused;
         let refreshing = store.refreshing_limits;
 
         let list: Vec<AnyElement> = if rows.is_empty() {
@@ -282,21 +281,10 @@ impl Sidebar {
                     .rounded_full()
                     .bg(tone_color(tone, p))
                     .border_2()
-                    .border_color(p.bg_sidebar),
+                    .border_color(theme::frame(p)),
             )
         });
-        let store_entity = self.store.clone();
-        let pause = Button::icon_only(
-            "pause",
-            if paused { IconName::Play } else { IconName::Pause },
-            if paused {
-                t!("pause.resume").into_owned()
-            } else {
-                t!("pause.all").into_owned()
-            },
-        )
-        .size(if folded { Size::Md } else { Size::Sm })
-        .on_click(move |_, _, cx| store_entity.update(cx, |s, cx| s.set_paused(!paused, cx)));
+        let pause = folded.then(|| pause_button(&self.store, Size::Md, cx));
         let settings = Button::icon_only("settings", IconName::Settings, t!("nav.settings").into_owned())
             .size(if folded { Size::Md } else { Size::Sm })
             .on_click(cx.listener(|_, _, _, cx| {
@@ -306,16 +294,36 @@ impl Sidebar {
                     },
                 ))
             }));
+        // Where you work (this computer or a team server) on the left, then the tools.
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(space::X1))
             .when(folded, |f| f.flex_col())
-            .child(usage)
+            .child(place)
             .when(!folded, |f| f.child(div().flex_1()))
-            .child(pause)
+            .child(usage)
+            .children(pause)
             .child(settings)
             .into_any_element()
     }
+}
+
+/// Pause / Resume every agent (the engine's pause): the sidebar's head has it open, the foot's column folded. While
+/// paused, the content card shows a fixed notice with Resume (app.rs `paused_notice`).
+pub(crate) fn pause_button(store: &Entity<Store>, size: Size, cx: &App) -> Button {
+    let paused = store.read(cx).paused;
+    let store = store.clone();
+    Button::icon_only(
+        "pause",
+        if paused { IconName::Play } else { IconName::Pause },
+        if paused {
+            t!("pause.resume").into_owned()
+        } else {
+            t!("pause.all").into_owned()
+        },
+    )
+    .size(size)
+    .on_click(move |_, _, cx| store.update(cx, |s, cx| s.set_paused(!paused, cx)))
 }

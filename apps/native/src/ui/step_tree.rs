@@ -4,10 +4,10 @@
 // it failed), and its command or path in mono only on hover. The trunk runs on only while a step follows (`last`
 // ends it with the arc). A row with something to show opens to it (a wash fading in from the trunk on hover, no hand
 // cursor), the trunk passing beside. A note (a thought) has no glyph and no arc: its words sit in the tree.
-use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
+use crate::ui::Action;
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -15,8 +15,6 @@ use crate::{
         motion, space,
     },
 };
-
-pub type OnToggle = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 /// A row's height (h-7), the trunk's x, the glyph's x and the title's x.
 const ROW_H: f32 = 28.;
@@ -35,7 +33,7 @@ pub struct Head {
     pub rows: bool,
     pub leading: Option<AnyElement>,
     pub parts: Vec<AnyElement>,
-    pub on_toggle: OnToggle,
+    pub on_toggle: Action,
 }
 
 pub fn head(h: Head, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -134,7 +132,7 @@ pub struct Row {
     pub last: bool,
     pub open: bool,
     /// The row opens to `body` (None: nothing to open).
-    pub on_toggle: Option<OnToggle>,
+    pub on_toggle: Option<Action>,
     pub body: Vec<AnyElement>,
 }
 

@@ -98,7 +98,7 @@ fn look(e: &Value, p: &Palette) -> (IconName, Rgba, Rgba) {
     let action = e["action"].as_str().unwrap_or("");
     let (resource, verb) = action.split_once('.').unwrap_or((action, ""));
     let glyph = match resource {
-        "agent" => IconName::Bot,
+        "agent" => IconName::Orbit,
         "project" => IconName::Folder,
         "mcp_server" => IconName::Plug,
         "turn" => IconName::Undo2,
@@ -387,7 +387,7 @@ impl Settings {
                     .items_center()
                     .justify_center()
                     .size(px(24.))
-                    .rounded(px(6.))
+                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
                     .bg(bg)
                     .child(icon(glyph, 13.).text_color(fg)),
             )

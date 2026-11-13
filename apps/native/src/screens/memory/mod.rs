@@ -23,7 +23,7 @@ use crate::{
     ui::segmented::{self, Segmented},
 };
 
-mod facts;
+pub(crate) mod facts;
 mod map;
 mod pages;
 

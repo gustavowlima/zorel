@@ -321,7 +321,7 @@ impl Settings {
 impl Settings {
     /// "Add a custom connector": a dialog for any MCP server, local (a command) or remote (a URL), its name, the
     /// environment it needs (secrets go to the system keychain), and what each permission means.
-    pub fn custom_connector_dialog(settings: &Entity<Settings>, window: &mut Window, cx: &mut App) {
+    fn custom_connector_dialog(settings: &Entity<Settings>, window: &mut Window, cx: &mut App) {
         let settings = settings.clone();
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(t!("mcp.namePlaceholder").into_owned()));
         let target = cx.new(|cx| InputState::new(window, cx).placeholder(t!("mcp.commandHint").into_owned()));

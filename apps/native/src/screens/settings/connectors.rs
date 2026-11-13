@@ -52,7 +52,7 @@ const fn open(id: &'static str, name: &'static str, url: &'static str) -> Connec
 
 /// The catalog (the web's CONNECTORS): hosted servers that sign in with OAuth, GitHub with a token, a few that need
 /// nothing.
-pub const CATALOG: [Connector; 22] = [
+const CATALOG: [Connector; 22] = [
     Connector {
         id: "github",
         name: "GitHub",
@@ -305,12 +305,12 @@ impl Settings {
                         }
                     }
                     let (v1, i1) = (view.clone(), id.clone());
-                    m = m.separator().item(t!("connectors.test").into_owned(), move |_, cx| {
+                    m = m.separator().act("connectors.test", move |_, cx| {
                         let _ = v1.update(cx, |this, cx| this.test_connector(i1.clone(), cx));
                     });
                     if c.auth != Auth::None {
                         let v2 = view.clone();
-                        m = m.item(t!("connectors.reconnect").into_owned(), move |_, cx| {
+                        m = m.act("connectors.reconnect", move |_, cx| {
                             let _ = v2.update(cx, |this, cx| {
                                 if c.auth == Auth::Token {
                                     this.connectors.token_for = Some(c.id);
@@ -323,7 +323,7 @@ impl Settings {
                     }
                     let (v3, i3) = (view.clone(), id.clone());
                     m.separator()
-                        .danger(t!("connectors.disconnect").into_owned(), move |_, cx| {
+                        .act_danger("connectors.disconnect", move |_, cx| {
                             let _ = v3.update(cx, |this, cx| this.remove_connector(i3.clone(), cx));
                         })
                         .build()
@@ -342,9 +342,9 @@ impl Settings {
                     .flex()
                     .flex_col()
                     .gap(px(space::X3))
-                    .px(px(14.))
+                    .px(px(space::X4))
                     .py(px(space::X3))
-                    .rounded(px(12.))
+                    .rounded(px(crate::theme::tokens::RADIUS_CARD))
                     .bg(p.bg_surface)
                     .border_1()
                     .border_color(p.border)
@@ -480,9 +480,9 @@ impl Settings {
                     .flex()
                     .flex_col()
                     .gap(px(space::X3))
-                    .px(px(14.))
+                    .px(px(space::X4))
                     .py(px(space::X3))
-                    .rounded(px(12.))
+                    .rounded(px(crate::theme::tokens::RADIUS_CARD))
                     .border_1()
                     .border_color(p.border)
                     .child(

@@ -36,20 +36,21 @@ impl Loader {
 }
 
 impl RenderOnce for Loader {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = self.color.unwrap_or(crate::theme::palette(window).text_secondary);
-        svg()
-            .path(LOGO)
-            .size(px(self.size))
-            .flex_none()
-            .text_color(color)
-            .with_animation(
-                self.id,
-                Animation::new(motion::ms(TURN_MS)).repeat().with_easing(ease_in_out),
-                move |svg, t| {
-                    svg.with_transformation(Transformation::rotate(radians(t * std::f32::consts::TAU)))
-                        .opacity(0.7 + 0.3 * (t * std::f32::consts::PI).sin())
-                },
-            )
+        let mark = svg().path(LOGO).size(px(self.size)).flex_none().text_color(color);
+        // Under reduced motion the mark stands still; the words beside it say what is on its way.
+        if cx.reduce_motion() {
+            return mark.into_any_element();
+        }
+        mark.with_animation(
+            self.id,
+            Animation::new(motion::ms(TURN_MS)).repeat().with_easing(ease_in_out),
+            move |svg, t| {
+                svg.with_transformation(Transformation::rotate(radians(t * std::f32::consts::TAU)))
+                    .opacity(0.7 + 0.3 * (t * std::f32::consts::PI).sin())
+            },
+        )
+        .into_any_element()
     }
 }

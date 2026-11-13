@@ -81,14 +81,18 @@ fn start_of(range: &str, now: f64) -> f64 {
     }
 }
 
-fn colour_of(harness: &str, p: &tokens::Palette) -> Rgba {
-    let series = [
+/// The seven chart series colours, in order (`--z-series-1…7`).
+fn series(p: &tokens::Palette, i: usize) -> Rgba {
+    [
         p.series_1, p.series_2, p.series_3, p.series_4, p.series_5, p.series_6, p.series_7,
-    ];
+    ][i % 7]
+}
+
+fn colour_of(harness: &str, p: &tokens::Palette) -> Rgba {
     HARNESSES
         .iter()
         .position(|h| *h == harness)
-        .map_or(p.series_7, |i| series[i])
+        .map_or(p.series_7, |i| series(p, i))
 }
 
 impl Usage {
@@ -286,7 +290,6 @@ impl Usage {
         let first = (since / DAY).floor() * DAY;
         let days = (((now / DAY).floor() * DAY - first) / DAY) as usize + 1;
         // The chart: one line per model (the five that weigh most), one column per day.
-        let palette = [p.series_1, p.series_2, p.series_3, p.series_4, p.series_5];
         let mut models: Vec<(String, f64)> = Vec::new();
         for r in rows {
             let v = self.value(r);
@@ -296,7 +299,7 @@ impl Usage {
             }
         }
         models.sort_by(|a, b| b.1.total_cmp(&a.1));
-        models.truncate(palette.len());
+        models.truncate(5);
         let model_names = self.store.read(cx).models.clone();
         let series: Vec<chart::Series> = models
             .iter()
@@ -311,7 +314,7 @@ impl Usage {
                 }
                 chart::Series {
                     name: labels::model_name(model, &model_names).into(),
-                    color: palette[n],
+                    color: series(p, n),
                     values,
                     tips: Vec::new(),
                 }
@@ -375,7 +378,7 @@ impl Usage {
         div()
             .flex()
             .gap(px(space::X8))
-            .p(px(space::X6))
+            .p(px(crate::ui::layout::CONTENT_PAD))
             .rounded(px(tokens::RADIUS_CARD))
             .bg(p.bg_surface)
             .border_1()
@@ -441,7 +444,7 @@ impl Usage {
                 .flex_col()
                 .flex_1()
                 .gap(px(space::X1))
-                .p(px(space::X4))
+                .p(px(crate::ui::layout::CONTENT_PAD))
                 .rounded(px(tokens::RADIUS_CARD))
                 .bg(p.bg_surface)
                 .border_1()
@@ -498,7 +501,8 @@ impl Usage {
                 .collect();
             let mut times: Vec<f64> = samples.iter().map(|s| s.at).collect();
             times.push(now);
-            let palette = [p.series_1, p.series_3, p.series_5, p.series_2, p.series_4];
+            // Every other series first, so neighbouring windows read apart.
+            const ORDER: [usize; 5] = [0, 2, 4, 1, 3];
             let series: Vec<chart::Series> = windows
                 .iter()
                 .enumerate()
@@ -516,7 +520,7 @@ impl Usage {
                     values.push(w.used_percent as f32);
                     chart::Series {
                         name: labels::window_label(&w.id).into(),
-                        color: palette[n % palette.len()],
+                        color: series(p, ORDER[n % ORDER.len()]),
                         values,
                         tips: Vec::new(),
                     }
@@ -546,7 +550,7 @@ impl Usage {
                     .flex()
                     .flex_col()
                     .gap(px(space::X4))
-                    .p(px(space::X5))
+                    .p(px(crate::ui::layout::CONTENT_PAD))
                     .rounded(px(tokens::RADIUS_CARD))
                     .bg(p.bg_surface)
                     .border_1()
@@ -672,7 +676,7 @@ impl Usage {
             .flex()
             .flex_col()
             .gap(px(space::X3))
-            .p(px(space::X5))
+            .p(px(crate::ui::layout::CONTENT_PAD))
             .rounded(px(tokens::RADIUS_CARD))
             .bg(p.bg_surface)
             .border_1()
@@ -768,7 +772,7 @@ impl Usage {
                 div()
                     .flex()
                     .flex_col()
-                    .p(px(space::X1))
+                    .p(px(tokens::INSET_CARD))
                     .rounded(px(tokens::RADIUS_CARD))
                     .bg(p.bg_surface)
                     .border_1()

@@ -1,8 +1,10 @@
 // The side panel's Files tab (apps/web/src/features/workspace.tsx › FilesTab): the project's files as a tree, folders
 // first, what the chat's turns changed marked (A/M/D, and on the folders holding it), the top folders with changes
-// open at first; a search keeps what matches (and the folders on its way, open). A file opens as a tab after the
-// tree's own, read-only with line numbers (or why it can't show, with Open in app). A row's right-click: Open, Open
-// in app, Show changes, Reveal, Add to chat, Copy path.
+// open at first; a search keeps what matches (and the folders on its way, open). Each row has its file's icon
+// (ui/file_kind). A file opens as a tab after the tree's own, in the kit's code editor (tree-sitter highlighting as Zed,
+// line numbers, folding, indent guides, search): edits mark the tab unsaved (a dot), ⌘S saves through the engine, the
+// head names the language and can take the editor full window (ui/layer); closing an unsaved file asks first. A row's
+// right-click: Open, Open in app, Show changes, Reveal, Add to chat, Copy path.
 // ponytail: creating, renaming, moving and deleting files (the web's fs ops with Undo) come next.
 use super::*;
 
@@ -19,7 +21,7 @@ pub struct Node {
 }
 
 /// The files as a tree, folders first then by name.
-pub fn tree_of(files: &[WorkspaceFile]) -> Vec<Node> {
+fn tree_of(files: &[WorkspaceFile]) -> Vec<Node> {
     fn insert(level: &mut Vec<Node>, parts: &[&str], prefix: String, status: Option<Status>) {
         let Some((name, rest)) = parts.split_first() else {
             return;
@@ -103,23 +105,39 @@ pub struct Files {
     /// Open files, and the one shown (None: the tree).
     open: Vec<String>,
     shown: Option<String>,
-    contents: HashMap<String, Option<Option<Rc<Vec<String>>>>>,
+    docs: HashMap<String, Doc>,
+    /// The shown file fills the window.
+    full: bool,
 }
 
-fn status_mark(status: Option<Status>, p: &Palette) -> Option<Div> {
+/// An open file: its text as last read or saved, and the editor once it is drawn.
+pub(super) enum Doc {
+    Loading,
+    /// Binary, too large, or unreadable: "Open in app" instead.
+    CantShow,
+    Ready {
+        saved: String,
+        editor: Option<Entity<gpui_kit::component::input::EditorState>>,
+        dirty: bool,
+        saving: bool,
+        _changes: Option<Subscription>,
+    },
+}
+
+impl Doc {
+    fn dirty(&self) -> bool {
+        matches!(self, Doc::Ready { dirty: true, .. })
+    }
+}
+
+/// A file's git status as its mark (none for an unchanged file).
+fn file_mark(status: Option<Status>, p: &Palette) -> Option<Div> {
     let (letter, color) = match status? {
         Status::Added => ("A", p.success),
         Status::Modified => ("M", p.warning),
         Status::Deleted => ("D", p.danger),
     };
-    Some(
-        div()
-            .flex_none()
-            .text_xs()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color)
-            .child(letter),
-    )
+    Some(super::side::status_mark(letter, color))
 }
 
 impl ChatScreen {
@@ -159,8 +177,8 @@ impl ChatScreen {
             self.files.open.push(path.clone());
         }
         self.files.shown = Some(path.clone());
-        if !self.files.contents.contains_key(&path) {
-            self.files.contents.insert(path.clone(), None);
+        if !self.files.docs.contains_key(&path) {
+            self.files.docs.insert(path.clone(), Doc::Loading);
             let http = self.store.read(cx).http.clone();
             let url = format!(
                 "/api/chats/{}/file?path={}",
@@ -169,14 +187,18 @@ impl ChatScreen {
             );
             cx.spawn(async move |this, cx| {
                 let got = runtime::spawn(async move { http.get::<ChatsReadFileSuccess>(&url).await }).await;
-                let text = match got {
-                    Ok(Ok(f)) => f
-                        .contents
-                        .map(|c| Rc::new(c.lines().map(str::to_string).collect::<Vec<_>>())),
-                    _ => None,
+                let doc = match got {
+                    Ok(Ok(f)) => f.contents.map_or(Doc::CantShow, |saved| Doc::Ready {
+                        saved,
+                        editor: None,
+                        dirty: false,
+                        saving: false,
+                        _changes: None,
+                    }),
+                    _ => Doc::CantShow,
                 };
                 let _ = this.update(cx, |this, cx| {
-                    this.files.contents.insert(path, Some(text));
+                    this.files.docs.insert(path, doc);
                     cx.notify();
                 });
             })
@@ -185,7 +207,93 @@ impl ChatScreen {
         cx.notify();
     }
 
+    /// Closes a file's tab; an unsaved one asks first (Save, Don't save, Cancel).
+    fn ask_close(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.files.docs.get(&path).is_some_and(Doc::dirty) {
+            return self.close_file(&path, cx);
+        }
+        let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+        let answers = [
+            t!("explorer.save").into_owned(),
+            t!("explorer.dontSave").into_owned(),
+            t!("common.cancel").into_owned(),
+        ];
+        let answers: Vec<&str> = answers.iter().map(String::as_str).collect();
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &t!("explorer.unsavedTitle", name = name),
+            Some(&t!("explorer.unsavedBody")),
+            &answers,
+            cx,
+        );
+        cx.spawn(async move |this, cx| {
+            let Ok(choice) = answer.await else { return };
+            let _ = this.update(cx, |this, cx| match choice {
+                0 => {
+                    this.save_file(path.clone(), cx);
+                    this.close_file(&path, cx);
+                }
+                1 => this.close_file(&path, cx),
+                _ => {}
+            });
+        })
+        .detach();
+    }
+
+    /// Saves an open file through the engine; the tab's dot goes once it is written.
+    fn save_file(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(Doc::Ready {
+            editor: Some(editor),
+            saving,
+            ..
+        }) = self.files.docs.get_mut(&path)
+        else {
+            return;
+        };
+        if *saving {
+            return;
+        }
+        *saving = true;
+        let text = editor.read(cx).value().to_string();
+        let http = self.store.read(cx).http.clone();
+        let url = format!("/api/chats/{}/file", self.chat_id);
+        let body = json!({ "path": path, "contents": text });
+        cx.spawn(async move |this, cx| {
+            let done = runtime::spawn(async move { http.put::<_, serde_json::Value>(&url, &body).await }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(Doc::Ready {
+                    saved,
+                    editor,
+                    dirty,
+                    saving,
+                    ..
+                }) = this.files.docs.get_mut(&path)
+                {
+                    *saving = false;
+                    match done {
+                        Ok(Ok(_)) => {
+                            *saved = text;
+                            *dirty = editor
+                                .as_ref()
+                                .is_some_and(|e| e.read(cx).value().as_ref() != saved.as_str());
+                        }
+                        // ponytail: a failed save keeps the dot (still unsaved) and logs; a toast comes with the app's notices.
+                        Ok(Err(e)) => eprintln!("save {path}: {e}"),
+                        Err(e) => eprintln!("save {path}: {e}"),
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn close_file(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.files.docs.remove(path);
+        if self.files.open.len() <= 1 {
+            self.files.full = false;
+        }
         let at = self.files.open.iter().position(|p| p == path).unwrap_or(0);
         self.files.open.retain(|p| p != path);
         if self.files.shown.as_deref() == Some(path) {
@@ -239,6 +347,9 @@ impl ChatScreen {
         let mut strip: Vec<AnyElement> = vec![
             div()
                 .id("files-tree-tab")
+                .role(Role::Tab)
+                .aria_label(t!("workspace.files").into_owned())
+                .aria_selected(shown.is_none())
                 .flex_none()
                 .px(px(space::X2_5))
                 .h(px(tokens::CONTROL_H_SM))
@@ -264,10 +375,14 @@ impl ChatScreen {
         for path in self.files.open.clone() {
             let name = path.rsplit('/').next().unwrap_or(&path).to_string();
             let selected = shown.as_deref() == Some(path.as_str());
+            let dirty = self.files.docs.get(&path).is_some_and(Doc::dirty);
             let (show, close) = (path.clone(), path.clone());
             strip.push(
                 div()
                     .id(SharedString::from(format!("files-tab-{path}")))
+                    .role(Role::Tab)
+                    .aria_label(name.clone())
+                    .aria_selected(selected)
                     .flex()
                     .flex_none()
                     .items_center()
@@ -285,16 +400,32 @@ impl ChatScreen {
                         }
                     })
                     .hover(|s| s.bg(p.bg_control))
+                    .child(icon(crate::ui::file_kind::icon(&path), icon::XS).text_color(p.text_muted))
                     .child(div().max_w(px(160.)).truncate().child(name.clone()))
-                    .child(
-                        Button::icon_only(
-                            SharedString::from(format!("files-close-{path}")),
-                            IconName::X,
-                            t!("explorer.closeFile", name = name).into_owned(),
+                    // Unsaved: a dot where the close button sits (closing still asks).
+                    .when(dirty, |t| {
+                        t.child(
+                            div()
+                                .flex_none()
+                                .size(px(7.))
+                                .mx(px(space::X1_5))
+                                .rounded_full()
+                                .bg(p.text_secondary),
                         )
-                        .size(Size::Xs)
-                        .on_click(cx.listener(move |this, _, _, cx| this.close_file(&close, cx))),
-                    )
+                    })
+                    .when(!dirty, |t| {
+                        t.child(
+                            Button::icon_only(
+                                SharedString::from(format!("files-close-{path}")),
+                                IconName::X,
+                                t!("explorer.closeFile", name = name).into_owned(),
+                            )
+                            .size(Size::Xs)
+                            .on_click(
+                                cx.listener(move |this, _, window, cx| this.ask_close(close.clone(), window, cx)),
+                            ),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.files.shown = Some(show.clone());
                         cx.notify();
@@ -440,6 +571,9 @@ impl ChatScreen {
             let id = ElementId::from(format!("file-row-{}", n.path));
             let row = div()
                 .id(id.clone())
+                .role(if folder { Role::TreeItem } else { Role::Button })
+                .aria_label(n.name.clone())
+                .when(folder, |r| r.aria_expanded(open))
                 .flex()
                 .items_center()
                 .gap(px(space::X1_5))
@@ -462,7 +596,17 @@ impl ChatScreen {
                         .text_color(p.text_muted),
                     )
                 }))
-                .child(icon(if folder { IconName::Folder } else { IconName::File }, icon::XS).text_color(p.text_muted))
+                .child(
+                    icon(
+                        match (folder, open) {
+                            (true, true) => IconName::FolderOpen,
+                            (true, false) => IconName::Folder,
+                            (false, _) => crate::ui::file_kind::icon(&n.path),
+                        },
+                        icon::XS,
+                    )
+                    .text_color(p.text_muted),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -471,7 +615,7 @@ impl ChatScreen {
                         .text_color(if n.status.is_some() { p.text } else { p.text_secondary })
                         .child(n.name.clone()),
                 )
-                .children(status_mark(n.status, p))
+                .children(file_mark(n.status, p))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if folder {
                         let set = this.files.expanded.get_or_insert_with(HashSet::new);
@@ -502,35 +646,21 @@ impl ChatScreen {
                 }
             };
             if !folder {
-                m = m
-                    .item(
-                        t!("explorer.open").into_owned(),
-                        act(|this, p, cx| this.open_file(p, cx)),
-                    )
-                    .icon(IconName::File);
+                m = m.act("explorer.open", act(|this, p, cx| this.open_file(p, cx)));
             }
-            m = m.item(
-                t!("explorer.openInApp").into_owned(),
-                act(|this, p, cx| this.fs_op("open", p, cx)),
-            );
+            m = m.act("explorer.openInApp", act(|this, p, cx| this.fs_op("open", p, cx)));
             if changed && !folder {
-                m = m.item(
-                    t!("explorer.showChanges").into_owned(),
-                    act(|this, p, cx| this.show_changes_of(p, cx)),
-                );
+                m = m.act("explorer.showChanges", act(|this, p, cx| this.show_changes_of(p, cx)));
             }
-            m = m.item(
-                t!("explorer.reveal").into_owned(),
-                act(|this, p, cx| this.fs_op("reveal", p, cx)),
-            );
+            m = m.act("explorer.reveal", act(|this, p, cx| this.fs_op("reveal", p, cx)));
             m = m
                 .separator()
-                .item(
-                    t!("workspace.addToChat").into_owned(),
+                .act(
+                    "workspace.addToChat",
                     act(|this, p, cx| this.add_to_chat(format!("`{p}`"), cx)),
                 )
-                .item(
-                    t!("explorer.copyRelative").into_owned(),
+                .act(
+                    "explorer.copyRelative",
                     act(|_, p, cx| cx.write_to_clipboard(ClipboardItem::new_string(p))),
                 );
             m.build()
@@ -542,10 +672,149 @@ impl ChatScreen {
         self.composer.update(cx, |c, cx| c.append(text, cx));
     }
 
+    /// The shown file: its head (where it is, unsaved, its language, Save, full window, Open in app) over the editor.
     fn file_view(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let lines = self.files.contents.get(path).cloned().flatten();
-        let open_path = path.to_string();
+        self.ensure_editor(path, window, cx);
+        let (_, language) = crate::ui::file_kind::language(path);
+        let doc = self.files.docs.get(path);
+        let (dirty, saving) = match doc {
+            Some(Doc::Ready { dirty, saving, .. }) => (*dirty, *saving),
+            _ => (false, false),
+        };
+        let ready = matches!(doc, Some(Doc::Ready { .. }));
+        let full = self.files.full;
+        let (open_path, save_path) = (path.to_string(), path.to_string());
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(space::X2))
+            .min_w_0()
+            .child(icon(crate::ui::file_kind::icon(path), icon::SM).text_color(p.text_muted))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(MONO)
+                    .text_sm()
+                    .text_color(p.text_secondary)
+                    .child(path.to_string()),
+            )
+            .when(dirty, |t| {
+                t.child(
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .text_color(p.text_muted)
+                        .child(t!("explorer.unsaved").into_owned()),
+                )
+            });
+        let mut actions: Vec<AnyElement> = Vec::new();
+        if ready {
+            actions.push(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(p.text_dim)
+                    .child(language)
+                    .into_any_element(),
+            );
+            actions.push(
+                Button::new(
+                    "file-save",
+                    if saving {
+                        t!("explorer.saving")
+                    } else {
+                        t!("explorer.save")
+                    }
+                    .into_owned(),
+                )
+                .variant(if dirty { Variant::Primary } else { Variant::Ghost })
+                .size(Size::Xs)
+                .disabled(!dirty || saving)
+                .on_click(cx.listener(move |this, _, _, cx| this.save_file(save_path.clone(), cx)))
+                .into_any_element(),
+            );
+        }
+        actions.push(
+            Button::new("file-open-app", t!("explorer.openInApp").into_owned())
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .on_click(cx.listener(move |this, _, _, cx| this.fs_op("open", open_path.clone(), cx)))
+                .into_any_element(),
+        );
+        actions.push(
+            Button::icon_only(
+                "file-full",
+                if full { IconName::Minimize2 } else { IconName::Maximize2 },
+                if full {
+                    t!("explorer.exitFull")
+                } else {
+                    t!("explorer.full")
+                }
+                .into_owned(),
+            )
+            .size(Size::Xs)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.files.full = !this.files.full;
+                cx.notify();
+            }))
+            .into_any_element(),
+        );
+        let body = match self.files.docs.get(path) {
+            None | Some(Doc::Loading) => div()
+                .flex()
+                .justify_center()
+                .py(px(space::X10))
+                .child(Loader::new("file-loading").size(icon::MD))
+                .into_any_element(),
+            Some(Doc::CantShow) => div()
+                .p(px(space::X4))
+                .text_sm()
+                .text_color(p.text_muted)
+                .child(t!("explorer.cantShow").into_owned())
+                .into_any_element(),
+            Some(Doc::Ready {
+                editor: Some(editor), ..
+            }) => {
+                let save_path = path.to_string();
+                div()
+                    .size_full()
+                    // ⌘S (Ctrl+S elsewhere) saves the file being edited.
+                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                        let k = &e.keystroke;
+                        if k.key == "s" && (k.modifiers.platform || (!cfg!(target_os = "macos") && k.modifiers.control))
+                        {
+                            this.save_file(save_path.clone(), cx);
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(
+                        gpui_kit::component::input::Editor::new(editor)
+                            .h(relative(1.))
+                            .bordered(false)
+                            .appearance(false),
+                    )
+                    .into_any_element()
+            }
+            Some(Doc::Ready { .. }) => div().into_any_element(),
+        };
+        if full {
+            let close = cx.entity().downgrade();
+            return crate::ui::layer::full(
+                "file-full-layer",
+                Some(title.into_any_element()),
+                actions,
+                body,
+                move |_, cx| {
+                    let _ = close.update(cx, |this, cx| {
+                        this.files.full = false;
+                        cx.notify();
+                    });
+                },
+                window,
+            );
+        }
         let head = div()
             .flex()
             .flex_none()
@@ -555,78 +824,8 @@ impl ChatScreen {
             .py(px(space::X1_5))
             .border_b_1()
             .border_color(p.border)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(MONO)
-                    .text_sm()
-                    .text_color(p.text_secondary)
-                    .child(path.to_string()),
-            )
-            .child(
-                Button::new("file-open-app", t!("explorer.openInApp").into_owned())
-                    .variant(Variant::Ghost)
-                    .size(Size::Xs)
-                    .on_click(cx.listener(move |this, _, _, cx| this.fs_op("open", open_path.clone(), cx))),
-            );
-        let body = match self.files.contents.get(path) {
-            None | Some(None) => div()
-                .flex()
-                .justify_center()
-                .py(px(space::X10))
-                .child(Loader::new("file-loading").size(icon::MD))
-                .into_any_element(),
-            Some(Some(None)) => div()
-                .p(px(space::X4))
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("explorer.cantShow").into_owned())
-                .into_any_element(),
-            Some(Some(Some(_))) => {
-                let lines = lines.flatten().unwrap_or_default();
-                let count = lines.len();
-                let width = (count.max(1).ilog10() as f32 + 1.) * 8. + 16.;
-                uniform_list(
-                    SharedString::from(format!("file-lines-{path}")),
-                    count,
-                    move |range, window, _| {
-                        let p = theme::palette(window);
-                        range
-                            .map(|i| {
-                                div()
-                                    .flex()
-                                    .h(px(18.))
-                                    .font_family(MONO)
-                                    .text_size(px(12.))
-                                    .line_height(px(18.))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .w(px(width))
-                                            .pr(px(space::X2))
-                                            .text_right()
-                                            .text_color(p.text_dim)
-                                            .child((i + 1).to_string()),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_color(p.text_secondary)
-                                            .child(lines[i].clone()),
-                                    )
-                            })
-                            .collect()
-                    },
-                )
-                .size_full()
-                .bg(p.bg_code)
-                .into_any_element()
-            }
-        };
+            .child(div().flex_1().min_w_0().child(title))
+            .children(actions);
         div()
             .flex()
             .flex_col()
@@ -634,6 +833,49 @@ impl ChatScreen {
             .child(head)
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
+    }
+
+    /// A file just read gets its editor (it needs the window): the language from its name, line numbers, folding,
+    /// indent guides; a change compares with what was last saved to mark it unsaved.
+    fn ensure_editor(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Doc::Ready {
+            saved,
+            editor: editor @ None,
+            _changes,
+            ..
+        }) = self.files.docs.get_mut(path)
+        else {
+            return;
+        };
+        let (language, _) = crate::ui::file_kind::language(path);
+        let text = saved.clone();
+        let state = cx.new(|cx| {
+            gpui_kit::component::input::EditorState::new(window, cx)
+                .language(language)
+                .line_number(true)
+                .folding(true)
+                .indent_guides(true)
+                .soft_wrap(false)
+                .default_value(text)
+        });
+        let key = path.to_string();
+        *_changes = Some(cx.subscribe(
+            &state,
+            move |this, state, e: &gpui_kit::component::input::InputEvent, cx| {
+                if !matches!(e, gpui_kit::component::input::InputEvent::Change) {
+                    return;
+                }
+                let now = state.read(cx).value().to_string();
+                if let Some(Doc::Ready { saved, dirty, .. }) = this.files.docs.get_mut(&key) {
+                    let changed = now != *saved;
+                    if changed != *dirty {
+                        *dirty = changed;
+                        cx.notify();
+                    }
+                }
+            },
+        ));
+        *editor = Some(state);
     }
 }
 

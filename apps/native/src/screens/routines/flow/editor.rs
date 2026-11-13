@@ -300,8 +300,8 @@ impl FlowEditor {
                         this.version = v.get("version").and_then(Value::as_f64);
                         this.saved = Some(sent);
                     }
-                    Some(Err(HttpError::Status(_, body))) => {
-                        let e: Value = serde_json::from_str(&body).unwrap_or_default();
+                    Some(Err(err @ HttpError::Status(..))) => {
+                        let e = err.body_json().unwrap_or_default();
                         let tag = e.get("_tag").and_then(Value::as_str).unwrap_or("");
                         let node = e.get("nodeId").and_then(Value::as_str).map(str::to_string);
                         let message = match tag {
@@ -576,12 +576,12 @@ impl FlowEditor {
         });
         let card = div()
             .ml(px(item.depth as f32 * INDENT))
-            .px(px(14.))
+            .px(px(space::X4))
             .py(px(space::X3))
-            .rounded(px(16.))
+            .rounded(px(crate::theme::tokens::RADIUS_CARD))
             .border_1()
             .border_color(border)
-            .bg(if open { p.bg_raised } else { p.bg_surface })
+            .bg(p.bg_surface) // open or not, one tone: the accent border alone marks the open card
             .hover(|d| d.border_color(if open { border } else { p.border_strong }))
             .child(head)
             .children(body);
@@ -850,7 +850,7 @@ fn branch_tag(b: Branch, p: &Palette) -> Div {
     div()
         .flex_none()
         .px(px(space::X1_5))
-        .rounded(px(6.))
+        .rounded(px(crate::theme::tokens::RADIUS_TAG))
         .bg(motion::fade(color, 0.14))
         .text_xs()
         .font_weight(FontWeight::MEDIUM)

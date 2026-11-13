@@ -121,52 +121,64 @@ impl ChatScreen {
         column.extend(self.turn_changes(m, window, cx));
         column.extend(self.browser_card(i, m, window, cx));
 
-        // How it ended: a warning line, or the failure with its error.
+        // How it ended: a warning line, or the failure as one quiet card — a red mark, the error in the body's own
+        // voice (not code), and Retry beside it when it's the last turn.
         if let Some((tone, text)) = steps::ending(m.error.as_deref()) {
-            column.push(match tone {
-                Tone::Warning => div().text_sm().text_color(p.warning).child(text).into_any_element(),
-                Tone::Danger => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X1_5))
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(p.danger)
-                            .child(t!("chat.failed").into_owned()),
-                    )
-                    .child(
-                        div()
-                            .px(px(space::X3))
-                            .py(px(space::X2))
-                            .rounded(px(tokens::RADIUS_CONTROL))
-                            .bg(p.bg_code)
-                            .font_family(MONO)
-                            .text_sm()
-                            .text_color(p.danger)
-                            .child(text),
-                    )
-                    .into_any_element(),
-            });
-            if last && m.error.as_deref() != Some("monthly_limit") {
+            let retry = (last && m.error.as_deref() != Some("monthly_limit")).then(|| {
                 let id = m.id.clone();
                 let label = if m.error.as_deref() == Some("reply_limit") {
                     "chat.continue"
                 } else {
                     "chat.retry"
                 };
-                column.push(
-                    div()
-                        .child(
-                            Button::new(SharedString::from(format!("retry-{}", m.id)), t!(label).into_owned())
-                                .icon(IconName::RefreshCw)
-                                .size(Size::Sm)
-                                .on_click(cx.listener(move |this, _, _, _| this.retry(id.clone()))),
-                        )
-                        .into_any_element(),
-                );
-            }
+                Button::new(SharedString::from(format!("retry-{}", m.id)), t!(label).into_owned())
+                    .icon(IconName::RefreshCw)
+                    .variant(Variant::Secondary)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |this, _, _, _| this.retry(id.clone())))
+            });
+            let other = (last && tone == Tone::Danger)
+                .then(|| self.other_model(&m.id, m.model.as_deref(), cx))
+                .flatten();
+            column.push(match tone {
+                Tone::Warning => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
+                    .child(div().flex_1().text_sm().text_color(p.warning).child(text))
+                    .children(retry)
+                    .into_any_element(),
+                Tone::Danger => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
+                    .px(px(space::X3))
+                    .py(px(space::X2_5))
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.bg_surface)
+                    .child(icon(IconName::CircleAlert, icon::MD).text_color(p.danger))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::X0_5))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.text)
+                                    .child(t!("chat.failed").into_owned()),
+                            )
+                            .child(div().text_sm().text_color(p.text_secondary).child(text)),
+                    )
+                    .children(other)
+                    .children(retry)
+                    .into_any_element(),
+            });
         }
 
         let store = self.store.read(cx);
@@ -340,4 +352,61 @@ pub(super) fn separator(text: String, window: &Window) -> AnyElement {
         .child(div().max_w(px(576.)).text_center().child(text))
         .child(div().flex_1().h(px(1.)).bg(p.border))
         .into_any_element()
+}
+
+impl ChatScreen {
+    /// A failed turn's way out: a menu of the models ready on the other providers (the one that failed would likely
+    /// fail again), each switching this chat's model and running the turn again. None when there is no other.
+    fn other_model(&self, message_id: &str, failed: Option<&str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let store = self.store.read(cx);
+        let failed_provider = failed.map(|m| crate::labels::split_model(m).0.to_string());
+        let mut seen = std::collections::HashSet::new();
+        let choices: Vec<(String, String)> = store
+            .models
+            .iter()
+            .filter(|m| m.available && !m.id.ends_with('…'))
+            .filter(|m| Some(crate::labels::split_model(&m.id).0) != failed_provider.as_deref())
+            .filter(|m| seen.insert(m.id.clone()))
+            .take(8)
+            .map(|m| {
+                let label = format!(
+                    "{} · {}",
+                    crate::labels::model_name(&m.id, &store.models),
+                    crate::labels::provider_label(crate::labels::split_model(&m.id).0)
+                );
+                (m.id.clone(), label)
+            })
+            .collect();
+        if choices.is_empty() {
+            return None;
+        }
+        let view = cx.entity().downgrade();
+        let id = message_id.to_string();
+        let items: crate::ui::menu::Items = std::rc::Rc::new(move || {
+            let mut menu = crate::ui::menu::Menu::default();
+            for (model, label) in &choices {
+                let (view, model, id) = (view.clone(), model.clone(), id.clone());
+                menu = menu.item(label.clone(), move |_, cx| {
+                    let _ = view.update(cx, |this, cx| this.retry_with(model.clone(), id.clone(), cx));
+                });
+            }
+            menu.build()
+        });
+        let trigger = Button::new(
+            SharedString::from(format!("other-model-{message_id}")),
+            t!("chat.useOtherModel").into_owned(),
+        )
+        .variant(Variant::Secondary)
+        .size(Size::Sm)
+        .trailing(IconName::ChevronDown)
+        .name(t!("chat.useOtherModelHint").into_owned());
+        Some(
+            crate::ui::menu::dropdown(
+                SharedString::from(format!("other-model-menu-{message_id}")),
+                trigger,
+                items,
+            )
+            .into_any_element(),
+        )
+    }
 }

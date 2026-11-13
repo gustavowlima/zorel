@@ -1,6 +1,6 @@
 // The message box (Home and the chat; prototype Inicio/Chat, apps/web/src/features/composer.tsx): a raised card with
 // the text (Enter sends, Shift+Enter breaks the line, grows to 8 lines), files to attach (+, up to 10, 20 MB each),
-// a tools slot (the model) and the round send button. It only collects: whoever owns it decides what sending means
+// the round send button, and under the box a tools slot (access, context, the model). It only collects: whoever owns it decides what sending means
 // (create the chat, send, or queue) through `on_submit`, and can hand the text back when sending failed.
 // Typing a trigger opens a menu above the box with what the screen offers (`set_sources`): # and @ call an agent or a
 // team (a chip in its hue, "@handle" in the text), $ a skill, / at a line's start a command (Zorel's run here, the
@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
+use crate::ui::Action;
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -26,8 +27,8 @@ use crate::{
     },
 };
 
-pub const MAX_FILES: usize = 10;
-pub const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_FILES: usize = 10;
+const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
 /// How many options a menu lists (the web's).
 const MAX_OPTIONS: usize = 8;
 
@@ -83,11 +84,8 @@ pub struct MenuOption {
     pub label: String,
     pub hint: Option<String>,
     pub mark: Mark,
-    pub run: Option<Run>,
+    pub run: Option<Action>,
 }
-
-/// Zorel's own command, run where it is picked.
-pub type Run = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 /// What the screen offers for a trigger.
 pub type Sources = Rc<dyn Fn(Trigger, &App) -> Vec<MenuOption> + 'static>;
@@ -102,7 +100,7 @@ struct Menu {
 
 /// The trigger the cursor is in: the run of non-space characters before it starts with #, @ or $ (after a space or at
 /// the start), or with / at the start of a line. Returns the trigger, where it starts and what's typed after it.
-pub fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
+fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
     let before = text.get(..cursor)?;
     let start = before
         .char_indices()
@@ -606,6 +604,7 @@ impl Composer {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(space::X1))
                             .p(px(space::X1_5))
@@ -614,7 +613,6 @@ impl Composer {
                                     .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
                             )
                             .child(div().flex_1())
-                            .when_some(tools, |r, t| r.child(t))
                             .child(
                                 Button::icon_only("send", IconName::ArrowUp, t!("composer.send").into_owned())
                                     .variant(Variant::Primary)
@@ -624,6 +622,9 @@ impl Composer {
                             ),
                     ),
             )
+            // The tools (access, context, model) sit under the box, so the box holds only the text, + and send; on a
+            // narrow screen they wrap.
+            .when_some(tools, |c, t| c.child(div().w_full().px(px(space::X1)).child(t)))
             .when_some(self.error.clone(), |c, e| {
                 c.child(div().px(px(space::X1)).text_sm().text_color(p.danger).child(e))
             })

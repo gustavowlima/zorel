@@ -237,12 +237,70 @@ impl Store {
         if let Some(reason) = reason.filter(|r| !r.trim().is_empty()) {
             payload["reason"] = serde_json::json!(reason.trim().chars().take(2000).collect::<String>());
         }
-        let rpc = self.rpc.clone();
+        let (rpc, credential) = (self.rpc.clone(), self.http.credential.clone());
         runtime::spawn(async move {
+            // On a team server the app is a device: its approvals go signed (the plain decide is refused there); a
+            // reason doesn't travel that way.
+            if let Some(device) = &credential.device {
+                let (name, value) = credential.header();
+                let bearer = (name, value.to_str().unwrap_or_default().to_string());
+                if let Err(e) = device.approve(bearer, &id, outcome).await {
+                    eprintln!("decide: {e}");
+                }
+                return;
+            }
             if let Err(e) = rpc.call::<serde_json::Value>("decide", Some(payload)).await {
                 eprintln!("decide: {e}");
             }
         });
+    }
+
+    /// The memories waiting for a decision (Needs you › Memories, the chat's chips).
+    pub fn pending_memories(&self) -> impl Iterator<Item = &Memory> {
+        self.memories
+            .iter()
+            .filter(|m| matches!(m.state, crate::net::types::MemoryState::Pending))
+    }
+
+    /// Reads the memories again (a summary may have proposed new ones).
+    pub fn reload_memories(&self, cx: &mut Context<Self>) {
+        let http = self.http.clone();
+        cx.spawn(async move |this, cx| {
+            let got = runtime::spawn(async move { http.get::<MemoriesListSuccess>("/api/memories").await }).await;
+            match got {
+                Ok(Ok(list)) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.memories = list.0;
+                        cx.notify();
+                    });
+                }
+                Ok(Err(e)) => eprintln!("memories: {e}"),
+                Err(e) => eprintln!("memories: {e}"),
+            }
+        })
+        .detach();
+    }
+
+    /// Keeps ("active") or forgets ("forgotten") a memory: shown at once, then saved; the list is read again after.
+    pub fn set_memory(&mut self, id: &str, state: &'static str, cx: &mut Context<Self>) {
+        use crate::net::types::MemoryState;
+        if let Some(m) = self.memories.iter_mut().find(|m| m.id == id) {
+            m.state = if state == "active" {
+                MemoryState::Active
+            } else {
+                MemoryState::Forgotten
+            };
+        }
+        cx.notify();
+        let (http, path) = (self.http.clone(), format!("/api/memories/{id}"));
+        cx.spawn(async move |this, cx| {
+            let body = serde_json::json!({ "state": state });
+            if let Ok(Err(e)) = runtime::spawn(async move { http.patch::<_, Value>(&path, &body).await }).await {
+                eprintln!("memory: {e}");
+            }
+            let _ = this.update(cx, |this, cx| this.reload_memories(cx));
+        })
+        .detach();
     }
 
     /// Pauses or resumes every agent (running work stops; new messages and routines wait).

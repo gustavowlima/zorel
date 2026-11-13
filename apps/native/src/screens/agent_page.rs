@@ -316,9 +316,7 @@ impl AgentPage {
         let items: menu::Items = Rc::new(move || {
             let (store_a, store_d, agent_d, id) = (store_a.clone(), store_d.clone(), agent_d.clone(), id.clone());
             if last {
-                return Menu::default()
-                    .item(t!("agent.lastAgent").into_owned(), |_, _| {})
-                    .build();
+                return Menu::default().act("agent.lastAgent", |_, _| {}).build();
             }
             Menu::default()
                 .item(
@@ -330,8 +328,9 @@ impl AgentPage {
                     .into_owned(),
                     move |_, cx| Agents::archive(&store_a, id.clone(), !archived, cx),
                 )
+                .icon(if archived { IconName::Undo2 } else { IconName::Box })
                 .separator()
-                .danger(t!("agent.deleteAction").into_owned(), move |window, cx| {
+                .act_danger("agent.deleteAction", move |window, cx| {
                     Agents::delete(&store_d, &agent_d, window, cx)
                 })
                 .build()

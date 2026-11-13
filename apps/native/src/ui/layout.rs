@@ -34,7 +34,11 @@ pub fn float<S: Styled>(surface: S, p: &Palette) -> S {
         .p(px(tokens::INSET_CARD))
         .border_1()
         .border_color(p.border_strong)
-        .bg(p.bg_surface) // the cards' tone: in harmony with the frame and the canvas (no backdrop blur here)
+        .bg(p.bg_float) // the surface tone, opaque (no backdrop blur here): it floats by its line and shadow
+        .shadow_lg()
+        // One type size for everything that floats, whatever row opened it (a menu must not inherit its opener's font).
+        .text_sm()
+        .text_color(p.text)
 }
 
 /// A block's title (small, muted): the one heading every page's blocks use, over a card, a list or fields.
@@ -65,6 +69,19 @@ pub fn section(p: &Palette, title: String, action: Option<AnyElement>, body: imp
         )
         .child(body)
 }
+
+/// What is open or chosen in a list (a page, a section, a tab, a file): the selection's soft blue and its line.
+/// Rows that aren't chosen keep a clear line of the same width, so choosing never shifts anything.
+pub fn chosen<S: Styled>(s: S, on: bool, p: &Palette) -> S {
+    if on {
+        s.border_1().border_color(p.select_line).bg(p.select)
+    } else {
+        s.border_1().border_color(crate::ui::motion::fade(p.select_line, 0.))
+    }
+}
+
+/// The room inside a content card.
+pub const CONTENT_PAD: f32 = space::X5;
 
 /// A card that holds rows (a list in a section).
 pub fn rows(p: &Palette) -> Div {

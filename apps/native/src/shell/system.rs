@@ -15,7 +15,17 @@ pub const HIDDEN: &str = "--hidden";
 /// The lock that makes this the one Zorel; a second launch gets false and quits.
 pub fn single() -> bool {
     static LOCK: OnceLock<Option<single_instance::SingleInstance>> = OnceLock::new();
-    LOCK.get_or_init(|| single_instance::SingleInstance::new("dev.zorel.desktop").ok())
+    // macOS locks a file at this name: an absolute path, or it lands in whatever folder the app started from. Elsewhere
+    // it is a mutex (Windows) or an abstract socket (Linux) name.
+    let name = if cfg!(target_os = "macos") {
+        std::env::temp_dir()
+            .join("dev.zorel.desktop")
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        "dev.zorel.desktop".to_string()
+    };
+    LOCK.get_or_init(|| single_instance::SingleInstance::new(&name).ok())
         .as_ref()
         .is_none_or(|l| l.is_single())
 }

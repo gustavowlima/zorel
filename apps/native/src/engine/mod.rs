@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::net::http::Credential;
 use tokio::{io::AsyncWriteExt, process::Child};
 
 const READY_EVERY: Duration = Duration::from_millis(100);
@@ -55,10 +56,10 @@ fn bun() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(exe))
 }
 
-/// A running engine: where it is and the secret it accepts. Dropping it stops the server.
+/// A running engine: where it is and the credential it accepts. Dropping it stops the server.
 pub struct Engine {
     pub url: String,
-    pub token: String,
+    pub credential: Credential,
     /// Held only so dropping the Engine kills the server (kill_on_drop).
     _child: Option<Child>,
 }
@@ -82,10 +83,10 @@ impl std::error::Error for EngineError {}
 
 impl Engine {
     /// An engine someone else runs (`--engine <url> --token <t>`): attach, never stop it.
-    pub fn attach(url: String, token: String) -> Self {
+    pub fn attach(url: String, credential: Credential) -> Self {
         Self {
             url,
-            token,
+            credential,
             _child: None,
         }
     }
@@ -93,7 +94,7 @@ impl Engine {
     /// Starts the server and waits until it answers.
     pub async fn start(launch: Launch) -> Result<Self, EngineError> {
         let port = free_port().map_err(EngineError::Spawn)?;
-        let token = secret();
+        let token = crate::net::random_hex(32); // packages/contracts session.ts: SESSION_BYTES
         let mut cmd = tokio::process::Command::new(&launch.program);
         cmd.args(&launch.args)
             .env("PORT", port.to_string())
@@ -117,7 +118,7 @@ impl Engine {
 
         let engine = Self {
             url: format!("http://127.0.0.1:{port}"),
-            token,
+            credential: Credential::secret(token),
             _child: Some(child),
         };
         engine.wait_ready().await?;
@@ -144,24 +145,4 @@ impl Engine {
 
 fn free_port() -> std::io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
-}
-
-/// 32 random bytes as hex (packages/contracts session.ts: SESSION_BYTES).
-fn secret() -> String {
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).expect("the system's random source");
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn secret_is_64_hex_and_fresh() {
-        let (a, b) = (secret(), secret());
-        assert_eq!(a.len(), 64);
-        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_ne!(a, b);
-    }
 }

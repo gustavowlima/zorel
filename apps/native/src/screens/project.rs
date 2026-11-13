@@ -392,7 +392,7 @@ impl ProjectPage {
                     )
                     .child(
                         crate::ui::button::Button::new("project-new-agent", t!("agents.withAi").into_owned())
-                            .icon(IconName::Sparkles)
+                            .icon(IconName::Plus)
                             .variant(crate::ui::button::Variant::Secondary)
                             .size(crate::ui::button::Size::Sm)
                             .on_click(cx.listener(move |_, _, _, cx| {

@@ -146,11 +146,11 @@ impl Palette {
                 Target::Go(Route::Home { project_id: None }),
             ),
             place("nav.needsYou", IconName::Inbox, Target::Go(Route::Inbox)),
-            place("nav.agents", IconName::Bot, Target::Go(Route::Agents)),
+            place("nav.agents", IconName::Orbit, Target::Go(Route::Agents)),
             place("nav.usage", IconName::ChartColumn, Target::Go(Route::Usage)),
             place(
                 "agents.withAi",
-                IconName::Sparkles,
+                IconName::Plus,
                 Target::Go(Route::Builder { project_id: None }),
             ),
             place(

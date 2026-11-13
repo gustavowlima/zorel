@@ -8,6 +8,7 @@
 mod audit;
 mod channels;
 pub(crate) mod connectors;
+pub(crate) mod places;
 mod processes;
 mod providers;
 mod servers;
@@ -79,9 +80,9 @@ impl Section {
     fn icon(self) -> IconName {
         match self {
             Section::General => IconName::Settings,
-            Section::Providers => IconName::Sparkles,
+            Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
-            Section::Skills => IconName::Brain,
+            Section::Skills => IconName::Layers, // not the Memory's brain: the sidebar already has it
             Section::Appearance => IconName::Sun,
             Section::Processes => IconName::Gauge,
             Section::Channels => IconName::Send,
@@ -107,6 +108,7 @@ pub struct Settings {
     channels: channels::Channels,
     storage: storage::Storage,
     audit: audit::Audit,
+    places: places::Places,
     /// Whether Zorel opens at login, read from the system once.
     open_at_login: Option<bool>,
 }
@@ -176,6 +178,7 @@ impl Settings {
             channels: Default::default(),
             storage: Default::default(),
             audit: Default::default(),
+            places: Default::default(),
             open_at_login: None,
         };
         this.load_connectors(cx);
@@ -446,6 +449,7 @@ impl Settings {
                 ],
                 p,
             ))
+            .child(self.places_group(window, cx))
             .child(group(
                 t!("appearance.startup").into_owned(),
                 self.startup_rows(window, cx),
@@ -479,12 +483,12 @@ pub(crate) fn list(title: String, rows: Vec<AnyElement>, inset: f32, p: &theme::
         .flex()
         .flex_col()
         .gap(px(space::X2))
-        .when(!title.is_empty(), |d| d.child(heading(title, p)))
+        .when(!title.is_empty(), |d| d.child(crate::ui::layout::heading(p, title)))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .p(px(space::X1))
+                .p(px(theme::tokens::INSET_CARD))
                 .rounded(px(theme::tokens::RADIUS_CARD))
                 .bg(p.bg_surface)
                 .border_1()
@@ -497,9 +501,26 @@ pub(crate) fn list(title: String, rows: Vec<AnyElement>, inset: f32, p: &theme::
         )
 }
 
-/// A block's title over its card or fields (small, muted): the one heading every page's blocks use.
-pub(crate) fn heading(title: String, p: &theme::tokens::Palette) -> Div {
-    crate::ui::layout::heading(p, title)
+/// The same rows with no box of their own, for inside a card that already frames them (a card in a card is clutter):
+/// only the hairlines between them, which start `inset` px in. Use `flat_row` for the rows, so they sit on the
+/// card's own text edge.
+pub(crate) fn flat(title: String, rows: Vec<AnyElement>, inset: f32, p: &theme::tokens::Palette) -> Div {
+    let last = rows.len().saturating_sub(1);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .when(!title.is_empty(), |d| d.child(crate::ui::layout::heading(p, title)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .children(rows.into_iter().enumerate().map(|(i, r)| {
+                    div()
+                        .child(r)
+                        .when(i < last, |d| d.child(div().h(px(1.)).ml(px(inset)).bg(divider(p))))
+                })),
+        )
 }
 
 /// A list's empty line (nothing yet), inside the same card as its rows would be.
@@ -519,7 +540,7 @@ pub(crate) fn block(title: String, body: impl IntoElement, p: &theme::tokens::Pa
         .flex()
         .flex_col()
         .gap(px(space::X2))
-        .child(heading(title, p))
+        .child(crate::ui::layout::heading(p, title))
         .child(body)
 }
 
@@ -530,12 +551,22 @@ pub(crate) fn group(title: String, rows: Vec<AnyElement>, p: &theme::tokens::Pal
 
 /// One setting: its title and hint on the left, its control on the right.
 pub(crate) fn row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
+    row_in(title, hint, control, space::X3, p)
+}
+
+/// A setting row with no side padding, for `flat`: inside a card, on that card's text edge.
+pub(crate) fn flat_row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
+    row_in(title, hint, control, 0., p)
+}
+
+fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme::tokens::Palette) -> AnyElement {
     div()
         .flex()
         .items_center()
         .gap(px(space::X6))
-        .py(px(space::X3))
-        .px(px(space::X3))
+        .min_h(px(theme::tokens::ROW_H))
+        .py(px(space::X2_5))
+        .px(px(side))
         .child(
             div()
                 .flex()
@@ -598,12 +629,13 @@ impl Settings {
                     .flex()
                     .items_center()
                     .gap(px(space::X2_5))
-                    .h(px(crate::theme::tokens::CONTROL_H))
+                    .h(px(crate::theme::tokens::NAV_H))
                     .px(px(space::X2_5))
                     .rounded(px(crate::theme::tokens::RADIUS_ROW))
+                    .map(|d| crate::ui::layout::chosen(d, active, p))
                     .text_color(if active { p.text } else { p.text_secondary })
-                    .when(active, |d| d.bg(p.bg_control).font_weight(FontWeight::MEDIUM))
-                    .hover(|d| d.bg(p.bg_control))
+                    .when(active, |d| d.font_weight(FontWeight::MEDIUM))
+                    .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
                     .child(icon(s.icon(), icon::MD).text_color(if active { p.text } else { p.text_muted }))
                     .child(div().flex_1().child(t!(format!("settings.{}", s.key())).into_owned()))
                     .children(

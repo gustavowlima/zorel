@@ -16,7 +16,7 @@ use super::{
 use crate::{
     net::types::Routine,
     runtime,
-    screens::settings::{heading, list, note, row},
+    screens::settings::{flat, flat_row, note},
     state::remote::Remote,
     theme::{self, tokens::Palette},
     ui::{
@@ -171,7 +171,8 @@ impl FlowEditor {
                 .border_color(if on { p.accent_line } else { p.border_strong })
                 .bg(if on { p.accent_faint } else { p.bg_field })
                 .text_sm()
-                .text_color(if on { p.accent_text } else { p.text_secondary })
+                // the label stays in the text's own colours; the accent is only the outline and the wash
+                .text_color(if on { p.text } else { p.text_secondary })
                 .cursor_pointer()
                 .hover(|s| s.border_color(p.accent_line))
                 .child(t!(format!("routines.channels.{c}")).into_owned())
@@ -238,7 +239,7 @@ impl FlowEditor {
                 cx,
             )
         };
-        let mut rows = vec![row(
+        let mut rows = vec![flat_row(
             t!("routines.urgent").into_owned(),
             t!("routines.urgentHint").into_owned(),
             toggle("urgent", d.urgent, |d, v| d.urgent = v),
@@ -246,7 +247,7 @@ impl FlowEditor {
         )];
         let outside = self.outside(g);
         if outside {
-            rows.push(row(
+            rows.push(flat_row(
                 t!("routines.lookFirst").into_owned(),
                 t!("routines.lookFirstHint").into_owned(),
                 toggle("lookFirst", d.look_first, |d, v| d.look_first = v),
@@ -275,7 +276,7 @@ impl FlowEditor {
                 window,
             ))
             .children(page_pick)
-            .child(list(String::new(), rows, space::X3, p))
+            .child(flat(String::new(), rows, 0., p))
             .child(destinations)
             .when(outside, |b| {
                 b.child(
@@ -299,9 +300,9 @@ impl FlowEditor {
                 )
                 .child(
                     div()
-                        .px(px(14.))
+                        .px(px(space::X4))
                         .py(px(space::X3))
-                        .rounded(px(16.))
+                        .rounded(px(crate::theme::tokens::RADIUS_CARD))
                         .border_1()
                         .border_color(if d.needs_page() { p.warning } else { p.border })
                         .bg(p.bg_surface)
@@ -366,7 +367,6 @@ impl FlowEditor {
                         .flex()
                         .items_center()
                         .gap(px(space::X3))
-                        .px(px(space::X3))
                         .py(px(space::X2_5))
                         .child(crate::ui::icon::icon(IconName::Send, 15.).text_color(p.text_muted))
                         .child(
@@ -408,7 +408,7 @@ impl FlowEditor {
                 })
                 .collect();
         if d.connectors.len() < MAX_DESTINATIONS {
-            rows.push(row(
+            rows.push(flat_row(
                 t!("deliver.add").into_owned(),
                 t!("deliver.addHint").into_owned(),
                 Button::new("dest-add", t!("deliver.choose").into_owned())
@@ -435,12 +435,7 @@ impl FlowEditor {
             .flex()
             .flex_col()
             .gap(px(space::X2))
-            .child(list(
-                t!("deliver.section").into_owned(),
-                rows,
-                space::X3 + 15. + space::X3,
-                p,
-            ))
+            .child(flat(t!("deliver.section").into_owned(), rows, 15. + space::X3, p))
             .child(
                 div()
                     .text_sm()
@@ -551,8 +546,8 @@ impl FlowEditor {
             .rounded(px(theme::tokens::RADIUS_CARD))
             .border_1()
             .border_color(p.accent_line)
-            .bg(p.bg_raised)
-            .child(heading(t!("deliver.add").into_owned(), p))
+            .bg(p.bg_surface)
+            .child(crate::ui::layout::heading(p, t!("deliver.add").into_owned()))
             .children(parts)
             .child(
                 div()
@@ -627,7 +622,7 @@ fn send_tile(p: &Palette) -> Div {
         .items_center()
         .justify_center()
         .size(px(36.))
-        .rounded(px(11.))
+        .rounded(px(theme::tokens::RADIUS_CONTROL))
         .bg(crate::ui::motion::fade(p.series_1, 0.16))
         .child(crate::ui::icon::icon(IconName::Bell, 18.).text_color(p.series_1))
 }

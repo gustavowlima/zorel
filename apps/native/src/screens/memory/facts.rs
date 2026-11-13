@@ -21,7 +21,7 @@ use crate::{
     i18n::tn,
     net::types::{Memory, MemoryOrigin, MemoryState},
     route::Route,
-    screens::settings::{heading, list, row},
+    screens::settings::{list, row},
     state::store::{Method, Store},
     theme::{self, tokens::Palette},
     ui::{
@@ -38,7 +38,7 @@ use crate::{
 const GROUP_LIMIT: usize = 8;
 
 /// Whose a scope is, in words: about you, an agent's notes, a project.
-pub(super) fn owner_name(scope: &str, store: &Store) -> String {
+pub(crate) fn owner_name(scope: &str, store: &Store) -> String {
     if scope == "user" {
         return t!("memory.aboutYou").into_owned();
     }
@@ -363,7 +363,7 @@ impl MemoryScreen {
                     .items_center()
                     .gap(px(space::X1_5))
                     .child(mark)
-                    .child(heading(name, p))
+                    .child(crate::ui::layout::heading(p, name))
                     .child(div().text_sm().text_color(p.text_dim).child(format!("· {audience}"))),
             )
             .child(card)
@@ -797,7 +797,7 @@ impl MemoryScreen {
             if full {
                 let (view, m) = (view.clone(), m.clone());
                 menu = menu
-                    .item(t!("common.edit").into_owned(), move |window, cx| {
+                    .act("common.edit", move |window, cx| {
                         let _ = view.update(cx, |this, cx| this.start_edit(&m, window, cx));
                     })
                     .separator();
@@ -809,25 +809,25 @@ impl MemoryScreen {
                 } else {
                     name.clone()
                 };
-                menu = menu.item(label, move |_, cx| {
-                    let undo = json!({ "scope": m.scope });
-                    let receipt = (format!("{} {name}", t!("memory.movedTo")), undo);
-                    let _ = view.update(cx, |this, cx| {
-                        this.patch(&m, json!({ "scope": scope }), Some(receipt), cx)
-                    });
-                });
+                menu = menu
+                    .item(label, move |_, cx| {
+                        let undo = json!({ "scope": m.scope });
+                        let receipt = (format!("{} {name}", t!("memory.movedTo")), undo);
+                        let _ = view.update(cx, |this, cx| {
+                            this.patch(&m, json!({ "scope": scope }), Some(receipt), cx)
+                        });
+                    })
+                    .icon(IconName::CornerDownRight);
             }
             if full {
                 let (view, m) = (view.clone(), m.clone());
-                menu = menu
-                    .separator()
-                    .item(t!("knowledge.forget").into_owned(), move |_, cx| {
-                        let undo = json!({ "state": "active" });
-                        let receipt = (t!("memory.forgot").into_owned(), undo);
-                        let _ = view.update(cx, |this, cx| {
-                            this.patch(&m, json!({ "state": "forgotten" }), Some(receipt), cx)
-                        });
+                menu = menu.separator().act("knowledge.forget", move |_, cx| {
+                    let undo = json!({ "state": "active" });
+                    let receipt = (t!("memory.forgot").into_owned(), undo);
+                    let _ = view.update(cx, |this, cx| {
+                        this.patch(&m, json!({ "state": "forgotten" }), Some(receipt), cx)
                     });
+                });
             }
             menu.build()
         })

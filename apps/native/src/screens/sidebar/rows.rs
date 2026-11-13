@@ -187,7 +187,7 @@ pub(super) fn chat_mark(chat: &Chat, status: Option<&ChatStatus>, store: &Store)
 }
 
 /// The ⋯ button that opens a row's menu (same items as its right-click).
-pub(super) fn more_button(id: String, name: String, menu: crate::ui::nav::MenuBuilder) -> impl IntoElement {
+pub(super) fn more_button(id: String, name: String, menu: crate::ui::menu::Items) -> impl IntoElement {
     let trigger = Button::icon_only(
         SharedString::from(format!("{id}-trigger")),
         IconName::Ellipsis,

@@ -159,7 +159,7 @@ icon_assets!(
         MousePointerClick,
         PanelLeftClose,
         PanelLeftOpen,
-        Bot,
+        Orbit,
         Pause,
         Play,
         Gauge,
@@ -170,11 +170,26 @@ icon_assets!(
         RefreshCw,
         Settings,
         File,
+        FileCode,
+        FileBraces,
+        FileText,
+        FileCog,
+        FileTerminal,
+        FileDiff,
+        FileLock,
+        FileKey,
+        FileSpreadsheet,
+        FileImage,
+        FileVideoCamera,
+        FileMusic,
+        FileArchive,
+        FileBox,
+        FileBadge,
+        FolderOpen,
         Close,
         Box,
         Pencil,
         Wrench,
-        Sparkles,
         Minimize2,
         Maximize2,
         Timer,
@@ -190,6 +205,10 @@ icon_assets!(
         Shield,
         GitBranch,
         LayoutGrid,
+        Layers,
+        Server,
+        Monitor,
+        LogIn,
         GitPullRequest,
         ShieldAlert,
         Funnel,
@@ -259,6 +278,17 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use gpui_kit::AssetSource as _;
+
+    #[test]
+    fn every_file_icon_is_bundled() {
+        for icon in crate::ui::file_kind::all_icons() {
+            let path = icon.path();
+            assert!(
+                super::Assets.load(&path).unwrap().is_some(),
+                "{path} isn't in ZorelIcons"
+            );
+        }
+    }
 
     #[test]
     fn icons_are_drawn_at_zorels_stroke() {

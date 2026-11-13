@@ -240,6 +240,40 @@ impl ChatScreen {
         });
     }
 
+    /// "Use another model" on a failed turn: this chat's model becomes `model`, then the turn runs again once the
+    /// switch is saved (a retry before it would run on the model that just failed).
+    pub(super) fn retry_with(&mut self, model: String, message_id: String, cx: &mut Context<Self>) {
+        let id = self.chat_id.clone();
+        self.store.update(cx, |s, cx| {
+            if let Some(c) = s.chats.chats.iter_mut().find(|c| c.id == id) {
+                c.model = model.clone();
+                c.account_id = None;
+            }
+            cx.notify();
+        });
+        let store = self.store.read(cx);
+        let (http, path) = (store.http.clone(), format!("/api/chats/{}", self.chat_id));
+        let (rpc, chat_id) = (self.rpc.clone(), self.chat_id.clone());
+        let reload = self.store.downgrade();
+        let body = json!({ "model": model, "accountId": null, "effort": null });
+        cx.spawn(async move |_, cx| {
+            let done = runtime::spawn(async move {
+                if let Err(e) = http.patch::<_, serde_json::Value>(&path, &body).await {
+                    return Err(e.to_string());
+                }
+                rpc.call::<serde_json::Value>("retry", Some(json!({ "chatId": chat_id, "messageId": message_id })))
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .await;
+            if let Ok(Err(e)) = done {
+                eprintln!("retry with another model: {e}");
+            }
+            let _ = reload.update(cx, |s, cx| s.reload_chats(cx));
+        })
+        .detach();
+    }
+
     pub(super) fn retry(&mut self, message_id: String) {
         let (rpc, chat_id) = (self.rpc.clone(), self.chat_id.clone());
         runtime::spawn(async move {

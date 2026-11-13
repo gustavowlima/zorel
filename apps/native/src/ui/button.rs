@@ -58,6 +58,8 @@ pub struct Button {
     icon: Option<IconName>,
     /// Any mark before the label (a provider's logo), instead of an icon.
     leading: Option<AnyElement>,
+    /// An icon after the label (a picker's chevron), in the muted tone.
+    trailing: Option<IconName>,
     /// Draws the stop glyph (a filled square in the text colour) instead of an icon.
     stop: bool,
     /// What the button is called when it shows only an icon (also its tooltip).
@@ -116,6 +118,7 @@ impl Button {
             label: None,
             icon: None,
             leading: None,
+            trailing: None,
             stop: false,
             name: None,
             tooltip: None,
@@ -136,6 +139,11 @@ impl Button {
     /// A leading icon beside the label.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    pub fn trailing(mut self, icon: IconName) -> Self {
+        self.trailing = Some(icon);
         self
     }
 
@@ -200,7 +208,12 @@ impl RenderOnce for Button {
         let (bg, fg, hover_bg, hover_fg) = match self.variant {
             Variant::Primary => (p.accent, p.on_accent, p.accent_hover, p.on_accent),
             Variant::Secondary => (p.bg_control, p.text, p.bg_control_hover, p.text),
-            Variant::Ghost => (Rgba { a: 0., ..p.bg_control }, p.text_muted, p.bg_control_hover, p.text),
+            Variant::Ghost => (
+                Rgba { a: 0., ..p.bg_control },
+                p.text_secondary,
+                p.bg_control_hover,
+                p.text,
+            ),
             Variant::Destructive => (p.danger_soft, p.danger, p.danger, p.on_accent),
         };
         let (height, pad, radius, icon_size) = self.size.metrics();
@@ -248,13 +261,17 @@ impl RenderOnce for Button {
                 b.child(div().size(px(icon_size * 0.7)).rounded(px(2.)).bg(fg_now))
             })
             .children(self.leading)
-            .when_some(self.label, |b, label| b.child(div().min_w_0().truncate().child(label)));
+            .when_some(self.label, |b, label| b.child(div().min_w_0().truncate().child(label)))
+            .when_some(self.trailing, |b, name| {
+                b.child(icon(name, icon::SM).flex_none().text_color(p.text_muted))
+            });
         let button = motion::track(button, &pointer);
         match self.tooltip {
-            Some(tip) => button
+            // An open one (its menu or popover is showing) has no tooltip: it would sit over what it opened.
+            Some(tip) if !self.open => button
                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                 .into_any_element(),
-            None => button.into_any_element(),
+            _ => button.into_any_element(),
         }
     }
 }

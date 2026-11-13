@@ -4,7 +4,6 @@
 // ponytail: a routine's "uncertain" step (spec 013) and editing an "Ask me" step land with the routines screen (T054).
 use gpui_kit::{base::input::TextareaState, prelude::FluentBuilder, *};
 use rust_i18n::t;
-use serde_json::json;
 
 use std::rc::Rc;
 
@@ -14,8 +13,7 @@ use crate::ui::{
     space,
 };
 use crate::{
-    net::types::{MemoriesListSuccess, Memory, MemoryState},
-    runtime,
+    net::types::Memory,
     state::store::{StatusChanged, Store},
     theme::{self},
     ui::{
@@ -42,7 +40,6 @@ impl EventEmitter<InboxEvent> for Inbox {}
 pub struct Inbox {
     store: Entity<Store>,
     filter: Filter,
-    memories: Vec<Memory>,
     /// An answer box per open question.
     answers: std::collections::HashMap<String, Entity<TextareaState>>,
 }
@@ -56,7 +53,6 @@ impl Inbox {
         let mut inbox = Self {
             store,
             filter: Filter::All,
-            memories: Vec::new(),
             answers: Default::default(),
         };
         inbox.refresh(cx);
@@ -65,47 +61,17 @@ impl Inbox {
 
     /// Open approvals (from the Store) and proposed memories.
     pub fn count(&self, cx: &App) -> usize {
-        self.store.read(cx).needs_you().len() + self.memories.len()
+        let store = self.store.read(cx);
+        store.needs_you().len() + store.pending_memories().count()
     }
 
     /// Re-reads the proposed memories (approvals live in the Store, refreshed with every status change).
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        let http = self.store.read(cx).http.clone();
-        cx.spawn(async move |this, cx| {
-            match runtime::spawn(async move { http.get::<MemoriesListSuccess>("/api/memories").await }).await {
-                Ok(Ok(memories)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.memories = memories
-                            .0
-                            .into_iter()
-                            .filter(|m| matches!(m.state, MemoryState::Pending))
-                            .collect();
-                        cx.notify();
-                    });
-                }
-                Ok(Err(e)) => eprintln!("needs you: {e}"),
-                Err(e) => eprintln!("needs you: {e}"),
-            }
-        })
-        .detach();
+        self.store.update(cx, |s, cx| s.reload_memories(cx));
     }
 
     fn decide(&mut self, id: String, outcome: &'static str, reason: Option<String>, cx: &mut Context<Self>) {
         self.store.update(cx, |store, cx| store.decide(id, outcome, reason, cx));
-    }
-
-    fn set_memory(&mut self, id: String, state: &'static str, cx: &mut Context<Self>) {
-        let http = self.store.read(cx).http.clone();
-        self.memories.retain(|m| m.id != id);
-        cx.notify();
-        runtime::spawn(async move {
-            if let Err(e) = http
-                .patch::<_, serde_json::Value>(&format!("/api/memories/{id}"), &json!({ "state": state }))
-                .await
-            {
-                eprintln!("memory: {e}");
-            }
-        });
     }
 
     fn answer_box(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextareaState> {
@@ -138,7 +104,11 @@ impl Inbox {
             (Filter::All, "inbox.all", this.count(cx)),
             (Filter::Approvals, "inbox.approvals", approvals.len() - questions),
             (Filter::Questions, "inbox.questions", questions),
-            (Filter::Memories, "inbox.memories", this.memories.len()),
+            (
+                Filter::Memories,
+                "inbox.memories",
+                this.store.read(cx).pending_memories().count(),
+            ),
         ];
         // The prototype's segmented choice (ui/segmented): its marker slides to the filter picked.
         let selected = tabs.iter().position(|(f, _, _)| *f == this.filter).unwrap_or(0);
@@ -191,61 +161,102 @@ impl Inbox {
             items.push((a.created_at, card.into_any_element()));
         }
         if show(Filter::Memories, filter) {
-            for m in self.memories.clone() {
-                let agent_scope = m.scope.strip_prefix("agent:");
-                let (who, tone) = match agent_scope {
-                    Some(agent) => {
-                        let store = self.store.read(cx);
-                        (store.agent_name(Some(agent)), store.tone(Some(agent)))
-                    }
-                    None if m.scope == "user" => (t!("inbox.aboutYou").into_owned(), 0),
-                    None => (m.scope.clone(), 0),
-                };
+            let pending: Vec<Memory> = self.store.read(cx).pending_memories().cloned().collect();
+            for m in pending {
+                let store = self.store.read(cx);
+                // Who suggests it: the agent whose notes it goes to, else the chat's lead agent, else Zorel.
+                let agent = m
+                    .scope
+                    .strip_prefix("agent:")
+                    .map(str::to_string)
+                    .or_else(|| m.agent_id.clone())
+                    .or_else(|| {
+                        m.chat_id
+                            .as_deref()
+                            .and_then(|c| store.chats.chats.iter().find(|x| x.id == c))
+                            .and_then(|c| c.agent_ids.first().cloned())
+                    });
+                let (who, tone) = (store.agent_name(agent.as_deref()), store.tone(agent.as_deref()));
                 let face = AgentFace::new(SharedString::from(format!("mem-face-{}", m.id)), tone)
                     .size(24.)
                     .into_any_element();
-                let (discard, keep) = (m.id.clone(), m.id.clone());
-                let card = approval::item(
-                    p,
-                    "memory",
-                    (p.bg_control, p.text_secondary),
-                    face,
-                    who,
-                    Some(t!("inbox.proposed").into_owned()),
-                )
-                .child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
-                .child(div().text_color(p.text_secondary).child(m.text.clone()))
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(space::X2))
-                        .child(
-                            Button::new(
-                                SharedString::from(format!("discard-{}", m.id)),
-                                t!("inbox.discard").into_owned(),
-                            )
-                            .variant(Variant::Ghost)
-                            .size(Size::Sm)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.set_memory(discard.clone(), "forgotten", cx)),
-                            ),
-                        )
-                        // ponytail: "Edit" / "Review the change" open the memory screen, which lands with T055.
-                        .when(m.replaces.is_none(), |row| {
-                            row.child(
-                                Button::new(
-                                    SharedString::from(format!("keep-{}", m.id)),
-                                    t!("inbox.keep").into_owned(),
-                                )
-                                .variant(Variant::Primary)
-                                .size(Size::Sm)
-                                .on_click(
-                                    cx.listener(move |this, _, _, cx| this.set_memory(keep.clone(), "active", cx)),
-                                ),
-                            )
-                        }),
+                // "Wants to keep a fact about you" in the head; the chat it came from opens from the foot.
+                let what = format!(
+                    "{} {} {}",
+                    t!("memoryChip.wants").to_lowercase(),
+                    crate::screens::memory_chip::kind_label(&m).to_lowercase(),
+                    crate::screens::memory_chip::scope_label(&m.scope, store)
                 );
+                let source = m.chat_id.clone().and_then(|c| {
+                    store
+                        .chats
+                        .chats
+                        .iter()
+                        .find(|x| x.id == c)
+                        .map(|x| (c, x.title.clone()))
+                });
+                let (discard, keep) = (m.id.clone(), m.id.clone());
+                let card = approval::item(p, "memory", (p.bg_control, p.text_secondary), face, who, Some(what))
+                    .when(!m.title.trim().is_empty(), |c| {
+                        c.child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
+                    })
+                    .child(div().text_color(p.text_secondary).child(m.text.clone()))
+                    .when_some(m.reason.clone(), |c, why| {
+                        c.child(
+                            div()
+                                .text_sm()
+                                .text_color(p.text_muted)
+                                .child(t!("memoryChip.why", reason = why).into_owned()),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X2))
+                            .when_some(source, |row, (chat, title)| {
+                                row.child(
+                                    Button::new(
+                                        SharedString::from(format!("mem-chat-{}", m.id)),
+                                        t!("memoryChip.fromChat", title = title).into_owned(),
+                                    )
+                                    .variant(Variant::Ghost)
+                                    .size(Size::Sm)
+                                    .trailing(gpui_kit::assets::IconName::ArrowRight)
+                                    .on_click(
+                                        cx.listener(move |_, _, _, cx| cx.emit(InboxEvent::OpenChat(chat.clone()))),
+                                    ),
+                                )
+                            })
+                            .child(div().flex_1())
+                            .child(
+                                Button::new(
+                                    SharedString::from(format!("discard-{}", m.id)),
+                                    t!("inbox.discard").into_owned(),
+                                )
+                                .variant(Variant::Ghost)
+                                .size(Size::Sm)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.store.update(cx, |s, cx| s.set_memory(&discard, "forgotten", cx))
+                                })),
+                            )
+                            // ponytail: "Edit" / "Review the change" open the memory screen, which lands with T055.
+                            .when(m.replaces.is_none(), |row| {
+                                row.child(
+                                    Button::new(
+                                        SharedString::from(format!("keep-{}", m.id)),
+                                        t!("inbox.keep").into_owned(),
+                                    )
+                                    .variant(Variant::Primary)
+                                    .size(Size::Sm)
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            this.store.update(cx, |s, cx| s.set_memory(&keep, "active", cx))
+                                        },
+                                    )),
+                                )
+                            }),
+                    );
                 items.push((m.created_at, card.into_any_element()));
             }
         }

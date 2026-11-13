@@ -153,8 +153,9 @@ impl Agents {
                     .into_owned(),
                     move |_, cx| Self::archive(&store_a, id.clone(), !archived, cx),
                 )
+                .icon(if archived { IconName::Undo2 } else { IconName::Box })
                 .separator()
-                .danger(t!("agent.deleteAction").into_owned(), move |window, cx| {
+                .act_danger("agent.deleteAction", move |window, cx| {
                     Self::delete(&store_d, &a2, window, cx)
                 })
                 .build()

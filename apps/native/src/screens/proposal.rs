@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
+use crate::ui::Action;
 use crate::{
     i18n::tn,
     net::types::{Agent, ProposedAgent, ProposedAgentAccess},
@@ -20,7 +21,7 @@ use crate::{
 };
 
 /// The starting points the intro offers (the web's).
-pub const SUGGESTIONS: [&str; 4] = [
+const SUGGESTIONS: [&str; 4] = [
     "builder.suggest.review",
     "builder.suggest.triage",
     "builder.suggest.docs",
@@ -28,9 +29,8 @@ pub const SUGGESTIONS: [&str; 4] = [
 ];
 
 pub type Pick = Rc<dyn Fn(String, &mut Window, &mut App) + 'static>;
-pub type Act = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
-pub type OnIndex = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
-pub type OnAccess = Rc<dyn Fn(usize, ProposedAgentAccess, &mut Window, &mut App) + 'static>;
+type OnIndex = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+type OnAccess = Rc<dyn Fn(usize, ProposedAgentAccess, &mut Window, &mut App) + 'static>;
 
 /// Before the first message: the Builder (face, name), what to say, the starting points.
 pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) -> AnyElement {
@@ -89,8 +89,8 @@ pub struct Card<'a> {
     pub first_tone: usize,
     pub busy: bool,
     pub models: &'a [crate::net::types::ModelInfo],
-    pub on_create: Act,
-    pub on_discard: Act,
+    pub on_create: Action,
+    pub on_discard: Action,
     pub on_edit: OnIndex,
 }
 
@@ -265,7 +265,7 @@ pub struct Editor<'a> {
     pub tone: usize,
     pub picker: AnyElement,
     pub on_access: OnAccess,
-    pub on_close: crate::ui::drawer::OnClose,
+    pub on_close: Action,
 }
 
 pub fn editor(e: Editor, window: &mut Window, cx: &mut App) -> AnyElement {

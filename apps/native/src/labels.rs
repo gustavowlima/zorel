@@ -33,7 +33,7 @@ pub fn status_label(status: &ChatStatus, store: &Store) -> String {
 }
 
 /// "Leo waits for Iris" / "Leo waits for Iris and Nico".
-pub fn wait_label(wait: &AgentWait, store: &Store) -> String {
+fn wait_label(wait: &AgentWait, store: &Store) -> String {
     let others: Vec<String> = wait.on.iter().map(|id| store.agent_name(Some(id))).collect();
     t!(
         "status.waitsFor",
@@ -46,7 +46,7 @@ pub fn wait_label(wait: &AgentWait, store: &Store) -> String {
 // ---------- usage windows (labels.ts windowLabel / windowMinutes / paceOf) ----------
 
 /// A window at 80% or more is flagged before it runs out (packages/contracts LIMIT_ALERT).
-pub const LIMIT_ALERT: f64 = 0.8;
+const LIMIT_ALERT: f64 = 0.8;
 
 const NAMED_WINDOWS: [&str; 5] = [
     "five_hour",

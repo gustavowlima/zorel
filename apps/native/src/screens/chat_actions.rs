@@ -1,7 +1,6 @@
 // What can be done to a chat from anywhere (its header, the sidebar's row menu): rename it (≤80 characters, trimmed,
 // not empty), delete it (confirmed), change who is in it. Each change shows at once in the Store; the engine's answer
 // and the reload that follows correct it if it failed.
-use std::rc::Rc;
 
 use gpui_kit::{
     component::{
@@ -13,6 +12,7 @@ use gpui_kit::{
 use rust_i18n::t;
 use serde_json::json;
 
+use crate::ui::Action;
 use crate::{
     runtime,
     state::store::Store,
@@ -24,11 +24,8 @@ use crate::{
 
 const TITLE_MAX: usize = 80;
 
-/// Runs after a chat is deleted (the screen moves away if it was open).
-pub type AfterDelete = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
-
 /// The title a rename saves: trimmed, at most 80 characters; None when nothing is left.
-pub fn clean_title(raw: &str) -> Option<String> {
+fn clean_title(raw: &str) -> Option<String> {
     let title: String = raw.trim().chars().take(TITLE_MAX).collect();
     let title = title.trim_end().to_string();
     (!title.is_empty()).then_some(title)
@@ -78,7 +75,7 @@ pub fn rename(store: Entity<Store>, id: String, title: String, window: &mut Wind
 }
 
 /// Confirms, then deletes the chat (it leaves the list at once).
-pub fn delete(store: Entity<Store>, id: String, after: AfterDelete, window: &mut Window, cx: &mut App) {
+pub fn delete(store: Entity<Store>, id: String, after: Action, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, window, _| {
         let (store, id, after) = (store.clone(), id.clone(), after.clone());
         sheet(

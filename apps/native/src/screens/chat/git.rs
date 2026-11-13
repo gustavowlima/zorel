@@ -30,14 +30,10 @@ pub struct Git {
 
 /// git's or gh's own words from a refusal (`{"message": …}`), else a generic line.
 fn refusal(e: &crate::net::http::HttpError) -> String {
-    match e {
-        crate::net::http::HttpError::Status(_, body) => serde_json::from_str::<serde_json::Value>(body)
-            .ok()
-            .and_then(|v| v["message"].as_str().map(str::to_string))
-            .filter(|m| !m.is_empty())
-            .unwrap_or_else(|| t!("git.failed").into_owned()),
-        _ => t!("git.failed").into_owned(),
-    }
+    e.body_json()
+        .and_then(|v| v["message"].as_str().map(str::to_string))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| t!("git.failed").into_owned())
 }
 
 /// A step on the line: its dot (done ✓, now in the accent, later hollow), its title and hint, what it holds.
@@ -334,7 +330,7 @@ impl ChatScreen {
                                         }
                                         .into_owned(),
                                     )
-                                    .icon(IconName::Sparkles)
+                                    .icon(IconName::Pencil)
                                     .variant(Variant::Ghost)
                                     .size(Size::Sm)
                                     .disabled(busy.is_some())

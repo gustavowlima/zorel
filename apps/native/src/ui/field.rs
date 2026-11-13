@@ -8,12 +8,12 @@ use crate::{
     ui::{icon::icon, space},
 };
 
-/// One line: as tall as a filled Select, the text centred.
+/// One line: the field height (a filled Select's too), the text centred.
 pub fn frame(content: impl IntoElement, p: &Palette) -> Div {
     div()
         .flex()
         .items_center()
-        .h(px(tokens::CONTROL_H))
+        .h(px(tokens::FIELD_H))
         .px(px(space::X2_5))
         .rounded(px(tokens::RADIUS_CONTROL))
         .border_1()
@@ -26,7 +26,7 @@ pub fn frame(content: impl IntoElement, p: &Palette) -> Div {
 /// Several lines (a textarea): the same frame, growing with its text from the control height.
 pub fn area(content: impl IntoElement, p: &Palette) -> Div {
     div()
-        .min_h(px(tokens::CONTROL_H))
+        .min_h(px(tokens::FIELD_H))
         .px(px(space::X2_5))
         .py(px(space::X1_5))
         .rounded(px(tokens::RADIUS_CONTROL))

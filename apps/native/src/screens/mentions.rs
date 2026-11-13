@@ -70,7 +70,7 @@ pub fn skills(store: &Store, scopes: &[String]) -> Vec<MenuOption> {
             id: handle_of(&m.title),
             label: m.title.clone(),
             hint: None,
-            mark: Mark::Icon(IconName::Sparkles),
+            mark: Mark::Icon(IconName::Layers),
             run: None,
         })
         .collect()

@@ -94,7 +94,10 @@ impl Home {
         let model = cx.new(|cx| ModelPicker::new(store.clone(), false, on_change, window, cx));
         let tools = model.clone();
         composer.update(cx, |c, _| {
-            c.set_tools(Rc::new(move |_, _| tools.clone().into_any_element()))
+            // Under the box, on the right, as the chat's model.
+            c.set_tools(Rc::new(move |_, _| {
+                div().flex().justify_end().child(tools.clone()).into_any_element()
+            }))
         });
         // # and @ call the agents and teams of the chosen project (all of them join the new chat when named).
         let (home, sources_store) = (cx.entity().downgrade(), store.clone());
@@ -489,7 +492,7 @@ impl Home {
                         SharedString::from(format!("working-{}", chat.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(28.)
+                    .size(32.)
                     .state(FaceState::Working)
                     .into_any_element(),
                     None => WorkingRing::new(SharedString::from(format!("ring-{}", chat.id)))
@@ -501,6 +504,7 @@ impl Home {
                     SharedString::from(format!("working-row-{}", chat.id)),
                     labels::chat_title(chat),
                 )
+                .in_card()
                 .leading(mark)
                 .detail(labels::status_label(status, store), None)
                 .emphasis(true)

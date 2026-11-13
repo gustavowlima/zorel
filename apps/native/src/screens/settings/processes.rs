@@ -5,6 +5,7 @@
 use super::*;
 
 use crate::{
+    format,
     net::types::{ProcessList, UsageSample},
     ui::{
         button::{Button, Size, Variant},
@@ -34,14 +35,6 @@ fn mood(cpu: f64, memory: f64, total: f64) -> &'static str {
         "working"
     } else {
         "calm"
-    }
-}
-
-fn mb(bytes: f64) -> String {
-    if bytes >= 1024. * 1024. * 1024. {
-        format!("{:.1} GB", bytes / (1024. * 1024. * 1024.))
-    } else {
-        format!("{:.0} MB", bytes / (1024. * 1024.))
     }
 }
 
@@ -176,7 +169,7 @@ impl Settings {
                         .text_right()
                         .text_sm()
                         .text_color(p.text_muted)
-                        .child(mb(memory)),
+                        .child(format::bytes(memory)),
                 )
                 .children(action)
                 .into_any_element()
@@ -331,7 +324,7 @@ impl Settings {
                 .flex_col()
                 .flex_1()
                 .gap(px(space::X1))
-                .p(px(space::X4))
+                .p(px(crate::ui::layout::CONTENT_PAD))
                 .rounded(px(theme::tokens::RADIUS_CARD))
                 .bg(p.bg_surface)
                 .border_1()
@@ -375,7 +368,7 @@ impl Settings {
                                 div().text_sm().text_color(p.text_muted).child(
                                     t!(
                                         "processes.usage.moodHint",
-                                        memory = mb(u.memory),
+                                        memory = format::bytes(u.memory),
                                         cpu = format!("{:.0}%", u.cpu)
                                     )
                                     .into_owned(),
@@ -403,8 +396,8 @@ impl Settings {
                     .gap(px(space::X3))
                     .child(stat(
                         t!("processes.usage.memory").into_owned(),
-                        mb(u.memory),
-                        t!("processes.usage.ofMemory", total = mb(u.total_memory)).into_owned(),
+                        format::bytes(u.memory),
+                        t!("processes.usage.ofMemory", total = format::bytes(u.total_memory)).into_owned(),
                         p.series_7,
                     ))
                     .child(stat(
@@ -461,7 +454,7 @@ impl Settings {
                 t!("processes.usage.memory").into_owned(),
                 p.series_7,
                 samples.iter().map(|(_, m, _)| (m / mem_top * 100.) as f32).collect(),
-                samples.iter().map(|(_, m, _)| mb(*m)).collect(),
+                samples.iter().map(|(_, m, _)| format::bytes(*m)).collect(),
             ),
             line(
                 t!("processes.usage.cpu").into_owned(),
@@ -470,7 +463,7 @@ impl Settings {
                 samples.iter().map(|(_, _, c)| format!("{c:.0}%")).collect(),
             ),
         ];
-        let peaks = format!("{} · {cpu_peak:.0}%", mb(mem_peak));
+        let peaks = format!("{} · {cpu_peak:.0}%", format::bytes(mem_peak));
         let chart = chart::lines(
             "processes-day",
             labels,
@@ -484,7 +477,7 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X3))
-            .p(px(space::X4))
+            .p(px(crate::ui::layout::CONTENT_PAD))
             .rounded(px(theme::tokens::RADIUS_CARD))
             .bg(p.bg_surface)
             .border_1()
@@ -588,7 +581,7 @@ fn usage_split(l: &ProcessList, window: &Window) -> Option<AnyElement> {
                             .text_sm()
                             .child(div().size(px(8.)).rounded_full().bg(*c))
                             .child(div().text_color(p.text_secondary).child(name.clone()))
-                            .child(div().text_color(p.text_muted).child(mb(*m)))
+                            .child(div().text_color(p.text_muted).child(format::bytes(*m)))
                     })),
             )
             .into_any_element(),
