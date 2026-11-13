@@ -41,3 +41,16 @@
 2026-11-13 | memory screen, routine steps/trace/delivery, flow model rules | parity with web
 2026-11-13 | first run, shell system features, settings channels/storage/audit, memory, routine steps | parity push while the user was away
 2026-11-13 | ui/field.rs is the one input frame (frame/area/search/mono, _sm variants); collapsibles use collapse::Measured; pages use layout::PAGE_W; clickable rows carry a role + aria label | anti-pattern sweep: ad-hoc input frames drifted in height/border, Audit details snapped open
+2026-11-13 | native team servers: place picker, servers.json, device sign-in through the browser (/link), signed sessions and approvals | T047 decided: best way without a password in the app, passkeys keep working
+2026-11-13 | native add-project dialog: none / folder / git repository | user request
+2026-11-13 | native splash/first run redone: self-drawing turning mark (ui/mark.rs) as loader, opening orbits with agent faces, staggered words, step band + sheet card, landing ready screen; ZOREL_CONFIG_DIR for clean-profile checks | user asked to polish onboarding and the opening screen now that the client is GPUI
+2026-11-13 | prototype palette, friendly sizes, selection role and glass frame moved into styles.css tokens; native reads them (nav/field/segmented/settings/home rows, window blur) | user asked to apply the prototype's design concepts, organized
+2026-11-13 | place picker moved to the sidebar foot; pause moved to the head; fixed 'agents paused' notice with Resume on the content card | user request
+2026-11-13 | Add a server opens its own dialog instead of Settings; paused notice corners rounded | user request
+2026-11-13 | failed turn offers Use another model (other providers), switch saved before retry | user: offer switching AI when a provider fails
+2026-11-13 | memory suggestions shown as chips in the chat where learned; remembered event also for proposals; Needs you memory card clarified (who, what, whose, why, source) | user: suggestions should appear in the chat; notifications card unclear
+2026-11-13 | browser full screen and image viewer on one full-window layer clearing the macOS buttons | user: viewer should be full screen like the browser; browser controls hidden behind the window buttons
+2026-11-13 | in-app folder browser for New project (engine-listed, local and team server) | user: pick the folder inside the interface
+2026-11-13 | Files panel: tree-sitter code editor with file icons, language name, unsaved dot, save, full window; chat header ⋯ removed | user requests
+2026-11-13 | window min size, side panel leaves the chat 420px, composer tools wrap | user: layout broke at narrow widths
+2026-11-13 | native over-engineering cuts: dark-only used tokens, shared Action/hm/day_times/random_hex/body_json, narrowed pub items | less code to keep in sync

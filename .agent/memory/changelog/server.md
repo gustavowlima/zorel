@@ -141,3 +141,8 @@
 2026-11-11 | spec 017 P2: approved SSH commands for the Installer | user request
 2026-11-11 | spec 017 P3: Installer agent and docs recipes | user request
 2026-11-11 | CI publishes the server image to GHCR; the Installer pulls it | spec 017 follow-up
+2026-11-13 | server setup wizard: curl zorel.dev/server | sh → zorel-server setup (clack), direct systemd or Docker, Cloudflare Tunnel recommended | intuitive install without exposing the machine IP
+2026-11-13 | add project from a git repository (clone) or a folder | user request; server clones https-only to public hosts
+2026-11-13 | remembered chat event also announces proposed (pending) memories, not only ones kept on their own | clients show suggestions where they were learned
+2026-11-13 | PUT /api/chats/:id/file (writeFile): the Files editor saves an existing file inside the chat folder, ≤1 MB | native editor
+2026-11-13 | ponytail audit cuts applied (see server.md) | user ran /ponytail-audit and approved

@@ -48,3 +48,11 @@
 2026-11-12 | consistency pass against the prototype: concentric floating lists (16/6/10), segmented items 7, row hovers 6px inset, titles on the type scale (page/dialog 17, first-run/sign-in 26), cards 16 (sheet only for dialogs/popovers), no shadows on week blocks, blue removed from labels/unread/merged/ahead/pending, faces carry state in the chat header and Needs you, action buttons never pills, sidebar places 32px, composer with controls inside under the text | user: "revise todas as telas… tudo consistente"
 2026-11-12 | scenes rebuilt as card + icon + one accent face | user: first scenes too childish, off-tone colours
 2026-11-12 | Home sections in one column at the composer width | user: two-column layout looked disorganised
+2026-11-13 | palette near-neutral + cool-white fills, --z-select, --z-bg-glass, size tokens (font 14, control 36, field 40, nav 36/56, row 60, card 18) | prototype redesign applied at the token source
+2026-11-13 | native audit: one chosen style (layout::chosen), content card padding, tag radius token, card radii/paddings from tokens, ghost buttons text-secondary, AI icons replaced (Orbit/Plus/KeyRound/Layers/Pencil) | user asked to validate selectors, buttons, colours and cards for consistency
+2026-11-13 | menus on the overlay tone, one action→icon table (Menu::act), aligned labels; sidebar search became an icon beside the fold | user: context menu not in harmony with the rows; search only as an icon
+2026-11-13 | dark tones cut to three (frame, canvas, surface): raised and float now the surface tone, floats lifted by line + shadow; n5/n6 removed | user: too many off-pattern tones (the lighter menu)
+2026-11-13 | page tabs (quiet segmented) use the selection tone too | user: tabs didn't follow the sidebar's colour
+2026-11-13 | quoted @handle → mention chip (native + web); native inline code drawn as a pill | user: mentions and code not styled right
+2026-11-13 | syntax tokens + editor highlight theme exported; file icons bundled with a guard test; Files tabs/rows got roles | user: icons missing, editor style bad (light default theme)
+2026-11-13 | ponytail audit cuts applied (see design-system.md) | user ran /ponytail-audit and approved
