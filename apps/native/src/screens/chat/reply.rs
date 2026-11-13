@@ -84,7 +84,14 @@ impl ChatScreen {
             .cloned()
             .collect();
         let thoughts: Vec<Step> = m.steps.iter().filter(|s| s.tool == "thought").cloned().collect();
-        let pieces = steps::interleave(&m.text, &work, |s| s.at.map(|a| a.max(0.) as usize));
+        // A teammate's report on a task shows as its card, in place of the text.
+        let report = task::report(&m.text);
+        let text = if report.is_some() {
+            String::new()
+        } else {
+            m.text.clone()
+        };
+        let pieces = steps::interleave(&text, &work, |s| s.at.map(|a| a.max(0.) as usize));
         let groups = pieces.iter().filter(|p| matches!(p, Piece::Steps(_))).count();
         let mut first = true;
         for (n, piece) in pieces.into_iter().enumerate() {
@@ -108,6 +115,9 @@ impl ChatScreen {
             }
         }
 
+        if let Some(r) = report {
+            column.push(self.task_card(&format!("{}-task", m.id), &r, window, cx));
+        }
         column.extend(self.turn_changes(m, window, cx));
         column.extend(self.browser_card(i, m, window, cx));
 

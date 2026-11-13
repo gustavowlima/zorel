@@ -42,6 +42,7 @@ mod receipt;
 mod reply;
 mod send;
 pub mod side;
+mod task;
 mod work;
 
 use self::{reply::*, work::*};
@@ -173,6 +174,8 @@ pub struct ChatScreen {
     diffs: HashMap<String, Remote<Rc<side::TurnDiff>>>,
     side_width: f32,
     resizing: Option<(f32, f32)>,
+    /// A task a teammate was given from this chat, open beside it.
+    task: Option<Entity<ChatScreen>>,
     /// How full the next turn's context is (screens/chat/context.rs), read on open and after each turn.
     context: Option<crate::net::types::ContextUsage>,
     _subscriptions: Vec<Subscription>,
@@ -307,6 +310,7 @@ impl ChatScreen {
             diffs: HashMap::new(),
             side_width: Self::initial_side_width(cx),
             resizing: None,
+            task: None,
             context: None,
             _subscriptions: subscriptions,
         }
@@ -801,6 +805,7 @@ impl ChatScreen {
         let crew = self.crew_drawer(window, cx);
         let viewer = self.viewer(window, cx);
         let side = self.side_panel(window, cx);
+        let task = self.task_panel(window, cx);
         // The conversation, and the side panel beside it when open (its left edge drags the width).
         div()
             .relative()
@@ -833,6 +838,7 @@ impl ChatScreen {
                     .child(bottom),
             )
             .children(side)
+            .children(task)
             .children(editor)
             .children(crew)
             .children(viewer)
