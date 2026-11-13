@@ -253,13 +253,7 @@ impl ProjectPage {
                 .child(el)
                 .into_any_element()
         };
-        let title = |text: String| {
-            div()
-                .text_sm()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(p.text_muted)
-                .child(text)
-        };
+        let title = |text: String| crate::ui::layout::heading(p, text);
         div()
             .flex()
             .flex_col()
@@ -280,16 +274,16 @@ impl ProjectPage {
                     .flex_col()
                     .gap(px(space::X2))
                     .child(title(t!("project.chats").into_owned()))
-                    .child(if chat_rows.is_empty() {
-                        div()
-                            .text_sm()
-                            .text_color(p.text_muted)
-                            .child(t!("project.noChats").into_owned())
-                            .into_any_element()
-                    } else {
-                        crate::screens::settings::list(String::new(), chat_rows, space::X3 + 16. + space::X3, p)
-                            .into_any_element()
-                    }),
+                    .child(crate::screens::settings::list(
+                        String::new(),
+                        if chat_rows.is_empty() {
+                            vec![crate::screens::settings::note(t!("project.noChats").into_owned(), p)]
+                        } else {
+                            chat_rows
+                        },
+                        space::X3 + 16. + space::X3,
+                        p,
+                    )),
             )
             .child(
                 div()

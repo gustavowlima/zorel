@@ -37,3 +37,4 @@
 2026-11-13 | tabs on the strip's right, quiet; scene face normal eyes on a disc; dark only, theme choice removed | owner: tabs not harmonious, avatar odd and jagged, light theme off for now
 2026-11-13 | brand tiles (colour background, white logo) for providers and connectors; no dividers in lists, quiet ones in setting rows | owner rule: standard icons; UX review of the dividers
 2026-11-13 | settings groups as cards; skills create/view; processes 24h history (engine route + sampler) | owner: buttons lost without dividers, skills creation/view, processes with a 24h chart and personality
+2026-11-13 | single block heading, empty notes in cards, no section captions; header primary action swaps with Save | user asked to standardize every screen

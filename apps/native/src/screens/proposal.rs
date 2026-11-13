@@ -239,7 +239,6 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
     layout::section(
         p,
         t!("builder.created").into_owned(),
-        Some(t!("builder.createdHint").into_owned()),
         None,
         layout::rows(p).children(rows),
     )

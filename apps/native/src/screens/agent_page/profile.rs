@@ -90,55 +90,38 @@ impl AgentPage {
                 Self::boxed(Textarea::new(&self.description), p).into_any_element(),
                 p,
             ));
-        let row = |title: String, hint: String, control: AnyElement| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X4))
-                .py(px(space::X3))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                        .child(div().text_sm().text_color(p.text_muted).child(hint)),
-                )
-                .child(control)
-        };
-        let brain = div()
-            .flex()
-            .flex_col()
-            .child(row(
+        let brain = vec![
+            row(
                 t!("agent.model").into_owned(),
                 t!("agent.modelHint").into_owned(),
                 self.model.clone().into_any_element(),
-            ))
-            .child(row(
+                p,
+            ),
+            row(
                 t!("agent.monthlyLimit").into_owned(),
                 t!("agent.monthlyLimitHint").into_owned(),
                 self.limit_select(a, "monthlyTokens", &MONTHLY, a.monthly_tokens)
                     .into_any_element(),
-            ))
-            .child(row(
+                p,
+            ),
+            row(
                 t!("agent.replyLimit").into_owned(),
                 t!("agent.replyLimitHint").into_owned(),
                 self.limit_select(a, "replyTokens", &PER_REPLY, a.reply_tokens)
                     .into_any_element(),
-            ));
+                p,
+            ),
+        ];
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
-            .child(layout::section(p, t!("agent.who").into_owned(), None, None, who))
-            .child(layout::section(p, t!("agent.brain").into_owned(), None, None, brain))
-            .child(layout::section(
-                p,
+            .gap(px(space::X6))
+            .child(block(t!("agent.who").into_owned(), who, p))
+            .child(list(t!("agent.brain").into_owned(), brain, space::X3, p))
+            .child(block(
                 t!("agent.instructions").into_owned(),
-                Some(t!("agent.roleHint").into_owned()),
-                None,
                 Self::boxed(Textarea::new(&self.instructions), p).items_start(),
+                p,
             ))
             .into_any_element()
     }

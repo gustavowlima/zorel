@@ -39,6 +39,8 @@ pub struct NavRow {
     detail: Option<(SharedString, Option<Rgba>)>,
     trailing: Option<AnyElement>,
     on_hover: Option<AnyElement>,
+    /// The hover control sits beside the trailing detail instead of over it.
+    beside: bool,
     indent: f32,
     rail: bool,
     active: bool,
@@ -62,6 +64,7 @@ impl NavRow {
             detail: None,
             trailing: None,
             on_hover: None,
+            beside: false,
             indent: 0.,
             rail: false,
             active: false,
@@ -99,6 +102,12 @@ impl NavRow {
     /// Shown instead of `trailing` while the row is hovered (+, ⋯).
     pub fn on_hover_trailing(mut self, element: impl IntoElement) -> Self {
         self.on_hover = Some(element.into_any_element());
+        self
+    }
+
+    /// Keeps the trailing detail on hover: the control appears beside it (a model name stays readable).
+    pub fn hover_beside(mut self) -> Self {
+        self.beside = true;
         self
     }
 
@@ -195,18 +204,23 @@ impl RenderOnce for NavRow {
             cx,
         );
         let (rest, on_hover) = (self.trailing, self.on_hover);
-        let has_rest = rest.is_some();
+        let overlaid = rest.is_some() && !self.beside;
         // The detail only gives way when something takes its place on hover.
-        let rest_shown = if on_hover.is_some() { 1. - shown } else { 1. };
+        let rest_shown = if on_hover.is_some() && !self.beside {
+            1. - shown
+        } else {
+            1.
+        };
         let trailing = (rest.is_some() || on_hover.is_some()).then(|| {
             div()
                 .relative()
                 .flex()
                 .items_center()
+                .gap(px(space::X1))
                 .when_some(rest, |s, t| s.child(div().opacity(rest_shown).child(t)))
                 .when_some(on_hover, |s, h| {
                     let h = div().flex().items_center().opacity(shown).child(h);
-                    if has_rest {
+                    if overlaid {
                         s.child(h.absolute().right_0().top_0().bottom_0())
                     } else {
                         s.child(h)

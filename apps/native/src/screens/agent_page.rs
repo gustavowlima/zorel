@@ -30,6 +30,7 @@ use crate::{
     screens::{
         agents::Agents,
         model_picker::{ModelChoice, ModelPicker, OnChange},
+        settings::{block, list, note, row},
     },
     state::store::Store,
     theme::{self, tokens},
@@ -379,13 +380,21 @@ impl AgentPage {
                 .size(Size::Sm),
                 items,
             ))
-            .child(
+            // Edited: Save takes the place of the page's everyday action, talking with it.
+            .child(if dirty {
                 Button::new("agent-save", t!("common.save").into_owned())
                     .variant(Variant::Primary)
                     .size(Size::Sm)
-                    .disabled(!dirty || self.busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
-            )
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
+            } else {
+                let talk = a.id.clone();
+                Button::new("agent-talk", t!("agent.work.talk", name = a.name).into_owned())
+                    .icon(IconName::MessageCircle)
+                    .variant(Variant::Primary)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(AgentPageEvent::ChatWith(talk.clone()))))
+            })
             .into_any_element()
     }
 }

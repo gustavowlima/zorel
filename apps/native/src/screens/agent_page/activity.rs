@@ -22,6 +22,7 @@ impl AgentPage {
                     .flex()
                     .items_center()
                     .gap(px(space::X3))
+                    .px(px(space::X3))
                     .py(px(space::X2))
                     .child(
                         div()
@@ -58,14 +59,7 @@ impl AgentPage {
                     .into_any_element()
             })
             .collect();
-        layout::section(
-            p,
-            t!("agent.history").into_owned(),
-            Some(t!("agent.historyHint").into_owned()),
-            None,
-            div().flex().flex_col().children(rows),
-        )
-        .into_any_element()
+        list(t!("agent.history").into_owned(), rows, space::X3, p).into_any_element()
     }
 
     pub(super) fn ask_restore(&mut self, n: i64, window: &mut Window, cx: &mut Context<Self>) {

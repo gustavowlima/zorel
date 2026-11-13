@@ -20,28 +20,54 @@ impl AgentPage {
             .collect();
         sessions.sort_by(|x, y| y.last_at.unwrap_or(0.).total_cmp(&x.last_at.unwrap_or(0.)));
         let (when_now, l) = (format::now_ms(), format::lang());
+        // What it's on: a dot in its state's colour, the chat it's working in (opens it), or that it's free.
+        let dot = |color: Rgba| div().flex_none().size(px(8.)).rounded_full().bg(color);
         let now_row: AnyElement = match now {
             Some(s) => {
-                let (chat, word, color) = match s.state {
-                    ChatStatusState::Running => (s.chat_id.clone(), t!("agent.work.running"), p.text),
-                    ChatStatusState::Waiting => (s.chat_id.clone(), t!("agent.work.waiting"), p.warning),
-                    _ => (s.chat_id.clone(), t!("agent.work.failed"), p.danger),
+                let (word, color) = match s.state {
+                    ChatStatusState::Running => (t!("agent.work.running"), p.accent),
+                    ChatStatusState::Waiting => (t!("agent.work.waiting"), p.warning),
+                    _ => (t!("agent.work.failed"), p.danger),
                 };
+                let chat = s.chat_id.clone();
                 let title = store.chat(&chat).map(crate::labels::chat_title).unwrap_or_default();
                 NavRow::new("agent-now", title)
+                    .leading(
+                        div()
+                            .size(px(16.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(dot(color)),
+                    )
                     .detail(format!("{word} · {}", s.label), Some(color))
                     .emphasis(true)
+                    .trailing(icon(IconName::ChevronRight, icon::SM).text_color(p.text_muted))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(AgentPageEvent::Navigate(Route::Chat { id: chat.clone() }))
                     }))
                     .into_any_element()
             }
             None => div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
                 .px(px(space::X3))
-                .py(px(space::X2))
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("agent.work.idle").into_owned())
+                .py(px(space::X3))
+                .child(
+                    div()
+                        .size(px(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(dot(p.text_dim)),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(p.text_muted)
+                        .child(t!("agent.work.idle").into_owned()),
+                )
                 .into_any_element(),
         };
         let rows: Vec<AnyElement> = sessions
@@ -53,9 +79,12 @@ impl AgentPage {
                     SharedString::from(format!("agent-session-{}", c.id)),
                     crate::labels::chat_title(c),
                 )
-                .detail(
-                    c.last_at.map(|at| format::age(at, when_now, l)).unwrap_or_default(),
-                    None,
+                .leading(icon(IconName::MessageCircle, icon::SM).text_color(p.text_muted))
+                .trailing(
+                    div()
+                        .text_sm()
+                        .text_color(p.text_muted)
+                        .child(c.last_at.map(|at| format::age(at, when_now, l)).unwrap_or_default()),
                 )
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(AgentPageEvent::Navigate(Route::Chat { id: id.clone() }))),
@@ -63,40 +92,20 @@ impl AgentPage {
                 .into_any_element()
             })
             .collect();
-        let talk = a.id.clone();
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X7))
-            .child(
-                div().child(
-                    Button::new("agent-talk", t!("agent.work.talk", name = a.name).into_owned())
-                        .icon(IconName::MessageCircle)
-                        .variant(Variant::Primary)
-                        .size(Size::Sm)
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(AgentPageEvent::ChatWith(talk.clone())))),
-                ),
-            )
-            .child(layout::section(
-                p,
-                t!("agent.work.now").into_owned(),
-                Some(t!("agent.work.nowHint").into_owned()),
-                None,
-                layout::rows(p).child(now_row),
-            ))
-            .child(layout::section(
-                p,
+            .gap(px(space::X6))
+            .child(list(t!("agent.work.now").into_owned(), vec![now_row], space::X3, p))
+            .child(list(
                 t!("agent.work.sessions").into_owned(),
-                Some(t!("agent.work.sessionsHint").into_owned()),
-                None,
                 if rows.is_empty() {
-                    div()
-                        .text_sm()
-                        .text_color(p.text_muted)
-                        .child(t!("agent.work.noSessions").into_owned())
+                    vec![note(t!("agent.work.noSessions").into_owned(), p)]
                 } else {
-                    layout::rows(p).children(rows)
+                    rows
                 },
+                space::X3 + 16. + space::X3,
+                p,
             ))
             .into_any_element()
     }

@@ -419,7 +419,6 @@ impl Home {
                 p,
                 t!("home.needsYou").into_owned(),
                 None,
-                None,
                 quiet(p, "needs-quiet", "home.allClear", "home.allClearHint"),
             );
         }
@@ -453,7 +452,6 @@ impl Home {
         layout::section(
             p,
             format!("{} · {}", t!("home.needsYou"), approvals.len()),
-            None,
             see_all,
             div().flex().flex_col().gap(px(space::X3)).children(cards),
         )
@@ -478,7 +476,6 @@ impl Home {
             return layout::section(
                 p,
                 t!("home.workingNow").into_owned(),
-                None,
                 None,
                 quiet(p, "working-quiet", "home.nobodyWorking", "home.nobodyWorkingHint"),
             );
@@ -515,7 +512,6 @@ impl Home {
         layout::section(
             p,
             t!("home.workingNow").into_owned(),
-            None,
             None,
             layout::rows(p).children(rows),
         )
@@ -599,13 +595,7 @@ impl Home {
                 })
                 .children(rows)
         };
-        Some(layout::section(
-            p,
-            t!("home.today").into_owned(),
-            None,
-            Some(since),
-            body,
-        ))
+        Some(layout::section(p, t!("home.today").into_owned(), Some(since), body))
     }
 }
 

@@ -124,6 +124,17 @@ fn mark(c: &Connector) -> AnyElement {
     crate::ui::brand::tile(crate::assets::connector_mark(c.id), c.name, tint, 24.)
 }
 
+/// A connected server's tile: its brand's when it comes from the catalog, its initial on graphite otherwise.
+pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
+    match catalog_of(s) {
+        Some(c) => {
+            let tint = TINTS.iter().find(|(id, _)| *id == c.id).map_or(GRAPHITE, |(_, t)| *t);
+            crate::ui::brand::tile(crate::assets::connector_mark(c.id), c.name, tint, size)
+        }
+        None => crate::ui::brand::tile(None, &s.name, GRAPHITE, size),
+    }
+}
+
 impl Settings {
     /// Connects one from the catalog: create it, then sign in (OAuth) or test it (token, none).
     fn connect(&mut self, c: &'static Connector, token: Option<String>, cx: &mut Context<Self>) {

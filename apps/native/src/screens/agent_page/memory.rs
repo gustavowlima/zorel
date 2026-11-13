@@ -19,7 +19,8 @@ impl AgentPage {
                 .flex()
                 .items_start()
                 .gap(px(space::X3))
-                .py(px(space::X2))
+                .px(px(space::X3))
+                .py(px(space::X2_5))
                 .child(
                     div()
                         .flex()
@@ -62,38 +63,20 @@ impl AgentPage {
             .filter(|m| matches!(m.kind, MemoryKind::Skill))
             .map(row)
             .collect();
-        let empty = || {
-            div()
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("memory.empty").into_owned())
+        let titled = |title: String, rows: Vec<AnyElement>| {
+            let rows = if rows.is_empty() {
+                vec![note(t!("memory.empty").into_owned(), p)]
+            } else {
+                rows
+            };
+            list(title, rows, space::X3, p)
         };
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
-            .child(layout::section(
-                p,
-                t!("agent.mem.notes", name = a.name).into_owned(),
-                None,
-                None,
-                if facts.is_empty() {
-                    empty()
-                } else {
-                    div().flex().flex_col().children(facts)
-                },
-            ))
-            .child(layout::section(
-                p,
-                t!("agent.skillsTab.title").into_owned(),
-                None,
-                None,
-                if skills.is_empty() {
-                    empty()
-                } else {
-                    div().flex().flex_col().children(skills)
-                },
-            ))
+            .gap(px(space::X6))
+            .child(titled(t!("agent.mem.notes", name = a.name).into_owned(), facts))
+            .child(titled(t!("agent.skillsTab.title").into_owned(), skills))
             .into_any_element()
     }
 }

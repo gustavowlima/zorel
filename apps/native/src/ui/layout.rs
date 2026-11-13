@@ -33,20 +33,22 @@ pub fn float<S: Styled>(surface: S, p: &Palette) -> S {
         .bg(p.bg_surface) // the cards' tone: in harmony with the frame and the canvas (no backdrop blur here)
 }
 
-/// A titled block of a screen (Home's Needs you, the agents by project): the title (and a muted hint under it), an
-/// action on the right, then the body.
-pub fn section(
-    p: &Palette,
-    title: String,
-    hint: Option<String>,
-    action: Option<AnyElement>,
-    body: impl IntoElement,
-) -> Div {
-    use gpui_kit::prelude::FluentBuilder as _;
+/// A block's title (small, muted): the one heading every page's blocks use, over a card, a list or fields.
+pub fn heading(p: &Palette, title: String) -> Div {
+    div()
+        .text_sm()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.text_muted)
+        .child(title)
+}
+
+/// A titled block of a screen (Home's Needs you, the agents by project): the heading, an action on the right, then
+/// the body. No caption under the title: what a block is reads from its content.
+pub fn section(p: &Palette, title: String, action: Option<AnyElement>, body: impl IntoElement) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(space::X2_5))
+        .gap(px(space::X2))
         .child(
             div()
                 .flex()
@@ -54,13 +56,7 @@ pub fn section(
                 .justify_between()
                 .gap(px(space::X3))
                 .min_h(px(space::X6))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(title))
-                        .when_some(hint, |c, h| c.child(div().text_sm().text_color(p.text_muted).child(h))),
-                )
+                .child(heading(p, title))
                 .children(action),
         )
         .child(body)

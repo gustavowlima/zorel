@@ -177,7 +177,7 @@ impl Agents {
         .leading(face)
         .detail(line, (state == FaceState::Waiting).then_some(p.warning))
         .emphasis(true)
-        .when(!last, |r| r.menu(items).on_hover_trailing(more))
+        .when(!last, |r| r.menu(items).on_hover_trailing(more).hover_beside())
         .trailing(div().text_sm().text_color(p.text_muted).child(model))
         // The row opens its page (Work: what it does, Talk with it).
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(AgentsEvent::Navigate(Route::Agent { id: id.clone() }))))

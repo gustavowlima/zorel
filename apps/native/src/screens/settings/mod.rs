@@ -5,7 +5,7 @@
 // many work at once, and in one chat) and About (the version). The engine's preferences save as they change.
 // ponytail: accent colour, notifications, Your day, team servers, startup and update checks come with their own
 // tasks (T044-T048); Skills, Channels, Storage, Audit and Team sections follow Providers, Connectors and Processes.
-mod connectors;
+pub(crate) mod connectors;
 mod processes;
 mod providers;
 mod servers;
@@ -356,15 +356,7 @@ pub(crate) fn list(title: String, rows: Vec<AnyElement>, inset: f32, p: &theme::
         .flex()
         .flex_col()
         .gap(px(space::X2))
-        .when(!title.is_empty(), |d| {
-            d.child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(p.text_muted)
-                    .child(title),
-            )
-        })
+        .when(!title.is_empty(), |d| d.child(heading(title, p)))
         .child(
             div()
                 .flex()
@@ -380,6 +372,32 @@ pub(crate) fn list(title: String, rows: Vec<AnyElement>, inset: f32, p: &theme::
                     })
                 })),
         )
+}
+
+/// A block's title over its card or fields (small, muted): the one heading every page's blocks use.
+pub(crate) fn heading(title: String, p: &theme::tokens::Palette) -> Div {
+    crate::ui::layout::heading(p, title)
+}
+
+/// A list's empty line (nothing yet), inside the same card as its rows would be.
+pub(crate) fn note(text: String, p: &theme::tokens::Palette) -> AnyElement {
+    div()
+        .px(px(space::X3))
+        .py(px(space::X3))
+        .text_sm()
+        .text_color(p.text_muted)
+        .child(text)
+        .into_any_element()
+}
+
+/// A titled block that isn't a list (a form's fields): the heading, then the body.
+pub(crate) fn block(title: String, body: impl IntoElement, p: &theme::tokens::Palette) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .child(heading(title, p))
+        .child(body)
 }
 
 /// Setting rows (a control on the right of each): the same card as `list`, a hairline between rows.
