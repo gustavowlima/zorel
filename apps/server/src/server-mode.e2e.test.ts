@@ -232,6 +232,23 @@ test("devices (M4): pair by a one-time code, confirmed by the person, signed ses
   expect((await session()).status).toBe(403)
 })
 
+test("desktop link (T047): a code made by the /link page claims an active device; a device's bearer can't pair more", async () => {
+  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
+  const { code } = (await (await json("/api/devices/pair", { link: true }, { cookie: owner })).json()) as { code: string }
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", keys.publicKey)
+  const app = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
+  const claimed = (await (await app("/api/devices/claim", { code, name: "Zorel · macOS", publicKey: { kty, crv, x, y } })).json()) as { deviceId: string; state: string }
+  expect(claimed.state).toBe("active") // confirmed on the page: no second step
+  const timestamp = Date.now()
+  const nonce = crypto.randomUUID()
+  const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(`${claimed.deviceId}.session.${timestamp}.${nonce}`))).toString("base64url")
+  const session = await app(`/api/devices/${claimed.deviceId}/session`, { timestamp, nonce, signature })
+  expect(session.status).toBe(200)
+  const { token } = (await session.json()) as { token: string }
+  expect((await app("/api/devices/pair", { link: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+})
+
 test("connectors (M6): the service's return to the public URL reaches Zorel without a session; a made-up state connects nothing", async () => {
   const back = await fetch(`${base}/api/oauth/callback?code=abc&state=${crypto.randomUUID()}`)
   expect(back.status).toBe(400) // not 401: the guard lets it through, and the state is checked instead

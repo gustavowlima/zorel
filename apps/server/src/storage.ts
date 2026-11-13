@@ -7,7 +7,7 @@ import type { StorageReport } from "@zorel/contracts"
 import { existsSync, readdirSync, rmSync, statfsSync } from "node:fs"
 import { lstat, readdir } from "node:fs/promises"
 import { join } from "node:path"
-import { BACKUP } from "./migrate.ts"
+import { backupsOf } from "./migrate.ts"
 
 // Bytes under a path (files and folders, symlinks not followed); 0 when it doesn't exist.
 async function sizeOf(path: string): Promise<{ bytes: number; files: number }> {
@@ -20,11 +20,6 @@ async function sizeOf(path: string): Promise<{ bytes: number; files: number }> {
 }
 
 const list = (dir: string) => (existsSync(dir) ? readdirSync(dir) : [])
-const backups = (dataDir: string) =>
-  list(join(dataDir, "backups"))
-    .filter((f) => BACKUP.test(f))
-    .sort() // ISO date in the name: alphabetical = chronological
-    .map((f) => join(dataDir, "backups", f))
 
 // Folders of chats and projects that no longer exist.
 function orphans(dataDir: string, chatIds: ReadonlySet<string>, projectIds: ReadonlySet<string>) {
@@ -87,7 +82,7 @@ export async function measure(
     projects: projects.sort((a, b) => b.bytes - a.bytes),
     chats: chats.filter((c) => c.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 8),
     cleanup: [
-      { id: "backups" as const, bytes: await sum(backups(dataDir).slice(0, -1)) },
+      { id: "backups" as const, bytes: await sum(backupsOf(dataDir).slice(0, -1)) },
       { id: "orphans" as const, bytes: await sum(orphans(dataDir, new Set(data.chats.map((c) => c.id)), new Set(data.projects.map((p) => p.id)))) }
     ]
   }
@@ -95,7 +90,7 @@ export async function measure(
 
 // Frees one cleanup item; returns what it removed.
 export function clean(dataDir: string, id: "backups" | "orphans", chatIds: ReadonlySet<string>, projectIds: ReadonlySet<string>) {
-  const paths = id === "backups" ? backups(dataDir).slice(0, -1) : orphans(dataDir, chatIds, projectIds)
+  const paths = id === "backups" ? backupsOf(dataDir).slice(0, -1) : orphans(dataDir, chatIds, projectIds)
   for (const p of paths) rmSync(p, { recursive: true, force: true })
   return paths.length
 }

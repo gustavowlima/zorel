@@ -5,7 +5,7 @@ import { cpSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
 
 const from = realpathSync(join(import.meta.dir, "../../server/node_modules/playwright-core"))
-const to = join(import.meta.dir, "../build/playwright-core")
+const to = join(process.env.ZOREL_BUILD_DIR ?? join(import.meta.dir, "../build"), "playwright-core")
 rmSync(to, { recursive: true, force: true })
 cpSync(from, to, { recursive: true, dereference: true })
 console.info(`playwright-core copied from ${from}`)

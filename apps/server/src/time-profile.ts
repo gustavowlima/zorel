@@ -6,7 +6,8 @@ import type { Repository } from "./db.ts"
 import { type DayStart, dayStartMinutes, learnDayStart, localDate, localMinutes, serverZone, validZone } from "./routine-runs.ts"
 
 const KEY = { zone: "timeZone", quiet: "quietHours", dayStart: "dayStart", activity: "lastActivityDay", brief: "briefAt" } as const
-const json = <T>(raw: string | undefined, fallback: T): T => {
+// A stored JSON value, or the fallback when it's missing or unreadable.
+export const json = <T>(raw: string | undefined, fallback: T): T => {
   try {
     return raw ? (JSON.parse(raw) as T) : fallback
   } catch {

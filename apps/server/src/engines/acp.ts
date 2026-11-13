@@ -20,6 +20,7 @@ import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_T
 import { approvalFor, decideCommand } from "./policy.ts"
 import { type Approver, type NativeApproval, withoutAppEnv } from "./session.ts"
 import { which } from "../cli/index.ts"
+import { Rpc } from "./codex.ts"
 
 interface AcpTurn {
   readonly bin: string
@@ -158,22 +159,14 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed (install the bubblewrap package), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }
     return
   }
-  const proc = Bun.spawn(cmd, { cwd: t.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...withoutAppEnv(process.env), ...t.env } })
+  const rpc = Rpc.start(cmd, { cwd: t.cwd, env: { ...withoutAppEnv(process.env), ...t.env }, name: t.bin, jsonrpc: true })
   const queue: EngineEvent[] = []
   let wake: (() => void) | undefined
   const push = (e: EngineEvent) => {
     queue.push(e)
     wake?.()
   }
-  const pending = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>()
-  let nextId = 1
-  const send = (msg: Json) => proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`)
-  const request = (method: string, params: Json) =>
-    new Promise<Json>((resolve, reject) => {
-      const id = nextId++
-      pending.set(id, { resolve, reject })
-      send({ id, method, params })
-    })
+  const request = (method: string, params: Json): Promise<Json> => rpc.request(method, params).then((r) => r ?? {})
   // A command's title is its summary when the agent gave one that isn't the command itself; otherwise "Run git".
   const labelOf = (u: Json): Pick<NativeStep, "title" | "detail" | "kind"> => {
     const kind = kindOf(u.kind)
@@ -185,44 +178,34 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
   const steps = new Map<string, Pick<NativeStep, "title" | "detail" | "kind">>()
   let refused = 0
 
-  // The agent's messages: responses to ours, its notifications, and its own requests (permission).
-  const onMessage = (m: Json) => {
-    if (m.id !== undefined && m.method === undefined) {
-      const p = pending.get(m.id)
-      pending.delete(m.id)
-      if (m.error) p?.reject(new Error(m.error.message ?? JSON.stringify(m.error)))
-      else p?.resolve(m.result ?? {})
-      return
-    }
-    if (m.method === "session/request_permission") {
-      const options = m.params?.options ?? []
-      const call = m.params?.toolCall ?? {}
-      const reply = (answer: Json) => {
-        if (answer.outcome.outcome === "cancelled") refused++
-        send({ id: m.id, result: answer })
-      }
-      if (call.kind === "fetch" && !t.web) return reply(CANCELLED)
-      // "Ask first" asks for everything; at workspace a risky command (push, rm -rf, curl…) asks as it does under the
-      // other engines: the confinement keeps writes in the folder but leaves the network open.
-      const raw = call.rawInput?.command
-      const command = Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : String(call.title ?? "")
-      const asks = t.access === "ask" || (t.access === "workspace" && call.kind === "execute" && decideCommand("workspace", command, t.cwd, true) === "ask")
-      if (!asks) return reply(permission(options, t.access))
-      if (!t.approve) return reply(CANCELLED)
-      // The person decides on the turn's approval card while the agent waits.
-      const title = String(call.title ?? "A tool call")
-      void t.approve(approvalFor(CARD_KIND[String(call.kind)] ?? "tool", title, title, call.rawInput ?? call, t.cwd)).then(
-        (ok) => reply(ok ? permission(options, "workspace") : CANCELLED),
-        () => reply(CANCELLED)
-      )
-      return
-    }
-    if (m.method !== undefined && m.id !== undefined) {
-      send({ id: m.id, error: { code: -32601, message: `Zorel does not handle ${m.method}` } })
-      return
-    }
-    if (m.method !== "session/update") return
-    const u = m.params?.update ?? {}
+  // The agent's own requests: only permission is handled (others get "not handled").
+  const answerPermission = async (params: Json): Promise<Json> => {
+    const options = params.options ?? []
+    const call = params.toolCall ?? {}
+    if (call.kind === "fetch" && !t.web) return CANCELLED
+    // "Ask first" asks for everything; at workspace a risky command (push, rm -rf, curl…) asks as it does under the
+    // other engines: the confinement keeps writes in the folder but leaves the network open.
+    const raw = call.rawInput?.command
+    const command = Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : String(call.title ?? "")
+    const asks = t.access === "ask" || (t.access === "workspace" && call.kind === "execute" && decideCommand("workspace", command, t.cwd, true) === "ask")
+    if (!asks) return permission(options, t.access)
+    if (!t.approve) return CANCELLED
+    // The person decides on the turn's approval card while the agent waits.
+    const title = String(call.title ?? "A tool call")
+    const ok = await t.approve(approvalFor(CARD_KIND[String(call.kind)] ?? "tool", title, title, call.rawInput ?? call, t.cwd)).catch(() => false)
+    return ok ? permission(options, "workspace") : CANCELLED
+  }
+  rpc.onRequest = async (method, params) => {
+    if (method !== "session/request_permission") return undefined
+    const answer = await answerPermission(params)
+    if (answer.outcome.outcome === "cancelled") refused++
+    return answer
+  }
+
+  // Its notifications: the reply's text, thinking and work steps.
+  rpc.onNotification = (method, params) => {
+    if (method !== "session/update") return
+    const u = params.update ?? {}
     if (u.sessionUpdate === "agent_message_chunk" && u.content?.type === "text") push({ type: "text", delta: String(u.content.text ?? "") })
     else if (u.sessionUpdate === "agent_thought_chunk") push({ type: "thinking" })
     else if (u.sessionUpdate === "tool_call") {
@@ -235,27 +218,6 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
       push({ type: "step", step: { id: u.toolCallId, ...step, files: [], status: u.status === "completed" ? "ok" : "error", output: String(text).slice(0, 2000) } })
     }
   }
-
-  // stdout: one JSON-RPC message per line.
-  void (async () => {
-    const decoder = new TextDecoder()
-    let buf = ""
-    for await (const chunk of proc.stdout) {
-      buf += decoder.decode(chunk, { stream: true })
-      const lines = buf.split("\n")
-      buf = lines.pop() ?? ""
-      for (const raw of lines) {
-        const line = raw.trim()
-        if (!line) continue
-        try {
-          onMessage(JSON.parse(line))
-        } catch {
-          // not JSON-RPC (a log line): ignore
-        }
-      }
-    }
-  })()
-  const stderr = new Response(proc.stderr).text()
 
   const turn = (async () => {
     const init = await request("initialize", { protocolVersion: PROTOCOL, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } })
@@ -278,10 +240,10 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
       wake?.()
     }
   )
-  void proc.exited.then(() => {
-    if (!done && !failed) failed = new Error("exited")
+  rpc.onExit = () => {
+    if (!done && !failed) failed = new Error(rpc.exited)
     wake?.()
-  })
+  }
 
   try {
     while (true) {
@@ -294,8 +256,9 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     }
     while (queue.length) yield queue.shift()!
     if (failed) {
-      const err = (await Promise.race([stderr, Bun.sleep(300).then(() => "")])).trim().split("\n").slice(-3).join("\n")
-      yield { type: "error", message: `${t.bin}: ${failed.message}${err ? `\n${err}` : ""}`, failure: { reason: /auth|login|credential/i.test(`${failed.message} ${err}`) ? "auth" : "unavailable" } }
+      // An exit's message already names the agent and carries its stderr.
+      const message = failed.message === rpc.exited ? failed.message : `${t.bin}: ${failed.message}${rpc.stderr ? `\n${rpc.stderr}` : ""}`
+      yield { type: "error", message, failure: { reason: /auth|login|credential/i.test(`${message} ${rpc.stderr}`) ? "auth" : "unavailable" } }
       return
     }
     if (refused && !t.approve) yield { type: "text", delta: `\n\n_(${refused} action${refused > 1 ? "s" : ""} refused: this agent's access is "Ask first", and nobody was there to ask.)_` }
@@ -303,6 +266,6 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     const u = done?.usage
     yield { type: "done", usage: { inputTokens: Number(u?.inputTokens) || 0, outputTokens: Number(u?.outputTokens) || 0, ...(u?.cachedReadTokens ? { cachedTokens: Number(u.cachedReadTokens) } : {}) } }
   } finally {
-    proc.kill()
+    rpc.kill()
   }
 }

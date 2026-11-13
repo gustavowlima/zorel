@@ -190,7 +190,7 @@ export interface RuntimeService {
   // Pause everything: running turns stop, new ones wait queued, routines don't fire.
   // "Edit from here": the chat's engine sessions close, so the next turn starts from what the chat keeps.
   readonly forget: (chatId: string) => Effect.Effect<void>
-  // Tells the chat what an agent in "auto" memory mode saved on its own (the "remembered" event).
+  // Tells the chat its memories changed: kept on their own or proposed for review (the "remembered" event).
   readonly remembered: (chatId: string, saved: ReadonlyArray<Memory>) => Effect.Effect<void>
   readonly paused: () => boolean
   readonly setPaused: (paused: boolean) => Effect.Effect<void>
@@ -262,7 +262,7 @@ const makeRuntime = Effect.gen(function* () {
   // ponytail: in memory, enough since a restart starts with no hubs at all.
   const gone = new Map<string, number>()
   const publish = (chatId: string, e: ChatEvent) => (gone.has(chatId) ? Effect.void : PubSub.publish(hubOf(chatId), e).pipe(Effect.asVoid))
-  // An agent in "auto" memory mode saved facts: the chat says what (and Undo forgets one).
+  // Memories kept or proposed from a chat: it shows them where they were learned (Keep / Discard, or Undo).
   const remembered = (chatId: string, saved: ReadonlyArray<Memory>) =>
     publish(chatId, ev("remembered", { memories: saved.map((m) => ({ id: m.id, scope: m.scope, text: m.text })) }))
   const statusHub = yield* PubSub.unbounded<ChatStatus>()

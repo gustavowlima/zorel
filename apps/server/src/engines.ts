@@ -24,6 +24,7 @@ import { GATEWAY_TOOL_TIMEOUT_MS } from "#server/engines/session.ts"
 import { Secrets, type SecretStore } from "./secrets.ts"
 import { resultText, type Session, type ToolDef } from "./tools.ts"
 import { which } from "./cli/index.ts"
+import { lines } from "./proc.ts"
 
 export interface TurnFile {
   readonly name: string
@@ -439,19 +440,11 @@ export function codexParser(): Parser {
 
 // Runs the CLI and turns each stdout line into events. Interrupting the stream kills the process.
 async function* runCli(bin: string, args: string[], stdin: string, cwd: string, parser: Parser): AsyncGenerator<EngineEvent> {
-  await Bun.$`mkdir -p ${cwd}`.quiet()
+  mkdirSync(cwd, { recursive: true })
   const proc = Bun.spawn([bin, ...args], { cwd, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
   const stderr = new Response(proc.stderr).text()
   try {
-    let buf = ""
-    for await (const chunk of proc.stdout.pipeThrough(new TextDecoderStream())) {
-      buf += chunk
-      for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-        yield* parser.line(buf.slice(0, nl))
-        buf = buf.slice(nl + 1)
-      }
-    }
-    if (buf.trim()) yield* parser.line(buf)
+    for await (const line of lines(proc.stdout)) yield* parser.line(line)
     yield* parser.end(await proc.exited, await stderr)
   } finally {
     if (proc.exitCode === null) proc.kill()

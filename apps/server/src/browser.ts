@@ -6,7 +6,7 @@
 // Each chat has its own tabs; the agents drive them through the tools below (read the page as an accessibility
 // snapshot with [ref=eN] handles, act on a ref), and the Browser panel watches the chat's active tab live (CDP
 // screencast) and can take over: while a person holds the browser, every agent tool on that chat is refused.
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
 import { execFile } from "node:child_process"
 import { dirname, join, resolve, sep } from "node:path"
@@ -25,7 +25,7 @@ import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
-import { BROWSER_KEY, Secrets } from "./secrets.ts"
+import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets.ts"
 
 // Where to find a browser, in order: Google Chrome, Microsoft Edge (on every Windows), then Playwright's headless
 // Chromium (PLAYWRIGHT_BROWSERS_PATH: the server image has it; the desktop app downloads it once, when neither of the
@@ -39,8 +39,6 @@ const VIEWPORT = { width: 1280, height: 800 }
 const AIM_MS = 300 // a watched agent's cursor reaches the element before it acts, so the person sees where
 const ACT_FRESH_MS = 20_000 // a panel opened this soon after an action still shows it
 const YOU = "you" // the profile of the tabs a person opens from the panel
-const IV_BYTES = 12 // AES-GCM nonce
-const TAG_BYTES = 16 // AES-GCM tag
 
 type TabInfo = BrowserTab
 
@@ -87,24 +85,13 @@ export const profileOf = (agentId: string | undefined, person?: string) => {
   const agent = clean(agentId ?? "assistant").slice(0, 36) || "assistant"
   return person && person !== "local" ? `${agent}--${clean(person).slice(0, 26)}` : agent
 }
-// The agent a profile belongs to (the part before "--").
-export const agentOfProfile = (profile: string) => profile.split("--")[0]!
 
 type State = Awaited<ReturnType<BrowserContext["storageState"]>>
 
 // Saved logins: AES-256-GCM with a key from the system keychain, so the file alone (readable by anything that can
 // read the data folder, agents included) gives nothing away.
-export const seal = (key: Buffer, state: State) => {
-  const iv = randomBytes(IV_BYTES)
-  const c = createCipheriv("aes-256-gcm", key, iv)
-  const body = Buffer.concat([c.update(JSON.stringify(state), "utf8"), c.final()])
-  return Buffer.concat([iv, c.getAuthTag(), body])
-}
-export const unseal = (key: Buffer, bytes: Buffer): State => {
-  const d = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, IV_BYTES))
-  d.setAuthTag(bytes.subarray(IV_BYTES, IV_BYTES + TAG_BYTES))
-  return JSON.parse(Buffer.concat([d.update(bytes.subarray(IV_BYTES + TAG_BYTES)), d.final()]).toString("utf8")) as State
-}
+export const seal = (key: Buffer, state: State) => sealText(key, JSON.stringify(state))
+export const unseal = (key: Buffer, bytes: Buffer): State => JSON.parse(unsealText(key, bytes)) as State
 
 // The first browser that starts, in CHANNELS order; with none, Playwright's Chromium is downloaded once and started.
 async function launch(): Promise<Browser> {

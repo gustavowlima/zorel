@@ -9,6 +9,7 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.317",
     "@better-auth/passkey": "1.7.14",
+    "@clack/prompts": "1.8.1",
     "@effect/ai-anthropic": "4.1.2",
     "@effect/ai-openai-compat": "4.1.2",
     "@effect/platform-bun": "4.1.2",
@@ -18,13 +19,15 @@
     "@secretlint/core": "13.0.7",
     "@secretlint/secretlint-rule-preset-recommend": "13.0.7",
     "@zorel/contracts": "workspace:*",
+    "@zorel/i18n": "workspace:*",
     "ajv": "^8.20.0",
     "better-auth": "1.7.14",
     "croner": "10.0.1",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.1.2",
     "evlog": "2.34.0",
-    "playwright-core": "1.64.1"
+    "playwright-core": "1.64.1",
+    "reflect-metadata": "0.2.2"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

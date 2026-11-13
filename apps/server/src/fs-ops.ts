@@ -92,6 +92,17 @@ export function readText(root: string, path: string): { contents: string | null;
   return { contents: bytes.subarray(0, 8000).includes(0) ? null : bytes.toString("utf8"), size }
 }
 
+// The Files panel's editor saving a file it opened: only a file that already exists inside the folder (a new one is
+// the "create" op), only text, never larger than what the panel can open.
+export function writeText(root: string, path: string, contents: string): { size: number } {
+  const abs = inside(root, path)
+  if (!existsSync(abs) || !statSync(abs).isFile()) throw new FsError("not found")
+  const bytes = Buffer.from(contents, "utf8")
+  if (bytes.length > MAX_VIEW_BYTES) throw new FsError("too large")
+  writeFileSync(abs, bytes)
+  return { size: bytes.length }
+}
+
 // The system's own commands: open in the default app, or show it selected in the file manager.
 export function osCommand(action: "open" | "reveal", abs: string, platform = process.platform): string[] {
   if (platform === "darwin") return action === "open" ? ["open", abs] : ["open", "-R", abs]

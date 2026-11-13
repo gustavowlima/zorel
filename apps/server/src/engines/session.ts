@@ -53,3 +53,5 @@ export const withoutAppEnv = <T extends Record<string, string | undefined>>(env:
 // tool-call timeouts for Zorel's gateway must outlast it, or a call dies while the card is still open.
 export const APPROVAL_MS = 30 * 60_000
 export const GATEWAY_TOOL_TIMEOUT_MS = APPROVAL_MS + 60_000
+// How long an interrupted turn gets to stop by itself before it is left behind.
+export const INTERRUPT_GRACE_MS = 5_000

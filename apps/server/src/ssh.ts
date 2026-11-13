@@ -5,6 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { which } from "./cli/index.ts"
+import { capture } from "./proc.ts"
 
 export interface SshTarget {
   readonly user: string
@@ -34,9 +35,7 @@ const knownFile = (dir: string) => join(dir, "known_hosts")
 async function exec(cmd: string[], opts: { stdin?: string; timeoutMs?: number } = {}) {
   const bin = which(cmd[0]!)
   if (!bin) throw new Error(`${cmd[0]} isn't installed (the OpenSSH client).`)
-  const p = Bun.spawn([bin, ...cmd.slice(1)], { stdin: opts.stdin === undefined ? "ignore" : new Blob([opts.stdin]), stdout: "pipe", stderr: "pipe", timeout: opts.timeoutMs ?? 30_000, killSignal: "SIGKILL", windowsHide: true })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
-  return { code, out, err }
+  return capture([bin, ...cmd.slice(1)], { ...opts, timeoutMs: opts.timeoutMs ?? 30_000 })
 }
 
 // Zorel's key pair, made once; its public line is what the person adds to the other computer's authorized_keys.
@@ -98,7 +97,7 @@ export const REMOTE_KEY_TOOL = {
   inputSchema: { properties: {} },
   writes: false
 } as const
-export const REMOTE_RUN_TOOL = {
+const REMOTE_RUN_TOOL = {
   name: "zorel_ssh_run",
   description:
     "Run one shell command on another computer over SSH, as target user@host or user@host:port. The person sees the exact command and approves it before it runs; a host seen for the first time asks them to compare its key first. Returns the exit code and the output (its end, when long). One command per call, with the arguments in it; never put a password or token in the command.",

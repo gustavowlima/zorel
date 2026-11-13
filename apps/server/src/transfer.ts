@@ -4,9 +4,9 @@
 // Never in the file: secrets (API keys, connector sign-ins: they live in the keychain), the CLIs' sign-ins (accounts/),
 // restore points (workspaces/), browser profiles and backups. On the new computer you sign in again.
 import { Database } from "bun:sqlite"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative, resolve, sep } from "node:path"
+import { join, resolve, sep } from "node:path"
 import { PAGES_DIR } from "./page-files.ts"
 
 const FORMAT = 1
@@ -21,19 +21,8 @@ interface Manifest {
 }
 
 // Every file under a folder, as paths relative to it ("/" separators, as in the archive).
-function filesUnder(root: string): string[] {
-  if (!existsSync(root)) return []
-  const out: string[] = []
-  const walk = (dir: string) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (e.isFile()) out.push(relative(root, p).split(sep).join("/"))
-    }
-  }
-  walk(root)
-  return out
-}
+// Dot files included; symlinks neither listed nor followed.
+const filesUnder = (root: string): string[] => (existsSync(root) ? [...new Bun.Glob("**").scanSync({ cwd: root, dot: true })].map((f) => f.split(sep).join("/")) : [])
 
 // ponytail: the whole archive is built in memory; stream it if workspaces with gigabytes of attachments show up.
 export async function exportWorkspace(dbPath: string, dataDir: string): Promise<Uint8Array> {

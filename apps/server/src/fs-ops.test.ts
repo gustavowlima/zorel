@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createFile, inside, moveInto, osCommand, readText, renamePath, restore, trash } from "./fs-ops.ts"
+import { createFile, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops.ts"
 
 const folder = () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-fs-"))
@@ -48,6 +48,15 @@ test("the viewer reads text, not binaries", () => {
   expect(readText(root, "src/a.ts")).toEqual({ contents: "a", size: 1 })
   expect(readText(root, "img.bin").contents).toBeNull()
   expect(() => readText(root, "../x")).toThrow()
+})
+
+test("the editor saves a file it opened, inside the folder and only that", () => {
+  const root = folder()
+  expect(writeText(root, "src/a.ts", "export const a = 1\n")).toEqual({ size: 19 })
+  expect(readFileSync(join(root, "src", "a.ts"), "utf8")).toBe("export const a = 1\n")
+  expect(() => writeText(root, "../escape.ts", "x")).toThrow() // outside the folder
+  expect(() => writeText(root, "src/new.ts", "x")).toThrow() // a new file is the "create" op
+  expect(() => writeText(root, "src", "x")).toThrow() // a folder
 })
 
 test("open and reveal use each system's command", () => {

@@ -4,6 +4,7 @@
 // the diff, in the style of the repository's recent commits. Nothing here runs without the person pressing it.
 import type { GitStatus } from "@zorel/contracts"
 import { which } from "./cli/index.ts"
+import { capture } from "./proc.ts"
 
 const MAX_DIFF = 40_000 // diff text handed to the model for a draft
 const OUT_CAP = 2_000 // git's message kept for an error
@@ -11,15 +12,13 @@ const OUT_CAP = 2_000 // git's message kept for an error
 export class GitFailed extends Error {}
 
 async function run(cwd: string, cmd: string[], allowFail = false): Promise<string> {
-  const p = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+  const { out, err, code } = await capture(cmd, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
   if (code !== 0 && !allowFail) throw new GitFailed((err.trim() || out.trim() || `${cmd[0]} exited with ${code}`).slice(0, OUT_CAP))
   return code === 0 ? out : ""
 }
 const git = (cwd: string, args: string[], allowFail = false) => run(cwd, ["git", ...args], allowFail)
 
 const ghPath = which("gh") // the GitHub CLI, if installed (looked up once)
-const gh = () => ghPath
 
 // "## main...origin/main [ahead 2, behind 1]" and one " M file" line per change.
 export function parsePorcelain(out: string) {
@@ -48,14 +47,14 @@ export async function status(cwd: string): Promise<GitStatus> {
   const s = parsePorcelain(await git(cwd, ["status", "--porcelain=v1", "-b", "--untracked-files=all"]))
   const remote = (await git(cwd, ["remote"], true)).trim().length > 0
   let pr: GitStatus["pr"] = null
-  if (gh() && remote && s.branch) {
-    const out = await run(cwd, [gh()!, "pr", "view", "--json", "number,url,state,title"], true)
+  if (ghPath && remote && s.branch) {
+    const out = await run(cwd, [ghPath, "pr", "view", "--json", "number,url,state,title"], true)
     try {
       const v = JSON.parse(out) as { number: number; url: string; state: string; title: string }
       pr = { number: v.number, url: v.url, state: v.state.toLowerCase(), title: v.title }
     } catch {}
   }
-  return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!gh(), pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead) }
+  return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!ghPath, pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead) }
 }
 
 // `git log --format=%h%x1f%s%x1f%ct`: the first `ahead` are not on the upstream yet.
@@ -83,9 +82,9 @@ export async function push(cwd: string) {
 }
 
 export async function createPr(cwd: string, title: string, body: string) {
-  if (!gh()) throw new GitFailed("The GitHub CLI (gh) is not installed.")
+  if (!ghPath) throw new GitFailed("The GitHub CLI (gh) is not installed.")
   await push(cwd)
-  const out = await run(cwd, [gh()!, "pr", "create", "--title", title, "--body", body])
+  const out = await run(cwd, [ghPath, "pr", "create", "--title", title, "--body", body])
   return out.trim().split("\n").at(-1) ?? ""
 }
 

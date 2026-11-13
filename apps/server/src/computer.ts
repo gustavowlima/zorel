@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } 
 import { homedir } from "node:os"
 import { basename, join, sep } from "node:path"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { type Captured, capture } from "./proc.ts"
 import { textResult, type ToolDef } from "./tools.ts"
 
 export const IMAGE = "docker.io/library/node:22-bookworm" // the registry spelled out: Podman doesn't guess one
@@ -30,24 +31,15 @@ export type Run = { code: number; stdout: string; stderr: string; late?: boolean
 export type Runner = (bin: string, args: ReadonlyArray<string>, opts?: { stdin?: string; timeoutMs?: number; env?: Record<string, string> }) => Promise<Run>
 
 export const runCli: Runner = async (bin, args, opts = {}) => {
-  let proc: ReturnType<typeof Bun.spawn<"pipe", "pipe", "pipe">>
+  let r: Captured
   try {
-    proc = Bun.spawn([bin, ...args], { stdin: "pipe", stdout: "pipe", stderr: "pipe", windowsHide: true, ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}) })
+    r = await capture([bin, ...args], { stdin: opts.stdin ?? "", ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}), ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}) })
   } catch (e) {
     return { code: -1, stdout: "", stderr: e instanceof Error ? `${e.message} (ENOENT)` : "ENOENT" } // not installed
   }
-  proc.stdin.write(opts.stdin ?? "")
-  proc.stdin.end()
-  let late = false
-  const timer = opts.timeoutMs
-    ? setTimeout(() => {
-        late = true
-        proc.kill("SIGKILL")
-      }, opts.timeoutMs)
-    : null
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
-  if (timer) clearTimeout(timer)
-  return { code, stdout: stdout.slice(-MAX_CLI_OUTPUT), stderr: stderr.slice(-200_000), ...(late ? { late } : {}) }
+  // The timeout kills with SIGKILL (an outside SIGKILL reads the same: rare enough).
+  const late = !!opts.timeoutMs && r.signal === "SIGKILL"
+  return { code: r.code, stdout: r.out.slice(-MAX_CLI_OUTPUT), stderr: r.err.slice(-200_000), ...(late ? { late } : {}) }
 }
 
 // What an engine's failed `info` means for the person, first match wins.
@@ -119,7 +111,7 @@ export const containerName = (dataDir: string, agentId: string, projectId: strin
 export const mountOf = (lents: ReadonlyArray<Lent>) => (lents.length ? lents.map((l) => `${l.path}:${l.readOnly ? "ro" : "rw"}`).sort().join(";") : "none")
 
 // Where each lent folder shows inside, /projects/<name>; two folders with the same name get "-2", "-3"…
-export function mountPoints(lents: ReadonlyArray<Lent>): string[] {
+function mountPoints(lents: ReadonlyArray<Lent>): string[] {
   const used = new Map<string, number>()
   return lents.map((l) => {
     const name = folderName(l.path)
@@ -200,7 +192,7 @@ interface ComputerCall {
 
 // What the agent's computer is doing, for the person: off (never made), getting its system the first time, being set
 // up or started, running, stopped (made, not running), or unavailable (no engine: problem says what to do).
-export type ComputerPhase = "off" | "pulling" | "starting" | "running" | "stopped" | "unavailable"
+type ComputerPhase = "off" | "pulling" | "starting" | "running" | "stopped" | "unavailable"
 export interface ComputerState {
   readonly state: ComputerPhase
   readonly problem: string | null

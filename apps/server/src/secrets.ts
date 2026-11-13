@@ -65,23 +65,23 @@ export function fileVault(dataDir: string): SecretStore {
   const key = readFileSync(keyFile)
   if (key.length !== 32) throw new Error(`${keyFile} isn't a vault key (32 bytes).`)
   const sealed: Record<string, string> = existsSync(vaultFile) ? JSON.parse(readFileSync(vaultFile, "utf8")) : {}
-  const cache = new Map(Object.entries(sealed).map(([name, box]) => [name, open(key, box)]))
+  const cache = new Map(Object.entries(sealed).map(([name, box]) => [name, unseal(key, Buffer.from(box, "base64"))]))
   return memoryStore(cache, async (name, value) => {
-    if (value) sealed[name] = seal(key, value)
+    if (value) sealed[name] = seal(key, value).toString("base64")
     else delete sealed[name]
     const tmp = `${vaultFile}.tmp`
     writeFileSync(tmp, JSON.stringify(sealed), { mode: 0o600 })
     renameSync(tmp, vaultFile) // never half-written
   })
 }
-const seal = (key: Buffer, value: string) => {
+// AES-256-GCM: a 12-byte nonce, the 16-byte tag, then the text. Opening with another key (or a changed box) throws.
+export const seal = (key: Buffer, value: string): Buffer => {
   const iv = randomBytes(12)
   const cipher = createCipheriv("aes-256-gcm", key, iv)
   const data = Buffer.concat([cipher.update(value, "utf8"), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64")
+  return Buffer.concat([iv, cipher.getAuthTag(), data])
 }
-const open = (key: Buffer, box: string) => {
-  const raw = Buffer.from(box, "base64")
+export const unseal = (key: Buffer, raw: Buffer): string => {
   const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12))
   decipher.setAuthTag(raw.subarray(12, 28))
   return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8")

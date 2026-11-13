@@ -13,7 +13,7 @@ import { existsSync, mkdirSync } from "node:fs"
 import { basename, relative } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead } from "#server/engines/policy.ts"
-import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
 
 const GATEWAY = "zorel"
@@ -121,7 +121,6 @@ export function permissions(access: Access, cwd: string, approve: Approver, web 
     return (await approve(request)) ? allow : deny
   }
 }
-const INTERRUPT_GRACE_MS = 5_000
 
 // Async iterable the SDK reads user messages from for the whole session.
 function inbox() {

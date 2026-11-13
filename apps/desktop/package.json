@@ -14,7 +14,7 @@
     "build": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish never",
     "icons": "sh scripts/icons.sh",
     "release": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish always",
-    "prerelease": "bun run main && rm -rf build && mkdir build && cp -R ../web/dist build/web && cp -R ../server/drizzle build/drizzle && bun run server && bun run licenses",
+    "prerelease": "bun run prebuild",
     "licenses": "bun ../../scripts/third-party-licenses.ts build/THIRD_PARTY_LICENSES.md"
   },
   "devDependencies": {

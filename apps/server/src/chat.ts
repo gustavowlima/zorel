@@ -252,7 +252,8 @@ export function stretchOf<M extends { role: string; at: number; text: string }>(
 // the evidence of a memory twice. It runs on the provider's small model (ZOREL_MEMORY_MODEL overrides), falling
 // back to the chat's own when that one fails.
 // Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning) and what becomes of a new
-// fact (Preferences.memoryApproval): "review" proposes it; "undo" keeps it at once and tells `onRemembered`. A
+// fact (Preferences.memoryApproval): "review" proposes it; "undo" keeps it at once. Either way `onRemembered` tells the
+// chat its memories changed (kept or proposed), so it can show them where they were learned. A
 // correction of an existing memory and every skill still wait (a skill is instructions for the agent, so it never
 // turns on by itself); a chat that doesn't learn only folds the summary.
 export const consolidate = Effect.fn("consolidate")(function* (chatId: string, how: Consolidation = "window", onRemembered: (saved: ReadonlyArray<Memory>) => Effect.Effect<void> = () => Effect.void) {
@@ -365,11 +366,15 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
     const proposals = [...facts.filter((f) => !onItsOwn.includes(f)), ...parsed.skills.map((s) => ({ scope: scopeOf[s.scope], kind: "skill" as const, title: s.title, text: s.text }))]
     const room = Math.max(0, MAX_PENDING - (yield* store.pendingCount(scopes)))
     if (proposals.length > room) yield* Effect.logInfo("proposals over the pending cap; the extra ones were dropped", { room, proposed: proposals.length })
+    const proposed: Memory[] = []
     for (const p of proposals.slice(0, room)) {
       const { mapped, ...rest } = { mapped: undefined as Mapped | undefined, ...p }
       const m = yield* store.addMemory({ ...rest, state: "pending", origin: "auto", chatId: chat.id })
       if (mapped) yield* map(m, mapped)
+      if (m) proposed.push(m)
     }
+    // The chat shows what it wants to keep where it was learned (a chip with Keep / Discard): tell it too.
+    if (proposed.length) yield* onRemembered(proposed)
     return (yield* store.chat(chat.id))!
   }).pipe(Effect.ensuring(Effect.sync(() => consolidating.delete(chatId))))
 })

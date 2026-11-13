@@ -12,6 +12,7 @@ import { ANTIGRAVITY_FILE_LOGIN, antigravityDir, antigravityGeminiDir, antigravi
 import { readClaudeLimits, readClaudeModels } from "./engines/claude-sdk.ts"
 import { readCodexLimits, readCodexModels } from "./engines/codex.ts"
 import { which } from "./cli/index.ts"
+import { capture } from "./proc.ts"
 
 const STATUS_TTL_MS = 30_000
 // Limit readings (ARCHITECTURE §10.2): cached 4 min; a failure waits 5, 10, 20, 40 min, then 1 h.
@@ -61,8 +62,7 @@ async function run(a: AccountRow, args: string[]) {
   const bin = which(cli.bin)
   if (!bin) return { code: -1, out: "" }
   if (a.home) mkdirSync(a.home, { recursive: true })
-  const proc = Bun.spawn([bin, ...args], { env: cli.env(a), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 30_000, killSignal: "SIGKILL", windowsHide: true })
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+  const { code, out, err } = await capture([bin, ...args], { env: cli.env(a), timeoutMs: 30_000 })
   return { code, out: `${out}\n${err}` }
 }
 

@@ -8,7 +8,7 @@ import { type Repository, Store } from "./db.ts"
 import { isTeammate } from "@zorel/contracts"
 import { Runtime } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
-import { noteActivity } from "./time-profile.ts"
+import { json, noteActivity } from "./time-profile.ts"
 
 export const TELEGRAM_KEY = "TELEGRAM_BOT_TOKEN"
 const USERS = "telegramUsers" // JSON: paired Telegram user ids
@@ -41,14 +41,6 @@ interface Update {
   message?: { text?: string; chat: { id: number }; from?: { id: number; first_name?: string } }
   // A tap on a card's button (spec 013: an "Ask me" or a routine's write, answered from Telegram).
   callback_query?: { id: string; from: { id: number }; data?: string; message?: { chat: { id: number }; message_id: number } }
-}
-
-const json = <T>(text: string | undefined, fallback: T): T => {
-  try {
-    return text ? (JSON.parse(text) as T) : fallback
-  } catch {
-    return fallback
-  }
 }
 
 export const telegramUsers = Effect.gen(function* () {

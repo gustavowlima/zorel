@@ -30,7 +30,7 @@ const CODEX_LATEST = "https://api.github.com/repos/openai/codex/releases/latest"
 const CODEX_BUILDS = "https://github.com/openai/codex/releases/download/"
 const FETCH_MS = 30_000
 
-export const isMusl = () => process.platform === "linux" && (existsSync("/lib/libc.musl-x86_64.so.1") || existsSync("/lib/libc.musl-aarch64.so.1"))
+const isMusl = () => process.platform === "linux" && (existsSync("/lib/libc.musl-x86_64.so.1") || existsSync("/lib/libc.musl-aarch64.so.1"))
 
 // ---------- this system's build name, per source ----------
 const OS = { darwin: "darwin", linux: "linux", win32: "windows" } as Readonly<Record<string, string>>

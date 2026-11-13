@@ -9,6 +9,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
+import { hashOf } from "./page-files.ts"
 import { Runtime } from "./runtime.ts"
 import type { ServerMode } from "./server-mode.ts"
 
@@ -18,7 +19,6 @@ const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from th
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
 const b64u = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url")
-const hashOf = (s: string) => createHash("sha256").update(s).digest("base64url")
 
 // The server's identity: a P-256 key kept in the vault, made once. Its fingerprint (SHA-256 of the public key, SPKI)
 // goes in every pairing QR.
@@ -52,7 +52,7 @@ export async function verifyDevice(publicKey: string, text: string, signature: s
 }
 
 // A signed request's freshness: its time near the server's, its nonce never seen before (kept for the skew window).
-export function replayGuard(now = () => Date.now()) {
+function replayGuard(now = () => Date.now()) {
   const seen = new Map<string, number>()
   return (timestamp: number, nonce: string) => {
     const at = now()
@@ -84,14 +84,24 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   const fresh = replayGuard()
   const limited = claimLimit()
   const signedIn = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
+  // Codes made by the /link page for the desktop app (T047): the person confirmed that device by pressing Connect
+  // there, in their own session, so it starts active. Kept in memory for the code's 5 minutes (a restart in between
+  // leaves the device waiting for the usual confirmation).
+  const linking = new Set<string>()
 
   // A pairing code and the QR's contents.
   const Pair = HttpRouter.add("POST", "/api/devices/pair", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
       if (!me) return reply({ error: "signed_out" }, 401)
+      // A device's own session (a bearer) can't pair more devices: only the person in a browser can.
+      if (req.headers.authorization) return reply({ error: "not_allowed" }, 403)
       const code = randomBytes(16).toString("base64url")
       a.db.query("INSERT INTO pairing_codes (hash, person_id, expires_at, used) VALUES (?, ?, ?, 0)").run(hashOf(code), me.id, Date.now() + CODE_MS)
+      if ((yield* bodyOf(req)).link === true) {
+        linking.add(hashOf(code))
+        setTimeout(() => linking.delete(hashOf(code)), CODE_MS)
+      }
       return reply({ code, expiresAt: Date.now() + CODE_MS, qr: JSON.stringify({ v: 1, url: mode.publicUrl.origin, code, fp: identity.fingerprint }) })
     })
   )
@@ -114,10 +124,12 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (!row || !roleOf(a, row.person_id)) return reply({ error: "code_invalid" }, 404)
       const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
       const id = crypto.randomUUID()
-      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, 'waiting', ?)").run(id, row.person_id, name, publicKey, Date.now())
+      const state = linking.delete(hashOf(code)) ? "active" : "waiting"
+      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, row.person_id, name, publicKey, state, Date.now())
       auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name } })
+      if (state === "active") auditRaw(a.db, { action: "device.confirmed", actorId: row.person_id, target: { type: "device", id, name } })
       const signature = yield* Effect.promise(() => identity.sign(`${id}.${hashOf(publicKey)}`))
-      return reply({ deviceId: id, state: "waiting", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
+      return reply({ deviceId: id, state, server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
     })
   )
 

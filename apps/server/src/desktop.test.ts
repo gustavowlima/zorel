@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { AGENT_DESKTOP_VERSION, archiveOf, checksumOf, desktopBin, desktopStatus, installDesktop, targetOf } from "./desktop.ts"
+import { AGENT_DESKTOP_VERSION, archiveOf, desktopBin, desktopStatus, installDesktop, targetOf } from "./desktop.ts"
 import { DesktopApps, desktopTools, itemize, pick, riskyClick, riskyKey } from "./desktop-apps.ts"
 import type { Cli } from "./desktop.ts"
 
@@ -26,7 +26,6 @@ async function fakeRelease(tamper = false) {
 }
 
 test("agent-desktop installs from the release, checked against its checksum; a mismatch keeps nothing", async () => {
-  expect(checksumOf(`${"a".repeat(64)}  x.tar.gz\n${"b".repeat(64)}  y.tar.gz`, "y.tar.gz")).toBe("b".repeat(64))
   expect(targetOf("darwin", "arm64")).toBe("aarch64-apple-darwin")
   expect(targetOf("win32", "x64")).toBe("x86_64-pc-windows-msvc")
   expect(targetOf("freebsd", "x64")).toBeUndefined()

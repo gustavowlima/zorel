@@ -963,15 +963,18 @@ test("memory approval: review proposes, undo saves facts (skills still wait, wit
   expect((await api((c) => c.settings.preferences())).memoryApproval).toBe("review") // the default
   const review = await learned([true])
   expect(review.mine.map((m) => [m.kind, m.state]).sort()).toEqual([["fact", "pending"], ["skill", "pending"]])
-  expect(review.events.some((e) => e._tag === "remembered")).toBe(false)
+  // The chat hears what it wants to keep, so it can show it where it was learned (Keep / Discard there).
+  const proposedNote = review.events.find((e) => e._tag === "remembered")
+  expect(proposedNote && proposedNote._tag === "remembered" && proposedNote.memories.map((m) => m.id).sort()).toEqual(review.mine.map((m) => m.id).sort())
 
   await approval("undo")
   const undo = await learned([true])
   const fact = undo.mine.find((m) => m.kind === "fact")!
   expect(fact).toMatchObject({ state: "active", origin: "auto", text: "Deploys go out on fridays" })
   expect(undo.mine.find((m) => m.kind === "skill")!.state).toBe("pending") // a skill is instructions: it never turns on by itself
-  const note = undo.events.find((e) => e._tag === "remembered")
-  expect(note && note._tag === "remembered" && note.memories.map((m) => m.id)).toEqual([fact.id])
+  // Two notes: the fact kept on its own, then the skill that waits.
+  const notes = undo.events.flatMap((e) => (e._tag === "remembered" ? [e.memories.map((m) => m.id)] : []))
+  expect(notes).toEqual([[fact.id], [undo.mine.find((m) => m.kind === "skill")!.id]])
   // Undo: forgetting it is the existing PATCH.
   expect((await api((c) => c.memories.update({ params: { id: fact.id }, payload: { state: "forgotten" } }))).state).toBe("forgotten")
 

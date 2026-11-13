@@ -11,7 +11,8 @@ import type { Access, AccountWindow, FailureReason } from "@zorel/contracts"
 import { basename, relative } from "node:path"
 import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines.ts"
 import { approvalFor } from "#server/engines/policy.ts"
-import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
+import { lines } from "#server/proc.ts"
 import { which } from "../cli/index.ts"
 
 // Access level → Codex sandbox and approval policy (ARCHITECTURE §9.2). The shell is on in the app-server:
@@ -37,42 +38,53 @@ export function codexStep(item: Json, cwd: string): NativeStep | undefined {
 }
 
 const REQUEST_TIMEOUT_MS = 60_000
-const INTERRUPT_GRACE_MS = 5_000
+const APP_SERVER = "codex app-server"
 const MAX_LINE = 16 * 1024 * 1024
 
 type Json = Record<string, any>
+type RpcOptions = { readonly name: string; readonly jsonrpc?: boolean; readonly timeoutMs?: number }
 
-// JSON-RPC over the child's stdio, one JSON object per line.
-class Rpc {
+// JSON-RPC over a child's stdio, one JSON object per line: Codex's app-server, and ACP agents (jsonrpc: "2.0").
+// A request waits at most timeoutMs (none: as long as the child lives); a dead child fails every pending one.
+export class Rpc {
   private id = 0
-  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: Timer }>()
-  private stderr = ""
+  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: Timer | undefined }>()
+  stderr = "" // its last lines, for error messages
   exited: string | undefined
   onNotification: (method: string, params: Json) => void = () => {}
-  // Requests from Codex (approvals). Returns the JSON-RPC result; undefined: not supported.
+  // Requests from the child (approvals). Returns the JSON-RPC result; undefined: not supported.
   onRequest: (method: string, params: Json) => Promise<Json | undefined> = async () => undefined
   onExit: () => void = () => {}
 
-  private constructor(private proc: Bun.Subprocess<"pipe", "pipe", "pipe">) {}
+  private constructor(
+    private proc: Bun.Subprocess<"pipe", "pipe", "pipe">,
+    private o: RpcOptions
+  ) {}
 
-  static start(bin: string, args: string[], cwd: string, env: Record<string, string>) {
-    const rpc = new Rpc(Bun.spawn([bin, ...args], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }))
+  static start(cmd: string[], o: RpcOptions & { cwd: string; env: Record<string, string | undefined> }) {
+    const rpc = new Rpc(Bun.spawn(cmd, { cwd: o.cwd, env: o.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }), o)
     void rpc.read()
-    void new Response(rpc.proc.stderr).text().then((t) => {
+    const stderr = new Response(rpc.proc.stderr).text().then((t) => {
       rpc.stderr = t.trim().split("\n").slice(-5).join("\n")
     })
-    void rpc.proc.exited.then((code) => rpc.fail(`codex app-server exited (code ${code}).${rpc.stderr ? `\n${rpc.stderr}` : ""}`))
+    // stderr gets a moment to arrive (a grandchild may hold it open: not forever).
+    void rpc.proc.exited.then(async (code) => {
+      await Promise.race([stderr, Bun.sleep(300)])
+      rpc.fail(`${o.name} exited (code ${code}).${rpc.stderr ? `\n${rpc.stderr}` : ""}`)
+    })
     return rpc
   }
 
-  request(method: string, params: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<any> {
+  request(method: string, params: unknown, timeoutMs = this.o.timeoutMs): Promise<any> {
     if (this.exited) return Promise.reject(new Error(this.exited))
     const id = ++this.id
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id)
-        reject(new Error(`codex app-server didn't answer ${method} in ${timeoutMs / 1000}s.`))
-      }, timeoutMs)
+      const timer = timeoutMs
+        ? setTimeout(() => {
+            this.pending.delete(id)
+            reject(new Error(`${this.o.name} didn't answer ${method} in ${timeoutMs / 1000}s.`))
+          }, timeoutMs)
+        : undefined
       this.pending.set(id, { resolve, reject, timer })
       this.write({ id, method, params })
     })
@@ -90,7 +102,7 @@ class Rpc {
   }
 
   private write(m: object) {
-    if (!this.exited) this.proc.stdin.write(`${JSON.stringify(m)}\n`)
+    if (!this.exited) this.proc.stdin.write(`${JSON.stringify(this.o.jsonrpc ? { jsonrpc: "2.0", ...m } : m)}\n`)
   }
 
   private fail(reason: string) {
@@ -105,19 +117,10 @@ class Rpc {
   }
 
   private async read() {
-    let buf = ""
     try {
-      for await (const chunk of this.proc.stdout.pipeThrough(new TextDecoderStream())) {
-        buf += chunk
-        if (buf.length > MAX_LINE) return this.fail("codex app-server sent a line that is too long.")
-        for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          if (line.trim()) this.dispatch(line)
-        }
-      }
+      for await (const line of lines(this.proc.stdout, MAX_LINE)) if (line.trim()) this.dispatch(line)
     } catch (e) {
-      this.fail(`codex app-server: ${e instanceof Error ? e.message : String(e)}`)
+      this.fail(`${this.o.name}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
@@ -133,14 +136,14 @@ class Rpc {
       if (!p) return
       this.pending.delete(m.id)
       clearTimeout(p.timer)
-      if (m.error) p.reject(new Error(m.error.message ?? "codex app-server error"))
+      if (m.error) p.reject(new Error(m.error.message ?? JSON.stringify(m.error)))
       else p.resolve(m.result)
     } else if (m.id !== undefined) {
-      // A request from Codex (approvals, user input): answered when the person decides.
+      // A request from the child (approvals, user input): answered when the person decides.
       const id = m.id
       void this.onRequest(m.method, m.params ?? {}).then(
-        (result) => this.write(result === undefined ? { id, error: { code: -32601, message: "not supported by Zorel" } } : { id, result }),
-        () => this.write({ id, result: { decision: "decline" } })
+        (result) => this.write(result === undefined ? { id, error: { code: -32601, message: `Zorel does not handle ${m.method}` } } : { id, result }),
+        (e) => this.write({ id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } })
       )
     } else if (m.method) this.onNotification(m.method, m.params ?? {})
   }
@@ -208,7 +211,7 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
     // The person's skills only when they let Codex use its own (Settings › Skills).
     ...(o.nativeSkills ? [] : ["--disable", "skill_search", "--enable", "skip_host_skill_discovery"])
   ]
-  const rpc = Rpc.start(bin, args, o.cwd, childEnv(o.home))
+  const rpc = Rpc.start([bin, ...args], { cwd: o.cwd, env: childEnv(o.home), name: APP_SERVER, timeoutMs: REQUEST_TIMEOUT_MS })
 
   let listener: ((method: string, params: Json) => void) | undefined
   rpc.onNotification = (method, params) => listener?.(method, params)
@@ -218,12 +221,12 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
   rpc.onRequest = async (method, p) => {
     if (method === "item/commandExecution/requestApproval") {
       const command = String(p.command ?? "")
-      const ok = await o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd)))
+      const ok = await o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd))).catch(() => false) // a failed approval declines
       return { decision: ok ? "accept" : "decline" }
     }
     if (method === "item/fileChange/requestApproval") {
       const files = pendingFiles.get(String(p.itemId)) ?? []
-      const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd))
+      const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd)).catch(() => false)
       return { decision: ok ? "accept" : "decline" }
     }
     return undefined
@@ -395,7 +398,7 @@ async function withAppServer<A>(home: string, command: ReadonlyArray<string> | u
   const bin = command?.[0] ?? which("codex")
   if (!bin) throw new Error("codex isn't installed or isn't on the PATH.")
   mkdirSync(home, { recursive: true })
-  const rpc = Rpc.start(bin, command?.slice(1) ?? ["app-server"], home, childEnv(home))
+  const rpc = Rpc.start([bin, ...(command?.slice(1) ?? ["app-server"])], { cwd: home, env: childEnv(home), name: APP_SERVER, timeoutMs: REQUEST_TIMEOUT_MS })
   try {
     await rpc.request("initialize", { clientInfo: { name: "zorel", title: "Zorel", version: "0.1.0" }, capabilities: null }, 15_000)
     rpc.notify("initialized")

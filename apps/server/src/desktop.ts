@@ -4,6 +4,8 @@
 // folder. No Node.js, no terminal. Pinned: a new version comes with a Zorel update, never unseen.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { capture } from "./proc.ts"
+import { checksumFor } from "./setup/plan.ts"
 
 export const AGENT_DESKTOP_VERSION = "1.2.0"
 // The release's build for each OS-processor pair.
@@ -37,15 +39,6 @@ export const desktopBin = (dataDir: string): string | undefined => {
   return existsSync(p) ? p : undefined
 }
 
-// "<sha256>  <file>" lines (sha256sum format): the hash of one file.
-export function checksumOf(listing: string, file: string): string | undefined {
-  for (const line of listing.split("\n")) {
-    const [hash, name] = line.trim().split(/\s+\*?/)
-    if (name === file && /^[0-9a-f]{64}$/i.test(hash ?? "")) return hash!.toLowerCase()
-  }
-  return undefined
-}
-
 const download = async (url: string) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(120_000) })
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
@@ -73,7 +66,7 @@ async function install(dataDir: string): Promise<Installed> {
   try {
     const official = releases() === OFFICIAL
     const [archive, sums] = await Promise.all([download(`${base}/${file}`), official ? undefined : download(`${base}/checksums.txt`)])
-    const want = official ? PINNED[target] : sums && checksumOf(new TextDecoder().decode(sums), file)
+    const want = official ? PINNED[target] : sums && checksumFor(new TextDecoder().decode(sums), file)
     const got = new Bun.CryptoHasher("sha256").update(archive).digest("hex")
     if (!want || want !== got) return { ok: false, error: "The download didn't match the release's checksum, so it wasn't installed." }
     const into = join(work, "out")
@@ -108,9 +101,7 @@ export const desktopCli =
   async (args, timeoutMs = 45_000) => {
     const bin = desktopBin(dataDir)
     if (!bin) return { ok: false, error: { code: "NOT_INSTALLED", message: "agent-desktop isn't installed." } }
-    // SIGKILL: a helper holding stdout open past a polite SIGTERM would hang the read below.
-    const proc = Bun.spawn([bin, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeoutMs, killSignal: "SIGKILL", windowsHide: true })
-    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+    const { out: stdout, err: stderr } = await capture([bin, ...args], { timeoutMs })
     try {
       return JSON.parse(stdout) as Envelope
     } catch {

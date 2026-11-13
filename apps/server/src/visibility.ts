@@ -10,9 +10,9 @@ export interface Viewer {
 }
 type ChatRef = { readonly projectId: string | null; readonly ownerId: string | null }
 
-export const seesProject = (v: Viewer, projectId: string, mine: ReadonlySet<string>) => v.role !== "member" || mine.has(projectId)
+const seesProject = (v: Viewer, projectId: string, mine: ReadonlySet<string>) => v.role !== "member" || mine.has(projectId)
 // A chat made before people existed (no owner) belongs to the owners.
-export const seesChat = (v: Viewer, c: ChatRef, mine: ReadonlySet<string>) => (c.projectId ? seesProject(v, c.projectId, mine) : c.ownerId === v.id || (c.ownerId === null && v.role === "owner"))
+const seesChat = (v: Viewer, c: ChatRef, mine: ReadonlySet<string>) => (c.projectId ? seesProject(v, c.projectId, mine) : c.ownerId === v.id || (c.ownerId === null && v.role === "owner"))
 
 // The projects a person belongs to, and a checker bound to them.
 export const viewerScope = (v: Viewer) =>
@@ -24,7 +24,7 @@ export const viewerScope = (v: Viewer) =>
 
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.
 // Routes named by another kind of id: the guard looks up what it belongs to (Store.refOf).
-export const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents"]
+const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents"]
 export function namedIn(path: string, query: URLSearchParams): { chat?: string; project?: string; attachment?: string; ref?: { kind: RefKind; id: string } } {
   const ref = /^\/api\/([a-z]+)\/([^/]+)/.exec(path)
   if (ref && REF_KINDS.includes(ref[1] as RefKind) && !RESERVED.has(ref[2]!)) return { ref: { kind: ref[1] as RefKind, id: ref[2]! } }

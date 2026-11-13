@@ -1,0 +1,49 @@
+#!/bin/sh
+# Installs, updates or removes Zorel on a server (a team's Zorel, spec 014):
+#   curl -fsSL https://zorel.dev/server | sh
+#
+# This only fetches the server bundle for this machine from the latest release, checks it against the release's
+# SHA256SUMS, and opens its setup wizard (`zorel-server setup`), which asks the rest in the terminal. Arguments after
+# `sh -s --` go to the wizard (--lang pt-BR, --image …).
+# Testing a bundle before it is released: ZOREL_BUNDLE=/path/to/zorel-server-linux-<arch>.tar.gz (or a URL).
+set -e
+REPO=gustavowlima/zorel
+LATEST="https://github.com/$REPO/releases/latest/download"
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in pt*) PT=1 ;; *) PT= ;; esac
+say() { if [ -n "$PT" ]; then echo "$1"; else echo "$2"; fi; }
+fail() { say "$1" "$2" >&2; exit 1; }
+
+[ "$(uname -s)" = Linux ] || fail "O servidor do Zorel roda em Linux. No seu computador, instale o app: curl -fsSL https://zorel.dev/install | sh" "Zorel's server runs on Linux. On your own computer, install the app: curl -fsSL https://zorel.dev/install | sh"
+case "$(uname -m)" in
+  x86_64 | amd64) ARCH=x64 ;;
+  aarch64 | arm64) ARCH=arm64 ;;
+  *) fail "O Zorel roda em Linux x64 ou ARM64, não em $(uname -m)." "Zorel runs on x64 or ARM64 Linux, not on $(uname -m)." ;;
+esac
+command -v tar >/dev/null 2>&1 || fail "Precisa do tar." "tar is needed."
+command -v sha256sum >/dev/null 2>&1 || fail "Precisa do sha256sum (coreutils)." "sha256sum (coreutils) is needed."
+
+# The wizard changes the system (a service, a user): root, or sudo.
+SUDO=
+if [ "$(id -u)" != 0 ]; then
+  command -v sudo >/dev/null 2>&1 || fail "Rode como root." "Run it as root."
+  SUDO=sudo
+fi
+# Piped into sh, stdin is this script: the wizard reads the terminal.
+[ -r /dev/tty ] || fail "Rode num terminal (o instalador faz perguntas)." "Run it in a terminal (the installer asks questions)."
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+FILE="zorel-server-linux-$ARCH.tar.gz"
+say "Baixando o Zorel…" "Downloading Zorel…"
+case "${ZOREL_BUNDLE:-}" in
+  "") curl -fL --progress-bar -o "$TMP/$FILE" "$LATEST/$FILE"
+      curl -fsSL -o "$TMP/SHA256SUMS" "$LATEST/SHA256SUMS"
+      (cd "$TMP" && grep " $FILE\$" SHA256SUMS | sha256sum -c - >/dev/null 2>&1) \
+        || fail "O download não bateu com o checksum publicado: nada foi instalado." "The download didn't match its published checksum: nothing was installed." ;;
+  http*) curl -fL --progress-bar -o "$TMP/$FILE" "$ZOREL_BUNDLE" ;;
+  *) cp "$ZOREL_BUNDLE" "$TMP/$FILE" ;;
+esac
+tar -xzf "$TMP/$FILE" -C "$TMP"
+# The wizard runs from the unpacked bundle and installs it from there.
+$SUDO env LANG="${LANG:-}" LC_ALL="${LC_ALL:-}" LC_MESSAGES="${LC_MESSAGES:-}" "$TMP/zorel-server/zorel-server" setup "$@" </dev/tty

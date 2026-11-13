@@ -5,33 +5,21 @@
 //   never runs another tool's updater.
 // The latest versions are read at most every LATEST_TTL_MS (or now, when asked), without downloading anything.
 import { dirname } from "node:path"
+import { capture } from "../proc.ts"
 import { cliDirs, which } from "./path.ts"
 import { CLI_IDS, type CliId, planFor, SOURCES } from "./sources.ts"
 
 const LATEST_TTL_MS = 6 * 60 * 60 * 1000
 const VERSION_MS = 5000
 
-export type Version = readonly [number, number, number]
 // The first x.y.z in a text ("codex-cli 0.167.1", "2.1.322 (Claude Code)", "v1.4.0").
-export const versionOf = (text: string): Version | undefined => {
-  const m = /(\d+)\.(\d+)\.(\d+)/.exec(text)
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
-}
-export const shown = (v: Version) => v.join(".")
-// Whether `a` is newer than `b`.
-export const newer = (a: Version, b: Version) => {
-  for (let i = 0; i < 3; i++) if (a[i]! !== b[i]!) return a[i]! > b[i]!
-  return false
-}
+export const versionOf = (text: string): string | undefined => /\d+\.\d+\.\d+/.exec(text)?.[0]
 
 // The version a program reports (undefined when it doesn't start, fails or takes over VERSION_MS). Asynchronous:
 // a probe never blocks the server.
-export async function versionAt(path: string): Promise<Version | undefined> {
+export async function versionAt(path: string): Promise<string | undefined> {
   try {
-    const p = Bun.spawn([path, "--version"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" })
-    const timer = setTimeout(() => p.kill(), VERSION_MS)
-    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited])
-    clearTimeout(timer)
+    const { code, out } = await capture([path, "--version"], { timeoutMs: VERSION_MS })
     return code === 0 ? versionOf(out) : undefined
   } catch (e) {
     console.warn(`[cli] ${path} --version failed`, e) // not runnable (permissions, a broken link): shown as "?"
@@ -40,7 +28,7 @@ export async function versionAt(path: string): Promise<Version | undefined> {
 }
 
 // The program the PATH finds, and the version it reports.
-export async function running(bin: string): Promise<{ path: string; version: Version | undefined } | undefined> {
+export async function running(bin: string): Promise<{ path: string; version: string | undefined } | undefined> {
   const path = which(bin)
   return path ? { path, version: await versionAt(path) } : undefined
 }
@@ -48,8 +36,8 @@ export async function running(bin: string): Promise<{ path: string; version: Ver
 // The latest version each source offers, remembered until `until` (LATEST_TTL_MS; a miss only MISS_MS). The read
 // itself is shared: checks that come while one is out wait for it.
 const MISS_MS = 10 * 60 * 1000
-const latestSeen = new Map<CliId, { until: number; version: Promise<Version | undefined> }>()
-export function latest(id: CliId, fresh = false): Promise<Version | undefined> {
+const latestSeen = new Map<CliId, { until: number; version: Promise<string | undefined> }>()
+export function latest(id: CliId, fresh = false): Promise<string | undefined> {
   const seen = latestSeen.get(id)
   if (seen && (!fresh || seen.until === Number.POSITIVE_INFINITY) && Date.now() < seen.until) return seen.version
   const version = planFor(id)
@@ -78,12 +66,12 @@ export async function cliState(id: CliId, fresh = false): Promise<CliState> {
   const [now, last] = await Promise.all([running(source.bin), latest(id, fresh)])
   const ours = !!now && cliDirs().includes(dirname(now.path))
   const keeper = source.selfUpdates ? "self" : !now || ours ? "zorel" : "you"
-  const behind = !!now?.version && !!last && newer(last, now.version)
+  const behind = !!now?.version && !!last && Bun.semver.order(last, now.version) === 1
   return {
     id,
     name: source.name,
-    version: now?.version ? shown(now.version) : now ? "?" : null,
-    latest: last ? shown(last) : null,
+    version: now ? (now.version ?? "?") : null,
+    latest: last ?? null,
     keeper,
     behind,
     update: keeper === "zorel" && behind

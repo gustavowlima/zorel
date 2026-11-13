@@ -8,8 +8,8 @@
 //   ---
 // Pure helpers here; the Store writes through them and reads edits made outside Zorel (db.ts syncPages).
 import { createHash } from "node:crypto"
-import { type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join, relative, sep } from "node:path"
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join, sep } from "node:path"
 
 export const PAGES_DIR = "knowledge" // inside the data folder
 
@@ -80,24 +80,13 @@ export function writeAtomic(path: string, text: string) {
 export const removeFile = (path: string) => rmSync(path, { force: true })
 
 // Every .md under the folder, as paths relative to it with "/" (hidden folders and temporary files left out).
+// Symlinks are neither listed nor followed.
 export function markdownFiles(root: string): string[] {
-  const out: string[] = []
-  const walk = (dir: string) => {
-    let entries: Dirent[]
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      if (e.name.startsWith(".")) continue
-      const full = join(dir, e.name)
-      if (e.isDirectory()) walk(full)
-      else if (e.isFile() && e.name.endsWith(".md")) out.push(relative(root, full).split(sep).join("/"))
-    }
+  try {
+    return [...new Bun.Glob("**/*.md").scanSync({ cwd: root })].map((f) => f.split(sep).join("/")).sort()
+  } catch {
+    return [] // no folder (yet)
   }
-  walk(root)
-  return out.sort()
 }
 
 export const readText = (path: string) => readFileSync(path, "utf8")

@@ -22,7 +22,36 @@ private chats and memory, and sees the projects they were added to. Spec: `specs
 
 A misconfigured server refuses to start and says why. It never starts open.
 
-## Run it
+## Install it (one command)
+
+On the server, in a terminal:
+
+```sh
+curl -fsSL https://zorel.dev/server | sh
+```
+
+It downloads this machine's server bundle from the latest release (x64 or ARM64), checks it against the release's
+`SHA256SUMS`, and opens the setup wizard (`zorel-server setup`), which asks in your language (from `LANG`, or it
+asks; `sh -s -- --lang pt-BR` forces it):
+
+1. **How your team reaches it**: Cloudflare Tunnel (recommended: no open port, the machine's IP stays hidden; paste
+   the tunnel's token and its public hostname), Tailscale (installs it if missing, signs the machine in and finds
+   the address itself), a domain with HTTPS (Caddy on 80/443: shows the machine's IP), or your own proxy/tunnel
+   pointing at `http://127.0.0.1:4317`.
+2. **How it's installed**: straight on the machine (recommended: a `zorel` system user, the program in
+   `/opt/zorel`, the data in `/var/lib/zorel/data` and the agent CLIs' sign-ins in its home `/var/lib/zorel`, settings in `/etc/zorel/zorel.env`, the
+   `zorel` systemd service), or Docker (the image below, data in the `zorel-data` volume).
+3. It starts Zorel and prints the **setup link** to create the owner: paste it in the Zorel app (Settings › General
+   › Servers) or open it in a browser.
+
+Run it again to **update** (the data stays), get **a new setup link** (while there's no owner yet), or **uninstall**
+(the data stays unless you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
+
+The releases publish `zorel-server-linux-x64.tar.gz`, `zorel-server-linux-arm64.tar.gz` and `SHA256SUMS`
+(`apps/server/scripts/release-linux.ts`, CI job `server-bundle`). To try a bundle before a release:
+`ZOREL_BUNDLE=/path/to/zorel-server-linux-<arch>.tar.gz sh server` (the script is `apps/site/server`).
+
+## Run it by hand (Docker)
 
 Each release publishes the image (amd64 and arm64) to `ghcr.io/gustavowlima/zorel`, tagged with its version and
 `latest`:

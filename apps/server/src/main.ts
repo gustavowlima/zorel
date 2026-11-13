@@ -33,6 +33,7 @@ import { viewerScope } from "./visibility.ts"
 import { addCliDirsToPath, cliName, cliStates, installCli } from "./cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "./desktop.ts"
 import { installedApps } from "./installed-apps.ts"
+import { cloneRepo, cloneTarget } from "./clone.ts"
 import { checkFolder, computersFor } from "./computer.ts"
 import { isZorel } from "./desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, TelegramChannel, telegramUsers, unpairTelegram } from "./telegram.ts"
@@ -54,7 +55,7 @@ import { billingOf, Pricing } from "./pricing.ts"
 import { clean, measure } from "./storage.ts"
 import { Workspace } from "./workspace.ts"
 import { projectFor } from "./chat.ts"
-import { createFile, FsError, inside, moveInto, osCommand, readText, renamePath, restore, trash } from "./fs-ops.ts"
+import { createFile, FsError, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops.ts"
 import { applyPendingImport, cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "./transfer.ts"
 import { cpus, totalmem } from "node:os"
 import { listProcs, type Proc, sample, subtree } from "./procs.ts"
@@ -116,6 +117,15 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
     // A folder is stored only after the Workspace accepts it (absolute, real, a directory, not root/home/data).
     const withPath = <T extends { path?: string | null | undefined }>(input: T) =>
       input.path ? Effect.map(workspace.validate(input.path), (path) => ({ ...input, path })) : Effect.succeed(input)
+    // With a repository: cloned first (clone.ts limits what it may reach), and the clone is the project's folder.
+    const dataDir = yield* DataDir
+    const cloned = <T extends { path?: string | null | undefined; repository?: string | null | undefined }>(input: T) =>
+      input.repository
+        ? Effect.flatMap(
+            Effect.promise(() => cloneRepo(input.repository!, cloneTarget(input.path, input.repository!), { server: process.env.ZOREL_SERVER === "1", dataDir })),
+            (r) => ("error" in r ? Effect.fail(new GitFailed({ message: r.error })) : Effect.succeed({ ...input, path: r.path }))
+          )
+        : Effect.succeed(input)
     return h
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.projects(), (all) => all.filter((p) => v.project(p.id)))))
       // The subfolders of one folder, to pick a project's folder (names and paths only).
@@ -123,7 +133,7 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
         Effect.try({ try: () => listFolders(query.dir), catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" })) })
       )
       .handle("create", ({ payload }) =>
-        Effect.flatMap(withPath(payload), store.createProject).pipe(
+        Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject)).pipe(
           Effect.tap((p) => audit.record(Actions.projectCreated, { target: p, after: { name: p.name, path: p.path } }))
         )
       )
@@ -565,6 +575,16 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         Effect.gen(function* () {
           const root = yield* chatRoot(params.id)
           return yield* Effect.try(() => readText(root, query.path)).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
+        })
+      )
+      // The Files panel's editor: saves a file it opened (inside the chat's folder, text, within the view limit).
+      .handle("writeFile", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const root = yield* chatRoot(params.id)
+          return yield* Effect.try(() => writeText(root, payload.path, payload.contents)).pipe(
+            Effect.tapError((e) => Effect.logWarning("file save failed", String(e))),
+            Effect.mapError(() => new HttpApiError.BadRequest())
+          )
         })
       )
       // The Files panel (fs-ops.ts): each op checks its paths stay inside the chat's folder.
@@ -1310,11 +1330,10 @@ const WorkspaceImport = HttpRouter.add(
   }).pipe(Effect.orDie)
 )
 
-// Connectors (oauth.ts): the service sends the person back here after they allow Zorel.
-const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) // error text comes from the service
+// Connectors (oauth.ts): the service sends the person back here after they allow Zorel. Its error text is escaped.
 const page = (title: string, text: string, status = 200, close = true) =>
   HttpServerResponse.text(
-    `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><div style="text-align:center"><h1 style="font-size:20px;font-weight:600">${escapeHtml(title)}</h1><p style="opacity:.7">${escapeHtml(text.slice(0, 300))}</p></div>${close ? "<script>setTimeout(()=>window.close(),1500)</script>" : ""}`,
+    `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><div style="text-align:center"><h1 style="font-size:20px;font-weight:600">${Bun.escapeHTML(title)}</h1><p style="opacity:.7">${Bun.escapeHTML(text.slice(0, 300))}</p></div>${close ? "<script>setTimeout(()=>window.close(),1500)</script>" : ""}`,
     { status, contentType: "text/html; charset=utf-8" }
   )
 const OAuthCallback = HttpRouter.add(
