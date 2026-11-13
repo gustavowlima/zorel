@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatDuration, formatPercent, t } from "./index.ts"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, t } from "./index.ts"
 
 test("t: plain, placeholders and numbers formatted", () => {
   expect(t("nav.needsYou")).toBe("Notifications")
@@ -10,7 +10,7 @@ test("t: plain, placeholders and numbers formatted", () => {
 test("t: plural picks by count", () => {
   expect(t("nav.showMore", { count: 1 })).toBe("Show 1 more")
   expect(t("nav.showMore", { count: 6 })).toBe("Show 6 more")
-  expect(t("activity.usedTools", { count: 1200 })).toBe("Used 1,200 tools")
+  expect(t("activity.steps", { count: 1200 })).toBe("1,200 steps")
 })
 
 test("formatters", () => {
@@ -18,6 +18,8 @@ test("formatters", () => {
   expect(formatDuration(130_000)).toBe("2m 10s")
   expect(formatDuration(6_000_000)).toBe("1h 40m")
   expect(formatCompact(42_300)).toBe("42.3K")
+  expect(formatCost(1.236)).toBe("$1.24")
+  expect(formatCost(0.0042)).toBe("$0.0042")
   expect(formatPercent(0.72)).toBe("72%")
   const now = Date.now()
   expect(formatAge(now - 20_000, now)).toBe("now")

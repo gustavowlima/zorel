@@ -43,6 +43,10 @@ export const locale = (): Language => {
   current ??= languagePref() === "system" ? systemLanguage() : (languagePref() as Language)
   return current
 }
+// Outside a browser (the server's setup wizard): the language it settled on, before the first t().
+export const setLocale = (language: Language) => {
+  current = language
+}
 
 const lookup = (key: string): Leaf | undefined => {
   let node: Leaf | Tree | undefined = CATALOGS[locale()]
@@ -87,6 +91,10 @@ const numberFormat = (key: string, options: Intl.NumberFormatOptions) => {
 export const formatNumber = (n: number) => numberFormat("n", {}).format(n)
 // 1.2K, 42K, 3.4M: token counts.
 export const formatCompact = (n: number) => numberFormat("c", { notation: "compact", maximumFractionDigits: 1 }).format(n)
+// $1.24 (US$ 1,24 in pt-BR); under a cent, two significant digits: $0.0042.
+const USD = { style: "currency", currency: "USD" } as const
+export const formatCost = (usd: number) =>
+  usd > 0 && usd < 0.01 ? numberFormat("$s", { ...USD, maximumSignificantDigits: 2 }).format(usd) : numberFormat("$", { ...USD, maximumFractionDigits: 2 }).format(usd)
 export const formatPercent = (ratio: number) => numberFormat("p", { style: "percent", maximumFractionDigits: 0 }).format(ratio)
 
 // 512 B · 94 KB · 6.3 GB (decimal units, like the system's disk usage).

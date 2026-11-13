@@ -67,7 +67,6 @@ export const part2 = {
     signingIn: "Finalizando no navegador…",
     openLogin: "Abrir a página de login",
     codePlaceholder: "Cole o código",
-    sendCode: "Enviar",
     waitingCode: "Aguardando o código de login",
     stepOpen: "Abra a página de login e escolha a conta que quer adicionar.",
     stepPaste: "Copie o código que a página mostra no final e cole aqui.",
@@ -131,15 +130,11 @@ export const part2 = {
     notInstalled: "Não instalado",
     // Each agent CLI signs in with its own command; Zorel never reads that login.
     cliHints: {
-      gemini: "Tem login próprio: rode gemini em um terminal e entre com sua conta Google.",
-      opencode: "Usa provedores e chaves próprios: rode opencode auth login em um terminal.",
-      antigravity: "Tem login próprio: rode agy em um terminal e entre com sua conta Google."
+      gemini: "Tem login próprio: rode gemini em um terminal e entre com sua conta Google."
     },
     // Not installed yet: what Install does, or (Gemini CLI, an npm package) the command to run.
     cliInstallHints: {
-      gemini: "Requer Node.js. Em um terminal: npm install -g @google/gemini-cli e depois Verificar de novo.",
-      opencode: "O Zorel baixa a versão oficial mais recente do GitHub e a verifica antes de instalar.",
-      antigravity: "O Zorel baixa a versão oficial do Google e a verifica antes de instalar."
+      gemini: "Requer Node.js. Em um terminal: npm install -g @google/gemini-cli e depois Verificar de novo."
     },
     install: "Instalar",
     installFailed: "Não foi possível instalar {name}.",
@@ -192,7 +187,6 @@ export const part2 = {
       title: "Navegador de {name}",
       takeOver: "Assumir",
       picture: "O navegador agora",
-      failed: "não deu certo",
       did: {
         navigate: "Abriu",
         read: "Leu a página",
@@ -416,8 +410,6 @@ export const part2 = {
       moodHint: "O Zorel e tudo o que ele iniciou estão usando {memory} e {cpu} de um núcleo.",
       day: "Últimas 24 horas",
       dayEmpty: "Coletando: o gráfico enche ao longo do dia, uma leitura a cada 5 minutos.",
-      ago: "24 h atrás",
-      half: "12 h",
       now: "agora",
       peak: "pico de {value}",
       split: "Para onde vai"
@@ -502,7 +494,6 @@ export const part2 = {
     reconnect: "Reconectar",
     attention: "Entrar de novo",
     notSignedIn: "Concluir configuração",
-    signIn: "Entrar",
     connected: "Conectado",
     waiting: "Conclua o login no navegador…",
     failed: "Não foi possível conectar. Tente de novo.",
@@ -744,6 +735,14 @@ export const part2 = {
     copyPath: "Copiar caminho",
     copyRelative: "Copiar caminho relativo",
     newFileHere: "Novo arquivo aqui",
+    save: "Salvar",
+    saving: "Salvando…",
+    unsaved: "Não salvo",
+    dontSave: "Não salvar",
+    unsavedTitle: "Salvar as alterações em %{name}?",
+    unsavedBody: "Se você não salvar, as alterações serão perdidas.",
+    full: "Tela cheia",
+    exitFull: "Sair da tela cheia",
     cantShow: "Não é possível mostrar este arquivo aqui: ele é binário, tem mais de 1 MB ou foi removido. Abra no app padrão.",
     deleted: { one: "1 item excluído", other: "{count} itens excluídos" },
     failed: "Não foi possível fazer isso. Talvez já exista algo com esse nome."

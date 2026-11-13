@@ -3,7 +3,7 @@
 // Closing with code 4000 means the shell ended.
 import { Schema } from "effect"
 
-export const MAX_TERMINAL_INPUT = 64 * 1024 // one input frame (a paste)
+const MAX_TERMINAL_INPUT = 64 * 1024 // one input frame (a paste)
 
 const Size = (max: number) => Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: max }))
 

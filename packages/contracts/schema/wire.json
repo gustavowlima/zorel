@@ -3217,6 +3217,22 @@
               "type": "null"
             }
           ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -8248,6 +8264,48 @@
       "required": [
         "contents",
         "size"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsWriteFileSuccess": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsWriteFilePayload": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "contents": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      },
+      "required": [
+        "path",
+        "contents"
       ],
       "additionalProperties": true
     },
