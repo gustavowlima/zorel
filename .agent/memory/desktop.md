@@ -90,3 +90,7 @@ updated: 2026-11-13
 - Memory (`screens/memory/`: mod, facts, map, pages): Facts/Map/Pages in the strip (Prefs.memory_map), owner tabs + search on the page; the map is a GPUI canvas (force steps only while warm, request_animation_frame), names as absolute divs over it
 - Routine steps: `screens/routines/flow/` keeps its own Graph (serde Value configs) because typify folds FlowNode configs into one; the destination draft is edited as a pseudo-step `DEST` through `FlowEditor::config`
 - hot-patched closures can go stale (a click that does nothing after a patch): restart the app before calling something broken
+- First run (`screens/onboarding.rs`) fills the window while no own agent exists (Builder and Settings routes still open); Prefs.opening_seen / first_agent_pending
+- Shell (`shell/system.rs`): single-instance lock, auto-launch login item (`--hidden` on Windows), keepawake while on AC (starship-battery, checked every 60 s); switches in Settings › General › Startup — never toggle them on the developer's machine while testing
+- Settings sections are modules (channels, storage, audit …) with a `SettingsEvent::Navigate` for links out; `settings::confirm_text` asks before destructive actions
+- Pending decisions for the user: team servers/sign-in (T047, credentials in the keychain), agents' browser download (T049), packaging and Electron removal (T048, T070–T075)

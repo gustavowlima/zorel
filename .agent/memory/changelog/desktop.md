@@ -39,3 +39,4 @@
 2026-11-13 | settings groups as cards; skills create/view; processes 24h history (engine route + sampler) | owner: buttons lost without dividers, skills creation/view, processes with a 24h chart and personality
 2026-11-13 | single block heading, empty notes in cards, no section captions; header primary action swaps with Save | user asked to standardize every screen
 2026-11-13 | memory screen, routine steps/trace/delivery, flow model rules | parity with web
+2026-11-13 | first run, shell system features, settings channels/storage/audit, memory, routine steps | parity push while the user was away
