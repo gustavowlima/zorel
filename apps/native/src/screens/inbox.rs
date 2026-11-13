@@ -167,6 +167,7 @@ impl Inbox {
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
         let approvals = self.store.read(cx).needs_you();
+        let loaded = self.store.read(cx).loaded;
         let show = |f: Filter, filter: Filter| filter == Filter::All || filter == f;
         let filter = self.filter;
 
@@ -261,7 +262,10 @@ impl Inbox {
                 .flex()
                 .flex_col()
                 .gap(px(space::X5))
-                .when(empty, |c| {
+                .when(empty && !loaded, |c| {
+                    c.child(crate::ui::skeleton::rows("inbox-sk", 3, window, cx))
+                })
+                .when(empty && loaded, |c| {
                     c.child(scene::empty(
                         "inbox-empty",
                         Moment::AllClear,

@@ -186,9 +186,7 @@ impl ChatScreen {
         let Some(s) = self.git.status.clone() else {
             return div()
                 .p(px(space::X4))
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("common.checking").into_owned())
+                .child(crate::ui::skeleton::card("git-sk", 180., window, cx))
                 .into_any_element();
         };
         if !s.repo {

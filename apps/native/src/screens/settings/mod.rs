@@ -513,7 +513,13 @@ impl Settings {
                             .flex()
                             .flex_col()
                             .gap(px(space::X6))
-                            .child(body),
+                            // A section arrives like a page: it fades in and rises, keyed by the section.
+                            .child(crate::ui::motion::enter(
+                                div().flex().flex_col().child(body),
+                                SharedString::from(format!("settings-section-{}", current.key())),
+                                crate::ui::motion::PAGE_MS,
+                                6.,
+                            )),
                     ),
             )
     }

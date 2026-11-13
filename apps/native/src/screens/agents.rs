@@ -294,7 +294,12 @@ impl Agents {
                 rows,
             ));
         }
-        let empty = team.is_empty();
+        // The team on its way: the shape of a list.
+        let loaded = self.store.read(cx).loaded;
+        if !loaded {
+            sections = vec![crate::ui::skeleton::rows("agents-sk", 4, window, cx)];
+        }
+        let empty = loaded && team.is_empty();
         div().id("agents").size_full().overflow_y_scroll().child(
             div()
                 .w_full()

@@ -23,6 +23,7 @@ pub mod segmented;
 pub mod select;
 pub mod selectable;
 pub mod shimmer;
+pub mod skeleton;
 pub mod space;
 pub mod step_tree;
 pub mod switch;

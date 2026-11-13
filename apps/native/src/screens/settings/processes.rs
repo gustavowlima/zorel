@@ -114,9 +114,12 @@ impl Settings {
         }
         let Some(l) = self.processes.list.clone() else {
             return div()
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("common.checking").into_owned())
+                .flex()
+                .flex_col()
+                .gap(px(space::X6))
+                .child(crate::ui::skeleton::row("processes-sk-mood", window, cx))
+                .child(crate::ui::skeleton::tiles("processes-sk-tiles", 2, window, cx))
+                .child(crate::ui::skeleton::card("processes-sk-day", 220., window, cx))
                 .into_any_element();
         };
         // Names read up front, so the rows below can use `cx` freely.

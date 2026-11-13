@@ -577,8 +577,15 @@ impl ChatScreen {
 
     fn empty(&self, window: &Window, cx: &App) -> AnyElement {
         let p = theme::palette(window);
+        // The history on its way: the shape of a few messages.
         if !self.loaded {
-            return div().h(px(space::X14)).into_any_element();
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X4))
+                .pt(px(space::X8))
+                .children((0..3).map(|i| crate::ui::skeleton::row(format!("chat-sk-{i}"), window, cx)))
+                .into_any_element();
         }
         // With several agents: how to pick who answers.
         let several = self

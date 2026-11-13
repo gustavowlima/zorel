@@ -54,6 +54,8 @@ updated: 2026-11-13
 - native dev disk (2026-11-13): `bun run native:hot` (dx fat builds) leaves a ~1 GB target/aarch64-apple-darwin/desktop-dev/libdeps-*.a per full rebuild and never deletes them (58 = 65 GB filled the SSD; hot reload then failed with 'Failed to write archive'). Keep the newest two: `ls -t libdeps-*.a | tail -n +3 | xargs rm -f`.
 - native connectors (2026-11-13): one grid of cards; a connected one is a taller card with its state below (Connected / Finish setup / Sign in again / waiting) and the mode, and a gear menu (modes with a check, Test, Reconnect, Disconnect); custom MCP servers at the end (no separate MCP section).
 
+- native motion and loading (2026-11-13): specs/019-native-desktop/motion-map.md is the map (per screen: arriving, loading skeleton, inside motion). Never a bare 'Checking…' or a centred spinner while a page loads: `ui/skeleton.rs` (line, circle, row, rows, card, tiles; a shared breath, still under reduced motion). Pages and Settings sections arrive with `motion::enter(PAGE_MS, 6px)`. Charts: `ui/chart.rs` (`area`, multi-series `lines` with grid, labels, hover guide and tooltip).
+
 ## avoid
 
 - Playwright newPage/newContext in Electron: Target.createTarget not supported; tabs are created by main

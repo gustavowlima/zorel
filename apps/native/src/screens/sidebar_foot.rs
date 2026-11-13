@@ -107,37 +107,57 @@ impl Sidebar {
                                 .into_any_element(),
                         ]
                     } else {
+                        // Each window: its name, a thin bar as full as it is (coloured by its pace), the percent;
+                        // when it resets in the tooltip.
                         r.windows
                             .iter()
                             .map(|(id, _, resets, pace)| {
-                                let resets = resets
+                                let color = tone_color(tone_of(pace), p);
+                                let tip: SharedString = resets
                                     .map(|at| {
-                                        format!(
-                                            " · {}",
-                                            t!(
-                                                "usage.resets",
-                                                time = format::time(at, format::now_ms(), format::lang())
-                                            )
+                                        t!(
+                                            "usage.resets",
+                                            time = format::time(at, format::now_ms(), format::lang())
                                         )
+                                        .into_owned()
                                     })
-                                    .unwrap_or_default();
+                                    .unwrap_or_else(|| window_label(id))
+                                    .into();
                                 div()
+                                    .id(SharedString::from(format!("usage-{}-{id}", account.id)))
                                     .flex()
-                                    .justify_between()
-                                    .gap(px(space::X3))
+                                    .items_center()
+                                    .gap(px(space::X2_5))
                                     .text_xs()
-                                    .child(div().truncate().text_color(p.text_secondary).child(window_label(id)))
                                     .child(
                                         div()
+                                            .w(px(108.))
                                             .flex_none()
-                                            .flex()
-                                            .child(
-                                                div()
-                                                    .text_color(tone_color(tone_of(pace), p))
-                                                    .child(format::percent(pace.used)),
-                                            )
-                                            .child(div().text_color(p.text_muted).child(resets)),
+                                            .truncate()
+                                            .text_color(p.text_secondary)
+                                            .child(window_label(id)),
                                     )
+                                    .child(
+                                        div().flex_1().h(px(4.)).rounded_full().bg(p.bg_control).child(
+                                            div()
+                                                .h_full()
+                                                .w(relative(pace.used.clamp(0., 1.) as f32))
+                                                .rounded_full()
+                                                .bg(color),
+                                        ),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(34.))
+                                            .flex_none()
+                                            .text_right()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(color)
+                                            .child(format::percent(pace.used)),
+                                    )
+                                    .tooltip(move |window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                                    })
                                     .into_any_element()
                             })
                             .collect()
@@ -151,10 +171,17 @@ impl Sidebar {
                         .border_color(p.border)
                         .child(
                             div()
-                                .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(account.label.clone()),
+                                .flex()
+                                .items_center()
+                                .gap(px(space::X2))
+                                .child(crate::screens::model_picker::mark(&account.provider, 18., p.text))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .truncate()
+                                        .child(account.label.clone()),
+                                ),
                         )
                         .children(windows)
                         .into_any_element()

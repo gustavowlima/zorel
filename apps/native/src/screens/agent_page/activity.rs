@@ -5,11 +5,7 @@ impl AgentPage {
     pub(super) fn activity(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let Some(versions) = self.versions.clone() else {
-            return div()
-                .text_sm()
-                .text_color(p.text_muted)
-                .child(t!("common.checking").into_owned())
-                .into_any_element();
+            return crate::ui::skeleton::rows("agent-activity-sk", 3, window, cx);
         };
         let (now, l) = (format::now_ms(), format::lang());
         let rows: Vec<AnyElement> = versions

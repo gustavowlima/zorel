@@ -209,16 +209,24 @@ impl Usage {
 
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let p = theme::palette(window);
         let now = format::now_ms();
         let since = start_of(RANGES[self.range], now);
         let rows: Vec<UsageRow> = match &self.rows {
             Remote::Ready(r) => r.iter().filter(|r| r.day + DAY > since).cloned().collect(),
+            // The page's shape while the days come.
             Remote::Loading => {
                 return div()
-                    .p(px(space::X8))
-                    .text_color(p.text_muted)
-                    .child(t!("common.checking").into_owned())
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X8))
+                    .w_full()
+                    .max_w(px(1040.))
+                    .mx_auto()
+                    .px(px(space::X8))
+                    .py(px(space::X6))
+                    .child(crate::ui::skeleton::card("usage-sk-headline", 340., window, cx))
+                    .child(crate::ui::skeleton::tiles("usage-sk-tiles", 4, window, cx))
+                    .child(crate::ui::skeleton::card("usage-sk-limits", 280., window, cx))
                     .into_any_element();
             }
             Remote::Failed => Vec::new(),

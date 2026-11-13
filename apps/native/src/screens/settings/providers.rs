@@ -338,6 +338,9 @@ impl Settings {
     fn provider_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let loading = !self.store.read(cx).loaded;
+        if loading {
+            return crate::ui::skeleton::rows("providers-sk", 5, window, cx);
+        }
         let states: Vec<(&'static Provider, ProviderState)> =
             PROVIDERS.iter().map(|pr| (pr, self.state_of(pr, cx))).collect();
         let row = |pr: &'static Provider, s: &ProviderState, cx: &mut Context<Self>| -> AnyElement {
