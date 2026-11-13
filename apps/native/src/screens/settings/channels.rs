@@ -283,14 +283,14 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X3))
+            .child(list(t!("channels.telegram").into_owned(), rows, space::X3, p))
             .child(
                 div()
                     .text_sm()
-                    .text_color(p.text_muted)
+                    .text_color(p.text_dim)
                     .max_w(px(560.))
                     .child(t!("channels.telegramIntro").into_owned()),
             )
-            .child(list(t!("channels.telegram").into_owned(), rows, space::X3, p))
             .when(self.channels.failed, |d| {
                 d.child(
                     div()

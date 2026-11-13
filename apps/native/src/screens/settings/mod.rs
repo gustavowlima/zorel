@@ -3,8 +3,8 @@
 // General: Appearance (the theme held on light or dark or following the system, the language, live steps open or
 // folded; each applied at once, kept in this computer's preferences), Memory (what a new fact becomes), Agents (how
 // many work at once, and in one chat) and About (the version). The engine's preferences save as they change.
-// ponytail: accent colour, notifications, Your day, team servers, startup and update checks come with their own
-// tasks (T044-T048); Skills, Channels, Storage, Audit and Team sections follow Providers, Connectors and Processes.
+// Channels, Storage and Audit are their own modules. ponytail: Team (a team server's people) comes with team servers
+// (T047); notifications, startup and update checks with T044-T048.
 mod audit;
 mod channels;
 pub(crate) mod connectors;
