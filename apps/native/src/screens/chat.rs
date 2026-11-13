@@ -804,7 +804,15 @@ impl ChatScreen {
         let editor = self.editor(window, cx);
         let crew = self.crew_drawer(window, cx);
         let viewer = self.viewer(window, cx);
-        let side = self.side_panel(window, cx);
+        // The side panel slides in from the right as it opens (the crew drawer slides on its own: ui/drawer).
+        let side = self.side_panel(window, cx).map(|el| {
+            crate::ui::motion::slide_in(
+                div().flex().flex_none().h_full().child(el),
+                "chat-side-panel",
+                crate::ui::motion::DRAWER_MS,
+                24.,
+            )
+        });
         let task = self.task_panel(window, cx);
         // The conversation, and the side panel beside it when open (its left edge drags the width).
         div()
