@@ -527,6 +527,18 @@ impl Root {
             .on_mouse_move(|event: &MouseMoveEvent, window, cx| crate::ui::face::follow(event.position, window, cx))
             .on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &crate::shell::menus::NewChat, window, cx| {
+                this.navigate(Route::Home { project_id: None }, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &crate::shell::menus::OpenSettings, window, cx| {
+                this.navigate(
+                    Route::Settings {
+                        section: crate::screens::settings::Section::General,
+                    },
+                    window,
+                    cx,
+                )
+            }))
             .on_action(|_: &gpui_kit::base::input::Copy, _, cx| {
                 if let Some(text) = crate::ui::text_select::selected_text() {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));

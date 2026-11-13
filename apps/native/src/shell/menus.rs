@@ -22,7 +22,9 @@ actions!(
         Minimize,
         Zoom,
         OpenPalette,
-        ToggleSidebar
+        ToggleSidebar,
+        NewChat,
+        OpenSettings
     ]
 );
 
@@ -42,19 +44,24 @@ pub fn install(cx: &mut App) {
     // Copy outside a text field copies the selected conversation text (ui/text_select); a field binds its own.
     // The palette and the sidebar, as the web: ⌘K / Ctrl K and ⌘B / Ctrl B. (KeyBinding::new doesn't resolve
     // "secondary-", so the modifier is picked here.)
-    let (copy, palette, sidebar) = if cfg!(target_os = "macos") {
-        ("cmd-c", "cmd-k", "cmd-b")
+    // A new chat and Settings as desktop apps have them: ⌘N / Ctrl N and ⌘, / Ctrl ,.
+    let (copy, palette, sidebar, new_chat, settings) = if cfg!(target_os = "macos") {
+        ("cmd-c", "cmd-k", "cmd-b", "cmd-n", "cmd-,")
     } else {
-        ("ctrl-c", "ctrl-k", "ctrl-b")
+        ("ctrl-c", "ctrl-k", "ctrl-b", "ctrl-n", "ctrl-,")
     };
     cx.bind_keys([
         KeyBinding::new(copy, Copy, None),
         KeyBinding::new(palette, OpenPalette, None),
         KeyBinding::new(sidebar, ToggleSidebar, None),
+        KeyBinding::new(new_chat, NewChat, None),
+        KeyBinding::new(settings, OpenSettings, None),
     ]);
     if cfg!(target_os = "macos") {
         cx.set_menus(vec![
             Menu::new(t!("app.name").into_owned()).items([
+                MenuItem::action(t!("settings.title").into_owned(), OpenSettings),
+                MenuItem::separator(),
                 MenuItem::os_submenu(m("services"), SystemMenuType::Services),
                 MenuItem::separator(),
                 MenuItem::action(m("hide"), Hide),
@@ -63,6 +70,7 @@ pub fn install(cx: &mut App) {
                 MenuItem::separator(),
                 MenuItem::action(m("quit"), Quit),
             ]),
+            Menu::new(t!("nav.chats").into_owned()).items([MenuItem::action(t!("nav.newChat").into_owned(), NewChat)]),
             Menu::new(m("edit")).items([
                 MenuItem::action(m("undo"), Undo),
                 MenuItem::action(m("redo"), Redo),
