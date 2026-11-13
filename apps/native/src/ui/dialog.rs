@@ -72,15 +72,5 @@ pub fn sheet(dialog: Dialog, window: &Window, width: Width, sheet: Sheet) -> Dia
 
 /// A text field's frame (prototype `.field`): 32px, the control radius, the field wash and a strong hairline.
 pub fn field(window: &Window, input: impl IntoElement) -> Div {
-    let p = theme::palette(window);
-    div()
-        .flex()
-        .items_center()
-        .h(px(tokens::CONTROL_H))
-        .px(px(space::X2_5))
-        .rounded(px(tokens::RADIUS_CONTROL))
-        .bg(p.bg_field)
-        .border_1()
-        .border_color(p.border_strong)
-        .child(input)
+    crate::ui::field::frame(input, theme::palette(window))
 }

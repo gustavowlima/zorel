@@ -361,7 +361,7 @@ impl MemoryScreen {
             .flex_col()
             .gap(px(space::X5))
             .w_full()
-            .max_w(px(720.))
+            .max_w(px(crate::ui::layout::PAGE_W))
             .mx_auto()
             .px(px(space::X6))
             .py(px(space::X6))
@@ -383,19 +383,20 @@ impl MemoryScreen {
                 .child(field(
                     t!("pages.titleField").into_owned(),
                     None,
-                    framed(Input::new(&self.pages.title).appearance(false), p),
+                    crate::ui::field::frame(Input::new(&self.pages.title).appearance(false), p).into_any_element(),
                     window,
                 ))
                 .child(field(
                     t!("pages.body").into_owned(),
                     Some(t!("pages.bodyHint").into_owned()),
-                    framed(
+                    crate::ui::field::area(
                         div()
                             .font_family(crate::ui::code::MONO)
                             .text_sm()
                             .child(Textarea::new(&self.pages.body)),
                         p,
-                    ),
+                    )
+                    .into_any_element(),
                     window,
                 ))
                 .child(
@@ -667,7 +668,7 @@ impl MemoryScreen {
                     .child(div().flex_1().child(field(
                         t!("pages.titleField").into_owned(),
                         None,
-                        framed(Input::new(&self.pages.title).appearance(false), p),
+                        crate::ui::field::frame(Input::new(&self.pages.title).appearance(false), p).into_any_element(),
                         window,
                     )))
                     .child(div().w(px(240.)).child(field(
@@ -680,13 +681,14 @@ impl MemoryScreen {
             .child(field(
                 t!("pages.body").into_owned(),
                 Some(t!("pages.bodyHint").into_owned()),
-                framed(
+                crate::ui::field::area(
                     div()
                         .font_family(crate::ui::code::MONO)
                         .text_sm()
                         .child(Textarea::new(&self.pages.body)),
                     p,
-                ),
+                )
+                .into_any_element(),
                 window,
             ))
             .child(
@@ -719,16 +721,4 @@ impl MemoryScreen {
             )
             .into_any_element()
     }
-}
-
-fn framed(el: impl IntoElement, p: &Palette) -> AnyElement {
-    div()
-        .px(px(space::X2_5))
-        .py(px(space::X1_5))
-        .rounded(px(theme::tokens::RADIUS_CONTROL))
-        .border_1()
-        .border_color(p.border_strong)
-        .bg(p.bg_field)
-        .child(el)
-        .into_any_element()
 }

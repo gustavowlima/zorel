@@ -117,18 +117,6 @@ fn input_kind(prop: &Value) -> Input_ {
     }
 }
 
-fn framed(el: impl IntoElement, p: &Palette) -> AnyElement {
-    div()
-        .px(px(space::X2_5))
-        .py(px(space::X1_5))
-        .rounded(px(theme::tokens::RADIUS_CONTROL))
-        .border_1()
-        .border_color(p.border_strong)
-        .bg(p.bg_field)
-        .child(el)
-        .into_any_element()
-}
-
 fn hint(text: String, p: &Palette) -> AnyElement {
     div().text_sm().text_color(p.text_muted).child(text).into_any_element()
 }
@@ -192,7 +180,7 @@ impl FlowEditor {
                 vec![field(
                     t!("flows.panel.onlyWhen").into_owned(),
                     Some(t!("flows.panel.onlyWhenHint").into_owned()),
-                    framed(Textarea::new(&a), p),
+                    crate::ui::field::area(Textarea::new(&a), p).into_any_element(),
                     window,
                 )]
             }
@@ -213,7 +201,7 @@ impl FlowEditor {
             .child(field(
                 t!("flows.panel.label").into_owned(),
                 None,
-                framed(Input::new(&label).appearance(false), p),
+                crate::ui::field::frame(Input::new(&label).appearance(false), p).into_any_element(),
                 window,
             ))
             .children(own)
@@ -277,7 +265,7 @@ impl FlowEditor {
                 out.push(field(
                     t!("flows.panel.date").into_owned(),
                     None,
-                    framed(Input::new(&date).appearance(false), p),
+                    crate::ui::field::frame(Input::new(&date).appearance(false), p).into_any_element(),
                     window,
                 ));
                 out.push(field(
@@ -330,7 +318,7 @@ impl FlowEditor {
                     out.push(field(
                         t!("flows.panel.filter").into_owned(),
                         Some(t!("flows.panel.filterHint").into_owned()),
-                        framed(Input::new(&filter).appearance(false), p),
+                        crate::ui::field::frame(Input::new(&filter).appearance(false), p).into_any_element(),
                         window,
                     ));
                     let id = n.id.clone();
@@ -387,12 +375,13 @@ impl FlowEditor {
             return vec![field(
                 t!("flows.panel.cron").into_owned(),
                 Some(t!("flows.panel.cronHint").into_owned()),
-                framed(
+                crate::ui::field::frame(
                     div()
                         .font_family(crate::ui::code::MONO)
                         .child(Input::new(&input).appearance(false)),
                     p,
-                ),
+                )
+                .into_any_element(),
                 window,
             )];
         };
@@ -540,7 +529,7 @@ impl FlowEditor {
             field(
                 t!("flows.panel.prompt").into_owned(),
                 Some(t!("flows.panel.promptHint", agent = name).into_owned()),
-                framed(Textarea::new(&a), p),
+                crate::ui::field::area(Textarea::new(&a), p).into_any_element(),
                 window,
             ),
             div()
@@ -619,12 +608,14 @@ impl FlowEditor {
             }
             .into_owned();
             let control = if ask {
-                framed(Textarea::new(&self.area(&n.id, "arg", n.text("arg"), window, cx)), p)
+                crate::ui::field::area(Textarea::new(&self.area(&n.id, "arg", n.text("arg"), window, cx)), p)
+                    .into_any_element()
             } else {
-                framed(
+                crate::ui::field::frame(
                     Input::new(&self.text(&n.id, "arg", n.text("arg"), "", false, window, cx)).appearance(false),
                     p,
                 )
+                .into_any_element()
             };
             out.push(field(label, None, control, window));
         }
@@ -664,7 +655,7 @@ impl FlowEditor {
             field(
                 t!("flows.panel.ask").into_owned(),
                 Some(t!("flows.panel.askHint").into_owned()),
-                framed(Textarea::new(&a), p),
+                crate::ui::field::area(Textarea::new(&a), p).into_any_element(),
                 window,
             ),
             field(
@@ -1145,12 +1136,15 @@ impl FlowEditor {
                     .flex()
                     .flex_col()
                     .gap(px(space::X1))
-                    .child(framed(
-                        div()
-                            .when(kind == Input_::Json, |d| d.font_family(crate::ui::code::MONO))
-                            .child(Input::new(&input).appearance(false)),
-                        p,
-                    ))
+                    .child(
+                        crate::ui::field::frame(
+                            div()
+                                .when(kind == Input_::Json, |d| d.font_family(crate::ui::code::MONO))
+                                .child(Input::new(&input).appearance(false)),
+                            p,
+                        )
+                        .into_any_element(),
+                    )
                     .when(bad, |d| {
                         d.child(
                             div()

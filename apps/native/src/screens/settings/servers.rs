@@ -337,17 +337,6 @@ impl Settings {
                 name.focus_handle(cx).focus(window, cx);
             }
             let p = theme::palette(window);
-            let framed = |el: AnyElement| {
-                div()
-                    .px(px(space::X2_5))
-                    .py(px(space::X1_5))
-                    .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
-                    .border_1()
-                    .border_color(p.border_strong)
-                    .bg(p.bg_field)
-                    .child(el)
-                    .into_any_element()
-            };
             let pick = remote.clone();
             let kind = Segmented::new(
                 "mcp-new-type",
@@ -393,19 +382,19 @@ impl Settings {
                 .child(crate::ui::drawer::field(
                     t!("mcp.name").into_owned(),
                     None,
-                    framed(Input::new(&name).appearance(false).into_any_element()),
+                    crate::ui::field::frame(Input::new(&name).appearance(false), p).into_any_element(),
                     window,
                 ))
                 .child(crate::ui::drawer::field(
                     if remote.get() { t!("mcp.url") } else { t!("mcp.command") }.into_owned(),
                     None,
-                    framed(Input::new(&target).appearance(false).into_any_element()),
+                    crate::ui::field::frame(Input::new(&target).appearance(false), p).into_any_element(),
                     window,
                 ))
                 .child(crate::ui::drawer::field(
                     t!("mcp.env").into_owned(),
                     None,
-                    framed(Textarea::new(&env).into_any_element()),
+                    crate::ui::field::area(Textarea::new(&env), p).into_any_element(),
                     window,
                 ))
                 .child(modes);

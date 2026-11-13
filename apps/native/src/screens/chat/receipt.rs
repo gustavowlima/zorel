@@ -152,7 +152,15 @@ impl ChatScreen {
             .gap(px(space::X1))
             .max_w(px(520.))
             .child(head)
-            .children(body)
+            // Opens like the steps: a short fade as it drops in.
+            .children(body.map(|b| {
+                crate::ui::motion::enter(
+                    b,
+                    SharedString::from(format!("receipt-open-{key}")),
+                    crate::ui::motion::MENU_IN_MS,
+                    -4.,
+                )
+            }))
             .into_any_element()
     }
 }

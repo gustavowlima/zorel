@@ -56,6 +56,10 @@ updated: 2026-11-13
 
 - native motion and loading (2026-11-13): specs/019-native-desktop/motion-map.md is the map (per screen: arriving, loading skeleton, inside motion). Never a bare 'Checking…' or a centred spinner while a page loads: `ui/skeleton.rs` (line, circle, row, rows, card, tiles; a shared breath, still under reduced motion). Pages and Settings sections arrive with `motion::enter(PAGE_MS, 6px)`. Charts: `ui/chart.rs` (`area`, multi-series `lines` with grid, labels, hover guide and tooltip).
 
+- inputs: always wrap in `ui::field::{frame,area,search,mono}` (never hand-rolled borders/padding); gpui Input keeps ~32px height, so frames add no vertical padding
+- collapsibles animate with `ui::collapse::Measured`; popover-ish bodies enter with `motion::enter`
+- page column width is `ui::layout::PAGE_W`; clickable divs get `.role(...)` + `.aria_label`
+
 ## avoid
 
 - Playwright newPage/newContext in Electron: Target.createTarget not supported; tabs are created by main

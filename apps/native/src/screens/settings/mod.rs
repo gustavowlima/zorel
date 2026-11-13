@@ -653,7 +653,7 @@ impl Settings {
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(760.))
+                            .max_w(px(crate::ui::layout::PAGE_W))
                             .mx_auto()
                             .px(px(space::X8))
                             .py(px(space::X6))

@@ -40,3 +40,4 @@
 2026-11-13 | single block heading, empty notes in cards, no section captions; header primary action swaps with Save | user asked to standardize every screen
 2026-11-13 | memory screen, routine steps/trace/delivery, flow model rules | parity with web
 2026-11-13 | first run, shell system features, settings channels/storage/audit, memory, routine steps | parity push while the user was away
+2026-11-13 | ui/field.rs is the one input frame (frame/area/search/mono, _sm variants); collapsibles use collapse::Measured; pages use layout::PAGE_W; clickable rows carry a role + aria label | anti-pattern sweep: ad-hoc input frames drifted in height/border, Audit details snapped open

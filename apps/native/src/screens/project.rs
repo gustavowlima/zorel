@@ -151,7 +151,7 @@ impl ProjectPage {
             .flex_col()
             .gap(px(space::X8))
             .w_full()
-            .max_w(px(760.))
+            .max_w(px(crate::ui::layout::PAGE_W))
             .mx_auto()
             .px(px(space::X6))
             .py(px(space::X6));
@@ -197,6 +197,8 @@ impl ProjectPage {
                 let id = c.id.clone();
                 div()
                     .id(SharedString::from(format!("project-chat-{}", c.id)))
+                    .role(Role::Button)
+                    .aria_label(crate::labels::chat_title(c))
                     .flex()
                     .items_center()
                     .gap(px(space::X3))
@@ -222,6 +224,8 @@ impl ProjectPage {
             let open = id.clone();
             div()
                 .id(SharedString::from(format!("project-agent-{id}")))
+                .role(Role::Button)
+                .aria_label(name.clone())
                 .flex()
                 .items_center()
                 .gap(px(space::X1_5))
@@ -242,17 +246,6 @@ impl ProjectPage {
         let dirty = self.name.read(cx).value().trim() != pr.name
             || self.path.read(cx).value().trim() != pr.path.clone().unwrap_or_default()
             || self.brief.read(cx).value().as_ref() != pr.brief;
-        let framed = |el: AnyElement| {
-            div()
-                .px(px(space::X2_5))
-                .py(px(space::X1_5))
-                .rounded(px(tokens::RADIUS_CONTROL))
-                .border_1()
-                .border_color(p.border_strong)
-                .bg(p.bg_field)
-                .child(el)
-                .into_any_element()
-        };
         let title = |text: String| crate::ui::layout::heading(p, text);
         div()
             .flex()
@@ -294,24 +287,25 @@ impl ProjectPage {
                     .child(crate::ui::drawer::field(
                         t!("project.name").into_owned(),
                         None,
-                        framed(Input::new(&self.name).appearance(false).into_any_element()),
+                        crate::ui::field::frame(Input::new(&self.name).appearance(false), p).into_any_element(),
                         window,
                     ))
                     .child(crate::ui::drawer::field(
                         t!("workspace.folder").into_owned(),
                         Some(t!("workspace.folderHint").into_owned()),
-                        framed(
+                        crate::ui::field::frame(
                             div()
                                 .font_family(crate::ui::code::MONO)
-                                .child(Input::new(&self.path).appearance(false))
-                                .into_any_element(),
-                        ),
+                                .child(Input::new(&self.path).appearance(false)),
+                            p,
+                        )
+                        .into_any_element(),
                         window,
                     ))
                     .child(crate::ui::drawer::field(
                         t!("project.brief").into_owned(),
                         Some(t!("project.briefHint").into_owned()),
-                        framed(Textarea::new(&self.brief).into_any_element()),
+                        crate::ui::field::area(Textarea::new(&self.brief), p).into_any_element(),
                         window,
                     ))
                     .when_some(self.error.clone(), |d, e| {

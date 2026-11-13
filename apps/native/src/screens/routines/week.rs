@@ -436,6 +436,15 @@ impl Routines {
             let view = view.clone();
             div()
                 .id(SharedString::from(format!("slot-{d}-{half}")))
+                .role(Role::Button)
+                .aria_label(
+                    t!(
+                        "routines.newAt",
+                        day = format::weekday_name(weekday),
+                        time = format!("{:02}:{:02}", minutes / 60, minutes % 60)
+                    )
+                    .into_owned(),
+                )
                 .absolute()
                 .left_0()
                 .right_0()
@@ -515,6 +524,9 @@ impl Routines {
                 let delay = (d as u64 * 40 + i as u64 * 30).min(320);
                 let block = div()
                     .id(key.clone())
+                    // week-block-role: a run (or a coming one), opening its routine's sheet.
+                    .role(Role::Button)
+                    .aria_label(format!("{}: {}", b.title, b.meta))
                     .absolute()
                     .top(px(top))
                     .h(px(BLOCK_PX))

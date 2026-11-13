@@ -144,13 +144,7 @@ impl Settings {
                     .child(
                         div()
                             .w(px(220.))
-                            .px(px(space::X2_5))
-                            .py(px(space::X1_5))
-                            .rounded(px(theme::tokens::RADIUS_CONTROL))
-                            .border_1()
-                            .border_color(p.border_strong)
-                            .bg(p.bg_field)
-                            .child(Input::new(&token).appearance(false)),
+                            .child(crate::ui::field::frame(Input::new(&token).appearance(false), p)),
                     )
                     .child(
                         Button::new("telegram-save", t!("common.save").into_owned())

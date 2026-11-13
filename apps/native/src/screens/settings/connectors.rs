@@ -440,19 +440,7 @@ impl Settings {
                         .flex()
                         .flex_col()
                         .gap(px(space::X2))
-                        .child(
-                            div()
-                                .h(px(crate::theme::tokens::CONTROL_H_SM))
-                                .px(px(space::X2_5))
-                                .flex()
-                                .items_center()
-                                .rounded(px(crate::theme::tokens::RADIUS_CONTROL_SM))
-                                .border_1()
-                                .border_color(p.border)
-                                .bg(p.bg_field)
-                                .text_sm()
-                                .child(div().flex_1().child(Input::new(&input).appearance(false))),
-                        )
+                        .child(crate::ui::field::frame_sm(Input::new(&input).appearance(false), p))
                         .child(
                             div()
                                 .flex()

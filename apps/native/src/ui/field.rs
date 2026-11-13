@@ -1,0 +1,71 @@
+// A text field's frame, one for the whole app (the filled Select's look): the field tone, a strong hairline, the
+// control radius, the control height for one line. Inputs and textareas draw without their own chrome
+// (`appearance(false)`) inside it, so every field, select and search reads as the same family.
+use gpui_kit::{assets::IconName, *};
+
+use crate::{
+    theme::tokens::{self, Palette},
+    ui::{icon::icon, space},
+};
+
+/// One line: as tall as a filled Select, the text centred.
+pub fn frame(content: impl IntoElement, p: &Palette) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .h(px(tokens::CONTROL_H))
+        .px(px(space::X2_5))
+        .rounded(px(tokens::RADIUS_CONTROL))
+        .border_1()
+        .border_color(p.border_strong)
+        .bg(p.bg_field)
+        .text_sm()
+        .child(div().flex_1().min_w_0().child(content))
+}
+
+/// Several lines (a textarea): the same frame, growing with its text from the control height.
+pub fn area(content: impl IntoElement, p: &Palette) -> Div {
+    div()
+        .min_h(px(tokens::CONTROL_H))
+        .px(px(space::X2_5))
+        .py(px(space::X1_5))
+        .rounded(px(tokens::RADIUS_CONTROL))
+        .border_1()
+        .border_color(p.border_strong)
+        .bg(p.bg_field)
+        .text_sm()
+        .child(content)
+}
+
+/// A search: the one-line frame with the magnifier before the text.
+pub fn search(content: impl IntoElement, p: &Palette) -> Div {
+    frame(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(space::X2))
+            .child(icon(IconName::Search, 14.).text_color(p.text_dim))
+            .child(div().flex_1().min_w_0().child(content)),
+        p,
+    )
+}
+
+/// The frame in monospace (paths, cron, JSON).
+pub fn mono(content: impl IntoElement, p: &Palette, lines: bool) -> Div {
+    let inner = div().font_family(crate::ui::code::MONO).child(content);
+    if lines { area(inner, p) } else { frame(inner, p) }
+}
+
+/// One line in a dense place (a side panel, a popover, a settings row's control): the small control height.
+pub fn frame_sm(content: impl IntoElement, p: &Palette) -> Div {
+    frame(content, p)
+        .h(px(tokens::CONTROL_H_SM))
+        .rounded(px(tokens::RADIUS_CONTROL_SM))
+}
+
+/// A compact search (a side panel's filter, a picker).
+pub fn search_sm(content: impl IntoElement, p: &Palette) -> Div {
+    search(content, p)
+        .h(px(tokens::CONTROL_H_SM))
+        .rounded(px(tokens::RADIUS_CONTROL_SM))
+}

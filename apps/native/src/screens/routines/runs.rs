@@ -62,6 +62,8 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<OpenRun>, p: &the
     };
     div()
         .id(SharedString::from(format!("run-{}", run.id)))
+        .role(Role::Button)
+        .aria_label(format!("{title} · {meta}"))
         .flex()
         .items_center()
         .gap(px(space::X3))

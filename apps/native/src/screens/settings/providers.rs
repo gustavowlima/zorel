@@ -747,16 +747,7 @@ impl Settings {
                         .child(
                             div()
                                 .flex_1()
-                                .h(px(crate::theme::tokens::CONTROL_H_SM))
-                                .px(px(space::X2_5))
-                                .flex()
-                                .items_center()
-                                .rounded(px(crate::theme::tokens::RADIUS_CONTROL_SM))
-                                .border_1()
-                                .border_color(p.border)
-                                .bg(p.bg_field)
-                                .text_sm()
-                                .child(div().flex_1().child(Input::new(&field).appearance(false))),
+                                .child(crate::ui::field::frame_sm(Input::new(&field).appearance(false), p)),
                         )
                         .when_some(pr.key_url, |d, url| {
                             d.child(
@@ -965,16 +956,7 @@ impl Settings {
                         .child(
                             div()
                                 .flex_1()
-                                .h(px(crate::theme::tokens::CONTROL_H_SM))
-                                .px(px(space::X2_5))
-                                .flex()
-                                .items_center()
-                                .rounded(px(crate::theme::tokens::RADIUS_CONTROL_SM))
-                                .border_1()
-                                .border_color(p.border)
-                                .bg(p.bg_field)
-                                .text_sm()
-                                .child(div().flex_1().child(Input::new(&code).appearance(false))),
+                                .child(crate::ui::field::frame_sm(Input::new(&code).appearance(false), p)),
                         )
                         .child(
                             Button::new(

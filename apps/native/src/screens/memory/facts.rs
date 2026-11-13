@@ -93,7 +93,7 @@ impl MemoryScreen {
             .flex_col()
             .gap(px(space::X6))
             .w_full()
-            .max_w(px(760.))
+            .max_w(px(crate::ui::layout::PAGE_W))
             .mx_auto()
             .px(px(space::X6))
             .py(px(space::X6));
@@ -203,17 +203,7 @@ impl MemoryScreen {
         };
         let search = div()
             .w(px(220.))
-            .px(px(space::X2_5))
-            .py(px(space::X1))
-            .rounded(px(theme::tokens::RADIUS_CONTROL))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.bg_field)
-            .flex()
-            .items_center()
-            .gap(px(space::X2))
-            .child(icon(IconName::Search, 14.).text_color(p.text_dim))
-            .child(div().flex_1().child(Input::new(&self.query).appearance(false)));
+            .child(crate::ui::field::search(Input::new(&self.query).appearance(false), p));
         let head = div()
             .flex()
             .items_center()
@@ -261,18 +251,15 @@ impl MemoryScreen {
                 )
         });
         let teach = (tab == "all" || tab == "user").then(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X2_5))
-                .px(px(space::X3))
-                .py(px(space::X2))
-                .rounded(px(theme::tokens::RADIUS_CARD))
-                .border_1()
-                .border_color(p.border_strong)
-                .bg(p.bg_field)
-                .child(icon(IconName::Plus, 15.).text_color(p.text_dim))
-                .child(div().flex_1().child(Input::new(&self.teach).appearance(false)))
+            crate::ui::field::frame(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .child(icon(IconName::Plus, 14.).text_color(p.text_dim))
+                    .child(div().flex_1().child(Input::new(&self.teach).appearance(false))),
+                p,
+            )
         });
         let mut blocks: Vec<AnyElement> = Vec::new();
         for scope in &groups {
@@ -524,14 +511,8 @@ impl MemoryScreen {
         let scope_line = show_scope.then(|| (scope_mark(&m.scope, store, p), owner_name(&m.scope, store)));
         let forgotten = matches!(m.state, MemoryState::Forgotten);
         let text: AnyElement = match (&editing, &target) {
-            (Some(a), _) => div()
-                .px(px(space::X2_5))
-                .py(px(space::X1_5))
-                .rounded(px(theme::tokens::RADIUS_CONTROL))
-                .border_1()
+            (Some(a), _) => crate::ui::field::area(Textarea::new(a), p)
                 .border_color(p.accent_line)
-                .bg(p.bg_field)
-                .child(Textarea::new(a))
                 .into_any_element(),
             (None, Some(before)) => div()
                 .flex()

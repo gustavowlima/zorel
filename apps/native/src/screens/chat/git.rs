@@ -410,7 +410,9 @@ impl ChatScreen {
                         })),
                     ),
                 )
-                .children(files)
+                .children(
+                    files.map(|f| crate::ui::motion::enter(f, "git-files-open", crate::ui::motion::MENU_IN_MS, -4.)),
+                )
                 .into_any_element()
         });
         steps.push((
@@ -518,29 +520,8 @@ impl ChatScreen {
                             .flex()
                             .flex_col()
                             .gap(px(space::X2))
-                            .child(
-                                div()
-                                    .px(px(space::X2_5))
-                                    .h(px(tokens::CONTROL_H))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(tokens::RADIUS_CONTROL))
-                                    .border_1()
-                                    .border_color(p.border)
-                                    .bg(p.bg_field)
-                                    .child(div().flex_1().child(Input::new(&pr_title).appearance(false))),
-                            )
-                            .child(
-                                div()
-                                    .px(px(space::X2_5))
-                                    .py(px(space::X2))
-                                    .rounded(px(tokens::RADIUS_CONTROL))
-                                    .border_1()
-                                    .border_color(p.border)
-                                    .bg(p.bg_field)
-                                    .text_sm()
-                                    .child(Textarea::new(&pr_body)),
-                            )
+                            .child(crate::ui::field::frame(Input::new(&pr_title).appearance(false), p))
+                            .child(crate::ui::field::area(Textarea::new(&pr_body), p))
                             .child(
                                 div()
                                     .flex()
@@ -812,20 +793,7 @@ impl ChatScreen {
                             .child(t!("git.worktreeHint").into_owned()),
                     )
                 })
-                .child(
-                    div()
-                        .px(px(space::X2_5))
-                        .h(px(tokens::CONTROL_H_SM))
-                        .flex()
-                        .items_center()
-                        .rounded(px(tokens::RADIUS_CONTROL_SM))
-                        .border_1()
-                        .border_color(p.border)
-                        .bg(p.bg_field)
-                        .font_family(MONO)
-                        .text_sm()
-                        .child(div().flex_1().child(Input::new(&branch_name).appearance(false))),
-                )
+                .child(crate::ui::field::frame_sm(Input::new(&branch_name).appearance(false), p).font_family(MONO))
                 .child(
                     div()
                         .flex()

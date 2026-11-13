@@ -5,6 +5,10 @@ use gpui_kit::*;
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::space;
 
+/// The width of a page's content column (lists, settings, forms): one for every page, so moving between them the
+/// content doesn't jump. Usage (charts) and the chat keep wider columns of their own.
+pub const PAGE_W: f32 = 760.;
+
 pub fn card(p: &Palette) -> Div {
     div()
         .rounded(px(tokens::RADIUS_CARD))

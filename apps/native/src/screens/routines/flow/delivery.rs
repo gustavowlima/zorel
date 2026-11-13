@@ -159,6 +159,9 @@ impl FlowEditor {
             let c = c.to_string();
             div()
                 .id(SharedString::from(format!("channel-{c}")))
+                .role(Role::CheckBox)
+                .aria_label(t!(format!("routines.channels.{c}")).into_owned())
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
                 .px(px(space::X3))
                 .h(px(theme::tokens::CONTROL_H_SM))
                 .flex()

@@ -7,6 +7,7 @@ pub mod dialog;
 pub mod diff;
 pub mod drawer;
 pub mod face;
+pub mod field;
 pub mod header;
 pub mod icon;
 pub mod layout;

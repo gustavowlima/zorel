@@ -185,13 +185,7 @@ pub fn card(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .px(px(space::X3))
-                            .py(px(space::X1_5))
-                            .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
-                            .bg(p.bg_field)
-                            .border_1()
-                            .border_color(p.border)
-                            .child(Textarea::new(answer)),
+                            .child(crate::ui::field::area(Textarea::new(answer), p)),
                     )
                     .child(action(
                         "skip",

@@ -12,20 +12,6 @@ impl AgentPage {
             .when_some(hint, |d, h| d.child(div().text_xs().text_color(p.text_muted).child(h)))
     }
 
-    pub(super) fn boxed(content: impl IntoElement, p: &tokens::Palette) -> Div {
-        div()
-            .px(px(space::X2_5))
-            .py(px(space::X1_5))
-            .min_h(px(tokens::CONTROL_H))
-            .flex()
-            .items_center()
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.bg_field)
-            .child(div().flex_1().child(content))
-    }
-
     pub(super) fn limit_select(&self, a: &Agent, field: &'static str, steps: &[f64], current: Option<f64>) -> Select {
         let mut values: Vec<Option<f64>> = std::iter::once(None).chain(steps.iter().copied().map(Some)).collect();
         if let Some(c) = current.filter(|c| !steps.contains(c)) {
@@ -74,20 +60,20 @@ impl AgentPage {
                     .child(Self::field(
                         t!("agent.name").into_owned(),
                         None,
-                        Self::boxed(Input::new(&self.name).appearance(false), p).into_any_element(),
+                        crate::ui::field::frame(Input::new(&self.name).appearance(false), p).into_any_element(),
                         p,
                     ))
                     .child(Self::field(
                         t!("agent.titleField").into_owned(),
                         Some(t!("agent.titleHint").into_owned()),
-                        Self::boxed(Input::new(&self.title).appearance(false), p).into_any_element(),
+                        crate::ui::field::frame(Input::new(&self.title).appearance(false), p).into_any_element(),
                         p,
                     )),
             )
             .child(Self::field(
                 t!("agent.description").into_owned(),
                 Some(t!("agent.descriptionHint").into_owned()),
-                Self::boxed(Textarea::new(&self.description), p).into_any_element(),
+                crate::ui::field::area(Textarea::new(&self.description), p).into_any_element(),
                 p,
             ));
         let brain = vec![
@@ -120,7 +106,7 @@ impl AgentPage {
             .child(list(t!("agent.brain").into_owned(), brain, space::X3, p))
             .child(block(
                 t!("agent.instructions").into_owned(),
-                Self::boxed(Textarea::new(&self.instructions), p).items_start(),
+                crate::ui::field::area(Textarea::new(&self.instructions), p),
                 p,
             ))
             .into_any_element()

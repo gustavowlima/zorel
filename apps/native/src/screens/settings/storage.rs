@@ -289,6 +289,8 @@ impl Settings {
                 .join(" · ");
                 div()
                     .id(SharedString::from(format!("storage-chat-{id}")))
+                    .role(Role::Button)
+                    .aria_label(title.clone())
                     .flex()
                     .items_center()
                     .gap(px(space::X3))

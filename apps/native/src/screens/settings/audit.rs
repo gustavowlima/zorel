@@ -90,6 +90,7 @@ pub struct Audit {
     number: i64,
     search: Option<Entity<InputState>>,
     open: HashSet<String>,
+    collapse: crate::ui::collapse::Measured,
 }
 
 /// The icon of what was touched, and the tone of what happened to it.
@@ -197,17 +198,7 @@ impl Settings {
             .child(
                 div()
                     .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X2))
-                    .px(px(space::X2_5))
-                    .py(px(space::X1_5))
-                    .rounded(px(theme::tokens::RADIUS_CONTROL))
-                    .border_1()
-                    .border_color(p.border_strong)
-                    .bg(p.bg_field)
-                    .child(icon(IconName::Search, 14.).text_color(p.text_dim))
-                    .child(div().flex_1().child(Input::new(&search).appearance(false))),
+                    .child(crate::ui::field::search(Input::new(&search).appearance(false), p)),
             );
         let data = match self.audit.page.clone() {
             Some(Remote::Ready(v)) => v,
@@ -255,7 +246,7 @@ impl Settings {
         let blocks: Vec<AnyElement> = days
             .into_iter()
             .map(|(day, list_)| {
-                let rows: Vec<AnyElement> = list_.iter().map(|e| self.audit_row(e, p, cx)).collect();
+                let rows: Vec<AnyElement> = list_.iter().map(|e| self.audit_row(e, p, window, cx)).collect();
                 list(day, rows, space::X3 + 24. + space::X3, p).into_any_element()
             })
             .collect();
@@ -344,7 +335,7 @@ impl Settings {
     }
 
     /// One change: what happened (the fields of an update inline), who and when; Details opens all of it.
-    fn audit_row(&self, e: &Value, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn audit_row(&self, e: &Value, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let id = e["id"].as_str().unwrap_or("").to_string();
         let open = self.audit.open.contains(&id);
         let (glyph, fg, bg) = look(e, p);
@@ -470,7 +461,7 @@ impl Settings {
                                 })),
                             ),
                     )
-                    .when(open, |d| {
+                    .child({
                         let detail = |label: String, value: String| {
                             div()
                                 .flex()
@@ -478,46 +469,55 @@ impl Settings {
                                 .child(div().w(px(112.)).flex_none().text_color(p.text_muted).child(label))
                                 .child(div().flex_1().min_w_0().text_color(p.text_secondary).child(value))
                         };
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(space::X2))
-                                .mt(px(space::X1))
-                                .p(px(space::X3))
-                                .rounded(px(theme::tokens::RADIUS_CONTROL))
-                                .bg(p.bg_control)
-                                .text_sm()
-                                .children(changes.iter().map(|c| {
-                                    let before = shown(&c["before"]);
-                                    let value = if before == "—" {
-                                        shown(&c["after"])
-                                    } else {
-                                        format!("{before} → {}", shown(&c["after"]))
-                                    };
-                                    detail(field_name(c["field"].as_str().unwrap_or("")), value)
-                                }))
-                                .when_some(e["reason"].as_str(), |d, r| {
-                                    d.child(detail(t!("audit.reason").into_owned(), r.to_string()))
-                                })
-                                .child(detail(
-                                    t!("audit.outcome").into_owned(),
-                                    t!(format!("audit.outcomes.{}", e["outcome"].as_str().unwrap_or("success")))
-                                        .into_owned(),
-                                ))
-                                .child(detail(
-                                    t!("audit.target").into_owned(),
-                                    format!(
-                                        "{} · {}",
-                                        e["target"]["type"].as_str().unwrap_or(""),
-                                        e["target"]["id"].as_str().unwrap_or("")
-                                    ),
-                                ))
-                                .child(detail(
-                                    t!("audit.when").into_owned(),
-                                    format::time(at, format::now_ms(), format::lang()),
-                                )),
-                        )
+                        let details = div()
+                            .pt(px(space::X1))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(space::X2))
+                                    .p(px(space::X3))
+                                    .rounded(px(theme::tokens::RADIUS_CONTROL))
+                                    .bg(p.bg_control)
+                                    .text_sm()
+                                    .children(changes.iter().map(|c| {
+                                        let before = shown(&c["before"]);
+                                        let value = if before == "—" {
+                                            shown(&c["after"])
+                                        } else {
+                                            format!("{before} → {}", shown(&c["after"]))
+                                        };
+                                        detail(field_name(c["field"].as_str().unwrap_or("")), value)
+                                    }))
+                                    .when_some(e["reason"].as_str(), |d, r| {
+                                        d.child(detail(t!("audit.reason").into_owned(), r.to_string()))
+                                    })
+                                    .child(detail(
+                                        t!("audit.outcome").into_owned(),
+                                        t!(format!("audit.outcomes.{}", e["outcome"].as_str().unwrap_or("success")))
+                                            .into_owned(),
+                                    ))
+                                    .child(detail(
+                                        t!("audit.target").into_owned(),
+                                        format!(
+                                            "{} · {}",
+                                            e["target"]["type"].as_str().unwrap_or(""),
+                                            e["target"]["id"].as_str().unwrap_or("")
+                                        ),
+                                    ))
+                                    .child(detail(
+                                        t!("audit.when").into_owned(),
+                                        format::time(at, format::now_ms(), format::lang()),
+                                    )),
+                            )
+                            .into_any_element();
+                        // Opens and closes in place: the height springs, the details fade with it.
+                        let key = format!("audit-{id}");
+                        let height = self.audit.collapse.height(&key, open, window, cx);
+                        let view = cx.entity().downgrade();
+                        self.audit.collapse.wrap(&key, height, vec![details], move |cx| {
+                            let _ = view.update(cx, |_, cx| cx.notify());
+                        })
                     }),
             )
             .child(

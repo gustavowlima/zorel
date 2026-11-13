@@ -215,7 +215,7 @@ impl Routines {
             .flex_col()
             .gap(px(space::X6))
             .w_full()
-            .max_w(px(760.))
+            .max_w(px(crate::ui::layout::PAGE_W))
             .mx_auto()
             .px(px(space::X6))
             .py(px(space::X6));

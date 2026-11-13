@@ -303,7 +303,7 @@ impl Agents {
         div().id("agents").size_full().overflow_y_scroll().child(
             div()
                 .w_full()
-                .max_w(px(720.))
+                .max_w(px(crate::ui::layout::PAGE_W))
                 .mx_auto()
                 .px(px(space::X6))
                 .py(px(space::X6))

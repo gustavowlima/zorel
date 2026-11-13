@@ -425,18 +425,8 @@ pub fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, 
     let mut rows: Vec<AnyElement> = Vec::new();
     if let Some(q) = query {
         rows.push(
-            div()
-                .flex()
+            crate::ui::field::search_sm(Input::new(&q).appearance(false), p)
                 .flex_none()
-                .items_center()
-                .gap(px(space::X2))
-                .h(px(tokens::CONTROL_H_SM))
-                .px(px(space::X2_5))
-                .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .bg(p.bg_field)
-                .text_sm()
-                .child(icon(IconName::Search, icon::SM).text_color(p.text_muted))
-                .child(div().flex_1().child(Input::new(&q).appearance(false)))
                 .into_any_element(),
         );
     }

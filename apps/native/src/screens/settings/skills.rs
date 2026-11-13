@@ -552,17 +552,6 @@ impl Settings {
                 }),
             )
             .filled();
-            let framed = |el: AnyElement| {
-                div()
-                    .px(px(space::X2_5))
-                    .py(px(space::X1_5))
-                    .rounded(px(theme::tokens::RADIUS_CONTROL))
-                    .border_1()
-                    .border_color(p.border_strong)
-                    .bg(p.bg_field)
-                    .child(el)
-                    .into_any_element()
-            };
             let body = div()
                 .flex()
                 .flex_col()
@@ -576,13 +565,13 @@ impl Settings {
                 .child(crate::ui::drawer::field(
                     t!("knowledge.titleField").into_owned(),
                     None,
-                    framed(Input::new(&title).appearance(false).into_any_element()),
+                    crate::ui::field::frame(Input::new(&title).appearance(false), p).into_any_element(),
                     window,
                 ))
                 .child(crate::ui::drawer::field(
                     t!("knowledge.steps").into_owned(),
                     None,
-                    framed(Textarea::new(&steps).into_any_element()),
+                    crate::ui::field::area(Textarea::new(&steps), p).into_any_element(),
                     window,
                 ));
             let ready = !title.read(cx).value().trim().is_empty() && !steps.read(cx).value().trim().is_empty();

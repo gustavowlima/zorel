@@ -386,24 +386,10 @@ impl ChatScreen {
                     .gap(px(space::X2))
                     .px(px(space::X3))
                     .py(px(space::X2))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .h(px(tokens::CONTROL_H_SM))
-                            .px(px(space::X2_5))
-                            .rounded(px(tokens::RADIUS_CONTROL_SM))
-                            .bg(p.bg_field)
-                            .text_sm()
-                            .child(icon(IconName::Search, icon::SM).text_color(p.text_muted))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(gpui_kit::component::input::Input::new(&query).appearance(false)),
-                            ),
-                    )
+                    .child(div().flex_1().child(crate::ui::field::search_sm(
+                        gpui_kit::component::input::Input::new(&query).appearance(false),
+                        p,
+                    )))
                     .child(
                         Button::icon_only(
                             "files-collapse",

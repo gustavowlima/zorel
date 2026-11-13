@@ -255,7 +255,7 @@ impl Inbox {
         // The title and the filter sit in the window's strip (app.rs › strip, Inbox::tabs).
         let page = div().id("inbox").flex_1().min_h_0().overflow_y_scroll().child(
             div()
-                .max_w(px(720.))
+                .max_w(px(crate::ui::layout::PAGE_W))
                 .mx_auto()
                 .px(px(space::X6))
                 .py(px(space::X6))
