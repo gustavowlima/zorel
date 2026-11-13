@@ -47,6 +47,7 @@ struct Root {
     usage: Option<Entity<crate::screens::usage::Usage>>,
     routines: Option<Entity<crate::screens::routines::Routines>>,
     flow: Option<Entity<crate::screens::routines::flow::FlowEditor>>,
+    trace: Option<Entity<crate::screens::routines::flow::RunTrace>>,
     /// The agent page open now (made per visit).
     agent_page: Option<Entity<crate::screens::agent_page::AgentPage>>,
     project: Option<Entity<crate::screens::project::ProjectPage>>,
@@ -99,6 +100,7 @@ impl Root {
             usage: None,
             routines: None,
             flow: None,
+            trace: None,
             agent_page: None,
             project: None,
             settings: None,
@@ -261,6 +263,23 @@ impl Root {
             Route::Routines => {
                 if let Some(r) = &self.routines {
                     r.update(cx, |r, cx| r.reload(cx));
+                }
+            }
+            Route::RoutineRun { id, run } => {
+                if let Some(store) = self.store.clone() {
+                    use crate::screens::routines::flow::{FlowEvent, RunTrace};
+                    match &self.trace {
+                        Some(t) => t.update(cx, |t, cx| t.open(id.clone(), run.clone(), cx)),
+                        None => {
+                            let t = cx.new(|cx| RunTrace::new(store, id.clone(), run.clone(), cx));
+                            cx.subscribe_in(&t, window, |this, _, event: &FlowEvent, window, cx| match event {
+                                FlowEvent::Navigate(route) => this.navigate(route.clone(), window, cx),
+                            })
+                            .detach();
+                            cx.observe(&t, |_, _, cx| cx.notify()).detach(); // the strip holds its outcome
+                            self.trace = Some(t);
+                        }
+                    }
                 }
             }
             Route::RoutineFlow { id } => {
@@ -451,6 +470,7 @@ impl Root {
             Route::Usage => self.usage.clone().map(|u| u.into_any_element()),
             Route::Routines => self.routines.clone().map(|r| r.into_any_element()),
             Route::RoutineFlow { .. } => self.flow.clone().map(|f| f.into_any_element()),
+            Route::RoutineRun { .. } => self.trace.clone().map(|t| t.into_any_element()),
             Route::Agent { .. } => self.agent_page.clone().map(|a| a.into_any_element()),
             Route::Project { .. } => self.project.clone().map(|p| p.into_any_element()),
             Route::Settings { .. } => self.settings.clone().map(|s| s.into_any_element()),
@@ -538,6 +558,19 @@ impl Root {
                 let header = Header::new(t!("agents.title").into_owned()).context(store.agent_name(Some(id)));
                 match &self.agent_page {
                     Some(page) => header.tabs(crate::screens::agent_page::AgentPage::tabs(page, cx)),
+                    None => header,
+                }
+            }
+            Route::RoutineRun { id, .. } => {
+                let name = store
+                    .routines
+                    .iter()
+                    .find(|r| &r.id == id)
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default();
+                let header = Header::new(t!("routines.title").into_owned()).context(name);
+                match &self.trace {
+                    Some(t) => header.trailing(crate::screens::routines::flow::RunTrace::actions(t, cx)),
                     None => header,
                 }
             }

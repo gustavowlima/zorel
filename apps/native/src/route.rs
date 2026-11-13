@@ -28,6 +28,11 @@ pub enum Route {
     RoutineFlow {
         id: String,
     },
+    /// One run of a routine, step by step.
+    RoutineRun {
+        id: String,
+        run: String,
+    },
     /// A project's page: its team, chats and brief, its own agents.
     Project {
         id: String,

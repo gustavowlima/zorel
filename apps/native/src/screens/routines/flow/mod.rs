@@ -4,5 +4,7 @@ mod editor;
 mod fields;
 pub mod kinds;
 pub mod model;
+mod trace;
 
 pub use editor::{FlowEditor, FlowEvent};
+pub use trace::RunTrace;

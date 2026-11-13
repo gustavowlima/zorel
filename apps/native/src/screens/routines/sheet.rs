@@ -149,6 +149,21 @@ impl Routines {
                         .size(Size::Sm)
                         .on_click(go(Route::Agent { id: r.agent_id.clone() })),
                 );
+            let open_run = |x: &RoutineRun| -> Option<super::runs::OpenRun> {
+                let route = match x.version {
+                    Some(_) => Route::RoutineRun {
+                        id: r.id.clone(),
+                        run: x.id.clone(),
+                    },
+                    None if x.message_id.is_some() => Route::Chat { id: r.chat_id.clone() },
+                    None => return None,
+                };
+                let page = page.clone();
+                Some(Rc::new(move |window: &mut Window, cx: &mut App| {
+                    window.close_dialog(cx);
+                    page.update(cx, |_, cx| cx.emit(RoutinesEvent::Navigate(route.clone())));
+                }))
+            };
             let loaded = runs.borrow().clone();
             let pressed = loaded
                 .as_ref()
@@ -159,7 +174,7 @@ impl Routines {
                     let rows: Vec<AnyElement> = if l.is_empty() {
                         vec![note(t!("routines.runs.empty").into_owned(), p)]
                     } else {
-                        l.iter().take(20).map(|x| run_row(x, now, &store, p)).collect()
+                        l.iter().take(20).map(|x| run_row(x, now, open_run(x), p)).collect()
                     };
                     list(t!("routines.history").into_owned(), rows, space::X3 + 8. + space::X3, p).into_any_element()
                 }
@@ -176,7 +191,12 @@ impl Routines {
                             .flex_col()
                             .gap(px(space::X2))
                             .child(heading(t!("routines.thisRun").into_owned(), p))
-                            .child(list(String::new(), vec![run_row(&x, now, &store, p)], space::X3, p)),
+                            .child(list(
+                                String::new(),
+                                vec![run_row(&x, now, open_run(&x), p)],
+                                space::X3,
+                                p,
+                            )),
                     )
                 })
                 .child(actions)

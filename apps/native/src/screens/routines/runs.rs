@@ -1,15 +1,13 @@
-// Routines › a routine's runs (its history) and deleting it.
-use std::{cell::RefCell, rc::Rc};
+// Routines › one run as a row (its outcome, summary, when and how it started) and deleting a routine.
+use std::rc::Rc;
 
-use gpui_kit::{component::WindowExt as _, *};
+use gpui_kit::{assets::IconName, component::WindowExt as _, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::Value;
 
 use crate::{
     format,
     net::types::{Routine, RoutineRun, RoutineRunOutcome, RoutineRunState},
-    runtime,
-    screens::settings::{list, note},
     state::store::{Method, Store},
     theme,
     ui::{
@@ -18,54 +16,17 @@ use crate::{
     },
 };
 
-/// A routine's runs, newest first: how each ended, its summary, when and what started it.
-pub(super) fn history_dialog(store: &Entity<Store>, r: &Routine, window: &mut Window, cx: &mut App) {
-    let runs: Rc<RefCell<Option<Vec<RoutineRun>>>> = Rc::default();
-    let http = store.read(cx).http.clone();
-    let path = format!("/api/routines/{}/runs", r.id);
-    let filled = runs.clone();
-    window
-        .spawn(cx, async move |cx| {
-            let got = runtime::spawn(async move { http.get::<Vec<RoutineRun>>(&path).await }).await;
-            *filled.borrow_mut() = Some(got.ok().and_then(Result::ok).unwrap_or_default());
-            let _ = cx.update(|window, _| window.refresh());
-        })
-        .detach();
-    let (title, store) = (t!("routines.historyFor", name = r.name).into_owned(), store.clone());
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let p = theme::palette(window);
-        let now = format::now_ms();
-        let body: AnyElement = match runs.borrow().as_ref() {
-            None => crate::ui::skeleton::rows("routine-runs-sk", 3, window, cx),
-            Some(runs) => {
-                let rows: Vec<AnyElement> = if runs.is_empty() {
-                    vec![note(t!("routines.runs.empty").into_owned(), p)]
-                } else {
-                    runs.iter().map(|run| run_row(run, now, &store, p)).collect()
-                };
-                list(String::new(), rows, space::X3 + 8. + space::X3, p).into_any_element()
-            }
-        };
-        crate::ui::dialog::sheet(
-            dialog,
-            window,
-            crate::ui::dialog::Width::Lg,
-            crate::ui::dialog::Sheet {
-                title: title.clone(),
-                description: None,
-                body: Some(body),
-                actions: vec![
-                    Button::new("close", t!("common.close").into_owned())
-                        .on_click(|_, window, cx| window.close_dialog(cx))
-                        .into_any_element(),
-                ],
-            },
-        )
-    });
-}
-
 /// One run: the outcome's dot, its summary, and when and how it started.
-pub(super) fn run_row(run: &RoutineRun, now: f64, _store: &Entity<Store>, p: &theme::tokens::Palette) -> AnyElement {
+/// What pressing a run does (its steps, or the reply in its chat).
+pub(super) type OpenRun = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// `open`: what pressing it does (its steps, or the reply in its chat); none for a row that only tells.
+pub(super) fn run_row(
+    run: &RoutineRun,
+    now: f64,
+    open: Option<OpenRun>,
+    p: &theme::tokens::Palette,
+) -> AnyElement {
     let outcome = run.outcome.as_ref().map(|o| match o {
         RoutineRunOutcome::Nothing => "nothing",
         RoutineRunOutcome::Something => "something",
@@ -97,6 +58,7 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, _store: &Entity<Store>, p: &th
     .flatten()
     .collect::<Vec<_>>()
     .join(" · ");
+    let clickable = open.is_some();
     let dot = div().flex_none().size(px(8.)).rounded_full();
     let dot = match outcome {
         Some("needs") => dot.bg(p.warning),
@@ -104,11 +66,15 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, _store: &Entity<Store>, p: &th
         _ => dot.border_1().border_color(p.text_dim),
     };
     div()
+        .id(SharedString::from(format!("run-{}", run.id)))
         .flex()
         .items_center()
         .gap(px(space::X3))
         .px(px(space::X3))
         .py(px(space::X2_5))
+        .rounded(px(theme::tokens::RADIUS_ROW))
+        .when(open.is_some(), |d| d.cursor_pointer().hover(|d| d.bg(p.bg_control)))
+        .when_some(open, |d, open| d.on_click(move |_, window, cx| open(window, cx)))
         .child(dot)
         .child(
             div()
@@ -119,6 +85,9 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, _store: &Entity<Store>, p: &th
                 .child(div().truncate().child(title))
                 .child(div().truncate().text_sm().text_color(p.text_muted).child(meta)),
         )
+        .when(clickable, |d| {
+            d.child(crate::ui::icon::icon(IconName::ChevronRight, 14.).text_color(p.text_dim))
+        })
         .into_any_element()
 }
 

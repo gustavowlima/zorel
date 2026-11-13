@@ -17,7 +17,7 @@ mod week;
 
 pub use week::view_switch;
 
-use runs::{delete_dialog, history_dialog};
+use runs::delete_dialog;
 
 use crate::{
     format,
@@ -372,7 +372,7 @@ impl Routines {
                     let _ = view.update(cx, |_, cx| cx.emit(RoutinesEvent::Navigate(route.clone())));
                 }
             };
-            let (store_h, store_d, rh, rd) = (store.clone(), store.clone(), r.clone(), r.clone());
+            let (store_d, rh, rd) = (store.clone(), r.clone(), r.clone());
             let (run, run_id) = (view.clone(), r.id.clone());
             Menu::default()
                 .item(t!("routines.runNow").into_owned(), move |_, cx| {
@@ -386,8 +386,13 @@ impl Routines {
                     t!("routines.openChat").into_owned(),
                     go(Route::Chat { id: r.chat_id.clone() }),
                 )
-                .item(t!("routines.history").into_owned(), move |window, cx| {
-                    history_dialog(&store_h, &rh, window, cx)
+                .item(t!("routines.history").into_owned(), {
+                    let (view, id) = (view.clone(), rh.id.clone());
+                    move |window, cx| {
+                        if let Some(page) = view.upgrade() {
+                            Routines::sheet_dialog(&page, id.clone(), None, window, cx)
+                        }
+                    }
                 })
                 .item(
                     t!("routines.openAgent", name = agent).into_owned(),
