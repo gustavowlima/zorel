@@ -48,6 +48,8 @@ pub struct Routines {
     week_scroll: ScrollHandle,
     /// The week was opened on the working hours (once).
     placed: bool,
+    /// Which way the last week move went (-1 back, 1 forward, 0 none): the new week slides in from that side.
+    slide: f32,
 }
 
 const DAY_MS: f64 = 86_400_000.;
@@ -161,6 +163,7 @@ impl Routines {
             week: crate::state::remote::Remote::Loading,
             week_scroll: ScrollHandle::new(),
             placed: false,
+            slide: 0.,
         };
         this.load_week(cx);
         this
@@ -252,6 +255,7 @@ impl Routines {
         let page = page.children(blocks).when_some(self.error.clone(), |d, e| {
             d.child(div().text_sm().text_color(p.danger).child(e))
         });
+        let page = crate::ui::motion::enter(page, "routines-view-list", crate::ui::motion::PAGE_MS, 6.);
         div()
             .id("routines")
             .size_full()

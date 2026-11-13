@@ -19,7 +19,7 @@ use crate::{
     ui::{
         button::{Button, Size, Variant},
         face::AgentFace,
-        space,
+        motion, space,
     },
 };
 
@@ -105,6 +105,7 @@ impl Routines {
     }
 
     fn move_week(&mut self, offset: i64, cx: &mut Context<Self>) {
+        self.slide = (offset - self.offset).signum() as f32;
         self.offset = offset;
         self.week = Remote::Loading;
         self.load_week(cx);
@@ -190,7 +191,12 @@ impl Routines {
                         .size(Size::Sm)
                         .on_click(cx.listener(move |this, _, _, cx| this.move_week(offset + 1, cx))),
                     )
-                    .child(div().ml(px(space::X1)).font_weight(FontWeight::MEDIUM).child(range))
+                    .child(crate::ui::motion::enter(
+                        div().ml(px(space::X1)).font_weight(FontWeight::MEDIUM).child(range),
+                        SharedString::from(format!("week-range-{offset}")),
+                        motion::PAGE_MS,
+                        4.,
+                    ))
                     .when(offset != 0, |d| {
                         d.child(
                             Button::new("week-today", t!("routines.thisWeek").into_owned())
@@ -258,6 +264,16 @@ impl Routines {
             .into_any_element()
     }
 
+    /// The week's days, sliding in from the side the person moved to (fading in on the first paint), once per week.
+    fn sliding(&self, key: &str, days: impl IntoIterator<Item = impl IntoElement>) -> AnyElement {
+        motion::slide_in(
+            div().flex().flex_1().min_w_0().children(days),
+            SharedString::from(format!("{key}-{}", self.offset)),
+            motion::SLIDE_MS,
+            32. * self.slide,
+        )
+    }
+
     pub(super) fn week_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let now = format::now_ms();
@@ -298,36 +314,39 @@ impl Routines {
             .border_b_1()
             .border_color(p.border)
             .child(div().flex_none().w(px(HOURS_W)))
-            .children((0..7).map(|d| {
-                let (name, number) = format::weekday_short(from + d as f64 * DAY_MS);
-                let is_today = d == today;
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(space::X1_5))
-                    .border_l_1()
-                    .border_color(p.border)
-                    .text_sm()
-                    .text_color(if is_today { p.text } else { p.text_muted })
-                    .child(name)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(22.))
-                            .rounded_full()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .map(|n| match (is_today, d > 4) {
-                                (true, _) => n.bg(p.accent_soft).text_color(p.accent_text),
-                                (false, true) => n.text_color(p.text_dim),
-                                _ => n.text_color(p.text),
-                            })
-                            .child(number.to_string()),
-                    )
-            }));
+            .child(self.sliding(
+                "week-head",
+                (0..7).map(|d| {
+                    let (name, number) = format::weekday_short(from + d as f64 * DAY_MS);
+                    let is_today = d == today;
+                    div()
+                        .flex_1()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(space::X1_5))
+                        .border_l_1()
+                        .border_color(p.border)
+                        .text_sm()
+                        .text_color(if is_today { p.text } else { p.text_muted })
+                        .child(name)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(22.))
+                                .rounded_full()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .map(|n| match (is_today, d > 4) {
+                                    (true, _) => n.bg(p.accent_soft).text_color(p.accent_text),
+                                    (false, true) => n.text_color(p.text_dim),
+                                    _ => n.text_color(p.text),
+                                })
+                                .child(number.to_string()),
+                        )
+                }),
+            ));
         let now_minutes = format::minutes_of(now);
         let hours = div()
             .relative()
@@ -369,7 +388,7 @@ impl Routines {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.week_scroll)
-            .child(div().flex().child(hours).children(columns));
+            .child(div().flex().child(hours).child(self.sliding("week-cols", columns)));
         let card = div()
             .flex()
             .flex_col()
@@ -480,7 +499,8 @@ impl Routines {
             .into_iter()
             .zip(menus)
             .zip(tones)
-            .map(|((b, items), tone)| {
+            .enumerate()
+            .map(|(i, ((b, items), tone))| {
                 let (border, bg, text) = match b.look {
                     Look::Needs => (crate::ui::motion::fade(p.warning, 0.5), p.bg_raised, p.warning),
                     Look::Something => (p.border_strong, p.bg_raised, p.text),
@@ -489,10 +509,13 @@ impl Routines {
                 };
                 let chat = b.chat.clone();
                 let key = ElementId::from(SharedString::from(format!("week-block-{}", b.key)));
+                let top = top_of(b.minutes);
+                // Arriving with the week: each fades in and settles 4px, the days and hours after one another.
+                let delay = (d as u64 * 40 + i as u64 * 30).min(320);
                 let block = div()
                     .id(key.clone())
                     .absolute()
-                    .top(px(top_of(b.minutes)))
+                    .top(px(top))
                     .h(px(BLOCK_PX))
                     .left(px(4. + b.lane as f32 * CASCADE_PX))
                     .right(px(4.))
@@ -527,10 +550,26 @@ impl Routines {
                         let tip = format!("{}: {}", b.title, b.meta);
                         move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
                     });
-                match items {
+                let block = match items {
                     Some(items) => crate::ui::menu::on_right_click(&key, block, items, window, cx),
                     None => block.into_any_element(),
-                }
+                };
+                let total = motion::ENTER_MS + delay;
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(block)
+                    .with_animation(
+                        SharedString::from(format!("week-in-{}-{}", self.offset, b.key)),
+                        Animation::new(motion::ms(total)),
+                        move |el, t| {
+                            let t = motion::ease_out_quint(
+                                ((t * total as f32 - delay as f32) / motion::ENTER_MS as f32).clamp(0., 1.),
+                            );
+                            el.opacity(t).top(px(4. * (1. - t)))
+                        },
+                    )
+                    .into_any_element()
             })
             .collect();
         div()
@@ -575,6 +614,21 @@ impl Routines {
                         .top(px(top_of(now_minutes) - 1.))
                         .h(px(2.))
                         .bg(p.accent)
+                        .child(
+                            // A soft ring breathing out of the now dot (still under reduced motion).
+                            div()
+                                .absolute()
+                                .left(px(-9.))
+                                .top(px(-8.))
+                                .size(px(18.))
+                                .rounded_full()
+                                .bg(p.accent)
+                                .with_animation(
+                                    "week-now-pulse",
+                                    Animation::new(motion::ms(2000)).repeat(),
+                                    |el, t| el.opacity(0.35 * (1. - t)),
+                                ),
+                        )
                         .child(
                             div()
                                 .absolute()
