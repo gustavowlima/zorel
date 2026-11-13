@@ -59,6 +59,10 @@ pub struct Store {
     pub approvals: Vec<Approval>,
     /// All agents paused (Settings › General, the sidebar's Pause).
     pub paused: bool,
+    /// When the person's day usually starts, in minutes after midnight ("when my day starts" routines).
+    pub day_start: f64,
+    /// Quiet hours as minutes after midnight (from, to); `to` before `from` crosses midnight.
+    pub quiet: Option<(f64, f64)>,
     /// Subscription limits are being read again (the refresh button spins and waits).
     pub refreshing_limits: bool,
     /// Approvals are being re-read; `Some(true)` when statuses moved meanwhile (read once more after).
@@ -75,6 +79,8 @@ impl Store {
             projects: Vec::new(),
             chats: ChatList::default(),
             routines: Vec::new(),
+            day_start: 9. * 60.,
+            quiet: None,
             accounts: Vec::new(),
             teams: Vec::new(),
             models: Vec::new(),
@@ -117,6 +123,18 @@ impl Store {
                 set(&mut this.chats.chats, chats.map(|l| l.0));
                 set(&mut this.routines, routines.map(|l| l.0));
                 set(&mut this.accounts, accounts.map(|l| l.0));
+                if let Ok(p) = &preferences {
+                    this.day_start = p.time_profile.day_start_minutes;
+                    let minutes = |hm: &str| {
+                        let (h, m) = hm.split_once(':')?;
+                        Some(h.parse::<f64>().ok()? * 60. + m.parse::<f64>().ok()?)
+                    };
+                    this.quiet = p
+                        .time_profile
+                        .quiet_hours
+                        .as_ref()
+                        .and_then(|q| Some((minutes(&q.from)?, minutes(&q.to)?)));
+                }
                 set(&mut this.paused, preferences.map(|p| p.paused));
                 set(&mut this.teams, teams.map(|l| l.0));
                 set(&mut this.models, models.map(|l| l.0));

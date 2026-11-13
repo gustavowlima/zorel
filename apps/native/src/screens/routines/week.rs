@@ -1,0 +1,616 @@
+// Routines › Week (apps/web/src/features/routine-week.tsx): seven days, each run at its time, filled by how it ended
+// (needs you, something new, nothing new), the coming ones dashed; quiet hours shaded, a dashed line where the day
+// usually starts, the now line across today. A run opens its chat; an empty half hour starts a new routine there.
+// The days stay on top while the hours scroll under them, opened an hour before the day starts.
+// ponytail: no dragging a coming run to move its schedule yet (the web's moveCron); the routine's ⋯ edits it.
+use std::rc::Rc;
+
+use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
+use rust_i18n::t;
+
+use super::{DAY_MS, Routines, RoutinesEvent};
+use crate::{
+    format,
+    net::types::{RoutineRunOutcome, RoutineRunState, RoutineWeek},
+    route::Route,
+    runtime,
+    state::remote::Remote,
+    theme::{self, tokens::Palette},
+    ui::{
+        button::{Button, Size, Variant},
+        face::AgentFace,
+        space,
+    },
+};
+
+const HOUR_PX: f32 = 44.;
+const BLOCK_PX: f32 = 38.;
+const HOURS_W: f32 = 52.;
+const HEAD_H: f32 = 44.;
+const CASCADE_PX: f32 = 14.;
+
+/// How a block looks: how its run ended, or that it's still to come.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Look {
+    Needs,
+    Something,
+    Nothing,
+    Planned,
+}
+
+/// One block on the week: its day (0 = Monday), minutes after midnight, its lane among the ones it overlaps.
+#[derive(Clone, Debug)]
+struct Block {
+    key: String,
+    day: i64,
+    minutes: f64,
+    title: String,
+    meta: String,
+    look: Look,
+    agent: String,
+    chat: String,
+    lane: usize,
+}
+
+/// Blocks close in time cascade, like a calendar: each takes the first lane free among the ones it overlaps (and
+/// sits that many steps to the right, on top).
+fn lanes(mut blocks: Vec<Block>, span: f64) -> Vec<Block> {
+    blocks.sort_by(|a, b| a.minutes.total_cmp(&b.minutes));
+    let (mut out, mut group): (Vec<Block>, Vec<Block>) = (Vec::new(), Vec::new());
+    let mut end = f64::MIN;
+    for mut b in blocks {
+        if b.minutes >= end {
+            out.append(&mut group);
+        }
+        let busy: Vec<usize> = group
+            .iter()
+            .filter(|g| g.minutes + span > b.minutes)
+            .map(|g| g.lane)
+            .collect();
+        b.lane = (0..).find(|l| !busy.contains(l)).unwrap_or(0);
+        end = end.max(b.minutes + span);
+        group.push(b);
+    }
+    out.append(&mut group);
+    out
+}
+
+/// Where a time sits in the grid, kept inside the day.
+fn top_of(minutes: f64) -> f32 {
+    ((minutes / 60.) as f32 * HOUR_PX).clamp(0., 24. * HOUR_PX - BLOCK_PX)
+}
+
+impl Routines {
+    /// The week's runs and the coming ones, read again on every visit and every week moved to.
+    pub(super) fn load_week(&mut self, cx: &mut Context<Self>) {
+        let http = self.store.read(cx).http.clone();
+        let from = format::week_start(format::now_ms(), self.offset);
+        let path = format!(
+            "/api/routine-runs?from={}&to={}",
+            from as i64,
+            (from + 7. * DAY_MS) as i64
+        );
+        cx.spawn(async move |this, cx| {
+            let got = runtime::spawn(async move { http.get::<RoutineWeek>(&path).await }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.week = match got {
+                    Ok(Ok(week)) => Remote::Ready(week),
+                    _ => Remote::Failed,
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn move_week(&mut self, offset: i64, cx: &mut Context<Self>) {
+        self.offset = offset;
+        self.week = Remote::Loading;
+        self.load_week(cx);
+        cx.notify();
+    }
+
+    fn blocks(&self, week: &RoutineWeek, from: f64, cx: &App) -> Vec<Block> {
+        let store = self.store.read(cx);
+        let routine = |id: &str| store.routines.iter().find(|r| r.id == id);
+        let day = |at: f64| ((at - from) / DAY_MS).floor() as i64;
+        let runs = week.runs.iter().filter_map(|run| {
+            let r = routine(&run.routine_id)?;
+            let (look, key) = match run.outcome.as_ref()? {
+                RoutineRunOutcome::Needs => (Look::Needs, "needs"),
+                RoutineRunOutcome::Something => (Look::Something, "something"),
+                RoutineRunOutcome::Nothing => (Look::Nothing, "nothing"),
+            };
+            Some(Block {
+                key: run.id.clone(),
+                day: day(run.created_at),
+                minutes: format::minutes_of(run.created_at),
+                title: r.name.clone(),
+                meta: if run.summary.is_empty() {
+                    t!(format!("routines.runs.outcome.{key}")).into_owned()
+                } else {
+                    run.summary.clone()
+                },
+                look,
+                agent: r.agent_id.clone(),
+                chat: r.chat_id.clone(),
+                lane: 0,
+            })
+        });
+        let planned = week.planned.iter().enumerate().filter_map(|(i, p)| {
+            let r = routine(&p.routine_id)?;
+            Some(Block {
+                key: format!("p{i}"),
+                day: day(p.at),
+                minutes: format::minutes_of(p.at),
+                title: r.name.clone(),
+                meta: t!("routines.legend.planned").into_owned(),
+                look: Look::Planned,
+                agent: r.agent_id.clone(),
+                chat: r.chat_id.clone(),
+                lane: 0,
+            })
+        });
+        runs.chain(planned).collect()
+    }
+
+    /// The bar over the grid: the weeks before and after, the range, back to this week, and what the shapes mean.
+    fn week_bar(&self, from: f64, done: usize, needs: usize, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let l = format::lang();
+        let range = format!(
+            "{} – {}",
+            format::day_month(from, l),
+            format::date(from + 6. * DAY_MS, l)
+        );
+        let offset = self.offset;
+        let legend = |swatch: Div, label: String| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X1_5))
+                .child(swatch)
+                .child(label)
+        };
+        let dot = || div().flex_none().size(px(8.)).rounded_full();
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(space::X4))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X1))
+                    .child(
+                        Button::icon_only("week-prev", IconName::ChevronLeft, t!("routines.prevWeek").into_owned())
+                            .size(Size::Sm)
+                            .on_click(cx.listener(move |this, _, _, cx| this.move_week(offset - 1, cx))),
+                    )
+                    .child(
+                        Button::icon_only(
+                            "week-next",
+                            IconName::ChevronRight,
+                            t!("routines.nextWeek").into_owned(),
+                        )
+                        .size(Size::Sm)
+                        .on_click(cx.listener(move |this, _, _, cx| this.move_week(offset + 1, cx))),
+                    )
+                    .child(div().ml(px(space::X1)).font_weight(FontWeight::MEDIUM).child(range))
+                    .when(offset != 0, |d| {
+                        d.child(
+                            Button::new("week-today", t!("routines.thisWeek").into_owned())
+                                .variant(Variant::Secondary)
+                                .size(Size::Sm)
+                                .on_click(cx.listener(|this, _, _, cx| this.move_week(0, cx))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(space::X4))
+                    .text_sm()
+                    .text_color(p.text_muted)
+                    .child(legend(dot().bg(p.warning), t!("routines.legend.needs").into_owned()))
+                    .child(legend(dot().bg(p.text), t!("routines.legend.something").into_owned()))
+                    .child(legend(
+                        dot().border_1().border_color(p.text_dim),
+                        t!("routines.legend.nothing").into_owned(),
+                    ))
+                    .child(legend(
+                        div()
+                            .w(px(12.))
+                            .h(px(8.))
+                            .rounded(px(2.))
+                            .border_1()
+                            .border_dashed()
+                            .border_color(p.text_dim),
+                        t!("routines.legend.planned").into_owned(),
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .ml_auto()
+                    .text_sm()
+                    .text_color(p.text_muted)
+                    .when(done > 0, |d| d.child(format!("{} {done}", t!("routines.stats.runs"))))
+                    .when(needs > 0, |d| {
+                        d.child(
+                            Button::new("week-needs", crate::i18n::tn("routines.sideNeeds", needs as i64))
+                                .variant(Variant::Ghost)
+                                .size(Size::Sm)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(RoutinesEvent::Navigate(Route::Inbox)))),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn week_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette(window);
+        let now = format::now_ms();
+        let from = format::week_start(now, self.offset);
+        let (day_start, quiet) = {
+            let s = self.store.read(cx);
+            (s.day_start, s.quiet)
+        };
+        // Open on the working hours once: an hour before the day starts.
+        if !self.placed {
+            self.placed = true;
+            self.week_scroll
+                .set_offset(point(px(0.), -px(((day_start / 60. - 1.).max(0.)) as f32 * HOUR_PX)));
+        }
+        let week = match &self.week {
+            Remote::Ready(w) => Some(w.clone()),
+            _ => None,
+        };
+        let blocks = week.as_ref().map(|w| self.blocks(w, from, cx)).unwrap_or_default();
+        let (done, needs) = week.as_ref().map_or((0, 0), |w| {
+            let done: Vec<_> = w
+                .runs
+                .iter()
+                .filter(|r| matches!(r.state, RoutineRunState::Done))
+                .collect();
+            let needs = done
+                .iter()
+                .filter(|r| matches!(r.outcome, Some(RoutineRunOutcome::Needs)) && r.read_at.is_none())
+                .count();
+            (done.len(), needs)
+        });
+        let today = ((now - from) / DAY_MS).floor() as i64;
+        let bar = self.week_bar(from, done, needs, p, cx);
+        let head = div()
+            .flex()
+            .flex_none()
+            .h(px(HEAD_H))
+            .border_b_1()
+            .border_color(p.border)
+            .child(div().flex_none().w(px(HOURS_W)))
+            .children((0..7).map(|d| {
+                let (name, number) = format::weekday_short(from + d as f64 * DAY_MS);
+                let is_today = d == today;
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(space::X1_5))
+                    .border_l_1()
+                    .border_color(p.border)
+                    .text_sm()
+                    .text_color(if is_today { p.text } else { p.text_muted })
+                    .child(name)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(22.))
+                            .rounded_full()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .map(|n| match (is_today, d > 4) {
+                                (true, _) => n.bg(p.accent_soft).text_color(p.accent_text),
+                                (false, true) => n.text_color(p.text_dim),
+                                _ => n.text_color(p.text),
+                            })
+                            .child(number.to_string()),
+                    )
+            }));
+        let now_minutes = format::minutes_of(now);
+        let hours = div()
+            .relative()
+            .flex_none()
+            .w(px(HOURS_W))
+            .h(px(24. * HOUR_PX))
+            .children((1..24).filter_map(|h| {
+                let top = h as f32 * HOUR_PX - 7.;
+                // The now label takes the place of an hour it would cover.
+                (!((0..7).contains(&today) && (top + 7. - top_of(now_minutes)).abs() < 14.)).then(|| {
+                    div()
+                        .absolute()
+                        .right(px(space::X2))
+                        .top(px(top))
+                        .text_xs()
+                        .text_color(p.text_dim)
+                        .child(format!("{h:02}:00"))
+                })
+            }))
+            .when((0..7).contains(&today), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .right(px(space::X1))
+                        .top(px(top_of(now_minutes) - 8.))
+                        .px(px(space::X1))
+                        .rounded(px(4.))
+                        .bg(p.accent)
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.on_accent)
+                        .child(format::clock(now, format::lang())),
+                )
+            });
+        let columns = (0..7).map(|d| self.day_column(d, today, now_minutes, &blocks, day_start, quiet, window, cx));
+        let grid = div()
+            .id("week-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.week_scroll)
+            .child(div().flex().child(hours).children(columns));
+        let card = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .rounded(px(theme::tokens::RADIUS_CARD))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.bg_surface)
+            .overflow_hidden()
+            .child(head)
+            .child(grid);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::X4))
+            .size_full()
+            .px(px(space::X6))
+            .py(px(space::X5))
+            .child(bar)
+            .child(card)
+            .into_any_element()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn day_column(
+        &self,
+        d: i64,
+        today: i64,
+        now_minutes: f64,
+        blocks: &[Block],
+        day_start: f64,
+        quiet: Option<(f64, f64)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = theme::palette(window);
+        let weekday = ((d + 1) % 7) as u32; // cron counts Sunday as 0; d counts from Monday
+        let view = cx.entity();
+        // Each empty half hour, pressed, starts a new routine there; hovered, it shows its time, dashed.
+        let slots = (0..48).map(|half| {
+            let minutes = half * 30;
+            let view = view.clone();
+            div()
+                .id(SharedString::from(format!("slot-{d}-{half}")))
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(half as f32 * HOUR_PX / 2.))
+                .h(px(HOUR_PX / 2.))
+                .cursor_pointer()
+                .group("slot")
+                .child(
+                    div()
+                        .absolute()
+                        .inset(px(2.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(p.border_strong)
+                        .px(px(space::X1_5))
+                        .text_xs()
+                        .text_color(p.text_muted)
+                        .invisible()
+                        .group_hover("slot", |s| s.visible())
+                        .child(format!("{:02}:{:02}", minutes / 60, minutes % 60)),
+                )
+                .on_click(move |_, window, cx| Routines::new_dialog(&view, Some((weekday, minutes)), window, cx))
+        });
+        let quiet_bands = quiet.map(|(a, b)| {
+            let spans = if a < b {
+                vec![(a, b)]
+            } else {
+                vec![(a, 24. * 60.), (0., b)]
+            };
+            spans.into_iter().filter(|(s, e)| e > s).map(|(s, e)| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px((s / 60.) as f32 * HOUR_PX))
+                    .h(px(((e - s) / 60.) as f32 * HOUR_PX))
+                    .bg(crate::ui::motion::fade(p.bg_canvas, 0.6))
+            })
+        });
+        let mine = lanes(
+            blocks.iter().filter(|b| b.day == d).cloned().collect(),
+            f64::from(BLOCK_PX / HOUR_PX) * 60.,
+        );
+        let store = self.store.read(cx);
+        let cards = mine.into_iter().map(|b| {
+            let (border, bg, text) = match b.look {
+                Look::Needs => (crate::ui::motion::fade(p.warning, 0.5), p.bg_raised, p.warning),
+                Look::Something => (p.border_strong, p.bg_raised, p.text),
+                Look::Nothing => (p.border, p.bg_surface, p.text_dim),
+                Look::Planned => (p.border_strong, p.bg_surface, p.text_muted),
+            };
+            let chat = b.chat.clone();
+            div()
+                .id(SharedString::from(format!("week-block-{}", b.key)))
+                .absolute()
+                .top(px(top_of(b.minutes)))
+                .h(px(BLOCK_PX))
+                .left(px(4. + b.lane as f32 * CASCADE_PX))
+                .right(px(4.))
+                .flex()
+                .flex_col()
+                .px(px(space::X1_5))
+                .py(px(space::X1))
+                .rounded(px(6.))
+                .border_1()
+                .when(b.look == Look::Planned, |d| d.border_dashed())
+                .border_color(border)
+                .bg(bg)
+                .text_xs()
+                .text_color(text)
+                .overflow_hidden()
+                .cursor_pointer()
+                .hover(|s| s.border_color(p.text_muted))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X1_5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(
+                            AgentFace::new(
+                                SharedString::from(format!("week-face-{}", b.key)),
+                                store.tone(Some(&b.agent)),
+                            )
+                            .size(14.),
+                        )
+                        .child(div().truncate().child(b.title.clone())),
+                )
+                .child(div().truncate().opacity(0.8).child(b.meta.clone()))
+                .on_click(
+                    cx.listener(move |_, _, _, cx| cx.emit(RoutinesEvent::Navigate(Route::Chat { id: chat.clone() }))),
+                )
+                .tooltip({
+                    let tip = format!("{}: {}", b.title, b.meta);
+                    move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                })
+        });
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h(px(24. * HOUR_PX))
+            .border_l_1()
+            .border_color(p.border)
+            .when(d > 4, |c| c.bg(crate::ui::motion::fade(p.bg_canvas, 0.5)))
+            .children((0..24).map(|h| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(h as f32 * HOUR_PX))
+                    .h(px(1.))
+                    .bg(crate::ui::motion::fade(p.border, 0.5))
+            }))
+            .children(quiet_bands.into_iter().flatten())
+            .when(d < 5, |c| {
+                c.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(top_of(day_start)))
+                        .h(px(0.))
+                        .border_t_1()
+                        .border_dashed()
+                        .border_color(p.border_strong),
+                )
+            })
+            .children(slots)
+            .children(cards)
+            .when(d == today, |c| {
+                c.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(top_of(now_minutes) - 1.))
+                        .h(px(2.))
+                        .bg(p.accent)
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(-5.))
+                                .top(px(-4.))
+                                .size(px(10.))
+                                .rounded_full()
+                                .bg(p.accent),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+}
+
+/// The header's view switch: the week or the agenda list.
+pub fn view_switch(page: &Entity<Routines>, cx: &App) -> crate::ui::segmented::Segmented {
+    let list = crate::state::prefs::Prefs::get(cx).routines_list;
+    let view = page.downgrade();
+    crate::ui::segmented::Segmented::new(
+        "routines-view",
+        t!("routines.view").into_owned(),
+        vec![
+            t!("routines.week").into_owned().into(),
+            t!("routines.list").into_owned().into(),
+        ],
+        usize::from(list),
+        Rc::new(move |ix, _, cx| {
+            crate::state::prefs::Prefs::update(cx, |p| p.routines_list = ix == 1);
+            let _ = view.update(cx, |this, cx| {
+                if ix == 0 {
+                    this.load_week(cx);
+                }
+                cx.notify();
+            });
+        }),
+    )
+    .quiet()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, Look, lanes};
+
+    fn at(key: &str, minutes: f64) -> Block {
+        Block {
+            key: key.into(),
+            day: 0,
+            minutes,
+            title: String::new(),
+            meta: String::new(),
+            look: Look::Nothing,
+            agent: String::new(),
+            chat: String::new(),
+            lane: 0,
+        }
+    }
+
+    #[test]
+    fn overlapping_blocks_share_lanes_and_apart_ones_dont() {
+        let out = lanes(vec![at("b", 545.), at("a", 540.), at("c", 560.), at("d", 900.)], 52.);
+        let of = |k: &str| out.iter().find(|b| b.key == k).map(|b| b.lane).unwrap();
+        assert_eq!((of("a"), of("b"), of("c"), of("d")), (0, 1, 2, 0));
+    }
+}

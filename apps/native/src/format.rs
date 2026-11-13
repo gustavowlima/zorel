@@ -176,6 +176,49 @@ pub fn weekday_date(at: f64, l: Lang) -> String {
     }
 }
 
+/// A weekday's name as cron counts it (0 = Sunday): Monday / segunda-feira.
+pub fn weekday_name(cron_day: u32) -> String {
+    WEEKDAYS[lang() as usize][((cron_day + 6) % 7) as usize].to_string()
+}
+
+/// A weekday's short name (Mon / seg) and the day of the month, for a calendar's column head.
+pub fn weekday_short(at: f64) -> (String, u32) {
+    let d = local(at);
+    let name: String = WEEKDAYS[lang() as usize][d.weekday().num_days_from_monday() as usize]
+        .chars()
+        .take(3)
+        .collect();
+    (name, d.day())
+}
+
+/// Minutes after local midnight.
+pub fn minutes_of(at: f64) -> f64 {
+    let d = local(at);
+    f64::from(d.hour() * 60 + d.minute())
+}
+
+/// Monday 00:00 (local) of the week `offset` weeks from this one, in ms.
+pub fn week_start(now: f64, offset: i64) -> f64 {
+    let d = local(now);
+    let back = i64::from(d.weekday().num_days_from_monday());
+    today_at(now, 0.) + ((offset * 7 - back) as f64) * 86_400_000.
+}
+
+/// The local date of a timestamp as YYYY-MM-DD (the engine's `dayRanOn`).
+pub fn day_key(at: f64) -> String {
+    local(at).format("%Y-%m-%d").to_string()
+}
+
+/// Today's local midnight plus `minutes` (when the person's day starts), in ms.
+pub fn today_at(now: f64, minutes: f64) -> f64 {
+    let midnight = local(now).date_naive().and_hms_opt(0, 0, 0).expect("midnight exists");
+    let start = Local
+        .from_local_datetime(&midnight)
+        .earliest()
+        .map_or(now, |d| d.timestamp_millis() as f64);
+    start + minutes * 60_000.
+}
+
 /// The hour of a timestamp in local time (the greeting's morning/afternoon/evening).
 pub fn hour(at: f64) -> u32 {
     local(at).hour()

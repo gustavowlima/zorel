@@ -25,6 +25,8 @@ pub struct Prefs {
     pub language: String,
     /// A reply's live steps start folded (Settings › Live steps off).
     pub live_steps_folded: bool,
+    /// Routines shows the agenda list instead of the week.
+    pub routines_list: bool,
 }
 
 fn file() -> Option<PathBuf> {

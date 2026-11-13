@@ -85,3 +85,5 @@ updated: 2026-11-13
 - one block style everywhere: `ui::layout::heading` (small, muted) over a card; lists use `settings::list` (one card, inset hairlines), forms use `settings::block`; empty lists show `settings::note` inside the card; `layout::section` has no caption/hint
 - a page's everyday action sits in its header (agent page: "Conversar com X"); Save replaces it only while there are unsaved edits
 - NavRow `.hover_beside()` keeps the trailing detail (a model name) visible and shows the hover control next to it
+- Routines (`screens/routines/`: mod agenda, week, create, runs): the week is the default view (Prefs.routines_list for the list); the header strip holds Week/List and "Nova rotina"; switches inside rows use `ui::switch::bare` (label only for screen readers)
+- tests in a module that glob-imports gpui_kit (`use super::*`) pick up gpui's `#[test]` macro and fail with "recursion limit": import only the items the tests need

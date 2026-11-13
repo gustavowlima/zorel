@@ -22,6 +22,8 @@ pub enum Route {
     },
     /// Usage: what the agents consumed.
     Usage,
+    /// Routines: what the agents do by themselves, as an agenda.
+    Routines,
     /// A project's page: its team, chats and brief, its own agents.
     Project {
         id: String,

@@ -14,6 +14,7 @@ pub mod model_picker;
 pub mod palette;
 pub mod project;
 pub mod proposal;
+pub mod routines;
 pub mod settings;
 pub mod sidebar;
 mod sidebar_actions;

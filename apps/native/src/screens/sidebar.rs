@@ -305,7 +305,7 @@ impl Sidebar {
                 "nav-routines",
                 IconName::AlarmClock,
                 t!("nav.routines").into_owned(),
-                None,
+                Some(Route::Routines),
                 cx,
             ),
         );

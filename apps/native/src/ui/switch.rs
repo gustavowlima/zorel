@@ -2,7 +2,7 @@
 // across; the whole row toggles. Pure drawing: the owner keeps the value and says what a toggle does.
 use std::rc::Rc;
 
-use gpui_kit::{base::spring, *};
+use gpui_kit::{base::spring, prelude::FluentBuilder, *};
 
 use crate::{
     theme,
@@ -23,8 +23,31 @@ pub fn switch(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    draw(id.into(), label, true, on, toggle, window, cx)
+}
+
+/// The switch alone, its label only for screen readers (a row already says what it turns on).
+pub fn bare(
+    id: impl Into<SharedString>,
+    label: String,
+    on: bool,
+    toggle: OnToggle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    draw(id.into(), label, false, on, toggle, window, cx)
+}
+
+fn draw(
+    id: SharedString,
+    label: String,
+    shown: bool,
+    on: bool,
+    toggle: OnToggle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let p = theme::palette(window);
-    let id: SharedString = id.into();
     let travel = TRACK_W - KNOB - 4.;
     let x = spring(
         SharedString::from(format!("{id}-knob")),
@@ -67,7 +90,7 @@ pub fn switch(
                         .shadow_sm(),
                 ),
         )
-        .child(div().text_color(p.text_secondary).child(label))
+        .when(shown, |d| d.child(div().text_color(p.text_secondary).child(label)))
         .on_click(move |_, window, cx| toggle(!on, window, cx))
         .into_any_element()
 }

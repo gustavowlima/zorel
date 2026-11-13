@@ -45,6 +45,7 @@ struct Root {
     home: Option<Entity<Home>>,
     agents: Option<Entity<Agents>>,
     usage: Option<Entity<crate::screens::usage::Usage>>,
+    routines: Option<Entity<crate::screens::routines::Routines>>,
     /// The agent page open now (made per visit).
     agent_page: Option<Entity<crate::screens::agent_page::AgentPage>>,
     project: Option<Entity<crate::screens::project::ProjectPage>>,
@@ -95,6 +96,7 @@ impl Root {
             home: None,
             agents: None,
             usage: None,
+            routines: None,
             agent_page: None,
             project: None,
             settings: None,
@@ -200,6 +202,17 @@ impl Root {
         .detach();
         cx.observe(&usage, |_, _, cx| cx.notify()).detach(); // the strip holds its metric and range
         self.usage = Some(usage);
+        let routines = cx.new(|cx| crate::screens::routines::Routines::new(store.clone(), cx));
+        cx.subscribe_in(
+            &routines,
+            window,
+            |this, _, event: &crate::screens::routines::RoutinesEvent, window, cx| match event {
+                crate::screens::routines::RoutinesEvent::Navigate(route) => this.navigate(route.clone(), window, cx),
+            },
+        )
+        .detach();
+        cx.observe(&routines, |_, _, cx| cx.notify()).detach(); // the strip holds its view switch
+        self.routines = Some(routines);
         self.sidebar = Some(sidebar);
         if let Route::Chat { id } = self.route.clone() {
             self.navigate(Route::Chat { id }, window, cx);
@@ -243,6 +256,11 @@ impl Root {
                 }
             }
             Route::Agents => {}
+            Route::Routines => {
+                if let Some(r) = &self.routines {
+                    r.update(cx, |r, cx| r.reload(cx));
+                }
+            }
             Route::Usage => {
                 if let Some(u) = &self.usage {
                     u.update(cx, |u, cx| u.reload(cx));
@@ -412,6 +430,7 @@ impl Root {
             Route::Home { .. } => self.home.clone().map(|h| h.into_any_element()),
             Route::Agents => self.agents.clone().map(|a| a.into_any_element()),
             Route::Usage => self.usage.clone().map(|u| u.into_any_element()),
+            Route::Routines => self.routines.clone().map(|r| r.into_any_element()),
             Route::Agent { .. } => self.agent_page.clone().map(|a| a.into_any_element()),
             Route::Project { .. } => self.project.clone().map(|p| p.into_any_element()),
             Route::Settings { .. } => self.settings.clone().map(|s| s.into_any_element()),
@@ -499,6 +518,25 @@ impl Root {
                 let header = Header::new(t!("agents.title").into_owned()).context(store.agent_name(Some(id)));
                 match &self.agent_page {
                     Some(page) => header.tabs(crate::screens::agent_page::AgentPage::tabs(page, cx)),
+                    None => header,
+                }
+            }
+            Route::Routines => {
+                let header = Header::new(t!("routines.title").into_owned());
+                match &self.routines {
+                    Some(routines) => {
+                        let tabs = crate::screens::routines::view_switch(routines, cx);
+                        let routines = routines.clone();
+                        header.tabs(tabs).trailing(
+                            Button::new("routines-new", t!("routines.new").into_owned())
+                                .icon(IconName::Plus)
+                                .variant(Variant::Primary)
+                                .size(btn::Size::Sm)
+                                .on_click(move |_, window, cx| {
+                                    crate::screens::routines::Routines::new_dialog(&routines, None, window, cx)
+                                }),
+                        )
+                    }
                     None => header,
                 }
             }
