@@ -481,7 +481,12 @@ impl Usage {
                 .cloned()
                 .collect();
             // The day's readings (the engine's every 5 minutes), then now: one column each, one line per window.
-            let samples: Vec<&UsageSample> = self.history.iter().filter(|s| now - s.at <= DAY).collect();
+            // Only readings that saw this account's windows (older ones predate them: no false zeros).
+            let samples: Vec<&UsageSample> = self
+                .history
+                .iter()
+                .filter(|s| now - s.at <= DAY && s.limits.iter().flatten().any(|l| l.account == a.id))
+                .collect();
             let mut times: Vec<f64> = samples.iter().map(|s| s.at).collect();
             times.push(now);
             let palette = [p.series_1, p.series_3, p.series_5, p.series_2, p.series_4];
