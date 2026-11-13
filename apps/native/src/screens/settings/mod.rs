@@ -5,11 +5,14 @@
 // many work at once, and in one chat) and About (the version). The engine's preferences save as they change.
 // ponytail: accent colour, notifications, Your day, team servers, startup and update checks come with their own
 // tasks (T044-T048); Skills, Channels, Storage, Audit and Team sections follow Providers, Connectors and Processes.
+mod audit;
+mod channels;
 pub(crate) mod connectors;
 mod processes;
 mod providers;
 mod servers;
 mod skills;
+mod storage;
 
 use std::rc::Rc;
 
@@ -39,17 +42,23 @@ pub enum Section {
     Connectors,
     Skills,
     Appearance,
+    Channels,
     Processes,
+    Storage,
+    Audit,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 9] = [
         Section::General,
         Section::Providers,
         Section::Connectors,
         Section::Skills,
         Section::Appearance,
+        Section::Channels,
         Section::Processes,
+        Section::Storage,
+        Section::Audit,
     ];
 
     /// Its i18n key under settings.*.
@@ -61,6 +70,9 @@ impl Section {
             Section::Skills => "skills",
             Section::Appearance => "appearance",
             Section::Processes => "processes",
+            Section::Channels => "channels",
+            Section::Storage => "storage",
+            Section::Audit => "audit",
         }
     }
 
@@ -72,6 +84,9 @@ impl Section {
             Section::Skills => IconName::Brain,
             Section::Appearance => IconName::Sun,
             Section::Processes => IconName::Gauge,
+            Section::Channels => IconName::Send,
+            Section::Storage => IconName::Box,
+            Section::Audit => IconName::Shield,
         }
     }
 }
@@ -89,6 +104,54 @@ pub struct Settings {
     connectors: servers::Connectors,
     processes: processes::Processes,
     skills: skills::Skills,
+    channels: channels::Channels,
+    storage: storage::Storage,
+    audit: audit::Audit,
+}
+
+/// What Settings asks of the window: going to a chat (a large one in Storage).
+pub enum SettingsEvent {
+    Navigate(crate::route::Route),
+}
+
+impl EventEmitter<SettingsEvent> for Settings {}
+
+/// Asks before a change that can't be taken back.
+pub(super) fn confirm_text(
+    window: &mut Window,
+    cx: &mut App,
+    title: String,
+    body: String,
+    action: String,
+    then: impl Fn(&mut App) + 'static,
+) {
+    use gpui_kit::component::WindowExt as _;
+    let then = Rc::new(then);
+    window.open_dialog(cx, move |dialog, window, _| {
+        let then = then.clone();
+        crate::ui::dialog::sheet(
+            dialog,
+            window,
+            crate::ui::dialog::Width::Sm,
+            crate::ui::dialog::Sheet {
+                title: title.clone(),
+                description: Some(body.clone()),
+                body: None,
+                actions: vec![
+                    crate::ui::button::Button::new("cancel", t!("common.cancel").into_owned())
+                        .on_click(|_, window, cx| window.close_dialog(cx))
+                        .into_any_element(),
+                    crate::ui::button::Button::new("confirm", action.clone())
+                        .variant(crate::ui::button::Variant::Destructive)
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            then(cx);
+                        })
+                        .into_any_element(),
+                ],
+            },
+        )
+    });
 }
 
 impl Settings {
@@ -108,6 +171,9 @@ impl Settings {
             connectors: Default::default(),
             processes: Default::default(),
             skills: Default::default(),
+            channels: Default::default(),
+            storage: Default::default(),
+            audit: Default::default(),
         };
         this.load_connectors(cx);
         this.load_prefs(cx);
@@ -469,6 +535,9 @@ impl Settings {
                 let active = s == current;
                 div()
                     .id(SharedString::from(format!("settings-nav-{}", s.key())))
+                    .role(Role::Tab)
+                    .aria_label(t!(format!("settings.{}", s.key())).into_owned())
+                    .aria_selected(active)
                     .flex()
                     .items_center()
                     .gap(px(space::X2_5))
@@ -498,6 +567,9 @@ impl Settings {
             Section::Skills => self.skills_view(window, cx),
             Section::Appearance => self.appearance(window, cx),
             Section::Processes => self.processes_view(window, cx),
+            Section::Channels => self.channels_view(window, cx),
+            Section::Storage => self.storage_view(window, cx),
+            Section::Audit => self.audit_view(window, cx),
         };
         div()
             .flex()

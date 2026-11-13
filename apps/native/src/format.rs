@@ -255,6 +255,22 @@ pub fn duration(ms: f64, l: Lang) -> String {
 }
 
 /// 42% (the same in both catalog languages).
+/// 512 B · 3.4 KB · 1.2 GB (decimal units, as the system's file sizes read).
+pub fn bytes(n: f64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n.max(0.);
+    let mut i = 0;
+    while v >= 1000. && i + 1 < UNITS.len() {
+        v /= 1000.;
+        i += 1;
+    }
+    match i {
+        0 => format!("{v:.0} {}", UNITS[i]),
+        _ if v >= 100. => format!("{v:.0} {}", UNITS[i]),
+        _ => format!("{v:.1} {}", UNITS[i]),
+    }
+}
+
 pub fn percent(ratio: f64) -> String {
     format!("{}%", (ratio * 100.).round() as i64)
 }

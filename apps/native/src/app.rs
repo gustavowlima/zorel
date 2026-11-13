@@ -331,6 +331,16 @@ impl Root {
                         None => {
                             let settings = cx.new(|cx| crate::screens::settings::Settings::new(store, section, cx));
                             cx.observe(&settings, |_, _, cx| cx.notify()).detach(); // the strip follows its section
+                            cx.subscribe_in(
+                                &settings,
+                                window,
+                                |this, _, e: &crate::screens::settings::SettingsEvent, window, cx| match e {
+                                    crate::screens::settings::SettingsEvent::Navigate(route) => {
+                                        this.navigate(route.clone(), window, cx)
+                                    }
+                                },
+                            )
+                            .detach();
                             self.settings = Some(settings)
                         }
                     }
