@@ -65,6 +65,7 @@ export const part1 = {
     newChatIn: "Nova conversa em {name}",
     projectSettings: "Configurações de {name}",
     usageSeeAll: "Ver tudo",
+    usageOpen: "Ver uso completo",
     usageNone: "Nenhuma IA conectada ainda.",
     usageKey: "Chave de API: cobrada por uso",
     usageNoLimits: "Nenhum limite lido ainda",

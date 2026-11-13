@@ -198,7 +198,18 @@ impl Sidebar {
                                 .on_click(move |_, _, cx| store_entity.update(cx, |s, cx| s.refresh_limits(cx))),
                             ),
                     )
-                    .child(div().flex().flex_col().children(list)),
+                    .child(div().flex().flex_col().children(list))
+                    .child(
+                        Button::new("usage-open", t!("nav.usageOpen").into_owned())
+                            .icon(IconName::ChartColumn)
+                            .variant(crate::ui::button::Variant::Secondary)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(crate::screens::sidebar::SidebarEvent::Navigate(
+                                    crate::route::Route::Usage,
+                                ))
+                            })),
+                    ),
             );
         let usage = div().relative().child(usage).when_some(risk, |c, tone| {
             c.child(

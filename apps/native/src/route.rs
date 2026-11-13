@@ -20,6 +20,8 @@ pub enum Route {
     Agent {
         id: String,
     },
+    /// Usage: what the agents consumed.
+    Usage,
     /// Build with AI: a conversation with the Builder, for a project or for every project.
     Builder {
         project_id: Option<String>,

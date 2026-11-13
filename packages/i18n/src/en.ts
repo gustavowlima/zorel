@@ -66,6 +66,7 @@ export const en = {
     newChatIn: "New chat in {name}",
     projectSettings: "Settings of {name}",
     usageSeeAll: "See all",
+    usageOpen: "See all usage",
     usageNone: "No AI connected yet.",
     usageKey: "API key: charged per use",
     usageNoLimits: "No limits read yet",

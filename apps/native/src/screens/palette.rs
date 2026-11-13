@@ -147,6 +147,7 @@ impl Palette {
             ),
             place("nav.needsYou", IconName::Inbox, Target::Go(Route::Inbox)),
             place("nav.agents", IconName::Bot, Target::Go(Route::Agents)),
+            place("nav.usage", IconName::ChartColumn, Target::Go(Route::Usage)),
             place(
                 "agents.withAi",
                 IconName::Sparkles,

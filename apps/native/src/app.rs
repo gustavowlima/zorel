@@ -44,6 +44,7 @@ struct Root {
     inbox: Option<Entity<Inbox>>,
     home: Option<Entity<Home>>,
     agents: Option<Entity<Agents>>,
+    usage: Option<Entity<crate::screens::usage::Usage>>,
     /// The agent page open now (made per visit).
     agent_page: Option<Entity<crate::screens::agent_page::AgentPage>>,
     /// Settings, made on first visit and kept.
@@ -92,6 +93,7 @@ impl Root {
             inbox: None,
             home: None,
             agents: None,
+            usage: None,
             agent_page: None,
             settings: None,
             builder: None,
@@ -185,6 +187,17 @@ impl Root {
         )
         .detach();
         self.agents = Some(agents);
+        let usage = cx.new(|cx| crate::screens::usage::Usage::new(store.clone(), cx));
+        cx.subscribe_in(
+            &usage,
+            window,
+            |this, _, event: &crate::screens::usage::UsageEvent, window, cx| match event {
+                crate::screens::usage::UsageEvent::Navigate(route) => this.navigate(route.clone(), window, cx),
+            },
+        )
+        .detach();
+        cx.observe(&usage, |_, _, cx| cx.notify()).detach(); // the strip holds its metric and range
+        self.usage = Some(usage);
         self.sidebar = Some(sidebar);
         if let Route::Chat { id } = self.route.clone() {
             self.navigate(Route::Chat { id }, window, cx);
@@ -228,6 +241,11 @@ impl Root {
                 }
             }
             Route::Agents => {}
+            Route::Usage => {
+                if let Some(u) = &self.usage {
+                    u.update(cx, |u, cx| u.reload(cx));
+                }
+            }
             Route::Settings { section } => {
                 if let Some(store) = self.store.clone() {
                     let section = *section;
@@ -374,6 +392,7 @@ impl Root {
                 .map(|(_, s)| s.clone().into_any_element()),
             Route::Home { .. } => self.home.clone().map(|h| h.into_any_element()),
             Route::Agents => self.agents.clone().map(|a| a.into_any_element()),
+            Route::Usage => self.usage.clone().map(|u| u.into_any_element()),
             Route::Agent { .. } => self.agent_page.clone().map(|a| a.into_any_element()),
             Route::Settings { .. } => self.settings.clone().map(|s| s.into_any_element()),
             Route::Builder { .. } => self.builder.clone().map(|b| b.into_any_element()),
@@ -441,6 +460,13 @@ impl Root {
         match &self.route {
             Route::Home { .. } => Header::new(t!("nav.homeScreen").into_owned()),
             // A page's tabs sit in the strip, beside its title.
+            Route::Usage => {
+                let header = Header::new(t!("usage.title").into_owned());
+                match &self.usage {
+                    Some(usage) => header.tabs(crate::screens::usage::Usage::tabs(usage, cx)),
+                    None => header,
+                }
+            }
             Route::Inbox => {
                 let header = Header::new(t!("inbox.title").into_owned());
                 match &self.inbox {
