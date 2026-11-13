@@ -57,6 +57,9 @@ pub struct Series {
     pub name: SharedString,
     pub color: Rgba,
     pub values: Vec<f32>,
+    /// What the tooltip says per column, when the line is drawn on a scale of its own (two units in one chart);
+    /// empty: `show` writes the value.
+    pub tips: Vec<String>,
 }
 
 const AXIS_W: f32 = 52.;
@@ -65,7 +68,8 @@ const AXIS_H: f32 = 22.;
 /// Several lines over the same columns (Usage's models by day, a subscription's windows over the day): dashed
 /// gridlines with their values on the left, the columns' labels below, a smooth line and a soft area per series, the
 /// last point marked; hovering shows a dashed guide, a dot on every line and a tooltip with each value. `show`
-/// writes a value (gridlines, tooltip); `top` is what the plot's height stands for.
+/// writes a value (gridlines, tooltip); `top` is what the plot's height stands for. Lines on scales of their own
+/// (memory and CPU) pass `show` writing nothing: no value axis, and each line's `tips` speak in its unit.
 pub fn lines(
     id: impl Into<SharedString>,
     labels: Vec<SharedString>,
@@ -94,13 +98,14 @@ pub fn lines(
     };
     // The gridlines: 0, half and the top, with their values.
     let ticks = [1., 0.5, 0.];
+    let axis_w = if show(top).is_empty() { 0. } else { AXIS_W };
     let y_axis = div()
         .flex()
         .flex_col()
         .justify_between()
-        .w(px(AXIS_W))
+        .w(px(axis_w))
         .flex_none()
-        .pr(px(8.))
+        .when(axis_w > 0., |a| a.pr(px(8.)))
         .text_xs()
         .text_color(p.text_dim)
         .children(ticks.iter().map(|t| div().text_right().child(show(top * t))));
@@ -235,9 +240,12 @@ pub fn lines(
                     .child(div().size(px(8.)).rounded(px(2.)).bg(s.color))
                     .child(div().flex_1().text_color(p.text_secondary).child(s.name.clone()))
                     .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(show(s.values.get(i).copied().unwrap_or(0.))),
+                        div().font_weight(FontWeight::SEMIBOLD).child(
+                            s.tips
+                                .get(i)
+                                .cloned()
+                                .unwrap_or_else(|| show(s.values.get(i).copied().unwrap_or(0.))),
+                        ),
                     )
             }))
     });
@@ -248,7 +256,8 @@ pub fn lines(
     let x_labels = labels
         .iter()
         .enumerate()
-        .filter(|(i, _)| i % step == 0 || *i + 1 == columns)
+        // Every step-th label and the last one; a label too close to the last gives way to it.
+        .filter(|(i, _)| *i + 1 == columns || (i % step == 0 && columns - 1 - i >= step.div_ceil(2).max(1)))
         .map(|(i, l)| {
             let highlight = at == Some(i);
             div().absolute().left(relative(x_of(i))).child(
@@ -313,14 +322,14 @@ pub fn lines(
                     }),
             ),
         )
-        .child(div().relative().h(px(AXIS_H)).ml(px(AXIS_W)).children(x_labels))
+        .child(div().relative().h(px(AXIS_H)).ml(px(axis_w)).children(x_labels))
         .child(
             div()
                 .flex()
                 .flex_wrap()
                 .gap_x(px(16.))
                 .gap_y(px(6.))
-                .ml(px(AXIS_W))
+                .ml(px(axis_w))
                 .children(legend),
         )
         .into_any_element()

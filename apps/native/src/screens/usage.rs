@@ -313,6 +313,7 @@ impl Usage {
                     name: labels::model_name(model, &model_names).into(),
                     color: palette[n],
                     values,
+                    tips: Vec::new(),
                 }
             })
             .collect();
@@ -517,6 +518,7 @@ impl Usage {
                         name: labels::window_label(&w.id).into(),
                         color: palette[n % palette.len()],
                         values,
+                        tips: Vec::new(),
                     }
                 })
                 .collect();

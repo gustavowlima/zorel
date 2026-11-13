@@ -23,8 +23,6 @@ pub struct Processes {
     polling: Option<Task<()>>,
     history: Vec<UsageSample>,
     history_at: Option<std::time::Instant>,
-    /// The chart's reading: memory (0) or CPU (1).
-    metric: usize,
 }
 
 /// How Zorel feels now, by how much of the computer it takes: its i18n key under processes.usage.mood.
@@ -420,49 +418,68 @@ impl Settings {
     }
 
     /// The last 24 hours: memory or CPU as an area over the day, its peak, and when.
-    fn usage_day(&self, l: &ProcessList, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The last 24 hours in one chart: memory and CPU as two lines, each on its own scale (the units differ), the
+    /// pointer showing both readings at that moment.
+    fn usage_day(&self, l: &ProcessList, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let now = format::now_ms();
-        let metric = self.processes.metric;
-        let value = |s: &UsageSample| if metric == 0 { s.memory } else { s.cpu };
-        let mut samples: Vec<(f64, f64)> = self
+        let mut samples: Vec<(f64, f64, f64)> = self
             .processes
             .history
             .iter()
             .filter(|s| now - s.at <= DAY_MS)
-            .map(|s| (s.at, value(s)))
+            .map(|s| (s.at, s.memory, s.cpu))
             .collect();
-        // The reading now closes the line, so it reaches "now".
-        samples.push((now, if metric == 0 { l.usage.memory } else { l.usage.cpu }));
-        let peak = samples.iter().map(|(_, v)| *v).fold(0., f64::max);
-        let top = (peak * 1.15).max(if metric == 0 { 64. * 1024. * 1024. } else { 10. });
-        // The day so far: from the first reading (or 24 hours ago) to now, so a young history isn't a sliver.
-        let start = samples.first().map_or(now - DAY_MS, |(at, _)| at.max(now - DAY_MS));
-        let span = (now - start).max(60_000.);
-        let points: Vec<(f32, f32)> = samples
+        // The reading now closes the lines, so they reach "now".
+        samples.push((now, l.usage.memory, l.usage.cpu));
+        let (mem_peak, cpu_peak) = samples
             .iter()
-            .map(|(at, v)| (((at - start) / span) as f32, (v / top) as f32))
-            .collect();
-        let full_day = span >= DAY_MS - 30. * 60_000.;
+            .fold((0f64, 0f64), |(m, c), (_, mem, cpu)| (m.max(*mem), c.max(*cpu)));
+        let mem_top = (mem_peak * 1.15).max(64. * 1024. * 1024.);
+        let cpu_top = (cpu_peak * 1.15).max(10.);
         let when = |at: f64| format::time(at, now, format::lang());
-        let (left, middle) = if full_day {
-            (
-                t!("processes.usage.ago").into_owned(),
-                t!("processes.usage.half").into_owned(),
-            )
-        } else {
-            (when(start), when(start + span / 2.))
+        let labels: Vec<SharedString> = samples
+            .iter()
+            .enumerate()
+            .map(|(i, (at, _, _))| {
+                if i + 1 == samples.len() {
+                    t!("processes.usage.now").into_owned()
+                } else {
+                    when(*at)
+                }
+                .into()
+            })
+            .collect();
+        let line = |name: String, color, values: Vec<f32>, tips: Vec<String>| chart::Series {
+            name: name.into(),
+            color,
+            values,
+            tips,
         };
-        let color = if metric == 0 { p.series_7 } else { p.series_1 };
-        let view = cx.entity().downgrade();
-        let pick: crate::ui::segmented::OnPick = Rc::new(move |ix, _, cx| {
-            let _ = view.update(cx, |this, cx| {
-                this.processes.metric = ix;
-                cx.notify();
-            });
-        });
-        let peak_text = if metric == 0 { mb(peak) } else { format!("{peak:.0}%") };
-        let axis = |text: String| div().text_xs().text_color(p.text_dim).child(text);
+        let series = vec![
+            line(
+                t!("processes.usage.memory").into_owned(),
+                p.series_7,
+                samples.iter().map(|(_, m, _)| (m / mem_top * 100.) as f32).collect(),
+                samples.iter().map(|(_, m, _)| mb(*m)).collect(),
+            ),
+            line(
+                t!("processes.usage.cpu").into_owned(),
+                p.series_1,
+                samples.iter().map(|(_, _, c)| (c / cpu_top * 100.) as f32).collect(),
+                samples.iter().map(|(_, _, c)| format!("{c:.0}%")).collect(),
+            ),
+        ];
+        let peaks = format!("{} · {cpu_peak:.0}%", mb(mem_peak));
+        let chart = chart::lines(
+            "processes-day",
+            labels,
+            series,
+            100.,
+            Rc::new(|_| String::new()),
+            window,
+            cx,
+        );
         div()
             .flex()
             .flex_col()
@@ -487,31 +504,10 @@ impl Settings {
                         div()
                             .text_xs()
                             .text_color(p.text_muted)
-                            .child(t!("processes.usage.peak", value = peak_text).into_owned()),
-                    )
-                    .child(
-                        Segmented::new(
-                            "processes-metric",
-                            t!("processes.usage.day").into_owned(),
-                            vec![
-                                t!("processes.usage.memory").into_owned().into(),
-                                t!("processes.usage.cpu").into_owned().into(),
-                            ],
-                            metric,
-                            pick,
-                        )
-                        .quiet(),
+                            .child(t!("processes.usage.peak", value = peaks).into_owned()),
                     ),
             )
-            .child(div().h(px(120.)).child(chart::area(points, color)))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .child(axis(left))
-                    .child(axis(middle))
-                    .child(axis(t!("processes.usage.now").into_owned())),
-            )
+            .child(div().h(px(200.)).child(chart))
             .when(self.processes.history.len() < 2, |d| {
                 d.child(
                     div()
