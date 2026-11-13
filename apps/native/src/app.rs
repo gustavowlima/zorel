@@ -35,7 +35,7 @@ use crate::{
     theme,
 };
 
-struct Root {
+pub(crate) struct Root {
     connection: Entity<EngineConnection>,
     store: Option<Entity<Store>>,
     route: Route,
@@ -47,6 +47,7 @@ struct Root {
     usage: Option<Entity<crate::screens::usage::Usage>>,
     routines: Option<Entity<crate::screens::routines::Routines>>,
     memory: Option<Entity<crate::screens::memory::MemoryScreen>>,
+    onboarding: Option<Entity<crate::screens::onboarding::Onboarding>>,
     flow: Option<Entity<crate::screens::routines::flow::FlowEditor>>,
     trace: Option<Entity<crate::screens::routines::flow::RunTrace>>,
     /// The agent page open now (made per visit).
@@ -101,6 +102,7 @@ impl Root {
             usage: None,
             routines: None,
             memory: None,
+            onboarding: None,
             flow: None,
             trace: None,
             agent_page: None,
@@ -244,7 +246,7 @@ impl Root {
         }
     }
 
-    fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         match &route {
             Route::Chat { id } => self.open_chat(id.clone(), window, cx),
             Route::Inbox => {
@@ -479,7 +481,7 @@ impl Render for Root {
 
 impl Root {
     // The render body, behind Subsecond's reload point (crate::hot).
-    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let status = match &self.connection.read(cx).state {
             ConnectionState::Starting => Some(t!("app.starting").into_owned()),
@@ -487,6 +489,9 @@ impl Root {
             ConnectionState::Reconnecting => Some(t!("app.offline").into_owned()),
             ConnectionState::Down(reason) => Some(t!("app.stopped", reason = reason).into_owned()),
         };
+        if let Some(first) = self.first_run(window, cx) {
+            return first;
+        }
         let main: Option<AnyElement> = match &self.route {
             Route::Inbox => self.inbox.clone().map(|i| i.into_any_element()),
             Route::Chat { id } => self
@@ -547,6 +552,61 @@ impl Root {
                     .child(strip)
                     .child(self.card(main, status, p)),
             )
+            .into_any_element()
+    }
+
+    /// The first run (spec 015), before anything else while the person has no agent of their own: it fills the window
+    /// (the Builder and Providers open from it as usual); once the first agent made from it exists, its ready screen.
+    fn first_run(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let store = self.store.clone()?;
+        let s = store.read(cx);
+        if !s.loaded {
+            return None;
+        }
+        let own: Vec<crate::net::types::Agent> = s.agents.iter().filter(|a| a.builtin.is_none()).cloned().collect();
+        let p = theme::palette(window);
+        let frame = |child: AnyElement| {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .bg(p.bg_canvas)
+                .text_color(p.text)
+                .text_size(px(13.5))
+                .child(div().h(px(crate::ui::header::HEIGHT)).flex_none())
+                .child(div().flex_1().min_h_0().child(child))
+                .into_any_element()
+        };
+        if let Some(agent) = own
+            .first()
+            .filter(|_| crate::state::prefs::Prefs::get(cx).first_agent_pending)
+        {
+            let root = cx.entity().downgrade();
+            return Some(frame(crate::screens::onboarding::ready(
+                &store, agent, root, window, cx,
+            )));
+        }
+        if !own.is_empty() || matches!(self.route, Route::Builder { .. } | Route::Settings { .. }) {
+            return None;
+        }
+        let onboarding = self
+            .onboarding
+            .get_or_insert_with(|| {
+                let o = cx.new(|cx| crate::screens::onboarding::Onboarding::new(store.clone(), cx));
+                cx.subscribe_in(
+                    &o,
+                    window,
+                    |this, _, e: &crate::screens::onboarding::OnboardingEvent, window, cx| match e {
+                        crate::screens::onboarding::OnboardingEvent::Navigate(route) => {
+                            this.navigate(route.clone(), window, cx)
+                        }
+                    },
+                )
+                .detach();
+                o
+            })
+            .clone();
+        Some(frame(onboarding.into_any_element()))
     }
 
     /// The title strip in the frame above the card: what the open screen is (and, for a chat, its project and lead).

@@ -29,6 +29,10 @@ pub struct Prefs {
     pub routines_list: bool,
     /// Memory shows its facts as the map.
     pub memory_map: bool,
+    /// The first run's opening was seen (it starts at Connect an AI after).
+    pub opening_seen: bool,
+    /// The first agent is being made from the first run: once it exists, its ready screen shows.
+    pub first_agent_pending: bool,
 }
 
 fn file() -> Option<PathBuf> {
