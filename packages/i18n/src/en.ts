@@ -1791,6 +1791,8 @@ export const en = {
       drag: "Drag {step}",
       add: "Add a step after",
       addOn: "{kind} on the {path} path",
+      up: "Move {step} up",
+      down: "Move {step} down",
       remove: "Remove {step}"
     },
     panel: {

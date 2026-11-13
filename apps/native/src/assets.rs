@@ -192,6 +192,15 @@ icon_assets!(
         LayoutGrid,
         GitPullRequest,
         ShieldAlert,
+        Funnel,
+        Split,
+        CircleStop,
+        Workflow,
+        ChevronUp,
+        ChevronDown,
+        CircleAlert,
+        Link,
+        Unlink,
         X
     ]
 );

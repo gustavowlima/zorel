@@ -266,6 +266,8 @@ export const part3 = {
       drag: "Arrastar {step}",
       add: "Adicionar uma etapa depois",
       addOn: "{kind} no caminho {path}",
+      up: "Subir {step}",
+      down: "Descer {step}",
       remove: "Remover {step}"
     },
     panel: {

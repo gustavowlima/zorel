@@ -24,6 +24,10 @@ pub enum Route {
     Usage,
     /// Routines: what the agents do by themselves, as an agenda.
     Routines,
+    /// A routine's steps, to edit.
+    RoutineFlow {
+        id: String,
+    },
     /// A project's page: its team, chats and brief, its own agents.
     Project {
         id: String,

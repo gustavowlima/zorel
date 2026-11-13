@@ -129,6 +129,13 @@ impl Routines {
                         .on_click(move |_, _, cx| run_page.update(cx, |this, cx| this.run_now(run_id.clone(), cx))),
                 )
                 .child(
+                    Button::new("sheet-flow", t!("flows.edit").into_owned())
+                        .icon(IconName::Workflow)
+                        .variant(Variant::Secondary)
+                        .size(Size::Sm)
+                        .on_click(go(Route::RoutineFlow { id: r.id.clone() })),
+                )
+                .child(
                     Button::new("sheet-chat", t!("routines.openChat").into_owned())
                         .icon(IconName::MessageCircle)
                         .variant(Variant::Secondary)

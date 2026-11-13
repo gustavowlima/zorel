@@ -31,7 +31,7 @@ impl Routines {
     /// New routine: the agent that runs it, its name, what to do, and when; `slot` (a weekday as cron counts it and
     /// minutes after midnight) from an empty slot on the week.
     pub fn new_dialog(page: &Entity<Self>, slot: Option<(u32, u32)>, window: &mut Window, cx: &mut App) {
-        let store = page.read(cx).store.clone();
+        let (store, owner) = (page.read(cx).store.clone(), page.downgrade());
         let agents: Vec<(String, String, usize)> = {
             let s = store.read(cx);
             s.agents
@@ -197,8 +197,14 @@ impl Routines {
             let ready = !f.agent.is_empty()
                 && !name.read(cx).value().trim().is_empty()
                 && !prompt.read(cx).value().trim().is_empty();
-            let (store, name, prompt, form, error) =
-                (store.clone(), name.clone(), prompt.clone(), form.clone(), error.clone());
+            let (store, name, prompt, form, error, owner) = (
+                store.clone(),
+                name.clone(),
+                prompt.clone(),
+                form.clone(),
+                error.clone(),
+                owner.clone(),
+            );
             crate::ui::dialog::sheet(
                 dialog,
                 window,
@@ -228,13 +234,27 @@ impl Routines {
                                 }
                                 let made = store
                                     .update(cx, |s, cx| s.write(Method::Post, "/api/routines".to_string(), body, cx));
-                                let error = error.clone();
+                                let (error, owner) = (error.clone(), owner.clone());
                                 window
                                     .spawn(cx, async move |cx| {
-                                        let ok = made.await.is_some();
+                                        let made = made.await;
+                                        let ok = made.is_some();
                                         let _ = cx.update(|window, cx| {
                                             if ok {
                                                 window.close_dialog(cx);
+                                                // Made: on to its steps, where it can grow past one instruction.
+                                                let id = made
+                                                    .as_ref()
+                                                    .and_then(|v| v["id"].as_str())
+                                                    .unwrap_or_default()
+                                                    .to_string();
+                                                if !id.is_empty() {
+                                                    let _ = owner.update(cx, |_, cx| {
+                                                        cx.emit(super::RoutinesEvent::Navigate(
+                                                            crate::route::Route::RoutineFlow { id },
+                                                        ))
+                                                    });
+                                                }
                                             } else {
                                                 *error.borrow_mut() = Some(t!("routines.createFailed").into_owned());
                                                 window.refresh();

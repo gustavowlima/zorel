@@ -318,6 +318,19 @@ impl Routines {
                     )
                     .child(div().truncate().text_sm().text_color(p.text_muted).child(hint)),
             )
+            .child({
+                let flow = id.clone();
+                Button::icon_only(
+                    SharedString::from(format!("routine-flow-{id}")),
+                    IconName::Workflow,
+                    t!("flows.edit").into_owned(),
+                )
+                .tooltip(t!("flows.edit").into_owned())
+                .size(Size::Sm)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(RoutinesEvent::Navigate(Route::RoutineFlow { id: flow.clone() }))
+                }))
+            })
             .child(
                 Button::icon_only(
                     SharedString::from(format!("routine-run-{id}")),
@@ -365,6 +378,10 @@ impl Routines {
                 .item(t!("routines.runNow").into_owned(), move |_, cx| {
                     let _ = run.update(cx, |this, cx| this.run_now(run_id.clone(), cx));
                 })
+                .item(
+                    t!("flows.edit").into_owned(),
+                    go(Route::RoutineFlow { id: r.id.clone() }),
+                )
                 .item(
                     t!("routines.openChat").into_owned(),
                     go(Route::Chat { id: r.chat_id.clone() }),
