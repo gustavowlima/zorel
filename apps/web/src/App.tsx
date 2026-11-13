@@ -7,7 +7,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { t } from "@zorel/i18n"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useRef } from "react"
-import { agentsAtom, chatsAtom, memoriesAtom, modelsAtom, mutations, pagesAtom, preferencesAtom, projectsAtom, useInvalidate, useList, useMutation, useReading, useStatuses } from "./client.ts"
+import { agentsAtom, chatsAtom, modelsAtom, mutations, preferencesAtom, projectsAtom, useInvalidate, useList, useMutation, useStatuses } from "./client.ts"
 import { AgentView } from "./features/agent.tsx"
 import { ChatView } from "./features/chat.tsx"
 import { HomeView } from "./features/home.tsx"
@@ -164,8 +164,6 @@ function Screen({ route }: { route: Route }) {
       return <RunTraceView key={route.runId} routineId={route.id} runId={route.runId} />
     case "today":
       return <TodayView />
-    case "knowledge":
-      return <OldKnowledgeLink id={route.id} />
     case "memory":
       return <MemoryView key={route.tab ?? "all"} tab={route.tab} review={route.review} />
     case "pages":
@@ -239,17 +237,3 @@ function useRefetchOnSettle() {
   }, [statuses, invalidate])
 }
 
-// A link from before Knowledge split (#/knowledge/<id>): once the lists are in, it goes where the item lives now.
-function OldKnowledgeLink({ id }: { id: string }) {
-  const memories = useReading(memoriesAtom)
-  const pages = useReading(pagesAtom)
-  const ready = !memories.loading && !pages.loading
-  useEffect(() => {
-    if (!ready) return
-    const m = memories.items.find((x) => x.id === id)
-    if (pages.items.some((p) => p.id === id)) go({ view: "pages", id })
-    else if (m?.kind === "skill") go({ view: "skills", id })
-    else go(m ? { view: "memory", ...(m.state === "pending" ? { review: true } : { tab: m.scope }) } : { view: "memory" })
-  }, [ready, id, memories.items, pages.items])
-  return null
-}

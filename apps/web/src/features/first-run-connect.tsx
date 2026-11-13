@@ -2,7 +2,7 @@
 // this computer and its one next move. Claude (Claude Code) and ChatGPT (Codex) are accounts: install the CLI
 // (official build, checked), then sign in on the provider's page. Antigravity (a Google account) signs in inside its
 // own CLI: install it, then run `agy` once in a terminal. API keys, OpenRouter and local models: the providers'
-// screens, in a dialog. Also the AIs found (useAi) and the "connect one" control the later steps use.
+// screens, in a dialog. Also the AIs found (useAi).
 import type { ProviderAccount } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
 import { useAtomValue } from "@effect/atom-react"
@@ -13,7 +13,7 @@ import { useInstall } from "./cli-version.tsx"
 import { useRoute } from "../state.ts"
 import { builderModel } from "./builder.tsx"
 import { ProvidersSection } from "./providers.tsx"
-import { ArrowRight, Button, Check, cn, Copy, Dialog, Download, KeyRound, ProviderIcon, RefreshCw, Spinner, StepColumn, type StepAction } from "@/ui"
+import { ArrowRight, Button, Check, cn, Copy, Dialog, Download, KeyRound, ProviderIcon, RefreshCw, Spinner, StepColumn, type StepAction, useCopy } from "@/ui"
 
 // The AIs found on this computer, and the one the Builder starts on.
 export function useAi() {
@@ -22,20 +22,6 @@ export function useAi() {
   // Finding the AIs takes a few seconds (the CLIs are asked): until then it says so, not "none connected".
   const looking = AsyncResult.isInitial(result) || (AsyncResult.isSuccess(result) && result.waiting)
   return { looking, model: builderModel(models), models: models.filter((m) => m.available) }
-}
-
-// No AI yet: connect one without leaving (the providers' own screens, in a dialog).
-export function AiMissing({ looking }: { looking: boolean }) {
-  const [open, setOpen] = useState(false)
-  if (looking) return <Looking />
-  return (
-    <>
-      <Button variant="secondary" onPress={() => setOpen(true)}>
-        {t("firstRun.connect")}
-      </Button>
-      <ProvidersDialog open={open} onOpenChange={setOpen} title={t("firstRun.connect")} />
-    </>
-  )
 }
 
 const Looking = () => (
@@ -159,14 +145,9 @@ function AntigravityRow() {
   const ready = useList(modelsAtom).some((m) => m.provider === "antigravity" && m.available)
   const install = useInstall("antigravity", name)
   const invalidate = useInvalidate()
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy()
   const state = ready ? "ready" : !cli ? "reading" : cli.version ? "terminal" : "missing"
   const STATUS = { ready: t("firstRun.engineState.ready"), reading: t("firstRun.engineState.reading"), missing: t("firstRun.engineState.missing"), terminal: t("firstRun.engineState.terminal") }
-  const copy = () =>
-    void navigator.clipboard.writeText(AGY).then(
-      () => setCopied(true),
-      () => undefined
-    )
   const ACTION = {
     ready: <Check className="size-4 text-success" />,
     reading: <Spinner className="size-4 text-muted" />,
@@ -183,7 +164,7 @@ function AntigravityRow() {
       {state === "terminal" && (
         <span className="flex items-center gap-2 text-sm text-muted">
           <code className="rounded-inline bg-control px-1.5 py-0.5 font-mono text-xs text-fg">{AGY}</code>
-          <Button size="sm" variant="ghost" onPress={copy}>
+          <Button size="sm" variant="ghost" onPress={() => copy(AGY)}>
             <Copy />
             {copied ? t("firstRun.copied") : t("firstRun.copy")}
           </Button>

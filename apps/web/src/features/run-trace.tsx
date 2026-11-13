@@ -1,7 +1,7 @@
 // One routine run, step by step (spec 013, the RunTrace board): what each step got and gave, how long it took, how
 // many tries, and how it ended. A write that may have gone out when Zorel stopped asks here: send again, skip or stop.
 import type { FlowGraph, RunStep } from "@zorel/contracts"
-import { formatDuration, formatTime, t } from "@zorel/i18n"
+import { formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
 import { useEffect, useState } from "react"
@@ -60,7 +60,7 @@ export function RunTraceView({ routineId, runId }: { routineId: string; runId: s
         <Rows className="grid grid-cols-2 divide-y-0 py-3 sm:grid-cols-4">
           <Fact label={t("flows.run.started")} value={run.startedAt ? formatTime(run.startedAt) : t("routines.runs.queued")} />
           <Fact label={t("flows.run.took")} value={took !== undefined ? formatDuration(took) : "—"} />
-          <Fact label={t("flows.run.cost")} value={run.cost ? `$${run.cost.toFixed(3)}` : "—"} />
+          <Fact label={t("flows.run.cost")} value={run.cost ? formatCost(run.cost) : "—"} />
           <Fact label={t("flows.run.version")} value={run.version ? `v${run.version}` : "—"} />
         </Rows>
         {run.summary && <p className="text-muted">{run.summary}</p>}

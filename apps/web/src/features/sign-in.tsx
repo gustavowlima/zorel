@@ -23,7 +23,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
     })
   useEffect(check, [])
   if (gate.state === "local") return children
-  if (gate.state === "server" && gate.signedIn) return <ServerMode.Provider value={gate.info}>{children}</ServerMode.Provider>
+  if (gate.state === "server" && gate.signedIn) return location.pathname === "/link" ? <LinkApp /> : <ServerMode.Provider value={gate.info}>{children}</ServerMode.Provider>
   if (gate.state === "checking") return <Loading desktop={document.documentElement.dataset.shell === "desktop"} />
   const token = new URLSearchParams(location.search).get("t")
   const invite = /^\/invite\/([A-Za-z0-9_-]+)$/.exec(location.pathname)?.[1]
@@ -32,6 +32,52 @@ export function ServerGate({ children }: { children: ReactNode }) {
       <div className="flex w-full max-w-sm flex-col gap-6 animate-in fade-in-0 slide-in-from-bottom-1 duration-300 motion-reduce:animate-none">
         <Logo className="size-8" />
         {gate.info.needsOwner ? token ? <Setup token={token} onDone={check} /> : <NeedsLink /> : invite ? <Join id={invite} onDone={check} /> : <SignIn onDone={check} />}
+      </div>
+    </div>
+  )
+}
+
+// The native app signing in (T047): it opened /link?port=…&state=… in the browser; once signed in here, Connect makes a
+// one-time code (already confirmed: the person confirms it by pressing Connect) and sends it back to the app on this
+// computer's loopback port, where it claims the code with its own key and becomes one of the person's devices.
+const linkTarget = () => {
+  const q = new URLSearchParams(location.search)
+  const port = Number(q.get("port"))
+  const state = q.get("state") ?? ""
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 && /^[0-9a-f]{16,64}$/.test(state) ? { port, state } : undefined
+}
+function LinkApp() {
+  const target = linkTarget()
+  const [stage, setStage] = useState<"ask" | "busy" | "done" | "failed">("ask")
+  const connect = async () => {
+    if (!target) return
+    setStage("busy")
+    const r = await fetch("/api/devices/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ link: true }) }).catch(() => null)
+    const code = r?.ok ? ((await r.json()) as { code: string }).code : undefined
+    if (!code) return setStage("failed")
+    setStage("done")
+    location.href = `http://127.0.0.1:${target.port}/linked?state=${target.state}&code=${encodeURIComponent(code)}`
+  }
+  const [title, hint] = !target ? ["server.linkBad", "server.linkBadHint"] : stage === "done" ? ["server.linkDone", "server.linkDoneHint"] : ["server.linkTitle", "server.linkHint"]
+  return (
+    <div className="flex h-full justify-center overflow-y-auto bg-canvas px-6 py-16">
+      <div className="flex w-full max-w-sm flex-col gap-6 animate-in fade-in-0 slide-in-from-bottom-1 duration-300 motion-reduce:animate-none">
+        <Logo className="size-8" />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-display font-semibold">{t(title as "server.linkTitle")}</h1>
+          <p className="text-muted">{t(hint as "server.linkHint", { host: location.host })}</p>
+        </div>
+        {stage === "failed" && <p className="text-sm text-danger">{t("server.linkFailed")}</p>}
+        {target && stage !== "done" && (
+          <div className="flex gap-2">
+            <Button isPending={stage === "busy"} onPress={() => void connect()}>
+              {t("server.linkConnect")}
+            </Button>
+            <Button variant="secondary" onPress={() => location.assign("/")}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

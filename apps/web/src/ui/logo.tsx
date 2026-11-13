@@ -5,9 +5,9 @@
 // graphite tile.
 import { useId } from "react"
 
-export const MARK_ARCS = "M21.7 21.7 A40 40 0 0 1 78.3 21.7 L61.3 38.7 M38.7 61.3 L21.7 78.3 A40 40 0 0 0 78.3 78.3"
-export const CORE_R = 13
-export const CUT_R = 18.5 // the ring the arcs stop at: the core plus a gap
+const MARK_ARCS = "M21.7 21.7 A40 40 0 0 1 78.3 21.7 L61.3 38.7 M38.7 61.3 L21.7 78.3 A40 40 0 0 0 78.3 78.3"
+const CORE_R = 13
+const CUT_R = 18.5 // the ring the arcs stop at: the core plus a gap
 
 // The mask that cuts the arcs around the core (inside an <svg> with viewBox 0 0 100 100).
 export function CoreCut({ id }: { id: string }) {

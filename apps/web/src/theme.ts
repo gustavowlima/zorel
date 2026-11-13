@@ -17,7 +17,7 @@ export const contrast = (a: string, b: string) => {
 }
 
 // White text sits on the action colour (primary buttons), so it must reach 4.5:1 against white.
-export const MIN_ACCENT_CONTRAST = 4.5
+const MIN_ACCENT_CONTRAST = 4.5
 
 export function checkAccent(value: string): AccentCheck {
   const v = value.trim().toLowerCase()

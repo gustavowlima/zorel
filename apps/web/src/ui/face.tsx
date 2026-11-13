@@ -1,7 +1,7 @@
 // The agent's face (spec 018): a circle in its hue with two white pill eyes; its state lives on it. Working = a flat
 // ring in the hue with one dot travelling round it; waiting for the person = a breathing amber dot; done / failed =
 // a green / red dot. Alive faces (working or waiting) glance and blink. Every motion is transform/opacity and stops
-// under reduced motion (styles.css › Face). People are rounded squares (PersonAvatar), never in an agent hue.
+// under reduced motion (styles.css › Face). People are never in an agent hue.
 import { Check, Compass, FileText, Gauge, MessageCircle, Moon, NotebookPen, Plug, Search, Sun, Timer, Unplug, Users } from "lucide-react"
 import type { CSSProperties, ReactNode } from "react"
 import { cn } from "@/lib/utils"
@@ -73,19 +73,6 @@ export function WorkingRing({ size = 14, tone, className }: { size?: number | un
       <span className="z-ring" style={{ inset: 0 } as CSSProperties}>
         <i />
       </span>
-    </span>
-  )
-}
-
-// A person: a rounded square with their initial, in the neutral wash.
-export function PersonAvatar({ name, size = 24, className }: { name: string; size?: number | undefined; className?: string | undefined }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("inline-flex shrink-0 items-center justify-center bg-control-active font-semibold text-fg select-none", className)}
-      style={{ width: size, height: size, borderRadius: "30%", fontSize: Math.round(size * 0.42) } as CSSProperties}
-    >
-      {name.trim().charAt(0).toUpperCase() || "?"}
     </span>
   )
 }

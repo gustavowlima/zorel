@@ -7,7 +7,7 @@
 // urgent, look first) and a History of its runs (outcome, summary, what the person was told).
 import type { Agent, ConnectorDestination, McpServer, Routine, RoutineChannel, RoutineRun, RoutineTell, } from "@zorel/contracts"
 import { isTeammate } from "@zorel/contracts"
-import { formatAge, formatTime, locale, t } from "@zorel/i18n"
+import { formatAge, formatCost, formatTime, locale, t } from "@zorel/i18n"
 import { useState } from "react"
 import { useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
@@ -512,7 +512,7 @@ function toldOf(run: RoutineRun): string | undefined {
 function RunRow({ run, onOpen }: { run: RoutineRun; onOpen: () => void }) {
   const state = STATE_LABEL[run.state]?.()
   const title = run.summary || (run.outcome ? t(`routines.runs.outcome.${run.outcome}`) : state)
-  const meta = [formatTime(run.createdAt), t(`routines.runs.trigger.${run.trigger}`), title === state ? undefined : state, toldOf(run), run.triageTokens ? t("routines.runs.tokens", { count: run.triageTokens }) : undefined, run.cost ? `$${run.cost.toFixed(3)}` : undefined]
+  const meta = [formatTime(run.createdAt), t(`routines.runs.trigger.${run.trigger}`), title === state ? undefined : state, toldOf(run), run.triageTokens ? t("routines.runs.tokens", { count: run.triageTokens }) : undefined, run.cost ? formatCost(run.cost) : undefined]
   return (
     <div className="flex items-center gap-3 py-3">
       <OutcomeDot outcome={run.outcome} />

@@ -16,6 +16,7 @@ import { ScopeIcon } from "./knowledge.tsx"
 import { MemoryMap } from "./memory-map.tsx"
 import { ReadingState } from "./reading.tsx"
 import { Brain, Button, ListPresence, SETTLE, PresenceRow, Rise, ChevronRight, Column, ConfirmDialog, cn, EmptyState, IconButton, Inbox, Input, LineDiff, Menu, MenuItem, MenuSeparator, MoreHorizontal, Notice, Pencil, Pin, PinOff, Plus, Rows, Screen, SearchInput, Section, Segmented, Select, SettingRow, Tab, TabList, Tabs, Textarea, Tooltip, X } from "@/ui"
+import { DAY } from "@/lib/utils"
 
 const MAP_KEY = "zorel.memory.map" // Facts as a list or a map, remembered on this computer
 
@@ -42,7 +43,6 @@ export function MemorySwitch({ value, onFacts }: { value: "list" | "map" | "page
   )
 }
 const STALE_DAYS = 60 // an active memory not confirmed for this long asks "Still true?" (it stays in the prompt meanwhile)
-const DAY = 86_400_000
 const GROUP_LIMIT = 8 // facts per owner in "All"; the owner's tab shows every one
 
 // What was just forgotten or moved, and how to put it back (the page's one receipt, gone after RECEIPT_MS).

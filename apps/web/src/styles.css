@@ -15,47 +15,55 @@
 
 :root {
   /* ── Base: the palette (literals live only here and in the light override below) ── */
-  /* Neutrals pulled toward the blue's hue, darkest to lightest. */
-  --z-base-n0: #0b0c10;
-  --z-base-n1: #0e1014;
-  --z-base-n2: #121419;
-  --z-base-n3: #16181d;
-  --z-base-n4: #191b21;
-  --z-base-n5: #202229;
-  --z-base-ink: #0b0c10;
+  /* Neutrals: a near-neutral ink with only a whisper of cool (never a dead flat grey), darkest to lightest; each
+     step ~1.4× the light of the one under it, so depth reads by tone without outlines. */
+  --z-base-n0: #0d0d10;
+  --z-base-n1: #101114;
+  --z-base-n2: #131418;
+  --z-base-n3: #17181c;
+  --z-base-n4: #1a1b20;
+  --z-base-ink: #0d0d10;
   --z-base-white: #ffffff;
-  --z-base-text-1: #f3f3f6;
-  --z-base-text-2: #c4c4ce;
-  --z-base-text-3: #8e8f9b;
-  --z-base-text-4: #8a8b97;
+  /* Text on the canvas: 16.9, 12.0, 6.3 and 4.6:1 (the last still passes for reading, labels and placeholders). */
+  --z-base-text-1: #f5f5f7;
+  --z-base-text-2: #cfd0d8;
+  --z-base-text-3: #95969f;
+  --z-base-text-4: #7d7e89;
   /* The one action colour: blue (white text on it 4.75:1). */
   --z-base-blue: #2a6af0;
   --z-base-blue-deep: #2259d6;
-  --z-base-blue-light: #7aa9ff;
-  /* States, at one strength: waiting (amber), done (green), failed (red). */
-  --z-base-amber: #eea95e;
+  --z-base-blue-light: #80aeff;
+  /* States, at one strength: waiting (amber, kept 19° of hue from the coral agent), done (green), failed (red). */
+  --z-base-amber: #f0b85a;
   --z-base-green: #62cf9b;
   --z-base-red: #f27d7d;
   /* Agent hues: one OKLCH lightness and chroma (0.76, 0.11), hues kept clear of the blue and the states. */
   --z-base-lavender: #b6a3f0;
   --z-base-aqua: #47c7c7;
   --z-base-rose: #ec93a8;
-  --z-base-lime: #afb965;
+  --z-base-lime: #9fbe70;
   --z-base-orchid: #dd96cd;
   --z-base-coral: #eb9a75;
 
   /* ── Component tokens: sizes and shapes, the same in every theme ── */
-  --z-control-h: 32px;
-  --z-control-h-sm: 26px;
-  --z-control-h-xs: 24px;
-  --z-control-h-lg: 36px;
-  --z-radius-control: 10px;
-  --z-radius-control-sm: 8px;
+  /* Friendly density: room to breathe, every target at least 30px. */
+  --z-font-size: 14px;
+  --z-control-h: 36px;
+  --z-control-h-sm: 30px;
+  --z-control-h-xs: 26px;
+  --z-control-h-lg: 44px;
+  --z-field-h: 40px;
+  --z-nav-h: 36px; /* a sidebar row */
+  --z-nav-h-tall: 56px; /* a sidebar row with a detail line (a chat and its agent) */
+  --z-row-h: 60px; /* a row in a card list (needs you, working now, settings) */
+  --z-radius-control: 11px;
+  --z-radius-control-sm: 9px;
   --z-radius-row: 10px;
-  --z-radius-seg: 7px; /* a segmented item: control radius 10 − its 3px track (1 border + 2 padding) */
-  --z-radius-card: 16px;
-  --z-inset-card: 6px; /* card radius − inset = row radius: concentric */
-  --z-radius-sheet: 20px;
+  --z-radius-seg: 8px; /* a segmented item: control radius 11 − its 3px track (1 border + 2 padding) */
+  --z-radius-card: 18px;
+  --z-inset-card: 8px; /* card radius − inset = row radius: concentric */
+  --z-radius-sheet: 22px;
+  --z-radius-tag: 6px; /* small labels inside text: tags, keys, codes, tiny tiles */
   --z-icon-stroke: 1.6;
   /* The agent's face: two white pill eyes; the working ring and its travelling dot. */
   --z-eye-w: 12%;
@@ -68,6 +76,9 @@
 
   /* ── Roles ── */
   --z-bg-frame: var(--z-base-n0);
+  /* The window's frame (sidebar, title strip) where the system blurs what is behind the window (the native app):
+     the frame's tone, see-through. The content card stays opaque. */
+  --z-bg-glass: rgba(14, 14, 18, 0.84);
   --z-bg-canvas: var(--z-base-n2);
   /* Chart series (categorical, fixed order, validated for CVD and contrast on the canvas; see DESIGN.md Charts). */
   --z-series-1: #3987e5;
@@ -79,18 +90,23 @@
   --z-series-7: #9085e9;
   --z-bg-sidebar: var(--z-base-n0); /* the sidebar sits on the frame; content lives in one card */
   --z-bg-surface: var(--z-base-n4);
-  --z-bg-raised: var(--z-base-n5);
+  /* Three tones only: frame, canvas, and one surface for everything set on it (cards, the composer, menus). What
+     lifts or floats is told by its line and shadow, never by one more grey. */
+  --z-bg-raised: var(--z-base-n4);
   /* Controls are a translucent layer, not a grey of their own: they read on the frame, the canvas and a surface
      card alike. */
-  --z-bg-control: rgba(232, 238, 255, 0.07);
-  --z-bg-control-hover: rgba(232, 238, 255, 0.09);
+  --z-bg-control: rgba(210, 214, 240, 0.075);
+  --z-bg-control-hover: rgba(210, 214, 240, 0.1);
   --z-bg-hover: var(--z-base-n3); /* rows and ghost controls on the frame and the canvas: a wash, not a control */
-  --z-bg-control-active: rgba(232, 238, 255, 0.12);
+  --z-bg-control-active: rgba(210, 214, 240, 0.13);
   /* Fields: a faint veil with the hairline doing the outline. */
-  --z-bg-field: rgba(232, 238, 255, 0.03);
+  --z-bg-field: rgba(210, 214, 240, 0.035);
   --z-bg-code: var(--z-base-n1);
-  --z-border: rgba(232, 238, 255, 0.07);
-  --z-border-strong: rgba(232, 238, 255, 0.11);
+  --z-border: rgba(215, 218, 240, 0.075);
+  --z-border-strong: rgba(215, 218, 240, 0.11);
+  /* What is open or chosen (the sidebar's place, the open chat, a segment): the action's blue, soft, with a line. */
+  --z-select: rgba(130, 148, 235, 0.13);
+  --z-select-line: rgba(150, 165, 240, 0.18);
   --z-text: var(--z-base-text-1);
   --z-text-secondary: var(--z-base-text-2);
   --z-text-muted: var(--z-base-text-3);
@@ -116,7 +132,7 @@
   --z-diff-del: color-mix(in srgb, var(--z-base-red) 10%, transparent);
   --z-on-accent: var(--z-base-white);
   /* Floating layers (menus, popovers, the / list, the palette): a see-through raised tone with blur and a shadow. */
-  --z-bg-float: color-mix(in srgb, var(--z-base-n5) 86%, transparent);
+  --z-bg-float: color-mix(in srgb, var(--z-base-n4) 86%, transparent);
   --z-shadow-float: 0 18px 40px -16px rgba(0, 0, 0, 0.7), 0 4px 12px -6px rgba(0, 0, 0, 0.45);
   --z-overlay: rgba(0, 0, 0, 0.6);
   /* Agent identity: faces and things about one agent, never actions or states. Same in both themes. */
@@ -127,6 +143,17 @@
   --z-agent-5: var(--z-base-orchid);
   --z-agent-6: var(--z-base-coral);
   --z-on-agent: var(--z-base-ink);
+  /* Code (the native editor's highlighting; the web's code blocks can take them too): the agents' hues, so code reads
+     in the same family as the rest; comments and punctuation stay quiet. */
+  --z-syntax-keyword: var(--z-base-lavender);
+  --z-syntax-string: var(--z-base-lime);
+  --z-syntax-function: var(--z-base-blue-light);
+  --z-syntax-type: var(--z-base-aqua);
+  --z-syntax-number: var(--z-base-coral);
+  --z-syntax-tag: var(--z-base-rose);
+  --z-syntax-property: var(--z-base-text-2);
+  --z-syntax-comment: var(--z-base-text-4);
+  --z-syntax-punctuation: var(--z-base-text-3);
   color-scheme: dark;
 
   /* shadcn semantic tokens, mapped once to --z-* (the light theme only swaps --z-*).
@@ -162,6 +189,7 @@
   --z-base-red: #c4232d;
   --z-eye: #ffffff;
   --z-bg-frame: #e9ecf1;
+  --z-bg-glass: rgba(233, 236, 241, 0.8);
   --z-bg-canvas: #ffffff;
   --z-series-1: #2a78d6;
   --z-series-2: #eb6834;
@@ -181,6 +209,8 @@
   --z-bg-code: #f4f6fa;
   --z-border: rgba(20, 20, 20, 0.08);
   --z-border-strong: rgba(20, 20, 20, 0.14);
+  --z-select: rgba(42, 106, 240, 0.1);
+  --z-select-line: rgba(42, 106, 240, 0.22);
   --z-accent-faint: color-mix(in srgb, var(--z-accent) 6%, transparent);
   --z-accent-line: color-mix(in srgb, var(--z-accent) 30%, transparent);
   --z-bg-float: rgba(255, 255, 255, 0.86);
@@ -278,15 +308,15 @@
   --radius-lg: var(--z-radius-control);
   --radius-xl: var(--z-radius-card);
   --radius-2xl: var(--z-radius-sheet);
-  /* Six type steps (spec 018): label 11.5, small 12.5, body 13.5, lead 14.5, title 17, display 26; whole-pixel lines. */
+  /* Six type steps (spec 018): label 11.5, small 12.5, body 14, lead 15, title 17, display 26; whole-pixel lines. */
   --text-xs: 11.5px;
   --text-xs--line-height: 16px;
   --text-sm: 12.5px;
   --text-sm--line-height: 18px;
-  --text-base: 13.5px;
-  --text-base--line-height: 20px;
-  --text-lg: 14.5px;
-  --text-lg--line-height: 22px;
+  --text-base: var(--z-font-size);
+  --text-base--line-height: 21px;
+  --text-lg: 15px;
+  --text-lg--line-height: 23px;
   --text-title: 17px;
   --text-title--line-height: 24px;
   --text-title--letter-spacing: -0.018em;
@@ -362,7 +392,7 @@ body {
   background: var(--z-bg-frame);
   color: var(--z-text);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: var(--z-font-size);
   letter-spacing: -0.006em;
   font-feature-settings: "cv11";
   font-optical-sizing: auto;

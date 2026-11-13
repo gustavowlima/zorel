@@ -18,7 +18,6 @@ export type Route =
   | { view: "routine-flow"; id: string } // spec 013: a routine's steps, as a list
   | { view: "routine-run"; id: string; runId: string } // one run, step by step
   | { view: "today" } // the morning brief (spec 012)
-  | { view: "knowledge"; id: string } // an old link to one item: App sends it to Memory, Pages or Skills
   | { view: "memory"; tab?: string; review?: boolean } // tab: "user", "project:<id>", "agent:<id>" or "forgotten"; none: All
   | { view: "pages"; id?: string }
   | { view: "skills"; id?: string; file?: string } // id: a Zorel skill; file: the path of a skill on this computer
@@ -42,22 +41,15 @@ export function parseRoute(hash: string): Route {
     case "inbox":
     case "usage":
       return a ? { view, agentId: a } : { view }
-    case "knowledge":
-      // Old links: #/knowledge/in:<scope>[/fact|skill] and #/knowledge/<id> (Knowledge became Memory, Pages and Skills).
-      if (a?.startsWith("in:")) return b === "skill" ? { view: "skills" } : { view: "memory", tab: decodeURIComponent(a.slice(3)) }
-      return a ? { view, id: a } : { view: "memory" }
     case "memory":
       // #/memory, #/memory/<tab>, #/memory/review
       return a === "review" ? { view, review: true } : a ? { view, tab: decodeURIComponent(a) } : { view }
     case "pages":
       return a ? { view, id: a } : { view }
     case "skills":
-      // #/skills/computer: the old "On this computer" tab, now part of the one list.
-      return a === "file" && b ? { view, file: decodeURIComponent(b) } : a && a !== "computer" ? { view, id: a } : { view }
+      return a === "file" && b ? { view, file: decodeURIComponent(b) } : a ? { view, id: a } : { view }
     case "settings":
-      // Old links: #/settings/accounts and #/settings/keys land on Providers, #/settings/appearance on General.
-      if (a === "skills") return { view: "skills" }
-      return { view, tab: a === "appearance" ? "general" : a === "accounts" || a === "keys" ? "providers" : oneOf(SETTINGS_TABS, a, "general"), ...(a === "providers" && b && { provider: b }) }
+      return { view, tab: oneOf(SETTINGS_TABS, a, "general"), ...(a === "providers" && b && { provider: b }) }
     case "project":
       return a ? { view, id: a, tab: oneOf(PROJECT_TABS, b, "overview") } : { view: "home" }
     case "chat":
@@ -81,8 +73,6 @@ export const hrefOf = (r: Route): string => {
   switch (r.view) {
     case "home":
       return r.projectId ? `#/new/${r.projectId}` : "#/"
-    case "knowledge":
-      return `#/knowledge/${r.id}`
     case "memory":
       return r.review ? "#/memory/review" : r.tab ? `#/memory/${encodeURIComponent(r.tab)}` : "#/memory"
     case "pages":

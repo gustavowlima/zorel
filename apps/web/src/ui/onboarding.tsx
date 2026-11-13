@@ -9,18 +9,9 @@ import { cn } from "@/lib/utils"
 import { Button } from "./button"
 import { ArrowLeft } from "./icons"
 import { CoreCut, Logo } from "./logo"
+import { ORBITERS, RINGS, Spokes } from "./orbit"
 
 const EXPO = [0.16, 1, 0.3, 1] as const
-const RINGS = [110, 200, 300, 410, 530] as const
-// The agents on the orbits: their tone (--z-agent-N), orbit, where they start and how long a turn takes.
-const ORBITERS = [
-  { tone: 1, r: 200, at: 215, size: 6, turn: 140 },
-  { tone: 3, r: 300, at: 40, size: 5, turn: 200 },
-  { tone: 2, r: 410, at: 160, size: 4.5, turn: 260 },
-  { tone: 4, r: 300, at: 290, size: 4.5, turn: 200 },
-  { tone: 5, r: 530, at: 100, size: 3.5, turn: 320 },
-  { tone: 6, r: 410, at: 330, size: 3.5, turn: 260 }
-] as const
 const tone = (n: number) => `var(--z-agent-${n})`
 
 // The orbits and their agents; dimmed once a step's text sits over it (after the opening).
@@ -33,8 +24,7 @@ export function OnboardingSet({ opening }: { opening: boolean }) {
           <motion.circle key={r} r={r} fill="none" stroke="var(--z-border-strong)" strokeWidth="1" vectorEffect="non-scaling-stroke" initial={{ opacity: 0, scale: 0.2 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.3, delay: delay(1.15 + i * 0.07), ease: EXPO }} />
         ))}
         <motion.g stroke="var(--z-border)" strokeWidth="1" vectorEffect="non-scaling-stroke" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.9, delay: delay(1.4) }}>
-          <line x1="-430" y1="-430" x2="-90" y2="-90" />
-          <line x1="430" y1="430" x2="90" y2="90" />
+          <Spokes />
         </motion.g>
       </svg>
       {/* The agents: HTML dots on layers that turn by transform (the GPU composes them), not SVG groups turning, which

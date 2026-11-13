@@ -51,9 +51,13 @@ describe("linkMentions", () => {
     ])
   })
   test("leaves code and links alone", () => {
-    const code = { type: "inlineCode", value: "@tester" }
+    const code = { type: "inlineCode", value: "ask @tester to run it" }
     const link = { type: "link", url: "https://x.dev", children: [{ type: "text", value: "@tester" }] }
     const tree = run({ type: "root", children: [{ type: "paragraph", children: [code, link] }] })
     expect(tree.children![0]!.children).toEqual([code, link])
+  })
+  test("a code span that is only a mention is that agent", () => {
+    const tree = run({ type: "root", children: [{ type: "paragraph", children: [{ type: "inlineCode", value: "@tester" }] }] })
+    expect(tree.children![0]!.children).toEqual([{ type: "link", url: agentUrl("a1"), children: [{ type: "text", value: "@tester" }] }])
   })
 })

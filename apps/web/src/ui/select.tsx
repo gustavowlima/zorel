@@ -9,7 +9,8 @@ import { field, SearchInput } from "./input"
 
 export type SelectOption = { value: string; label: string; icon?: ReactNode }
 
-const SEARCH_AT = 8
+// Past this many options a list gets a search field (every long list: Select, a team).
+export const SEARCH_AT = 8
 
 // React Aria keys can't be empty; "" (e.g. "Sem agente") becomes "v:".
 const key = (v: string) => `v:${v}`

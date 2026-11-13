@@ -10,3 +10,6 @@ export const cn = createCn({
     }
   }
 })
+
+// One day in milliseconds.
+export const DAY = 86_400_000

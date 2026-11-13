@@ -239,7 +239,7 @@ const BROWSERS: ReadonlyArray<readonly [RegExp, string]> = [
 const browserOf = (ua: string | null | undefined) => BROWSERS.find(([re]) => re.test(ua ?? ""))?.[1] ?? t("people.otherDevice")
 
 // "Confirm it's you": a new sign-in now (passkey, else password and code), which makes the session recent.
-export function StepUp({ open, onClose, onConfirmed }: { open: boolean; onClose: () => void; onConfirmed: () => void }) {
+function StepUp({ open, onClose, onConfirmed }: { open: boolean; onClose: () => void; onConfirmed: () => void }) {
   const [form, setForm] = useState({ email: "", password: "" })
   const [error, setError] = useState<string>()
   const passkey = async () => {

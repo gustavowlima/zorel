@@ -10,6 +10,7 @@ import { agentsAtom, auditAtom, useInvalidate, useList } from "../client.ts"
 import { ReadingState } from "./reading.tsx"
 import { modelLabel } from "../labels.ts"
 import { ArrowRight, Bot, Button, ChevronDown, ChevronRight, cn, Fold, DateRangeField, Folder, KeyRound, Plug, Rows, SearchInput, Section, Select, Shield, Undo2 } from "@/ui"
+import { DAY } from "@/lib/utils"
 
 const KINDS: ReadonlyArray<AuditKind> = ["all", "providers", "projects", "tools", "approvals"]
 
@@ -242,7 +243,6 @@ const Detail = ({ label, children }: { label: string; children: ReactNode }) => 
   </div>
 )
 
-const DAY = 86_400_000
 // The start of a "yyyy-mm-dd" day on this computer.
 const dayStart = (date: string) => {
   const [y = 0, m = 1, d = 1] = date.split("-").map(Number)

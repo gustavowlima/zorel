@@ -13,7 +13,7 @@ import { CliVersion, type CliId as ProgramId, useCliUpdates } from "./cli-versio
 import { LimitWindows } from "./limits.tsx"
 import { modelName, modelNote, providerLabel, splitModel } from "../labels.ts"
 import { go } from "../state.ts"
-import { Badge, Button, Check, ChevronRight, ConfirmButton, Copy, cn, Dot, ExternalLink, Fold, Input, ListRow, Plus, ProviderIcon, Rows, Section, SettingRow } from "@/ui"
+import { Badge, Button, Check, ChevronRight, ConfirmButton, Copy, cn, Dot, ExternalLink, Fold, Input, ListRow, Plus, ProviderIcon, Rows, Section, SettingRow, useCopy } from "@/ui"
 
 type KeyInfo = typeof KeyInfoSchema.Type
 
@@ -439,16 +439,11 @@ function SignInStep({ n, text, children }: { n: number; text: string; children: 
 
 // The code to type on the provider's page, large enough to read across, with Copy.
 function DeviceCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () =>
-    void navigator.clipboard.writeText(code).then(
-      () => setCopied(true),
-      (e: unknown) => console.warn("[accounts] copy failed", e)
-    )
+  const { copied, copy } = useCopy()
   return (
     <span className="flex items-center gap-2">
       <code className="rounded-control bg-control px-2.5 py-1 font-mono text-base tracking-widest">{code}</code>
-      <Button size="sm" variant="ghost" shape="pill" className="font-normal" onPress={copy}>
+      <Button size="sm" variant="ghost" shape="pill" className="font-normal" onPress={() => copy(code)}>
         {copied ? <Check /> : <Copy />}
         {copied ? t("common.copied") : t("common.copy")}
       </Button>

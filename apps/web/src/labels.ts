@@ -1,6 +1,6 @@
 // Readable labels derived from data: model and provider names, memory scopes, chat titles, live status,
 // and each agent's identity tone (its position among its teammates, so colors don't repeat).
-import type { Agent, Chat, ModelInfo, Project, ProviderAccount, Switch } from "@zorel/contracts"
+import { type Agent, type Chat, type ModelInfo, type Project, type ProviderAccount, skillHandle, type Switch } from "@zorel/contracts"
 import type { AgentWait, Approval, ChatStatus, ProposalOf } from "@zorel/contracts/events"
 import { formatTime, type MessageKey, t } from "@zorel/i18n"
 
@@ -88,14 +88,8 @@ export function statusLabel(status: ChatStatus, agents: ReadonlyArray<Agent>): s
 export const waitLabel = (w: AgentWait, agents: ReadonlyArray<Agent>) =>
   t("status.waitsFor", { agent: agentName(w.agentId, agents), other: new Intl.ListFormat(undefined, { type: "conjunction" }).format(w.on.map((id) => agentName(id, agents))) })
 
-// @handle from an agent name: "Ana Júlia" → "ana-julia" (what the server matches in mentions).
-export const handleOf = (a: Pick<Agent, "name">) =>
-  a.name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "")
+// @handle from an agent name: "Ana Júlia" → "ana-julia" (what the server matches in mentions; a skill's $handle rule).
+export const handleOf = (a: Pick<Agent, "name">) => skillHandle(a.name)
 
 // A failover route for people: "Claude · work · Opus" for a subscription account, "Anthropic · claude-…" otherwise.
 function routeLabel(model: string, accountId: string | null, accounts: ReadonlyArray<ProviderAccount>): string {
@@ -155,13 +149,6 @@ export function paceOf(w: { id: string; usedPercent: number; resetsAt: number | 
 
 // The fullest window of an account (0..1), for alerts and compact meters.
 export const fullest = (a: Pick<ProviderAccount, "usage">) => Math.max(0, ...(a.usage?.windows ?? []).map((w) => w.usedPercent / 100))
-
-let money: Intl.NumberFormat | undefined
-// $0.0042 for small amounts, $1.24 otherwise.
-export function formatCost(usd: number): string {
-  money ??= new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 })
-  return usd > 0 && usd < 0.01 ? `$${usd.toPrecision(2)}` : money.format(usd)
-}
 
 // A command line as a shell would split it, for the usual cases: words, "double" or 'single' quoted arguments.
 export const splitCommand = (line: string) => [...line.trim().matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "")

@@ -11,7 +11,7 @@ import { exportAgent, importedAgent } from "./agent.tsx"
 import { TeamsSection } from "./teams.tsx"
 import { agentTone, modelLabel } from "../labels.ts"
 import { go } from "../state.ts"
-import { AgentAvatar, Archive, ArchiveRestore, Bot, Button, ChevronDown, Column, cn, MessageCircle, Settings, ConfirmDialog, Download, EmptyState, Fold, IconButton, Info, ListRow, Menu, MenuItem, MenuSeparator, MoreHorizontal, Pencil, pickFiles, Plus, Rows, Scene, Screen, SearchInput, Section, Sparkles, Tag, Trash2, Upload } from "@/ui"
+import { AgentAvatar, Archive, ArchiveRestore, Bot, Button, ChevronDown, Column, cn, MessageCircle, Settings, ConfirmDialog, Download, EmptyState, Fold, IconButton, Info, ListRow, Menu, MenuItem, MenuSeparator, MoreHorizontal, Pencil, pickFiles, Plus, Rows, Scene, Screen, SEARCH_AT, SearchInput, Section, Sparkles, Tag, Trash2, Upload } from "@/ui"
 
 // The agents working now, each with what it's doing (a chat of theirs running or waiting; waiting on you first).
 export function useWorking() {
@@ -105,8 +105,6 @@ export function useArchive() {
   return (agent: Agent, archived: boolean) => void update({ params: { id: agent.id }, payload: { archived }, reactivityKeys: ["agents"] })
 }
 
-// A team past this many gets a search field (the same threshold as every long list).
-export const SEARCH_AT = 8
 const agentMatches = (a: Agent, q: string) => !q || `${a.name} ${a.title} ${a.description}`.toLowerCase().includes(q)
 
 // Deleting from a list: one confirm for the screen (the agent's own page has the same).

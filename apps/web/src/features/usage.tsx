@@ -5,19 +5,19 @@
 // in one row in the header and scope everything below. Subscriptions show the API equivalent, not a charge.
 import { LIMIT_ALERT, type ProviderAccount, type UsageRow } from "@zorel/contracts"
 import { useAtomValue } from "@effect/atom-react"
-import { formatAge, formatCompact, formatDate, formatDuration, formatPercent, t } from "@zorel/i18n"
+import { formatAge, formatCompact, formatCost, formatDate, formatDuration, formatPercent, t } from "@zorel/i18n"
 import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useState } from "react"
 import { accountsAtom, agentsAtom, mutations, projectsAtom, topTurnsAtom, usageAtom, useList, useMutation } from "../client.ts"
-import { chatTitle, formatCost, fullest, modelLabel, providerLabel, splitModel } from "../labels.ts"
+import { chatTitle, fullest, modelLabel, providerLabel, splitModel } from "../labels.ts"
 import { go } from "../state.ts"
 import { LimitWindows } from "./limits.tsx"
 import { Button, ChartColumn, Column, CircleAlert, EmptyState, IconButton, Notice, ProviderIcon, RowHit, Rows, Screen, Section, Select, Tab, TabList, Tabs } from "@/ui"
+import { DAY } from "@/lib/utils"
 
 type Range = "month" | "7" | "30"
 type Metric = "cost" | "tokens"
 type Group = "model" | "agent" | "project" | "account" | "day"
-const DAY = 86_400_000
 
 // Harnesses in a fixed order: the order of the stack and of the series colors. A harness keeps its color
 // whatever the filter shows (color follows the entity, never its rank).

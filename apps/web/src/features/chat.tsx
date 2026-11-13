@@ -6,10 +6,10 @@ import { type Agent, type Chat, type FailoverTarget, type Memory, type Message, 
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
 import { type Approval, ErrorCode, isInterruption, type WorkStep } from "@zorel/contracts/events"
-import { formatCompact, formatDuration, formatTime, locale, t } from "@zorel/i18n"
+import { formatCompact, formatCost, formatDuration, formatTime, locale, t } from "@zorel/i18n"
 import { memo, type ReactNode, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { accountsAtom, agentsAtom, attachmentUrl, chatAtom, commandsAtom, filesAtom, memoriesAtom, type ChatState, type LiveTurn, mutations, type Note, projectsAtom, type Receipt, teamsAtom, uploadAttachment, useChat, useList, useInvalidate, useMutation } from "../client.ts"
-import { agentName, agentTint, agentTone, approvalTitle, chatTitle, formatCost, handleOf, modelLabel, providerLabel, receiptTitle, splitModel, stepTitle, switchText, waitLabel } from "../labels.ts"
+import { agentName, agentTint, agentTone, approvalTitle, chatTitle, handleOf, modelLabel, providerLabel, receiptTitle, splitModel, stepTitle, switchText, waitLabel } from "../labels.ts"
 import { ChatMarkdown } from "./chat-markdown.tsx"
 import { MemoryChip } from "./memory.tsx"
 import { MentionText } from "./mention.tsx"
@@ -28,7 +28,7 @@ import { ModelPicker } from "./model-picker.tsx"
 import { AccessChip } from "./access-chip.tsx"
 import { GitControl } from "./git.tsx"
 import { AgentCopies } from "./agent-copies.tsx"
-import { AgentAvatar, ContextMenu, Drawer, Fold, HEADER, PageHeader } from "@/ui"
+import { AgentAvatar, ContextMenu, Drawer, Fold, HEADER, PageHeader, useCopy, useNow } from "@/ui"
 import { AuthorAvatar, TeamPicker } from "./people.tsx"
 import { ChatProcesses } from "./processes.tsx"
 import { QuestionAnswer } from "./question.tsx"
@@ -712,12 +712,7 @@ function UserMessage({ message: m, onEdit }: { message: Message; onEdit?: (() =>
 // Under a message, shown on hover or focus (always on touch): copy, when it was written and, for a reply, the
 // details (model, tokens, account, cost) in a tooltip. Quiet, so a conversation reads as text.
 function MessageActions({ text, at, details, align = "start", onEdit }: { text: string; at: number; details?: ReactNode; align?: "start" | "end"; onEdit?: (() => void) | undefined }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () =>
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1200)
-    })
+  const { copied, copy } = useCopy()
   return (
     <div
       className={cn(
@@ -728,7 +723,7 @@ function MessageActions({ text, at, details, align = "start", onEdit }: { text: 
     >
       {text && (
         <Tooltip content={copied ? t("common.copied") : t("common.copy")}>
-          <IconButton label={t("common.copy")} size="xs" onPress={copy}>
+          <IconButton label={t("common.copy")} size="xs" onPress={() => copy(text)}>
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           </IconButton>
         </Tooltip>
@@ -1058,17 +1053,6 @@ function StepOutput({ result }: { result: string }) {
   )
 }
 
-// Re-renders every second while mounted (live elapsed time).
-function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [active])
-  return now
-}
-
 // The label of the live pill. A step's title shows at once; the generic text that fills the gap between two steps
 // waits a moment, so the pill doesn't flip back and forth each time the next step starts right after the last.
 const GAP_LABEL_AFTER_MS = 700
@@ -1089,7 +1073,7 @@ function useHeldLabel(wanted: string, specific: boolean) {
 const SHOW_TIME_AFTER_MS = 5000
 // `status`: the line below the reply (what it does now, the clock, Stop); off when the screen tells it another way.
 function LiveMessage({ live, agents, receipts, bare, onStop, status }: { live: LiveTurn; agents: ReadonlyArray<Agent>; receipts: ReadonlyArray<Receipt>; bare: boolean; onStop?: (() => void) | undefined; status: boolean }) {
-  const now = useNow(true)
+  const now = useNow(1000)
   const current = [...live.steps].reverse().find((s) => s.status === "running" || s.status === "waiting")
   const idle = !live.text && !live.steps.length
   const elapsed = now - live.startedAt
@@ -1346,7 +1330,7 @@ function TrayCard({ icon, label, children }: { icon: ReactNode; label: string; c
 // line) that opens to the whole command, the folder it ran in and every argument, with Copy.
 function ReceiptCard({ receipt: r }: { receipt: Receipt }) {
   const [open, setOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy()
   const id = useId()
   const a = r.approval
   const ok = r.outcome === "approved" || r.outcome === "always"
@@ -1355,11 +1339,6 @@ function ReceiptCard({ receipt: r }: { receipt: Receipt }) {
   const summary = receiptTitle(a)
   const command = question ? "" : commandOf(a)
   const extra = question ? undefined : extraArgs(a, command)
-  const copy = () =>
-    void navigator.clipboard.writeText(command === a.tool && extra ? extra : command).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1200)
-    })
   return (
     <div className="flex w-full max-w-130 flex-col gap-1">
       <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)} className="w-full justify-start gap-2 px-2 font-normal text-muted">
@@ -1377,7 +1356,7 @@ function ReceiptCard({ receipt: r }: { receipt: Receipt }) {
             <div className="flex items-start gap-2">
               <pre className="min-w-0 flex-1 overflow-auto font-mono whitespace-pre-wrap break-all text-secondary">{command}</pre>
               <Tooltip content={copied ? t("common.copied") : t("common.copy")}>
-                <IconButton label={t("common.copy")} size="xs" onPress={copy}>
+                <IconButton label={t("common.copy")} size="xs" onPress={() => copy(command === a.tool && extra ? extra : command)}>
                   {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 </IconButton>
               </Tooltip>

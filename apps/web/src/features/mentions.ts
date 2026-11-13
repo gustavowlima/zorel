@@ -1,7 +1,7 @@
 // Mentions in a message's text, read the way the server routes them (context.ts `mentioned`, same MENTION_RE from
 // contracts): an "@" not glued to a letter, digit, "_", "." or "-" (so "(@tester)" counts and an e-mail does not),
 // followed by a token compared without accents or case to an agent's handle; code is left alone (the Markdown
-// plugin below skips it). Every such mention is turned into a link to that agent. Pure, so it can be tested.
+// plugin below skips it), except a code span that is only "@handle". Every such mention is turned into a link to that agent. Pure, so it can be tested.
 import { type Agent, MENTION_RE } from "@zorel/contracts"
 import { handleOf } from "../labels.ts"
 
@@ -44,6 +44,13 @@ export const linkMentions = (agents: ReadonlyArray<Named>) => () => {
         return splitMentions(child.value, agents).map((p): MdNode =>
           typeof p === "string" ? { type: "text", value: p } : { type: "link", url: agentUrl(p.agent.id), children: [{ type: "text", value: p.text }] }
         )
+      }
+      // A code span that is only "@handle" (models often quote handles) is that agent, not code.
+      if (child.type === "inlineCode" && child.value) {
+        const [only] = splitMentions(child.value.trim(), agents)
+        if (only && typeof only !== "string" && only.text === child.value.trim()) {
+          return [{ type: "link", url: agentUrl(only.agent.id), children: [{ type: "text", value: only.text }] }]
+        }
       }
       if (!SKIP.has(child.type)) walk(child)
       return [child]

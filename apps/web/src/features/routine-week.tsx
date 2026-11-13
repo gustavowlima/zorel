@@ -13,10 +13,10 @@ import { type PointerEvent, useEffect, useRef, useState } from "react"
 import { agentsAtom, mutations, preferencesAtom, routineWeekAtom, useList, useMutation, useReading, routinesAtom } from "../client.ts"
 import { go, type Route } from "../state.ts"
 import { lanesOf, moveCron } from "./week-lanes.ts"
-import { AgentAvatar, Button, ChevronLeft, ChevronRight, cn, Dot, IconButton, Tooltip } from "@/ui"
+import { AgentAvatar, Button, ChevronLeft, ChevronRight, cn, Dot, IconButton, Tooltip, useNow } from "@/ui"
+import { DAY } from "@/lib/utils"
 import { agentTone, hm, toMinutes } from "../labels.ts"
 
-const DAY = 24 * 60 * 60_000
 // The whole day; the grid scrolls inside its card and opens an hour before your day starts.
 const FIRST_HOUR = 0
 const LAST_HOUR = 24
@@ -103,7 +103,7 @@ export function RoutineWeek({ onCreate, onOpen }: { onCreate?: (slot: Slot) => v
     ...runs.map(blockOf).filter((b): b is Block => !!b),
     ...(week?.planned ?? []).map((p, i) => ({ key: `p${i}`, day: Math.floor((p.at - from) / DAY), minutes: minutesOf(p.at), title: byId.get(p.routineId)?.name ?? "", agentId: byId.get(p.routineId)?.agentId, routineId: p.routineId, meta: t("routines.legend.planned"), look: "planned" as const, open: plannedOpen(byId.get(p.routineId)), routine: byId.get(p.routineId) }))
   ]
-  const now = useNow()
+  const now = useNow(60_000) // the now line moves once a minute
   const today = Math.floor((now - from) / DAY)
   const nowTop = topOf(minutesOf(now))
   const quiet = profile?.quietHours
@@ -326,12 +326,3 @@ function QuietBands({ from, to }: { from: number; to: number }) {
   )
 }
 
-// The time, ticking once a minute (the now line moves with it).
-function useNow() {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return now
-}
