@@ -59,6 +59,8 @@ pub struct Store {
     pub approvals: Vec<Approval>,
     /// All agents paused (Settings › General, the sidebar's Pause).
     pub paused: bool,
+    /// Subscription limits are being read again (the refresh button spins and waits).
+    pub refreshing_limits: bool,
     /// Approvals are being re-read; `Some(true)` when statuses moved meanwhile (read once more after).
     approvals_reading: Option<bool>,
 }
@@ -80,6 +82,7 @@ impl Store {
             approvals: Vec::new(),
             paused: false,
             approvals_reading: None,
+            refreshing_limits: false,
         };
         store.load(cx);
         store.refresh_approvals(cx);
@@ -233,7 +236,12 @@ impl Store {
     }
 
     /// Reads every subscription account's limits again (one at a time, as the web), then reloads the accounts.
-    pub fn refresh_limits(&self, cx: &mut Context<Self>) {
+    pub fn refresh_limits(&mut self, cx: &mut Context<Self>) {
+        if self.refreshing_limits {
+            return;
+        }
+        self.refreshing_limits = true;
+        cx.notify();
         let http = self.http.clone();
         let ids: Vec<String> = self
             .accounts
@@ -257,12 +265,13 @@ impl Store {
                 http.get::<AccountsListSuccess>("/api/accounts").await
             })
             .await;
-            if let Ok(Ok(accounts)) = fetched {
-                let _ = this.update(cx, |this, cx| {
+            let _ = this.update(cx, |this, cx| {
+                if let Ok(Ok(accounts)) = fetched {
                     this.accounts = accounts.0;
-                    cx.notify();
-                });
-            }
+                }
+                this.refreshing_limits = false;
+                cx.notify();
+            });
         })
         .detach();
     }

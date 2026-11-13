@@ -79,6 +79,7 @@ impl Sidebar {
         let rows = rows(store);
         let risk = rows.first().and_then(|r| r.worst_tone).filter(|t| *t != Tone::Ok);
         let paused = store.paused;
+        let refreshing = store.refreshing_limits;
 
         let list: Vec<AnyElement> = if rows.is_empty() {
             vec![
@@ -214,7 +215,29 @@ impl Sidebar {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(t!("nav.usage").into_owned()),
                             )
-                            .child(
+                            .child(if refreshing {
+                                // Reading: the arrows turn, and it can't be pressed again until it's done.
+                                let turning = crate::ui::icon::icon(IconName::RefreshCw, crate::ui::icon::SM)
+                                    .text_color(p.text_dim);
+                                let turning: AnyElement = if cx.reduce_motion() {
+                                    turning.into_any_element()
+                                } else {
+                                    turning
+                                        .with_animation(
+                                            "usage-refresh-turn",
+                                            Animation::new(crate::ui::motion::ms(900)).repeat(),
+                                            |i, t| i.rotate(radians(t * std::f32::consts::TAU)),
+                                        )
+                                        .into_any_element()
+                                };
+                                div()
+                                    .size(px(crate::theme::tokens::CONTROL_H_SM))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(turning)
+                                    .into_any_element()
+                            } else {
                                 Button::icon_only(
                                     "usage-refresh",
                                     IconName::RefreshCw,
@@ -222,8 +245,9 @@ impl Sidebar {
                                 )
                                 .size(Size::Xs)
                                 .disabled(rows.is_empty())
-                                .on_click(move |_, _, cx| store_entity.update(cx, |s, cx| s.refresh_limits(cx))),
-                            ),
+                                .on_click(move |_, _, cx| store_entity.update(cx, |s, cx| s.refresh_limits(cx)))
+                                .into_any_element()
+                            }),
                     )
                     .child(div().flex().flex_col().children(list))
                     .child(
