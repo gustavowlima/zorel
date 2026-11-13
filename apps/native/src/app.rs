@@ -47,6 +47,7 @@ struct Root {
     usage: Option<Entity<crate::screens::usage::Usage>>,
     /// The agent page open now (made per visit).
     agent_page: Option<Entity<crate::screens::agent_page::AgentPage>>,
+    project: Option<Entity<crate::screens::project::ProjectPage>>,
     /// Settings, made on first visit and kept.
     settings: Option<Entity<crate::screens::settings::Settings>>,
     /// Build with AI: a fresh conversation with the Builder per visit.
@@ -95,6 +96,7 @@ impl Root {
             agents: None,
             usage: None,
             agent_page: None,
+            project: None,
             settings: None,
             builder: None,
             sidebar: None,
@@ -276,6 +278,23 @@ impl Root {
                     self.agent_page = Some(page);
                 }
             }
+            Route::Project { id } => {
+                if let Some(store) = self.store.clone() {
+                    use crate::screens::project::{ProjectEvent, ProjectPage};
+                    match &self.project {
+                        Some(page) => page.update(cx, |p, cx| p.open(id.clone(), window, cx)),
+                        None => {
+                            let page = cx.new(|cx| ProjectPage::new(store, id.clone(), window, cx));
+                            cx.subscribe_in(&page, window, |this, _, event: &ProjectEvent, window, cx| match event {
+                                ProjectEvent::Navigate(route) => this.navigate(route.clone(), window, cx),
+                            })
+                            .detach();
+                            cx.observe(&page, |_, _, cx| cx.notify()).detach(); // the strip holds its tabs
+                            self.project = Some(page);
+                        }
+                    }
+                }
+            }
             // Each visit starts a fresh conversation with the Builder.
             Route::Builder { project_id } => {
                 if let Some(store) = self.store.clone() {
@@ -394,6 +413,7 @@ impl Root {
             Route::Agents => self.agents.clone().map(|a| a.into_any_element()),
             Route::Usage => self.usage.clone().map(|u| u.into_any_element()),
             Route::Agent { .. } => self.agent_page.clone().map(|a| a.into_any_element()),
+            Route::Project { .. } => self.project.clone().map(|p| p.into_any_element()),
             Route::Settings { .. } => self.settings.clone().map(|s| s.into_any_element()),
             Route::Builder { .. } => self.builder.clone().map(|b| b.into_any_element()),
         };
@@ -482,6 +502,32 @@ impl Root {
                     None => header,
                 }
             }
+            Route::Project { id } => {
+                let name = store
+                    .projects
+                    .iter()
+                    .find(|p| &p.id == id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                let root = cx.entity().downgrade();
+                let project_id = id.clone();
+                let header = Header::new(name).trailing(
+                    Button::new("project-new-chat", t!("nav.newChat").into_owned())
+                        .icon(IconName::Plus)
+                        .variant(Variant::Primary)
+                        .size(btn::Size::Sm)
+                        .on_click(move |_, window, cx| {
+                            let route = Route::Home {
+                                project_id: Some(project_id.clone()),
+                            };
+                            let _ = root.update(cx, |this, cx| this.navigate(route, window, cx));
+                        }),
+                );
+                match &self.project {
+                    Some(page) => header.tabs(crate::screens::project::ProjectPage::tabs(page, cx)),
+                    None => header,
+                }
+            }
             Route::Settings { .. } => {
                 let header = Header::new(t!("settings.title").into_owned());
                 match &self.settings {
@@ -514,15 +560,15 @@ impl Root {
                     .and_then(|pid| store.projects.iter().find(|p| p.id == pid));
                 let store_entity = self.store.clone().expect("read above");
                 let root = cx.entity().downgrade();
-                // The project (or General): to the project's Home.
-                // ponytail: the web opens the project's overview; native has no project screen yet.
+                // The project: its page; General: Home.
                 let project_id = chat.project_id.clone();
                 let to_project = {
                     let root = root.clone();
                     let project_id = project_id.clone();
                     move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                        let route = Route::Home {
-                            project_id: project_id.clone(),
+                        let route = match project_id.clone() {
+                            Some(id) => Route::Project { id },
+                            None => Route::Home { project_id: None },
                         };
                         let _ = root.update(cx, |this, cx| this.navigate(route, window, cx));
                     }

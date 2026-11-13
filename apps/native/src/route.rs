@@ -22,6 +22,10 @@ pub enum Route {
     },
     /// Usage: what the agents consumed.
     Usage,
+    /// A project's page: its team, chats and brief, its own agents.
+    Project {
+        id: String,
+    },
     /// Build with AI: a conversation with the Builder, for a project or for every project.
     Builder {
         project_id: Option<String>,

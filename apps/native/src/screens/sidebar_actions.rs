@@ -62,9 +62,14 @@ impl Sidebar {
     pub(super) fn project_menu(view: &Entity<Self>, id: String, name: String) -> MenuBuilder {
         let view = view.clone();
         Rc::new(move || {
-            let (open, delete) = (view.clone(), view.clone());
-            let (id1, id2, name1, name2) = (id.clone(), id.clone(), name.clone(), name.clone());
+            let (overview, open, delete) = (view.clone(), view.clone(), view.clone());
+            let (id0, id1, id2, name1, name2) = (id.clone(), id.clone(), id.clone(), name.clone(), name.clone());
             Menu::default()
+                .item(t!("project.overview").into_owned(), move |_, cx| {
+                    overview.update(cx, |_, cx| {
+                        cx.emit(SidebarEvent::Navigate(Route::Project { id: id0.clone() }))
+                    })
+                })
                 .item(t!("nav.newChatIn", name = name1).into_owned(), move |_, cx| {
                     open.update(cx, |_, cx| {
                         cx.emit(SidebarEvent::Navigate(Route::Home {

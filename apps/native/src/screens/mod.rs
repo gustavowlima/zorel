@@ -12,6 +12,7 @@ pub mod members;
 pub mod mentions;
 pub mod model_picker;
 pub mod palette;
+pub mod project;
 pub mod proposal;
 pub mod settings;
 pub mod sidebar;
