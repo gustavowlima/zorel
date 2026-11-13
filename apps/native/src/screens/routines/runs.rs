@@ -21,12 +21,7 @@ use crate::{
 pub(super) type OpenRun = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// `open`: what pressing it does (its steps, or the reply in its chat); none for a row that only tells.
-pub(super) fn run_row(
-    run: &RoutineRun,
-    now: f64,
-    open: Option<OpenRun>,
-    p: &theme::tokens::Palette,
-) -> AnyElement {
+pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<OpenRun>, p: &theme::tokens::Palette) -> AnyElement {
     let outcome = run.outcome.as_ref().map(|o| match o {
         RoutineRunOutcome::Nothing => "nothing",
         RoutineRunOutcome::Something => "something",

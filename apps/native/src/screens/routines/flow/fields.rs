@@ -30,9 +30,11 @@ use crate::{
 
 /// What a watched connector's tool must do, and the likeliest names first (the web's tool-picker FITS and LIKELY).
 #[derive(Clone, Copy, PartialEq)]
-enum Need {
+pub(super) enum Need {
     Watch,
     Message,
+    /// A destination: a tool that writes and takes a text.
+    Post,
     Any,
 }
 
@@ -41,12 +43,18 @@ impl Need {
         match self {
             Need::Watch => "watch",
             Need::Message => "message",
+            Need::Post => "post",
             Need::Any => "any",
         }
     }
 
     fn fits(self, tool: &CatalogTool) -> bool {
-        tool.state == "usable" && (self == Need::Any || tool.cls == "read")
+        let kind = match self {
+            Need::Any => true,
+            Need::Post => tool.cls != "read" && text_field_of(&tool.input_schema).is_some(),
+            Need::Watch | Need::Message => tool.cls == "read",
+        };
+        tool.state == "usable" && kind
     }
 
     /// Lower is likelier: the first group of words its name holds.
@@ -54,6 +62,11 @@ impl Need {
         let groups: &[&[&str]] = match self {
             Need::Watch => &[&["list", "search"], &["get"]],
             Need::Message => &[&["message", "chat", "conversation"], &["channel"], &["list", "search"]],
+            Need::Post => &[
+                &["send_message", "post_message", "message"],
+                &["comment", "reply"],
+                &["send", "post", "create"],
+            ],
             Need::Any => &[&["list", "search"]],
         };
         let name = name.to_lowercase();
@@ -62,6 +75,20 @@ impl Need {
             .position(|words| words.iter().any(|w| name.contains(w)))
             .unwrap_or(groups.len())
     }
+}
+
+/// The input of a write tool that takes a message: the one required text named like one (the contract's textFieldOf).
+pub(super) fn text_field_of(schema: &Value) -> Option<String> {
+    const NAMES: [&str; 4] = ["text", "content", "message", "body"];
+    let hits: Vec<String> = schema["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|f| NAMES.contains(&f.to_lowercase().as_str()) && schema["properties"][*f]["type"] == "string")
+        .map(str::to_string)
+        .collect();
+    (hits.len() == 1).then(|| hits[0].clone())
 }
 
 /// The inputs a tool's description declares, as the form reads them.
@@ -108,7 +135,7 @@ fn hint(text: String, p: &Palette) -> AnyElement {
 
 impl FlowEditor {
     /// A Select whose pick changes this step.
-    fn choose(
+    pub(super) fn choose(
         &self,
         key: String,
         label: String,
@@ -214,12 +241,11 @@ impl FlowEditor {
                     let v = v.to_string();
                     this.inputs
                         .retain(|k, _| !k.starts_with(&format!("{id}:")) || k.ends_with(":label"));
-                    this.edit(
-                        move |g| {
-                            g.with_config(&id, |c| {
-                                c.clear();
-                                c.insert("on".into(), json!(v));
-                            })
+                    this.config(
+                        &id,
+                        |c| {
+                            c.clear();
+                            c.insert("on".into(), json!(v));
                         },
                         cx,
                     );
@@ -574,7 +600,13 @@ impl FlowEditor {
     }
 
     /// The connector, then its tools of the kind the place needs, the likeliest chosen; when none can be used, why.
-    fn tool_picker(&mut self, n: &Node, need: Need, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn tool_picker(
+        &mut self,
+        n: &Node,
+        need: Need,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let p = theme::palette(window);
         let project = self.agent(cx).and_then(|a| a.project_id);
         let servers: Vec<(String, String)> = self
@@ -598,13 +630,12 @@ impl FlowEditor {
                 server.clone(),
                 move |this, v, cx| {
                     let (id, v) = (id.clone(), v.to_string());
-                    this.edit(
-                        |g| {
-                            g.with_config(&id, |c| {
-                                c.insert("serverId".into(), json!(v));
-                                c.insert("tool".into(), json!(""));
-                                c.insert("args".into(), json!({}));
-                            })
+                    this.config(
+                        &id,
+                        |c| {
+                            c.insert("serverId".into(), json!(v));
+                            c.insert("tool".into(), json!(""));
+                            c.insert("args".into(), json!({}));
                         },
                         cx,
                     );
@@ -679,12 +710,11 @@ impl FlowEditor {
                         move |this, v, cx| {
                             let (id, v) = (id.clone(), v.to_string());
                             this.inputs.retain(|k, _| !k.starts_with(&format!("{id}:arg:")));
-                            this.edit(
-                                |g| {
-                                    g.with_config(&id, |c| {
-                                        c.insert("tool".into(), json!(v));
-                                        c.insert("args".into(), json!({}));
-                                    })
+                            this.config(
+                                &id,
+                                |c| {
+                                    c.insert("tool".into(), json!(v));
+                                    c.insert("args".into(), json!({}));
                                 },
                                 cx,
                             );
@@ -731,7 +761,13 @@ impl FlowEditor {
     }
 
     /// The tool's inputs as a form, from its own description; any input can take what an earlier step gave.
-    fn args_form(&mut self, g: &Graph, n: &Node, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn args_form(
+        &mut self,
+        g: &Graph,
+        n: &Node,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let p = theme::palette(window);
         let tool = self.catalogs.get(n.text("serverId")).and_then(|c| match c {
             Remote::Ready(c) => c.tools.iter().find(|x| x.name == n.text("tool")).cloned(),
@@ -756,7 +792,9 @@ impl FlowEditor {
         let args = n.config.get("args").cloned().unwrap_or_else(|| json!({}));
         let sources = g.earlier_values(&n.id);
         let mut out = vec![crate::screens::settings::heading(t!("flows.form.args").into_owned(), p).into_any_element()];
-        for (name, prop) in props {
+        // A destination's text input is the result itself: not one of the inputs set here.
+        let omit = n.text("textField").to_string();
+        for (name, prop) in props.into_iter().filter(|(k, _)| *k != omit) {
             let value = args.get(&name).cloned();
             out.push(self.arg_field(n, &name, &prop, required.contains(&name), value, &sources, window, cx));
         }
@@ -784,23 +822,22 @@ impl FlowEditor {
             let (id, name) = (n.id.clone(), name.to_string());
             move |this: &mut Self, v: Option<Value>, cx: &mut Context<Self>| {
                 let (id, name) = (id.clone(), name.clone());
-                this.edit(
-                    move |g| {
-                        g.with_config(&id, |c| {
-                            let args = c.entry("args").or_insert_with(|| json!({}));
-                            if !args.is_object() {
-                                *args = json!({});
+                this.config(
+                    &id,
+                    |c| {
+                        let args = c.entry("args").or_insert_with(|| json!({}));
+                        if !args.is_object() {
+                            *args = json!({});
+                        }
+                        let args: &mut Map<String, Value> = args.as_object_mut().expect("an object");
+                        match v {
+                            Some(v) => {
+                                args.insert(name, v);
                             }
-                            let args: &mut Map<String, Value> = args.as_object_mut().expect("an object");
-                            match v {
-                                Some(v) => {
-                                    args.insert(name, v);
-                                }
-                                None => {
-                                    args.remove(&name);
-                                }
+                            None => {
+                                args.remove(&name);
                             }
-                        })
+                        }
                     },
                     cx,
                 )
@@ -1079,7 +1116,7 @@ impl FlowEditor {
 }
 
 /// A test's answer, under its button.
-fn tested(t: &Tested, p: &Palette) -> Option<AnyElement> {
+pub(super) fn tested(t: &Tested, p: &Palette) -> Option<AnyElement> {
     let line = |text: String, color: Rgba| div().text_sm().text_color(color).child(text).into_any_element();
     let code = |text: String| {
         div()

@@ -96,6 +96,12 @@ pub struct FlowEditor {
     pub(super) servers: Vec<McpServer>,
     pub(super) catalogs: HashMap<String, Remote<Catalog>>,
     pub(super) tests: HashMap<String, Tested>,
+    /// Where the result goes (the routine's own settings), as edited and as saved.
+    pub(super) delivery: Option<super::delivery::Delivery>,
+    delivery_saved: Option<super::delivery::Delivery>,
+    /// The connector destination being added, edited like a step.
+    pub(super) adding: Option<super::model::Node>,
+    pub(super) pages: Vec<super::delivery::PageRef>,
 }
 
 impl FlowEditor {
@@ -115,6 +121,10 @@ impl FlowEditor {
             servers: Vec::new(),
             catalogs: HashMap::new(),
             tests: HashMap::new(),
+            delivery: None,
+            delivery_saved: None,
+            adding: None,
+            pages: Vec::new(),
         };
         this.load(cx);
         this
@@ -127,10 +137,12 @@ impl FlowEditor {
         self.inputs.clear();
         self.areas.clear();
         self.tests.clear();
+        (self.delivery, self.delivery_saved, self.adding) = (None, None, None);
         self.load(cx);
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.load_pages(cx);
         let http = self.store.read(cx).http.clone();
         let path = format!("/api/routines/{}/flow", self.id);
         cx.spawn(async move |this, cx| {
@@ -148,6 +160,9 @@ impl FlowEditor {
                 });
             let _ = this.update(cx, |this, cx| {
                 this.servers = servers.unwrap_or_default();
+                let routine = this.store.read(cx).routines.iter().find(|r| r.id == this.id).cloned();
+                this.delivery = routine.as_ref().map(super::delivery::Delivery::of);
+                this.delivery_saved = this.delivery.clone();
                 match flow {
                     Ok(l) => {
                         this.saved = Some(l.graph.clone());
@@ -223,33 +238,66 @@ impl FlowEditor {
         }
     }
 
-    fn dirty(&self) -> bool {
+    fn steps_dirty(&self) -> bool {
         match (&self.graph, &self.saved) {
             (Remote::Ready(g), Some(s)) => g != s,
             _ => false,
         }
     }
 
+    fn dirty(&self) -> bool {
+        self.steps_dirty() || self.delivery != self.delivery_saved
+    }
+
+    /// Saves what changed: the steps as a new version, then where the result goes.
     fn save(&mut self, cx: &mut Context<Self>) {
         let Remote::Ready(graph) = &self.graph else { return };
         self.saving = true;
         let http = self.store.read(cx).http.clone();
-        let (path, body) = (
-            format!("/api/routines/{}/flow", self.id),
-            json!({ "graph": graph, "baseVersion": self.version }),
-        );
-        let sent = graph.clone();
+        let steps = self.steps_dirty().then(|| {
+            (
+                format!("/api/routines/{}/flow", self.id),
+                json!({ "graph": graph, "baseVersion": self.version }),
+            )
+        });
+        let outside = graph
+            .trigger()
+            .is_some_and(|t| matches!(t.text("on"), "watch" | "message" | "webhook"));
+        let settings = (self.delivery != self.delivery_saved)
+            .then(|| {
+                self.delivery
+                    .as_ref()
+                    .map(|d| (format!("/api/routines/{}", self.id), d.patch(outside)))
+            })
+            .flatten();
+        let (sent, sent_delivery) = (graph.clone(), self.delivery.clone());
         cx.spawn(async move |this, cx| {
-            let got = runtime::spawn(async move { http.put::<Value, Value>(&path, &body).await }).await;
+            let got = runtime::spawn(async move {
+                let steps = match steps {
+                    Some((path, body)) => Some(http.put::<Value, Value>(&path, &body).await),
+                    None => None,
+                };
+                let failed = matches!(steps, Some(Err(_)));
+                let settings = match (settings, failed) {
+                    (Some((path, body)), false) => Some(http.patch::<Value, Value>(&path, &body).await),
+                    _ => None,
+                };
+                (steps, settings)
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 this.saving = false;
-                match got {
-                    Ok(Ok(v)) => {
+                let Ok((steps, settings)) = got else {
+                    this.failure = Some((t!("flows.saveFailed").into_owned(), None, false));
+                    cx.notify();
+                    return;
+                };
+                match steps {
+                    Some(Ok(v)) => {
                         this.version = v.get("version").and_then(Value::as_f64);
                         this.saved = Some(sent);
-                        this.store.update(cx, |s, cx| s.load(cx));
                     }
-                    Ok(Err(HttpError::Status(_, body))) => {
+                    Some(Err(HttpError::Status(_, body))) => {
                         let e: Value = serde_json::from_str(&body).unwrap_or_default();
                         let tag = e.get("_tag").and_then(Value::as_str).unwrap_or("");
                         let node = e.get("nodeId").and_then(Value::as_str).map(str::to_string);
@@ -266,8 +314,15 @@ impl FlowEditor {
                         }
                         this.failure = Some((message, node, tag == "FlowConflict"));
                     }
-                    _ => this.failure = Some((t!("flows.saveFailed").into_owned(), None, false)),
+                    Some(Err(_)) => this.failure = Some((t!("flows.saveFailed").into_owned(), None, false)),
+                    None => {}
                 }
+                match settings {
+                    Some(Ok(_)) => this.delivery_saved = sent_delivery,
+                    Some(Err(_)) => this.failure = Some((t!("routines.saveFailed").into_owned(), None, false)),
+                    None => {}
+                }
+                this.store.update(cx, |s, cx| s.load(cx));
                 cx.notify();
             });
         })
@@ -277,6 +332,7 @@ impl FlowEditor {
     fn discard(&mut self, cx: &mut Context<Self>) {
         if let Some(s) = self.saved.clone() {
             self.graph = Remote::Ready(s);
+            (self.delivery, self.adding) = (self.delivery_saved.clone(), None);
             self.inputs.clear();
             self.areas.clear();
             self.failure = None;
@@ -321,7 +377,12 @@ impl FlowEditor {
                 Button::new("flow-save", t!("common.save").into_owned())
                     .variant(Variant::Primary)
                     .size(Size::Sm)
-                    .disabled(!dirty || problem.is_some() || this.saving)
+                    .disabled(
+                        !dirty
+                            || problem.is_some()
+                            || this.saving
+                            || this.delivery.as_ref().is_some_and(|d| d.needs_page()),
+                    )
                     .on_click(move |_, _, cx| {
                         let _ = save.update(cx, |this, cx| this.save(cx));
                     }),
@@ -411,7 +472,8 @@ impl FlowEditor {
                         }),
                 )
             })
-            .children(cards);
+            .children(cards)
+            .children(self.delivery_card(&g, window, cx));
         div()
             .id("flow")
             .size_full()
@@ -727,32 +789,47 @@ impl FlowEditor {
             self.edit(|g| g.with_label(node, label), cx);
             return;
         }
-        self.edit(
-            |g| {
-                g.with_config(node, |c| {
-                    if value.is_empty() && !keep {
-                        c.remove(field);
-                    } else {
-                        c.insert(field.to_string(), Value::String(value));
-                    }
-                })
+        self.config(
+            node,
+            |c| {
+                if value.is_empty() && !keep {
+                    c.remove(field);
+                } else {
+                    c.insert(field.to_string(), Value::String(value));
+                }
             },
             cx,
         );
     }
 
+    /// Changes a step's settings, or the destination being added (its picker and form are a step's).
+    pub(super) fn config(
+        &mut self,
+        node: &str,
+        edit: impl FnOnce(&mut serde_json::Map<String, Value>),
+        cx: &mut Context<Self>,
+    ) {
+        if node == super::delivery::DEST {
+            if let Some(d) = self.adding.as_mut() {
+                edit(d.config.as_object_mut().expect("an object"));
+                cx.notify();
+            }
+            return;
+        }
+        self.edit(|g| g.with_config(node, edit), cx);
+    }
+
     /// Sets one setting of a step (a choice, a number, a switch).
     pub(super) fn set(&mut self, node: &str, field: &str, value: Option<Value>, cx: &mut Context<Self>) {
-        self.edit(
-            |g| {
-                g.with_config(node, |c| match value {
-                    Some(v) => {
-                        c.insert(field.to_string(), v);
-                    }
-                    None => {
-                        c.remove(field);
-                    }
-                })
+        self.config(
+            node,
+            |c| match value {
+                Some(v) => {
+                    c.insert(field.to_string(), v);
+                }
+                None => {
+                    c.remove(field);
+                }
             },
             cx,
         );

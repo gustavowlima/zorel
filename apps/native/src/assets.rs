@@ -201,6 +201,8 @@ icon_assets!(
         CircleAlert,
         Link,
         Unlink,
+        Send,
+        Bell,
         X
     ]
 );
