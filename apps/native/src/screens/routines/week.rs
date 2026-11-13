@@ -48,8 +48,9 @@ struct Block {
     meta: String,
     look: Look,
     agent: String,
-    chat: String,
     routine: String,
+    /// The run it shows (none: a coming one).
+    run: Option<String>,
     lane: usize,
 }
 
@@ -125,6 +126,7 @@ impl Routines {
             };
             Some(Block {
                 key: run.id.clone(),
+                run: Some(run.id.clone()),
                 day: day(run.created_at),
                 minutes: format::minutes_of(run.created_at),
                 title: r.name.clone(),
@@ -135,7 +137,6 @@ impl Routines {
                 },
                 look,
                 agent: r.agent_id.clone(),
-                chat: r.chat_id.clone(),
                 routine: r.id.clone(),
                 lane: 0,
             })
@@ -144,13 +145,13 @@ impl Routines {
             let r = routine(&p.routine_id)?;
             Some(Block {
                 key: format!("p{i}"),
+                run: None,
                 day: day(p.at),
                 minutes: format::minutes_of(p.at),
                 title: r.name.clone(),
                 meta: t!("routines.legend.planned").into_owned(),
                 look: Look::Planned,
                 agent: r.agent_id.clone(),
-                chat: r.chat_id.clone(),
                 routine: r.id.clone(),
                 lane: 0,
             })
@@ -507,7 +508,7 @@ impl Routines {
                     Look::Nothing => (p.border, p.bg_surface, p.text_dim),
                     Look::Planned => (p.border_strong, p.bg_surface, p.text_muted),
                 };
-                let chat = b.chat.clone();
+                let (routine, run) = (b.routine.clone(), b.run.clone());
                 let key = ElementId::from(SharedString::from(format!("week-block-{}", b.key)));
                 let top = top_of(b.minutes);
                 // Arriving with the week: each fades in and settles 4px, the days and hours after one another.
@@ -543,8 +544,9 @@ impl Routines {
                             .child(div().truncate().child(b.title.clone())),
                     )
                     .child(div().truncate().opacity(0.8).child(b.meta.clone()))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(RoutinesEvent::Navigate(Route::Chat { id: chat.clone() }))
+                    // The routine's sheet (the run pressed in it); its chat only from there.
+                    .on_click(cx.listener(move |_, _, window, cx| {
+                        Routines::sheet_dialog(&cx.entity(), routine.clone(), run.clone(), window, cx)
                     }))
                     .tooltip({
                         let tip = format!("{}: {}", b.title, b.meta);
@@ -676,13 +678,13 @@ mod tests {
     fn at(key: &str, minutes: f64) -> Block {
         Block {
             key: key.into(),
+            run: None,
             day: 0,
             minutes,
             title: String::new(),
             meta: String::new(),
             look: Look::Nothing,
             agent: String::new(),
-            chat: String::new(),
             routine: String::new(),
             lane: 0,
         }
