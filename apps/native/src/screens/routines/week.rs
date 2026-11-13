@@ -49,6 +49,7 @@ struct Block {
     look: Look,
     agent: String,
     chat: String,
+    routine: String,
     lane: usize,
 }
 
@@ -134,6 +135,7 @@ impl Routines {
                 look,
                 agent: r.agent_id.clone(),
                 chat: r.chat_id.clone(),
+                routine: r.id.clone(),
                 lane: 0,
             })
         });
@@ -148,6 +150,7 @@ impl Routines {
                 look: Look::Planned,
                 agent: r.agent_id.clone(),
                 chat: r.chat_id.clone(),
+                routine: r.id.clone(),
                 lane: 0,
             })
         });
@@ -163,15 +166,6 @@ impl Routines {
             format::date(from + 6. * DAY_MS, l)
         );
         let offset = self.offset;
-        let legend = |swatch: Div, label: String| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X1_5))
-                .child(swatch)
-                .child(label)
-        };
-        let dot = || div().flex_none().size(px(8.)).rounded_full();
         div()
             .flex()
             .flex_wrap()
@@ -209,31 +203,6 @@ impl Routines {
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(space::X4))
-                    .text_sm()
-                    .text_color(p.text_muted)
-                    .child(legend(dot().bg(p.warning), t!("routines.legend.needs").into_owned()))
-                    .child(legend(dot().bg(p.text), t!("routines.legend.something").into_owned()))
-                    .child(legend(
-                        dot().border_1().border_color(p.text_dim),
-                        t!("routines.legend.nothing").into_owned(),
-                    ))
-                    .child(legend(
-                        div()
-                            .w(px(12.))
-                            .h(px(8.))
-                            .rounded(px(2.))
-                            .border_1()
-                            .border_dashed()
-                            .border_color(p.text_dim),
-                        t!("routines.legend.planned").into_owned(),
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
                     .items_center()
                     .gap(px(space::X2))
                     .ml_auto()
@@ -249,6 +218,43 @@ impl Routines {
                         )
                     }),
             )
+            .into_any_element()
+    }
+
+    /// What the shapes mean, under the grid.
+    fn week_legend(p: &Palette) -> AnyElement {
+        let legend = |swatch: Div, label: String| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X1_5))
+                .child(swatch)
+                .child(label)
+        };
+        let dot = || div().flex_none().size(px(8.)).rounded_full();
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(space::X4))
+            .text_sm()
+            .text_color(p.text_muted)
+            .child(legend(dot().bg(p.warning), t!("routines.legend.needs").into_owned()))
+            .child(legend(dot().bg(p.text), t!("routines.legend.something").into_owned()))
+            .child(legend(
+                dot().border_1().border_color(p.text_dim),
+                t!("routines.legend.nothing").into_owned(),
+            ))
+            .child(legend(
+                div()
+                    .w(px(12.))
+                    .h(px(8.))
+                    .rounded(px(2.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(p.text_dim),
+                t!("routines.legend.planned").into_owned(),
+            ))
             .into_any_element()
     }
 
@@ -385,6 +391,7 @@ impl Routines {
             .py(px(space::X5))
             .child(bar)
             .child(card)
+            .child(Self::week_legend(p))
             .into_any_element()
     }
 
@@ -453,60 +460,79 @@ impl Routines {
             blocks.iter().filter(|b| b.day == d).cloned().collect(),
             f64::from(BLOCK_PX / HOUR_PX) * 60.,
         );
-        let store = self.store.read(cx);
-        let cards = mine.into_iter().map(|b| {
-            let (border, bg, text) = match b.look {
-                Look::Needs => (crate::ui::motion::fade(p.warning, 0.5), p.bg_raised, p.warning),
-                Look::Something => (p.border_strong, p.bg_raised, p.text),
-                Look::Nothing => (p.border, p.bg_surface, p.text_dim),
-                Look::Planned => (p.border_strong, p.bg_surface, p.text_muted),
-            };
-            let chat = b.chat.clone();
-            div()
-                .id(SharedString::from(format!("week-block-{}", b.key)))
-                .absolute()
-                .top(px(top_of(b.minutes)))
-                .h(px(BLOCK_PX))
-                .left(px(4. + b.lane as f32 * CASCADE_PX))
-                .right(px(4.))
-                .flex()
-                .flex_col()
-                .px(px(space::X1_5))
-                .py(px(space::X1))
-                .rounded(px(6.))
-                .border_1()
-                .when(b.look == Look::Planned, |d| d.border_dashed())
-                .border_color(border)
-                .bg(bg)
-                .text_xs()
-                .text_color(text)
-                .overflow_hidden()
-                .cursor_pointer()
-                .hover(|s| s.border_color(p.text_muted))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X1_5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(
-                            AgentFace::new(
-                                SharedString::from(format!("week-face-{}", b.key)),
-                                store.tone(Some(&b.agent)),
-                            )
-                            .size(14.),
-                        )
-                        .child(div().truncate().child(b.title.clone())),
-                )
-                .child(div().truncate().opacity(0.8).child(b.meta.clone()))
-                .on_click(
-                    cx.listener(move |_, _, _, cx| cx.emit(RoutinesEvent::Navigate(Route::Chat { id: chat.clone() }))),
-                )
-                .tooltip({
-                    let tip = format!("{}: {}", b.title, b.meta);
-                    move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
-                })
-        });
+        // Each block's routine menu (right-click), the same as the list's ⋯.
+        let menus: Vec<Option<crate::ui::menu::Items>> = mine
+            .iter()
+            .map(|b| {
+                let r = self
+                    .store
+                    .read(cx)
+                    .routines
+                    .iter()
+                    .find(|r| r.id == b.routine)
+                    .cloned()?;
+                let agent = self.store.read(cx).agent_name(Some(&r.agent_id));
+                Some(self.menu(&r, agent, cx))
+            })
+            .collect();
+        let tones: Vec<usize> = mine.iter().map(|b| self.store.read(cx).tone(Some(&b.agent))).collect();
+        let cards: Vec<AnyElement> = mine
+            .into_iter()
+            .zip(menus)
+            .zip(tones)
+            .map(|((b, items), tone)| {
+                let (border, bg, text) = match b.look {
+                    Look::Needs => (crate::ui::motion::fade(p.warning, 0.5), p.bg_raised, p.warning),
+                    Look::Something => (p.border_strong, p.bg_raised, p.text),
+                    Look::Nothing => (p.border, p.bg_surface, p.text_dim),
+                    Look::Planned => (p.border_strong, p.bg_surface, p.text_muted),
+                };
+                let chat = b.chat.clone();
+                let key = ElementId::from(SharedString::from(format!("week-block-{}", b.key)));
+                let block = div()
+                    .id(key.clone())
+                    .absolute()
+                    .top(px(top_of(b.minutes)))
+                    .h(px(BLOCK_PX))
+                    .left(px(4. + b.lane as f32 * CASCADE_PX))
+                    .right(px(4.))
+                    .flex()
+                    .flex_col()
+                    .px(px(space::X1_5))
+                    .py(px(space::X1))
+                    .rounded(px(6.))
+                    .border_1()
+                    .when(b.look == Look::Planned, |d| d.border_dashed())
+                    .border_color(border)
+                    .bg(bg)
+                    .text_xs()
+                    .text_color(text)
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.text_muted))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X1_5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(AgentFace::new(SharedString::from(format!("week-face-{}", b.key)), tone).size(14.))
+                            .child(div().truncate().child(b.title.clone())),
+                    )
+                    .child(div().truncate().opacity(0.8).child(b.meta.clone()))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(RoutinesEvent::Navigate(Route::Chat { id: chat.clone() }))
+                    }))
+                    .tooltip({
+                        let tip = format!("{}: {}", b.title, b.meta);
+                        move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                    });
+                match items {
+                    Some(items) => crate::ui::menu::on_right_click(&key, block, items, window, cx),
+                    None => block.into_any_element(),
+                }
+            })
+            .collect();
         div()
             .relative()
             .flex_1()
@@ -603,6 +629,7 @@ mod tests {
             look: Look::Nothing,
             agent: String::new(),
             chat: String::new(),
+            routine: String::new(),
             lane: 0,
         }
     }

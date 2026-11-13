@@ -278,8 +278,9 @@ impl Routines {
             let _ = view.update(cx, |this, cx| this.patch(&on_id, json!({ "enabled": on }), cx));
         });
         let items = self.menu(r, agent, cx);
-        div()
-            .id(SharedString::from(format!("routine-{id}")))
+        let key = ElementId::from(SharedString::from(format!("routine-{id}")));
+        let row = div()
+            .id(key.clone())
             .flex()
             .items_center()
             .gap(px(space::X3))
@@ -329,7 +330,7 @@ impl Routines {
                     t!("routines.actions", name = r.name).into_owned(),
                 )
                 .size(Size::Sm),
-                items,
+                items.clone(),
             ))
             .child(crate::ui::switch::bare(
                 SharedString::from(format!("routine-on-{id}")),
@@ -338,11 +339,12 @@ impl Routines {
                 toggle,
                 window,
                 cx,
-            ))
-            .into_any_element()
+            ));
+        menu::on_right_click(&key, row, items, window, cx)
     }
 
-    fn menu(&self, r: &Routine, agent: String, cx: &mut Context<Self>) -> menu::Items {
+    /// A routine's actions, for its ⋯ and its right-click (in the list and on the week).
+    pub(super) fn menu(&self, r: &Routine, agent: String, cx: &mut Context<Self>) -> menu::Items {
         let (store, r, view) = (self.store.clone(), r.clone(), cx.entity().downgrade());
         Rc::new(move || {
             let go = |route: Route| {
@@ -352,7 +354,11 @@ impl Routines {
                 }
             };
             let (store_h, store_d, rh, rd) = (store.clone(), store.clone(), r.clone(), r.clone());
+            let (run, run_id) = (view.clone(), r.id.clone());
             Menu::default()
+                .item(t!("routines.runNow").into_owned(), move |_, cx| {
+                    let _ = run.update(cx, |this, cx| this.run_now(run_id.clone(), cx));
+                })
                 .item(
                     t!("routines.openChat").into_owned(),
                     go(Route::Chat { id: r.chat_id.clone() }),
