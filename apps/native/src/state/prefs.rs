@@ -27,6 +27,8 @@ pub struct Prefs {
     pub live_steps_folded: bool,
     /// Routines shows the agenda list instead of the week.
     pub routines_list: bool,
+    /// Memory shows its facts as the map.
+    pub memory_map: bool,
 }
 
 fn file() -> Option<PathBuf> {

@@ -63,6 +63,8 @@ pub struct Store {
     pub day_start: f64,
     /// Quiet hours as minutes after midnight (from, to); `to` before `from` crosses midnight.
     pub quiet: Option<(f64, f64)>,
+    /// What a fact an agent learns becomes: "review" (waits for the person) or "undo" (kept, with Undo).
+    pub memory_approval: String,
     /// Subscription limits are being read again (the refresh button spins and waits).
     pub refreshing_limits: bool,
     /// Approvals are being re-read; `Some(true)` when statuses moved meanwhile (read once more after).
@@ -81,6 +83,7 @@ impl Store {
             routines: Vec::new(),
             day_start: 9. * 60.,
             quiet: None,
+            memory_approval: "review".into(),
             accounts: Vec::new(),
             teams: Vec::new(),
             models: Vec::new(),
@@ -125,6 +128,10 @@ impl Store {
                 set(&mut this.accounts, accounts.map(|l| l.0));
                 if let Ok(p) = &preferences {
                     this.day_start = p.time_profile.day_start_minutes;
+                    this.memory_approval = serde_json::to_value(p.memory_approval)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                        .unwrap_or_else(|| "review".into());
                     let minutes = |hm: &str| {
                         let (h, m) = hm.split_once(':')?;
                         Some(h.parse::<f64>().ok()? * 60. + m.parse::<f64>().ok()?)

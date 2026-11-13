@@ -46,6 +46,7 @@ struct Root {
     agents: Option<Entity<Agents>>,
     usage: Option<Entity<crate::screens::usage::Usage>>,
     routines: Option<Entity<crate::screens::routines::Routines>>,
+    memory: Option<Entity<crate::screens::memory::MemoryScreen>>,
     flow: Option<Entity<crate::screens::routines::flow::FlowEditor>>,
     trace: Option<Entity<crate::screens::routines::flow::RunTrace>>,
     /// The agent page open now (made per visit).
@@ -99,6 +100,7 @@ impl Root {
             agents: None,
             usage: None,
             routines: None,
+            memory: None,
             flow: None,
             trace: None,
             agent_page: None,
@@ -260,6 +262,23 @@ impl Root {
                 }
             }
             Route::Agents => {}
+            Route::Memory => {
+                if let Some(store) = self.store.clone() {
+                    use crate::screens::memory::{MemoryEvent, MemoryScreen};
+                    match &self.memory {
+                        Some(m) => m.update(cx, |m, cx| m.reload(cx)),
+                        None => {
+                            let m = cx.new(|cx| MemoryScreen::new(store, window, cx));
+                            cx.subscribe_in(&m, window, |this, _, event: &MemoryEvent, window, cx| match event {
+                                MemoryEvent::Navigate(route) => this.navigate(route.clone(), window, cx),
+                            })
+                            .detach();
+                            cx.observe(&m, |_, _, cx| cx.notify()).detach(); // the strip holds its views
+                            self.memory = Some(m);
+                        }
+                    }
+                }
+            }
             Route::Routines => {
                 if let Some(r) = &self.routines {
                     r.update(cx, |r, cx| r.reload(cx));
@@ -469,6 +488,7 @@ impl Root {
             Route::Agents => self.agents.clone().map(|a| a.into_any_element()),
             Route::Usage => self.usage.clone().map(|u| u.into_any_element()),
             Route::Routines => self.routines.clone().map(|r| r.into_any_element()),
+            Route::Memory => self.memory.clone().map(|m| m.into_any_element()),
             Route::RoutineFlow { .. } => self.flow.clone().map(|f| f.into_any_element()),
             Route::RoutineRun { .. } => self.trace.clone().map(|t| t.into_any_element()),
             Route::Agent { .. } => self.agent_page.clone().map(|a| a.into_any_element()),
@@ -584,6 +604,13 @@ impl Root {
                 let header = Header::new(t!("routines.title").into_owned()).context(name);
                 match &self.flow {
                     Some(f) => header.trailing(crate::screens::routines::flow::FlowEditor::actions(f, cx)),
+                    None => header,
+                }
+            }
+            Route::Memory => {
+                let header = Header::new(t!("memory.title").into_owned());
+                match &self.memory {
+                    Some(m) => header.tabs(crate::screens::memory::MemoryScreen::tabs(m, cx)),
                     None => header,
                 }
             }

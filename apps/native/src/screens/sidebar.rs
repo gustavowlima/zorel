@@ -316,7 +316,7 @@ impl Sidebar {
                 "nav-memory",
                 IconName::Brain,
                 t!("nav.memory").into_owned(),
-                None,
+                Some(Route::Memory),
                 cx,
             ),
         );

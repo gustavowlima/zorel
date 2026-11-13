@@ -203,6 +203,13 @@ icon_assets!(
         Unlink,
         Send,
         Bell,
+        Minus,
+        Pin,
+        PinOff,
+        Search,
+        Inbox,
+        ChevronLeft,
+        ChevronRight,
         X
     ]
 );

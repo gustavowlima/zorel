@@ -87,3 +87,6 @@ updated: 2026-11-13
 - NavRow `.hover_beside()` keeps the trailing detail (a model name) visible and shows the hover control next to it
 - Routines (`screens/routines/`: mod agenda, week, create, runs): the week is the default view (Prefs.routines_list for the list); the header strip holds Week/List and "Nova rotina"; switches inside rows use `ui::switch::bare` (label only for screen readers)
 - tests in a module that glob-imports gpui_kit (`use super::*`) pick up gpui's `#[test]` macro and fail with "recursion limit": import only the items the tests need
+- Memory (`screens/memory/`: mod, facts, map, pages): Facts/Map/Pages in the strip (Prefs.memory_map), owner tabs + search on the page; the map is a GPUI canvas (force steps only while warm, request_animation_frame), names as absolute divs over it
+- Routine steps: `screens/routines/flow/` keeps its own Graph (serde Value configs) because typify folds FlowNode configs into one; the destination draft is edited as a pseudo-step `DEST` through `FlowEditor::config`
+- hot-patched closures can go stale (a click that does nothing after a patch): restart the app before calling something broken

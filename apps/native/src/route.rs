@@ -24,6 +24,8 @@ pub enum Route {
     Usage,
     /// Routines: what the agents do by themselves, as an agenda.
     Routines,
+    /// Memory: what the agents know (facts, map, pages).
+    Memory,
     /// A routine's steps, to edit.
     RoutineFlow {
         id: String,

@@ -9,6 +9,7 @@ pub mod composer;
 pub mod home;
 pub mod inbox;
 pub mod members;
+pub mod memory;
 pub mod mentions;
 pub mod model_picker;
 pub mod palette;
