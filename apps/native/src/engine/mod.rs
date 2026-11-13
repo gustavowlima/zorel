@@ -30,12 +30,29 @@ impl Launch {
     /// Development: the server from this checkout, run by bun.
     pub fn dev(repo: PathBuf) -> Self {
         Self {
-            program: PathBuf::from("bun"),
+            program: bun(),
             args: vec![repo.join("apps/server/src/main.ts").to_string_lossy().into_owned()],
             home: None,
             web_dir: Some(repo.join("apps/web/dist")),
         }
     }
+}
+
+/// Bun's path. An app opened from the Dock or the Finder doesn't get the shell's PATH (no ~/.bun/bin), so the usual
+/// install places are tried first; on none, the bare name (PATH) still works from a terminal.
+fn bun() -> PathBuf {
+    let exe = if cfg!(windows) { "bun.exe" } else { "bun" };
+    let home = dirs::home_dir().unwrap_or_default();
+    let installed = std::env::var_os("BUN_INSTALL").map(|d| PathBuf::from(d).join("bin").join(exe));
+    installed
+        .into_iter()
+        .chain([
+            home.join(".bun/bin").join(exe),
+            PathBuf::from("/opt/homebrew/bin").join(exe),
+            PathBuf::from("/usr/local/bin").join(exe),
+        ])
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from(exe))
 }
 
 /// A running engine: where it is and the secret it accepts. Dropping it stops the server.
