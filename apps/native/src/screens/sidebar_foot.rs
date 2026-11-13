@@ -190,9 +190,18 @@ impl Sidebar {
                 .collect()
         };
         let store_entity = self.store.clone();
+        let view = cx.entity().downgrade();
         let usage = Popover::new("usage")
             .anchor(Anchor::BottomLeft) // opens above the foot, folded or not
             .appearance(false)
+            .open(self.usage_open)
+            .on_open_change(move |open, _, cx| {
+                let open = *open;
+                let _ = view.update(cx, |this, cx| {
+                    this.usage_open = open;
+                    cx.notify();
+                });
+            })
             .trigger(
                 Button::icon_only("usage-trigger", IconName::ChartColumn, t!("nav.usage").into_owned())
                     .size(if folded { Size::Md } else { Size::Sm }),
@@ -255,7 +264,8 @@ impl Sidebar {
                             .icon(IconName::ChartColumn)
                             .variant(crate::ui::button::Variant::Secondary)
                             .size(Size::Sm)
-                            .on_click(cx.listener(|_, _, _, cx| {
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.usage_open = false;
                                 cx.emit(crate::screens::sidebar::SidebarEvent::Navigate(
                                     crate::route::Route::Usage,
                                 ))

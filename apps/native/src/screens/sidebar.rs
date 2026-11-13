@@ -66,6 +66,8 @@ pub struct Sidebar {
     collapse: crate::ui::collapse::Measured,
     /// The order a drag shows right now.
     preview: Option<Preview>,
+    /// The usage popover is open (it closes when Usage opens from it).
+    pub(crate) usage_open: bool,
     /// An order just dropped, shown until the engine's lists catch up (a few seconds at most).
     held: HashMap<String, (Vec<String>, std::time::Instant)>,
     /// Where each row was laid out, so reordered rows slide.
@@ -88,6 +90,7 @@ impl Sidebar {
             store,
             collapse: Default::default(),
             preview: None,
+            usage_open: false,
             held: HashMap::new(),
             flip: Flip::default(),
             shown: Default::default(),

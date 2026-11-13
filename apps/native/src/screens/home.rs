@@ -557,9 +557,13 @@ impl Home {
                     .into_any_element(),
             );
         }
-        // ponytail: the quiet runs and the next run open the routines screen once it exists (T054).
+        // The quiet runs and the next run open Routines (the week shows them all).
         if today.quiet > 0. {
-            rows.push(NavRow::new("today-quiet", tn("today.quiet", today.quiet as i64)).into_any_element());
+            rows.push(
+                NavRow::new("today-quiet", tn("today.quiet", today.quiet as i64))
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Route::Routines, cx)))
+                    .into_any_element(),
+            );
         }
         if let Some(next) = next {
             let label = t!(
@@ -571,6 +575,7 @@ impl Home {
             rows.push(
                 NavRow::new("today-next", label)
                     .icon(IconName::AlarmClock)
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Route::Routines, cx)))
                     .into_any_element(),
             );
         }

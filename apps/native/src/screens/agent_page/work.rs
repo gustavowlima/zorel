@@ -40,7 +40,14 @@ impl AgentPage {
                             .justify_center()
                             .child(dot(color)),
                     )
-                    .detail(format!("{word} · {}", s.label), Some(color))
+                    .detail(
+                        if s.label.is_empty() {
+                            word.to_string()
+                        } else {
+                            format!("{word} · {}", s.label)
+                        },
+                        Some(color),
+                    )
                     .emphasis(true)
                     .trailing(icon(IconName::ChevronRight, icon::SM).text_color(p.text_muted))
                     .on_click(cx.listener(move |_, _, _, cx| {
