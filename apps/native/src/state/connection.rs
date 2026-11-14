@@ -17,10 +17,8 @@ pub enum ConnectionState {
     Ready,
     Reconnecting,
     Down(String),
-    /// A team server this app has no device on yet (or it was revoked): sign in through the browser.
+    /// A team server this app has no device on yet (or it was revoked): a code brings it in.
     SignedOut,
-    /// The browser is open on the server's sign-in page.
-    SigningIn,
 }
 
 /// How to reach the engine: start this computer's, or attach to one already running.
@@ -76,37 +74,12 @@ impl EngineConnection {
         }
     }
 
-    /// Signs in to this team server through the browser, then connects.
-    pub fn sign_in(&mut self, cx: &mut Context<Self>) {
+    /// Connects again to this team server (a code just paired this computer with it).
+    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
         let Some(origin) = self.origin.clone() else { return };
-        self.state = ConnectionState::SigningIn;
+        self.state = ConnectionState::Starting;
+        Self::connect(Target::Remote { origin }, cx);
         cx.notify();
-        let (open, mut url) = tokio::sync::mpsc::unbounded_channel::<String>();
-        cx.spawn(async move |_, cx| {
-            if let Some(url) = url.recv().await {
-                cx.update(|cx| cx.open_url(&url));
-            }
-        })
-        .detach();
-        cx.spawn(async move |this, cx| {
-            let linked = runtime::spawn(link::link(origin.clone(), move |url| {
-                let _ = open.send(url);
-            }))
-            .await;
-            let _ = this.update(cx, |this, cx| match linked {
-                Ok(Ok(_)) => {
-                    this.state = ConnectionState::Starting;
-                    Self::connect(Target::Remote { origin }, cx);
-                }
-                Ok(Err(e)) => {
-                    eprintln!("link: {e}");
-                    this.state = ConnectionState::SignedOut;
-                }
-                Err(e) => this.state = ConnectionState::Down(e.to_string()),
-            });
-            let _ = this.update(cx, |_, cx| cx.notify());
-        })
-        .detach();
     }
 
     fn connect(target: Target, cx: &mut Context<Self>) {

@@ -502,7 +502,7 @@ impl Root {
             ConnectionState::Ready => None,
             ConnectionState::Reconnecting => Some(t!("app.offline").into_owned()),
             ConnectionState::Down(reason) => Some(t!("app.stopped", reason = reason).into_owned()),
-            ConnectionState::SignedOut | ConnectionState::SigningIn => None,
+            ConnectionState::SignedOut => None,
         };
         let loaded = self.store.as_ref().is_some_and(|s| s.read(cx).loaded);
         let place = self.connection.read(cx).origin.clone();
@@ -683,27 +683,21 @@ impl Root {
             .into_any_element()
     }
 
-    /// A team server this app isn't signed in to: the splash with what happens next and the way in (the server's own
-    /// sign-in page, in the browser), or back to this computer. None when signed in (or on this computer).
+    /// A team server this app isn't signed in to (no device here, or it was removed): the splash with the way in (a
+    /// code, typed with the address), or back to this computer. None when signed in (or on this computer).
     fn sign_in(&mut self, place: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let place = place?;
-        let waiting = match self.connection.read(cx).state {
-            ConnectionState::SignedOut => false,
-            ConnectionState::SigningIn => true,
-            _ => return None,
-        };
-        let name = place_name(place, cx);
-        let text = if waiting {
-            t!("servers.signingIn").into_owned()
-        } else {
-            t!("servers.signInHint", name = name).into_owned()
-        };
-        let connection = self.connection.clone();
+        if !matches!(self.connection.read(cx).state, ConnectionState::SignedOut) {
+            return None;
+        }
+        let text = t!("servers.signInHint", name = place_name(place, cx)).into_owned();
+        let origin = place.to_string();
         let mut actions = vec![
-            Button::new("sign-in", t!("servers.signInOpen").into_owned())
+            Button::new("sign-in", t!("servers.signInCode").into_owned())
                 .icon(IconName::LogIn)
-                .disabled(waiting)
-                .on_click(move |_, _, cx| connection.update(cx, |c, cx| c.sign_in(cx)))
+                .on_click(move |_, window, cx| {
+                    crate::screens::settings::places::add_dialog_at(Some(origin.clone()), window, cx)
+                })
                 .into_any_element(),
         ];
         actions.push(
@@ -713,7 +707,7 @@ impl Root {
                 .on_click(|_, _, cx| switch_place(crate::shell::servers::LOCAL.into(), cx))
                 .into_any_element(),
         );
-        Some(self.splash(text, false, waiting, actions, window, cx))
+        Some(self.splash(text, false, false, actions, window, cx))
     }
 
     /// The first run (spec 015), before anything else while the person has no agent of their own: it fills the window
@@ -1070,10 +1064,9 @@ fn boot_status(state: &ConnectionState, loaded: bool) -> Option<(String, bool)> 
     Some(match state {
         ConnectionState::Down(reason) => (t!("app.stopped", reason = reason).into_owned(), true),
         ConnectionState::Reconnecting => (t!("app.offline").into_owned(), false),
-        ConnectionState::Starting
-        | ConnectionState::Ready
-        | ConnectionState::SignedOut
-        | ConnectionState::SigningIn => (t!("app.starting").into_owned(), false),
+        ConnectionState::Starting | ConnectionState::Ready | ConnectionState::SignedOut => {
+            (t!("app.starting").into_owned(), false)
+        }
     })
 }
 
@@ -1202,6 +1195,13 @@ fn show_in_window(place: String, cx: &mut App) {
     let shown = handle.update(cx, |_, window, cx| show_place(&place, window, cx));
     if shown.is_err() {
         show_window(cx); // the window was closed: open it on the new place
+    }
+}
+
+/// A code just paired this computer with `origin`: its connection (when the window has one, signed out) starts again.
+pub(crate) fn reconnect_place(origin: &str, cx: &mut App) {
+    if let Some(p) = cx.global::<Shell>().places.get(origin) {
+        p.connection.clone().update(cx, |c, cx| c.reconnect(cx));
     }
 }
 

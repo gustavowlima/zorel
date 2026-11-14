@@ -1,8 +1,6 @@
-// Settings › General › Servers (apps/web/src/features/desktop-servers.tsx): this computer and the team servers this
-// app opens (shell/servers.rs). Each row opens its place in the window (or says it is open now); a server can be
-// forgotten, which signs this computer out of it. Under them, paste a server's address or an invite link to connect:
-// an invite or a first owner's setup link opens its page in the browser (to join or to create the owner), then the
-// server's sign-in follows in the window.
+// Settings › General › Servers: this computer and the team servers this app opens (shell/servers.rs). Each row opens
+// its place in the window (or says it is open now); a server can be forgotten, which signs this computer out of it.
+// "Add a server…" takes the address and a one-time code (net/link.rs): an invite's code also asks the person's name.
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -13,9 +11,11 @@ use gpui_kit::{
     *,
 };
 use rust_i18n::t;
+use std::{cell::RefCell, rc::Rc};
 
 use super::{Settings, confirm_text, group, row};
 use crate::{
+    net::link::{self, LinkError},
     shell::servers::{LOCAL, Servers, host_of, server_from},
     theme,
     ui::{
@@ -23,13 +23,6 @@ use crate::{
         space,
     },
 };
-
-#[derive(Default)]
-pub struct Places {
-    link: Option<Entity<InputState>>,
-    /// The pasted text wasn't a server's address.
-    invalid: bool,
-}
 
 impl Settings {
     pub(super) fn places_group(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -93,136 +86,156 @@ impl Settings {
             rows.push(row(title, hint, control, p));
         }
 
-        let link = self
-            .places
-            .link
-            .get_or_insert_with(|| {
-                let input =
-                    cx.new(|cx| InputState::new(window, cx).placeholder(t!("servers.placeholder").into_owned()));
-                cx.subscribe_in(&input, window, |this: &mut Self, _, e: &InputEvent, window, cx| {
-                    if matches!(e, InputEvent::PressEnter { .. }) {
-                        this.connect_place(window, cx);
-                    }
-                    this.places.invalid = false;
-                    cx.notify();
-                })
-                .detach();
-                input
-            })
-            .clone();
-        let ready = !link.read(cx).value().trim().is_empty();
-        let connect = div()
-            .flex()
-            .flex_col()
-            .gap(px(space::X2))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X2))
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(crate::ui::field::frame(Input::new(&link).appearance(false), p)),
-                    )
-                    .child(
-                        Button::new("place-connect", t!("servers.connect").into_owned())
-                            .variant(Variant::Primary)
-                            .disabled(!ready)
-                            .on_click(cx.listener(|this, _, window, cx| this.connect_place(window, cx))),
-                    ),
-            )
-            .when(self.places.invalid, |c| {
-                c.child(
-                    div()
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(t!("servers.invalid").into_owned()),
-                )
-            });
         div()
             .flex()
             .flex_col()
             .gap(px(space::X3))
             .child(group(t!("servers.title").into_owned(), rows, p))
-            .child(connect)
+            .child(
+                div().child(
+                    Button::new("place-add", t!("servers.add").into_owned())
+                        .icon(IconName::Plus)
+                        .variant(Variant::Secondary)
+                        .on_click(|_, window, cx| add_dialog(window, cx)),
+                ),
+            )
             .into_any_element()
     }
-
-    /// Adds the pasted server and opens it; an invite or a setup link also opens its page in the browser first.
-    fn connect_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(link) = self.places.link.clone() else { return };
-        let text = link.read(cx).value().to_string();
-        if connect(&text, cx) {
-            link.update(cx, |i, cx| i.set_value("", window, cx));
-        } else {
-            self.places.invalid = true;
-            cx.notify();
-        }
-    }
 }
 
-/// Adds the server a pasted address or invite link points at and opens it (an invite or a setup link also opens its
-/// page in the browser first). False when the text isn't a server's address.
-fn connect(text: &str, cx: &mut App) -> bool {
-    let Some(found) = server_from(text) else { return false };
-    let origin = found.origin.clone();
-    Servers::update(cx, |s| {
-        s.add(&found);
-    });
-    if found.open != format!("{origin}/") {
-        cx.open_url(&found.open);
-    }
-    crate::app::refresh_menus(cx);
-    crate::app::switch_place(origin, cx);
-    true
-}
-
-/// "Add a server…" (the place picker's): a dialog with the address or invite link and Connect.
+/// "Add a server…" (the place picker's, Settings'): an empty dialog.
 pub fn add_dialog(window: &mut Window, cx: &mut App) {
-    let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("servers.placeholder").into_owned()));
-    let invalid = std::rc::Rc::new(std::cell::Cell::new(false));
+    add_dialog_at(None, window, cx);
+}
+
+/// What the add dialog knows between renders.
+#[derive(Default, Clone)]
+struct Adding {
+    /// What went wrong last (shown under the fields).
+    problem: Option<String>,
+    busy: bool,
+    /// The code is an invite: the person's name is asked too.
+    name_needed: bool,
+}
+
+/// The address (filled in when known: a server this computer was signed out of), the one-time code, and the person's
+/// name when the code is an invite. The computer pairs right here: its own key in the keychain, no browser.
+pub fn add_dialog_at(address: Option<String>, window: &mut Window, cx: &mut App) {
+    let input = cx.new(|cx| {
+        let i = InputState::new(window, cx).placeholder(t!("servers.placeholder").into_owned());
+        match &address {
+            Some(a) => i.default_value(a.clone()),
+            None => i,
+        }
+    });
+    let code = cx.new(|cx| InputState::new(window, cx).placeholder(t!("servers.codePlaceholder").into_owned()));
+    let name = cx.new(|cx| InputState::new(window, cx).placeholder(t!("servers.namePlaceholder").into_owned()));
+    let state: Rc<RefCell<Adding>> = Default::default();
     let focus = std::cell::Cell::new(true);
     let submit = {
-        let (input, invalid) = (input.clone(), invalid.clone());
-        std::rc::Rc::new(move |window: &mut Window, cx: &mut App| {
-            let text = input.read(cx).value().to_string();
-            if connect(&text, cx) {
-                window.close_dialog(cx);
-            } else {
-                invalid.set(true);
-                window.refresh();
+        let (input, code, name, state) = (input.clone(), code.clone(), name.clone(), state.clone());
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            if state.borrow().busy {
+                return;
             }
+            let typed = code.read(cx).value().trim().to_string();
+            let person = name.read(cx).value().trim().to_string();
+            let problem = match server_from(&input.read(cx).value()) {
+                None => Some("servers.invalid"),
+                Some(_) if typed.is_empty() => Some("servers.codeNeeded"),
+                Some(_) if state.borrow().name_needed && person.is_empty() => Some("servers.nameNeeded"),
+                Some(_) => None,
+            };
+            if let Some(key) = problem {
+                state.borrow_mut().problem = Some(t!(key).into_owned());
+                return window.refresh();
+            }
+            let origin = server_from(&input.read(cx).value()).unwrap_or_default();
+            {
+                let mut s = state.borrow_mut();
+                s.problem = None;
+                s.busy = true;
+            }
+            window.refresh();
+            let (state, handle, name) = (state.clone(), window.window_handle(), name.clone());
+            let person = (!person.is_empty()).then_some(person);
+            cx.spawn(async move |cx| {
+                let paired = crate::runtime::spawn(link::pair(origin.clone(), typed, person)).await;
+                let _ = handle.update(cx, |_, window, cx| {
+                    let mut s = state.borrow_mut();
+                    s.busy = false;
+                    s.problem = match paired {
+                        Ok(Ok(_)) => None,
+                        Ok(Err(LinkError::NameNeeded)) => {
+                            s.name_needed = true;
+                            name.focus_handle(cx).focus(window, cx);
+                            None
+                        }
+                        Ok(Err(LinkError::Refused(_))) => Some(t!("servers.codeInvalid").into_owned()),
+                        _ => Some(t!("servers.noAnswer").into_owned()),
+                    };
+                    if matches!(paired, Ok(Ok(_))) {
+                        Servers::update(cx, |s| s.add(&origin));
+                        crate::app::refresh_menus(cx);
+                        crate::app::reconnect_place(&origin, cx);
+                        crate::app::switch_place(origin.clone(), cx);
+                        window.close_dialog(cx);
+                    }
+                    window.refresh();
+                });
+            })
+            .detach();
         })
     };
-    {
+    for field in [&input, &code, &name] {
         let submit = submit.clone();
         window
-            .subscribe(&input, cx, move |_, e: &InputEvent, window, cx| {
+            .subscribe(field, cx, move |_, e: &InputEvent, window, cx| {
                 if matches!(e, InputEvent::PressEnter { .. }) {
                     submit(window, cx);
                 }
             })
             .detach();
     }
+    let known = address.is_some();
     window.open_dialog(cx, move |dialog, window, cx| {
         if focus.replace(false) {
-            input.focus_handle(cx).focus(window, cx);
+            (if known { &code } else { &input }).focus_handle(cx).focus(window, cx);
         }
         let p = theme::palette(window);
+        let s = state.borrow().clone();
+        let label = |text: String| {
+            div()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.text_secondary)
+                .child(text)
+        };
         let body = div()
             .flex()
             .flex_col()
             .gap(px(space::X2))
+            .child(label(t!("servers.addressLabel").into_owned()))
             .child(crate::ui::dialog::field(window, Input::new(&input).appearance(false)))
-            .when(invalid.get(), |b| {
-                b.child(
-                    div()
-                        .text_sm()
-                        .text_color(p.danger)
-                        .child(t!("servers.invalid").into_owned()),
-                )
-            });
+            .child(div().h(px(space::X1)))
+            .child(label(t!("servers.codeLabel").into_owned()))
+            .child(crate::ui::dialog::field(window, Input::new(&code).appearance(false)))
+            .when(s.name_needed, |b| {
+                b.child(div().h(px(space::X1)))
+                    .child(label(t!("servers.nameLabel").into_owned()))
+                    .child(crate::ui::dialog::field(window, Input::new(&name).appearance(false)))
+            })
+            .child(
+                div().text_sm().text_color(p.text_muted).child(
+                    if s.name_needed {
+                        t!("servers.nameHint")
+                    } else {
+                        t!("servers.codeHint")
+                    }
+                    .into_owned(),
+                ),
+            )
+            .when_some(s.problem, |b, e| b.child(div().text_sm().text_color(p.danger).child(e)));
         let submit = submit.clone();
         crate::ui::dialog::sheet(
             dialog,
@@ -237,10 +250,19 @@ pub fn add_dialog(window: &mut Window, cx: &mut App) {
                         .variant(Variant::Ghost)
                         .on_click(|_, window, cx| window.close_dialog(cx))
                         .into_any_element(),
-                    Button::new("add-server-connect", t!("servers.connect").into_owned())
-                        .variant(Variant::Primary)
-                        .on_click(move |_, window, cx| submit(window, cx))
-                        .into_any_element(),
+                    Button::new(
+                        "add-server-connect",
+                        if s.busy {
+                            t!("servers.pairing")
+                        } else {
+                            t!("servers.connect")
+                        }
+                        .into_owned(),
+                    )
+                    .variant(Variant::Primary)
+                    .disabled(s.busy)
+                    .on_click(move |_, window, cx| submit(window, cx))
+                    .into_any_element(),
                 ],
             },
         )

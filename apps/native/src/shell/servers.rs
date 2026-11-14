@@ -122,14 +122,13 @@ impl Servers {
     }
 
     /// Adds the server a pasted text points at (or finds it again); its origin, or None when it isn't one.
-    pub fn add(&mut self, found: &Found) -> String {
-        if !self.servers.iter().any(|s| s.origin == found.origin) {
+    pub fn add(&mut self, origin: &str) {
+        if !self.servers.iter().any(|s| s.origin == origin) {
             self.servers.push(Server {
-                origin: found.origin.clone(),
-                name: host_of(&found.origin).to_string(),
+                origin: origin.to_string(),
+                name: host_of(origin).to_string(),
             });
         }
-        found.origin.clone()
     }
 
     pub fn forget(&mut self, origin: &str) {
@@ -140,23 +139,16 @@ impl Servers {
     }
 }
 
-/// A server's address from what the person pasted, and the page of it to open first (an invite, the first owner's
-/// setup with its one-time code).
-#[derive(Debug, PartialEq)]
-pub struct Found {
-    pub origin: String,
-    pub open: String,
-}
-
 const LOOPBACK: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
-/// What a pasted text points at: HTTPS, or HTTP on this machine only; no user or password in it. None otherwise.
-pub fn server_from(text: &str) -> Option<Found> {
+/// The server's origin a pasted address points at: HTTPS, or HTTP on this machine only; no user or password in it.
+/// None otherwise.
+pub fn server_from(text: &str) -> Option<String> {
     let raw = text.trim();
     let (scheme, rest) = raw.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, tail) = rest.split_at(end);
+    let authority = &rest[..end];
     if authority.is_empty() || authority.contains('@') || authority.contains(char::is_whitespace) {
         return None;
     }
@@ -174,17 +166,7 @@ pub fn server_from(text: &str) -> Option<Found> {
         return None;
     }
     let default_port = (scheme == "https" && port == ":443") || (scheme == "http" && port == ":80");
-    let origin = format!("{scheme}://{host}{}", if default_port { "" } else { port });
-    let path_end = tail.find(['?', '#']).unwrap_or(tail.len());
-    let (path, query) = (&tail[..path_end], tail[path_end..].split('#').next().unwrap_or(""));
-    let open = if path.starts_with("/invite/") {
-        format!("{origin}{path}")
-    } else if path == "/setup" {
-        format!("{origin}/setup{query}")
-    } else {
-        format!("{origin}/")
-    };
-    Some(Found { origin, open })
+    Some(format!("{scheme}://{host}{}", if default_port { "" } else { port }))
 }
 
 /// "team.example.com" from "https://team.example.com".
@@ -209,37 +191,28 @@ pub async fn answers(origin: String) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Found, LOCAL, Servers, server_from};
+    use super::{LOCAL, Servers, server_from};
 
-    fn found(origin: &str, open: &str) -> Option<Found> {
-        Some(Found {
-            origin: origin.into(),
-            open: open.into(),
-        })
+    fn found(origin: &str) -> Option<String> {
+        Some(origin.into())
     }
 
     #[test]
     fn a_pasted_address_is_a_server_only_over_https_or_on_this_machine() {
         assert_eq!(
             server_from(" https://Team.Example.com/chats/1 "),
-            found("https://team.example.com", "https://team.example.com/")
+            found("https://team.example.com")
         );
         assert_eq!(
             server_from("https://team.example.com:443"),
-            found("https://team.example.com", "https://team.example.com/")
+            found("https://team.example.com")
         );
         assert_eq!(
             server_from("https://team.example.com:8443/"),
-            found("https://team.example.com:8443", "https://team.example.com:8443/")
+            found("https://team.example.com:8443")
         );
-        assert_eq!(
-            server_from("http://localhost:4317"),
-            found("http://localhost:4317", "http://localhost:4317/")
-        );
-        assert_eq!(
-            server_from("http://[::1]:4317/x"),
-            found("http://[::1]:4317", "http://[::1]:4317/")
-        );
+        assert_eq!(server_from("http://localhost:4317"), found("http://localhost:4317"));
+        assert_eq!(server_from("http://[::1]:4317/x"), found("http://[::1]:4317"));
         assert_eq!(server_from("http://team.example.com"), None); // plain http off this machine
         assert_eq!(server_from("https://me:pw@team.example.com"), None); // a credential in the address
         assert_eq!(server_from("ftp://team.example.com"), None);
@@ -249,21 +222,10 @@ mod tests {
     }
 
     #[test]
-    fn an_invite_opens_its_page_and_a_setup_link_keeps_its_code() {
-        assert_eq!(
-            server_from("https://team.example.com/invite/abc?x=1"),
-            found("https://team.example.com", "https://team.example.com/invite/abc")
-        );
-        assert_eq!(
-            server_from("https://team.example.com/setup?t=123#top"),
-            found("https://team.example.com", "https://team.example.com/setup?t=123")
-        );
-    }
-
-    #[test]
     fn the_places_start_with_this_computer_and_a_forgotten_last_opens_this_computer() {
         let mut s = Servers::default();
-        let origin = s.add(&server_from("https://a.example").unwrap());
+        let origin = server_from("https://a.example").unwrap();
+        s.add(&origin);
         s.add(&server_from("https://a.example/again").unwrap()); // the same server once
         s.last = Some(origin.clone());
         assert_eq!(s.places(), vec![LOCAL, "https://a.example"]);

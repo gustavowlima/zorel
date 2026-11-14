@@ -3,8 +3,7 @@
 // General: Appearance (the theme held on light or dark or following the system, the language, live steps open or
 // folded; each applied at once, kept in this computer's preferences), Memory (what a new fact becomes), Agents (how
 // many work at once, and in one chat) and About (the version). The engine's preferences save as they change.
-// Channels, Storage and Audit are their own modules. ponytail: Team (a team server's people) comes with team servers
-// (T047); notifications, startup and update checks with T044-T048.
+// Channels, Storage, Audit and Team (a team server's people and devices, only there) are their own modules.
 mod audit;
 mod channels;
 pub(crate) mod connectors;
@@ -14,6 +13,7 @@ mod providers;
 mod servers;
 mod skills;
 mod storage;
+mod team;
 
 use std::rc::Rc;
 
@@ -39,6 +39,7 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
     General,
+    Team,
     Providers,
     Connectors,
     Skills,
@@ -50,8 +51,9 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 9] = [
+    pub const ALL: [Section; 10] = [
         Section::General,
+        Section::Team,
         Section::Providers,
         Section::Connectors,
         Section::Skills,
@@ -66,6 +68,7 @@ impl Section {
     fn key(self) -> &'static str {
         match self {
             Section::General => "general",
+            Section::Team => "team",
             Section::Providers => "providers",
             Section::Connectors => "mcp",
             Section::Skills => "skills",
@@ -80,6 +83,7 @@ impl Section {
     fn icon(self) -> IconName {
         match self {
             Section::General => IconName::Settings,
+            Section::Team => IconName::Users,
             Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
             Section::Skills => IconName::Layers, // not the Memory's brain: the sidebar already has it
@@ -108,7 +112,7 @@ pub struct Settings {
     channels: channels::Channels,
     storage: storage::Storage,
     audit: audit::Audit,
-    places: places::Places,
+    team: team::Team,
     /// Whether Zorel opens at login, read from the system once.
     open_at_login: Option<bool>,
 }
@@ -178,7 +182,7 @@ impl Settings {
             channels: Default::default(),
             storage: Default::default(),
             audit: Default::default(),
-            places: Default::default(),
+            team: Default::default(),
             open_at_login: None,
         };
         this.load_connectors(cx);
@@ -617,8 +621,11 @@ impl Settings {
         let p = theme::palette(window);
         let current = self.section;
         let counts = self.counts(cx);
+        // Team is a team server's only.
+        let server = self.store.read(cx).http.credential.device.is_some();
         let nav: Vec<AnyElement> = Section::ALL
             .iter()
+            .filter(|s| **s != Section::Team || server)
             .map(|&s| {
                 let active = s == current;
                 div()
@@ -651,6 +658,7 @@ impl Settings {
             .collect();
         let body = match current {
             Section::General => self.general(window, cx),
+            Section::Team => self.team_view(window, cx),
             Section::Providers => self.providers_view(window, cx),
             Section::Connectors => self.connectors_view(window, cx),
             Section::Skills => self.skills_view(window, cx),

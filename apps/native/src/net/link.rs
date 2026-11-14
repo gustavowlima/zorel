@@ -1,24 +1,17 @@
-// Signing in to a team server (T047, spec 014 M4 devices): the app is one of the person's devices. It makes its own
-// P-256 key, opens the server's /link page in the system browser (where the person signs in their usual way: passkey,
-// password, the authenticator code), and the page, once they press Connect, sends a one-time code back to this app on
-// a loopback port. The app claims the code with its public key; the server answers with the device's id, already
-// confirmed (the person confirmed it on that page). From then on it asks for one-hour sessions by signing a challenge,
-// and signs each approval. The key and the id stay in the system keychain, one entry per server; forgetting the
-// server deletes them.
+// Signing in to a team server (T047, spec 014 M4 devices): the app is one of the person's devices, and that's the only
+// way in (no password, no e-mail, no browser). The person types the server's address and a one-time code: an invite
+// (then their name too: the claim makes them), one another of their devices made, or one the server printed
+// (`zorel-server pair`). The app makes its own P-256 key and claims the code with the public half. From then on it
+// asks for one-hour sessions by signing a challenge, and signs each approval and each code for another computer. The
+// key and the id stay in the system keychain, one entry per server; forgetting the server deletes them.
 use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey, signature::Signer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
-};
 
 const KEYCHAIN: &str = "Zorel";
-/// How long the browser page may take (signing in included) before the app stops waiting.
-const LINK_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// A session lasts an hour (devices.ts SESSION_MS): a new one is asked for before that.
 pub const RENEW_EVERY: Duration = Duration::from_secs(50 * 60);
 
@@ -40,8 +33,10 @@ pub enum LinkError {
     /// No device for this server yet (or it was revoked): sign in.
     SignedOut,
     Network(String),
-    /// The server refused (a stale code, a revoked device).
+    /// The server refused (a stale code, a revoked device), with its reason.
     Refused(String),
+    /// The code is an invite: the person's name must come with it (nothing was spent).
+    NameNeeded,
     Keychain(String),
 }
 
@@ -49,6 +44,7 @@ impl std::fmt::Display for LinkError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SignedOut => write!(f, "signed out"),
+            Self::NameNeeded => write!(f, "name needed"),
             Self::Network(e) | Self::Refused(e) | Self::Keychain(e) => write!(f, "{e}"),
         }
     }
@@ -141,24 +137,36 @@ impl Device {
         .await
         .map(|_| ())
     }
+
+    /// A one-time code for another computer of the same person (10 minutes), signed "<id>.pair.<timestamp>.<nonce>":
+    /// a session alone can't make one.
+    pub async fn code_for_another(&self, bearer: (&'static str, String)) -> Result<String, LinkError> {
+        let (timestamp, nonce) = (now_ms(), super::random_hex(16));
+        let body = json!({
+            "timestamp": timestamp,
+            "nonce": nonce,
+            "signature": self.sign(&format!("{}.pair.{timestamp}.{nonce}", self.id)),
+        });
+        let answer = post(
+            &format!("{}/api/devices/{}/pair", self.origin, self.id),
+            &body,
+            Some(bearer),
+        )
+        .await?;
+        answer["code"]
+            .as_str()
+            .map(String::from)
+            .ok_or_else(|| LinkError::Refused("no code".into()))
+    }
 }
 
-/// Signs in to `origin` through the browser and keeps the new device in the keychain. `open` shows a page in the
-/// system browser.
-pub async fn link(origin: String, open: impl FnOnce(String)) -> Result<Device, LinkError> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .await
-        .map_err(|e| LinkError::Network(e.to_string()))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| LinkError::Network(e.to_string()))?
-        .port();
-    let state = super::random_hex(16);
-    open(format!("{origin}/link?port={port}&state={state}"));
-    let code = tokio::time::timeout(LINK_WITHIN, wait_for_code(&listener, &state))
-        .await
-        .map_err(|_| LinkError::Refused("the browser didn't come back".into()))??;
+/// Pairs with `origin` by a code typed in the app; an invite's code also needs the person's name (else NameNeeded).
+pub async fn pair(origin: String, code: String, person: Option<String>) -> Result<Device, LinkError> {
+    claim(origin, &code, person).await
+}
 
+/// Makes this computer's key, claims `code` with its public half and keeps the new device in the keychain.
+async fn claim(origin: String, code: &str, person: Option<String>) -> Result<Device, LinkError> {
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).map_err(|e| LinkError::Keychain(e.to_string()))?;
     let key = SigningKey::from_slice(&seed).map_err(|e| LinkError::Keychain(e.to_string()))?;
@@ -169,6 +177,7 @@ pub async fn link(origin: String, open: impl FnOnce(String)) -> Result<Device, L
     let body = json!({
         "code": code,
         "name": device_name(),
+        "person": person,
         "publicKey": { "kty": "EC", "crv": "P-256", "x": B64.encode(x), "y": B64.encode(y) },
     });
     let answer = post(&format!("{origin}/api/devices/claim"), &body, None).await?;
@@ -180,52 +189,6 @@ pub async fn link(origin: String, open: impl FnOnce(String)) -> Result<Device, L
     device.save()?;
     Ok(device)
 }
-
-/// Accepts loopback requests until one brings the code with our state; each gets a small page back.
-async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, LinkError> {
-    loop {
-        let (mut socket, _) = listener.accept().await.map_err(|e| LinkError::Network(e.to_string()))?;
-        let mut buf = vec![0u8; 4096];
-        let n = socket.read(&mut buf).await.unwrap_or(0);
-        let request = String::from_utf8_lossy(&buf[..n]);
-        let found = code_from(&request, state);
-        let page = if found.is_some() { LINKED_PAGE } else { "" };
-        let status = if found.is_some() { "200 OK" } else { "404 Not Found" };
-        let reply = format!(
-            "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
-            page.len()
-        );
-        let _ = socket.write_all(reply.as_bytes()).await;
-        if let Some(code) = found {
-            return Ok(code);
-        }
-    }
-}
-
-/// The code from "GET /linked?state=…&code=… HTTP/1.1" when the state is ours.
-fn code_from(request: &str, state: &str) -> Option<String> {
-    let target = request
-        .lines()
-        .next()?
-        .strip_prefix("GET /linked?")?
-        .split(' ')
-        .next()?;
-    let mut code = None;
-    let mut ours = false;
-    for pair in target.split('&') {
-        match pair.split_once('=') {
-            Some(("state", s)) => ours = s == state,
-            Some(("code", c)) if c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {
-                code = Some(c.to_string())
-            }
-            _ => {}
-        }
-    }
-    code.filter(|c| ours && !c.is_empty())
-}
-
-/// What the browser tab shows once the app has the code (it can be closed).
-const LINKED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Zorel</title><body style=\"margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#0d0d0d;color:#e8e8e8\"><p>Zorel is connected. You can close this tab.</p></body>";
 
 /// How the device shows in the person's list on the server.
 fn device_name() -> String {
@@ -254,6 +217,7 @@ async fn post(url: &str, body: &Value, bearer: Option<(&'static str, String)>) -
         200..=299 => Ok(answer),
         // A device that is gone (revoked, or the server's data was reset): sign in again.
         403 | 404 if answer["error"] == "device_not_active" || url.ends_with("/session") => Err(LinkError::SignedOut),
+        400 if answer["error"] == "name_needed" => Err(LinkError::NameNeeded),
         _ => Err(LinkError::Refused(
             answer["error"].as_str().unwrap_or(status.as_str()).to_string(),
         )),
@@ -264,19 +228,4 @@ fn now_ms() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::code_from;
-
-    #[test]
-    fn the_code_comes_back_only_with_our_state() {
-        let ok = "GET /linked?state=abc&code=Zx-9_q HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
-        assert_eq!(code_from(ok, "abc").as_deref(), Some("Zx-9_q"));
-        assert_eq!(code_from(ok, "other"), None);
-        assert_eq!(code_from("GET /linked?code=Zx HTTP/1.1", "abc"), None); // no state
-        assert_eq!(code_from("GET /linked?state=abc&code=a%20b HTTP/1.1", "abc"), None); // not a code
-        assert_eq!(code_from("GET /favicon.ico HTTP/1.1", "abc"), None);
-    }
 }
