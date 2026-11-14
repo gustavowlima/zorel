@@ -467,6 +467,7 @@ export const en = {
     crewCount: { one: "New chats start with 1 agent.", other: "New chats start with {count} agents." },
     crewEmpty: "No one picked: new chats start with the agent you used last.",
     crewFailed: "Couldn't save who takes part. Try again.",
+    crewFull: "8 at most",
     onlyHere: "This project only",
     ownAgents: "This project's agents",
     ownAgentsHint: "They work only here. Global agents are on the Agents screen.",

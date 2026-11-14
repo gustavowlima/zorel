@@ -58,3 +58,4 @@
 2026-11-14 | native: browser sign-in removed (no /link loopback), Add a server = address + code (+ name for an invite), Settings › Team (people, invites, new code, devices, another computer) | same: server sign-in is code-only
 2026-11-14 | native project page: people in the project and shared agents browser on team servers; sign-in splash button primary | web server pages were removed
 2026-11-14 | native reloads a list when `changes` says it changed | lists stayed stale until restart
+2026-11-14 | native project crew editor (teams and agents taking part) | web parity
