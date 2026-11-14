@@ -57,3 +57,4 @@
 2026-11-13 | pairing by one-time code: zorel-server pair + the app's code field, confirmed codes in the DB | user asked to drop the browser from desktop sign-in safely
 2026-11-14 | native: browser sign-in removed (no /link loopback), Add a server = address + code (+ name for an invite), Settings › Team (people, invites, new code, devices, another computer) | same: server sign-in is code-only
 2026-11-14 | native project page: people in the project and shared agents browser on team servers; sign-in splash button primary | web server pages were removed
+2026-11-14 | native reloads a list when `changes` says it changed | lists stayed stale until restart

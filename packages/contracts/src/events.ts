@@ -221,6 +221,11 @@ export const Notice = Schema.Struct({
 }).annotate({ identifier: "Notice" })
 export type Notice = typeof Notice.Type
 
+// A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
+// itself comes filtered by what the reader may see.
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories"]) }).annotate({ identifier: "ListChanged" })
+export type ListChanged = typeof ListChanged.Type
+
 export const ZorelRpc = RpcGroup.make(
   Rpc.make("send", { payload: SendPayload, success: Schema.Struct({ turnId: Id }), error: Schema.Union([ChatNotFound, ChatNeedsAgent]) }),
   Rpc.make("steer", {
@@ -239,6 +244,7 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("subscribeChat", { payload: { chatId: Id }, success: ChatEvent, error: ChatNotFound, stream: true }),
   Rpc.make("subscribeStatus", { success: ChatStatus, stream: true }), // all chats: sidebar and "Needs you"
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
+  Rpc.make("changes", { success: ListChanged, stream: true }), // lists changed by anyone: read them again
   Rpc.make("approvals", { success: Schema.Array(Approval) }), // open approvals of every chat ("Needs you")
   Rpc.make("runs", { payload: { chatId: Id }, success: Schema.Array(WorkStep) }) // commands the agents ran in this chat (terminal panel)
 )

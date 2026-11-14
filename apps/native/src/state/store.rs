@@ -96,6 +96,7 @@ impl Store {
         store.load(cx);
         store.refresh_approvals(cx);
         store.follow_statuses(cx);
+        store.follow_changes(cx);
         store
     }
 
@@ -192,14 +193,49 @@ impl Store {
 
     /// Refetches the chat list (a chat created, renamed or removed elsewhere).
     pub fn reload_chats(&self, cx: &mut Context<Self>) {
+        self.reload("/api/chats", |s, l: ChatsListSuccess| s.chats.chats = l.0, cx);
+    }
+
+    /// Reads one list again, from its own route, into its field.
+    fn reload<T: serde::de::DeserializeOwned + Send + 'static>(
+        &self,
+        path: &'static str,
+        put: fn(&mut Self, T),
+        cx: &mut Context<Self>,
+    ) {
         let http = self.http.clone();
+        cx.spawn(
+            async move |this, cx| match runtime::spawn(async move { http.get::<T>(path).await }).await {
+                Ok(Ok(list)) => {
+                    let _ = this.update(cx, |this, cx| {
+                        put(this, list);
+                        cx.notify();
+                    });
+                }
+                Ok(Err(e)) => eprintln!("{path}: {e}"),
+                Err(e) => eprintln!("{path}: {e}"),
+            },
+        )
+        .detach();
+    }
+
+    /// Lists someone changed (another person, another device, or this app): each is read again (RPC `changes`).
+    fn follow_changes(&self, cx: &mut Context<Self>) {
+        let mut changes = self.rpc.stream::<serde_json::Value>("changes", None);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(chats)) = runtime::spawn(async move { http.get::<ChatsListSuccess>("/api/chats").await }).await
-            {
-                let _ = this.update(cx, |this, cx| {
-                    this.chats.chats = chats.0;
-                    cx.notify();
+            while let Some(change) = changes.recv().await {
+                let alive = this.update(cx, |this, cx| match change["list"].as_str().unwrap_or_default() {
+                    "projects" => this.reload("/api/projects", |s, l: ProjectsListSuccess| s.projects = l.0, cx),
+                    "agents" => this.reload("/api/agents", |s, l: AgentsListSuccess| s.agents = l.0, cx),
+                    "teams" => this.reload("/api/teams", |s, l: AgentsTeamsSuccess| s.teams = l.0, cx),
+                    "routines" => this.reload("/api/routines", |s, l: RoutinesListSuccess| s.routines = l.0, cx),
+                    "chats" => this.reload_chats(cx),
+                    "memories" => this.reload_memories(cx),
+                    _ => {}
                 });
+                if alive.is_err() {
+                    return;
+                }
             }
         })
         .detach();
@@ -264,21 +300,7 @@ impl Store {
 
     /// Reads the memories again (a summary may have proposed new ones).
     pub fn reload_memories(&self, cx: &mut Context<Self>) {
-        let http = self.http.clone();
-        cx.spawn(async move |this, cx| {
-            let got = runtime::spawn(async move { http.get::<MemoriesListSuccess>("/api/memories").await }).await;
-            match got {
-                Ok(Ok(list)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.memories = list.0;
-                        cx.notify();
-                    });
-                }
-                Ok(Err(e)) => eprintln!("memories: {e}"),
-                Err(e) => eprintln!("memories: {e}"),
-            }
-        })
-        .detach();
+        self.reload("/api/memories", |s, l: MemoriesListSuccess| s.memories = l.0, cx);
     }
 
     /// Keeps ("active") or forgets ("forgotten") a memory: shown at once, then saved; the list is read again after.

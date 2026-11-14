@@ -3082,6 +3082,35 @@
     "NoticesError": {
       "not": {}
     },
+    "ChangesPayload": {
+      "type": "null"
+    },
+    "ListChanged": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "string",
+          "enum": [
+            "projects",
+            "chats",
+            "agents",
+            "teams",
+            "routines",
+            "memories"
+          ]
+        }
+      },
+      "required": [
+        "list"
+      ],
+      "additionalProperties": true
+    },
+    "ChangesItem": {
+      "$ref": "#/$defs/ListChanged"
+    },
+    "ChangesError": {
+      "not": {}
+    },
     "ApprovalsPayload": {
       "type": "null"
     },

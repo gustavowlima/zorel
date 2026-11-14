@@ -196,6 +196,25 @@ test("the chat socket (M3): a person sends to their own chat; another person's c
   expect(JSON.stringify(theirs)).toContain("ChatNotFound")
 })
 
+test("changes: when someone changes a list, every other person's app hears which one (not what's in it)", async () => {
+  const heard = new Promise<unknown>((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${port}/rpc`, { headers: bia } as unknown as string[])
+    ws.onopen = () => ws.send(JSON.stringify({ _tag: "Request", id: "1", tag: "changes", payload: null, headers: [] }))
+    ws.onmessage = (e) => {
+      const chunk = ([] as Array<{ _tag: string; values?: unknown[] }>).concat(JSON.parse(String(e.data))).find((m) => m._tag === "Chunk")
+      if (chunk) {
+        ws.close()
+        resolve(chunk.values?.[0])
+      }
+    }
+    ws.onerror = () => reject(new Error("socket failed"))
+    setTimeout(() => reject(new Error("nothing heard")), 5000)
+  })
+  await Bun.sleep(200) // the stream is open
+  expect((await post("/api/projects", { name: "Docs", brief: "" }, owner)).status).toBe(200)
+  expect(await heard).toEqual({ list: "projects" })
+})
+
 test("devices (M4): another computer by a code my device signs for; the server's signature; replays refused; revoked at once", async () => {
   // A session alone can't ask for a code: the device's signature must come with it.
   expect((await post(`/api/devices/${ownerDevice.deviceId}/pair`, {}, owner)).status).toBe(403)

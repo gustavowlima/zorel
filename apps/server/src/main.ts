@@ -3,10 +3,10 @@ import { listFolders } from "./folders.ts"
 import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
-import { ApprovalNotFound, ChatNotFound, ZorelRpc } from "@zorel/contracts/events"
+import { ApprovalNotFound, ChatNotFound, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { LOGIN_PATH, SESSION_BYTES, SESSION_COOKIE, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
-import { Effect, Layer, Schedule, Schema, Semaphore, Stream } from "effect"
+import { Effect, Layer, PubSub, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
@@ -1240,6 +1240,7 @@ const RpcHandlers = ZorelRpc.toLayer(
       subscribeChat: (p) => Stream.unwrap(reach(p.chatId).pipe(Effect.as(runtime.subscribeChat(p.chatId)))),
       subscribeStatus: () => Stream.unwrap(Effect.map(visibleIds, (ids) => runtime.subscribeStatus.pipe(Stream.filter((s) => ids.has(s.chatId))))),
       notices: () => Stream.fromPubSub(notices),
+      changes: () => Stream.fromPubSub(changes),
       approvals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.openApprovals(), (all) => all.filter((a) => ids.has(a.chatId)))),
       runs: (p) => reach(p.chatId).pipe(Effect.andThen(store.runsOf(p.chatId)), Effect.orElseSucceed(() => []))
     }
@@ -1423,6 +1424,23 @@ const Login = HttpRouter.add("GET", LOGIN_PATH, (req) => {
   if (!same(t, SESSION)) return Effect.succeed(HttpServerResponse.text("This link is out of date: open the one Zorel printed when it started.", { status: 403 }))
   return Effect.succeed(HttpServerResponse.empty({ status: 302, headers: { location: "/", "set-cookie": `${SESSION_COOKIE}=${SESSION}; Path=/; HttpOnly; SameSite=Strict` } }))
 })
+
+// Lists changed through the API (any person, any device): the `changes` stream tells every client which one, by the
+// path's first part. A team member's project list also changes when an admin adds them (/api/team/projects).
+// ponytail: one process, so one module-level hub.
+export const changes = Effect.runSync(PubSub.sliding<ListChanged>(64))
+const LIST_OF: Record<string, ListChanged["list"]> = { projects: "projects", chats: "chats", agents: "agents", teams: "teams", routines: "routines", memories: "memories", team: "projects" }
+const Changes = HttpRouter.middleware(
+  (app) =>
+    Effect.gen(function* () {
+      const req = yield* HttpServerRequest.HttpServerRequest
+      const res = yield* app
+      const list = LIST_OF[new URL(req.url, "http://x").pathname.split("/")[2] ?? ""]
+      if (list && req.method !== "GET" && req.method !== "HEAD" && res.status < 400) yield* PubSub.publish(changes, { list })
+      return res
+    }),
+  { global: true }
+)
 
 const LocalOnly = HttpRouter.middleware(
   (app) =>
@@ -1728,6 +1746,7 @@ const stepOut = ({ outputFile, mayHaveWritten: _m, ...s }: StepRow) => ({ ...s, 
 export const AppLive = (webDir?: string, server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
     server ?? Layer.mergeAll(LocalOnly, Login),
+    Changes,
     HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, PagesGroup])),
     RoutineScheduler,
     TelegramChannel,
