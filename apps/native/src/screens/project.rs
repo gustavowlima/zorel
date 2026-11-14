@@ -1,7 +1,8 @@
 // A project's page (apps/web/src/features/project.tsx): its tabs in the window strip (Overview, Agents) beside
 // "New chat". Overview: who works here (faces, each opens its agent), the project's chats (each opens), and what the
 // project is (name, folder, brief: the context every turn here receives), saved when changed. Agents: the agents that
-// live only in this project, and building one with AI for it.
+// live only in this project, and building one with AI for it. On a team server, Overview also has who belongs (admins
+// switch each member; owners and admins see every project) and whether the agents' browser sign-ins are shared.
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -12,7 +13,7 @@ use gpui_kit::{
     *,
 };
 use rust_i18n::t;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     format,
@@ -42,6 +43,8 @@ pub struct ProjectPage {
     brief: Entity<TextareaState>,
     /// Why the last save didn't go through (a folder the engine refused).
     error: Option<String>,
+    /// On a team server: the team (GET /api/team) and who belongs here (ids). None until loaded or locally.
+    people: Option<(Value, Vec<String>)>,
 }
 
 impl ProjectPage {
@@ -68,6 +71,7 @@ impl ProjectPage {
             path,
             brief,
             error: None,
+            people: None,
         };
         this.reset(window, cx);
         this
@@ -92,6 +96,159 @@ impl ProjectPage {
             .update(cx, |i, cx| i.set_value(pr.path.clone().unwrap_or_default(), window, cx));
         self.brief.update(cx, |i, cx| i.set_value(pr.brief.clone(), window, cx));
         self.error = None;
+        self.people = None;
+        self.load_people(cx);
+    }
+
+    /// The team and this project's members, on a team server only.
+    fn load_people(&mut self, cx: &mut Context<Self>) {
+        let http = self.store.read(cx).http.clone();
+        if http.credential.device.is_none() {
+            return;
+        }
+        let path = format!("/api/team/projects/{}/members", self.id);
+        cx.spawn(async move |this, cx| {
+            let got = crate::runtime::spawn(async move {
+                let team = http.get::<Value>("/api/team").await.ok()?;
+                let members = http.get::<Value>(&path).await.ok()?;
+                let ids = members["members"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|m| m.as_str().map(String::from))
+                    .collect();
+                Some((team, ids))
+            })
+            .await;
+            let _ = this.update(cx, |this, cx| {
+                this.people = got.ok().flatten();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Adds a member to this project or takes them out (admins), then reads the list again.
+    fn set_member(&mut self, person: String, member: bool, cx: &mut Context<Self>) {
+        let body = json!({ "personId": person, "member": member });
+        let path = format!("/api/team/projects/{}/members", self.id);
+        let sent = self.store.update(cx, |s, cx| s.write(Method::Put, path, body, cx));
+        cx.spawn(async move |this, cx| {
+            sent.await;
+            let _ = this.update(cx, |this, cx| this.load_people(cx));
+        })
+        .detach();
+    }
+
+    /// Who belongs here and the shared browser switch; None locally.
+    fn people_section(&mut self, shared: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = theme::palette(window);
+        let (team, members) = self.people.clone()?;
+        let admin = team["me"]["role"].as_str().is_some_and(|r| r != "member");
+        let empty = Vec::new();
+        let view = cx.entity().downgrade();
+        let rows: Vec<AnyElement> = team["members"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .map(|m| {
+                let id = m["userId"].as_str().unwrap_or_default().to_string();
+                let name = m["name"].as_str().unwrap_or_default().to_string();
+                let role = m["role"].as_str().unwrap_or("member");
+                let control = if role != "member" {
+                    div()
+                        .text_sm()
+                        .text_color(p.text_muted)
+                        .child(t!("project.seesAll").into_owned())
+                        .into_any_element()
+                } else if admin {
+                    let (view, person) = (view.clone(), id.clone());
+                    let toggle: crate::ui::switch::OnToggle = Rc::new(move |on, _, cx| {
+                        let person = person.clone();
+                        let _ = view.update(cx, |this, cx| this.set_member(person, on, cx));
+                    });
+                    crate::ui::switch::bare(
+                        format!("project-member-{id}"),
+                        name.clone(),
+                        members.contains(&id),
+                        toggle,
+                        window,
+                        cx,
+                    )
+                } else {
+                    div()
+                        .text_sm()
+                        .text_color(p.text_muted)
+                        .child(
+                            if members.contains(&id) {
+                                t!("project.inProject")
+                            } else {
+                                t!("project.notInProject")
+                            }
+                            .into_owned(),
+                        )
+                        .into_any_element()
+                };
+                crate::screens::settings::row(name, t!(format!("people.roles.{role}")).into_owned(), control, p)
+            })
+            .collect();
+        let project = self.id.clone();
+        let store = self.store.downgrade();
+        let share: crate::ui::switch::OnToggle = Rc::new(move |on, _, cx| {
+            let path = format!("/api/projects/{project}");
+            let _ = store.update(cx, |s, cx| {
+                s.write(Method::Patch, path, json!({ "sharedBrowser": on }), cx)
+                    .detach()
+            });
+        });
+        let browser = crate::screens::settings::row(
+            t!("project.sharedBrowser").into_owned(),
+            t!("project.sharedBrowserHint").into_owned(),
+            if admin {
+                crate::ui::switch::bare(
+                    "project-shared-browser",
+                    t!("project.sharedBrowserOn").into_owned(),
+                    shared,
+                    share,
+                    window,
+                    cx,
+                )
+            } else {
+                div()
+                    .text_sm()
+                    .text_color(p.text_muted)
+                    .child(
+                        if shared {
+                            t!("project.sharedYes")
+                        } else {
+                            t!("project.sharedNo")
+                        }
+                        .into_owned(),
+                    )
+                    .into_any_element()
+            },
+            p,
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X2))
+                .child(crate::ui::layout::heading(p, t!("project.people").into_owned()))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(p.text_muted)
+                        .child(t!("project.peopleHint").into_owned()),
+                )
+                .child(crate::screens::settings::list(String::new(), rows, space::X3, p))
+                .child(crate::screens::settings::list(
+                    String::new(),
+                    vec![browser],
+                    space::X3,
+                    p,
+                ))
+                .into_any_element(),
+        )
     }
 
     /// The strip's tabs: Overview, Agents.
@@ -220,6 +377,7 @@ impl ProjectPage {
                     .into_any_element()
             })
             .collect();
+        let people = self.people_section(pr.shared_browser, window, cx);
         let chips = team.iter().map(|(id, name, tone)| {
             let open = id.clone();
             div()
@@ -278,6 +436,7 @@ impl ProjectPage {
                         p,
                     )),
             )
+            .children(people)
             .child(
                 div()
                     .flex()

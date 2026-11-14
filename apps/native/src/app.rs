@@ -695,6 +695,7 @@ impl Root {
         let mut actions = vec![
             Button::new("sign-in", t!("servers.signInCode").into_owned())
                 .icon(IconName::LogIn)
+                .variant(Variant::Primary)
                 .on_click(move |_, window, cx| {
                     crate::screens::settings::places::add_dialog_at(Some(origin.clone()), window, cx)
                 })
