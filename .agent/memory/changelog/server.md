@@ -146,3 +146,5 @@
 2026-11-13 | remembered chat event also announces proposed (pending) memories, not only ones kept on their own | clients show suggestions where they were learned
 2026-11-13 | PUT /api/chats/:id/file (writeFile): the Files editor saves an existing file inside the chat folder, ≤1 MB | native editor
 2026-11-13 | ponytail audit cuts applied (see server.md) | user ran /ponytail-audit and approved
+2026-11-13 | pairing by one-time code: zorel-server pair + the app's code field, confirmed codes in the DB | user asked to drop the browser from desktop sign-in safely
+2026-11-14 | code-only sign-in: no passwords/e-mails/passkeys/2FA/step-up/setup link/web app in server mode; invites and lost-device codes are pairing codes; device-signed codes for another computer; zorel-server pair makes the first owner | user: "no browser needed", connect without e-mail and password

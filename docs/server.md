@@ -1,7 +1,8 @@
 # Zorel on a server
 
-Zorel can run on a machine you control (a VPS or a box at home) and be used by a team: each person signs in, has
-private chats and memory, and sees the projects they were added to. Spec: `specs/014-server-team/spec.md`.
+Zorel can run on a machine you control (a VPS or a box at home) and be used by a team from the Zorel app: each person
+has private chats and memory, and sees the projects they were added to. There are no passwords, no e-mails and no web
+pages: a person is their devices, each with its own key, brought in by a one-time code. Spec: `specs/014-server-team/spec.md`.
 
 ## What it needs
 
@@ -15,7 +16,7 @@ private chats and memory, and sees the projects they were added to. Spec: `specs
 | Variable | Required | What it is |
 |---|---|---|
 | `ZOREL_SERVER` | yes | `1` turns server mode on (the image sets it) |
-| `ZOREL_PUBLIC_URL` | yes | The address people open, e.g. `https://zorel.example.com`. Passkeys, origins and OAuth returns come from it |
+| `ZOREL_PUBLIC_URL` | yes | The address people type in the app, e.g. `https://zorel.example.com`. Origins and OAuth returns come from it |
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
@@ -41,11 +42,11 @@ asks; `sh -s -- --lang pt-BR` forces it):
 2. **How it's installed**: straight on the machine (recommended: a `zorel` system user, the program in
    `/opt/zorel`, the data in `/var/lib/zorel/data` and the agent CLIs' sign-ins in its home `/var/lib/zorel`, settings in `/etc/zorel/zorel.env`, the
    `zorel` systemd service), or Docker (the image below, data in the `zorel-data` volume).
-3. It starts Zorel and prints the **setup link** to create the owner: paste it in the Zorel app (Settings › General
-   › Servers) or open it in a browser.
+3. It starts Zorel and prints the **first owner's code** with the address: in the Zorel app, **Add a server…**, type
+   both and your name. That makes the owner (the code works once, for an hour).
 
-Run it again to **update** (the data stays), get **a new setup link** (while there's no owner yet), or **uninstall**
-(the data stays unless you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
+Run it again to **update** (the data stays), get **a new code** (the first owner's while there's none, else one for the
+owner's new computer), or **uninstall** (the data stays unless you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
 
 The releases publish `zorel-server-linux-x64.tar.gz`, `zorel-server-linux-arm64.tar.gz` and `SHA256SUMS`
 (`apps/server/scripts/release-linux.ts`, CI job `server-bundle`). To try a bundle before a release:
@@ -63,21 +64,20 @@ docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 \
   -e ZOREL_PUBLIC_URL=https://zorel.example.com \
   -e ZOREL_TRUSTED_PROXIES=172.17.0.1 \
   ghcr.io/gustavowlima/zorel:latest
-docker logs zorel   # the one-time setup link (valid 1 hour)
+docker exec zorel bun apps/server/src/entry.ts pair   # the first owner's code (valid 1 hour)
 ```
 
 Or build it from the code: `docker build -t ghcr.io/gustavowlima/zorel:latest .` in a checkout, then the same
 `docker run`.
 
-Open the setup link, create the first owner, then add a passkey (or an authenticator code). After that the link
-stops working. If it expired, restart the container for a new one (only while there's no owner).
+In the Zorel app, **Add a server…**: the address, the code and your name make the first owner. Run `pair` again for a
+new code if it expired.
 
 ## Reaching it
 
 Zorel listens only on the machine's loopback (`127.0.0.1:4317`); it never changes the machine's network, firewall or
 DNS. How your devices reach it is yours to choose. Every way below carries the app's one WebSocket (`/rpc`) and HTTPS;
-the address you pick is `ZOREL_PUBLIC_URL`, and it must be HTTPS (sign-in cookies are `Secure`; plain HTTP works only
-on the machine itself).
+the address you pick is `ZOREL_PUBLIC_URL`, and it must be HTTPS (plain HTTP works only on the machine itself).
 
 | Way | What it exposes | Notes |
 |---|---|---|
@@ -127,11 +127,23 @@ Then `ZOREL_PUBLIC_URL=https://<your hostname>`. Consider a Cloudflare Access po
 
 ## The team
 
-- **Settings › Team**: invite by link or QR (valid 24 h, the role is fixed when made), change roles, remove people.
-  Removing someone signs them out at once, revokes their phones and pauses their routines.
-- Admin actions ask you to confirm it's you (a sign-in in the last 5 minutes).
-- **Phones**: "Pair a phone" shows a QR for the Zorel app (5 minutes). Confirm the phone by its name afterwards.
-- A project's people: in the project's settings, admins tick who belongs. Owners and admins see every project.
+Nobody has a password or an e-mail here. A person is their devices: each Zorel app makes its own P-256 key (kept in
+the system keychain), the server keeps only the public half, and every session is one the device signed for, an hour
+long. A one-time code (`XXXX-XXXX-XXXX`) brings a device in, typed in the app's **Add a server…** with the address:
+
+- **Invite someone** (Settings › Team, admins): pick the role, send the code however you like. It works once, for a
+  day; they type their name with it and their account is made. Only an owner invites owners.
+- **Another computer of yours** (Settings › Team › Connect another computer): a code for 10 minutes, asked by this
+  computer signing with its key (a session alone can't make one). Every new device shows in Settings › Team and in
+  the activity log.
+- **Lost your computers**: an admin makes you a new code (Settings › Team › New code); an owner's, only another owner.
+  The owner can always get one on the server itself: `sudo -u zorel /opt/zorel/zorel-server pair` (Docker:
+  `docker exec zorel bun apps/server/src/entry.ts pair`; add a person's name to make it for them).
+- **Remove a device or a person**: Settings › Team. It's signed out at once and never signs in again; removing someone
+  also revokes their phones and pauses their routines.
+
+Admins change roles and remove people; the team always keeps one owner. A project's people: admins tick who belongs;
+owners and admins see every project.
 
 ## From the desktop app
 
@@ -139,16 +151,13 @@ Then `ZOREL_PUBLIC_URL=https://<your hostname>`. Consider a Cloudflare Access po
 Installer. Give it the computer's SSH address (`user@host`) and the HTTPS address you'll use; add the key it shows
 to `~/.ssh/authorized_keys` there; compare the computer's key when asked. It then checks the machine, gets the code,
 pulls the image (or builds it when it can't) and runs it on `127.0.0.1:4317` only, one command at a time, each shown for your OK, and ends with
-the setup link. Linux with Docker and git; on a team server only admins can use it.
+the first owner's code. Linux with Docker and git; on a team server only admins can use it.
 
-**Switch between them**: with a server added, the app's name at the top of the sidebar becomes where you are; press it
-for this computer and every server (with whether each answers now) or use ⌘1…⌘9 (Ctrl+1…9 on Windows and Linux).
-
-People can use the team server from a browser, or from the Zorel desktop app: **Settings › General › Servers**, paste
-the server's address or an invite link, **Connect** (or copy the link and use **Servers › Connect with the copied
-link** in the app menu; on Windows and Linux, in the tray icon's menu). Each server opens in a window of its own and
-keeps its own sign-in. Agents, files and the agents' browser stay on the server: the app only shows it. When the last
-thing open was a team server, the app doesn't start its own local server until you switch to **This computer**.
+**Switch between them**: the place picker at the foot of the sidebar shows where you are; press it for this computer and
+every server (with whether each answers now) or use ⌘1…⌘9 (Ctrl+1…9 on Windows and Linux). Each server keeps its own
+device key; agents, files and the agents' browser stay on the server: the app only shows it. When the last thing open
+was a team server, the app doesn't start its own local server until you switch to **This computer**. Opening the
+server's address in a browser only says to use the app.
 
 ## Engines and connectors
 
@@ -168,9 +177,8 @@ docker run --rm -v zorel-data:/data -v "$PWD":/backup alpine tar czf /backup/zor
 docker start zorel
 ```
 
-`vault.key` (in the data folder) unlocks `vault.json`, which holds the sign-in secret, the server's identity key,
-API keys and connector tokens. Without it, people must sign in again, phones must pair again and keys must be set
-again. Keep backups as private as the server itself.
+`vault.key` (in the data folder) unlocks `vault.json`, which holds the session secret, the server's identity key,
+API keys and connector tokens. Without it, every device must pair again with a new code and keys must be set again. Keep backups as private as the server itself.
 
 To restore, put the folder back in place (same `vault.key`) and start the server.
 
