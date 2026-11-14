@@ -1,19 +1,19 @@
-// Paired devices (spec 014 M4; the phone app is spec 016). A signed-in person makes a one-time pairing code (5 min) shown
-// as a QR with the server's address and the fingerprint of the server's identity key. The device makes its own P-256
-// key, claims the code with its public half, and gets the claim back signed by the server (so a device that scanned
-// the code knows it reached that server, not something in between). It waits until the person (or an admin) confirms
-// it by name. Then it asks for sessions by signing a challenge: each lasts an hour, and approvals from a device need
-// its signature too. A revoked device never signs in again.
+// Devices (spec 014 M4; the phone app is spec 016): the only way in. Each holds its own P-256 key and the server keeps
+// the public half. A one-time code (pairing.ts) brings a device in: an invite (a new person, named on claiming), one
+// an existing device of the person asked for by signing, or one `zorel-server pair` printed on the server. The device
+// claims the code with its public key and gets the claim back signed by the server's identity key (so it knows it
+// reached that server). Then it asks for sessions by signing a challenge: each lasts an hour, and approvals from a
+// device need its signature too. A revoked device never signs in again.
 import type { Database } from "bun:sqlite"
-import { createHash, randomBytes } from "node:crypto"
+import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
+import { addPerson, auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
+import { issueCode, peekCode, useCode } from "./pairing.ts"
 import { Runtime } from "./runtime.ts"
 import type { ServerMode } from "./server-mode.ts"
 
-const CODE_MS = 5 * 60 * 1000
 const SESSION_MS = 60 * 60 * 1000
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
@@ -63,12 +63,12 @@ function replayGuard(now = () => Date.now()) {
   }
 }
 
-type DeviceRow = { id: string; person_id: string; name: string; public_key: string; state: "waiting" | "active" | "revoked"; created_at: number; used_at: number | null }
+type DeviceRow = { id: string; person_id: string; name: string; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
 const deviceOf = (db: Database, id: string) => db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
 const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => new URL(req.url, "http://x").pathname.split("/").at(-back)!
-// Claims: a few per minute per address, whatever the code (the code itself is 128 bits).
+// Claims: a few per minute per address, whatever the code (the code itself is 60 bits).
 const claimLimit = () => {
   const hits = new Map<string, number[]>()
   return (ip: string) => {
@@ -84,25 +84,21 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   const fresh = replayGuard()
   const limited = claimLimit()
   const signedIn = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
-  // Codes made by the /link page for the desktop app (T047): the person confirmed that device by pressing Connect
-  // there, in their own session, so it starts active. Kept in memory for the code's 5 minutes (a restart in between
-  // leaves the device waiting for the usual confirmation).
-  const linking = new Set<string>()
-
-  // A pairing code and the QR's contents.
-  const Pair = HttpRouter.add("POST", "/api/devices/pair", (req) =>
+  // A code for another device of mine, asked by one of my active devices signing "<deviceId>.pair.<timestamp>.<nonce>":
+  // a session alone (a stolen bearer) can't add devices. The new device starts active; the activity log has it.
+  const Pair = HttpRouter.add("POST", "/api/devices/:id/pair", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
-      if (!me) return reply({ error: "signed_out" }, 401)
-      // A device's own session (a bearer) can't pair more devices: only the person in a browser can.
-      if (req.headers.authorization) return reply({ error: "not_allowed" }, 403)
-      const code = randomBytes(16).toString("base64url")
-      a.db.query("INSERT INTO pairing_codes (hash, person_id, expires_at, used) VALUES (?, ?, ?, 0)").run(hashOf(code), me.id, Date.now() + CODE_MS)
-      if ((yield* bodyOf(req)).link === true) {
-        linking.add(hashOf(code))
-        setTimeout(() => linking.delete(hashOf(code)), CODE_MS)
-      }
-      return reply({ code, expiresAt: Date.now() + CODE_MS, qr: JSON.stringify({ v: 1, url: mode.publicUrl.origin, code, fp: identity.fingerprint }) })
+      const d = deviceOf(a.db, lastPart(req, 2))
+      const body = yield* bodyOf(req)
+      const timestamp = Number(body.timestamp)
+      const nonce = typeof body.nonce === "string" ? body.nonce : ""
+      const signature = typeof body.signature === "string" ? body.signature : ""
+      if (!me || d?.state !== "active" || d.person_id !== me.id) return reply({ error: "not_allowed" }, 403)
+      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      const { code, expiresAt } = issueCode(a.db, { personId: me.id })
+      auditRaw(a.db, { action: "device.code_made", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
+      return reply({ code, expiresAt, qr: JSON.stringify({ v: 1, url: mode.publicUrl.origin, code, fp: identity.fingerprint }) })
     })
   )
 
@@ -117,19 +113,24 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const body = yield* bodyOf(req)
       const code = typeof body.code === "string" ? body.code : ""
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : ""
+      const person = typeof body.person === "string" ? body.person.trim().slice(0, 80) : ""
       const jwk = body.publicKey as JsonWebKey | undefined
       if (!code || !name || jwk?.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string" || "d" in jwk) return reply({ error: "invalid" }, 400)
+      // An invite makes a person: their name first, before the code is spent.
+      const peeked = peekCode(a.db, code)
+      if (peeked?.role && !person) return reply({ error: "name_needed" }, 400)
       // Used at once, whatever happens next: a code works one time.
-      const row = a.db.query("UPDATE pairing_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ? RETURNING person_id").get(hashOf(code), Date.now()) as { person_id: string } | null
-      if (!row || !roleOf(a, row.person_id)) return reply({ error: "code_invalid" }, 404)
+      const used = useCode(a.db, code)
+      if (!used || (used.personId !== undefined && !roleOf(a, used.personId))) return reply({ error: "code_invalid" }, 404)
+      const personId = used.role ? yield* Effect.promise(() => addPerson(a, person, used.role)) : used.personId
+      if (used.role) auditRaw(a.db, { action: "team.joined", actorId: personId, target: { type: "person", id: personId, name: `${person} (${used.role})` } })
+      const row = { person_id: personId }
       const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
       const id = crypto.randomUUID()
-      const state = linking.delete(hashOf(code)) ? "active" : "waiting"
-      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, row.person_id, name, publicKey, state, Date.now())
+      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, 'active', ?)").run(id, row.person_id, name, publicKey, Date.now())
       auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name } })
-      if (state === "active") auditRaw(a.db, { action: "device.confirmed", actorId: row.person_id, target: { type: "device", id, name } })
       const signature = yield* Effect.promise(() => identity.sign(`${id}.${hashOf(publicKey)}`))
-      return reply({ deviceId: id, state, server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
+      return reply({ deviceId: id, state: "active", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
     })
   )
 
@@ -143,25 +144,21 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  // Confirm or revoke: the device's person, or an admin (a revoke of someone else's device needs a recent sign-in).
-  const decide = (state: "active" | "revoked") => (req: HttpServerRequest.HttpServerRequest) =>
+  // Revoke: the device's person, or an admin. Its session ends at once.
+  const Revoke = HttpRouter.add("DELETE", "/api/devices/:id", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
       if (!me) return reply({ error: "signed_out" }, 401)
-      const d = deviceOf(a.db, lastPart(req, state === "active" ? 2 : 1))
-      if (!d || d.state === "revoked") return reply({ error: "not_found" }, 404)
-      const own = d.person_id === me.id
-      if (!own && me.role === "member") return reply({ error: "not_found" }, 404)
-      if (!own && state === "revoked" && Date.now() - me.sessionAt > 5 * 60 * 1000) return reply({ error: "step_up" }, 403)
-      a.db.query("UPDATE devices SET state = ? WHERE id = ?").run(state, d.id)
-      if (state === "revoked") a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${d.id}`) // signed out at once
-      auditRaw(a.db, { action: state === "active" ? "device.confirmed" : "device.revoked", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
+      const d = deviceOf(a.db, lastPart(req))
+      if (!d || d.state === "revoked" || (d.person_id !== me.id && me.role === "member")) return reply({ error: "not_found" }, 404)
+      a.db.query("UPDATE devices SET state = 'revoked' WHERE id = ?").run(d.id)
+      a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${d.id}`)
+      auditRaw(a.db, { action: "device.revoked", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply({ ok: true })
     })
-  const Confirm = HttpRouter.add("POST", "/api/devices/:id/confirm", decide("active"))
-  const Revoke = HttpRouter.add("DELETE", "/api/devices/:id", decide("revoked"))
+  )
 
-  // Open: a confirmed device signs "<deviceId>.session.<timestamp>.<nonce>" and gets a one-hour session (a bearer token).
+  // Open: an active device signs "<deviceId>.session.<timestamp>.<nonce>" and gets a one-hour session (a bearer token).
   const Session = HttpRouter.add("POST", "/api/devices/:id/session", (req) =>
     Effect.gen(function* () {
       const d = deviceOf(a.db, lastPart(req, 2))
@@ -199,5 +196,5 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Pair, Claim, List, Confirm, Revoke, Session, Approve)
+  return Layer.mergeAll(Pair, Claim, List, Revoke, Session, Approve)
 }

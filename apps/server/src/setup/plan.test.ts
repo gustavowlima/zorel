@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, setupLinkIn, tailscaleUrl, unitFile } from "./plan.ts"
+import { archOf, checksumFor, dockerRunArgs, envFile, flag, hostOf, httpsOrigin, languageFlag, languageOf, tailscaleUrl, unitFile } from "./plan.ts"
 
 describe("setup wizard: the language", () => {
   test("follows LC_ALL, then LC_MESSAGES, then LANG; C, POSIX or none is asked", () => {
@@ -33,10 +33,7 @@ describe("setup wizard: what is typed and read", () => {
     expect(archOf("aarch64")).toBe("arm64")
     expect(archOf("riscv64")).toBeUndefined()
   })
-  test("the setup link in the log, the tailnet name, a checksum", () => {
-    const log = "x\nZorel needs its first owner. Open (valid 1 hour): https://z.example.com/setup?t=old\nrestart\nZorel needs its first owner. Open (valid 1 hour): https://z.example.com/setup?t=Ab-9_x\n"
-    expect(setupLinkIn(log)).toBe("https://z.example.com/setup?t=Ab-9_x")
-    expect(setupLinkIn("Zorel is up at https://z.example.com")).toBeUndefined()
+  test("the tailnet name, a checksum", () => {
     expect(tailscaleUrl(JSON.stringify({ Self: { DNSName: "box.tail1234.ts.net." } }))).toBe("https://box.tail1234.ts.net")
     expect(tailscaleUrl("not json")).toBeUndefined()
     const hex = "a".repeat(64)

@@ -1,4 +1,5 @@
-// The compiled server's entry (apps/desktop/scripts/server.ts): `zorel-server setup` is the server setup wizard
+// The compiled server's entry (apps/desktop/scripts/server.ts): `zorel-server setup` is the server setup wizard, `pair`
+// makes a pairing code for the desktop app;
 // (setup/main.ts), run from the bundle the bootstrap downloaded (curl -fsSL https://zorel.dev/server | sh); anything
 // else is the server. Loaded lazily so the wizard doesn't load the server's modules, nor the server the wizard's.
 // main.ts starts itself only as the entry module (import.meta.main), so here it is started explicitly.
@@ -6,5 +7,8 @@
 // compiled binary their own import of it can run too late, so it goes first here.
 import "reflect-metadata"
 
-if (process.argv[2] === "setup") await import("./setup/main.ts")
+// `zorel-server pair [e-mail]`: a one-time code for the desktop app (setup/pair.ts).
+const COMMANDS: Record<string, () => Promise<unknown>> = { setup: () => import("./setup/main.ts"), pair: () => import("./setup/pair.ts") }
+const command = COMMANDS[process.argv[2] ?? ""]
+if (command) await command()
 else await (await import("./main.ts")).start()

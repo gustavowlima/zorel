@@ -28,16 +28,11 @@ test("file vault: values sealed on disk, readable again with the key, the key fi
   expect(fileVault(dir).get("AUTH_SECRET")).toBeUndefined()
 })
 
-test("admin routes: members refused; access-granting changes need a confirmation from the last 5 minutes", async () => {
+test("admin routes: members refused, admins through", async () => {
   const { adminCheck } = await import("./server-routes.ts")
-  const now = 1_000_000_000
-  const fresh = { role: "admin", sessionAt: now - 60_000 }
-  const stale = { role: "admin", sessionAt: now - 10 * 60_000 }
-  expect(adminCheck("GET", "/api/projects", { role: "member", sessionAt: 0 }, now)).toBeUndefined()
-  expect(adminCheck("GET", "/api/audit", { role: "member", sessionAt: now }, now)).toBe("admins_only")
-  expect(adminCheck("PUT", "/api/keys/OPENAI_API_KEY", fresh, now)).toBeUndefined()
-  expect(adminCheck("PUT", "/api/keys/OPENAI_API_KEY", stale, now)).toBe("step_up")
-  expect(adminCheck("PUT", "/api/preferences/max-running", stale, now)).toBeUndefined() // admin, but not access-granting
-  expect(adminCheck("POST", "/api/mcp/abc/options", { role: "member", sessionAt: 0 }, now)).toBeUndefined() // a routine step's options
-  expect(adminCheck("POST", "/api/mcp", { role: "member", sessionAt: now }, now)).toBe("admins_only")
+  expect(adminCheck("GET", "/api/projects", { role: "member" })).toBeUndefined()
+  expect(adminCheck("GET", "/api/audit", { role: "member" })).toBe("admins_only")
+  expect(adminCheck("PUT", "/api/keys/OPENAI_API_KEY", { role: "admin" })).toBeUndefined()
+  expect(adminCheck("POST", "/api/mcp/abc/options", { role: "member" })).toBeUndefined() // a routine step's options
+  expect(adminCheck("POST", "/api/mcp", { role: "member" })).toBe("admins_only")
 })

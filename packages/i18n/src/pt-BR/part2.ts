@@ -48,7 +48,7 @@ export const part2 = {
       providers: "Assinaturas, chaves de API e servidores locais",
       storage: "O que o Zorel guarda neste computador",
       audit: "Quem mudou o quê, e quando",
-      team: "Pessoas, papéis, convites e as suas sessões",
+      team: "Pessoas, papéis, convites e aparelhos",
       mcp: "GitHub, Notion e outras ferramentas que os agentes usam",
       skills: "As receitas que os agentes seguem: as do Zorel e as deste computador",
       channels: "Fale com o Zorel pelo Telegram",

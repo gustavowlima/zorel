@@ -1,5 +1,7 @@
-// Server mode end to end (spec 014, M1): the real HTTP server with Better Auth on a temp data folder. The setup token
-// works once, the owner signs in, protected routes need a session, other origins and public sign-up are refused.
+// Server mode end to end (spec 014): the real HTTP server with Better Auth on a temp data folder. Only devices come in:
+// the first owner by the code `zorel-server pair` makes (issueCode with the owner role), everyone else by an invite
+// code, each device with its own key asking for signed sessions. No passwords, no browser pages.
+import { issueCode } from "./pairing.ts"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -10,7 +12,7 @@ import { HttpRouter } from "effect/http"
 import { Actor } from "./access.ts"
 import { Accounts } from "./accounts.ts"
 import { Audit } from "./audit.ts"
-import { hasOwner, makeAuth, migrateAuth, setupToken, type ZorelAuth } from "./auth.ts"
+import { hasOwner, makeAuth, migrateAuth, type ZorelAuth } from "./auth.ts"
 import { BrowserService } from "./browser.ts"
 import { DataDir, DbPath } from "./chat.ts"
 import { Store } from "./db.ts"
@@ -31,7 +33,6 @@ const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_L
 const dir = mkdtempSync(join(tmpdir(), "zorel-server-"))
 const dbPath = join(dir, "zorel.db")
 let a: ZorelAuth
-const setup = setupToken()
 let stop = () => Promise.resolve()
 
 const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local) // as start() does; per request in M3
-  const server = AppLive(undefined, serverRoutes(mode, a, setup, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
+  const server = AppLive(undefined, serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
@@ -53,82 +54,93 @@ beforeAll(async () => {
 }, 20_000)
 afterAll(() => stop())
 
-const json = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-  fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: base, ...headers }, body: JSON.stringify(body) })
-const cookieOf = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ")
+const post = (path: string, body: unknown, headers: Record<string, string> = {}, method = "POST") =>
+  fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
 
-test("server mode: setup once, sign in, protected routes need a session; other origins and public sign-up refused", async () => {
+// A computer joining with a code: its own P-256 key, the claim, then a signed one-hour session (a bearer).
+async function device(code: string, person?: string) {
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", keys.publicKey)
+  const publicKey = { kty, crv, x, y }
+  const claimed = await post("/api/devices/claim", { code, name: "Laptop", person, publicKey })
+  const answer = (await claimed.json()) as { deviceId: string; state: string; error?: string; server: { publicKey: JsonWebKey; fingerprint: string; signature: string } }
+  const sign = async (text: string) => Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(text))).toString("base64url")
+  const signed = async (what: string) => {
+    const timestamp = Date.now()
+    const nonce = crypto.randomUUID()
+    return { timestamp, nonce, signature: await sign(`${answer.deviceId}.${what}.${timestamp}.${nonce}`) }
+  }
+  const session = async () => post(`/api/devices/${answer.deviceId}/session`, await signed("session"))
+  const signIn = async () => ({ authorization: `Bearer ${((await (await session()).json()) as { token: string }).token}` })
+  return { status: claimed.status, ...answer, publicKey, sign, signed, session, signIn }
+}
+const ownerCode = () => issueCode(a.db, { role: "owner" }, 60 * 60 * 1000).code
+let owner: Record<string, string>
+let ownerDevice: Awaited<ReturnType<typeof device>>
+
+test("the first owner: `zorel-server pair`'s code and their name, no password; signed out and other origins refused", async () => {
   expect(await (await fetch(`${base}/api/server`)).json()).toEqual({ mode: "server", needsOwner: true })
-  // Signed out: the API refuses.
   expect((await fetch(`${base}/api/projects`)).status).toBe(401)
+  // No browser way in: the page says to use the app; Better Auth's own routes aren't served.
+  expect(await (await fetch(`${base}/`)).text()).toContain("Zorel app")
+  expect((await post("/api/auth/sign-up/email", { name: "Eve", email: "eve@x.local", password: "another long pass" })).status).not.toBe(200)
+  expect((await post("/api/setup", { token: "x" })).status).not.toBe(200)
 
-  // The setup token, once.
-  const owner = { name: "Owner", email: "owner@team.local", password: "correct horse battery" }
-  expect((await json("/api/setup", { ...owner, token: "wrong" })).status).toBe(403)
-  const made = await json("/api/setup", { ...owner, token: setup.value })
-  expect(made.status).toBe(200)
-  const cookie = cookieOf(made)
+  const code = ownerCode()
+  expect((await device(code)).error).toBe("name_needed") // an invite asks for the name first…
+  ownerDevice = await device(code, "Owner") // …and isn't spent by that
+  expect(ownerDevice.state).toBe("active")
   expect(hasOwner(a)).toBe(true)
-  expect((await json("/api/setup", { ...owner, token: setup.value })).status).toBe(409) // never again
-
-  // Signed in: the API answers.
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie } })).status).toBe(200)
-  // Another site can't use the cookie.
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie, origin: "https://evil.example" } })).status).toBe(403)
-  expect((await json("/api/projects", { name: "X", brief: "" }, { cookie, origin: "https://evil.example" })).status).toBe(403)
-  // Public sign-up is closed (accounts come from the setup and invites).
-  expect((await json("/api/auth/sign-up/email", { name: "Eve", email: "eve@x.local", password: "another long pass" })).status).toBe(403)
-
-  // Sign out, then in again with the password.
-  await json("/api/auth/sign-out", {}, { cookie })
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie } })).status).toBe(401)
-  const again = await json("/api/auth/sign-in/email", { email: owner.email, password: owner.password })
-  expect(again.status).toBe(200)
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie: cookieOf(again) } })).status).toBe(200)
+  expect((await device(code, "Again")).error).toBe("code_invalid") // once
+  owner = await ownerDevice.signIn()
+  expect((await fetch(`${base}/api/projects`, { headers: owner })).status).toBe(200)
+  expect((await fetch(`${base}/api/projects`, { headers: { ...owner, origin: "https://evil.example" } })).status).toBe(403)
+  const team = (await (await fetch(`${base}/api/team`, { headers: owner })).json()) as { me: { role: string }; members: Array<{ name: string; email?: string }> }
+  expect(team.me.role).toBe("owner")
+  expect(team.members).toEqual([expect.objectContaining({ name: "Owner" })])
+  expect(team.members[0]).not.toHaveProperty("email")
 })
 
-test("team (M2): invite by link once, a member is refused admin routes, the last owner stays, removal cuts access at once", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" })) // a fresh session: step-up ok
-  const made = await json("/api/team/invitations", { email: "ana@team.local", role: "member" }, { cookie: owner })
+test("team (M2): invite by code once, a member is refused admin routes, the last owner stays, removal cuts access at once", async () => {
+  const made = await post("/api/team/invitations", { role: "member" }, owner)
   expect(made.status).toBe(200)
-  const { id, link } = (await made.json()) as { id: string; link: string }
-  expect(link).toBe(`${base}/invite/${id}`)
-  expect(await (await fetch(`${base}/api/invite/${id}`)).json()).toEqual({ email: "ana@team.local", role: "member" })
+  const { code } = (await made.json()) as { code: string }
+  const listed = (await (await fetch(`${base}/api/team`, { headers: owner })).json()) as { invitations: Array<{ id: string; role: string }> }
+  expect(listed.invitations.map((i) => i.role)).toEqual(["member"])
 
-  // Ana joins through the link, once.
-  const joined = await json(`/api/invite/${id}`, { name: "Ana", password: "ana's long pass" })
-  expect(joined.status).toBe(200)
-  const ana = cookieOf(joined)
-  expect((await json(`/api/invite/${id}`, { name: "Eve", password: "eve's long pass" })).status).toBe(404) // spent
+  const anaDevice = await device(code, "Ana")
+  expect(anaDevice.state).toBe("active")
+  expect((await device(code, "Eve")).error).toBe("code_invalid") // spent
+  const ana = await anaDevice.signIn()
 
   // A member: no admin routes, no inviting.
-  expect((await fetch(`${base}/api/audit`, { headers: { cookie: ana } })).status).toBe(403)
-  expect((await fetch(`${base}/api/keys/OPENAI_API_KEY`, { method: "PUT", headers: { cookie: ana, origin: base, "content-type": "application/json" }, body: '{"value":"x"}' })).status).toBe(403)
-  expect((await json("/api/team/invitations", { email: "x@team.local", role: "member" }, { cookie: ana })).status).toBe(403)
-  const team = (await (await fetch(`${base}/api/team`, { headers: { cookie: ana } })).json()) as { me: { role: string }; members: unknown[]; invitations: unknown[] }
+  expect((await fetch(`${base}/api/audit`, { headers: ana })).status).toBe(403)
+  expect((await post("/api/keys/OPENAI_API_KEY", { value: "x" }, ana, "PUT")).status).toBe(403)
+  expect((await post("/api/team/invitations", { role: "member" }, ana)).status).toBe(403)
+  const team = (await (await fetch(`${base}/api/team`, { headers: ana })).json()) as { me: { role: string }; members: Array<{ userId: string; name: string }>; invitations: unknown[] }
   expect(team.me.role).toBe("member")
   expect(team.members).toHaveLength(2)
   expect(team.invitations).toEqual([]) // members don't see invites
 
   // The owner can't step down while alone; owners see the activity log.
-  const ownerId = ((await (await fetch(`${base}/api/team`, { headers: { cookie: owner } })).json()) as { me: { id: string } }).me.id
-  const patch = (userId: string, role: string) => fetch(`${base}/api/team/members/${userId}`, { method: "PATCH", headers: { cookie: owner, origin: base, "content-type": "application/json" }, body: JSON.stringify({ role }) })
-  expect((await patch(ownerId, "member")).status).toBe(409)
-  expect((await fetch(`${base}/api/audit`, { headers: { cookie: owner } })).status).toBe(200)
+  const ownerId = ((await (await fetch(`${base}/api/team`, { headers: owner })).json()) as { me: { id: string } }).me.id
+  expect((await post(`/api/team/members/${ownerId}`, { role: "member" }, owner, "PATCH")).status).toBe(409)
+  expect((await fetch(`${base}/api/audit`, { headers: owner })).status).toBe(200)
 
-  // Removing Ana: her open session stops working at once.
-  const anaId = (team.members as Array<{ userId: string; email: string }>).find((m) => m.email === "ana@team.local")!.userId
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie: ana } })).status).toBe(200)
-  expect((await fetch(`${base}/api/team/members/${anaId}`, { method: "DELETE", headers: { cookie: owner, origin: base } })).status).toBe(200)
-  expect((await fetch(`${base}/api/projects`, { headers: { cookie: ana } })).status).toBe(401)
+  // Removing Ana: her session stops working at once, and her device never signs in again.
+  const anaId = team.members.find((m) => m.name === "Ana")!.userId
+  expect((await fetch(`${base}/api/projects`, { headers: ana })).status).toBe(200)
+  expect((await fetch(`${base}/api/team/members/${anaId}`, { method: "DELETE", headers: owner })).status).toBe(200)
+  expect((await fetch(`${base}/api/projects`, { headers: ana })).status).toBe(401)
+  expect((await anaDevice.session()).status).toBe(403)
 })
 
+let bia: Record<string, string>
 test("what stays a person's own (M3): private chats, projects by membership, personal memory", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
-  const { link } = (await (await json("/api/team/invitations", { email: "bia@team.local", role: "member" }, { cookie: owner })).json()) as { link: string }
-  const bia = cookieOf(await json(`/api/invite/${link.split("/").at(-1)}`, { name: "Bia", password: "bia's long pass" }))
-  const get = (path: string, cookie: string) => fetch(`${base}${path}`, { headers: { cookie } })
-  const api = async <T>(path: string, cookie: string, body: unknown, method = "POST") => (await fetch(`${base}${path}`, { method, headers: { cookie, origin: base, "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<T>
+  const { code } = (await (await post("/api/team/invitations", { role: "member" }, owner)).json()) as { code: string }
+  bia = await (await device(code, "Bia")).signIn()
+  const get = (path: string, h: Record<string, string>) => fetch(`${base}${path}`, { headers: h })
+  const api = async <T>(path: string, h: Record<string, string>, body: unknown, method = "POST") => (await post(path, body, h, method)).json() as Promise<T>
 
   // The owner's agent and private chat: Bia sees neither the chat in the list nor by its id.
   const agent = await api<{ id: string }>("/api/agents", owner, { projectId: null, name: "Iris", instructions: "", model: "claude-cli/sonnet" })
@@ -158,10 +170,10 @@ test("what stays a person's own (M3): private chats, projects by membership, per
   expect(ownerMemories.some((m) => m.text.includes("green tea"))).toBe(true)
 })
 
-// One RPC call over the WebSocket with a person's cookie (the JSON protocol: a Request, then its Exit).
-const rpcCall = (cookie: string, tag: string, payload: unknown) =>
+// One RPC call over the WebSocket with a device's session (the JSON protocol: a Request, then its Exit).
+const rpcCall = (headers: Record<string, string>, tag: string, payload: unknown) =>
   new Promise<{ _tag: string; exit?: { _tag: string; cause?: unknown; value?: unknown } }>((resolve, reject) => {
-    const ws = new WebSocket(`ws://localhost:${port}/rpc`, { headers: { cookie, origin: base } } as unknown as string[])
+    const ws = new WebSocket(`ws://localhost:${port}/rpc`, { headers } as unknown as string[])
     ws.onopen = () => ws.send(JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] }))
     ws.onmessage = (e) => {
       const msgs = ([] as unknown[]).concat(JSON.parse(String(e.data))) as Array<{ _tag: string }>
@@ -176,77 +188,59 @@ const rpcCall = (cookie: string, tag: string, payload: unknown) =>
   })
 
 test("the chat socket (M3): a person sends to their own chat; another person's chat answers as missing", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
-  const bia = cookieOf(await json("/api/auth/sign-in/email", { email: "bia@team.local", password: "bia's long pass" }))
-  const agent = (await (await fetch(`${base}/api/agents`, { headers: { cookie: owner } })).json()) as Array<{ id: string }>
-  const chat = (await (await fetch(`${base}/api/chats`, { method: "POST", headers: { cookie: owner, origin: base, "content-type": "application/json" }, body: JSON.stringify({ projectId: null, agentIds: [agent[0]!.id], model: "claude-cli/sonnet" }) })).json()) as { id: string }
+  const agent = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>
+  const chat = (await (await post("/api/chats", { projectId: null, agentIds: [agent[0]!.id], model: "claude-cli/sonnet" }, owner)).json()) as { id: string }
   const mine = await rpcCall(owner, "send", { chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" })
   expect(mine.exit?._tag ?? mine._tag).toBe("Success")
   const theirs = await rpcCall(bia, "send", { chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" })
   expect(JSON.stringify(theirs)).toContain("ChatNotFound")
 })
 
-test("devices (M4): pair by a one-time code, confirmed by the person, signed sessions and approvals, revoked at once", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
-  const { code, qr } = (await (await json("/api/devices/pair", {}, { cookie: owner })).json()) as { code: string; qr: string }
-  const scanned = JSON.parse(qr) as { url: string; code: string; fp: string }
+test("devices (M4): another computer by a code my device signs for; the server's signature; replays refused; revoked at once", async () => {
+  // A session alone can't ask for a code: the device's signature must come with it.
+  expect((await post(`/api/devices/${ownerDevice.deviceId}/pair`, {}, owner)).status).toBe(403)
+  const asked = await post(`/api/devices/${ownerDevice.deviceId}/pair`, await ownerDevice.signed("pair"), owner)
+  expect(asked.status).toBe(200)
+  const { code, qr } = (await asked.json()) as { code: string; qr: string }
+  const scanned = JSON.parse(qr) as { url: string; fp: string }
   expect(scanned.url).toBe(base)
 
-  // The phone: its own P-256 key; claims the code (no cookie, no Origin) and checks the server's signature.
-  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
-  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", keys.publicKey)
-  const phone = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
-  const claimed = await phone("/api/devices/claim", { code, name: "Pixel", publicKey: { kty, crv, x, y } })
-  expect(claimed.status).toBe(200)
-  const { deviceId, server } = (await claimed.json()) as { deviceId: string; server: { publicKey: JsonWebKey; fingerprint: string; signature: string } }
-  expect(server.fingerprint).toBe(scanned.fp)
-  const keyHash = new Bun.CryptoHasher("sha256").update(JSON.stringify({ kty, crv, x, y })).digest("base64url")
-  expect(await verifyDevice(JSON.stringify(server.publicKey), `${deviceId}.${keyHash}`, server.signature)).toBe(true)
-  expect((await phone("/api/devices/claim", { code, name: "Again", publicKey: { kty, crv, x, y } })).status).toBe(404) // the code works once
+  const laptop = await device(code)
+  expect(laptop.state).toBe("active")
+  expect(laptop.server.fingerprint).toBe(scanned.fp)
+  const keyHash = new Bun.CryptoHasher("sha256").update(JSON.stringify(laptop.publicKey)).digest("base64url")
+  expect(await verifyDevice(JSON.stringify(laptop.server.publicKey), `${laptop.deviceId}.${keyHash}`, laptop.server.signature)).toBe(true)
 
-  const sign = async (text: string) => Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(text))).toString("base64url")
-  const session = async () => {
-    const timestamp = Date.now()
-    const nonce = crypto.randomUUID()
-    return phone(`/api/devices/${deviceId}/session`, { timestamp, nonce, signature: await sign(`${deviceId}.session.${timestamp}.${nonce}`) })
-  }
-  expect((await session()).status).toBe(403) // waiting: not confirmed yet
-  expect((await json(`/api/devices/${deviceId}/confirm`, {}, { cookie: owner })).status).toBe(200)
-  const { token } = (await (await session()).json()) as { token: string }
-  const bearer = { authorization: `Bearer ${token}` }
+  const bearer = await laptop.signIn()
   expect((await fetch(`${base}/api/projects`, { headers: bearer })).status).toBe(200)
-  // A replayed signature is refused; so is a signature from another key.
-  const timestamp = Date.now()
-  const nonce = crypto.randomUUID()
-  const signed = { timestamp, nonce, signature: await sign(`${deviceId}.session.${timestamp}.${nonce}`) }
-  expect((await phone(`/api/devices/${deviceId}/session`, signed)).status).toBe(200)
-  expect((await phone(`/api/devices/${deviceId}/session`, signed)).status).toBe(403)
-  // An approval needs the device's signature; the plain socket's decide is refused for a device session.
+  // A replayed signature is refused.
+  const signed = await laptop.signed("session")
+  expect((await post(`/api/devices/${laptop.deviceId}/session`, signed)).status).toBe(200)
+  expect((await post(`/api/devices/${laptop.deviceId}/session`, signed)).status).toBe(403)
+  // Another person's device can't ask for my codes.
+  expect((await post(`/api/devices/${ownerDevice.deviceId}/pair`, await ownerDevice.signed("pair"), bia)).status).toBe(403)
+  // An approval needs the device's signature.
   const unknown = { approvalId: "nope", outcome: "approved", timestamp: Date.now(), nonce: crypto.randomUUID() }
-  expect((await phone(`/api/devices/${deviceId}/approve`, { ...unknown, signature: "bad" }, bearer)).status).toBe(403)
-  expect((await phone(`/api/devices/${deviceId}/approve`, { ...unknown, signature: await sign(`${deviceId}.approve.nope.approved.${unknown.timestamp}.${unknown.nonce}`) }, bearer)).status).toBe(404)
+  expect((await post(`/api/devices/${laptop.deviceId}/approve`, { ...unknown, signature: "bad" }, bearer)).status).toBe(403)
+  expect((await post(`/api/devices/${laptop.deviceId}/approve`, { ...unknown, signature: await laptop.sign(`${laptop.deviceId}.approve.nope.approved.${unknown.timestamp}.${unknown.nonce}`) }, bearer)).status).toBe(404)
 
   // Revoked: its session stops at once and it never signs in again.
-  expect((await fetch(`${base}/api/devices/${deviceId}`, { method: "DELETE", headers: { cookie: owner, origin: base } })).status).toBe(200)
+  expect((await fetch(`${base}/api/devices/${laptop.deviceId}`, { method: "DELETE", headers: owner })).status).toBe(200)
   expect((await fetch(`${base}/api/projects`, { headers: bearer })).status).toBe(401)
-  expect((await session()).status).toBe(403)
+  expect((await laptop.session()).status).toBe(403)
 })
 
-test("desktop link (T047): a code made by the /link page claims an active device; a device's bearer can't pair more", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
-  const { code } = (await (await json("/api/devices/pair", { link: true }, { cookie: owner })).json()) as { code: string }
-  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
-  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", keys.publicKey)
-  const app = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
-  const claimed = (await (await app("/api/devices/claim", { code, name: "Zorel · macOS", publicKey: { kty, crv, x, y } })).json()) as { deviceId: string; state: string }
-  expect(claimed.state).toBe("active") // confirmed on the page: no second step
-  const timestamp = Date.now()
-  const nonce = crypto.randomUUID()
-  const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(`${claimed.deviceId}.session.${timestamp}.${nonce}`))).toString("base64url")
-  const session = await app(`/api/devices/${claimed.deviceId}/session`, { timestamp, nonce, signature })
-  expect(session.status).toBe(200)
-  const { token } = (await session.json()) as { token: string }
-  expect((await app("/api/devices/pair", { link: true }, { authorization: `Bearer ${token}` })).status).toBe(403)
+test("lost devices: an admin makes a code for someone's new computer; or runs `zorel-server pair` on the server", async () => {
+  const biaId = ((await (await fetch(`${base}/api/team`, { headers: bia })).json()) as { me: { id: string } }).me.id
+  expect((await post(`/api/team/members/${biaId}/code`, {}, bia)).status).toBe(403) // members can't
+  const { code } = (await (await post(`/api/team/members/${biaId}/code`, {}, owner)).json()) as { code: string }
+  const again = await device(code)
+  expect(again.state).toBe("active")
+  expect(((await (await fetch(`${base}/api/team`, { headers: await again.signIn() })).json()) as { me: { id: string } }).me.id).toBe(biaId)
+
+  const ownerId = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
+  const typed = issueCode(a.db, { personId: ownerId }).code.toLowerCase().replaceAll("-", " ") // as someone types it
+  expect((await device(typed)).state).toBe("active")
 })
 
 test("connectors (M6): the service's return to the public URL reaches Zorel without a session; a made-up state connects nothing", async () => {
@@ -256,12 +250,10 @@ test("connectors (M6): the service's return to the public URL reaches Zorel with
 })
 
 test("SC-004 (M3): another person's memory by its id answers as missing; the server machine is admins' only", async () => {
-  const owner = cookieOf(await json("/api/auth/sign-in/email", { email: "owner@team.local", password: "correct horse battery" }))
-  const bia = cookieOf(await json("/api/auth/sign-in/email", { email: "bia@team.local", password: "bia's long pass" }))
-  const made = (await (await json("/api/memories", { scope: "user", kind: "fact", title: "", text: "The owner's private plan" }, { cookie: owner })).json()) as { id: string }
-  const patch = (cookie: string) => fetch(`${base}/api/memories/${made.id}`, { method: "PATCH", headers: { cookie, origin: base, "content-type": "application/json" }, body: JSON.stringify({ text: "changed" }) })
+  const made = (await (await post("/api/memories", { scope: "user", kind: "fact", title: "", text: "The owner's private plan" }, owner)).json()) as { id: string }
+  const patch = (h: Record<string, string>) => post(`/api/memories/${made.id}`, { text: "changed" }, h, "PATCH")
   expect((await patch(bia)).status).toBe(404)
-  expect((await fetch(`${base}/api/memories/${made.id}/versions`, { headers: { cookie: bia } })).status).toBe(404)
+  expect((await fetch(`${base}/api/memories/${made.id}/versions`, { headers: bia })).status).toBe(404)
   expect((await patch(owner)).status).toBe(200)
-  for (const path of ["/api/processes", "/api/folders", "/api/usage"]) expect((await fetch(`${base}${path}`, { headers: { cookie: bia } })).status).toBe(403)
+  for (const path of ["/api/processes", "/api/folders", "/api/usage"]) expect((await fetch(`${base}${path}`, { headers: bia })).status).toBe(403)
 })

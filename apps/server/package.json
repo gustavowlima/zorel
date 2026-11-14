@@ -8,7 +8,6 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.317",
-    "@better-auth/passkey": "1.7.14",
     "@clack/prompts": "1.8.1",
     "@effect/ai-anthropic": "4.1.2",
     "@effect/ai-openai-compat": "4.1.2",

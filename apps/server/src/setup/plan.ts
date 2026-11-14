@@ -68,11 +68,6 @@ export function httpsOrigin(text: string): string | undefined {
   return u.protocol === "https:" && !u.username && !u.password ? u.origin : undefined
 }
 
-/** The setup link the server logs while it has no owner (main.ts: "…Open (valid 1 hour): <link>"): the last one. */
-export function setupLinkIn(log: string): string | undefined {
-  return [...log.matchAll(/https?:\/\/[^\s"']+\/setup\?t=[A-Za-z0-9_-]+/g)].at(-1)?.[0]
-}
-
 /** This machine's HTTPS name on its tailnet, from `tailscale status --json` ("host.tailnet.ts.net."). */
 export function tailscaleUrl(statusJson: string): string | undefined {
   try {
@@ -94,6 +89,22 @@ export function checksumFor(sums: string, file: string): string | undefined {
 
 /** Who the server believes about a visitor's address: the proxy in front of it (every access way runs on this host). */
 const trustedProxy = (method: Method) => (method === "docker" ? "172.17.0.1" : "127.0.0.1")
+
+/** KEY=value lines (zorel.env) as a map. */
+export function envOf(text: string): Record<string, string> {
+  return Object.fromEntries(
+    text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#") && l.includes("="))
+      .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])
+  )
+}
+
+/** How to run `pair` on this install: as the `zorel` user (its data, its files), or inside the container. */
+export function pairCommand(method: Method): string {
+  return method === "docker" ? `docker exec ${CONTAINER} bun apps/server/src/entry.ts pair` : `sudo -u zorel ${OPT}/zorel-server pair`
+}
 
 /** /etc/zorel/zorel.env for a direct install. */
 export function envFile(url: string, method: Method, language: Language): string {

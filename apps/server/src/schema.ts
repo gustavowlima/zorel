@@ -546,7 +546,7 @@ export const devices = sqliteTable(
     personId: text("person_id").notNull(),
     name: text().notNull(),
     publicKey: text("public_key").notNull(), // JWK (P-256), as the device sent it
-    state: text({ enum: ["waiting", "active", "revoked"] }).notNull(),
+    state: text({ enum: ["active", "revoked"] }).notNull(),
     createdAt: integer("created_at").notNull(),
     usedAt: integer("used_at")
   },
@@ -556,7 +556,9 @@ export const devices = sqliteTable(
 // One-time pairing codes: only a hash is kept; used once, within 5 minutes.
 export const pairingCodes = sqliteTable("pairing_codes", {
   hash: text().primaryKey(),
-  personId: text("person_id").notNull(),
+  // Whose new device it pairs; none for an invite, whose claim makes the person (with `role`).
+  personId: text("person_id"),
+  role: text(),
   expiresAt: integer("expires_at").notNull(),
   used: integer({ mode: "boolean" }).notNull().default(false)
 })

@@ -20,7 +20,6 @@ import {
   OPT,
   PORT,
   REPO,
-  setupLinkIn,
   tailscaleUrl,
   UNIT,
   unitFile,
@@ -214,17 +213,6 @@ export async function waitUp(seconds = 90): Promise<{ needsOwner: boolean } | un
 }
 
 export const logsCommand = (method: Method) => (method === "docker" ? `docker logs ${CONTAINER}` : "journalctl -u zorel")
-
-/** The setup link the running server printed (none once it has an owner). */
-export async function setupLink(method: Method): Promise<string | undefined> {
-  const log = method === "docker" ? await run(["docker", "logs", CONTAINER]) : await run(["journalctl", "-u", "zorel", "--no-pager", "-o", "cat", "-n", "400"])
-  return setupLinkIn(log.out)
-}
-
-/** A restart prints a new setup link while there's no owner. */
-export async function restart(method: Method) {
-  await must(method === "docker" ? ["docker", "restart", CONTAINER] : ["systemctl", "restart", "zorel"])
-}
 
 export function saveInstall(i: Installed) {
   remember(i)

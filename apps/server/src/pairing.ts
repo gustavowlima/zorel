@@ -1,0 +1,57 @@
+// Pairing codes (spec 014): one-time, short-lived, typed by hand. Twelve characters of Crockford base32 (60 bits)
+// shown as XXXX-XXXX-XXXX: no I, L, O or U to misread, and a typed i/l/o reads as 1/1/0. Only their hash is kept.
+// A code is for a new device of someone in the team, or an invite (a role, no person yet: the claim makes the person
+// with the name they type). Every code is made by someone who already proved who they are (another of the person's
+// devices, signed; an admin; `zorel-server pair` run on the server itself), so the device it pairs is in at once. Light on purpose:
+// the `zorel-server pair` command loads it without the server.
+import type { Database } from "bun:sqlite"
+import { createHash, randomBytes } from "node:crypto"
+import type { Role } from "./auth.ts"
+
+export const CODE_MS = 10 * 60 * 1000
+const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+/** A new code, "K7Q4-M2XB-9TRD". */
+export function newCode(): string {
+  const bytes = randomBytes(12)
+  const chars = [...bytes].map((b) => ALPHABET[b & 31]).join("")
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`
+}
+
+/** What a typed code is compared as: case, spaces and dashes don't matter; i/l read as 1, o as 0. */
+export function codeKey(typed: string): string {
+  return typed
+    .toUpperCase()
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0")
+    .replace(/[^0-9A-Z]/g, "")
+}
+
+export const codeHash = (typed: string) => createHash("sha256").update(codeKey(typed)).digest("base64url")
+
+/** What a code is for: a new device of someone already in the team, or an invite that makes a new person. */
+export type For = { personId: string; role?: undefined } | { personId?: undefined; role: Role }
+type Row = { person_id: string | null; role: Role | null }
+const forOf = (row: Row): For => (row.role ? { role: row.role } : { personId: row.person_id ?? "" })
+
+/** Stores a code for `to`, working for `lasts` ms. */
+export function issueCode(db: Database, to: For, lasts = CODE_MS): { code: string; expiresAt: number } {
+  const code = newCode()
+  const expiresAt = Date.now() + lasts
+  db.query("INSERT INTO pairing_codes (hash, person_id, role, expires_at, used) VALUES (?, ?, ?, ?, 0)").run(codeHash(code), to.personId ?? null, to.role ?? null, expiresAt)
+  return { code, expiresAt }
+}
+
+/** What a live code is for, without using it (an invite needs the person's name before it's spent). */
+export function peekCode(db: Database, typed: string): For | undefined {
+  const row = db.query("SELECT person_id, role FROM pairing_codes WHERE hash = ? AND used = 0 AND expires_at > ?").get(codeHash(typed), Date.now()) as Row | null
+  return row ? forOf(row) : undefined
+}
+
+/** Uses a code (whatever happens next, it works once): what it was for. */
+export function useCode(db: Database, typed: string): For | undefined {
+  const row = db
+    .query("UPDATE pairing_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ? RETURNING person_id, role")
+    .get(codeHash(typed), Date.now()) as Row | null
+  return row ? forOf(row) : undefined
+}

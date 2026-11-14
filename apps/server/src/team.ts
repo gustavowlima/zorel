@@ -430,8 +430,8 @@ export const INSTALLER = {
     "4. It needs Linux (amd64 or arm64) and a working Docker; git only for step 5's fallback. If something is missing, say what and offer the official way (Docker: curl -fsSL https://get.docker.com | sh) only after they agree in the chat; or they install it and tell you. Use sudo only when the user isn't root and sudo needs no password; if it asks for one, stop and ask them to run that step themselves.",
     "5. Get the image: docker pull ghcr.io/gustavowlima/zorel:latest . Only if that fails (no access to the image), build it from the code instead: git clone --depth 1 https://github.com/gustavowlima/zorel.git ~/zorel (or git -C ~/zorel pull), then cd ~/zorel && docker build -t ghcr.io/gustavowlima/zorel:latest . ; if git asks for credentials, stop and ask them to give the computer read access (a deploy key) instead of passing a token.",
     "6. Run it: docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 -v zorel-data:/data -e ZOREL_PUBLIC_URL=<their https address> ghcr.io/gustavowlima/zorel:latest . Never publish the port on 0.0.0.0. If a container named zorel exists, ask before replacing it (its data stays in the zorel-data volume).",
-    "7. Read the one-time setup link (valid one hour): docker logs zorel 2>&1 | grep -o 'http[^ ]*/setup?t=[^ ]*' | tail -1.",
-    "8. Finish in a few lines: Zorel runs on that computer on 127.0.0.1:4317 only; once their address reaches it, they open Settings › Servers in this app, paste the setup link and become its owner. Give them the link."
+    "7. Make the first owner's one-time code (valid one hour): docker exec zorel bun apps/server/src/entry.ts pair . It prints the address and a code like XXXX-XXXX-XXXX.",
+    "8. Finish in a few lines: Zorel runs on that computer on 127.0.0.1:4317 only; once their address reaches it, they choose Add a server… in this app, type the address, the code and their name, and become its owner. Give them the code."
   ].join("\n"),
   access: "ask" as const
 }

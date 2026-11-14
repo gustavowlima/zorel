@@ -1,14 +1,14 @@
 // Zorel's server setup (curl -fsSL https://zorel.dev/server | sh, which downloads the server bundle, checks it and runs
 // its `zorel-server setup` as root): a few questions in the terminal (@clack/prompts), in the person's language, then Zorel installed as a system
 // service (or in Docker), reached through a tunnel that keeps the machine's IP hidden by default, ending with the
-// one-time setup link. Run again, it updates, makes a new setup link or uninstalls. Flags: --lang, --bundle (a local
+// first owner's code to type in the Zorel app. Run again, it updates, makes a new code or uninstalls. Flags: --lang, --bundle (a local
 // or other server bundle), --image (another Docker image).
 import { cancel, confirm, intro, isCancel, log, note, outro, select, spinner, text } from "@clack/prompts"
 import { type Language, setLocale, t } from "@zorel/i18n"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Access, archOf, DATA, flag, hostOf, httpsOrigin, IMAGE, type Installed, languageFlag, languageOf, type Method, VOLUME } from "./plan.ts"
+import { type Access, archOf, DATA, flag, hostOf, httpsOrigin, IMAGE, type Installed, languageFlag, languageOf, type Method, pairCommand, VOLUME } from "./plan.ts"
 import * as sys from "./system.ts"
 
 const args = process.argv.slice(3) // zorel-server setup …
@@ -64,7 +64,7 @@ async function step<T>(start: string, done: string, work: () => Promise<T>): Pro
   }
 }
 
-/** Waits for Zorel, then says what to open: the setup link while there's no owner. */
+/** Waits for Zorel, then prints the first owner's code while there's no owner. */
 async function finish(i: Installed) {
   const info = await step(t("setup.starting"), t("setup.started"), async () => {
     const up = await sys.waitUp()
@@ -72,11 +72,14 @@ async function finish(i: Installed) {
     return up
   })
   if (i.access === "domain") log.info(t("setup.dnsNote", { host: new URL(i.url).host }))
-  const link = info.needsOwner ? await sys.setupLink(i.method) : undefined
-  if (link) {
-    note(`${link}\n\n${t("setup.pasteIt")}`, t("setup.doneOwner"))
-    outro(t("setup.doneUp", { url: i.url }))
-  } else outro(info.needsOwner ? t("setup.doneUp", { url: i.url }) : t("setup.hasOwner", { url: i.url }))
+  if (info.needsOwner) await pair(i)
+  log.info(t("setup.pairTip", { cmd: pairCommand(i.method) }))
+  outro(info.needsOwner ? t("setup.doneUp", { url: i.url }) : t("setup.hasOwner", { url: i.url }))
+}
+
+/** `zorel-server pair` as the server runs it: the first owner's code, or the owner's for a new computer. */
+async function pair(i: Installed) {
+  if (!(await sys.run(pairCommand(i.method).split(" "), { show: true })).ok) log.warn(t("setup.pairFailed", { cmd: pairCommand(i.method) }))
 }
 
 async function installFresh(arch: string, systemd: boolean, docker: boolean, language: Language) {
@@ -166,7 +169,7 @@ async function manage(i: Installed, arch: string) {
       message: t("setup.whatNow"),
       options: [
         { value: "update", label: t("setup.update"), hint: t("setup.updateHint") },
-        { value: "link", label: t("setup.newLink"), hint: t("setup.newLinkHint") },
+        { value: "code", label: t("setup.newCode"), hint: t("setup.newCodeHint") },
         { value: "uninstall", label: t("setup.uninstall"), hint: t("setup.uninstallHint") }
       ]
     })
@@ -175,10 +178,7 @@ async function manage(i: Installed, arch: string) {
     await put(i, arch)
     return finish(i)
   }
-  if (action === "link") {
-    await step(t("setup.starting"), t("setup.started"), () => sys.restart(i.method))
-    return finish(i)
-  }
+  if (action === "code") return pair(i)
   if (!answered(await confirm({ message: t("setup.uninstallConfirm"), initialValue: false }))) stop(t("setup.cancelled"))
   const deleteData = answered(await confirm({ message: t("setup.deleteData"), initialValue: false }))
   await step(t("setup.installing"), t("setup.uninstalled"), () => sys.uninstall(i, deleteData))

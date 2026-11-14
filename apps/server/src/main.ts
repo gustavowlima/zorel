@@ -25,7 +25,7 @@ import { PageSync } from "./page-sync.ts"
 import { Engines, listModels, splitModel } from "./engines.ts"
 import { claudeCommands } from "./engines/claude-sdk.ts"
 import { API_KEYS, fileVault, mcpEnvName, oauthKey, Secrets } from "./secrets.ts"
-import { hasOwner, makeAuth, migrateAuth, setupToken } from "./auth.ts"
+import { hasOwner, makeAuth, migrateAuth } from "./auth.ts"
 import { type ServerMode, serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
 import { serverIdentity } from "./devices.ts"
@@ -1356,15 +1356,23 @@ const OAuthCallback = HttpRouter.add(
   })
 )
 
-const WebRoute = (dir: string, server = false) =>
+// A team server has no web app: people use the Zorel app, with the server's address and a code.
+const AppOnly = HttpRouter.add("GET", "/*", (req) =>
+  Effect.succeed(
+    new URL(req.url, "http://x").pathname.startsWith("/api/")
+      ? HttpServerResponse.jsonUnsafe({ error: "not_found" }, { status: 404 })
+      : page("This is a Zorel server", "Open the Zorel app, choose Add a server and type this address with the code you were given.", 200, false)
+  )
+)
+
+const WebRoute = (dir: string) =>
   HttpRouter.add("GET", "/*", (req) => {
     // An API path no route answered is missing, not the app's page (the web app reads /api/server to tell modes apart).
     if (new URL(req.url, "http://x").pathname.startsWith("/api/")) return Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "not_found" }, { status: 404 }))
     const path = normalize(join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname)))
     const file = path.startsWith(dir + sep) && existsSync(path) && !path.endsWith("/") && Bun.file(path).size > 0 ? path : join(dir, "index.html")
     // The app itself only with a session: without one it couldn't load anything, so say how to get one.
-    // A server's app loads signed out (it shows the sign-in or the setup); locally it needs the per-launch secret.
-    if (file.endsWith("index.html") && !server && !signedIn(req.headers)) return Effect.succeed(page("Open Zorel from its link", "Use the link Zorel printed when it started (it ends in /api/login?t=…).", 401, false))
+    if (file.endsWith("index.html") && !signedIn(req.headers)) return Effect.succeed(page("Open Zorel from its link", "Use the link Zorel printed when it started (it ends in /api/login?t=…).", 401, false))
     // index.html always revalidates (it points at the current build); hashed assets never change.
     const cache = file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable"
     return HttpServerResponse.file(file).pipe(Effect.map(HttpServerResponse.setHeader("cache-control", cache)), Effect.orDie)
@@ -1732,7 +1740,7 @@ export const AppLive = (webDir?: string, server?: ReturnType<typeof serverRoutes
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,
-    ...(webDir && existsSync(join(webDir, "index.html")) ? [WebRoute(webDir, !!server)] : [])
+    ...(server ? [AppOnly] : webDir && existsSync(join(webDir, "index.html")) ? [WebRoute(webDir)] : [])
   )
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
@@ -1787,13 +1795,12 @@ export async function start(o: StartOptions = {}) {
   addCliDirsToPath() // agent CLIs installed in their usual folders are found even when this process's PATH lacks them
   process.on("exit", () => computersFor(dataDir).stopAll()) // the containers this run used don't outlive it
   // The desktop app brings its own secret; elsewhere this link is how the owner's browser gets in.
-  if (mode) console.info(server?.setupLink ? `Zorel needs its first owner. Open (valid 1 hour): ${server.setupLink}` : `Zorel is up at ${mode.publicUrl.origin}`)
+  if (mode) console.info(server?.needsOwner ? `Zorel needs its first owner: run \`zorel-server pair\` on this machine for their code.` : `Zorel is up at ${mode.publicUrl.origin}`)
   else if (!process.env.ZOREL_PARENT_PID) console.info(`Open Zorel: ${process.env.ZOREL_WEB_ORIGIN ?? `http://127.0.0.1:${port}`}${LOGIN_PATH}?t=${SESSION}`)
   return `http://127.0.0.1:${port}`
 }
 
-// Server mode's identity (auth.ts): its secret from the vault (made once), its tables, the routes and guard, and the
-// one-time setup link while there's no owner.
+// Server mode's identity (auth.ts): its secret from the vault (made once), its tables, the routes and guard.
 async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
   const vault = fileVault(dataDir)
   let secret = vault.get(AUTH_SECRET)
@@ -1803,7 +1810,6 @@ async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
   }
   const a = makeAuth({ dbPath, secret, mode })
   await migrateAuth(a)
-  const setup = setupToken()
   // The server's identity key (devices check it at pairing), made once into the vault.
   const identity = await serverIdentity(vault.get(SERVER_KEY), (jwk) => vault.set(SERVER_KEY, jwk))
   // Someone removed (FR-008, FR-019): their routines pause and they leave every project; their sessions and devices
@@ -1813,7 +1819,7 @@ async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
     a.db.query("DELETE FROM project_members WHERE person_id = ?").run(personId)
     a.db.query("UPDATE devices SET state = 'revoked' WHERE person_id = ?").run(personId)
   }
-  return { routes: serverRoutes(mode, a, setup, identity, onRemoved), setupLink: hasOwner(a) ? undefined : `${mode.publicUrl.origin}/setup?t=${setup.value}` }
+  return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
 }
 const AUTH_SECRET = "auth-secret"
 const SERVER_KEY = "server-identity-key"
