@@ -6,6 +6,7 @@ import { TeamRename } from "@zorel/contracts/routes"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { auditRaw, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
+import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { codeHash, issueCode } from "./pairing.ts"
 
 const decodeRename = Schema.decodeUnknownOption(TeamRename)
@@ -17,7 +18,8 @@ const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSuccee
 const INVITE_MS = 24 * 60 * 60 * 1000 // an invite lasts a day (FR-005)
 const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_members WHERE role LIKE '%owner%'").get() as { n: number }).n
 
-export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<void> = async () => {}) {
+// `live`: the open sockets (live-sessions.ts), cut when someone is removed or their role or projects change.
+export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<void> = async () => {}, live = new LiveSessions()) {
   // The signed-in person, else 401; an admin action also needs an admin.
   const who = (req: HttpServerRequest.HttpServerRequest, admin: boolean) =>
     Effect.promise(() => personOf(a, headersOf(req))).pipe(
@@ -107,6 +109,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       if ((role === "owner" || current === "owner") && me.role !== "owner") return reply({ error: "owners_only" }, 403)
       if (current === "owner" && role !== "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409) // always one owner
       a.db.query("UPDATE auth_members SET role = ? WHERE userId = ?").run(role, userId)
+      live.end({ personId: userId }, ENDED.changed) // their sockets reconnect with the new role
       log(me, "team.role_changed", { type: "person", id: userId, name: `${current} → ${role}` })
       return reply({ ok: true })
     })
@@ -124,6 +127,8 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       if (current === "owner" && owners(a) <= 1) return reply({ error: "last_owner" }, 409)
       a.db.query("DELETE FROM auth_members WHERE userId = ?").run(userId)
       a.db.query("DELETE FROM auth_sessions WHERE userId = ?").run(userId)
+      live.end({ personId: userId }, ENDED.removed) // and the sockets those sessions opened close now
+
       yield* Effect.promise(() => onRemoved(userId).catch((e: unknown) => console.warn("removal cleanup failed", e)))
       log(me, "team.member_removed", { type: "person", id: userId, name: userId })
       return reply({ ok: true })
@@ -150,6 +155,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       const project = projectOf(req)
       if (body.member === true) a.db.query("INSERT OR IGNORE INTO project_members (project_id, person_id, added_at) VALUES (?, ?, ?)").run(project, personId, Date.now())
       else a.db.query("DELETE FROM project_members WHERE project_id = ? AND person_id = ?").run(project, personId)
+      live.end({ personId }, ENDED.changed) // what they see changed: their sockets reconnect to see it
       log(me, body.member === true ? "team.project_member_added" : "team.project_member_removed", { type: "project", id: project, name: personId })
       return reply({ ok: true })
     })
