@@ -5,13 +5,15 @@
     "scheme": "zorel",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#131418",
     "ios": { "bundleIdentifier": "dev.zorel.mobile", "supportsTablet": true },
-    "android": { "package": "dev.zorel.mobile" },
+    "android": { "package": "dev.zorel.mobile", "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#131418" } },
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-camera", { "cameraPermission": "Zorel uses the camera to read the pairing code shown by your Zorel server.", "recordAudioAndroid": false }]
+      ["expo-camera", { "cameraPermission": "Zorel uses the camera only to read the QR shown on your computer, in Settings › Phone.", "recordAudioAndroid": false }]
     ]
   }
 }
