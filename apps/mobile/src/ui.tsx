@@ -3,6 +3,7 @@
 import type { ComponentRef, ReactNode } from "react"
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { t } from "@zorel/i18n"
 import { color, face, margin, radius, size, space, type, weight } from "./theme.ts"
 
 // Code, paths, addresses and the terminal: the system's monospace.
@@ -158,6 +159,34 @@ export function SkeletonRows({ count, label }: { count: number; label: string })
   )
 }
 
+// Tabs inside an open screen (design spec M4–M6 §0.5): a segmented control 36 high, radius 10, on the control tone; at
+// most 4 one-word segments. Read as "{name}, tab {i} of {n}".
+export function Segments<K extends string>({ items, value, onChange }: { items: ReadonlyArray<{ readonly id: K; readonly label: string }>; value: K; onChange: (k: K) => void }) {
+  return (
+    <View accessibilityRole="tablist" style={styles.segments}>
+      {items.map((it, i) => {
+        const on = it.id === value
+        return (
+          <Pressable
+            key={it.id}
+            accessibilityRole="tab"
+            accessibilityLabel={t("mobile.tabOf", { name: it.label, n: i + 1, count: items.length })}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(it.id)}
+            hitSlop={(size.touch - SEGMENT_H) / 2}
+            style={[styles.segment, on && styles.segmentOn]}
+          >
+            <T kind="small" strong={on ? "semibold" : "medium"} tone={on ? "text" : "secondary"}>
+              {it.label}
+            </T>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+const SEGMENT_H = 36
+
 export function Empty({ title, body, children }: { title: string; body?: string | undefined; children?: ReactNode }) {
   return (
     <View style={styles.empty}>
@@ -190,5 +219,8 @@ export const styles = StyleSheet.create({
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: space.m },
   skeletonFace: { width: face.xl, height: face.xl, borderRadius: face.xl / 2, backgroundColor: color.surface },
   skeletonLine: { height: space.m, borderRadius: space.m / 2, backgroundColor: color.surface },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.s, padding: margin.connect }
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.s, padding: margin.connect },
+  segments: { flexDirection: "row", height: SEGMENT_H, padding: 2, borderRadius: radius.segment, backgroundColor: color.surface },
+  segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radius.segment - 2 },
+  segmentOn: { backgroundColor: color.float }
 })

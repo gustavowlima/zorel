@@ -20,12 +20,13 @@ type Props = {
   consequence: string // what happens, after "If you confirm: "
   verb: string // the button's verb ("Take over")
   preview?: ReactNode
+  ready?: boolean // false: something in the preview is still missing (a commit's message)
   onConfirm: () => Promise<void> // runs signed, after the lock
   onClose: () => void
   onCancelled?: () => void // the lock said no (the browser keeps watching)
 }
 
-export function ConfirmAct({ open, title, consequence, verb, preview, onConfirm, onClose, onCancelled }: Props) {
+export function ConfirmAct({ open, title, consequence, verb, preview, ready = true, onConfirm, onClose, onCancelled }: Props) {
   const { state, report } = useLink()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ConfirmProblem | undefined>(undefined)
@@ -70,7 +71,7 @@ export function ConfirmAct({ open, title, consequence, verb, preview, onConfirm,
         <Button
           label={offline ? t("mobile.confirm.needsConnection") : problem === "offline" ? t("mobile.connect.retry") : withLock(verb, unlock)}
           busy={busy}
-          disabled={offline}
+          disabled={offline || !ready}
           onPress={() => void confirm()}
         />
         <Button variant="link" label={t("mobile.cancel")} disabled={busy} onPress={onClose} />

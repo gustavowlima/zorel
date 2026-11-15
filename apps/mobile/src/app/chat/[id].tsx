@@ -26,7 +26,7 @@ import { usePending } from "../../pending.tsx"
 import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
-import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, TooBig, uploadAttachment } from "../../server.ts"
+import { consolidateChat, createChat, listChats, listMemories, listMessages, listProjects, type Picked, TooBig, uploadAttachment } from "../../server.ts"
 import { liveRows, savedRows, StepsPill } from "../../steps.tsx"
 import { color, face, margin, radius, size, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows, T, styles as ui } from "../../ui.tsx"
@@ -46,7 +46,7 @@ type Item =
   | { key: string; kind: "proposed"; memory: Memory }
 
 export default function Conversation() {
-  const { id, first, from } = useLocalSearchParams<{ id: string; first?: string; from?: string }>()
+  const { id, first, from, fill } = useLocalSearchParams<{ id: string; first?: string; from?: string; fill?: string }>()
   const insets = useSafeAreaInsets()
   const { device, live, agents, state: link, report, chatsChanged } = useLink()
   const pending = usePending()
@@ -64,6 +64,7 @@ export default function Conversation() {
   const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [hasFolder, setHasFolder] = useState(false)
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
@@ -77,6 +78,17 @@ export default function Conversation() {
     }, report)
     listMessages(device, id).then(setHistory, report)
   }, [device, id, report, chatsChanged])
+
+  // Work (the •••) only when the chat's project has a folder.
+  useEffect(() => {
+    if (!device || !chat?.projectId) return setHasFolder(false)
+    listProjects(device).then((all) => setHasFolder(!!all.find((p) => p.id === chat.projectId)?.path), () => setHasFolder(false))
+  }, [device, chat?.projectId])
+
+  // Opened from Work ("Ask {agent} …"): the box starts with it, not sent.
+  useEffect(() => {
+    if (fill) setAppend({ text: fill })
+  }, [fill])
 
   // Live: snapshot first, then events. A new link (back in front, a renewed session) subscribes again.
   useEffect(() => {
@@ -270,7 +282,7 @@ export default function Conversation() {
       </KeyboardAvoidingView>
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={members} agents={agents} recommended={lead} chosen={chosen} onChoose={setPicked} />
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onPick={onMore} hasSkills={skills.length > 0} inProject={!!chat?.projectId} canAttach={files.length < MAX_ATTACHMENTS} />
-      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} /> : null}
+      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} hasFolder={hasFolder} /> : null}
       <SkillsSheet open={skillsOpen} onClose={() => setSkillsOpen(false)} skills={skills} onPick={(m) => setAppend({ text: `${skillToken(m)} ` })} />
     </View>
   )

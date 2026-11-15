@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agent, Api, Attachment, type Chat, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Today } from "@zorel/contracts"
+import { type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Today, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
@@ -75,6 +75,24 @@ export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">, projec
   request(d, (api) => api.chats.create({ payload: { projectId, agentIds: [agent.id], model: agent.model } }))
 // + › Summarize the chat: older messages folded into its summary.
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))
+
+// ---------- Work (M4): what a chat changed, its files, its Git ----------
+// Reading is free; Undo and Git's commit, push, pull request and new branch are "decide": the screen runs them inside a
+// confirmed action (confirm.tsx), and the signing fetch refuses them otherwise.
+export const listProjects = (d: Device): Promise<ReadonlyArray<Project>> => request(d, (api) => api.projects.list())
+export const turnDiff = (d: Device, turnId: string): Promise<{ readonly files: ReadonlyArray<FileDiff>; readonly revertedAt: number | null }> =>
+  request(d, (api) => api.chats.diff({ params: { id: turnId } }))
+export const undoTurn = (d: Device, turnId: string) => request(d, (api) => api.chats.undo({ params: { id: turnId } }))
+export const projectFiles = (d: Device, projectId: string, chatId: string): Promise<ReadonlyArray<WorkspaceFile>> =>
+  request(d, (api) => api.projects.files({ params: { id: projectId }, query: { chatId } }))
+export const readFile = (d: Device, chatId: string, path: string): Promise<{ readonly contents: string | null; readonly size: number }> =>
+  request(d, (api) => api.chats.readFile({ params: { id: chatId }, query: { path } }))
+export const gitStatus = (d: Device, chatId: string): Promise<GitStatus> => request(d, (api) => api.chats.git({ params: { id: chatId } }))
+export const gitDraft = (d: Device, chatId: string, kind: "commit" | "pr") => request(d, (api) => api.chats.gitDraft({ params: { id: chatId }, payload: { kind } }))
+export const gitCommit = (d: Device, chatId: string, message: string) => request(d, (api) => api.chats.gitCommit({ params: { id: chatId }, payload: { message } }))
+export const gitPush = (d: Device, chatId: string) => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }))
+export const gitPr = (d: Device, chatId: string, title: string, body: string) => request(d, (api) => api.chats.gitPr({ params: { id: chatId }, payload: { title, body } }))
+export const gitBranch = (d: Device, chatId: string, name: string) => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }))
 
 // A file the person picked (a photo or a document), as the pickers describe it.
 export type Picked = { readonly uri: string; readonly name: string; readonly mime: string; readonly size: number | undefined }
