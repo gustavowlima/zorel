@@ -34,8 +34,8 @@ export const agentHues = ["#b6a3f0", "#47c7c7", "#ec93a8", "#9fbe70", "#dd96cd",
 export const type = {
   label: { fontSize: 11.5, lineHeight: 16 }, // counters, badges, section labels (500–700)
   small: { fontSize: 12.5, lineHeight: 18 }, // metadata, time, state, a top bar's subtitle
-  body: { fontSize: 14, lineHeight: 20 }, // previews, fields, card bodies, tips
-  lead: { fontSize: 15, lineHeight: 22 }, // messages, row and card titles, buttons
+  body: { fontSize: 14, lineHeight: 21 }, // previews, fields, card bodies, tips
+  lead: { fontSize: 15, lineHeight: 23 }, // messages, row and card titles, buttons
   title: { fontSize: 17, lineHeight: 24 }, // sheet and empty-state titles
   display: { fontSize: 26, lineHeight: 32 } // a place's large title, connecting and "All set"
 } as const satisfies Record<string, TextStyle>
