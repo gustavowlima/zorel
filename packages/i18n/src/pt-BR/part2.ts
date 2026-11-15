@@ -1,8 +1,8 @@
 // pt-BR catalog, part 2 (settings … workspace). Same keys as en.ts; merged in pt-BR.ts.
 export const part2 = {
   settings: {
-    title: "Configurações",
-    sections: "Seções das configurações",
+    title: "Ajustes",
+    sections: "Seções dos ajustes",
     providers: "Provedores",
     mcp: "Conectores",
     skills: "Habilidades",
