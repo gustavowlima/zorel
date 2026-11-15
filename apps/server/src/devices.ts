@@ -65,7 +65,8 @@ function replayGuard(now = () => Date.now()) {
   }
 }
 
-type DeviceRow = { id: string; person_id: string; name: string; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
+type DeviceKind = "phone" | "computer"
+type DeviceRow = { id: string; person_id: string; name: string; kind: DeviceKind; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
 const deviceOf = (db: Database, id: string) => db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
@@ -115,6 +116,8 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const body = yield* bodyOf(req)
       const code = typeof body.code === "string" ? body.code : ""
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : ""
+      // What it is, as it says: a phone signs its sensitive requests (capabilities.ts); anything else counts as a computer.
+      const kind: DeviceKind = body.kind === "phone" ? "phone" : "computer"
       const person = typeof body.person === "string" ? body.person.trim().slice(0, 80) : ""
       const jwk = body.publicKey as JsonWebKey | undefined
       if (!code || !name || jwk?.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string" || "d" in jwk) return reply({ error: "invalid" }, 400)
@@ -129,7 +132,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const row = { person_id: personId }
       const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
       const id = crypto.randomUUID()
-      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, 'active', ?)").run(id, row.person_id, name, publicKey, Date.now())
+      a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)").run(id, row.person_id, name, kind, publicKey, Date.now())
       auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name } })
       const signature = yield* Effect.promise(() => identity.sign(`${id}.${hashOf(publicKey)}`))
       return reply({ deviceId: id, state: "active", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
@@ -142,7 +145,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const me = yield* signedIn(req)
       if (!me) return reply({ error: "signed_out" }, 401)
       const rows = (me.role === "member" ? a.db.query("SELECT * FROM devices WHERE person_id = ? AND state != 'revoked' ORDER BY created_at").all(me.id) : a.db.query("SELECT * FROM devices WHERE state != 'revoked' ORDER BY created_at").all()) as DeviceRow[]
-      return reply({ devices: rows.map((d) => ({ id: d.id, personId: d.person_id, name: d.name, state: d.state, createdAt: d.created_at, usedAt: d.used_at })) })
+      return reply({ devices: rows.map((d) => ({ id: d.id, personId: d.person_id, name: d.name, kind: d.kind, state: d.state, createdAt: d.created_at, usedAt: d.used_at })) })
     })
   )
 
