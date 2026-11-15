@@ -1,7 +1,8 @@
 // Home (spec 018/019, apps/web/src/features/home.tsx, prototype Inicio): start something (the project and who answers
-// above the box, the model in it; the chat is created on send, then the screen moves to it), what needs you (the
-// first two, decided in place), who is working now and what the routines brought today. Prototype layout: the box on
-// top, then Needs you and Working now beside Today (one column when narrow).
+// above the box, the model in it; the chat is created on send, then the screen moves to it), what waits on you (the
+// first two, decided in place), who is working now and what the routines brought today. One column on the page width,
+// everything on its left edge. While the lists load each section shows its skeleton (never a false "all clear"); with
+// nothing in any section yet, one "Start here" block with ideas stands in for the three empty ones.
 use std::{collections::HashMap, rc::Rc};
 
 use gpui_kit::{assets::IconName, base::input::TextareaState, prelude::FluentBuilder, *};
@@ -38,11 +39,15 @@ use crate::{
         nav::NavRow,
         orbit::Orbit,
         select::{Mark, OnPick, Select, SelectOption},
+        skeleton,
     },
 };
 
-/// Home's column: the composer and the feed under it share it (the web's max-w-2xl).
-const COLUMN: f32 = 672.;
+/// Home's column: every page's width, so the content doesn't jump between screens.
+const COLUMN: f32 = layout::PAGE_W;
+
+/// The ideas "Start here" offers (pt/en text in packages/i18n under home.start); a click puts one in the box.
+const IDEAS: [&str; 3] = ["home.start.email", "home.start.compare", "home.start.plan"];
 
 pub enum HomeEvent {
     Navigate(Route),
@@ -65,6 +70,8 @@ pub struct Home {
     /// The backdrop behind the top (its agents circle on their own clock).
     orbit: Entity<Orbit>,
     today: Option<Today>,
+    /// Today's last read failed (and none came before it): the section says so, with Try again.
+    today_failed: bool,
     /// An answer box per open question shown here.
     answers: HashMap<String, Entity<TextareaState>>,
     _subscriptions: Vec<Subscription>,
@@ -123,6 +130,7 @@ impl Home {
             model,
             orbit: cx.new(Orbit::new),
             today: None,
+            today_failed: false,
             answers: HashMap::new(),
             _subscriptions: subscriptions,
         };
@@ -151,22 +159,48 @@ impl Home {
         cx.notify();
     }
 
-    /// Re-reads Today (on arrival and as runs finish).
+    /// Re-reads Today (on arrival, as runs finish, and from Try again). A failure keeps what was shown; with nothing
+    /// shown yet, the section says it couldn't load.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
-            match runtime::spawn(async move { http.get::<RoutinesTodaySuccess>("/api/today").await }).await {
-                Ok(Ok(today)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.today = Some(today.0);
-                        cx.notify();
-                    });
+            let read = runtime::spawn(async move { http.get::<RoutinesTodaySuccess>("/api/today").await }).await;
+            let today = match read {
+                Ok(Ok(today)) => Some(today.0),
+                Ok(Err(e)) => {
+                    eprintln!("today: {e}");
+                    None
                 }
-                Ok(Err(e)) => eprintln!("today: {e}"),
-                Err(e) => eprintln!("today: {e}"),
-            }
+                Err(e) => {
+                    eprintln!("today: {e}");
+                    None
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.today_failed = today.is_none();
+                if today.is_some() {
+                    this.today = today;
+                }
+                cx.notify();
+            });
         })
         .detach();
+    }
+
+    /// Try again after a failed read: back to the skeleton, then read.
+    fn retry_today(&mut self, cx: &mut Context<Self>) {
+        self.today_failed = false;
+        cx.notify();
+        self.refresh(cx);
+    }
+
+    /// An idea from "Start here" goes into the box, ready to send or change.
+    fn use_idea(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = t!(key).into_owned();
+        self.composer.update(cx, |c, cx| {
+            c.set_text(text, window, cx);
+            c.focus(window, cx);
+        });
     }
 
     /// The agents that can be called here.
@@ -404,7 +438,7 @@ impl Home {
                     .child(div().flex().children(crew.iter().take(3).enumerate().map(|(i, a)| {
                         div().when(i > 0, |d| d.ml(px(-6.))).child(
                             AgentFace::new(SharedString::from(format!("crew-{}", a.id)), store.tone(Some(&a.id)))
-                                .size(20.),
+                                .size(face::FACE_SM),
                         )
                     })))
                     .child(div().max_w(px(192.)).truncate().child(label))
@@ -414,13 +448,19 @@ impl Home {
         div().flex().items_center().gap(px(space::X1)).child(project).child(who)
     }
 
-    // The first two approvals and questions, decided here; all of them in Needs you.
+    // The first two approvals and questions, decided here; all of them in Pendências.
     fn needs_you(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let title = t!("home.needsYou").into_owned();
+        // Until the lists arrive, nothing is known: the shape of a row, never "all clear".
+        if !self.store.read(cx).loaded {
+            return layout::lead_section(p, title, None, None, skeleton::rows("needs-sk", 1, window, cx));
+        }
         let approvals = self.store.read(cx).needs_you();
         if approvals.is_empty() {
-            return layout::section(
+            return layout::lead_section(
                 p,
-                t!("home.needsYou").into_owned(),
+                title,
+                None,
                 None,
                 quiet(p, "needs-quiet", "home.allClear", "home.allClearHint"),
             );
@@ -452,16 +492,21 @@ impl Home {
                 window,
             ));
         }
-        layout::section(
+        layout::lead_section(
             p,
-            format!("{} · {}", t!("home.needsYou"), approvals.len()),
+            title,
+            Some(layout::count_pill(p, approvals.len(), true)),
             see_all,
             div().flex().flex_col().gap(px(space::X3)).children(cards),
         )
     }
 
     // Chats an agent works in now, each with its face and what it does.
-    fn working_now(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    fn working_now(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let title = t!("home.workingNow").into_owned();
+        if !self.store.read(cx).loaded {
+            return layout::lead_section(p, title, None, None, skeleton::rows("working-sk", 1, window, cx));
+        }
         let store = self.store.read(cx);
         let mut live: Vec<_> = store
             .chats
@@ -476,13 +521,15 @@ impl Home {
                 .total_cmp(&a.1.last_at.unwrap_or(a.1.created_at))
         });
         if live.is_empty() {
-            return layout::section(
+            return layout::lead_section(
                 p,
-                t!("home.workingNow").into_owned(),
+                title,
+                None,
                 None,
                 quiet(p, "working-quiet", "home.nobodyWorking", "home.nobodyWorkingHint"),
             );
         }
+        let count = live.len();
         let rows: Vec<AnyElement> = live
             .into_iter()
             .map(|(status, chat)| {
@@ -492,11 +539,11 @@ impl Home {
                         SharedString::from(format!("working-{}", chat.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(32.)
+                    .size(face::FACE_MD)
                     .state(FaceState::Working)
                     .into_any_element(),
                     None => WorkingRing::new(SharedString::from(format!("ring-{}", chat.id)))
-                        .size(20.)
+                        .size(face::FACE_MD)
                         .into_any_element(),
                 };
                 let id = chat.id.clone();
@@ -513,17 +560,48 @@ impl Home {
                 .into_any_element()
             })
             .collect();
-        layout::section(
+        layout::lead_section(
             p,
-            t!("home.workingNow").into_owned(),
+            title,
+            Some(layout::count_pill(p, count, false)),
             None,
             layout::rows(p).children(rows),
         )
     }
 
-    // What the routines brought since the day started, the quiet runs counted, and the next run.
-    fn today_card(&self, p: &Palette, cx: &mut Context<Self>) -> Option<Div> {
-        let today = self.today.as_ref()?;
+    // What the routines brought since the day started, the quiet runs counted, and the next run. Before the first
+    // read lands: its skeleton; when that read failed: the reason and Try again.
+    fn today_card(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let title = t!("home.today").into_owned();
+        let Some(today) = self.today.as_ref() else {
+            let body = if self.today_failed {
+                layout::card(p)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(space::X3))
+                            .px(px(space::X2_5))
+                            .py(px(space::X2))
+                            .child(
+                                div()
+                                    .text_color(p.text_muted)
+                                    .child(t!("home.todayFailed").into_owned()),
+                            )
+                            .child(
+                                Button::new("today-retry", t!("common.retry").into_owned())
+                                    .variant(Variant::Secondary)
+                                    .size(Size::Sm)
+                                    .on_click(cx.listener(|this, _, _, cx| this.retry_today(cx))),
+                            ),
+                    )
+                    .into_any_element()
+            } else {
+                skeleton::rows("today-sk", 1, window, cx)
+            };
+            return layout::lead_section(p, title, None, None, body);
+        };
         let store = self.store.read(cx);
         let l = format::lang();
         let now = format::now_ms();
@@ -551,8 +629,12 @@ impl Home {
             let chat_id = routine.map(|r| r.chat_id.clone());
             rows.push(
                 NavRow::new(SharedString::from(format!("today-{}", run.id)), title)
+                    .in_card()
                     .when_some(tone, |r, tone| {
-                        r.leading(AgentFace::new(SharedString::from(format!("today-face-{}", run.id)), tone).size(20.))
+                        r.leading(
+                            AgentFace::new(SharedString::from(format!("today-face-{}", run.id)), tone)
+                                .size(face::FACE_MD),
+                        )
                     })
                     .detail(hint, None)
                     .when_some(chat_id, |r, id| {
@@ -565,6 +647,7 @@ impl Home {
         if today.quiet > 0. {
             rows.push(
                 NavRow::new("today-quiet", tn("today.quiet", today.quiet as i64))
+                    .in_card()
                     .on_click(cx.listener(|this, _, _, cx| this.go(Route::Routines, cx)))
                     .into_any_element(),
             );
@@ -578,6 +661,7 @@ impl Home {
             .into_owned();
             rows.push(
                 NavRow::new("today-next", label)
+                    .in_card()
                     .icon(IconName::AlarmClock)
                     .on_click(cx.listener(|this, _, _, cx| this.go(Route::Routines, cx)))
                     .into_any_element(),
@@ -604,7 +688,75 @@ impl Home {
                 })
                 .children(rows)
         };
-        Some(layout::section(p, t!("home.today").into_owned(), Some(since), body))
+        layout::lead_section(p, title, None, Some(since), body)
+    }
+
+    /// Nothing anywhere yet (a new account, a quiet start): nothing waits, nobody works, Today brought nothing and no
+    /// routine is planned. Unknown while the lists or Today still load, so the skeletons show instead.
+    fn all_quiet(&self, cx: &App) -> bool {
+        let store = self.store.read(cx);
+        let Some(today) = self.today.as_ref() else {
+            return false;
+        };
+        store.loaded
+            && store.needs_you().is_empty()
+            && !store
+                .chats
+                .statuses
+                .values()
+                .any(|s| matches!(s.state, ChatStatusState::Running) && store.chat(&s.chat_id).is_some())
+            && today.found.is_empty()
+            && today.quiet == 0.
+            && !store.routines.iter().any(|r| r.enabled && r.next_run_at.is_some())
+    }
+
+    /// One block in place of three empty sections: what Home is for, and ideas that fill the box.
+    fn start_here(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let ideas: Vec<AnyElement> = IDEAS
+            .iter()
+            .map(|&key| {
+                Button::new(SharedString::from(format!("idea-{key}")), t!(key).into_owned())
+                    .variant(Variant::Secondary)
+                    .size(Size::Sm)
+                    .round()
+                    .on_click(cx.listener(move |this, _, window, cx| this.use_idea(key, window, cx)))
+                    .into_any_element()
+            })
+            .collect();
+        layout::card(p).child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X4))
+                .px(px(space::X3))
+                .py(px(space::X3))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X3))
+                        .child(AgentFace::new("start-face", 0).size(face::FACE_MD))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .text_size(px(tokens::TEXT_LG))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(t!("home.start.title").into_owned()),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(p.text_muted)
+                                        .child(t!("home.start.hint").into_owned()),
+                                ),
+                        ),
+                )
+                .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas)),
+        )
     }
 }
 
@@ -628,9 +780,16 @@ impl Home {
         let choice = self.choice(self.store.read(cx));
         self.model.update(cx, |m, cx| m.set_value(choice, cx));
         let scope = self.scope_row(p, cx);
-        let needs_you = self.needs_you(p, window, cx);
-        let working = self.working_now(p, cx);
-        let today = self.today_card(p, cx);
+        // Three empty sections in a row read as "nothing here": one block says where to start instead.
+        let feed: Vec<Div> = if self.all_quiet(cx) {
+            vec![self.start_here(p, cx)]
+        } else {
+            vec![
+                self.needs_you(p, window, cx),
+                self.working_now(p, window, cx),
+                self.today_card(p, window, cx),
+            ]
+        };
         div()
             .id("home")
             .relative()
@@ -665,16 +824,17 @@ impl Home {
                             .flex_col()
                             .gap(px(space::X6))
                             .child(
+                                // On the column's left edge, like everything under it: one axis for the screen.
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .items_center()
+                                    .items_start()
                                     .gap(px(space::X1))
                                     .child(div().text_sm().text_color(p.text_muted).child(greeting))
                                     .child(
                                         div()
                                             // --text-display (GPUI has no letter-spacing for its -0.03em).
-                                            .text_size(px(26.))
+                                            .text_size(px(tokens::TEXT_DISPLAY))
                                             .line_height(px(32.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .child(t!("home.title").into_owned()),
@@ -690,8 +850,8 @@ impl Home {
                             ),
                     )
                     .child(
-                        // One column on the composer's width, so every edge lines up (as the web): what needs you,
-                        // who works, what came in today.
+                        // One column on the composer's width, so every edge lines up (as the web): what waits on
+                        // you, who works, what came in today (or "Start here" when all three are empty).
                         div()
                             .w_full()
                             .max_w(px(COLUMN))
@@ -699,9 +859,7 @@ impl Home {
                             .flex()
                             .flex_col()
                             .gap(px(space::X7))
-                            .child(needs_you)
-                            .child(working)
-                            .children(today),
+                            .children(feed),
                     ),
             )
     }
@@ -719,7 +877,7 @@ fn quiet_body(p: &Palette, id: &'static str, title: &str, hint: &str) -> Div {
         .gap(px(space::X4))
         .px(px(space::X2_5))
         .py(px(space::X2))
-        .child(AgentFace::new(id, 0).size(28.))
+        .child(AgentFace::new(id, 0).size(face::FACE_MD))
         .child(
             div()
                 .flex()

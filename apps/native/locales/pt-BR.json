@@ -141,7 +141,15 @@
     "whoAnswers": "Quem responde",
     "searchAgents": "Buscar agentes",
     "searchProjects": "Buscar projetos",
-    "placeholder": "Mensagem · # chama um agente"
+    "placeholder": "Peça qualquer coisa, ou chame alguém do time com @",
+    "todayFailed": "Não deu para carregar o que chegou hoje.",
+    "start": {
+      "title": "Comece por aqui",
+      "hint": "Peça do jeito que você pediria a uma pessoa. Algumas ideias:",
+      "email": "Escreva um e-mail curto pedindo um orçamento a um fornecedor",
+      "compare": "Compare os preços de três concorrentes",
+      "plan": "Transforme minha semana numa lista de tarefas"
+    }
   },
   "chat": {
     "editFromHere": "Editar a partir daqui",

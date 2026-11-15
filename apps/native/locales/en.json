@@ -141,7 +141,15 @@
     "whoAnswers": "Who answers",
     "searchAgents": "Search agents",
     "searchProjects": "Search projects",
-    "placeholder": "Message · # call an agent"
+    "placeholder": "Ask anything, or call a teammate with @",
+    "todayFailed": "Couldn't load what came in today.",
+    "start": {
+      "title": "Start here",
+      "hint": "Ask the way you'd ask a person. A few ideas:",
+      "email": "Write a short email asking a supplier for a quote",
+      "compare": "Compare the prices of three competitors",
+      "plan": "Turn my week into a to-do list"
+    }
   },
   "chat": {
     "editFromHere": "Edit from here",
