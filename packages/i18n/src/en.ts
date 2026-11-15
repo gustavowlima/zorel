@@ -116,7 +116,7 @@ export const en = {
     needsYou: "Pending",
     seeAll: "See all",
     workingNow: "Working now",
-    today: "Today",
+    today: "Since your last brief",
     todaySince: "since {time}",
     nextRun: "Next: {name}, {time}",
     title: "What are we working on?",
@@ -128,13 +128,17 @@ export const en = {
     searchAgents: "Search agents",
     searchProjects: "Search projects",
     placeholder: "Ask anything, or call a teammate with @",
-    todayFailed: "Couldn't load what came in today.",
+    todayFailed: "Couldn't load right now.",
+    badge: {
+      pending: { one: "1 pending", other: "{count} pending" },
+      working: { one: "1 working", other: "{count} working" }
+    },
     start: {
       title: "Start here",
       hint: "Ask the way you'd ask a person. A few ideas:",
-      email: "Write a short email asking a supplier for a quote",
-      compare: "Compare the prices of three competitors",
-      plan: "Turn my week into a to-do list"
+      summarize: "Summarize a document",
+      message: "Write a message to a client",
+      research: "Research a topic"
     }
   },
   chat: {
@@ -243,6 +247,7 @@ export const en = {
   composer: {
     label: "Message",
     placeholder: "Message · # call an agent, @ mention, $ skill, / command",
+    placeholderFor: "Message {name}",
     queue: "Add to the queue",
     agents: "Agents",
     skills: "Skills",

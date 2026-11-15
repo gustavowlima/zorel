@@ -115,7 +115,7 @@ export const part1 = {
     needsYou: "Pendências",
     seeAll: "Ver todas",
     workingNow: "Trabalhando agora",
-    today: "Hoje",
+    today: "Desde o último resumo",
     todaySince: "desde {time}",
     nextRun: "Próxima: {name}, {time}",
     title: "No que vamos trabalhar?",
@@ -127,13 +127,17 @@ export const part1 = {
     searchAgents: "Buscar agentes",
     searchProjects: "Buscar projetos",
     placeholder: "Peça qualquer coisa, ou chame alguém do time com @",
-    todayFailed: "Não deu para carregar o que chegou hoje.",
+    todayFailed: "Não deu para carregar agora.",
+    badge: {
+      pending: { one: "1 pendência", other: "{count} pendências" },
+      working: { one: "1 trabalhando", other: "{count} trabalhando" }
+    },
     start: {
       title: "Comece por aqui",
       hint: "Peça do jeito que você pediria a uma pessoa. Algumas ideias:",
-      email: "Escreva um e-mail curto pedindo um orçamento a um fornecedor",
-      compare: "Compare os preços de três concorrentes",
-      plan: "Transforme minha semana numa lista de tarefas"
+      summarize: "Resumir um documento",
+      message: "Escrever uma mensagem para um cliente",
+      research: "Pesquisar um assunto"
     }
   },
   chat: {
@@ -241,6 +245,7 @@ export const part1 = {
   composer: {
     label: "Mensagem",
     placeholder: "Mensagem · # chama um agente, @ menciona, $ skill, / comando",
+    placeholderFor: "Mensagem para {name}",
     queue: "Adicionar à fila",
     agents: "Agentes",
     skills: "Skills",
