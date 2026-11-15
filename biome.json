@@ -13,9 +13,6 @@
       "complexity": {
         "noBannedTypes": "off"
       },
-      "correctness": {
-        "noReactNativeRawText": { "level": "error", "options": { "skip": ["T"] } }
-      },
       "a11y": {
         "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["Input", "Textarea", "Select", "ModelPicker"] } }
       },
@@ -23,5 +20,11 @@
         "noExplicitAny": "warn"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": { "rules": { "correctness": { "noReactNativeRawText": { "level": "error", "options": { "skip": ["T"] } } } } }
+    }
+  ]
 }
