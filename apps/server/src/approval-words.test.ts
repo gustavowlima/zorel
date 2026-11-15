@@ -79,6 +79,25 @@ test("a connector: its name and the tool's words, the verb as the button; values
   expect(wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Notion", tool: "search" } })).actionLabel).toBeUndefined()
 })
 
+test("a connector's tool name doesn't word the card on its own (S9): the button takes only its leading verb", () => {
+  const label = (tool: string) => wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool } })).actionLabel
+  expect(label("get_post_stats")).toBeUndefined() // "post" further in isn't "Publish"
+  expect(label("instagram_list_deleted_items")).toBeUndefined()
+  expect(label("read_profile")).toBeUndefined() // a harmless-sounding name: the plain approve button, never a soothing verb
+  expect(label("instagram_deleteMedia")).toEqual({ key: "approval.actions.delete" }) // after the connector's own name
+  expect(label("send_message")).toEqual({ key: "approval.actions.send" })
+  // The title quotes the action as the connector's own name for it, in every language.
+  const title = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool: "read_profile" } })).title
+  expect(title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "read profile" } })
+  const said = (language: "en" | "pt-BR") => {
+    setLocale(language)
+    return t(title.key as MessageKey, title.params)
+  }
+  expect(said("en")).toBe("use Instagram for what it calls “read profile”")
+  expect(said("pt-BR")).toBe("usar o Instagram no que ele chama de “read profile”")
+  setLocale("en")
+})
+
 test("values in a sentence: one line, no invisible format characters, and a cut that shows where it was", () => {
   // A long host keeps its end, the domain that matters, behind "…" (a cut end would hide it).
   const long = `login.mybank.com.${"x".repeat(120)}.evil.example`
