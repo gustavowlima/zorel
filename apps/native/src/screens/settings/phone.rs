@@ -72,13 +72,16 @@ fn ids(devices: &DeviceList) -> HashSet<String> {
     devices.devices.iter().map(|d| d.id.clone()).collect()
 }
 
-/// The QR as dark squares on a white tile (QR_SIZE with at least QR_MARGIN around): whole-pixel squares, so no seam
-/// shows between rows, each row's dark run drawn as one block.
+/// The QR's quiet zone: 4 modules of white on each side, as readers expect (ISO/IEC 18004).
+const QUIET: usize = 4;
+
+/// The QR as dark squares on a white tile of QR_SIZE: the module is QR_SIZE / (n + 8) rounded down, so the quiet zone
+/// fits around the code; whole-pixel squares, so no seam shows between rows, each row's dark run drawn as one block.
 fn qr_tile(text: &str, faded: bool) -> Option<Div> {
     let code = QrCode::new(text.as_bytes()).ok()?;
     let n = code.width();
     let colors = code.to_colors();
-    let module = ((layout::QR_SIZE - layout::QR_MARGIN * 2.) / n as f32).floor().max(1.);
+    let module = qr_module(n);
     let at = |v: usize| px(v as f32 * module);
     let mut runs = Vec::new();
     for y in 0..n {
@@ -110,6 +113,11 @@ fn qr_tile(text: &str, faded: bool) -> Option<Div> {
             .when(faded, |d| d.opacity(0.15))
             .child(div().relative().size(at(n)).children(squares)),
     )
+}
+
+/// A module's side for a code `n` modules wide (the Designer's rule: QR_SIZE / (n + 8), rounded down, at least 1).
+fn qr_module(n: usize) -> f32 {
+    (layout::QR_SIZE / (n + 2 * QUIET) as f32).floor().max(1.)
 }
 
 impl Settings {
@@ -566,7 +574,7 @@ impl Settings {
 mod tests {
     use serde_json::json;
 
-    use super::{Phone, ids, qr_tile};
+    use super::{Phone, ids, qr_module, qr_tile};
     use crate::{
         format,
         net::link::{DeviceKind, DeviceList, Pairing},
@@ -674,6 +682,17 @@ mod tests {
         assert!(live.waiting());
         assert!(!gone.waiting());
         assert!(!Phone::default().waiting());
+    }
+
+    #[test]
+    fn the_qr_keeps_its_quiet_zone_inside_the_tile() {
+        // Version 4 (33 modules), the size of the server's QR text: 200 / 41 → 4 px, 132 px of code, 34 px of white each side.
+        assert_eq!(qr_module(33), 4.);
+        assert_eq!(qr_module(21), 6.);
+        for n in [21, 25, 33, 41, 57] {
+            let white = crate::ui::layout::QR_SIZE - qr_module(n) * n as f32;
+            assert!(white >= qr_module(n) * 8., "{n} modules: {white} px of white");
+        }
     }
 
     #[test]
