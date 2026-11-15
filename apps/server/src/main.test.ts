@@ -14,7 +14,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DataDir, DbPath } from "./chat.ts"
@@ -488,6 +488,16 @@ test("attachments: upload, a message with files, the engine gets paths; text inl
   expect(require("node:fs").existsSync(dir)).toBe(true)
   await api((c) => c.chats.remove({ params: { id: chat.id } }))
   expect(require("node:fs").existsSync(dir)).toBe(false)
+})
+
+test("locally a project's folder is wherever the person picks: no roots, no role (QA C1 is for team servers)", async () => {
+  const disk = realpathSync(mkdtempSync(join(tmpdir(), "zorel-local-folders-")))
+  for (const d of [".escondida/app", "fora", "perto"]) mkdirSync(join(disk, d), { recursive: true })
+  symlinkSync(join(disk, "fora"), join(disk, "perto", "atalho"))
+  const made = await api((c) => c.projects.create({ payload: { name: "Onde quiser", brief: "", path: join(disk, ".escondida", "app") } }))
+  expect(made.path).toBe(join(disk, ".escondida", "app"))
+  const moved = await api((c) => c.projects.update({ params: { id: made.id }, payload: { path: join(disk, "perto", "atalho") } }))
+  expect(moved.path).toBe(join(disk, "fora")) // a link: kept as where it leads, as before
 })
 
 test("sidebar order: projects in the given order (new ones on top); chats only reorder within their own group", async () => {
