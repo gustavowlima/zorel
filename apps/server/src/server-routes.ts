@@ -57,8 +57,9 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         if (refused) return deny(403, refused)
         // A chat, project or attachment the person can't see answers as if it didn't exist.
         if (!(yield* mayReach(person, path, new URL(req.url, "http://x").searchParams))) return deny(404, "not_found")
-        // A device's session (a bearer token) can read and chat; approving goes through its signed route (devices.ts).
-        return yield* app.pipe(Effect.provideService(Actor, { id: person.id, role: person.role, device: !!req.headers.authorization }))
+        // A device's session can read and chat; approving goes through its signed route (devices.ts). Whether it is one
+        // comes from the session, not from the header that carried the token.
+        return yield* app.pipe(Effect.provideService(Actor, { id: person.id, role: person.role, device: person.deviceId !== undefined }))
       }),
     { global: true }
   )
