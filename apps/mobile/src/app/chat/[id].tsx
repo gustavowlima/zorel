@@ -15,6 +15,7 @@ import { useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { ChatMenu, ChatMoreButton } from "../../chat-menu.tsx"
 import { openChat, placeName } from "../../chats.tsx"
 import { type Attaching, Composer } from "../../composer.tsx"
 import { MemoryCard, RequestCard } from "../../decide.tsx"
@@ -62,6 +63,7 @@ export default function Conversation() {
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
   const [notice, setNotice] = useState<string | undefined>(undefined)
+  const [menuOpen, setMenuOpen] = useState(false)
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
@@ -228,6 +230,7 @@ export default function Conversation() {
             </T>
           ) : null}
         </View>
+        {!gone && id ? <ChatMoreButton onPress={() => setMenuOpen(true)} /> : null}
       </View>
       {reconnecting && <Notice tone="info" text={t("mobile.chat.reconnecting")} />}
       {notice && <Notice tone="info" text={notice} action={{ label: t("mobile.menu.close"), onPress: () => setNotice(undefined) }} />}
@@ -267,6 +270,7 @@ export default function Conversation() {
       </KeyboardAvoidingView>
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={members} agents={agents} recommended={lead} chosen={chosen} onChoose={setPicked} />
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onPick={onMore} hasSkills={skills.length > 0} inProject={!!chat?.projectId} canAttach={files.length < MAX_ATTACHMENTS} />
+      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} /> : null}
       <SkillsSheet open={skillsOpen} onClose={() => setSkillsOpen(false)} skills={skills} onPick={(m) => setAppend({ text: `${skillToken(m)} ` })} />
     </View>
   )

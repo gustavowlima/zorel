@@ -43,6 +43,18 @@ export function Check({ size = 14, color = palette.success }: Glyph) {
   )
 }
 
+// More (•••): three dots in a row.
+export function Dots({ size = 18, color = palette.text }: Glyph) {
+  const dot = Math.max(3, Math.round(size / 6))
+  return (
+    <View style={{ width: size, height: size, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: dot / 2 }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+      ))}
+    </View>
+  )
+}
+
 // A dot of state (waiting, unread, connected).
 export function Dot({ size = 8, color = palette.accent }: Glyph) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
