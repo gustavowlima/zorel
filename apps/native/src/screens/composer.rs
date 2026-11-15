@@ -146,8 +146,10 @@ pub struct Composer {
     files: Vec<PathBuf>,
     error: Option<String>,
     on_submit: OnSubmit,
-    /// Beside the send button (the model picker).
+    /// Under the box (the chat's access, context and model).
     tools: Option<Tools>,
+    /// Inside the box's bottom bar, between + and send (Home: project, who answers, the model).
+    bar: Option<Tools>,
     sources: Option<Sources>,
     menu: Option<Menu>,
     large: bool,
@@ -210,6 +212,7 @@ impl Composer {
             error: None,
             on_submit,
             tools: None,
+            bar: None,
             sources: None,
             menu: None,
             large,
@@ -221,6 +224,16 @@ impl Composer {
 
     pub fn set_tools(&mut self, tools: Tools) {
         self.tools = Some(tools);
+    }
+
+    /// What sits inside the bottom bar, after + (it takes the room up to send).
+    pub fn set_bar(&mut self, bar: Tools) {
+        self.bar = Some(bar);
+    }
+
+    /// The hint shown while the box is empty (a chat names who answers: "Message Ana").
+    pub fn set_placeholder(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.text.update(cx, |t, cx| t.set_placeholder(text, window, cx));
     }
 
     /// What the menus offer here.
@@ -547,6 +560,7 @@ impl Composer {
             })
             .collect();
         let tools = self.tools.clone().map(|f| f(window, cx));
+        let bar = self.bar.clone().map(|f| f(window, cx));
         let can_send = !self.text.read(cx).value().trim().is_empty() || !self.files.is_empty();
         let menu = self.menu_view(window, cx);
         let open = self.menu.is_some();
@@ -575,6 +589,7 @@ impl Composer {
             .children(menu)
             .child(
                 div()
+                    .relative()
                     .rounded(px(tokens::RADIUS_CARD))
                     .bg(p.bg_raised)
                     .border_1()
@@ -582,6 +597,16 @@ impl Composer {
                     .shadow_lg()
                     .flex()
                     .flex_col()
+                    // A 1px light along the top edge (the prototype's raised piece), clear of the rounded corners.
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(tokens::RADIUS_CARD))
+                            .right(px(tokens::RADIUS_CARD))
+                            .h_px()
+                            .bg(p.highlight),
+                    )
                     .when(!chips.is_empty(), |c| {
                         c.child(
                             div()
@@ -616,7 +641,7 @@ impl Composer {
                                 Button::icon_only("attach", IconName::Plus, t!("composer.attach").into_owned())
                                     .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
                             )
-                            .child(div().flex_1())
+                            .child(div().flex_1().min_w_0().children(bar))
                             .child(
                                 Button::icon_only("send", IconName::ArrowUp, t!("composer.send").into_owned())
                                     .variant(Variant::Primary)
