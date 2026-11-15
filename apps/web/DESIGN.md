@@ -195,8 +195,9 @@ Normative for everything below; where an older section disagrees, this one wins 
 - **Personal accent**: Settings › Appearance › Action colour (per browser, `zorel.accent`), refused with the reason when
   white can't be read on it (`theme.ts`). Blue stays the default and the only action colour.
 - **Links** are the text tone (secondary, brighter on hover), never blue; check:ui rule `blue-link`.
-- **Type**: Inter with optical sizing; label 11.5 · small 12.5 · body 14 · lead 15 · title 17 · display 26 (`--z-text-*`
-  in styles.css: the web's text-xs…text-display, the native client's tokens::TEXT_*); tabular figures only on numbers
+- **Type**: Inter with optical sizing; label 11.5 · small 12.5 · body 14 · lead 15 · title 17 · display 26
+  (`--z-text-label/-small/-body/-lead/-title/-display` in styles.css: the web's text-xs…text-display, the native
+  client's tokens::TEXT_LABEL…TEXT_DISPLAY; one scale for both, decided 2026-11-14); tabular figures only on numbers
   that line up (`num`).
 - **Agents are faces** (`ui/face.tsx`, behind `AgentAvatar`): a circle in the hue with two white pill eyes; working =
   a flat ring with a travelling dot; waiting = a breathing amber dot; done/failed = green/red dot; alive faces glance and
@@ -265,6 +266,12 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 
 **The Avatar Rule.** Agent color lives only in the avatar. If it paints a button, a link or a state, it is wrong: that is the job of the blue and the state colors.
 
+**The Prototype's Four Color Rules (2026-11-14, design spec phases 1–2).** The base is near-neutral with only a breath of cool; color is a signal, never decoration:
+1. **Blue is rare:** the main action, focus and the current selection, one blue per area. On Home that is the selected place in the sidebar, the send button once there is text, and the working badge's dot.
+2. **Amber only for Pendências:** what waits on the person (its badge dot, the sidebar count, a waiting face). Not for other warnings or emphasis.
+3. **An agent's color only on its face.** The identity tint above (mention chips, the week's block edges, chosen rows) is under review screen by screen against this rule; new screens don't add tints.
+4. **Depth from tone, not borders:** frame → canvas → surface → raised → float (Elevation & Depth); a border only confirms a step.
+
 ## Typography
 
 **Body Font:** Inter Variable (with -apple-system, BlinkMacSystemFont, Segoe UI)
@@ -281,7 +288,7 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 - **Code** (12px, mono): inline code and blocks.
 
 ### Named Rules
-**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. `check:native-ui` flags a literal size in the native client.
+**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). It is **one scale for the web and the native client** (Tech Lead decision, 2026-11-14): the design spec's native 12/13 were folded into the shared 11.5/12.5, so both clients read the same tokens. New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. `check:native-ui` flags a literal size in the native client.
 
 ## Layout
 
@@ -308,7 +315,7 @@ Control height follows the fixed scale: 24px (icons and inline actions), 28px (l
 
 ## Elevation & Depth
 
-No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised → float, each step a little lighter in the dark theme (raised `#212228` for the composer and what sits on a card, float `#28292f` for menus and popovers; 2026-11-14, they used to share the surface tone). 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
+No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised → float, each step a little lighter in the dark theme (raised `#212228` for the composer and what sits on a card, float `#28292f` for menus and popovers; 2026-11-14, they used to share the surface tone). The composer's top edge takes a 1px `--z-highlight` (white at 5%), the prototype's light on a raised piece. 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
 
 **The Dialog Rule.** Creating something with more than one field (a project, a custom MCP server) happens in a centred dialog, never in a popover hanging from its button or a form pushed into the page.
 
@@ -543,6 +550,7 @@ Markdown replies with a 0.6em rhythm between blocks, headings at 15px, links in 
 - Two arcs from opposite corners, each ending in a dot, and a blue core (`ui/logo.tsx`, viewBox 100); no ring. In the app: arcs and dots in the text color, the core `fill-accent`; strokes heavier than the original (7 for 3, dots 8, core 13) so it reads at 20px. App icon (`apps/desktop/assets/icon.svg` → `scripts/icons.sh` → icon.png) and favicon (`index.html`): white on the graphite tile (#131416, the canvas) with the brand blue core (#007cf7); the icon keeps the original proportions, the favicon the heavy ones.
 
 ### Avatar and provider logos
+- **Face sizes (2026-11-14):** four, `FACE_S` 20 (sidebar, dense lists), `FACE_M` 26 (rows, replies, chips), `FACE_L` 34 (Home's and Pendências' cards and rows), `FACE_XL` 44 (an agent's page, the first run). The native client uses them (ui/face.rs); the web's `AgentAvatar` keeps 16, 20, 28 and 32 until the web gets the same structure pass.
 - `AgentAvatar` at 16, 20, 28 and 32px; pass `tone` = the agent's position in the project, so two agents never share a color (up to six). Without `tone`, a hash of the id keeps the color stable.
 - `ProviderIcon`: official logos from Lobe Icons. Claude has the brand color; the others are monochrome (`currentColor`) and follow the text. Never on a white background.
 
