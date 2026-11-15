@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
-import type { ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, endingOf, liveLine, membersOf, mergeMessages, newChatChoices, orderRecent, previewOf, rowState, savedLine, unechoed, waitingCount } from "./view.ts"
+import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
+import { addressed, byNewest, endingOf, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -148,5 +148,48 @@ describe("the conversation", () => {
     })
     expect(savedLine(saved)).toEqual({ kind: "done", parts: [{ kind: "read", count: 1 }, { kind: "edit", count: 2 }, { kind: "run", count: 1 }], failed: 1, count: 3 })
     expect(savedLine(message("m", "assistant", "x"))).toBeUndefined()
+  })
+})
+
+const request = (id: string, over: Partial<Approval> = {}): Approval => ({
+  id,
+  chatId: "c1",
+  turnId: "t1",
+  stepId: null,
+  agentId: "a1",
+  kind: "tool",
+  tool: "github_create_issue",
+  summary: "Create an issue in zorel/zorel",
+  args: "{}",
+  cwd: null,
+  alwaysKey: null,
+  createdAt: 0,
+  expiresAt: 0,
+  ...over
+})
+
+describe("Pendências", () => {
+  test("the Agent creator's proposals stay in its conversation; a teammate's proposal waits here", () => {
+    const builder = agent("b", "Criador", { builtin: "builder" })
+    const list = [request("1"), request("2", { tool: "zorel_create_agent", agentId: "b" }), request("3", { tool: "zorel_create_agent", agentId: "a1" })]
+    expect(needsYou(list, [ana, builder]).map((a) => a.id)).toEqual(["1", "3"])
+  })
+  test("the menu counts requests, questions and memories waiting", () => {
+    expect(pendingCount([request("1"), request("2", { kind: "question" })], [{ state: "pending" }, { state: "active" }, { state: "pending" }])).toBe(4)
+    expect(pendingCount([], [])).toBe(0)
+  })
+  test("the server's words in the person's language, the summary when the catalog doesn't know them", () => {
+    expect(phrase(undefined)).toBeUndefined()
+    expect(phrase({ key: "approval.titles.nope.notAKey" })).toBeUndefined()
+    const words = requestWords(request("1", { title: { key: "approval.titles.nope.notAKey" } }))
+    expect(words).toEqual({ title: undefined, summary: "Create an issue in zorel/zorel", consequence: undefined, action: undefined })
+  })
+  test("a question's suggested answers, nothing when its args aren't a list", () => {
+    expect(questionOptions(request("q", { kind: "question", args: JSON.stringify({ options: ["Sim", "", "Não", 3] }) }))).toEqual(["Sim", "Não"])
+    expect(questionOptions(request("q", { args: "not json" }))).toEqual([])
+    expect(questionOptions(request("q", { args: JSON.stringify({ options: "Sim" }) }))).toEqual([])
+  })
+  test("the newest request first", () => {
+    expect(byNewest([request("old", { createdAt: 1 }), request("new", { createdAt: 9 })]).map((a) => a.id)).toEqual(["new", "old"])
   })
 })

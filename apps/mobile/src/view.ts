@@ -1,8 +1,9 @@
 // What the phone's screens show, as pure functions of the server's data (no business rules: the order of a list, who
 // a line names, how a reply is laid out). Tested in view.test.ts.
-import { type Agent, type Chat, isTeammate, type Message, skillHandle, workSteps } from "@zorel/contracts"
-import { ErrorCode, type ChatStatus, type WorkStep } from "@zorel/contracts/events"
+import { type Agent, type Chat, isTeammate, type Memory, type Message, skillHandle, workSteps } from "@zorel/contracts"
+import { type Approval, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
 import { savedStep, summarize } from "@zorel/contracts/steps"
+import { type MessageKey, t } from "@zorel/i18n"
 
 // ---------- Recentes ----------
 
@@ -103,3 +104,39 @@ export function savedLine(m: Pick<Message, "steps">): StepsLine | undefined {
 
 // A saved step's line in the open list: its title, else what it ran or read.
 export const savedTitle = (s: Message["steps"][number]) => s.title || s.detail || s.args
+
+// ---------- Pendências ----------
+
+// What waits on the person (the web's needsYou): every request and question, except the Agent creator's own proposals,
+// which are decided in its conversation, on their card.
+export const needsYou = (approvals: ReadonlyArray<Approval>, agents: ReadonlyArray<Pick<Agent, "id" | "builtin">>) =>
+  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "builder"))
+
+// The menu button's count: the requests, the questions and the memories waiting on the person.
+export const pendingCount = (approvals: ReadonlyArray<Approval>, memories: ReadonlyArray<Pick<Memory, "state">>) =>
+  approvals.length + memories.filter((m) => m.state === "pending").length
+
+// The server's words for a card, in the person's language; none when the catalog doesn't know the key (an older app).
+export function phrase(p: Phrase | undefined): string | undefined {
+  if (!p) return undefined
+  const text = t(p.key as MessageKey, p.params)
+  return text === p.key ? undefined : text
+}
+
+// A request in plain words: what the agent wants (else the summary), what approving does, the approve button's verb.
+export function requestWords(a: Pick<Approval, "title" | "consequence" | "actionLabel" | "summary">) {
+  return { title: phrase(a.title), summary: a.summary, consequence: phrase(a.consequence), action: phrase(a.actionLabel) }
+}
+
+// A question's suggested answers (zorel_ask_user: args {"options": [...]}).
+export function questionOptions(a: Pick<Approval, "args">): string[] {
+  try {
+    const v = (JSON.parse(a.args) as { options?: unknown }).options
+    return Array.isArray(v) ? v.filter((o): o is string => typeof o === "string" && o.trim() !== "") : []
+  } catch {
+    return []
+  }
+}
+
+// Newest first, so the request that just came in is on top.
+export const byNewest = <T extends { createdAt: number }>(items: ReadonlyArray<T>): T[] => [...items].sort((a, b) => b.createdAt - a.createdAt)

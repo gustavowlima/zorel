@@ -2,6 +2,7 @@ import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { LinkProvider } from "../link.tsx"
+import { PendingProvider } from "../pending.tsx"
 import { color } from "../theme.ts"
 
 // packages/i18n picks the language from navigator.language, which React Native doesn't set: give it the phone's
@@ -19,7 +20,9 @@ export default function Layout() {
       <ThemeProvider value={theme}>
         <StatusBar barStyle="light-content" />
         <LinkProvider>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
+          <PendingProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
+          </PendingProvider>
         </LinkProvider>
       </ThemeProvider>
     </SafeAreaProvider>

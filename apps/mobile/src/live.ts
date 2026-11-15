@@ -2,7 +2,7 @@
 // socket reconnects by itself; the hooks say when it's up or down, so a screen can say "Reconnecting…". A stream the
 // drop broke subscribes again, and its next snapshot replaces what the screen held (the server's rule: reconnect =
 // subscribe again). close() ends the socket (the app went to the background, or the session is being renewed).
-import { type ChatEvent, ChatNotFound, type ChatStatus, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
+import { type Approval, type ChatEvent, ChatNotFound, type ChatStatus, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
 import { Deferred, Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
@@ -25,6 +25,9 @@ const AGAIN = Schedule.spaced("1 second")
 export interface Live {
   readonly send: (payload: { chatId: string; clientId: string; text: string }) => Promise<{ readonly turnId: string }>
   readonly interrupt: (chatId: string, turnId?: string) => Promise<void>
+  // The open requests of every chat the person sees, and the ones that ended unanswered in the last 24 h.
+  readonly approvals: () => Promise<ReadonlyArray<Approval>>
+  readonly expired: () => Promise<ReadonlyArray<Approval>>
   // A chat's events, snapshot first; `onGone` when the chat no longer exists (or isn't the person's to see).
   readonly chat: (chatId: string, onEvent: (e: ChatEvent) => void, onGone: () => void) => () => void
   readonly statuses: (onStatus: (s: ChatStatus) => void) => () => void
@@ -71,6 +74,8 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
   return {
     send: (payload) => call((c) => c.send(payload)),
     interrupt: (chatId, turnId) => call((c) => c.interrupt(turnId ? { chatId, turnId } : { chatId })),
+    approvals: () => call((c) => c.approvals()),
+    expired: () => call((c) => c.expiredApprovals()),
     chat: (chatId, onEvent, onGone) =>
       follow(
         (c) => c.subscribeChat({ chatId }),

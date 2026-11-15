@@ -1,7 +1,8 @@
 // Getting around (design spec §4): no tab bar. A place's top has its large title on the left and, on the right, the
 // menu button (logo, an amber dot when someone waits on you, a chevron) that opens a floating menu anchored right. An
 // open screen's top has only a back icon, named "Back to {place}"; the iOS edge swipe and Android's Back do the same
-// (the native stack). The menu lists only places this version has; M3 adds Pending to `PLACES`.
+// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser), and
+// the button counts what waits on the person in Pending: requests, questions and memories.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
 import { forwardRef, type ReactNode, useState } from "react"
@@ -11,11 +12,15 @@ import { Chevron, Dot } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { Logo } from "./logo.tsx"
 import { T, styles as ui, type ViewRef } from "./ui.tsx"
-import { waitingCount } from "./view.ts"
+import { usePending } from "./pending.tsx"
 import { color, logoSize, margin, radius, size, space } from "./theme.ts"
 
-export type Place = "recent"
-const PLACES: ReadonlyArray<{ id: Place; href: "/"; label: () => string }> = [{ id: "recent", href: "/", label: () => t("mobile.menu.recent") }]
+export type Place = "pending" | "recent"
+type Href = "/" | "/pending"
+const PLACES: ReadonlyArray<{ id: Place; href: Href; label: () => string }> = [
+  { id: "pending", href: "/pending", label: () => t("mobile.menu.pending") },
+  { id: "recent", href: "/", label: () => t("mobile.menu.recent") }
+]
 
 // A place's top: the large title on the left, the screen's actions and the menu button on the right.
 export function PlaceTop({ title, place, count, actions, menuRef }: { title: string; place: Place; count?: number | undefined; actions?: ReactNode; menuRef?: React.Ref<ViewRef> }) {
@@ -34,8 +39,7 @@ export function PlaceTop({ title, place, count, actions, menuRef }: { title: str
 }
 
 const MenuButton = forwardRef<ViewRef, { onPress: () => void }>(function MenuButton({ onPress }, ref) {
-  const { statuses } = useLink()
-  const waiting = waitingCount(statuses)
+  const waiting = usePending().count
   return (
     <Pressable
       ref={ref}
@@ -61,7 +65,8 @@ const MenuButton = forwardRef<ViewRef, { onPress: () => void }>(function MenuBut
 // The floating menu: 300 wide, anchored right 8 below the button, over a dimmed screen. A tap outside or Back closes it.
 function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: () => void; place: Place; count?: number | undefined; top: number }) {
   const { team, state, forget } = useLink()
-  const go = (href: "/") => {
+  const pending = usePending().count
+  const go = (href: Href) => {
     onClose()
     router.navigate(href)
   }
@@ -99,6 +104,13 @@ function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: ()
                 <T kind="small" tone="muted">
                   {count}
                 </T>
+              )}
+              {p.id === "pending" && pending > 0 && (
+                <View style={styles.badge}>
+                  <T kind="label" strong="bold" style={styles.badgeText}>
+                    {pending}
+                  </T>
+                </View>
               )}
             </Pressable>
           )
@@ -144,6 +156,8 @@ const styles = StyleSheet.create({
   menuDot: { position: "absolute", right: -3, top: -3 },
   menu: { position: "absolute", right: margin.list, width: size.menuWidth, padding: space.s, borderRadius: radius.menu, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
   item: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.menuItem, paddingHorizontal: space.m, borderRadius: radius.button },
+  badge: { minWidth: space.xl, paddingHorizontal: space.s - 2, borderRadius: radius.round, backgroundColor: color.warning, alignItems: "center" },
+  badgeText: { color: color.frame },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.borderStrong, marginVertical: space.xs },
   back: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong }
 })
