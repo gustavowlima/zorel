@@ -8,7 +8,7 @@ import { type FolderListing, MAX_FOLDERS, WorkspaceInvalid } from "@zorel/contra
 import { Context } from "effect"
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
 export interface FolderLimit {
   readonly roots: ReadonlyArray<string> // absolute; the folders projects are picked from
@@ -56,6 +56,19 @@ function bounds(limit: FolderLimit) {
   const mayAsk = (raw: string) => roots.some((r) => inside(raw, r.written) || inside(raw, r.real))
   return { roots, allows, mayAsk }
 }
+
+// Whether a team server takes `path` as a project's folder (QA C1): the listing's own rule, on the real path, so a
+// project can only be pointed where the picker could have gone. A folder that doesn't exist yet (a clone's target) is
+// judged by its parent's real path plus its name.
+export function folderAllowed(limit: FolderLimit, path: string): boolean {
+  if (!isAbsolute(path) || path.includes("\0")) return false
+  const raw = resolve(path)
+  const parent = realOf(dirname(raw))
+  const real = realOf(raw) ?? (parent && join(parent, basename(raw)))
+  return !!real && bounds(limit).allows(real)
+}
+// Whether `path` names the folder a project already has (`current`, stored real): written as it is, or leading there.
+export const sameFolder = (path: string, current: string) => path === current || realOf(path) === current
 
 export function listFolders(dir: string | undefined, home = homedir(), limit?: FolderLimit): FolderListing {
   const b = limit && bounds(limit)

@@ -4,7 +4,7 @@
 // only its approvals and codes). Its own server, so its device claims don't count against another file's limit.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
@@ -259,6 +259,46 @@ test("the team computer's folders, to make a project from the phone: read, unsig
   const asMember = await member.bearer()
   const listed = await fetch(`${base}/api/folders`, { headers: asMember })
   expect([listed.status, await listed.json()]).toEqual([403, { error: "admins_only" }])
+})
+
+test("a project's folder on a team server: an admin's choice, inside the roots, by its real path (QA C1)", async () => {
+  for (const d of ["app", "vitrine"]) mkdirSync(join(projects, d), { recursive: true })
+  symlinkSync(join(disk, "fora"), join(projects, "atalho")) // a link inside the root that leads out
+  // A member's computer (no signature in the way: a computer doesn't sign), and the owner's.
+  const caio = await device(issueCode(a.db, { role: "member" }).code, "computer", "Caio")
+  const caioPerson = (a.db.query("SELECT person_id FROM devices WHERE id = ?").get(caio.id) as { person_id: string }).person_id
+  const call = (headers: Record<string, string>) => async (method: string, path: string, body: unknown) => {
+    const res = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
+    return [res.status, (await res.json()) as unknown] as [number, unknown]
+  }
+  const asOwner = call(asComputer)
+  const asCaio = call(await caio.bearer())
+  const FORBIDDEN: [number, unknown] = [400, { _tag: "WorkspaceInvalid", reason: "forbidden" }]
+  const project = (path: string) => ({ name: "App", brief: "", path })
+
+  // Creating: a member never picks the server's folder, not even inside the roots, nor clones into one.
+  expect(await asCaio("POST", "/api/projects", project(join(projects, "app")))).toEqual(FORBIDDEN)
+  expect(await asCaio("POST", "/api/projects", { name: "X", brief: "", repository: "https://example.com/x.git" })).toEqual(FORBIDDEN)
+  expect((await asCaio("POST", "/api/projects", { name: "Sem pasta", brief: "" }))[0]).toBe(200) // no folder: still theirs to make
+  // An admin, outside the roots: refused, a link that leads out included; a clone's target too, before anything is cloned.
+  for (const outside of [join(disk, "fora"), "/etc", join(projects, "atalho"), join(projects, ".ssh"), dir])
+    expect([outside, ...(await asOwner("POST", "/api/projects", project(outside)))]).toEqual([outside, ...FORBIDDEN])
+  expect(await asOwner("POST", "/api/projects", { name: "X", brief: "", repository: "https://example.com/x.git", path: join(disk, "fora", "x") })).toEqual(FORBIDDEN)
+  // An admin, inside: made.
+  const [status, made] = await asOwner("POST", "/api/projects", project(join(projects, "app")))
+  expect([status, (made as { path: string }).path]).toEqual([200, join(projects, "app")])
+  const id = (made as { id: string }).id
+
+  // Changing it: the member (now in the project) can't move it; sending the folder it has, with a new name, is fine.
+  expect((await asOwner("PUT", `/api/team/projects/${id}/members`, { personId: caioPerson, member: true }))[0]).toBe(200)
+  expect(await asCaio("PATCH", `/api/projects/${id}`, { path: join(projects, "vitrine") })).toEqual(FORBIDDEN)
+  expect(await asCaio("PATCH", `/api/projects/${id}`, { path: join(disk, "fora") })).toEqual(FORBIDDEN)
+  const renamed = await asCaio("PATCH", `/api/projects/${id}`, { name: "App 2", brief: "", path: join(projects, "app") }) // the desktop's settings
+  expect([renamed[0], (renamed[1] as { name: string }).name]).toEqual([200, "App 2"])
+  for (const outside of [join(disk, "fora"), join(projects, "atalho"), "/etc"])
+    expect([outside, ...(await asOwner("PATCH", `/api/projects/${id}`, { path: outside }))]).toEqual([outside, ...FORBIDDEN])
+  const moved = await asOwner("PATCH", `/api/projects/${id}`, { path: join(projects, "vitrine") })
+  expect([moved[0], (moved[1] as { path: string }).path]).toEqual([200, join(projects, "vitrine")])
 })
 
 test("removing another device is global; disconnecting this phone itself is work", async () => {
