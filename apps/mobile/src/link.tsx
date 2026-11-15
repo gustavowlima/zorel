@@ -100,7 +100,11 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
       if (timer) clearTimeout(timer)
-      current?.close()
+      // Closed (background, renewal, another phone): screens drop their streams and subscribe again on the next one.
+      if (current) {
+        current.close()
+        setLive(null)
+      }
     }
   }, [key, front, removed, generation])
 
