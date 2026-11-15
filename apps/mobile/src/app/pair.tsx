@@ -3,8 +3,9 @@
 // only its public half is sent. Errors show at the top and outline the field at fault; a wrong format only after
 // leaving the field. An invite link with the team's fingerprint (zorel://pair?url=…&code=…&fp=…) opens on "Join the
 // {team} team". One without it (QA M2-1: anyone can write such a link, and the team name comes from that address)
-// first shows the address large and asks before the phone contacts it; after joining, it shows the safety words to
-// compare with the computer's, and the phone is kept only if they match.
+// first shows the address large and asks before the phone contacts it. Every pairing without the fingerprint (that
+// invite, or a code typed by hand: QA revision 5, P2) shows the safety words after joining, to compare with the
+// computer's, and the phone is kept only if they match. The QR carries the fingerprint and checks it: no words there.
 import { locale, t } from "@zorel/i18n"
 import { CameraView, useCameraPermissions } from "expo-camera"
 import { getRandomBytes } from "expo-crypto"
@@ -16,7 +17,7 @@ import { teamOf, useLink } from "../link.tsx"
 import { Logo } from "../logo.tsx"
 import { BackButton } from "../nav.tsx"
 import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
-import { wordsFor } from "../pairing-words.ts"
+import { needsWords, wordsFor } from "../pairing-words.ts"
 import { httpCall } from "../server.ts"
 import { color, logoSize, margin, radius, space } from "../theme.ts"
 import { Button, Choice, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
@@ -45,7 +46,7 @@ export default function Connect() {
   const [pending, setPending] = useState<{ pairing: Pairing; team: string | undefined } | undefined>(undefined)
   const [done, setDone] = useState<Device | undefined>(undefined)
   const [checking, setChecking] = useState<Pairing | undefined>(undefined) // a link without fp, before any contact
-  const [verify, setVerify] = useState<{ device: Device; words: ReadonlyArray<string> } | undefined>(undefined)
+  const [verify, setVerify] = useState<{ device: Device; words: ReadonlyArray<string>; invite: boolean } | undefined>(undefined)
   const [waitUntil, setWaitUntil] = useState(0)
   const [now, setNow] = useState(Date.now())
   const [permission, requestPermission] = useCameraPermissions()
@@ -83,11 +84,12 @@ export default function Connect() {
       }
       const claimed = await claim(p, phone.trim() || t("mobile.connect.defaultPhoneName"), newSecretKey(getRandomBytes(48)), httpCall, name)
       const device: Device = { ...claimed, team: info.name, person: name?.trim() || undefined }
-      // An invite without the team's fingerprint: kept only once the person sees the same words as the computer.
-      if ((from === "invite" || inviteOnly) && !p.fp) {
+      // Without the team's fingerprint (an invite without it, a code typed by hand): kept only once the person sees the
+      // same words as the computer.
+      if (needsWords(p)) {
         const safety = wordsFor(device.fingerprint, p.code, locale())
         if (!safety) throw new PairingError("wrong_server")
-        setVerify({ device, words: safety })
+        setVerify({ device, words: safety, invite: from === "invite" || inviteOnly })
         setStep("words")
         return
       }
@@ -211,7 +213,7 @@ export default function Connect() {
           {t("mobile.connect.wordsTitle")}
         </T>
         <T kind="body" tone="secondary">
-          {t("mobile.connect.wordsBody", { count: verify.words.length })}
+          {t(verify.invite ? "mobile.connect.wordsBody" : "mobile.connect.wordsBodyCode", { count: verify.words.length })}
         </T>
         <View style={styles.words} accessibilityRole="list">
           {verify.words.map((w, i) => (
