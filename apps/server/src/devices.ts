@@ -11,7 +11,7 @@ import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
-import { issueCode, peekCode, useCode } from "./pairing.ts"
+import { issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
 import { Store } from "./db.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { Runtime } from "./runtime.ts"
@@ -121,7 +121,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const { code, expiresAt } = issueCode(a.db, { personId: me.id })
       auditRaw(a.db, { action: "device.code_made", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
-      return reply({ code, expiresAt, qr: JSON.stringify({ v: 1, url: mode.publicUrl.origin, code, fp: identity.fingerprint }) })
+      return reply(pairingOffer({ code, expiresAt }, { url: mode.publicUrl.origin, fp: identity.fingerprint }))
     })
   )
 

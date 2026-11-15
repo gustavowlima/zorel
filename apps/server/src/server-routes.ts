@@ -118,5 +118,5 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live), deviceRoutes(mode, a, identity, live))
+  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint }), deviceRoutes(mode, a, identity, live))
 }
