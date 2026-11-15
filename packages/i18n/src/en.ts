@@ -2688,6 +2688,22 @@ export const en = {
       failed: "Couldn't open this conversation.",
       empty: "Start the conversation"
     },
+    confirm: {
+      ifConfirm: "If you confirm: {consequence}",
+      lockFailed: "Couldn't confirm it's you. Nothing changed.",
+      noLock: "Turn on Face ID or a passcode to do this from here.",
+      clock: "Your phone's clock is off. Turn on automatic time and try again.",
+      forbidden: "You don't have permission for this in this team.",
+      offline: "Offline: nothing was sent.",
+      failed: "That didn't work. Nothing changed.",
+      needsConnection: "Needs a connection"
+    },
+    cut: {
+      session_ended: "The secure connection expired. Reconnecting…",
+      device_removed: "This phone was disconnected.",
+      access_changed: "Your access changed. Updating…",
+      tapToContinue: "The secure connection expired. Tap to continue."
+    },
     cancel: "Cancel"
   }
 }

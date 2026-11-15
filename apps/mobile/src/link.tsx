@@ -2,14 +2,18 @@
 // every screen reads from it (each chat's status, the agents, which lists changed). In the background the socket
 // closes; back in front it opens again with a fresh session and every screen subscribes again (the snapshot replaces
 // what it held). A session is renewed a little before its hour ends by reconnecting with the new bearer.
+// The team server also ends sockets on its own (cuts.ts): the browser and terminals report the code here; the
+// conversation's socket is cut without one, so when it drops the link asks the server again (a renewed session
+// reconnects, a removed phone shows as removed).
 import type { Agent } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { AppState } from "react-native"
 import { forgetDevice, loadDevice, saveDevice } from "./device-store.ts"
+import type { Cut } from "./cuts.ts"
 import { connect, type Live, type LinkState } from "./live.ts"
 import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
-import { dropSession, httpCall, listAgents, session } from "./server.ts"
+import { dropSession, httpCall, listAgents, session, sessionToken } from "./server.ts"
 
 const RENEW_BEFORE = 90_000
 const RETRY_AFTER = 5_000
@@ -27,6 +31,7 @@ type LinkValue = {
   readonly signIn: (d: Device) => Promise<void>
   readonly forget: () => Promise<void>
   readonly report: (e: unknown) => void // a request failed: a removed phone shows as removed
+  readonly cut: (c: Cut) => void // a socket was ended by the server, with its reason
 }
 
 const Ctx = createContext<LinkValue | null>(null)
@@ -80,8 +85,26 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       (s) => {
         if (cancelled) return
         setProblem(undefined)
+        // A drop after being live: the server may have cut it (session over, phone removed, access changed). Asking
+        // again renews an ended session (then reconnect with it) or finds the phone removed.
+        let wasLive = false
+        const probe = () =>
+          listAgents(device).then(
+            () => {
+              if (!cancelled && sessionToken() !== s.token) setGeneration((g) => g + 1)
+            },
+            (e: unknown) => {
+              if (!cancelled && e instanceof PairingError && e.code === "signed_out") setRemoved(true)
+            }
+          )
         current = connect(device, s.token, (st) => {
-          if (!cancelled) setState(st)
+          if (cancelled) return
+          setState(st)
+          if (st === "live") wasLive = true
+          else if (wasLive) {
+            wasLive = false
+            void probe()
+          }
         })
         setLive(current)
         timer = setTimeout(() => {
@@ -137,6 +160,13 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     }
   }, [live, report])
 
+  const cut = useCallback((c: Cut) => {
+    if (c === "device_removed") return setRemoved(true)
+    if (c === "session_ended") dropSession()
+    if (c === "access_changed") setChatsChanged((n) => n + 1)
+    setGeneration((g) => g + 1)
+  }, [])
+
   const signIn = useCallback(async (d: Device) => {
     dropSession()
     await saveDevice(d)
@@ -159,8 +189,8 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   }, [live])
 
   const value = useMemo<LinkValue>(
-    () => ({ device, team: device ? teamOf(device) : "", live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report }),
-    [device, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report]
+    () => ({ device, team: device ? teamOf(device) : "", live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut }),
+    [device, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut]
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
