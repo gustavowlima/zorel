@@ -9,6 +9,7 @@ import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
 import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } from "./devices.ts"
+import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 
@@ -49,6 +50,7 @@ const jsonOf = (raw: Uint8Array): unknown => {
 
 export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
+  const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
   // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
   // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).
@@ -95,7 +97,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const device = person.deviceId ? yield* deviceCheck(req, person.deviceId) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(FolderRoots, folderLimit))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.

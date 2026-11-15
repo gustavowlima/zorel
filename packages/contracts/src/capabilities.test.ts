@@ -41,6 +41,7 @@ describe("capabilities", () => {
     expect(capabilityOf("POST", "/api/approvals/a1")).toBe("decide")
     expect(capabilityOf("GET", "/api/terminals", { upgrade: true })).toBe("decide")
     expect(capabilityOf("GET", "/api/terminals")).toBe("read")
+    expect(capabilityOf("GET", "/api/folders")).toBe("read") // the team computer's folders, for a new project
     expect(capabilityOf("PATCH", "/api/agents/a1")).toBe("global")
     expect(capabilityOf("DELETE", "/api/chats/c1")).toBe("global")
     expect(capabilityOf("POST", "/api/some/new/route")).toBe("global") // unclassified: signed until someone decides
