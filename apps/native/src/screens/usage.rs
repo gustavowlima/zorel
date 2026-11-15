@@ -1,11 +1,11 @@
 // Usage (apps/web/src/features/usage.tsx, ARCHITECTURE §10.2): what the agents consumed, from Zorel's own records.
-// The strip holds the metric (cost or tokens) and the range (this month, 7 or 30 days). Below: the headline number
-// beside the days as stacked areas by provider (each provider its colour, its logo, its share), four quiet
-// totals, each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
+// The strip holds the metric (cost, or tokens with the dev tools) and the range (this month, 7 or 30 days). Below: the
+// headline number beside the days as stacked areas by provider (each provider its colour, its logo, its share), four
+// quiet totals in tokens (dev tools only: design spec phase 3 §1 keeps the unit there), each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
 // account, as ranked bars) and the most expensive turns (each opens its chat). Subscriptions show the API equivalent.
 use std::rc::Rc;
 
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use crate::ui::type_scale::{Step, TypeStep};
@@ -148,6 +148,7 @@ impl Usage {
     /// The strip's controls: the metric and the range, quiet, on its right.
     pub fn tabs(usage: &Entity<Self>, cx: &App) -> AnyElement {
         let this = usage.read(cx);
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
         let (v1, v2) = (usage.downgrade(), usage.downgrade());
         let metric: segmented::OnPick = Rc::new(move |ix, _, cx| {
             let _ = v1.update(cx, |this, cx| {
@@ -166,19 +167,22 @@ impl Usage {
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(
-                Segmented::new(
-                    "usage-metric",
-                    t!("usage.metric").into_owned(),
-                    vec![
-                        t!("usage.metricCost").into_owned().into(),
-                        t!("usage.metricTokens").into_owned().into(),
-                    ],
-                    this.metric,
-                    metric,
+            // Cost or tokens: the unit is a dev tool; without them the page is in money only.
+            .when(dev, |d| {
+                d.child(
+                    Segmented::new(
+                        "usage-metric",
+                        t!("usage.metric").into_owned(),
+                        vec![
+                            t!("usage.metricCost").into_owned().into(),
+                            t!("usage.metricTokens").into_owned().into(),
+                        ],
+                        this.metric,
+                        metric,
+                    )
+                    .quiet(),
                 )
-                .quiet(),
-            )
+            })
             .child(
                 Segmented::new(
                     "usage-range",
@@ -214,6 +218,10 @@ impl Usage {
 
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+        if !dev {
+            self.metric = 0;
+        }
         let now = format::now_ms();
         let since = start_of(RANGES[self.range], now);
         let rows: Vec<UsageRow> = match &self.rows {
@@ -230,7 +238,9 @@ impl Usage {
                     .px(px(space::X8))
                     .py(px(space::X6))
                     .child(crate::ui::skeleton::card("usage-sk-headline", 340., window, cx))
-                    .child(crate::ui::skeleton::tiles("usage-sk-tiles", 4, window, cx))
+                    .when(dev, |d| {
+                        d.child(crate::ui::skeleton::tiles("usage-sk-tiles", 4, window, cx))
+                    })
                     .child(crate::ui::skeleton::card("usage-sk-limits", 280., window, cx))
                     .into_any_element();
             }
@@ -257,7 +267,7 @@ impl Usage {
             ))
         } else {
             page.child(self.headline(&rows, since, now, window, cx))
-                .child(self.totals(&rows, window))
+                .when(dev, |d| d.child(self.totals(&rows, window)))
                 .children(self.subscriptions(now, window, cx))
                 .child(self.breakdown(&rows, window, cx))
                 .child(self.top_turns(window, cx))
@@ -725,6 +735,7 @@ impl Usage {
     /// The most expensive turns in the range: chat, agent and model, tokens, cost; a row opens its chat.
     fn top_turns(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
         let store = self.store.read(cx);
         let rows: Vec<AnyElement> = self
             .top
@@ -732,12 +743,15 @@ impl Usage {
             .take(6)
             .map(|turn| {
                 let chat = turn.chat_id.clone();
-                let detail = format!(
-                    "{} · {} · {}",
+                let mut detail = format!(
+                    "{} · {}",
                     store.agent_name(turn.agent_id.as_deref()),
                     labels::model_name(&turn.model, &store.models),
-                    format::compact(turn.input_tokens + turn.output_tokens),
                 );
+                // Its size in tokens, a dev tool.
+                if dev {
+                    detail = format!("{detail} · {}", format::compact(turn.input_tokens + turn.output_tokens));
+                }
                 div()
                     .id(SharedString::from(format!("top-turn-{}", turn.turn_id)))
                     .flex()

@@ -3,6 +3,7 @@
 // (instructions, memories, skills, summary, messages) against the model's window, the free room, what the last reply
 // read, when Zorel compacts on its own, and two ways out: compact now or start a new chat. The server estimates the
 // numbers from the turn it would send (~4 characters a token); the screen reads them on open and after each turn.
+// Tokens are a dev tool (design spec phase 3 §1): without them the parts show as shares and the counts stay out.
 use super::*;
 
 use crate::net::types::{ContextUsage, ContextUsagePartsItemId as Part};
@@ -59,12 +60,17 @@ fn ratio_of(usage: &ContextUsage) -> Option<f64> {
 }
 
 /// The meter: the ring as a popover's trigger, the details inside.
-pub(super) fn meter(chat: WeakEntity<ChatScreen>, usage: Option<ContextUsage>, window: &mut Window) -> AnyElement {
+pub(super) fn meter(
+    chat: WeakEntity<ChatScreen>,
+    usage: Option<ContextUsage>,
+    dev: bool,
+    window: &mut Window,
+) -> AnyElement {
     let p = theme::palette(window);
     let ratio = usage.as_ref().and_then(ratio_of);
     let label = match (&usage, ratio) {
         (Some(_), Some(r)) => t!("context.used", percent = format::percent(r)).into_owned(),
-        (Some(u), None) => t!("context.tokensOnly", tokens = format::compact(u.used_tokens)).into_owned(),
+        (Some(u), None) if dev => t!("context.tokensOnly", tokens = format::compact(u.used_tokens)).into_owned(),
         _ => t!("context.title").into_owned(),
     };
     let tone = if ratio.is_some_and(|r| r >= ALERT) {
@@ -75,7 +81,12 @@ pub(super) fn meter(chat: WeakEntity<ChatScreen>, usage: Option<ContextUsage>, w
     let trigger = Button::mark(
         "context-meter",
         crate::ui::ring::ring(ratio.unwrap_or(0.) as f32, 18., 2.5, tone, p.border_strong),
-        format!("{} · {label}", t!("context.title")),
+        // "Context · 42% used"; only "Context" when the label is that already.
+        if label == t!("context.title") {
+            label
+        } else {
+            format!("{} · {label}", t!("context.title"))
+        },
     )
     .round();
     gpui_kit::component::popover::Popover::new("context-popover")
@@ -85,7 +96,7 @@ pub(super) fn meter(chat: WeakEntity<ChatScreen>, usage: Option<ContextUsage>, w
         .trigger(trigger)
         .content(move |_, window, cx| {
             let popover = cx.entity();
-            details(chat.clone(), usage.clone(), popover, window)
+            details(chat.clone(), usage.clone(), dev, popover, window)
         })
         .into_any_element()
 }
@@ -93,6 +104,7 @@ pub(super) fn meter(chat: WeakEntity<ChatScreen>, usage: Option<ContextUsage>, w
 fn details(
     chat: WeakEntity<ChatScreen>,
     usage: Option<ContextUsage>,
+    dev: bool,
     popover: Entity<gpui_kit::component::popover::PopoverState>,
     window: &mut Window,
 ) -> AnyElement {
@@ -131,7 +143,11 @@ fn details(
                     .text_color(p.text_secondary)
                     .child(name),
             )
-            .child(div().child(format::compact(tokens)))
+            .child(div().tabular_nums().child(if dev {
+                format::compact(tokens)
+            } else {
+                format::percent(tokens / total)
+            }))
     };
     let (compact, fresh) = (chat.clone(), chat);
     let (close_a, close_b) = (popover.clone(), popover);
@@ -180,20 +196,24 @@ fn details(
                                 .bg(color_of(x.id, p))
                         })),
                 )
-                .child(
-                    div()
-                        .type_size(TypeScale::Body)
-                        .text_color(p.text_muted)
-                        .child(match usage.window_tokens {
-                            Some(w) => t!(
-                                "context.ofWindow",
-                                used = format::compact(usage.used_tokens),
-                                window = format::compact(w)
-                            )
-                            .into_owned(),
-                            None => t!("context.windowUnknown", used = format::compact(usage.used_tokens)).into_owned(),
-                        }),
-                )
+                .when(dev, |d| {
+                    d.child(
+                        div()
+                            .type_size(TypeScale::Body)
+                            .text_color(p.text_muted)
+                            .child(match usage.window_tokens {
+                                Some(w) => t!(
+                                    "context.ofWindow",
+                                    used = format::compact(usage.used_tokens),
+                                    window = format::compact(w)
+                                )
+                                .into_owned(),
+                                None => {
+                                    t!("context.windowUnknown", used = format::compact(usage.used_tokens)).into_owned()
+                                }
+                            }),
+                    )
+                })
                 .child(
                     div()
                         .flex()
@@ -208,7 +228,7 @@ fn details(
                             d.child(line(dot(p.bg_control), t!("context.free").into_owned(), f))
                         }),
                 )
-                .when_some(usage.last_input_tokens, |d, n| {
+                .when_some(usage.last_input_tokens.filter(|_| dev), |d, n| {
                     d.child(
                         div()
                             .type_size(TypeScale::Body)

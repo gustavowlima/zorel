@@ -210,7 +210,8 @@ impl ChatScreen {
         composer.update(cx, |c, _| {
             c.set_tools(Rc::new(move |window, cx| {
                 let usage = chat.upgrade().and_then(|v| v.read(cx).context.clone());
-                let meter = context::meter(chat.clone(), usage, window);
+                let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+                let meter = context::meter(chat.clone(), usage, dev, window);
                 let level = chat.upgrade().and_then(|v| {
                     let v = v.read(cx);
                     v.store.read(cx).chat(&v.chat_id).and_then(|c| c.access)
