@@ -3,6 +3,7 @@
 // still; drag the ground to pan, a point to pull it, the wheel or the buttons to zoom; the pointer lights a point's
 // links and names them. A point opens a panel: the facts that prove it, what it's linked to, and bridges to other
 // projects' points (connect / disconnect). A point whose facts all wait for review breathes.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::{cell::Cell, collections::HashSet, rc::Rc};
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -838,12 +839,7 @@ impl MemoryScreen {
                                     .text_color(color(&pt.kind, p))
                                     .child(t!(format!("memory.kind.{}", pt.kind)).into_owned().to_uppercase()),
                             )
-                            .child(
-                                div()
-                                    .text_size(px(18.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(pt.name.clone()),
-                            ),
+                            .child(div().type_step(Step::Title).child(pt.name.clone())),
                     )
                     .child(
                         Button::icon_only("map-panel-close", IconName::X, t!("common.close").into_owned())

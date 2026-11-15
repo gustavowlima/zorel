@@ -383,9 +383,7 @@ impl Onboarding {
             .child(words(
                 div()
                     .mt(px(space::X10))
-                    .text_size(px(34.))
-                    .line_height(px(42.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .type_step(TypeScale::Display)
                     .child(t!("firstRun.openingTitle").into_owned()),
                 "opening-title",
                 0,
@@ -393,7 +391,8 @@ impl Onboarding {
             .child(words(
                 div()
                     .mt(px(space::X2_5))
-                    .text_size(px(16.))
+                    .type_step(TypeScale::Lead)
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(p.text_secondary)
                     .child(t!("firstRun.openingLede").into_owned()),
                 "opening-lede",
@@ -735,13 +734,7 @@ fn heading(title: String, lede: String, p: &Palette) -> Div {
         .flex_1()
         .min_w_0()
         .gap(px(space::X2))
-        .child(
-            div()
-                .text_size(px(28.))
-                .line_height(px(34.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
+        .child(div().type_step(TypeScale::Display).child(title))
         .child(
             div()
                 .type_step(TypeScale::Lead)
@@ -867,13 +860,13 @@ pub(crate) fn ready(
                 .max_w(px(520.))
                 .child(
                     div()
-                        .text_size(px(30.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .type_step(TypeScale::Display)
                         .child(t!("firstRun.readyTitle", name = agent.name).into_owned()),
                 )
                 .child(
                     div()
-                        .text_size(px(16.))
+                        .type_step(TypeScale::Lead)
+                        .font_weight(FontWeight::NORMAL)
                         .text_color(p.text_secondary)
                         .child(t!("firstRun.readyLede").into_owned()),
                 ),

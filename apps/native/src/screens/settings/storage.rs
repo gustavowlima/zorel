@@ -2,6 +2,7 @@
 // by what it holds (one bar split into parts, its legend under it), by project, the largest chats, and what can be
 // cleaned up safely; then moving the workspace to another computer (export one file; import replaces this
 // workspace at the next start, the current one kept as a backup). Measured on open and on demand; cleanups ask first.
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::Value;
@@ -145,12 +146,7 @@ impl Settings {
                                     .text_color(p.text_muted)
                                     .child(t!("storage.onThisComputer").into_owned()),
                             )
-                            .child(
-                                div()
-                                    .text_size(px(40.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format::bytes(total)),
-                            )
+                            .child(div().type_step(Step::Display).child(format::bytes(total)))
                             .child(div().text_sm().text_color(p.text_muted).child(measured)),
                     )
                     .child(

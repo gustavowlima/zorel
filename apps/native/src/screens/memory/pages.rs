@@ -2,6 +2,7 @@
 // folder) that agents search, read and write as versions. The list on the left (pinned first, by owner, a search),
 // the page on the right: read as Markdown, edited in place, pinned (its title then goes into every turn there), and
 // every save a version that can come back. New page asks for a title, an owner and the text.
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{
     assets::IconName,
     base::input::{Textarea, TextareaState},
@@ -494,12 +495,7 @@ impl MemoryScreen {
                             .flex_1()
                             .min_w_0()
                             .gap(px(space::X1))
-                            .child(
-                                div()
-                                    .text_size(px(20.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(pg.title.clone()),
-                            )
+                            .child(div().type_step(Step::Title).child(pg.title.clone()))
                             .child(div().text_sm().text_color(p.text_muted).child(where_))
                             .when_some(pg.file.clone(), |d, f| {
                                 d.child(
@@ -655,12 +651,7 @@ impl MemoryScreen {
         .filled();
         let ready = !self.pages.title.read(cx).value().trim().is_empty();
         Self::column()
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t!("pages.new").into_owned()),
-            )
+            .child(div().type_step(Step::Title).child(t!("pages.new").into_owned()))
             .child(
                 div()
                     .flex()

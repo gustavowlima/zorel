@@ -4,6 +4,7 @@
 // id on API providers, and, for engines that reason, the level as a segmented choice. Picking closes it.
 // ponytail: each account's limits (web LimitWindows) and "Set up" open Settings › Providers once that screen exists;
 // until then the sidebar's usage popover shows the limits.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -374,7 +375,7 @@ impl ModelPicker {
                                 .absolute()
                                 .bottom(px(2.))
                                 .right(px(2.))
-                                .size(px(14.))
+                                .size(px(18.))
                                 .rounded_full()
                                 .bg(p.bg_raised)
                                 .border_1()
@@ -382,7 +383,7 @@ impl ModelPicker {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .text_size(px(9.))
+                                .type_step(Step::Label)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(badge),
                         )

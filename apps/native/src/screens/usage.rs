@@ -3,6 +3,7 @@
 // beside the days as stacked areas by provider (each provider its colour, its logo, its share), four quiet
 // totals, each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
 // account, as ranked bars) and the most expensive turns (each opens its chat). Subscriptions show the API equivalent.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::*;
@@ -395,12 +396,7 @@ impl Usage {
                             .flex()
                             .flex_col()
                             .gap(px(space::X1))
-                            .child(
-                                div()
-                                    .text_size(px(40.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(self.show(total)),
-                            )
+                            .child(div().type_step(Step::Display).child(self.show(total)))
                             .child(div().text_sm().text_color(p.text_muted).child(format!(
                                 "{} · {}",
                                 tn("usage.turnCount", turns as i64),
@@ -450,7 +446,7 @@ impl Usage {
                 .border_1()
                 .border_color(p.border)
                 .child(div().text_xs().text_color(p.text_muted).child(label))
-                .child(div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(div().type_step(Step::Title).child(value))
         };
         div()
             .flex()

@@ -4,6 +4,7 @@
 // saved version, any older one restorable). Profile and access edit a draft that one Save (in the head) saves, with
 // Discard; the limits and a forgotten memory apply at once. ⋯ archives or deletes it (never the last agent).
 // ponytail: the failover list editor and its own computer (container/host, lent folders) come with Settings.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -348,13 +349,7 @@ impl AgentPage {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(a.name.clone()),
-                    )
+                    .child(div().type_step(Step::Title).truncate().child(a.name.clone()))
                     .child(div().text_sm().text_color(p.text_muted).child(subtitle)),
             )
             .when(dirty, |d| {

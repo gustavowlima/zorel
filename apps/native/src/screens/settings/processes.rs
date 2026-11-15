@@ -3,6 +3,7 @@
 // where it goes by part; then what runs in the background now, read every 5 s while the section shows: servers the
 // agents started (Stop), shells (Close), agent sessions (Close), connections (Disconnect), each with its use.
 use super::*;
+use crate::ui::type_scale::{Step, TypeStep};
 
 use crate::{
     format,
@@ -339,7 +340,7 @@ impl Settings {
                         .child(div().size(px(8.)).rounded_full().bg(color))
                         .child(label),
                 )
-                .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(div().type_step(Step::Title).child(value))
                 .child(div().text_xs().text_color(p.text_dim).child(hint))
         };
         div()
