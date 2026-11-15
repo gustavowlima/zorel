@@ -876,6 +876,7 @@ export const part3 = {
       checkContinue: "É o endereço certo",
       wordsTitle: "Confira as palavras",
       wordsBody: { one: "Peça a quem convidou para abrir o convite no Zorel do computador. Esta palavra precisa ser a mesma que aparece lá.", other: "Peça a quem convidou para abrir o convite no Zorel do computador. Estas {count} palavras precisam ser as mesmas que aparecem lá, nesta ordem." },
+      wordsBodyCode: { one: "No computador, Ajustes › Celular mostra uma palavra ao lado do código. Ela precisa ser a mesma.", other: "No computador, Ajustes › Celular mostra {count} palavras ao lado do código. Elas precisam ser as mesmas, nesta ordem." },
       word: "Palavra {n} de {count}: {word}",
       wordsSame: "São as mesmas",
       wordsDifferent: "São diferentes",

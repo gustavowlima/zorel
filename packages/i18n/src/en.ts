@@ -2484,6 +2484,7 @@ export const en = {
       checkContinue: "It's the right address",
       wordsTitle: "Check the words",
       wordsBody: { one: "Ask whoever invited you to open the invite in Zorel on their computer. This word must be the same one shown there.", other: "Ask whoever invited you to open the invite in Zorel on their computer. These {count} words must be the same ones shown there, in this order." },
+      wordsBodyCode: { one: "On the computer, Settings › Phone shows a word next to the code. It must be the same one.", other: "On the computer, Settings › Phone shows {count} words next to the code. They must be the same ones, in this order." },
       word: "Word {n} of {count}: {word}",
       wordsSame: "They match",
       wordsDifferent: "They're different",
