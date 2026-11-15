@@ -190,6 +190,12 @@ fn entries(accounts: &[ProviderAccount], models: &[ModelInfo]) -> Vec<Entry> {
 }
 
 /// The entry a choice belongs to: its account, else the provider's default account, else the provider.
+/// Whether two choices are the same model on the same account; no account is the provider's default one, so they're
+/// compared by the account entry each lands on (`entry`).
+fn same_choice(a: &ModelChoice, b: &ModelChoice, entry: impl Fn(&ModelChoice) -> Option<usize>) -> bool {
+    a.model == b.model && (a.account_id == b.account_id || entry(a) == entry(b))
+}
+
 fn entry_of(entries: &[Entry], v: &ModelChoice) -> Option<usize> {
     let provider = split_model(&v.model).0;
     let mine = |e: &&Entry| e.provider == provider;
@@ -285,9 +291,12 @@ impl ModelPicker {
         }
     }
 
-    /// The choice is the agent's own model: the button says Automatic.
-    fn is_auto(&self) -> bool {
-        self.auto.as_ref().is_some_and(|(c, _)| c.model == self.value.model)
+    /// The choice is the agent's own, model and account: the button says Automatic. Its model on another account is
+    /// the person's pick (the button names the account then). The effort isn't compared: it's a dev tool, shown apart.
+    fn is_auto(&self, entries: &[Entry]) -> bool {
+        self.auto
+            .as_ref()
+            .is_some_and(|(c, _)| same_choice(c, &self.value, |v| entry_of(entries, v)))
     }
 
     /// Back to the agent's own model.
@@ -490,7 +499,7 @@ impl ModelPicker {
                         "model-auto",
                         t!("model.autoRecommended").into_owned(),
                         Some(t!("model.autoHint", name = name).into_owned()),
-                        self.is_auto(),
+                        self.is_auto(&entries),
                         window,
                         cx,
                     )
@@ -770,7 +779,7 @@ impl ModelPicker {
                     .map(|e| e.label.clone())
             })
             .flatten();
-        let auto = self.is_auto();
+        let auto = self.is_auto(&all);
         let label = match account {
             _ if auto => t!("model.auto").into_owned(),
             Some(a) => format!("{} · {a}", model_name(&self.value.model, &models)),
@@ -887,7 +896,37 @@ fn option_row(
 
 #[cfg(test)]
 mod tests {
-    use super::valid_id;
+    use super::{ModelChoice, same_choice, valid_id};
+
+    #[test]
+    fn automatic_is_the_agents_model_on_its_account() {
+        // Two accounts of one provider: "main" is the default (entry 0), "work" is entry 1.
+        let entry = |c: &ModelChoice| match c.account_id.as_deref() {
+            None | Some("main") => Some(0),
+            Some(_) => Some(1),
+        };
+        let choice = |model: &str, account: Option<&str>| ModelChoice {
+            model: model.into(),
+            account_id: account.map(String::from),
+            effort: None,
+        };
+        let agent = choice("claude/sonnet", None);
+        assert!(same_choice(&agent, &choice("claude/sonnet", None), entry));
+        assert!(
+            same_choice(&agent, &choice("claude/sonnet", Some("main")), entry),
+            "the default account, named"
+        );
+        assert!(!same_choice(&agent, &choice("claude/sonnet", Some("work")), entry));
+        assert!(!same_choice(&agent, &choice("claude/opus", None), entry));
+        let effort = ModelChoice {
+            effort: Some("high".into()),
+            ..choice("claude/sonnet", None)
+        };
+        assert!(
+            same_choice(&agent, &effort, entry),
+            "the effort is a dev tool, shown apart"
+        );
+    }
 
     #[test]
     fn any_provider_slash_model_is_an_id() {
