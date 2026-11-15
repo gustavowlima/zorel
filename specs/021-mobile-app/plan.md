@@ -134,8 +134,30 @@ In the simulator, type `http://127.0.0.1:4417` and the code. More codes: the des
   `"<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>"` (spec 014), with the session bearer too (the route
   checks both). "Always allow" stays on the computer. The route and its signed text are unchanged since 2026-11-11
   (checked 2026-11-14); the desktop signs the same text (`apps/native/src/net/link.rs` `approve`).
-- `pairing.test.ts` gets a real `Runtime` (or a fake with `decide`) to cover the signed approval end to end.
-- Tabs: Chats and Pending (`NativeTabs`, stable in SDK 58).
+- Done 2026-11-15: `decideApproval` in `src/pairing.ts` signs and sends it ("done", or "gone" when the card was decided
+  elsewhere, expired or isn't the person's to see); `pairing.test.ts` covers it against the real route with a fake
+  runtime `decide`, including replay, a decision changed after signing, an old timestamp and a missing session.
+- ~~Tabs~~: superseded by the approved navigation (menu on the right, no tab bar; design spec `celular-m1-m3-spec.md`).
+
+### Server data for M3 (branch `feat/mobile-app`, 2026-11-15)
+
+Every field is optional in `packages/contracts`: a card or server from before them still decodes; show `summary` then.
+
+| Field | Where | What it holds | How a screen uses it |
+|---|---|---|---|
+| `Approval.title` | `events.ts` | `Phrase` = `{ key, params? }`, a key of `packages/i18n` (`approval.titles.*`) | `t(key, params)` after "{agent} wants to" / "A {agente} quer". If `t` returns the key itself (an older catalog), fall back to `summary` |
+| `Approval.consequence` | `events.ts` | `Phrase` (`approval.consequences.*`); absent on a question | "If you approve: {consequence}." / "Se você aprovar: {consequence}." |
+| `Approval.actionLabel` | `events.ts` | `Phrase` (`approval.actions.*`), only when the verb is clear (a connector's publish/send/delete/pay/create/save, run, trust, start, remove, allow) | the approve button; absent: "Aprovar" |
+| `Approval.preview` | `events.ts` | the card's text (the question, for a question) through the server's `redact()`: stored secrets, secretlint's provider keys and tokens, "password is …"; ≤ 2000 characters | the well under the title, shown as is (it is the agent's text: never styled as Zorel's words) |
+| `Approval.outcome` + `decidedAt` | `events.ts` | `"expired"` and when, only in `expiredApprovals` | "Expirou às {hora} · nada foi feito" |
+| `expiredApprovals` RPC | `ZorelRpc` | the cards that ended unanswered in the last 24 h, filtered by what the person sees | merged under the open ones; `approvals` still lists open cards only |
+| `Chat.previewAgentId` | `index.ts` | who wrote `preview`: an agent id, or null for the person | "Ana: …" in Recentes |
+| `ServerInfo.name` | `routes.ts` | the team's name once an admin set it (`PATCH /api/team`, 1–60 characters, one line) | "Loja Aurora" before the address when connecting |
+
+The words come from `apps/server/src/approval-words.ts`: only the card's kind, Zorel's own tool names, the connector and
+tool as configured, the SSH host, a task's target agent or a routine's action (call sites pass `about`). The agent's
+own text never reaches `title`, `consequence` or `actionLabel` (a test sends a misleading summary through every case).
+A connector's tool words (`publish post`) come from the connector's tool name, untranslated.
 
 ## M4 — Push
 
