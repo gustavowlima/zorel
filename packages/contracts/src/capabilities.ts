@@ -1,0 +1,193 @@
+// What a device's session may do on a team server, and what it must sign (security review S3/S4; the user's rule in
+// paridade-celular-desktop.md: the phone does everything the computer does, sensitive steps signed + biometrics).
+// One table, read by the server's guard (it enforces) and by the phone (it knows when to ask for biometrics and sign):
+//   read   — conversations, lists, usage, memory, the activity log: free;
+//   work   — send, stop, create a chat, attach, keep or forget a memory: free;
+//   decide — approve, take the browser, open a terminal, run something on the server: signed by the device;
+//   global — what changes for everyone (an agent's access, connectors, the team, AI accounts, deleting): signed.
+// A route that changes something and isn't listed is `global`: signed until someone classifies it (a test lists every
+// contract endpoint, so a new one is classified on purpose).
+// The signature is generic: any request carries it in three headers (below), over a canonical text binding the device,
+// the method, the path with its query, a hash of the body, the time and a one-use nonce.
+
+export type Capability = "read" | "work" | "decide" | "global"
+export const SIGNED_CAPABILITIES: ReadonlySet<Capability> = new Set(["decide", "global"])
+
+type Context = { readonly body?: unknown; readonly deviceId?: string | undefined; readonly upgrade?: boolean | undefined }
+type Rule = readonly [method: string, path: string, capability: Capability | ((params: ReadonlyArray<string>, ctx: Context) => Capability)]
+
+// Fields that make a change apply to everyone (an agent's reach, a project's folder or shared browser, who's in it).
+const has = (body: unknown, keys: ReadonlyArray<string>) => typeof body === "object" && body !== null && keys.some((k) => k in body)
+// A chat's access, account or backups override its agents' own: global, when creating it as when changing it.
+const chatAccess = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId", "failover"]) ? "global" : "work")
+const projectChange = (_: ReadonlyArray<string>, ctx: Context): Capability =>
+  has(ctx.body, ["path", "repository", "sharedBrowser", "agentIds", "teamIds"]) ? "global" : "work"
+// Keeping, discarding, forgetting (its state) or rewording a memory is work; moving it to another owner (into a
+// project everyone there reads) or changing which agents get it is global. Creating one is work only in one's own scope.
+const memoryPatch = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["scope", "agents"]) ? "global" : "work")
+const memoryCreate = (_: ReadonlyArray<string>, ctx: Context): Capability => {
+  const body = ctx.body
+  const own = typeof body === "object" && body !== null && "scope" in body && body.scope === "user"
+  return own && !has(body, ["agents"]) ? "work" : "global"
+}
+// Removing a device: this one itself ("Disconnect this phone") is work; any other is global.
+const deviceRemoval = (params: ReadonlyArray<string>, ctx: Context): Capability => (params[0] === ctx.deviceId ? "work" : "global")
+
+export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
+  // ---------- work: the conversation and one's own work ----------
+  ["POST", "/api/activity", "work"],
+  ["POST", "/api/today/read", "work"],
+  ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
+  ["PATCH", "/api/chats/:id", chatAccess], // title, model, members; its agents' access, account or backups: global
+  ["PUT", "/api/chats/order", "work"],
+  ["PUT", "/api/projects/order", "work"],
+  ["POST", "/api/chats/:id/attachments", "work"],
+  ["POST", "/api/chats/:id/consolidate", "work"],
+  ["POST", "/api/chats/:id/rewind", "work"],
+  ["POST", "/api/chats/:id/git/draft", "work"], // a commit message drafted, nothing written
+  ["DELETE", "/api/chats/:id/servers/:pid", "work"], // stopping the chat's dev server
+  ["DELETE", "/api/chats/:id/terminals/:terminal", "work"], // closing a terminal
+  ["POST", "/api/agents/builder", "work"], // the agent creator's chat; what it proposes is a card to approve
+  ["POST", "/api/projects", projectChange], // a name and a brief; with a folder or a repository on the server: global
+  ["PATCH", "/api/projects/:id", projectChange],
+  ["POST", "/api/memories", memoryCreate], // in one's own scope; for a project, an agent or chosen agents: global
+  ["PATCH", "/api/memories/:id", memoryPatch], // keep, discard, forget (state) or reword; another owner or agents: global
+  ["POST", "/api/memories/:id/restore", "work"],
+  ["POST", "/api/memories/map/links", "work"],
+  ["POST", "/api/memories/map/links/remove", "work"],
+  ["POST", "/api/pages", "work"],
+  ["PATCH", "/api/pages/:id", "work"], // every change is a version that can be restored
+  ["POST", "/api/pages/:id/versions/:n/restore", "work"],
+  // Running an existing routine, or checking what its trigger would see, is work. Creating or changing one decides
+  // what runs later with no one watching; a test step or a test delivery acts or sends now: decide (below).
+  ["POST", "/api/routines/:id/run", "work"],
+  ["POST", "/api/routines/:id/flow/test-trigger", "work"],
+  ["POST", "/api/routines/test-trigger", "work"],
+  ["POST", "/api/mcp/:id/options", "work"], // a connector's choices for a step, read only
+  ["DELETE", "/api/devices/:id", deviceRemoval],
+
+  // ---------- decide: approving, controlling, running something on the server ----------
+  ["POST", "/api/approvals/:id", "decide"],
+  ["POST", "/api/routines/:id/runs/:runId/resolve", "decide"], // a run's "Ask me", like an approval
+  ["POST", "/api/routines", "decide"],
+  ["PATCH", "/api/routines/:id", "decide"],
+  ["PUT", "/api/routines/:id/flow", "decide"],
+  ["POST", "/api/routines/:id/delivery/test", "decide"], // sends a message now
+  ["POST", "/api/routines/:id/flow/test-step", "decide"], // runs one step now, connectors included
+  ["POST", "/api/turns/:id/undo", "decide"], // puts the project's files back
+  ["PUT", "/api/chats/:id/file", "decide"], // writes a file in the project
+  ["POST", "/api/chats/:id/fs", "decide"], // moves or deletes files
+  ["POST", "/api/chats/:id/open", "decide"], // opens something on the server's computer
+  ["POST", "/api/chats/:id/preview", "decide"], // runs the project's dev server
+  ["POST", "/api/chats/:id/git/branch", "decide"],
+  ["POST", "/api/chats/:id/git/commit", "decide"],
+  ["POST", "/api/chats/:id/git/pr", "decide"],
+  ["POST", "/api/chats/:id/git/push", "decide"],
+  ["POST", "/api/chats/:id/worktree", "decide"],
+  ["DELETE", "/api/chats/:id/worktree", "decide"],
+  ["POST", "/api/chats/:id/agents/:agentId/worktree/merge", "decide"],
+  ["DELETE", "/api/chats/:id/agents/:agentId/worktree", "decide"],
+  ["DELETE", "/api/processes/servers/:pid", "decide"],
+  ["DELETE", "/api/processes/connections/:id", "decide"],
+  ["DELETE", "/api/processes/sessions/:key", "decide"],
+  ["POST", "/api/computer/:id/start", "decide"],
+  ["POST", "/api/computer/:id/restart", "decide"],
+  ["POST", "/api/computer/:id/open", "decide"],
+  ["GET", "/api/terminals", (_, ctx) => (ctx.upgrade ? "decide" : "read")], // opening a terminal (the socket)
+  // The device routes that check their own signature (devices.ts): decide, signed by the route itself.
+  ["POST", "/api/devices/:id/approve", "decide"],
+  ["POST", "/api/devices/:id/pair", "decide"],
+
+  // ---------- global: what changes for everyone ----------
+  ["DELETE", "/api/chats/:id", "global"],
+  ["DELETE", "/api/projects/:id", "global"],
+  ["POST", "/api/agents", "global"],
+  ["PATCH", "/api/agents/:id", "global"],
+  ["DELETE", "/api/agents/:id", "global"],
+  ["POST", "/api/agents/:id/versions/:n/restore", "global"],
+  ["POST", "/api/teams", "global"],
+  ["PATCH", "/api/teams/:id", "global"],
+  ["DELETE", "/api/teams/:id", "global"],
+  ["DELETE", "/api/memories/:id", "global"], // deleted for good (forgetting is a state: work)
+  ["DELETE", "/api/pages/:id", "global"],
+  ["DELETE", "/api/routines/:id", "global"],
+  ["DELETE", "/api/routines/:id/runs", "global"],
+  ["POST", "/api/accounts", "global"],
+  ["PATCH", "/api/accounts/:id", "global"],
+  ["DELETE", "/api/accounts/:id", "global"],
+  ["POST", "/api/accounts/:id/limits", "global"],
+  ["POST", "/api/accounts/:id/login", "global"],
+  ["POST", "/api/accounts/:id/login/code", "global"],
+  ["POST", "/api/mcp", "global"],
+  ["PATCH", "/api/mcp/:id", "global"],
+  ["DELETE", "/api/mcp/:id", "global"],
+  ["POST", "/api/mcp/:id/sign-in", "global"],
+  ["PUT", "/api/keys/:name", "global"],
+  ["PUT", "/api/pause", "global"],
+  ["PATCH", "/api/skills/files", "global"],
+  ["PUT", "/api/channels/telegram/agent", "global"],
+  ["POST", "/api/channels/telegram/pair", "global"],
+  ["DELETE", "/api/channels/telegram/users", "global"],
+  ["POST", "/api/preferences/failover-terms", "global"],
+  ["PUT", "/api/preferences/max-per-chat", "global"],
+  ["PUT", "/api/preferences/max-running", "global"],
+  ["PUT", "/api/preferences/memory-approval", "global"],
+  ["PUT", "/api/preferences/memory-model", "global"],
+  ["PUT", "/api/preferences/native-skills", "global"],
+  ["PUT", "/api/preferences/time", "global"],
+  ["POST", "/api/storage/clean/:id", "global"],
+  ["POST", "/api/computer/erase/:id", "global"],
+  ["POST", "/api/cli/:id/install", "global"],
+  ["POST", "/api/desktop/guide", "global"],
+  ["POST", "/api/desktop/install", "global"],
+  ["POST", "/api/installer", "global"],
+  ["POST", "/api/workspace/import", "global"],
+  ["DELETE", "/api/workspace/import", "global"],
+  ["PATCH", "/api/team", "global"],
+  ["POST", "/api/team/invitations", "global"],
+  ["DELETE", "/api/team/invitations/:id", "global"],
+  ["PATCH", "/api/team/members/:userId", "global"],
+  ["DELETE", "/api/team/members/:userId", "global"],
+  ["POST", "/api/team/members/:userId/code", "global"],
+  ["PUT", "/api/team/projects/:id/members", "global"]
+]
+
+// The routes above that verify a device's signature themselves (their own signed text), so the guard doesn't ask
+// for the generic headers on them.
+export const SELF_SIGNED_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ["POST", "/api/devices/:id/approve"],
+  ["POST", "/api/devices/:id/pair"]
+]
+
+const compiled = (path: string) => new RegExp(`^${path.replace(/:[A-Za-z]+/g, "([^/]+)")}$`)
+const RULES = CAPABILITY_ROUTES.map(([method, path, capability]) => ({ method, path, re: compiled(path), capability }))
+const SELF = SELF_SIGNED_ROUTES.map(([method, path]) => ({ method, re: compiled(path) }))
+
+// The rule for a request, if one is listed.
+export function ruleOf(method: string, path: string): { readonly path: string; readonly params: ReadonlyArray<string>; readonly capability: Rule[2] } | undefined {
+  for (const r of RULES) {
+    if (r.method !== method) continue
+    const m = r.re.exec(path)
+    if (m) return { path: r.path, params: m.slice(1), capability: r.capability }
+  }
+  return undefined
+}
+
+// What a request is. Reading is free; a change nobody classified counts as global.
+export function capabilityOf(method: string, path: string, ctx: Context = {}): Capability {
+  const rule = ruleOf(method, path)
+  if (rule) return typeof rule.capability === "function" ? rule.capability(rule.params, ctx) : rule.capability
+  return method === "GET" || method === "HEAD" || method === "OPTIONS" ? "read" : "global"
+}
+
+export const isSelfSigned = (method: string, path: string) => SELF.some((r) => r.method === method && r.re.test(path))
+
+// ---------- the generic signature ----------
+
+export const SIGNATURE_HEADERS = { signature: "x-zorel-signature", signedAt: "x-zorel-signed-at", nonce: "x-zorel-nonce" } as const
+
+// The text a device signs for a request (ECDSA P-256 over SHA-256, raw r||s, base64url, as devices.ts verifies). One
+// field per line, so no field can bleed into the next. `bodySha256`: base64url SHA-256 of the raw body ("" hashed when
+// there's none); `path` with its query string, as sent.
+export const signedRequestText = (r: { deviceId: string; method: string; path: string; bodySha256: string; signedAt: number; nonce: string }) =>
+  ["zorel-request", r.deviceId, r.method.toUpperCase(), r.path, r.bodySha256, String(r.signedAt), r.nonce].join("\n")

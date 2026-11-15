@@ -7,7 +7,10 @@ import { Actor } from "./access.ts"
 import { hasOwner, personOf, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
-import { deviceRoutes, type ServerIdentity } from "./devices.ts"
+import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
+import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } from "./devices.ts"
+import { FolderRoots } from "./folders.ts"
+import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"])
@@ -36,8 +39,39 @@ export function adminCheck(method: string, path: string, p: { role: string }): "
 // A device's pairing and sign-in: no cookie and no Origin (a phone app), checked by the code or the device's signature.
 const signedByDevice = (path: string) => path === "/api/devices/claim" || /^\/api\/devices\/[^/]+\/session$/.test(path)
 
-export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>) {
+const isUpgrade = (req: HttpServerRequest.HttpServerRequest) => (req.headers.upgrade ?? "").toLowerCase() === "websocket"
+const jsonOf = (raw: Uint8Array): unknown => {
+  try {
+    return JSON.parse(new TextDecoder().decode(raw))
+  } catch {
+    return undefined
+  }
+}
+
+export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
+  const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
+  const signatures = requestSignatures(a.db)
+  // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
+  // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).
+  const deviceCheck = (req: HttpServerRequest.HttpServerRequest, deviceId: string) =>
+    Effect.gen(function* () {
+      const url = new URL(req.url, "http://x")
+      const upgrade = isUpgrade(req)
+      const signedHeader = req.headers[SIGNATURE_HEADERS.signature] !== undefined
+      const rule = ruleOf(req.method, url.pathname)
+      // The body counts in the signature, and some rules read it (what a change sets): read once, cached for the handler.
+      const withBody = !upgrade && !SAFE.has(req.method) && (signedHeader || typeof rule?.capability === "function")
+      const raw = withBody ? new Uint8Array(yield* Effect.orElseSucceed(req.arrayBuffer, () => new ArrayBuffer(0))) : new Uint8Array()
+      const check = yield* Effect.promise(() => signatures(deviceId, req.method, url.pathname + url.search, req.headers, raw))
+      if (check === "invalid") return { denied: deny(403, "bad_signature") }
+      const kind = deviceKindOf(a.db, deviceId)
+      const capability = capabilityOf(req.method, url.pathname, { body: withBody ? jsonOf(raw) : undefined, deviceId, upgrade })
+      const signed = check === "valid"
+      if (kind === "phone" && SIGNED_CAPABILITIES.has(capability) && !signed && !isSelfSigned(req.method, url.pathname))
+        return { denied: HttpServerResponse.jsonUnsafe({ error: "signature_required", capability }, { status: 403 }) }
+      return { kind, signed }
+    })
   // Every request: an Origin, when sent, must be the public URL (other sites can't act or open sockets with the
   // person's cookie); a request that changes something from a browser must say it's same-origin; past the open paths,
   // a signed-in team member, who becomes the request's Actor.
@@ -57,9 +91,22 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         if (refused) return deny(403, refused)
         // A chat, project or attachment the person can't see answers as if it didn't exist.
         if (!(yield* mayReach(person, path, new URL(req.url, "http://x").searchParams))) return deny(404, "not_found")
-        // A device's session can read and chat; approving goes through its signed route (devices.ts). Whether it is one
-        // comes from the session, not from the header that carried the token.
-        return yield* app.pipe(Effect.provideService(Actor, { id: person.id, role: person.role, device: person.deviceId !== undefined }))
+        // What a device may do (packages/contracts capabilities.ts): reading and working are free; a phone signs what
+        // decides, controls or changes for everyone. Whether it's a device comes from the session, not from the header
+        // that carried the token.
+        const device = person.deviceId ? yield* deviceCheck(req, person.deviceId) : undefined
+        if (device && "denied" in device) return device.denied
+        const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(FolderRoots, folderLimit))
+        if (!isUpgrade(req) || !person.session) return yield* served
+        // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
+        // code; one that doesn't (the RPC's) is cut a moment later.
+        const held = live.hold({ personId: person.id, sessionId: person.session.id, deviceId: person.deviceId, expiresAt: person.session.expiresAt })
+        return yield* served.pipe(
+          Effect.provideService(SocketEnd, held.ended),
+          Effect.raceFirst(Effect.promise(() => held.ended).pipe(Effect.delay(CLOSE_GRACE_MS), Effect.as(HttpServerResponse.empty()))),
+          Effect.ensuring(Effect.sync(held.release))
+        )
       }),
     { global: true }
   )
@@ -73,5 +120,5 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved), deviceRoutes(mode, a, identity))
+  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint }), deviceRoutes(mode, a, identity, live))
 }

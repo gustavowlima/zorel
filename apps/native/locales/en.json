@@ -262,7 +262,7 @@
       "question": "ask you something",
       "createAgents": "create new agents",
       "changeAgent": "change an agent's settings",
-      "connector": "use %{connector}: %{action}",
+      "connector": "use %{connector} for what it calls “%{action}”",
       "trustHost": "connect to %{host} for the first time",
       "remoteCommand": "run a command on %{host}",
       "task": "give a task to %{target}",

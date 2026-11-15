@@ -30,3 +30,18 @@ export const ServerInfo = Schema.Struct({
   name: Schema.optional(Schema.String.check(Schema.isMaxLength(TEAM_NAME_MAX)))
 })
 export type ServerInfo = typeof ServerInfo.Type
+
+// What a device is, as it said when it claimed its code (POST /api/devices/claim `kind`; absent: a computer). A phone
+// signs its sensitive requests (capabilities.ts). GET /api/devices lists each with it.
+export const DeviceKind = Schema.Literals(["phone", "computer"])
+export type DeviceKind = typeof DeviceKind.Type
+export const DeviceSummary = Schema.Struct({
+  id: Schema.String,
+  personId: Schema.String,
+  name: Schema.String,
+  kind: DeviceKind,
+  state: Schema.Literals(["active", "revoked"]),
+  createdAt: Schema.Number,
+  usedAt: Schema.NullOr(Schema.Number)
+}).annotate({ identifier: "DeviceSummary" })
+export type DeviceSummary = typeof DeviceSummary.Type

@@ -300,3 +300,97 @@ test("SC-004 (M3): another person's memory by its id answers as missing; the ser
   expect((await patch(owner)).status).toBe(200)
   for (const path of ["/api/processes", "/api/folders", "/api/usage"]) expect((await fetch(`${base}${path}`, { headers: bia })).status).toBe(403)
 })
+
+
+test("a device's session lasts its hour, as its answer says, and using it doesn't extend it", async () => {
+  const opened = await ownerDevice.session()
+  const said = ((await opened.json()) as { token: string; expiresAt: number }).expiresAt
+  const stored = () => {
+    const row = a.db.query("SELECT expiresAt FROM auth_sessions WHERE userAgent = ? ORDER BY createdAt DESC LIMIT 1").get(`device:${ownerDevice.deviceId}`) as { expiresAt: unknown }
+    return typeof row.expiresAt === "number" ? row.expiresAt : new Date(String(row.expiresAt)).getTime()
+  }
+  const hour = 60 * 60 * 1000
+  expect(Math.abs(said - (Date.now() + hour))).toBeLessThan(60_000)
+  expect(Math.abs(stored() - said)).toBeLessThan(1000) // what the server keeps is what it told the device
+  await fetch(`${base}/api/projects`, { headers: await ownerDevice.signIn() })
+  expect(stored() - Date.now()).toBeLessThanOrEqual(hour) // read again after use: still an hour at most
+})
+
+// ---------- sockets that outlive what let them in (security review S3) ----------
+
+// A socket held open: whether it opened, and the code it closed with ("open" while it hasn't within `ms`).
+const hold = (path: string, headers: Record<string, string>) => {
+  const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers } as unknown as string[])
+  const opened = new Promise<boolean>((resolve) => {
+    ws.onopen = () => resolve(true)
+    ws.onerror = () => resolve(false)
+  })
+  const closed = new Promise<number>((resolve) => {
+    ws.onclose = (e) => resolve(e.code)
+  })
+  return { opened, closed, within: (ms = 2000) => Promise.race([closed, Bun.sleep(ms).then(() => "open" as const)]), close: () => ws.close() }
+}
+const ownChat = async (headers: Record<string, string>) => {
+  const agents = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }> // the owner's, usable by anyone
+  return (await (await post("/api/chats", { projectId: null, agentIds: [agents[0]!.id], model: "claude-cli/sonnet" }, headers)).json()) as { id: string }
+}
+const meOf = async (headers: Record<string, string>) => ((await (await fetch(`${base}/api/team`, { headers })).json()) as { me: { id: string } }).me.id
+
+test("a removed device's sockets close at once (the browser's with 4403); the rest of the person's stay; it can't reconnect", async () => {
+  const pair = await post(`/api/devices/${ownerDevice.deviceId}/pair`, await ownerDevice.signed("pair"), owner)
+  const phone = await device(((await pair.json()) as { code: string }).code)
+  const asPhone = await phone.signIn()
+  const chat = await ownChat(owner)
+  const browser = hold(`/api/browser?chat=${chat.id}`, asPhone)
+  const rpc = hold("/rpc", asPhone)
+  const ownerRpc = hold("/rpc", owner) // the owner's computer: another device, untouched
+  expect([await browser.opened, await rpc.opened, await ownerRpc.opened]).toEqual([true, true, true])
+
+  expect((await fetch(`${base}/api/devices/${phone.deviceId}`, { method: "DELETE", headers: owner })).status).toBe(200)
+  expect(await browser.within()).toBe(4403)
+  expect(await rpc.within()).not.toBe("open")
+  expect(await ownerRpc.within(400)).toBe("open")
+  expect(await hold("/rpc", asPhone).opened).toBe(false) // its session went with it
+  ownerRpc.close()
+})
+
+test("a changed role or project closes the person's sockets with 4409, and they reconnect at once", async () => {
+  const biaId = await meOf(bia)
+  const chat = await ownChat(bia)
+  const first = hold(`/api/browser?chat=${chat.id}`, bia)
+  expect(await first.opened).toBe(true)
+  const project = (await (await post("/api/projects", { name: "Sockets", brief: "" }, owner)).json()) as { id: string }
+  expect((await post(`/api/team/projects/${project.id}/members`, { personId: biaId, member: true }, owner, "PUT")).status).toBe(200)
+  expect(await first.within()).toBe(4409)
+
+  const second = hold(`/api/browser?chat=${chat.id}`, bia)
+  expect(await second.opened).toBe(true)
+  expect((await post(`/api/team/members/${biaId}`, { role: "admin" }, owner, "PATCH")).status).toBe(200)
+  expect(await second.within()).toBe(4409)
+  expect((await post(`/api/team/members/${biaId}`, { role: "member" }, owner, "PATCH")).status).toBe(200) // as she was
+})
+
+test("a session past its hour closes its sockets with 4401; a new session opens them again", async () => {
+  // A fresh session of the owner's device that ends in half a second (as if its hour were up): read when the socket opens.
+  const asOwner = await ownerDevice.signIn()
+  const row = a.db.query("SELECT id, expiresAt FROM auth_sessions WHERE userAgent = ? ORDER BY createdAt DESC LIMIT 1").get(`device:${ownerDevice.deviceId}`) as { id: string; expiresAt: unknown }
+  const end = Date.now() + 500
+  a.db.query("UPDATE auth_sessions SET expiresAt = ? WHERE id = ?").run(typeof row.expiresAt === "number" ? end : new Date(end).toISOString(), row.id)
+  const chat = await ownChat(owner)
+  const browser = hold(`/api/browser?chat=${chat.id}`, asOwner)
+  expect(await browser.opened).toBe(true)
+  expect(await browser.within()).toBe(4401)
+  const again = hold(`/api/browser?chat=${chat.id}`, await ownerDevice.signIn())
+  expect(await again.opened).toBe(true)
+  again.close()
+})
+
+// Last: Bia leaves the team (claims are limited per address, so no new person is invited here).
+test("a removed person's sockets close with 4403", async () => {
+  const biaId = await meOf(bia)
+  const chat = await ownChat(bia)
+  const browser = hold(`/api/browser?chat=${chat.id}`, bia)
+  expect(await browser.opened).toBe(true)
+  expect((await fetch(`${base}/api/team/members/${biaId}`, { method: "DELETE", headers: owner })).status).toBe(200)
+  expect(await browser.within()).toBe(4403)
+})

@@ -5,7 +5,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { sha256 } from "@noble/hashes/sha2.js"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Base64Url } from "effect/encoding"
 import { HttpRouter } from "effect/http"
 import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/auth.ts"
 import { type Repository, Store } from "../../server/src/db.ts"
@@ -14,6 +16,7 @@ import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing.ts
 import { Runtime } from "../../server/src/runtime.ts"
 import { serverModeFrom } from "../../server/src/server-mode.ts"
 import { serverRoutes } from "../../server/src/server-routes.ts"
+import { needsSignature, signedHeaders } from "./signing.ts"
 import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing.ts"
 
 const URL_ = "https://z.example"
@@ -29,8 +32,10 @@ let fingerprint: string
 let store: Repository
 let dispose = async () => {}
 // What the server's runtime was asked to decide: the route's checks are what's under test, not the runtime.
-const decided: Array<readonly [string, string]> = []
-const FakeRuntime = Layer.succeed(Runtime, { decide: (id: string, outcome: string) => Effect.sync(() => void decided.push([id, outcome])) } as unknown as Runtime["Service"])
+const decided: Array<ReadonlyArray<string>> = []
+const FakeRuntime = Layer.succeed(Runtime, {
+  decide: (id: string, outcome: string, reason?: string) => Effect.sync(() => void decided.push(reason === undefined ? [id, outcome] : [id, outcome, reason]))
+} as unknown as Runtime["Service"])
 
 beforeAll(async () => {
   const dbPath = join(dir, "zorel.db")
@@ -112,7 +117,8 @@ test("a device's signed session is a bearer the server accepts; removed on the s
 
   const listed = await http(`${URL_}/api/devices`, { method: "GET", headers: bearer })
   expect(listed.status).toBe(200)
-  expect(((await listed.json()) as { devices: Array<{ id: string }> }).devices.map((d) => d.id)).toContain(device.deviceId)
+  const devices = ((await listed.json()) as { devices: Array<{ id: string; kind: string }> }).devices
+  expect(devices.find((d) => d.id === device.deviceId)?.kind).toBe("phone") // this app says it's a phone
 
   // The same device asks for a code for another device of the person: the answer's QR names this server's key.
   const qrCode = async () => {
@@ -184,23 +190,70 @@ test("an approval signed by the phone after a code-only sign-in: decided once, o
   expect((await send(body("approved", "approved", nonce(), Date.now() - 5 * 60_000))).status).toBe(403) // too old
   expect((await send(body("approved"), {})).status).toBe(403) // a signature without the device's session
   expect(decided).toHaveLength(2)
+
+  // A question answered from the phone: the answer goes with the decision, its hash inside the signed text.
+  decided.length = 0
+  const question = await cardIn(owner)
+  const answer = "Pode usar a conta da loja, não a pessoal. Obrigada! 🙂"
+  expect(await decideApproval(phone, session, question.id, "approved", http, nonce(), Date.now(), answer)).toBe("done")
+  expect(decided).toEqual([[question.id, "approved", answer]])
+  const withReason = (reason: unknown, signedReason: string, n = nonce(), at = Date.now()) => {
+    const hash = Base64Url.encode(sha256(new TextEncoder().encode(signedReason)))
+    const signature = signText(phone.secretKey, `${phone.deviceId}.approve-reason.${mine.id}.approved.${hash}.${at}.${n}`)
+    return JSON.stringify({ approvalId: mine.id, outcome: "approved", reason, timestamp: at, nonce: n, signature })
+  }
+  expect((await send(withReason("Use a conta pessoal", answer))).status).toBe(403) // the answer swapped after signing
+  // The answer dropped: the signature over the text with it doesn't stand for the text without it.
+  const dropped = JSON.parse(withReason(answer, answer)) as Record<string, unknown>
+  delete dropped.reason
+  expect((await send(JSON.stringify(dropped))).status).toBe(403)
+  expect((await send(withReason("x".repeat(2001), "x".repeat(2001)))).status).toBe(400) // past 2,000 characters
+  expect((await send(withReason(42, "42"))).status).toBe(400) // not text
+  expect(decided).toHaveLength(1)
 })
 
 test("the team's name: an admin gives it, the phone reads it before connecting; a member can't change it", async () => {
   const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
   const ownerPhone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel", newSecretKey(random(48)), http)
-  const asOwner = { authorization: `Bearer ${(await openSession(ownerPhone, http, nonce())).token}`, "content-type": "application/json" }
-  const rename = (name: unknown, headers: Record<string, string> = asOwner) => http(`${URL_}/api/team`, { method: "PATCH", headers, body: JSON.stringify({ name }) })
+  const ownerAs = { device: ownerPhone, token: (await openSession(ownerPhone, http, nonce())).token }
+  // Renaming the team changes it for everyone: a phone signs it (capabilities.ts).
+  const rename = (name: unknown, as: typeof ownerAs | null = ownerAs, sign = true) => {
+    const body = JSON.stringify({ name })
+    const signature = as && sign ? signedHeaders(as.device, "PATCH", "/api/team", body, nonce()) : {}
+    return http(`${URL_}/api/team`, { method: "PATCH", headers: { "content-type": "application/json", ...(as && { authorization: `Bearer ${as.token}` }), ...signature }, body })
+  }
 
   expect((await serverInfo(URL_, http)).name).toBeUndefined() // nobody named it yet
+  // The app knows from the same table which requests wait for biometrics and a signature.
+  expect([needsSignature(ownerPhone, "PATCH", "/api/team", { name: "x" }), needsSignature(ownerPhone, "PATCH", "/api/memories/m1", { state: "forgotten" })]).toEqual([true, false])
+  const unsigned = await rename("Loja Aurora", ownerAs, false)
+  expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
   expect((await rename("  Loja   Aurora ")).status).toBe(200)
   expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora" })
   // Control characters, and invisible format ones (U+202E turns the text around, U+200B hides in it), are refused.
   for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", "Loja‮Aurora", "Loja​Aurora", 42]) expect([bad, (await rename(bad)).status]).toEqual([bad, 400])
 
   const bia = await claim({ url: URL_, code: issueCode(a.db, { role: "member" }).code }, "iPhone", newSecretKey(random(48)), http, "Bia")
-  const asBia = { authorization: `Bearer ${(await openSession(bia, http, nonce())).token}`, "content-type": "application/json" }
-  expect((await rename("Outro nome", asBia)).status).toBe(403)
-  expect((await rename("Outro nome", { "content-type": "application/json" })).status).toBe(403) // no session: the guard
+  const biaAs = { device: bia, token: (await openSession(bia, http, nonce())).token }
+  const asMember = await rename("Outro nome", biaAs) // signed, but a member
+  expect([asMember.status, await asMember.json()]).toEqual([403, { error: "admins_only" }])
+  expect((await rename("Outro nome", null)).status).toBe(403) // no session: the guard
   expect((await serverInfo(URL_, http)).name).toBe("Loja Aurora")
+})
+
+test("an invite comes with the QR and the link the phone reads, naming this server's key", async () => {
+  const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
+  const phone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel 8", newSecretKey(random(48)), http)
+  const token = (await openSession(phone, http, nonce())).token
+  const body = JSON.stringify({ role: "member" })
+  const made = await http(`${URL_}/api/team/invitations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...signedHeaders(phone, "POST", "/api/team/invitations", body, nonce()) },
+    body
+  })
+  expect(made.status).toBe(200)
+  const invite = (await made.json()) as { code: string; qr: string; link: string }
+  expect(parsePairing(invite.qr)).toEqual({ url: URL_, code: invite.code, fp: fingerprint })
+  const link = new URL(invite.link)
+  expect([link.protocol, link.host, link.searchParams.get("url"), link.searchParams.get("code"), link.searchParams.get("fp")]).toEqual(["zorel:", "pair", URL_, invite.code, fingerprint])
 })

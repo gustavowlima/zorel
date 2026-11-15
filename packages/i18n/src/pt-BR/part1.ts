@@ -220,7 +220,7 @@ export const part1 = {
       question: "perguntar uma coisa",
       createAgents: "criar agentes novos",
       changeAgent: "mudar as configurações de um agente",
-      connector: "usar o {connector}: {action}",
+      connector: "usar o {connector} no que ele chama de “{action}”",
       trustHost: "conectar a {host} pela primeira vez",
       remoteCommand: "rodar um comando em {host}",
       task: "passar uma tarefa para {target}",

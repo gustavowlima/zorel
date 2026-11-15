@@ -176,7 +176,7 @@ export async function serverInfo(origin: string, http: Fetch): Promise<ServerInf
 // answers "name_needed" and the code is not spent.
 export async function claim(p: Pairing, name: string, secretKey: string, http: Fetch, person?: string): Promise<Device> {
   const jwk = publicJwk(secretKey)
-  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, person: person?.trim() || undefined, publicKey: jwk })
+  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, kind: "phone", person: person?.trim() || undefined, publicKey: jwk })
   if (!res.ok) {
     const error = await errorOf(res)
     throw new PairingError(res.status === 400 && error === "name_needed" ? "name_needed" : res.status === 404 ? "code_invalid" : res.status === 429 ? "too_many" : "refused")
@@ -214,15 +214,23 @@ export async function openSession(d: Device, http: Fetch, nonce: string, now = D
 }
 
 // Approves or declines a card from this phone (M3, after the biometric check): this device's signature over
-// "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>", sent with its session. "gone": the card was decided
+// "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>", sent with its session. With a `reason` (a
+// question's answer, or why it's declined; up to 2,000 characters) the text is
+// "<deviceId>.approve-reason.<approvalId>.<outcome>.<reasonSha256>.<timestamp>.<nonce>". "gone": the card was decided
 // elsewhere, expired, or isn't in a chat this person sees (the server answers those alike). A refused signature is
 // most often the phone's clock (the server allows ±2 min).
-export async function decideApproval(d: Device, session: Session, approvalId: string, outcome: "approved" | "denied", http: Fetch, nonce: string, now = Date.now()): Promise<"done" | "gone"> {
-  const signature = signText(d.secretKey, `${d.deviceId}.approve.${approvalId}.${outcome}.${now}.${nonce}`)
+export async function decideApproval(
+  d: Device, session: Session, approvalId: string, outcome: "approved" | "denied", http: Fetch, nonce: string, now = Date.now(), reason?: string
+): Promise<"done" | "gone"> {
+  const text =
+    reason === undefined
+      ? `${d.deviceId}.approve.${approvalId}.${outcome}.${now}.${nonce}`
+      : `${d.deviceId}.approve-reason.${approvalId}.${outcome}.${hashOf(reason)}.${now}.${nonce}`
+  const signature = signText(d.secretKey, text)
   const res = await call(http, `${d.server}/api/devices/${d.deviceId}/approve`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${session.token}` },
-    body: JSON.stringify({ approvalId, outcome, timestamp: now, nonce, signature })
+    body: JSON.stringify({ approvalId, outcome, timestamp: now, nonce, signature, ...(reason !== undefined && { reason }) })
   })
   if (res.ok) return "done"
   if (res.status === 404) return "gone"

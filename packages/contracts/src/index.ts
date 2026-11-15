@@ -800,8 +800,9 @@ export type Folder = typeof Folder.Type
 export const FolderListing = Schema.Struct({
   dir: Schema.String, // the folder listed, absolute and real
   home: Schema.String, // shown as ~
-  parent: Schema.NullOr(Schema.String),
-  folders: Schema.Array(Folder)
+  parent: Schema.NullOr(Schema.String), // null at the top: the disk's, or on a team server an allowed root's
+  folders: Schema.Array(Folder),
+  roots: Schema.optionalKey(Schema.Array(Schema.String)) // a team server: the only folders it lists inside (ZOREL_FOLDER_ROOTS)
 }).annotate({ identifier: "FolderListing" })
 export type FolderListing = typeof FolderListing.Type
 
