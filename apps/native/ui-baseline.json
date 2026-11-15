@@ -1,5 +1,6 @@
 {
   "src/app.rs": {
+    ".text_size(px(theme::tokens::FONT_SIZE)) without line_height": 2,
     "px(1200.)": 1,
     "px(440.)": 1,
     "px(800.)": 1,
@@ -105,7 +106,6 @@
   "src/screens/composer.rs": {
     "px(180.)": 1,
     "px(220.)": 1,
-    "px(if self.large { crate::theme::tokens::TEXT_LEAD } else { crate::theme::tokens::TEXT_BODY })": 1,
     "px(if self.large { space::X3 } else { space::X2_5 })": 1,
     "px(if self.large { space::X4 } else { space::X3 })": 1
   },
@@ -401,6 +401,7 @@
     "px(80.)": 1
   },
   "src/ui/brand.rs": {
+    ".text_size(px((size * 0.5).round())) without line_height": 1,
     "px((size * 0.28).round())": 1,
     "px((size * 0.5).round())": 1,
     "px((size * 0.6).round())": 1,
@@ -512,6 +513,7 @@
   "src/ui/markdown.rs": {
     ".border_l_2()": 1,
     ".size(MENTION_FACE)": 1,
+    ".text_size(px(match level { 1 => 18., 2 => 16., _ => 14., })) without line_height": 1,
     "px(*depth as f32 * 16.)": 1,
     "px(0.)": 1,
     "px(1.)": 3,

@@ -115,6 +115,11 @@ describe("the second review's gaps (M1′) all fail", () => {
     write("src/screens/home.rs", withLine(".border_2()"))
     expect(passes()).toBe(false)
   })
+  test("a text size on a scale without its line height (the third review's L9)", () => {
+    write("src/screens/home.rs", withLine(".text_size(px(crate::theme::tokens::TEXT_SMALL))"))
+    expect(passes()).toBe(false)
+    expect(new TextDecoder().decode(run().stderr)).toContain("type_step")
+  })
   test("a new number posing as a scale (pub const in ui/layout.rs)", () => {
     mkdirSync(join(root, "src/ui"), { recursive: true })
     write("src/ui/layout.rs", "pub const ODD: f32 = 13.;\n")
@@ -141,7 +146,9 @@ describe("what is not a hand-written size passes", () => {
           ".p_0().h_px().w_full().size_full()",
           ".mt(px(-space::X1)).h(px(tokens::ROW_H / 2.)).w(px(space::X3 * 2_f32))",
           ".size(Size::Sm).size(face).size(crate::ui::face::FACE_S).size(px(space::X4))",
-          ".border_1().border_l_1().border_0()"
+          ".border_1().border_l_1().border_0()",
+          ".text_size(px(tokens::TEXT_BODY)).line_height(px(tokens::LEADING_BODY))",
+          ".type_size(Step::Small)"
         ].join("\n        ")
       )
     )
@@ -165,6 +172,18 @@ describe("the scanner", () => {
     expect(hits("x\n.w(px( 13. ))\n.p_3()").map((h) => [h.key, h.line])).toEqual([
       ["px(13.)", 2],
       [".p_3()", 3]
+    ])
+  })
+  test("a text size needs a line height on the same element, before or after it", () => {
+    const keys = (src: string) => hits(src).map((h) => h.key)
+    expect(keys("div().text_size(px(tokens::TEXT_SMALL)).child(x)")).toEqual([
+      ".text_size(px(tokens::TEXT_SMALL)) without line_height"
+    ])
+    expect(keys("div().line_height(px(tokens::LEADING_SMALL)).text_size(px(tokens::TEXT_SMALL))")).toEqual([])
+    expect(keys(".when(big, |d| d.text_size(px(tokens::TEXT_LEAD)).line_height(px(tokens::LEADING_LEAD)))")).toEqual([])
+    // A line height on a child is another element's.
+    expect(keys("div().text_size(px(tokens::TEXT_SMALL)).child(div().line_height(px(tokens::LEADING_SMALL)))")).toEqual([
+      ".text_size(px(tokens::TEXT_SMALL)) without line_height"
     ])
   })
   test("tells a char literal from a lifetime", () => {

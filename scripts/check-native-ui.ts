@@ -5,13 +5,14 @@
 // - one paid off fails too until `--update` locks the lower count in, so its room can't be spent again.
 // The scales' own numbers are frozen too, in apps/native/ui-scales.json: a new, changed or removed `pub const` in
 // ui/space.rs, layout.rs, face.rs or icon.rs fails until the Designer reviews it and `--update` records it. GPUI's
-// font utilities (.text_xs(), .text_sm()…) always fail: text takes a type step.
+// font utilities (.text_xs(), .text_sm()…) always fail: text takes a type step. A `.text_size(…)` whose element sets no
+// `.line_height(…)` counts like a hand-written size, even on a scale: type_step / type_size set both.
 //   bun scripts/check-native-ui.ts            check (first step of native:check)
 //   bun scripts/check-native-ui.ts --update   rewrite both files after paying debt down or a reviewed scale change
 // NATIVE_UI_ROOT points it at another apps/native (the tests use a temporary one).
 import { Glob } from "bun"
 import { relative } from "node:path"
-import { type Counts, compare, compareScales, count, hits, SCALE_FILES, type Scales, scaleConstants } from "./native-ui-scan.ts"
+import { type Counts, compare, compareScales, count, hits, NO_LEADING, SCALE_FILES, type Scales, scaleConstants } from "./native-ui-scan.ts"
 
 const ROOT = process.env.NATIVE_UI_ROOT ?? new URL("../apps/native/", import.meta.url).pathname
 const BASELINE = `${ROOT.replace(/\/?$/, "/")}ui-baseline.json`
@@ -43,7 +44,8 @@ if (worse.length) {
     const lines = hits(files[file] ?? "")
       .filter((h) => h.key === key)
       .map((h) => h.line)
-    return `  ${file}: ${key} ${was} → ${is} (linha ${lines.join(", ")})`
+    const hint = key.endsWith(NO_LEADING) ? " — use type_step ou type_size com um degrau" : ""
+    return `  ${file}: ${key} ${was} → ${is} (linha ${lines.join(", ")})${hint}`
   })
   console.error(
     `check-native-ui falhou, medida escrita à mão (use space::, tokens::, layout::, face:: ou icon::):\n${where.join("\n")}`

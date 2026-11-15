@@ -670,7 +670,7 @@ impl Composer {
                     .pr(px(space::X1))
                     .rounded_full()
                     .bg(p.bg_control)
-                    .text_size(px(crate::theme::tokens::TEXT_SMALL))
+                    .type_size(Step::Small)
                     .text_color(p.text_secondary)
                     .child(icon(IconName::File, icon::XS))
                     .child(div().max_w(px(180.)).truncate().child(name.clone()))
@@ -762,11 +762,7 @@ impl Composer {
                         div()
                             .px(px(if self.large { space::X4 } else { space::X3 }))
                             .pt(px(if self.large { space::X3 } else { space::X2_5 }))
-                            .text_size(px(if self.large {
-                                crate::theme::tokens::TEXT_LEAD
-                            } else {
-                                crate::theme::tokens::TEXT_BODY
-                            }))
+                            .type_size(if self.large { Step::Lead } else { Step::Body })
                             .text_color(p.text)
                             .child(Textarea::new(&self.text).token(chip)),
                     )

@@ -7,7 +7,9 @@
 // - gpui's fixed utilities (`.p_3()`, `.w_6()`, `.text_xs()`, `.rounded_lg()`, `.border_2()`…): sizes from gpui's own
 //   scale, not ours (zero, `_px` and the 1 px border are the hairline, not a size);
 // - `.size(...)` with a number or a constant that isn't a scale's (`.size(16.)`, `.size(ODD)`), a face or an icon sized
-//   by hand. A variable (`.size(face)`) or an enum (`.size(Size::Sm)`) isn't a size written here.
+//   by hand. A variable (`.size(face)`) or an enum (`.size(Size::Sm)`) isn't a size written here;
+// - `.text_size(...)` whose element doesn't set `.line_height(...)` too, even on a scale
+//   (`.text_size(px(tokens::TEXT_SMALL))`): a text size comes with its leading, as type_step / type_size do.
 // Each one is kept as its text ("px(13.)", ".p_3()"), so paying one and writing another in the same file still shows.
 // The scales' own numbers (`pub const` in ui/space.rs, layout.rs, face.rs, icon.rs) are a reviewed list of their own:
 // see scaleConstants.
@@ -89,6 +91,46 @@ function argument(text: string, open: number): string {
   return text.slice(open, j - 1).replace(/\s+/g, " ").trim()
 }
 
+/** The element chain around `at`: back to the bracket, `;` or `,` that opens it, on to the one that closes it. */
+function chainAround(text: string, at: number): string {
+  let depth = 0
+  let s = at
+  for (; s > 0; s--) {
+    const c = text[s - 1]!
+    if (")]}".includes(c)) depth++
+    else if ("([{".includes(c)) {
+      if (depth === 0) break
+      depth--
+    } else if ((c === ";" || c === ",") && depth === 0) break
+  }
+  depth = 0
+  let e = at
+  for (; e < text.length; e++) {
+    const c = text[e]!
+    if ("([{".includes(c)) depth++
+    else if (")]}".includes(c)) {
+      if (depth === 0) break
+      depth--
+    } else if ((c === ";" || c === ",") && depth === 0) break
+  }
+  return text.slice(s, e)
+}
+
+/** Whether a chain calls `method` on itself, not inside a nested element (`.child(div().line_height(…))`). */
+function callsOnItself(chain: string, method: string): boolean {
+  let depth = 0
+  for (let i = 0; i < chain.length; i++) {
+    const c = chain[i]!
+    if ("([{".includes(c)) depth++
+    else if (")]}".includes(c)) depth--
+    else if (depth === 0 && chain.startsWith(method, i)) return true
+  }
+  return false
+}
+
+/** The key of a text size set without its leading. */
+export const NO_LEADING = " without line_height"
+
 export interface Hit {
   readonly key: string
   readonly line: number
@@ -115,6 +157,12 @@ export function hits(src: string): Hit[] {
     const arg = argument(text, m.index! + m[0].length)
     const handWritten = /^-?\s*\d/.test(arg) || (CONSTANT.test(arg) && !ON_SCALE.test(arg))
     if (handWritten) found.push({ key: `.size(${arg})`, line: lineAt(m.index!) })
+  }
+  // .text_size( without .line_height( on the same element.
+  for (const m of text.matchAll(/\.text_size\(/g)) {
+    if (callsOnItself(chainAround(text, m.index!), ".line_height(")) continue
+    const arg = argument(text, m.index! + m[0].length)
+    found.push({ key: `.text_size(${arg})${NO_LEADING}`, line: lineAt(m.index!) })
   }
   return found
 }
