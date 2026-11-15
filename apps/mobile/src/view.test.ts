@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, byNewest, endingOf, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount } from "./view.ts"
+import { addressed, byNewest, endingOf, homeFeed, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -191,5 +191,20 @@ describe("Pendências", () => {
   })
   test("the newest request first", () => {
     expect(byNewest([request("old", { createdAt: 1 }), request("new", { createdAt: 9 })]).map((a) => a.id)).toEqual(["new", "old"])
+  })
+})
+
+describe("Home", () => {
+  test("the greeting follows the phone's hour", () => {
+    expect([0, 11, 12, 17, 18, 23].map(partOfDay)).toEqual(["morning", "morning", "afternoon", "afternoon", "evening", "evening"])
+  })
+  test("working now: chats an agent works in, the latest first", () => {
+    const now = { busy: { ...status("busy", "running"), updatedAt: 5 }, later: { ...status("later", "running"), updatedAt: 9 }, idle: status("idle", "idle") }
+    expect(workingNow([chat("busy", 1), chat("idle", 2), chat("later", 3)], now).map((c) => c.id)).toEqual(["later", "busy"])
+  })
+  test("loading, then the sections with something in them, or Start here when nothing has anything", () => {
+    expect(homeFeed({ loaded: false, pending: 3, working: 0, recent: 0 })).toEqual({ kind: "loading" })
+    expect(homeFeed({ loaded: true, pending: 0, working: 0, recent: 0 })).toEqual({ kind: "start" })
+    expect(homeFeed({ loaded: true, pending: 1, working: 0, recent: 2 })).toEqual({ kind: "sections", pending: true, working: false, recent: true })
   })
 })

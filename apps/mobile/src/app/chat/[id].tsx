@@ -13,6 +13,7 @@ import { useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { placeName } from "../../chats.tsx"
 import { Composer } from "../../composer.tsx"
 import { RequestCard } from "../../decide.tsx"
 import { Face, toneOf } from "../../face.tsx"
@@ -35,7 +36,7 @@ type Item =
   | { key: string; kind: "live"; live: LiveTurn }
 
 export default function Conversation() {
-  const { id, first } = useLocalSearchParams<{ id: string; first?: string }>()
+  const { id, first, from } = useLocalSearchParams<{ id: string; first?: string; from?: string }>()
   const insets = useSafeAreaInsets()
   const { device, live, agents, state: link, report, chatsChanged } = useLink()
   const [chat, setChat] = useState<Chat | undefined>(undefined)
@@ -129,7 +130,7 @@ export default function Conversation() {
   return (
     <View style={styles.screen}>
       <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-        <BackButton place={t("mobile.recent.title")} />
+        <BackButton place={placeName(from)} />
         {lead && <Face tone={toneOf(lead, agents)} size={face.l} state={working ? "working" : "idle"} />}
         <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={[title, people].filter(Boolean).join(", ")}>
           <T kind="lead" strong="semibold" numberOfLines={1}>

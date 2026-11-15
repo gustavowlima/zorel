@@ -927,6 +927,7 @@ export const part3 = {
       button: { one: "Menu, {count} pendência", other: "Menu, {count} pendências" },
       buttonNone: "Menu",
       close: "Fechar o menu",
+      home: "Início",
       pending: "Pendências",
       recent: "Recentes",
       connected: "Conectado",
@@ -948,6 +949,30 @@ export const part3 = {
       by: "{name}: {text}",
       unread: "não lida",
       loading: "Carregando as conversas"
+    },
+    home: {
+      title: "Início",
+      morning: "Bom dia",
+      afternoon: "Boa tarde",
+      evening: "Boa noite",
+      hello: "{part}, {name}",
+      badge: {
+        pending: { one: "{count} pendência", other: "{count} pendências" },
+        working: { one: "{count} trabalhando", other: "{count} trabalhando" },
+        ready: { one: "{count} pronto hoje", other: "{count} prontos hoje" }
+      },
+      working: "Trabalhando agora",
+      seeAll: "Ver todas as {count}",
+      seeRecent: "Ver todas",
+      startFailed: "Não foi possível começar a conversa. Tente de novo.",
+      start: {
+        title: "Comece por aqui",
+        hint: "Peça como pediria a uma pessoa. Algumas ideias:",
+        summarize: "Resumir um documento",
+        message: "Escrever uma mensagem para um cliente",
+        research: "Pesquisar um assunto",
+        ideaHint: "Coloca a ideia na caixa, para enviar ou mudar"
+      }
     },
     pending: {
       title: "Pendências",

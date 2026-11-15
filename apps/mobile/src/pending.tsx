@@ -8,10 +8,10 @@ import type { Approval } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
-import { router } from "expo-router"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { openChat } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { decideApproval } from "./pairing.ts"
 import { httpCall, listMemories, session, setMemoryState, statusOf } from "./server.ts"
@@ -182,7 +182,7 @@ function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
         hitSlop={space.m}
         onPress={() => {
           onClose()
-          router.push({ pathname: "/chat/[id]", params: { id: toast.chatId } })
+          openChat(toast.chatId, "pending")
         }}
       >
         <T kind="body" strong="semibold" tone="accentText">

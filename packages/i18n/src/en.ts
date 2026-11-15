@@ -2535,6 +2535,7 @@ export const en = {
       button: { one: "Menu, {count} pending", other: "Menu, {count} pending" },
       buttonNone: "Menu",
       close: "Close the menu",
+      home: "Home",
       pending: "Pending",
       recent: "Recent",
       connected: "Connected",
@@ -2556,6 +2557,30 @@ export const en = {
       by: "{name}: {text}",
       unread: "unread",
       loading: "Loading conversations"
+    },
+    home: {
+      title: "Home",
+      morning: "Good morning",
+      afternoon: "Good afternoon",
+      evening: "Good evening",
+      hello: "{part}, {name}",
+      badge: {
+        pending: { one: "{count} pending", other: "{count} pending" },
+        working: { one: "{count} working", other: "{count} working" },
+        ready: { one: "{count} ready today", other: "{count} ready today" }
+      },
+      working: "Working now",
+      seeAll: "See all {count}",
+      seeRecent: "See all",
+      startFailed: "Couldn't start the conversation. Try again.",
+      start: {
+        title: "Start here",
+        hint: "Ask the way you'd ask a person. A few ideas:",
+        summarize: "Summarize a document",
+        message: "Write a message to a client",
+        research: "Research a topic",
+        ideaHint: "Puts the idea in the box, to send or change"
+      }
     },
     pending: {
       title: "Pending",

@@ -15,11 +15,12 @@ import { T, styles as ui, type ViewRef } from "./ui.tsx"
 import { usePending } from "./pending.tsx"
 import { color, logoSize, margin, radius, size, space } from "./theme.ts"
 
-export type Place = "pending" | "recent"
-type Href = "/" | "/pending"
+export type Place = "home" | "pending" | "recent"
+type Href = "/" | "/pending" | "/recent"
 const PLACES: ReadonlyArray<{ id: Place; href: Href; label: () => string }> = [
+  { id: "home", href: "/", label: () => t("mobile.menu.home") },
   { id: "pending", href: "/pending", label: () => t("mobile.menu.pending") },
-  { id: "recent", href: "/", label: () => t("mobile.menu.recent") }
+  { id: "recent", href: "/recent", label: () => t("mobile.menu.recent") }
 ]
 
 // A place's top: the large title on the left, the screen's actions and the menu button on the right.
