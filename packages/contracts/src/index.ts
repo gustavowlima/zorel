@@ -363,6 +363,7 @@ export const Chat = Schema.Struct({
   agentWorktrees: Schema.Record(Schema.String, AgentWorktree), // agents working in a copy of their own (spec 016), by agent id
   resumeAt: Schema.NullOr(Schema.Number), // all routes hit their limit: it continues by itself then (null: no)
   preview: Schema.NullOr(Schema.String), // start of the last message, one line (sidebar)
+  previewAgentId: Schema.optional(Schema.NullOr(Id)), // who wrote that message ("Ana: …"); null: the person
   lastAt: Schema.NullOr(Schema.Number), // when the last message was written
   createdAt: Schema.Number
 }).annotate({ identifier: "Chat" })

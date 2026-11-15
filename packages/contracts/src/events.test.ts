@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { ChatEvent, ListChanged, ZorelRpc } from "./events.ts"
+import { Approval, ChatEvent, ListChanged, ZorelRpc } from "./events.ts"
 
 const decode = Schema.decodeUnknownSync(ChatEvent)
 const turn = { id: "t1", chatId: "c1", agentId: "a1", model: "claude-cli/opus", accountId: null, clientId: "client-0001", state: "running", startedAt: 1, endedAt: null, firstTokenAt: null, error: null, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 } }
@@ -22,7 +22,34 @@ describe("ChatEvent", () => {
   })
 
   test("the RPC group has the procedures from the architecture", () => {
-    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "changes", "decide", "interrupt", "notices", "retry", "runs", "send", "steer", "subscribeChat", "subscribeStatus"])
+    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "changes", "decide", "expiredApprovals", "interrupt", "notices", "retry", "runs", "send", "steer", "subscribeChat", "subscribeStatus"])
+  })
+})
+
+describe("Approval", () => {
+  const decodeApproval = Schema.decodeUnknownSync(Approval)
+  const card = { id: "ap1", chatId: "c1", turnId: "t1", stepId: null, agentId: "a1", kind: "tool", tool: "instagram__publish_post", summary: "Ana wants to use instagram__publish_post", args: "{}", cwd: null, alwaysKey: null, createdAt: 1, expiresAt: 2 }
+
+  test("a card from before the plain words still decodes, with none of them", () => {
+    const a = decodeApproval(card)
+    expect([a.title, a.consequence, a.actionLabel, a.preview, a.outcome, a.decidedAt]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+
+  test("carries the plain words as catalog keys with values, the masked preview and, when expired, when", () => {
+    const words = {
+      title: { key: "approval.titles.connector", params: { connector: "Instagram", action: "publish post" } },
+      consequence: { key: "approval.consequences.connector", params: { connector: "Instagram" } },
+      actionLabel: { key: "approval.actions.publish" },
+      preview: '{ "caption": "Nova coleção", "token": "[redacted]" }'
+    }
+    expect(decodeApproval({ ...card, ...words })).toMatchObject(words)
+    expect(decodeApproval({ ...card, outcome: "expired", decidedAt: 3 })).toMatchObject({ outcome: "expired", decidedAt: 3 })
+  })
+
+  test("refuses an outcome other than expired and words past their size", () => {
+    expect(() => decodeApproval({ ...card, outcome: "approved" })).toThrow()
+    expect(() => decodeApproval({ ...card, title: { key: "k".repeat(121) } })).toThrow()
+    expect(() => decodeApproval({ ...card, title: { key: "approval.titles.connector", params: { action: "x".repeat(201) } } })).toThrow()
   })
 })
 

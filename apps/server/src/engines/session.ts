@@ -5,6 +5,7 @@ import type { Effect, Stream } from "effect"
 import type { Effort } from "@zorel/contracts"
 import type { ProposalOf } from "@zorel/contracts/events"
 import type { EngineEvent, TurnFile, TurnTools } from "#server/engines.ts"
+import type { ApprovalAbout } from "#server/approval-words.ts"
 
 export interface SessionTurnInput {
   readonly model: string // may differ from the open model: the session switches live
@@ -24,6 +25,8 @@ export interface NativeApproval {
   readonly args: string
   readonly cwd: string | null
   readonly proposal?: ProposalOf | null | undefined // a proposal to create or change agents, as data
+  // What the runtime knows beyond the tool's name (a connector, a host), for the card's plain words. Engines leave it out.
+  readonly about?: ApprovalAbout | undefined
 }
 export type Approver = (request: NativeApproval) => Promise<boolean>
 

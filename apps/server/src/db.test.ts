@@ -601,3 +601,46 @@ test("approvals: a proposal to create agents is kept as data and read back with 
       expect(open?.proposal).toEqual(proposal)
     })
   ))
+
+test("approvals: plain words and the preview are kept with the card; an unanswered one stays listed for the window asked", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+      const card = { chatId: c.id, turnId: turn.id, stepId: null, agentId: null, kind: "command", tool: "Bash", summary: "Run ls", args: "ls", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 } as const
+      const words = { title: { key: "approval.titles.command" }, consequence: { key: "approval.consequences.command" }, actionLabel: { key: "approval.actions.run" } }
+      const a = yield* r.addApproval({ ...card, words, preview: "ls" })
+      expect(a).toMatchObject({ ...words, preview: "ls" })
+      expect(a.outcome).toBeUndefined()
+      const older = yield* r.addApproval(card) // a card from before the words: none of them
+      expect([older.title, older.preview]).toEqual([undefined, undefined])
+      const answered = yield* r.addApproval(card)
+
+      const before = Date.now() - 1
+      yield* r.resolveApproval(a.id, "expired", null, "expiry")
+      yield* r.resolveApproval(answered.id, "denied", null, "user")
+      const expired = yield* r.expiredApprovals(before)
+      expect(expired.map((x) => x.id)).toEqual([a.id]) // denied is not expired
+      expect(expired[0]).toMatchObject({ outcome: "expired", title: words.title, preview: "ls" })
+      expect(expired[0]!.decidedAt).toBeGreaterThan(before)
+      expect(yield* r.expiredApprovals(Date.now() + 60_000)).toEqual([]) // outside the window (the store's clock only moves forward)
+      expect((yield* r.openApprovals(c.id)).map((x) => x.id)).toEqual([older.id])
+    })
+  ))
+
+test("chats: the preview says who wrote it, an agent's reply or the person (null)", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const ana = yield* r.createAgent({ projectId: null, name: "Ana", instructions: "", model: "x/y" })
+      const c = yield* r.createChat({ projectId: null, agentIds: [ana.id], model: "x/y" })
+      expect((yield* r.chat(c.id))!.previewAgentId).toBeNull() // nothing written yet
+      const say = (role: "user" | "assistant", text: string) =>
+        r.addMessage({ chatId: c.id, role, agentId: role === "assistant" ? ana.id : null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
+      yield* say("user", "Publish the post")
+      expect((yield* r.chat(c.id))!.previewAgentId).toBeNull()
+      yield* Effect.sleep("2 millis") // the last message is the one with the latest time
+      yield* say("assistant", "Done, it's live.")
+      const listed = (yield* r.chats()).find((x) => x.id === c.id)!
+      expect([listed.preview, listed.previewAgentId]).toEqual(["Done, it's live.", ana.id])
+    })
+  ))

@@ -96,6 +96,15 @@ export const ProposalOf = Schema.Union([
 ]).annotate({ identifier: "ProposalOf" })
 export type ProposalOf = typeof ProposalOf.Type
 
+// Words a screen shows in the person's language: a key of packages/i18n's catalog and the values for its
+// placeholders. The server picks them from what it knows about a call (its kind, the tool, the connector or host it
+// goes to), never from text the agent wrote, so an agent can't word its own request to look harmless.
+export const Phrase = Schema.Struct({
+  key: Schema.String.check(Schema.isMaxLength(120)),
+  params: Schema.optional(Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(200))))
+}).annotate({ identifier: "Phrase" })
+export type Phrase = typeof Phrase.Type
+
 export const Approval = Schema.Struct({
   id: Id,
   chatId: Id,
@@ -111,7 +120,15 @@ export const Approval = Schema.Struct({
   alwaysKey: Schema.NullOr(Schema.String), // set when "Always allow" applies: the rule it saves on the agent
   proposal: Schema.optional(Schema.NullOr(ProposalOf)), // a proposal to create or change agents
   createdAt: Millis,
-  expiresAt: Millis
+  expiresAt: Millis,
+  // Plain words for the Pendências (spec 021 M3). Absent on cards made before them: show `summary`.
+  title: Schema.optional(Phrase), // what the agent wants to do, after "{agent} wants to": "use Instagram: publish post"
+  consequence: Schema.optional(Phrase), // what happens if the person approves, after "If you approve:"
+  actionLabel: Schema.optional(Phrase), // the approve button's verb ("Publish"); absent: the screen's "Approve"
+  preview: Schema.optional(Schema.String), // exactly what will be done or sent, secrets masked (≤ 2000 characters)
+  // Only in `expiredApprovals`: the request ended unanswered at `decidedAt` and nothing was done.
+  outcome: Schema.optional(Schema.Literal("expired")),
+  decidedAt: Schema.optional(Millis)
 }).annotate({ identifier: "Approval" })
 export type Approval = typeof Approval.Type
 
@@ -246,5 +263,6 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
   Rpc.make("changes", { success: ListChanged, stream: true }), // lists changed by anyone: read them again
   Rpc.make("approvals", { success: Schema.Array(Approval) }), // open approvals of every chat ("Needs you")
+  Rpc.make("expiredApprovals", { success: Schema.Array(Approval) }), // the ones that ended unanswered in the last 24 h
   Rpc.make("runs", { payload: { chatId: Id }, success: Schema.Array(WorkStep) }) // commands the agents ran in this chat (terminal panel)
 )

@@ -1,0 +1,108 @@
+// What an approval card says in plain words (spec 021 M3, the phone's Pendências): what the agent wants to do (after
+// "{agent} wants to"), what happens if the person approves, and the approve button's verb. Each is a key of
+// packages/i18n with its values, so every device words it in its own language.
+// The words come only from what the server knows about the call: its kind, which of Zorel's tools it is, and for a
+// connector or another computer the name the person gave it and the host it goes to. Never from text the agent wrote,
+// so an agent can't word its own request to look harmless. What the agent wrote is the preview: shown as it is, with
+// secrets masked.
+import type { Phrase, ProposalOf } from "@zorel/contracts/events"
+import type { MessageKey } from "@zorel/i18n"
+import type { NativeApproval } from "./engines/session.ts"
+import { redact } from "./observability.ts"
+import type { ApprovalWords } from "./schema.ts"
+
+// What the call site knows beyond the tool's name (the runtime fills it; the agent never does).
+export type ApprovalAbout =
+  | { readonly what: "connector"; readonly connector: string; readonly tool: string } // an MCP server's tool, as configured
+  | { readonly what: "host"; readonly host: string } // another computer over SSH: trusting its key, or a command there
+  | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
+  | { readonly what: "routine"; readonly action: "create" | "remove" }
+
+export type ApprovalRequest = Pick<NativeApproval, "kind" | "tool" | "summary" | "args"> & {
+  readonly proposal?: ProposalOf | null | undefined
+  readonly about?: ApprovalAbout | undefined
+}
+
+export const PREVIEW_MAX = 2000
+const PARAM_MAX = 80
+
+// A value inside a sentence: one line, short, no control characters.
+const clean = (text: string) =>
+  text
+    .replace(/\p{Cc}+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PARAM_MAX)
+const phrase = (key: MessageKey, params?: Record<string, string>): Phrase =>
+  params ? { key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, clean(v)])) } : { key }
+
+// "instagram_publishPost" on the connector "Instagram" → "publish post": the tool's own words, the connector's name left out.
+const toolWords = (tool: string) => tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+export function actionOf(connector: string, tool: string): string {
+  const own = toolWords(connector).join("")
+  const words = toolWords(tool)
+  return (words.length > 1 && words[0] === own ? words.slice(1) : words).join(" ")
+}
+
+// The approve button's verb, from the verb in the connector tool's name (the first one found).
+const VERBS: ReadonlyArray<readonly [MessageKey, ReadonlySet<string>]> = [
+  ["approval.actions.publish", new Set(["publish", "post", "tweet", "share"])],
+  ["approval.actions.send", new Set(["send", "email", "mail", "reply", "message", "notify"])],
+  ["approval.actions.delete", new Set(["delete", "remove", "destroy", "drop", "trash", "archive"])],
+  ["approval.actions.pay", new Set(["pay", "charge", "transfer", "refund", "purchase", "buy"])],
+  ["approval.actions.create", new Set(["create", "add", "insert", "new", "upload"])],
+  ["approval.actions.save", new Set(["update", "edit", "set", "change", "rename", "write", "save"])]
+]
+const verbLabel = (tool: string): Phrase | undefined => {
+  for (const word of toolWords(tool)) for (const [key, verbs] of VERBS) if (verbs.has(word)) return phrase(key)
+  return undefined
+}
+
+// Zorel's own tools that ask (their names are fixed by the server: approval-words.test.ts checks them).
+const READS = new Set(["Read", "Glob", "Grep", "LS"])
+const words = (title: MessageKey, consequence?: MessageKey, actionLabel?: MessageKey, params?: Record<string, string>): ApprovalWords => ({
+  title: phrase(title, params),
+  ...(consequence && { consequence: phrase(consequence, params) }),
+  ...(actionLabel && { actionLabel: phrase(actionLabel) })
+})
+
+export function wordsFor(req: ApprovalRequest): ApprovalWords {
+  const { kind, tool, about, proposal } = req
+  if (kind === "question") return words("approval.titles.question")
+  if (proposal?.kind === "create") return words("approval.titles.createAgents", "approval.consequences.createAgents", "approval.actions.create")
+  if (proposal?.kind === "update") return words("approval.titles.changeAgent", "approval.consequences.changeAgent", "approval.actions.save")
+  if (about?.what === "connector") {
+    const params = { connector: about.connector, action: actionOf(about.connector, about.tool) }
+    const label = verbLabel(about.tool)
+    return { title: phrase("approval.titles.connector", params), consequence: phrase("approval.consequences.connector", params), ...(label && { actionLabel: label }) }
+  }
+  if (about?.what === "host")
+    return kind === "network"
+      ? words("approval.titles.trustHost", "approval.consequences.trustHost", "approval.actions.trust", { host: about.host })
+      : words("approval.titles.remoteCommand", "approval.consequences.remoteCommand", "approval.actions.run", { host: about.host })
+  if (about?.what === "task") return words("approval.titles.task", "approval.consequences.task", undefined, { target: about.target })
+  if (about?.what === "routine")
+    return about.action === "create"
+      ? words("approval.titles.createRoutine", "approval.consequences.createRoutine", "approval.actions.create")
+      : words("approval.titles.removeRoutine", "approval.consequences.removeRoutine", "approval.actions.remove")
+  if (tool === "zorel_preview") return words("approval.titles.preview", "approval.consequences.preview", "approval.actions.start")
+  if (tool === "zorel_knowledge_write") return words("approval.titles.page", "approval.consequences.page", "approval.actions.save")
+  if (tool === "zorel_request_access") return words("approval.titles.access", "approval.consequences.access", "approval.actions.allow")
+  if (tool.startsWith("desktop_")) return words("approval.titles.desktop", "approval.consequences.desktop")
+  if (tool.startsWith("browser_")) return words("approval.titles.browser", "approval.consequences.browser")
+  if (kind === "command") return words("approval.titles.command", "approval.consequences.command", "approval.actions.run")
+  if (kind === "edit") return words("approval.titles.edit", "approval.consequences.edit")
+  if (kind === "network") return words("approval.titles.network", "approval.consequences.network")
+  if (READS.has(tool)) return words("approval.titles.readOutside", "approval.consequences.readOutside")
+  // Anything else (an engine's own tool, named by the engine): no name in the sentence.
+  return words("approval.titles.tool", "approval.consequences.tool")
+}
+
+// Exactly what will be done or sent (the question, for a question), secrets masked, at most PREVIEW_MAX characters.
+export async function previewOf(req: Pick<ApprovalRequest, "kind" | "summary" | "args">): Promise<string> {
+  const masked = await redact(req.kind === "question" ? req.summary : req.args)
+  return masked.length > PREVIEW_MAX ? `${masked.slice(0, PREVIEW_MAX - 1)}…` : masked
+}
+
+// Both, for a new card.
+export const describe = async (req: ApprovalRequest) => ({ words: wordsFor(req), preview: await previewOf(req) })

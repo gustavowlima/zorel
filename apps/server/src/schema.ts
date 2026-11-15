@@ -1,7 +1,7 @@
 // Database schema (Drizzle). Mirrors the tables the MVP created with hand-written SQL, column by column,
 // so the existing database is adopted without copying (see migrate.ts). Changed something here? `bun run db:generate`.
 import type { AccountUsage, AgentPermissions, AgentWorktree, FailoverTarget, FileChange, FlowGraph, RoutineDelivery, RoutineSchedule, RoutineWatch, Switch } from "@zorel/contracts"
-import type { ProposalOf } from "@zorel/contracts/events"
+import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import { sql } from "drizzle-orm"
 import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core"
 
@@ -351,6 +351,9 @@ export const approvals = sqliteTable(
     cwd: text(),
     alwaysKey: text("always_key"),
     proposal: text({ mode: "json" }).$type<ProposalOf>(), // a proposal to create or change agents (null: any other card)
+    // Plain words (approval-words.ts): what the server knows about the call, never the agent's text. Null: an older card.
+    words: text({ mode: "json" }).$type<ApprovalWords>(),
+    preview: text(), // exactly what will be done or sent, secrets masked
     createdAt: integer("created_at").notNull(),
     expiresAt: integer("expires_at").notNull(),
     outcome: text({ enum: ["approved", "always", "denied", "expired"] }), // null: open
@@ -360,6 +363,8 @@ export const approvals = sqliteTable(
   },
   (t) => [index("approvals_open").on(t.outcome, t.chatId), check("approvals_anchor", sql`(${t.turnId} IS NULL) <> (${t.runStepId} IS NULL)`)]
 )
+
+export type ApprovalWords = { readonly title: Phrase; readonly consequence?: Phrase | undefined; readonly actionLabel?: Phrase | undefined }
 
 // Files sent with messages (ARCHITECTURE §12). Uploaded first (message_id null), linked when sent.
 export const attachments = sqliteTable(

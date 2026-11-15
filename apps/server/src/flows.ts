@@ -193,7 +193,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
             const card = (yield* Effect.promise(() => redact(JSON.stringify(args, null, 2)))).slice(0, 12_000)
             const { outcome } = yield* runtime.requestApproval({
               chatId: ctx.r.chatId, runStepId: step.id, agentId: agent.id, kind: "tool", tool: c.tool,
-              summary: `${ctx.r.name}: ${agent.name} wants to use ${c.tool} on ${server.name}`, args: card, alwaysKey: route.alwaysKey, notify: yield* telegramNotice
+              summary: `${ctx.r.name}: ${agent.name} wants to use ${c.tool} on ${server.name}`, args: card, alwaysKey: route.alwaysKey, about: { what: "connector", connector: server.name, tool: c.tool }, notify: yield* telegramNotice
             })
             yield* store.updateRunStep(step.id, { state: "running" })
             if (outcome === "denied") return { kind: "stop", end: { outcome: "nothing", summary: `You declined ${c.tool}: nothing was sent`, report: "" } } as const

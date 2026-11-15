@@ -870,6 +870,8 @@ test("ask_user: the question waits as a card and the answer comes back to the ag
     while (!c.events.some((e) => e._tag === "approval")) yield* Effect.sleep("10 millis")
     const card = c.events.find((e) => e._tag === "approval")!
     expect(card._tag === "approval" && [card.approval.kind, card.approval.summary, card.approval.args]).toEqual(["question", "Which port?", '{"options":["3000","8080"]}'])
+    // Plain words for the Pendências: a question's title, and the question as the preview.
+    expect(card._tag === "approval" && [card.approval.title, card.approval.preview]).toEqual([{ key: "approval.titles.question" }, "Which port?"])
     if (card._tag === "approval") yield* runtime.decide(card.approval.id, "approved", "8080")
     yield* c.done
     const msgs = yield* store.messages(chat.id)
@@ -1352,10 +1354,18 @@ test("ssh: a new host is trusted only after the person compares its key; the com
       const trust = yield* nth(1)
       expect([trust.kind, trust.summary]).toEqual(["network", "Trust h.example?"])
       expect(trust.args).toContain("SHA256:fakeprint")
+      // The card's plain words name the host the server will connect to (not anything the agent wrote).
+      expect([trust.title, trust.actionLabel]).toEqual([{ key: "approval.titles.trustHost", params: { host: "h.example" } }, { key: "approval.actions.trust" }])
+      expect(trust.preview).toContain("SHA256:fakeprint")
       expect(require("node:fs").existsSync(ran)).toBe(false) // nothing ran yet
       yield* runtime.decide(trust.id, "approved")
       const cmd = yield* nth(2)
       expect([cmd.kind, cmd.args]).toEqual(["command", "uname -a"])
+      expect([cmd.title, cmd.consequence, cmd.preview]).toEqual([
+        { key: "approval.titles.remoteCommand", params: { host: "h.example" } },
+        { key: "approval.consequences.remoteCommand", params: { host: "h.example" } },
+        "uname -a"
+      ])
       yield* runtime.decide(cmd.id, "approved")
       yield* c.done
       expect((yield* store.messages(chat.id)).at(-1)!.text).toBe("exit 0\nLinux h.example")

@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns } from "./schema.ts"
+import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -108,8 +108,16 @@ const toTurn = (r: typeof turns.$inferSelect): Turn => ({
 const toStep = (r: typeof steps.$inferSelect): WorkStep => ({ ...r, files: JSON.parse(r.files), changes: JSON.parse(r.changes) })
 const toApproval = (r: typeof approvals.$inferSelect): Approval => ({
   id: r.id, chatId: r.chatId, turnId: r.turnId, runStepId: r.runStepId, stepId: r.stepId, agentId: r.agentId, kind: r.kind, tool: r.tool,
-  summary: r.summary, args: r.args, cwd: r.cwd, alwaysKey: r.alwaysKey, proposal: r.proposal ?? null, createdAt: r.createdAt, expiresAt: r.expiresAt
+  summary: r.summary, args: r.args, cwd: r.cwd, alwaysKey: r.alwaysKey, proposal: r.proposal ?? null, createdAt: r.createdAt, expiresAt: r.expiresAt,
+  ...(r.words && { title: r.words.title, ...(r.words.consequence && { consequence: r.words.consequence }), ...(r.words.actionLabel && { actionLabel: r.words.actionLabel }) }),
+  ...(r.preview !== null && { preview: r.preview }),
+  ...(r.outcome === "expired" && r.decidedAt !== null && { outcome: "expired" as const, decidedAt: r.decidedAt })
 })
+// What a new card carries besides the contract's fields: the plain words, stored together.
+export type NewApproval = Omit<Approval, "id" | "createdAt" | "title" | "consequence" | "actionLabel" | "preview" | "outcome" | "decidedAt"> & {
+  readonly words?: ApprovalWords | undefined
+  readonly preview?: string | undefined
+}
 export type TurnRow = typeof turns.$inferSelect
 export type RunRow = typeof routineRuns.$inferSelect
 export type RoutineRow = typeof routines.$inferSelect
@@ -229,7 +237,7 @@ export const repository = (db: Db, pagesDir?: string) => {
       const ids = rows.map((c) => c.id)
       const ms = yield* db.select().from(chatMembers).where(inArray(chatMembers.chatId, ids)).orderBy(asc(chatMembers.position))
       const last = yield* db
-        .select({ chatId: messages.chatId, text: messages.text, at: messages.at })
+        .select({ chatId: messages.chatId, text: messages.text, at: messages.at, role: messages.role, agentId: messages.agentId })
         .from(messages)
         .where(and(inArray(messages.chatId, ids), sql`${messages.at} = (select max(m2.at) from messages m2 where m2.chat_id = ${messages.chatId})`))
       return rows.map(({ hidden: _hidden, taskOf: _taskOf, taskBy: _taskBy, ...c }): Chat => {
@@ -238,6 +246,8 @@ export const repository = (db: Db, pagesDir?: string) => {
           ...c,
           agentIds: ms.filter((m) => m.chatId === c.id).map((m) => m.agentId),
           preview: l ? l.text.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS) || null : null,
+          // Who wrote the preview ("Ana: …"): the agent of a reply; null for the person's own message or none.
+          previewAgentId: l?.role === "assistant" ? (l.agentId ?? null) : null,
           lastAt: l?.at ?? null
         }
       })
@@ -1214,11 +1224,10 @@ export const repository = (db: Db, pagesDir?: string) => {
       orDie(db.select().from(steps).where(inArray(steps.turnId, [...turnIds])).orderBy(asc(steps.startedAt)).pipe(Effect.map((r) => r.map(toStep)))),
 
     // ---------- approvals ----------
-    addApproval: (input: Omit<Approval, "id" | "createdAt">) =>
+    addApproval: (input: NewApproval) =>
       Effect.gen(function* () {
-        const a: Approval = { id: crypto.randomUUID(), createdAt: now(), ...input }
-        yield* db.insert(approvals).values(a)
-        return a
+        const [row] = yield* db.insert(approvals).values({ id: crypto.randomUUID(), createdAt: now(), ...input }).returning()
+        return toApproval(row!)
       }).pipe(orDie),
     // Only closes an open one: returns undefined if already decided or missing.
     resolveApproval: (id: string, outcome: ApprovalOutcome, reason: string | null, by: "user" | "rule" | "expiry") =>
@@ -1237,6 +1246,16 @@ export const repository = (db: Db, pagesDir?: string) => {
           .from(approvals)
           .where(chatId ? and(isNull(approvals.outcome), eq(approvals.chatId, chatId)) : isNull(approvals.outcome))
           .orderBy(asc(approvals.createdAt))
+          .pipe(Effect.map((r) => r.map(toApproval)))
+      ),
+    // The cards that ended unanswered since `since` (the Pendências keep them a day: "Expired at 14:05, nothing was done").
+    expiredApprovals: (since: number) =>
+      orDie(
+        db
+          .select()
+          .from(approvals)
+          .where(and(eq(approvals.outcome, "expired"), gte(approvals.decidedAt, since)))
+          .orderBy(desc(approvals.decidedAt))
           .pipe(Effect.map((r) => r.map(toApproval)))
       ),
 

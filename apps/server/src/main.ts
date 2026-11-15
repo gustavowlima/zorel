@@ -63,6 +63,7 @@ import { closeTerminal, liveTerminals, scriptsOf, serversUnder, TerminalSocket, 
 import { BrowserPicture, BrowserService, BrowserSocket } from "./browser.ts"
 
 const BUILDER_KEEP_MS = 60 * 60 * 1000 // a Builder conversation younger than this is someone's, not litter
+const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired
 
 const notFound = () => Effect.fail(new HttpApiError.NotFound())
 const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
@@ -1246,6 +1247,8 @@ const RpcHandlers = ZorelRpc.toLayer(
       notices: () => Stream.fromPubSub(notices),
       changes: () => Stream.fromPubSub(changes),
       approvals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.openApprovals(), (all) => all.filter((a) => ids.has(a.chatId)))),
+      // The ones that ended unanswered in the last day (the Pendências say "Expired at 14:05, nothing was done").
+      expiredApprovals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.expiredApprovals(Date.now() - EXPIRED_SHOWN_MS), (all) => all.filter((a) => ids.has(a.chatId)))),
       runs: (p) => reach(p.chatId).pipe(Effect.andThen(store.runsOf(p.chatId)), Effect.orElseSucceed(() => []))
     }
   })

@@ -701,6 +701,17 @@
         },
         "needsOwner": {
           "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2039,6 +2050,33 @@
         }
       ]
     },
+    "Phrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "params": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "additionalProperties": true
+    },
     "Approval": {
       "type": "object",
       "properties": {
@@ -2170,6 +2208,77 @@
                 "-Infinity",
                 "NaN"
               ]
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Phrase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Phrase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actionLabel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Phrase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "expired"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decidedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
             }
           ]
         }
@@ -3121,6 +3230,18 @@
       }
     },
     "ApprovalsError": {
+      "not": {}
+    },
+    "ExpiredApprovalsPayload": {
+      "type": "null"
+    },
+    "ExpiredApprovalsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Approval"
+      }
+    },
+    "ExpiredApprovalsError": {
       "not": {}
     },
     "RunsPayload": {
@@ -4423,6 +4544,19 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previewAgentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"

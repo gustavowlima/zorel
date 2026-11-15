@@ -14,6 +14,7 @@ import { type AccountRow, normalize, Store, type Repository, type TurnRow } from
 import { LOCAL_ACTOR } from "./access.ts"
 import { ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
+import { type ApprovalAbout, describe } from "./approval-words.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
@@ -225,6 +226,7 @@ export interface RunStepApproval {
   readonly args: string // the card's text, masked
   readonly alwaysKey: string | null
   readonly expiresMs?: number | undefined
+  readonly about?: ApprovalAbout | undefined // the connector a step calls, for the card's plain words
   // Told once the card exists (spec 013: an "Ask me" also goes to Telegram, with its id to answer by).
   readonly notify?: ((approval: Approval) => Effect.Effect<void>) | undefined
 }
@@ -637,7 +639,7 @@ const makeRuntime = Effect.gen(function* () {
       // The level the teammate works at in its task chat (it inherits this chat's): more than the caller's asks first.
       const theirs = effectiveAccess({ access: chat.access }, target)
       if (narrower(theirs, mine) !== theirs) {
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null }))
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, about: { what: "task", target: target.name } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
           return textResult("The user declined. Do what you can yourself, or ask them.", true)
@@ -761,7 +763,7 @@ const makeRuntime = Effect.gen(function* () {
         if (!key) return textResult(`${target.host} didn't answer on port ${target.port}.`, true)
         const s = await step(`Trust ${target.host}`, name, key.fingerprint)
         const card = `${where} answered with this key:\n\n${key.fingerprint}\n\nOn that computer, \`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\` shows its own. Trust it only if they match.`
-        if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "network", tool: name, summary: `Trust ${target.host}?`, args: card, cwd: null })))) {
+        if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "network", tool: name, summary: `Trust ${target.host}?`, args: card, cwd: null, about: { what: "host", host: target.host } })))) {
           await finish(s, "refused")
           return textResult("The user didn't trust that host's key. Don't connect to it again unless they ask.", true)
         }
@@ -770,7 +772,7 @@ const makeRuntime = Effect.gen(function* () {
         await finish(s, "ok")
       }
       const s = await step(`On ${target.host}: ${command.replace(/\s+/g, " ").slice(0, 80)}`, name, where)
-      if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "command", tool: name, summary: `Run on ${where}`, args: command, cwd: null })))) {
+      if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "command", tool: name, summary: `Run on ${where}`, args: command, cwd: null, about: { what: "host", host: target.host } })))) {
         await finish(s, "refused")
         return textResult("The user declined this command. Don't run it again without asking.", true)
       }
@@ -871,9 +873,9 @@ const makeRuntime = Effect.gen(function* () {
         return textResult(
           JSON.stringify(mine.map((r) => ({ id: r.id, name: r.name, agent: who(r.agentId), cron: r.cron, enabled: r.enabled, nextRunAt: r.nextRunAt && new Date(r.nextRunAt).toISOString(), webhook: !!r.token })), null, 2)
         )
-      const ask = async (title: string, fields: Record<string, unknown>) => {
+      const ask = async (title: string, fields: Record<string, unknown>, action: "create" | "remove") => {
         const s = await step(title, ROUTINES_TOOL.name)
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null })) // prompt ≤ 8000: fits the card
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
         const ok = outcome === "approved" || outcome === "always"
         await finish(s, ok ? "ok" : "refused")
         return ok
@@ -881,7 +883,7 @@ const makeRuntime = Effect.gen(function* () {
       if (args.action === "cancel") {
         const r = mine.find((x) => x.id === args.routine)
         if (!r) return textResult("No such routine here. Call with action 'list'.", true)
-        if (!(await ask(`${nameOf(agent)} proposes removing the routine ${r.name}`, { name: r.name, agent: who(r.agentId), cron: r.cron }))) return textResult("The user declined.", true)
+        if (!(await ask(`${nameOf(agent)} proposes removing the routine ${r.name}`, { name: r.name, agent: who(r.agentId), cron: r.cron }, "remove"))) return textResult("The user declined.", true)
         onWrite()
         await run(store.removeRoutine(r.id))
         return textResult(`Removed the routine ${r.name}.`)
@@ -899,7 +901,7 @@ const makeRuntime = Effect.gen(function* () {
       // A routine's chat has no level of its own: it runs at the target's. Wider than the proposer's, the card says so.
       const wider = target.id !== agent?.id && narrower(effectiveAccess({ access: null }, target), turnAccess(chat, agent, row)) !== effectiveAccess({ access: null }, target)
       const title = `${nameOf(agent)} proposes a routine: ${name}${wider ? ` (run by ${target.name}, with more access than ${nameOf(agent)})` : ""}`
-      if (!(await ask(title, fields))) return textResult("The user declined. Don't propose it again unless they ask.", true)
+      if (!(await ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
       onWrite()
       const r = await run(createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.orDie))
       return textResult(`Created the routine ${r.name} (id ${r.id}); it runs in its own chat${r.nextRunAt ? `, first at ${new Date(r.nextRunAt).toISOString()}` : ""}.`)
@@ -1071,7 +1073,7 @@ const makeRuntime = Effect.gen(function* () {
       if (route.approve) {
         const card = cardText(JSON.stringify(args, null, 2))
         if (!card) return textResult(TOO_LARGE, true)
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null }, agent ? route.alwaysKey : null))
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null, about: { what: "connector", connector: server.name, tool: route.tool } }, agent ? route.alwaysKey : null))
         if (outcome === "denied" || outcome === "expired") {
           keep({ tool: name, args: shown, status: "refused", result: "" })
           await finish(s, "refused")
@@ -1106,9 +1108,11 @@ const makeRuntime = Effect.gen(function* () {
   const waitFor = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits: "ok" | "answer" = "ok") =>
     Effect.gen(function* () {
       const now = Date.now()
+      const { words, preview } = yield* Effect.promise(() => describe(req))
       const approval = yield* store.addApproval({
         chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
-        summary: req.summary, args: req.args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS
+        summary: req.summary, args: req.args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
+        words, preview
       })
       const d = yield* Deferred.make<Decision>()
       waiting.set(approval.id, d)
@@ -1991,9 +1995,11 @@ const makeRuntime = Effect.gen(function* () {
     requestApproval: (req) =>
       Effect.gen(function* () {
         const wait = req.expiresMs ?? APPROVAL_MS
+        const { words, preview } = yield* Effect.promise(() => describe(req))
         const approval = yield* store.addApproval({
           chatId: req.chatId, turnId: null, runStepId: req.runStepId, stepId: null, agentId: req.agentId, kind: req.kind, tool: req.tool,
-          summary: req.summary, args: req.args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait
+          summary: req.summary, args: req.args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,
+          words, preview
         })
         const d = yield* Deferred.make<Decision>()
         waiting.set(approval.id, d)

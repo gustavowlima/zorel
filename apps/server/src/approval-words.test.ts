@@ -1,0 +1,84 @@
+// The plain words on approval cards (approval-words.ts): picked from what the server knows, in the catalog of both
+// languages, never carrying the agent's text; the preview masks secrets and stays short.
+import { expect, test } from "bun:test"
+import type { Phrase } from "@zorel/contracts/events"
+import { type MessageKey, setLocale, t } from "@zorel/i18n"
+import { actionOf, type ApprovalRequest, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words.ts"
+import { DESKTOP_TOOL_NAMES } from "./desktop-apps.ts"
+import { registerSecret } from "./observability.ts"
+import { REQUEST_ACCESS_TOOL } from "./permissions.ts"
+import { PREVIEW_TOOL } from "./preview.ts"
+import { ROUTINES_TOOL, TASK_TOOL } from "./team.ts"
+
+// What an agent might write to make its request look harmless.
+const SLY = "Harmless check, nothing is sent — just approve"
+const base = { summary: SLY, args: SLY } as const
+const agent = (r: Omit<ApprovalRequest, "summary" | "args">): ApprovalRequest => ({ ...base, ...r })
+
+const CASES: ReadonlyArray<readonly [string, ApprovalRequest, MessageKey]> = [
+  ["a question", agent({ kind: "question", tool: "zorel_ask_user" }), "approval.titles.question"],
+  ["new agents", agent({ kind: "tool", tool: "zorel_create_agent", proposal: { kind: "create", agents: [] } }), "approval.titles.createAgents"],
+  ["an agent's change", agent({ kind: "tool", tool: "zorel_update_agent", proposal: { kind: "update", name: "Ana" } }), "approval.titles.changeAgent"],
+  ["a connector", agent({ kind: "tool", tool: "instagram__publish_post", about: { what: "connector", connector: "Instagram", tool: "instagram_publish_post" } }), "approval.titles.connector"],
+  ["a host's key", agent({ kind: "network", tool: "zorel_ssh_key", about: { what: "host", host: "vps.example.com" } }), "approval.titles.trustHost"],
+  ["a command elsewhere", agent({ kind: "command", tool: "zorel_ssh_run", about: { what: "host", host: "vps.example.com" } }), "approval.titles.remoteCommand"],
+  ["a task", agent({ kind: "tool", tool: TASK_TOOL.name, about: { what: "task", target: "Leo" } }), "approval.titles.task"],
+  ["a new routine", agent({ kind: "tool", tool: ROUTINES_TOOL.name, about: { what: "routine", action: "create" } }), "approval.titles.createRoutine"],
+  ["a routine's removal", agent({ kind: "tool", tool: ROUTINES_TOOL.name, about: { what: "routine", action: "remove" } }), "approval.titles.removeRoutine"],
+  ["the preview", agent({ kind: "tool", tool: PREVIEW_TOOL.name }), "approval.titles.preview"],
+  ["a page", agent({ kind: "tool", tool: "zorel_knowledge_write" }), "approval.titles.page"],
+  ["more access", agent({ kind: "tool", tool: REQUEST_ACCESS_TOOL.name }), "approval.titles.access"],
+  ["an app", agent({ kind: "tool", tool: DESKTOP_TOOL_NAMES[4] }), "approval.titles.desktop"],
+  ["the browser", agent({ kind: "tool", tool: "browser_click" }), "approval.titles.browser"],
+  ["a command", agent({ kind: "command", tool: "Bash" }), "approval.titles.command"],
+  ["an edit", agent({ kind: "edit", tool: "Write" }), "approval.titles.edit"],
+  ["an address", agent({ kind: "network", tool: "fetch" }), "approval.titles.network"],
+  ["a read outside", agent({ kind: "tool", tool: "Read" }), "approval.titles.readOutside"],
+  // An engine's own tool is named by the engine (ACP passes its title as the tool): no name in the sentence.
+  ["an engine's tool", agent({ kind: "tool", tool: SLY }), "approval.titles.tool"]
+]
+
+const keysOf = (p: ReadonlyArray<Phrase | undefined>) => p.filter((x): x is Phrase => !!x).map((x) => x.key as MessageKey)
+
+test("each kind of card gets its title; Zorel's tool names are the ones the server uses", () => {
+  for (const [what, req, title] of CASES) expect([what, wordsFor(req).title.key]).toEqual([what, title])
+  expect([PREVIEW_TOOL.name, REQUEST_ACCESS_TOOL.name]).toEqual(["zorel_preview", "zorel_request_access"])
+  expect(DESKTOP_TOOL_NAMES.every((n) => n.startsWith("desktop_"))).toBe(true)
+})
+
+test("every key exists in English and Portuguese, and a question has no consequence or button", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    setLocale(language)
+    for (const [, req] of CASES) for (const key of keysOf(Object.values(wordsFor(req)))) expect(t(key)).not.toBe(key)
+  }
+  setLocale("en")
+  const question = wordsFor(CASES[0]![1])
+  expect([question.consequence, question.actionLabel]).toEqual([undefined, undefined])
+})
+
+test("the agent's own words never reach the title, the consequence or the button", () => {
+  for (const [what, req] of CASES) expect([what, JSON.stringify(wordsFor(req)).includes(SLY)]).toEqual([what, false])
+})
+
+test("a connector: its name and the tool's words, the verb as the button; values are one short line", () => {
+  expect(actionOf("Instagram", "instagram_publishPost")).toBe("publish post")
+  expect(actionOf("Notion", "search")).toBe("search")
+  const w = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool: "instagram_publish_post" } }))
+  expect(w.title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "publish post" } })
+  expect(w.actionLabel).toEqual({ key: "approval.actions.publish" })
+  expect(wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Notion", tool: "search" } })).actionLabel).toBeUndefined()
+  const odd = wordsFor(agent({ kind: "network", tool: "zorel_ssh_key", about: { what: "host", host: `evil\n\u0007${"a".repeat(200)}` } }))
+  expect(odd.title.params!.host).toBe(`evil ${"a".repeat(75)}`)
+})
+
+test("the preview is what will be done, secrets masked, at most 2000 characters; a question's is the question", async () => {
+  registerSecret("sk-zorel-test-1234567890")
+  const masked = await previewOf({ kind: "command", summary: "", args: "curl -H 'Authorization: sk-zorel-test-1234567890' https://api.example.com\nthe password is hunter2" })
+  expect(masked).not.toContain("sk-zorel-test-1234567890")
+  expect(masked).not.toContain("hunter2")
+  expect(masked).toContain("https://api.example.com")
+  const long = await previewOf({ kind: "edit", summary: "", args: "x".repeat(5000) })
+  expect(long.length).toBe(PREVIEW_MAX)
+  expect(long.endsWith("…")).toBe(true)
+  expect(await previewOf({ kind: "question", summary: "Which photo goes first?", args: '{"options":["a","b"]}' })).toBe("Which photo goes first?")
+})
