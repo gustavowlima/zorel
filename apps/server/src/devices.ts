@@ -8,7 +8,7 @@ import type { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { addPerson, auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
+import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
 import { issueCode, peekCode, useCode } from "./pairing.ts"
 import { Store } from "./db.ts"
@@ -16,7 +16,6 @@ import { Runtime } from "./runtime.ts"
 import { viewerScope } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
 
-const SESSION_MS = 60 * 60 * 1000
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
@@ -171,9 +170,9 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (d?.state !== "active" || !roleOf(a, d.person_id)) return reply({ error: "device_not_active" }, 403)
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.session.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const ctx = yield* Effect.promise(() => a.auth.$context)
-      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }))
+      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }, true))
       a.db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(Date.now(), d.id)
-      return reply({ token: session.token, expiresAt: Date.now() + SESSION_MS })
+      return reply({ token: session.token, expiresAt: new Date(session.expiresAt).getTime() })
     })
   )
 

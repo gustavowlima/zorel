@@ -300,3 +300,17 @@ test("SC-004 (M3): another person's memory by its id answers as missing; the ser
   expect((await patch(owner)).status).toBe(200)
   for (const path of ["/api/processes", "/api/folders", "/api/usage"]) expect((await fetch(`${base}${path}`, { headers: bia })).status).toBe(403)
 })
+
+test("a device's session lasts its hour, as its answer says, and using it doesn't extend it", async () => {
+  const opened = await ownerDevice.session()
+  const said = ((await opened.json()) as { token: string; expiresAt: number }).expiresAt
+  const stored = () => {
+    const row = a.db.query("SELECT expiresAt FROM auth_sessions WHERE userAgent = ? ORDER BY createdAt DESC LIMIT 1").get(`device:${ownerDevice.deviceId}`) as { expiresAt: unknown }
+    return typeof row.expiresAt === "number" ? row.expiresAt : new Date(String(row.expiresAt)).getTime()
+  }
+  const hour = 60 * 60 * 1000
+  expect(Math.abs(said - (Date.now() + hour))).toBeLessThan(60_000)
+  expect(Math.abs(stored() - said)).toBeLessThan(1000) // what the server keeps is what it told the device
+  await fetch(`${base}/api/projects`, { headers: await ownerDevice.signIn() })
+  expect(stored() - Date.now()).toBeLessThanOrEqual(hour) // read again after use: still an hour at most
+})

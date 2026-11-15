@@ -34,6 +34,8 @@ export function auditRaw(db: Database, e: { action: string; actorId: string; tar
   )
 }
 
+export const SESSION_MS = 60 * 60 * 1000 // a device's session: an hour, then it signs for a new one
+
 export function makeAuth(o: { dbPath: string; secret: string; mode: ServerMode }) {
   const db = new Database(o.dbPath)
   db.exec("PRAGMA journal_mode = WAL")
@@ -47,7 +49,9 @@ export function makeAuth(o: { dbPath: string; secret: string; mode: ServerMode }
     trustedOrigins: [origin],
     telemetry: { enabled: false },
     user: { modelName: "auth_users" },
-    session: { modelName: "auth_sessions" },
+    // A device's session lasts its hour and no more (devices.ts signs for a new one): Better Auth's defaults (7 days,
+    // extended on use) would keep a stolen token alive for a week.
+    session: { modelName: "auth_sessions", expiresIn: SESSION_MS / 1000, disableSessionRefresh: true },
     account: { modelName: "auth_accounts" },
     verification: { modelName: "auth_verifications" },
     // Sessions are made by devices.ts (a device's signature): the activity log has each one (FR-012).
