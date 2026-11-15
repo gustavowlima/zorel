@@ -50,6 +50,11 @@ describe("capabilities", () => {
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "" } })).toBe("work")
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "", path: "/srv/loja" } })).toBe("global")
     expect(capabilityOf("PATCH", "/api/projects/p1", { body: { sharedBrowser: true } })).toBe("global")
+    for (const state of ["active", "forgotten"]) expect(capabilityOf("PATCH", "/api/memories/m1", { body: { state } })).toBe("work") // keep, discard, undo, forget
+    expect(capabilityOf("PATCH", "/api/memories/m1", { body: { text: "Prefere respostas curtas" } })).toBe("work")
+    expect(capabilityOf("PATCH", "/api/memories/m1", { body: { scope: "project:p1" } })).toBe("global") // into a project everyone reads
+    expect(capabilityOf("PATCH", "/api/memories/m1", { body: { agents: ["a1"] } })).toBe("global")
+    expect(capabilityOf("DELETE", "/api/memories/m1")).toBe("global") // deleted for good
     expect(capabilityOf("DELETE", "/api/devices/d1", { deviceId: "d1" })).toBe("work") // "Disconnect this phone"
     expect(capabilityOf("DELETE", "/api/devices/d2", { deviceId: "d1" })).toBe("global")
   })

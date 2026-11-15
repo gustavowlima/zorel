@@ -20,6 +20,9 @@ type Rule = readonly [method: string, path: string, capability: Capability | ((p
 const has = (body: unknown, keys: ReadonlyArray<string>) => typeof body === "object" && body !== null && keys.some((k) => k in body)
 const chatPatch = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId", "failover"]) ? "global" : "work")
 const projectChange = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["path", "sharedBrowser", "agentIds", "teamIds"]) ? "global" : "work")
+// Keeping, discarding, forgetting (its state) or rewording a memory is work; moving it to another owner (into a
+// project everyone there reads) or changing which agents get it is global.
+const memoryPatch = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["scope", "agents"]) ? "global" : "work")
 // Removing a device: this one itself ("Disconnect this phone") is work; any other is global.
 const deviceRemoval = (params: ReadonlyArray<string>, ctx: Context): Capability => (params[0] === ctx.deviceId ? "work" : "global")
 
@@ -41,7 +44,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/projects", projectChange], // a name and a brief; with a folder on the server: global
   ["PATCH", "/api/projects/:id", projectChange],
   ["POST", "/api/memories", "work"],
-  ["PATCH", "/api/memories/:id", "work"], // keep, discard, forget (state) or edit a memory
+  ["PATCH", "/api/memories/:id", memoryPatch], // keep, discard, forget (state) or reword; another owner or agents: global
   ["POST", "/api/memories/:id/restore", "work"],
   ["POST", "/api/memories/map/links", "work"],
   ["POST", "/api/memories/map/links/remove", "work"],

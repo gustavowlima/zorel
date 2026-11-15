@@ -207,6 +207,19 @@ test("a phone drives the browser only from a socket it opened signed; unsigned i
   expect(await firstMessage(path, asComputer)).toMatchObject({ t: "state", mayControl: true }) // a computer, as before
 })
 
+test("memories from the phone, by the desktop's own calls: keep, discard, undo and forget are free; another owner is signed", async () => {
+  const made = await send("POST", "/api/memories", { scope: "user", kind: "fact", title: "Respostas", text: "Prefere respostas curtas" })
+  expect(made.status).toBe(200)
+  const id = ((await made.json()) as { id: string }).id
+  for (const state of ["forgotten", "active", "forgotten"]) expect([state, (await send("PATCH", `/api/memories/${id}`, { state })).status]).toEqual([state, 200])
+  expect((await send("PATCH", `/api/memories/${id}`, { state: "active", text: "Prefere respostas bem curtas" })).status).toBe(200)
+  const project = (await (await send("POST", "/api/projects", { name: "Loja", brief: "" })).json()) as { id: string } // work: no folder
+  const moved = await send("PATCH", `/api/memories/${id}`, { scope: `project:${project.id}` })
+  expect([moved.status, await moved.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
+  expect((await send("PATCH", `/api/memories/${id}`, { scope: `project:${project.id}` }, true)).status).toBe(200)
+  expect((await send("DELETE", `/api/memories/${id}`)).status).toBe(403) // deleted for good: signed
+})
+
 test("removing another device is global; disconnecting this phone itself is work", async () => {
   const other = await send("DELETE", `/api/devices/${computer.id}`)
   expect([other.status, await other.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
