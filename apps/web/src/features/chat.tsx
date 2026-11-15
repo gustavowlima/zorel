@@ -36,7 +36,7 @@ import {
   Button, Check, ChevronDown, CircleAlert, CircleCheck, CircleX, Clock, ConfirmDialog, Copy, cn, Dialog, DisclosurePill, EmptyState, Field, File, IconButton, ImageViewer, Info, Input, Menu, MenuItem,
   MenuSeparator, MessageCircle, MessageCircleQuestion, ShieldAlert, Minimize2, MoreHorizontal, PanelRight, Pencil, RefreshCw, Search, Shuffle, Sparkles, Spinner, Square, SquarePen, SquareTerminal, StepHead, StepList, StepNote, StepRow, Switch, Tooltip, Trash2, Users, Wrench, FileText
 } from "@/ui"
-import { interleave, kindOf, type SummaryKind, type SummaryStep, summarize } from "./steps.ts"
+import { interleave, kindOf, type SummaryKind, type SummaryStep, savedStep as storedStep, summarize } from "@zorel/contracts/steps"
 
 export function ChatView({ chat, at }: { chat: Chat; at?: string | undefined }) {
   const state = useChat(chat.id)
@@ -954,7 +954,7 @@ function StoredReply({ message: m }: { message: Message }) {
 // A step's glyph says what kind of work it was (one running spins, one waiting for you is the clock).
 const KIND_ICON: Record<SummaryKind, ReactNode> = { search: <Search />, read: <FileText />, edit: <Pencil />, run: <SquareTerminal />, tool: <Wrench />, delegate: <Users /> }
 const glyphOf = (kind: string) => KIND_ICON[kindOf(kind) ?? "tool"]
-const savedStep = (s: Message["steps"][number]): SummaryStep => ({ kind: s.tool, status: s.status, title: stepTitle(s.tool, s.title ?? "", s.detail ?? ""), detail: s.detail || s.args, files: s.tool === "edit" ? s.args.split(", ").filter(Boolean) : [] })
+const savedStep = (s: Message["steps"][number]): SummaryStep => storedStep(s, stepTitle(s.tool, s.title ?? "", s.detail ?? ""))
 
 // The summary as a sentence ("Read 2 files and ran 3 commands"), with what still failed or was refused.
 function sentenceOf(steps: ReadonlyArray<SummaryStep>) {

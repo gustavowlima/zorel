@@ -1,7 +1,8 @@
 // What a turn's steps add up to, for the one-line summary over its tree ("Read 2 files and ran 3 commands"): each kind
 // counted in the order work tends to go, the files an edit touched counted once, and only the failures that still
-// stand (a command that failed and later ran again and passed is history, not news). Apart from the component so
-// it can be tested.
+// stand (a command that failed and later ran again and passed is history, not news). Pure, so the web and the phone
+// draw the same summary and it can be tested.
+import type { Step } from "./index.ts"
 
 export type SummaryKind = "search" | "read" | "edit" | "run" | "tool" | "delegate"
 const SUMMARY_ORDER: ReadonlyArray<SummaryKind> = ["search", "read", "edit", "run", "tool", "delegate"]
@@ -12,6 +13,16 @@ export type SummaryStep = { kind: string; status: string; title: string; detail:
 // Native kinds keep their name; Zorel's timing rows (thought, reply) aren't work; anything else is a tool (MCP).
 export const kindOf = (kind: string): SummaryKind | undefined =>
   kind === "thought" || kind === "reply" ? undefined : (SUMMARY_ORDER as ReadonlyArray<string>).includes(kind) ? (kind as SummaryKind) : "tool"
+
+// A saved step (a message's) as the summary reads it: an edit's files are its args ("a.ts, b.ts"). `title`: the
+// screen's own wording of it, when it has one; else the one saved with it.
+export const savedStep = (s: Pick<Step, "tool" | "status" | "args" | "title" | "detail">, title = s.title ?? ""): SummaryStep => ({
+  kind: s.tool,
+  status: s.status,
+  title,
+  detail: s.detail || s.args,
+  files: s.tool === "edit" ? s.args.split(", ").filter(Boolean) : []
+})
 
 const keyOf = (s: SummaryStep) => `${s.kind}\u0000${s.detail || s.title}`
 
