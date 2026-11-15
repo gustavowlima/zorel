@@ -1,3 +1,6 @@
 # Spell check for the native client (spec 019): `bun run native:check` runs typos on apps/native only.
 [files]
 extend-exclude = ["apps/native/locales/*.json"] # generated from packages/i18n (Portuguese, brand names)
+
+[default.extend-words]
+canva = "canva" # Canva, the design tool (a connector), not a misspelt "canvas"

@@ -630,20 +630,20 @@ fn send_tile(p: &Palette) -> Div {
 /// The card's line: when and where, in a few words.
 fn summary(d: &Delivery) -> String {
     let when = t!(format!("routines.tell.{}", d.tell)).into_owned();
-    let mut wheres: Vec<String> = CHANNELS
+    let mut destinations: Vec<String> = CHANNELS
         .iter()
         .filter(|c| d.channels.iter().any(|x| x == *c))
         .map(|c| t!(format!("routines.channels.{c}")).into_owned())
         .collect();
-    wheres.extend(
+    destinations.extend(
         d.connectors
             .iter()
             .filter_map(|c| c["tool"].as_str().map(str::to_string)),
     );
-    if wheres.is_empty() {
+    if destinations.is_empty() {
         when
     } else {
-        format!("{when} · {}", wheres.join(", "))
+        format!("{when} · {}", destinations.join(", "))
     }
 }
 
