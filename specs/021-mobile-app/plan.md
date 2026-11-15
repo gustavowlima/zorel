@@ -225,6 +225,41 @@ terminal (M4), steering a running reply and the queue, the model picker ("Automa
 phone: Face ID and the passcode fallback, the pickers, uploads, pageSheet swipe, Markdown speed on a low-end Android,
 VoiceOver and TalkBack.
 
+## M4 (parity) — The device's security, the browser, Work, the terminal
+
+The parity plan (`Shared/zorel/paridade-celular-desktop.md`) renumbered the phases: its M4 is this one; push, the
+hardware key and the store builds below are its M7.
+
+### M4 as built (2026-11-15, branch `feat/mobile-app`)
+
+`feat/device-capabilities` merged locally (up to `864fca2`, QA's D1–D5 fixed, QA's second look pending): the capability
+matrix (`packages/contracts/src/capabilities.ts`), signed requests (`src/signing.ts`), the 1-hour session, the socket
+cuts, `kind: "phone"` on claim, the invite QR with `fp` and the safety words.
+
+| Part | Where | What it does |
+|---|---|---|
+| Signed requests | `src/signed.ts`, `src/server.ts` | every request goes through a signing fetch: inside `signedAction` (after the phone's lock) it signs what the matrix says must be signed; outside one it refuses to send it (`NeedsConfirmation`). A 403 `bad_signature` reads as the clock |
+| Decide or control | `src/confirm.tsx` | `ConfirmAct` (spec M4–M6 §0.3): title, "If you confirm: …", an optional preview, "{Verb} with Face ID"; lock, clock, permission and offline errors stay in the sheet |
+| Socket cuts | `src/cuts.ts`, `src/link.tsx` | 4401, 4403, 4409 from the browser and terminal sockets; the RPC socket is cut without a code, so a drop after being live asks the server again (renewed session reconnects, removed phone shows as removed) |
+| Invite without `fp` | `src/app/pair.tsx`, `src/pairing-words.ts` | QA M2-1: the address large and a confirmation before any contact; after joining, the six safety words, kept only when they match |
+| Links | `src/markdown.ts`, `src/markdown.tsx` | QA MD1: only http(s) open; other schemes copy only; the host stops at `\`, drops user info, shows other scripts as punycode |
+| Browser | `src/browser.ts`, `src/browser-view.tsx`, `src/app/browser/*` | a place and from the chat's `•••`: watch (live JPEG frames, the agent's cursor and words), Take over (sheet, lock, socket reopened signed, control taken at once), tap / drag / pinch / long press, keyboard with keys and Paste, tabs with thumbnails, Hand back; lease end, background and cuts reopen it unsigned |
+| Work | `src/work*.ts(x)`, `src/app/work/[chat].tsx` | What changed (by reply, unified diff, Undo signed, "Ask {agent} to resolve" on a conflict), Files (folders, search, reader, "Ask for a change in this file"), Git (state, commit / push / pull request / new branch signed with previews, drafts by the agent, history) |
+| Terminal | `src/term.ts`, `src/app/terminal/[chat].tsx`, `src/prefs.ts` | with the dev tools (a switch in the menu until Ajustes, M6): open or continue a shell signed, a line screen (ANSI colours, line editing, clear), key bar with sticky Ctrl, background and 4401 ask the lock again |
+
+**Waits on the Back-end:** whether the browser can go back or forward and is loading, drag frames, `leaseEndsAt` (the
+15 s warning); which chat's agent is in its browser (the place shows the conversations' order); listing branches
+(switch branch); a commit's files; a raw file route for images in the reader; Git conflicts in `GitStatus` (today
+only git's refusal says so); executed commands as a list.
+
+**Left for M5 and later:** the Work icon in the chat's top, full-screen terminal programs (a real emulator), the
+terminal turning to landscape (`expo-screen-orientation`), scripts in the terminal's `•••`, worktrees, opening a file on
+the team's computer, "Change for everyone" (`ConfirmChange`) with its first users in M5.
+
+**Seen:** `tsc` (root and `apps/mobile`), `bun test apps/mobile`, `bun run test`, `bun run lint`, `expo export` for iOS
+and Android. **Not seen:** a simulator or a phone (Face ID, the browser's frames and gestures, the terminal's keyboard,
+VoiceOver and TalkBack).
+
 ## M4 — Push
 
 - Relay (a new small service, separate deploy, outside this repo's apps or in `apps/relay`): `POST /register`
