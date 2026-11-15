@@ -116,9 +116,11 @@
     "px(7.)": 1,
     "px(px(space::X1_5))": 1,
     "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 4
+    "px(px(space::X3))": 4,
+    "px(space::X2 + depth as f32 * 14.)": 1
   },
   "src/screens/chat/git.rs": {
+    ".border_2()": 1,
     ".text_sm()": 10,
     ".text_xs()": 3,
     "px(1.)": 1,
@@ -152,7 +154,6 @@
   "src/screens/chat/reply.rs": {
     ".text_sm()": 4,
     ".text_xs()": 2,
-    "px(-space::X1_5)": 1,
     "px(1.)": 2,
     "px(28.)": 2,
     "px(576.)": 1,
@@ -217,6 +218,7 @@
     "px(px(space::X6))": 1
   },
   "src/screens/members.rs": {
+    ".border_2()": 1,
     ".text_sm()": 7,
     ".text_xs()": 1,
     "px(-6.)": 1,
@@ -298,11 +300,12 @@
     "px(px(space::X3))": 1
   },
   "src/screens/onboarding.rs": {
+    ".border_4()": 1,
     ".size(48.)": 1,
+    ".size(ARRIVING)": 1,
     ".text_sm()": 6,
     ".text_xs()": 3,
     "px(-8.)": 1,
-    "px(-space::X3)": 1,
     "px((STAGE - side) / 2.)": 2,
     "px(1.)": 1,
     "px(12. + 16. * t)": 1,
@@ -510,7 +513,6 @@
     ".text_lg()": 1,
     ".text_sm()": 11,
     ".text_xs()": 3,
-    "px(-space::X2_5)": 1,
     "px(0.)": 2,
     "px(120.)": 1,
     "px(180.)": 1,
@@ -530,7 +532,6 @@
     ".text_lg()": 2,
     ".text_sm()": 5,
     ".text_xs()": 2,
-    "px(-space::X2_5)": 1,
     "px(0.)": 2,
     "px(px(space::X3))": 2,
     "px(theme::tokens::RADIUS_CARD)": 2,
@@ -583,6 +584,7 @@
     ".text_sm()": 3
   },
   "src/screens/sidebar_foot.rs": {
+    ".border_2()": 1,
     ".text_sm()": 3,
     ".text_xs()": 2,
     "px(108.)": 1,
@@ -634,6 +636,7 @@
     "px(px(pad))": 1
   },
   "src/ui/chart.rs": {
+    ".border_2()": 1,
     ".text_sm()": 2,
     ".text_xs()": 3,
     "px(-30.)": 1,
@@ -689,6 +692,7 @@
     "px(WIDTH)": 1
   },
   "src/ui/face.rs": {
+    ".border_2()": 1,
     "px(-2.)": 3,
     "px(-gap)": 2,
     "px(-s * tokens::EYE_LIFT)": 1,
@@ -722,10 +726,10 @@
     "px(px(space::X2_5))": 2
   },
   "src/ui/header.rs": {
-    "px(-space::X1_5)": 1,
     "px(420.)": 1,
     "px(HEIGHT)": 1,
-    "px(px(space::X3))": 1
+    "px(px(space::X3))": 1,
+    "px(space::X3 + self.inset)": 1
   },
   "src/ui/icon.rs": {
     "px(size)": 1
@@ -752,6 +756,8 @@
     "px(side)": 1
   },
   "src/ui/markdown.rs": {
+    ".border_l_2()": 1,
+    ".size(MENTION_FACE)": 1,
     "px(*depth as f32 * 16.)": 1,
     "px(0.)": 1,
     "px(1.)": 3,
@@ -763,6 +769,7 @@
     "px(px(PAD))": 1
   },
   "src/ui/menu.rs": {
+    ".border_2()": 1,
     ".p_4()": 1,
     ".text_xs()": 2,
     "px(-2.)": 2,
@@ -774,7 +781,8 @@
     "px(480.)": 1,
     "px(640.)": 1,
     "px(8.)": 2,
-    "px(px(space::X2_5))": 1
+    "px(px(space::X2_5))": 1,
+    "px(space::X1 * (1. - t))": 1
   },
   "src/ui/motion.rs": {
     "px(from * (1. - t))": 1,
@@ -784,8 +792,8 @@
   "src/ui/nav.rs": {
     ".text_xs()": 1,
     "px(-2.)": 2,
-    "px(-icon::XS / 2.)": 1,
-    "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1
+    "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1,
+    "px(space::X2_5 + self.indent)": 1
   },
   "src/ui/orbit.rs": {
     "px(0.06 * d)": 1,

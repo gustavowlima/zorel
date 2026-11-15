@@ -2,10 +2,10 @@
 // end: a temporary apps/native with a known debt, its baseline written by `--update`, then each regression must fail
 // the check, and things that are not hand-written sizes must not.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { code, hits } from "./native-ui-scan.ts"
+import { code, compareScales, hits, SCALE_FILES, type Scales, scaleConstants } from "./native-ui-scan.ts"
 
 const SCRIPT = new URL("./check-native-ui.ts", import.meta.url).pathname
 const HOME = `use crate::ui::{space, layout};
@@ -88,6 +88,40 @@ describe("the eleven regressions of the review all fail", () => {
   })
 })
 
+describe("the second review's gaps (M1′) all fail", () => {
+  test("a sum that starts with a scale", () => {
+    write("src/screens/home.rs", withLine(".w(px(space::X3 + 13.))"))
+    expect(passes()).toBe(false)
+  })
+  test("a fraction of a scale", () => {
+    write("src/screens/home.rs", withLine(".h(px(tokens::ROW_H * 1.7))"))
+    expect(passes()).toBe(false)
+  })
+  test("Pixels( written directly", () => {
+    write("src/screens/home.rs", withLine(".w(Pixels(13.))"))
+    expect(passes()).toBe(false)
+  })
+  test("a face sized by a local constant", () => {
+    write("src/screens/home.rs", `const ODD: f32 = 13.;\n${withLine(".size(ODD)")}`)
+    expect(passes()).toBe(false)
+  })
+  test("a thick gpui border", () => {
+    write("src/screens/home.rs", withLine(".border_2()"))
+    expect(passes()).toBe(false)
+  })
+  test("a new number posing as a scale (pub const in ui/layout.rs)", () => {
+    mkdirSync(join(root, "src/ui"), { recursive: true })
+    write("src/ui/layout.rs", "pub const ODD: f32 = 13.;\n")
+    write("src/screens/home.rs", withLine(".w(px(layout::ODD))"))
+    expect(passes()).toBe(false)
+    // Reviewed and recorded, it is a scale like the others.
+    expect(run("--update").exitCode).toBe(0)
+    expect(passes()).toBe(true)
+    write("src/ui/layout.rs", "pub const ODD: f32 = 14.;\n")
+    expect(passes()).toBe(false)
+  })
+})
+
 describe("what is not a hand-written size passes", () => {
   test("comments, strings, the scales, zero, hairlines and full widths", () => {
     write(
@@ -98,7 +132,10 @@ describe("what is not a hand-written size passes", () => {
           "/* px(9.) in a /* nested */ block */",
           '.id("px(13.) in a string")',
           ".w(px(space::X4 * 2.)).h(px(face::FACE_L)).size(icon::MD)",
-          ".p_0().h_px().w_full().size_full()"
+          ".p_0().h_px().w_full().size_full()",
+          ".mt(px(-space::X1)).h(px(tokens::ROW_H / 2.)).w(px(space::X3 * 2_f32))",
+          ".size(Size::Sm).size(face).size(crate::ui::face::FACE_S).size(px(space::X4))",
+          ".border_1().border_l_1().border_0()"
         ].join("\n        ")
       )
     )
@@ -123,5 +160,27 @@ describe("the scanner", () => {
   })
   test("tells a char literal from a lifetime", () => {
     expect(hits("fn f<'a>(x: &'a str) -> char { let _ = px(4.); 'x' }").map((h) => h.key)).toEqual(["px(4.)"])
+  })
+})
+
+describe("the scales' own numbers", () => {
+  test("a scale constant is one with a number of its own, not another scale's name", () => {
+    const src = "pub const X3: f32 = 12.;\npub const PAD: f32 = space::X5;\nconst LOCAL: f32 = 3.;\npub const HALF: f32 = X3 / 2.;\n// pub const GONE: f32 = 9.;\n"
+    expect(scaleConstants(src)).toEqual({ X3: "12.", HALF: "X3 / 2." })
+  })
+  test("new, changed and removed ones are reported", () => {
+    const reviewed: Scales = { "src/ui/icon.rs": { MD: "16.", SM: "15." } }
+    expect(compareScales(reviewed, { "src/ui/icon.rs": { MD: "16.", SM: "15." } })).toEqual([])
+    expect(compareScales(reviewed, { "src/ui/icon.rs": { MD: "17.", XL: "20." } })).toEqual([
+      "  src/ui/icon.rs: MD 16. → 17.",
+      "  src/ui/icon.rs: SM 15. → removida",
+      "  src/ui/icon.rs: XL nova → 20."
+    ])
+  })
+  test("the app's scale files match the reviewed list (apps/native/ui-scales.json)", () => {
+    const native = new URL("../apps/native/", import.meta.url).pathname
+    const reviewed: Scales = JSON.parse(readFileSync(join(native, "ui-scales.json"), "utf8"))
+    const now: Scales = Object.fromEntries(SCALE_FILES.map((f) => [f, scaleConstants(readFileSync(join(native, f), "utf8"))]))
+    expect(compareScales(reviewed, now)).toEqual([])
   })
 })

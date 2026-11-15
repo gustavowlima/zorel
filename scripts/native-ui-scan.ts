@@ -1,10 +1,16 @@
 // The native UI ratchet's scanner (scripts/check-native-ui.ts runs it; scripts/native-ui-scan.test.ts proves it).
 // It reads Rust source with its comments and strings blanked out, then lists every size written by hand:
-// - `px(...)` / `rems(...)` whose argument doesn't start with a scale (space::, tokens::, layout::, face::, icon::,
-//   with or without a crate:: path): a literal, a local constant, a sum, a suffix like 13.0_f32 all count;
-// - gpui's fixed utilities (`.p_3()`, `.w_6()`, `.text_xs()`, `.rounded_lg()`…): sizes from gpui's own scale, not ours;
-// - `.size(<number>)` (a face or an icon sized by hand).
+// - `px(...)`, `rems(...)` and `Pixels(...)` unless the argument is one scale constant (space::, tokens::, layout::,
+//   face::, icon::, with or without a crate:: path), as is, negated, or times or over a whole number
+//   ("space::X3", "-space::X1", "tokens::ROW_H / 2."). Anything else counts: a literal, a local constant, a sum, a sum
+//   that starts with a scale ("space::X3 + 13."), a fraction of one ("tokens::ROW_H * 1.7"), a suffix like 13.0_f32;
+// - gpui's fixed utilities (`.p_3()`, `.w_6()`, `.text_xs()`, `.rounded_lg()`, `.border_2()`…): sizes from gpui's own
+//   scale, not ours (zero, `_px` and the 1 px border are the hairline, not a size);
+// - `.size(...)` with a number or a constant that isn't a scale's (`.size(16.)`, `.size(ODD)`), a face or an icon sized
+//   by hand. A variable (`.size(face)`) or an enum (`.size(Size::Sm)`) isn't a size written here.
 // Each one is kept as its text ("px(13.)", ".p_3()"), so paying one and writing another in the same file still shows.
+// The scales' own numbers (`pub const` in ui/space.rs, layout.rs, face.rs, icon.rs) are a reviewed list of their own:
+// see scaleConstants.
 
 /** Blank out comments, strings and char literals (same length, newlines kept), so `//` inside a string is no comment
  * and a size inside a string or a comment never counts. */
@@ -62,10 +68,26 @@ export function code(src: string): string {
   return out.join("")
 }
 
-const SCALE = /^\s*(?:crate::(?:theme::|ui::)?)?(?:space|tokens|layout|face|icon)::/
+const SCALE_PATH = String.raw`(?:crate::(?:theme::|ui::)?)?(?:space|tokens|layout|face|icon)::[A-Z][A-Z0-9_]*`
+// One scale constant, as is, negated, or times or over a whole number (2., 2.0, 2_f32).
+const ON_SCALE = new RegExp(String.raw`^-?\s*${SCALE_PATH}(?:\s*[*/]\s*\d+(?:\.0*)?(?:_?f32)?)?$`)
+// A constant (SCREAMING_CASE, maybe behind a module path): a size when it's an argument of .size().
+const CONSTANT = /^(?:[a-z_][a-z0-9_]*::)*[A-Z][A-Z0-9_]+$/
 const UTILITY =
-  /\.(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|size|gap|gap_x|gap_y|min_w|min_h|max_w|max_h|top|bottom|left|right|inset)_(?:\d+(?:p5)?|\d+_\d+)\(\)|\.text_(?:xs|sm|base|lg|xl|2xl|3xl|4xl)\(\)|\.rounded_(?:xs|sm|md|lg|xl|2xl|3xl)\(\)/g
+  /\.(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|size|gap|gap_x|gap_y|min_w|min_h|max_w|max_h|top|bottom|left|right|inset)_(?:\d+(?:p5)?|\d+_\d+)\(\)|\.text_(?:xs|sm|base|lg|xl|2xl|3xl|4xl)\(\)|\.rounded_(?:xs|sm|md|lg|xl|2xl|3xl)\(\)|\.border(?:_[tblrxy])?_(?:[2-9]|\d{2,})\(\)/g
 const ZERO_OR_HAIRLINE = /_(?:0|px)\(\)$/
+
+/** The argument of the call whose "(" ends at `open`, up to its balanced ")". */
+function argument(text: string, open: number): string {
+  let depth = 1
+  let j = open
+  while (j < text.length && depth > 0) {
+    if (text[j] === "(") depth++
+    else if (text[j] === ")") depth--
+    j++
+  }
+  return text.slice(open, j - 1).replace(/\s+/g, " ").trim()
+}
 
 export interface Hit {
   readonly key: string
@@ -77,26 +99,21 @@ export function hits(src: string): Hit[] {
   const text = code(src)
   const lineAt = (at: number) => text.slice(0, at).split("\n").length
   const found: Hit[] = []
-  // px( / rems( with their whole argument (balanced parentheses).
-  for (const m of text.matchAll(/\b(px|rems)\(/g)) {
-    const open = m.index! + m[0].length
-    let depth = 1
-    let j = open
-    while (j < text.length && depth > 0) {
-      if (text[j] === "(") depth++
-      else if (text[j] === ")") depth--
-      j++
-    }
-    const arg = text.slice(open, j - 1)
-    if (SCALE.test(arg)) continue
-    found.push({ key: `${m[1]}(${arg.replace(/\s+/g, " ").trim()})`, line: lineAt(m.index!) })
+  // px( / rems( / Pixels( with their whole argument (balanced parentheses).
+  for (const m of text.matchAll(/\b(px|rems|Pixels)\(/g)) {
+    const arg = argument(text, m.index! + m[0].length)
+    if (ON_SCALE.test(arg)) continue
+    found.push({ key: `${m[1]}(${arg})`, line: lineAt(m.index!) })
   }
   for (const m of text.matchAll(UTILITY)) {
     if (ZERO_OR_HAIRLINE.test(m[0])) continue
     found.push({ key: m[0], line: lineAt(m.index!) })
   }
-  for (const m of text.matchAll(/\.size\(\s*(-?\d+(?:\.\d*)?(?:_?f32)?)\s*\)/g)) {
-    found.push({ key: `.size(${m[1]})`, line: lineAt(m.index!) })
+  // .size( with a number, or a constant that isn't a scale's (px(...) inside is counted above).
+  for (const m of text.matchAll(/\.size\(/g)) {
+    const arg = argument(text, m.index! + m[0].length)
+    const handWritten = /^-?\s*\d/.test(arg) || (CONSTANT.test(arg) && !ON_SCALE.test(arg))
+    if (handWritten) found.push({ key: `.size(${arg})`, line: lineAt(m.index!) })
   }
   return found
 }
@@ -142,4 +159,37 @@ export function compare(base: Counts, now: Counts): { worse: Change[]; better: C
     }
   }
   return { worse, better }
+}
+
+// ---------- the scales' own numbers ----------
+
+/** The files that define the scales (theme/tokens.rs is generated from styles.css and checked by `tokens --check`). */
+export const SCALE_FILES = ["src/ui/space.rs", "src/ui/layout.rs", "src/ui/face.rs", "src/ui/icon.rs"] as const
+
+export type Scales = Record<string, Record<string, string>> // scale file → constant → its value as written
+
+/** Every `pub const NAME: <type> = <value>;` of a scale file whose value has a number of its own (a new step, not
+ * another scale's name like `space::X5`). A new or changed one waits for review in apps/native/ui-scales.json, so a
+ * hand-written size can't hide as a "scale" (`pub const ODD: f32 = 13.;` used as `layout::ODD`). */
+export function scaleConstants(src: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of code(src).matchAll(/\bpub\s+const\s+([A-Z][A-Z0-9_]*)\s*:\s*[\w:]+\s*=\s*([^;]+);/g)) {
+    const value = m[2]!.replace(/\s+/g, " ").trim()
+    if (/(?<![\w.])\d/.test(value)) out[m[1]!] = value
+  }
+  return out
+}
+
+/** Every difference between the reviewed scales and today's: new, changed or gone (all wait for a review). */
+export function compareScales(reviewed: Scales, now: Scales): string[] {
+  const out: string[] = []
+  for (const file of new Set([...Object.keys(reviewed), ...Object.keys(now)])) {
+    for (const name of new Set([...Object.keys(reviewed[file] ?? {}), ...Object.keys(now[file] ?? {})])) {
+      const was = reviewed[file]?.[name]
+      const is = now[file]?.[name]
+      if (was === is) continue
+      out.push(`  ${file}: ${name} ${was === undefined ? "nova" : was} → ${is === undefined ? "removida" : is}`)
+    }
+  }
+  return out
 }
