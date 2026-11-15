@@ -144,6 +144,8 @@ pub struct ChatScreen {
     /// A message whose text was just copied (its ✓ for a moment).
     copied: Option<String>,
     composer: Entity<Composer>,
+    /// The box's hint as last set ("Message {lead}"): set again only when the lead's name changes.
+    placeholder_for: Option<String>,
     /// Why undoing a turn failed (a conflict lists the files), by turn.
     undo_errors: HashMap<String, String>,
     model: Entity<ModelPicker>,
@@ -284,6 +286,7 @@ impl ChatScreen {
             open: HashSet::new(),
             copied: None,
             composer,
+            placeholder_for: None,
             undo_errors: HashMap::new(),
             model,
             queue: Vec::new(),
@@ -826,6 +829,21 @@ impl ChatScreen {
                 effort: chat.effort.map(|e| e.to_string()),
             };
             self.model.update(cx, |m, cx| m.set_value(choice, cx));
+        }
+        // The box says who answers ("Message Ana"); a chat with nobody keeps the general hint.
+        let store = self.store.read(cx);
+        let lead = store
+            .chat(&self.chat_id)
+            .and_then(|c| c.agent_ids.first())
+            .and_then(|id| store.agent(id))
+            .map(|a| a.name.clone());
+        if lead != self.placeholder_for {
+            let hint = match &lead {
+                Some(name) => t!("composer.placeholderFor", name = name).into_owned(),
+                None => t!("composer.placeholder").into_owned(),
+            };
+            self.placeholder_for = lead;
+            self.composer.update(cx, |c, cx| c.set_placeholder(hint, window, cx));
         }
         let bottom = self.bottom(window, cx);
         let editor = self.editor(window, cx);
