@@ -4,7 +4,7 @@ import type { ServerInfo } from "@zorel/contracts/routes"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Actor } from "./access.ts"
-import { hasOwner, personOf, type ZorelAuth } from "./auth.ts"
+import { hasOwner, personOf, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
 import { deviceRoutes, type ServerIdentity } from "./devices.ts"
@@ -63,8 +63,14 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     { global: true }
   )
 
-  // Whether this is a server and whether it still needs its first owner (`zorel-server pair` makes its invite).
-  const ServerInfo = HttpRouter.add("GET", "/api/server", () => Effect.succeed(HttpServerResponse.jsonUnsafe({ mode: "server", needsOwner: !hasOwner(a) } satisfies ServerInfo)))
+  // Whether this is a server, whether it still needs its first owner (`zorel-server pair` makes its invite) and the
+  // team's name once an admin gave one (a phone shows it before the address). Open: nothing else is said here.
+  const ServerInfo = HttpRouter.add("GET", "/api/server", () =>
+    Effect.sync(() => {
+      const name = teamName(a)
+      return HttpServerResponse.jsonUnsafe({ mode: "server", needsOwner: !hasOwner(a), ...(name && { name }) } satisfies ServerInfo)
+    })
+  )
 
   return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved), deviceRoutes(mode, a, identity))
 }

@@ -2,10 +2,13 @@
 // a code for someone's new device when they lost theirs, roles, and removing someone, which cuts their access at once.
 // Better Auth keeps the members; Zorel adds the last owner, removing the person's sessions and whatever else they held
 // (devices, routines: onRemoved).
-import { Effect, Layer } from "effect"
+import { TeamRename } from "@zorel/contracts/routes"
+import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { auditRaw, personOf, type Role, roleOf, type SignedIn, type ZorelAuth } from "./auth.ts"
+import { auditRaw, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
 import { codeHash, issueCode } from "./pairing.ts"
+
+const decodeRename = Schema.decodeUnknownOption(TeamRename)
 
 const ROLES = new Set<Role>(["owner", "admin", "member"])
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
@@ -33,7 +36,23 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       const members = a.db.query("SELECT m.userId AS userId, m.role AS role, m.createdAt AS since, u.name AS name FROM auth_members m JOIN auth_users u ON u.id = m.userId ORDER BY m.createdAt").all()
       // Open invites: their role and when they end (the code itself was shown once; only its hash is kept).
       const invitations = me.role === "member" ? [] : a.db.query("SELECT hash AS id, role, expires_at AS expiresAt FROM pairing_codes WHERE role IS NOT NULL AND used = 0 AND expires_at > ? ORDER BY expires_at").all(Date.now())
-      return reply({ me: { id: me.id, role: me.role }, members, invitations })
+      return reply({ me: { id: me.id, role: me.role }, name: teamName(a) ?? null, members, invitations })
+    })
+  )
+
+  // The team's name (admins): what the phone shows before the address ("Loja Aurora"). One line of plain text.
+  const Rename = HttpRouter.add("PATCH", "/api/team", (req) =>
+    Effect.gen(function* () {
+      const me = yield* who(req, true)
+      if ("error" in me) return reply({ error: me.code }, me.error)
+      const body = yield* bodyOf(req)
+      const typed = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : ""
+      const name = Option.getOrUndefined(decodeRename({ name: typed }))?.name
+      if (!name || /\p{Cc}/u.test(name)) return reply({ error: "invalid" }, 400)
+      const before = teamName(a) ?? ""
+      if (!renameTeam(a, name)) return reply({ error: "no_team" }, 409)
+      log(me, "team.renamed", { type: "team", id: "team", name: `${before} → ${name}` })
+      return reply({ name })
     })
   )
 
@@ -135,5 +154,5 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     })
   )
 
-  return Layer.mergeAll(Team, Invite, CancelInvite, DeviceCode, ChangeRole, Remove, ProjectMembers, SetProjectMember)
+  return Layer.mergeAll(Team, Rename, Invite, CancelInvite, DeviceCode, ChangeRole, Remove, ProjectMembers, SetProjectMember)
 }

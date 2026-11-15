@@ -94,6 +94,15 @@ export function roleOf(a: ZorelAuth, userId: string): Role | undefined {
 }
 export const teamId = (a: ZorelAuth) => (a.db.query("SELECT id FROM auth_organizations LIMIT 1").get() as { id: string } | null)?.id
 
+// The team's name as people read it ("Loja Aurora"), once an admin gave one: the organization is made as "Team"
+// (addPerson), which names nothing, so it reads as none.
+const UNNAMED_TEAM = "Team"
+export function teamName(a: ZorelAuth): string | undefined {
+  const row = a.db.query("SELECT name FROM auth_organizations LIMIT 1").get() as { name: string } | null
+  return row && row.name !== UNNAMED_TEAM ? row.name : undefined
+}
+export const renameTeam = (a: ZorelAuth, name: string) => a.db.query("UPDATE auth_organizations SET name = ?").run(name).changes > 0
+
 export const hasOwner = (a: ZorelAuth) => !!a.db.query("SELECT 1 FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get()
 
 // A new person from an invite: a name and a role, nothing to sign in with (their device is). Better Auth wants an
@@ -103,6 +112,6 @@ export async function addPerson(a: ZorelAuth, name: string, role: Role): Promise
   const user = await ctx.internalAdapter.createUser({ name, email: `${crypto.randomUUID()}@people.invalid`, emailVerified: false }, { method: "admin" })
   const team = teamId(a)
   if (team) await a.auth.api.addMember({ body: { userId: user.id, role, organizationId: team } })
-  else await a.auth.api.createOrganization({ body: { name: "Team", slug: "team", userId: user.id } })
+  else await a.auth.api.createOrganization({ body: { name: UNNAMED_TEAM, slug: "team", userId: user.id } })
   return user.id
 }
