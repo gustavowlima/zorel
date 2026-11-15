@@ -1024,6 +1024,28 @@ export const part3 = {
       open: "Abrir",
       copyLink: "Copiar link"
     },
+    box: {
+      more: "Mais opções",
+      inChat: "Nesta conversa",
+      callIn: "Chamar para a conversa",
+      attaching: "Anexando…",
+      remove: "Remover {name}",
+      photo: "Foto",
+      photoHint: "Da galeria do celular",
+      photoName: "foto.jpg",
+      file: "Arquivo",
+      fileHint: "Até 10, de até 20 MB cada",
+      fileNamed: "Arquivo: {name}",
+      call: "Chamar alguém",
+      skill: "Usar uma habilidade",
+      summarize: "Resumir a conversa",
+      summarizeHint: "Junta as mensagens antigas num resumo para continuar com mais espaço",
+      summarized: "Conversa resumida.",
+      newChat: "Nova conversa",
+      newChatHint: "Recomeçar neste projeto",
+      tooBig: "{name} passa de 20 MB.",
+      uploadFailed: "Não deu para anexar {name}."
+    },
     state: {
       running: "Trabalhando",
       waiting: "Esperando você",

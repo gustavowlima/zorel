@@ -14,6 +14,7 @@
       "expo-router",
       "expo-secure-store",
       ["expo-local-authentication", { "faceIDPermission": "Zorel asks for Face ID before you approve an agent's request." }],
+      ["expo-image-picker", { "photosPermission": "Zorel opens your photos only to attach the ones you pick to a conversation.", "cameraPermission": false, "microphonePermission": false }],
       ["expo-camera", { "cameraPermission": "Zorel uses the camera only to read the QR shown on your computer, in Settings › Phone.", "recordAudioAndroid": false }]
     ]
   }

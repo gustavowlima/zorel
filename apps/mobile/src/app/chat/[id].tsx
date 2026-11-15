@@ -3,30 +3,33 @@
 // box says "Message {name}", "Who answers?" picks someone else, and while someone works the button stops their reply
 // (`interrupt`). Coming back to the front reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
-import type { Agent, Chat, Memory, Message } from "@zorel/contracts"
+import { type Agent, type Chat, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
 import type { Approval } from "@zorel/contracts/events"
 import { formatTime, type MessageKey, t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
+import * as DocumentPicker from "expo-document-picker"
+import * as ImagePicker from "expo-image-picker"
 import { useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { placeName } from "../../chats.tsx"
-import { Composer } from "../../composer.tsx"
+import { openChat, placeName } from "../../chats.tsx"
+import { type Attaching, Composer } from "../../composer.tsx"
 import { MemoryCard, RequestCard } from "../../decide.tsx"
 import { Markdown } from "../../markdown.tsx"
+import { type MoreAction, MoreSheet, SkillsSheet } from "../../more.tsx"
 import { KeptCard, NoteLineView } from "../../notes.tsx"
 import { usePending } from "../../pending.tsx"
 import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
-import { listChats, listMessages } from "../../server.ts"
+import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, TooBig, uploadAttachment } from "../../server.ts"
 import { liveRows, savedRows, StepsPill } from "../../steps.tsx"
 import { color, face, margin, radius, size, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows, T, styles as ui } from "../../ui.tsx"
-import { addressed, endingOf, liveLine, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, savedLine, unechoed } from "../../view.ts"
+import { addressed, endingOf, liveLine, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, savedLine, skillsFor, skillToken, unechoed } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
@@ -53,6 +56,12 @@ export default function Conversation() {
   const [outbox, setOutbox] = useState<ReadonlyArray<Outgoing>>([])
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<Agent | undefined>(undefined)
+  const [files, setFiles] = useState<ReadonlyArray<Attaching & { id?: string }>>([])
+  const [append, setAppend] = useState<{ readonly text: string } | undefined>(undefined)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [skillsOpen, setSkillsOpen] = useState(false)
+  const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
+  const [notice, setNotice] = useState<string | undefined>(undefined)
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
@@ -98,7 +107,8 @@ export default function Conversation() {
       const mark = (state: Outgoing["state"]) => setOutbox((all) => all.map((o) => (o.clientId === out.clientId ? { ...o, state } : o)))
       if (!live || !id) return mark("failed")
       const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS))
-      Promise.race([live.send({ chatId: id, clientId: out.clientId, text: out.text }), timeout]).then(
+      const payload = out.attachmentIds?.length ? { chatId: id, clientId: out.clientId, text: out.text, attachmentIds: out.attachmentIds } : { chatId: id, clientId: out.clientId, text: out.text }
+      Promise.race([live.send(payload), timeout]).then(
         () => mark("sent"),
         () => mark("failed")
       )
@@ -106,9 +116,68 @@ export default function Conversation() {
     [live, id]
   )
   const compose = useCallback(
-    (text: string) => send({ clientId: Base64Url.encode(getRandomBytes(12)), text: addressed(text, chosen, lead), at: Date.now(), state: "sending", seen: messages.filter((m) => m.role === "user").map((m) => m.id) }),
-    [send, chosen, lead, messages]
+    (text: string) => {
+      // The files that finished uploading go with it; files alone still say something.
+      const ready = files.filter((f) => f.state === "ready" && f.id)
+      const body = text || (ready.length ? t("composer.seeAttachments") : "")
+      if (!body) return
+      send({
+        clientId: Base64Url.encode(getRandomBytes(12)),
+        text: addressed(body, chosen, lead),
+        at: Date.now(),
+        state: "sending",
+        seen: messages.filter((m) => m.role === "user").map((m) => m.id),
+        attachmentIds: ready.map((f) => f.id as string),
+        files: ready.map((f) => f.name)
+      })
+      setFiles([])
+    },
+    [send, chosen, lead, messages, files]
   )
+
+  // + › a photo or a file: each one uploads as soon as it's picked ("Attaching…"), so sending waits on nothing.
+  const attach = useCallback(
+    (picked: ReadonlyArray<Picked>) => {
+      if (!device || !id) return
+      const room = Math.max(0, MAX_ATTACHMENTS - files.length)
+      for (const file of picked.slice(0, room)) {
+        const key = Base64Url.encode(getRandomBytes(9))
+        setFiles((all) => [...all, { key, name: file.name, state: "uploading" }])
+        uploadAttachment(device, id, file).then(
+          (a) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, state: "ready", id: a.id } : f))),
+          (e: unknown) => {
+            report(e)
+            const error = e instanceof TooBig ? t("mobile.box.tooBig", { name: file.name }) : t("mobile.box.uploadFailed", { name: file.name })
+            setFiles((all) => all.map((f) => (f.key === key ? { ...f, state: "failed", error } : f)))
+          }
+        )
+      }
+    },
+    [device, id, files.length, report]
+  )
+  const pickPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, quality: 0.85 })
+    if (result.canceled) return
+    attach(result.assets.map((a) => ({ uri: a.uri, name: a.fileName ?? t("mobile.box.photoName"), mime: a.mimeType ?? "image/jpeg", size: a.fileSize })))
+  }
+  const pickFile = async () => {
+    const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true })
+    if (result.canceled) return
+    attach(result.assets.map((a) => ({ uri: a.uri, name: a.name, mime: a.mimeType ?? "application/octet-stream", size: a.size })))
+  }
+  const onMore = (action: MoreAction) => {
+    if (action === "photo") void pickPhoto()
+    else if (action === "file") void pickFile()
+    else if (action === "call") setAppend({ text: "@" })
+    else if (action === "skill") setSkillsOpen(true)
+    else if (action === "summarize" && device && id) consolidateChat(device, id).then(() => setNotice(t("mobile.box.summarized")), report)
+    else if (action === "newChat" && device && lead && chat?.projectId)
+      createChat(device, lead, chat.projectId).then((c) => openChat(c.id, "recent"), report)
+  }
+  const openMore = () => {
+    setMoreOpen(true)
+    if (device) listMemories(device).then((all) => setSkills(chat ? skillsFor(all, chat) : []), () => setSkills([]))
+  }
 
   // Opened from Recentes' box with the first message: send it once the chat is live.
   useEffect(() => {
@@ -161,6 +230,7 @@ export default function Conversation() {
         </View>
       </View>
       {reconnecting && <Notice tone="info" text={t("mobile.chat.reconnecting")} />}
+      {notice && <Notice tone="info" text={notice} action={{ label: t("mobile.menu.close"), onPress: () => setNotice(undefined) }} />}
       <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {gone ? (
           <Empty title={t("mobile.chat.failed")} />
@@ -187,10 +257,17 @@ export default function Conversation() {
             onSend={compose}
             working={working ? { name: busyName, onStop: stop } : undefined}
             disabled={!chat}
+            append={append}
+            onMore={openMore}
+            files={files}
+            onRemoveFile={(key) => setFiles((all) => all.filter((f) => f.key !== key))}
+            members={members}
           />
         )}
       </KeyboardAvoidingView>
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={members} agents={agents} recommended={lead} chosen={chosen} onChoose={setPicked} />
+      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onPick={onMore} hasSkills={skills.length > 0} inProject={!!chat?.projectId} canAttach={files.length < MAX_ATTACHMENTS} />
+      <SkillsSheet open={skillsOpen} onClose={() => setSkillsOpen(false)} skills={skills} onPick={(m) => setAppend({ text: `${skillToken(m)} ` })} />
     </View>
   )
 }
@@ -200,9 +277,9 @@ const nameOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => agents.
 function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void }) {
   switch (item.kind) {
     case "message":
-      return item.message.role === "user" ? <Bubble text={item.message.text} /> : <Reply message={item.message} agents={agents} />
+      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments.map((a) => a.name)} /> : <Reply message={item.message} agents={agents} />
     case "outgoing":
-      return <Bubble text={item.out.text} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
+      return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
     case "approval":
       return <Request approval={item.approval} />
     case "note":
@@ -217,7 +294,7 @@ function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyAr
 }
 
 // The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.
-function Bubble({ text, failed = false, onRetry }: { text: string; failed?: boolean; onRetry?: () => void }) {
+function Bubble({ text, files, failed = false, onRetry }: { text: string; files?: ReadonlyArray<string> | undefined; failed?: boolean; onRetry?: () => void }) {
   return (
     <View style={styles.mine}>
       <View style={[styles.bubble, failed && { opacity: 0.6 }]}>
@@ -225,6 +302,18 @@ function Bubble({ text, failed = false, onRetry }: { text: string; failed?: bool
           {text}
         </T>
       </View>
+      {files && files.length > 0 && (
+        <View style={styles.files}>
+          {files.map((name, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a message's files may repeat a name
+            <View key={i} style={styles.option} accessible accessibilityLabel={t("mobile.box.fileNamed", { name })}>
+              <T kind="small" tone="secondary" numberOfLines={1}>
+                {name}
+              </T>
+            </View>
+          ))}
+        </View>
+      )}
       {failed && onRetry && (
         <Pressable accessibilityRole="button" accessibilityLabel={`${t("mobile.chat.notSent")}. ${t("mobile.chat.tryAgain")}`} onPress={onRetry} hitSlop={space.m} style={styles.retry}>
           <T kind="small" tone="danger">
@@ -338,5 +427,6 @@ const styles = StyleSheet.create({
   request: { gap: space.s, padding: margin.card, borderRadius: radius.card, borderWidth: 1.5, borderColor: color.warning, backgroundColor: color.surface },
   well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
+  files: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s, maxWidth: "85%" },
   option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.raised }
 })
