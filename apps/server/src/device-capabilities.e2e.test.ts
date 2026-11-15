@@ -269,11 +269,11 @@ test("a project's folder on a team server: an admin's choice, inside the roots, 
   const caioPerson = (a.db.query("SELECT person_id FROM devices WHERE id = ?").get(caio.id) as { person_id: string }).person_id
   const call = (headers: Record<string, string>) => async (method: string, path: string, body: unknown) => {
     const res = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
-    return [res.status, await res.json()] as const
+    return [res.status, (await res.json()) as unknown] as [number, unknown]
   }
   const asOwner = call(asComputer)
   const asCaio = call(await caio.bearer())
-  const FORBIDDEN = [400, { _tag: "WorkspaceInvalid", reason: "forbidden" }]
+  const FORBIDDEN: [number, unknown] = [400, { _tag: "WorkspaceInvalid", reason: "forbidden" }]
   const project = (path: string) => ({ name: "App", brief: "", path })
 
   // Creating: a member never picks the server's folder, not even inside the roots, nor clones into one.
