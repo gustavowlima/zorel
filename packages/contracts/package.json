@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./browser": "./src/browser.ts",
+    "./chat-state": "./src/chat-state.ts",
     "./events": "./src/events.ts",
     "./routes": "./src/routes.ts",
     "./session": "./src/session.ts",
