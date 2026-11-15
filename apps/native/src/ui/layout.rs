@@ -4,6 +4,7 @@ use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
+use crate::ui::button::{Button, Size, Variant};
 use crate::ui::space;
 
 /// The two content widths. PAGE_W: lists, settings, forms and Home, so moving between them the content doesn't jump.
@@ -97,9 +98,13 @@ pub fn count_pill(p: &Palette, n: usize) -> Div {
         .child(n.to_string())
 }
 
-/// A badge: a state's dot and a short label in the label step ("● 2 pendências"). Read as text.
-pub fn badge(p: &Palette, dot: Rgba, label: String) -> Div {
+/// A badge: a state's dot and a short label in the label step ("● 2 pendências"). A screen reader hears it as a
+/// status with that label (the dot's colour is never the only signal).
+pub fn badge(p: &Palette, id: impl Into<ElementId>, dot: Rgba, label: String) -> Stateful<Div> {
     div()
+        .id(id)
+        .role(Role::Status)
+        .aria_label(label.clone())
         .flex()
         .items_center()
         .gap(px(space::X1_5))
@@ -111,6 +116,31 @@ pub fn badge(p: &Palette, dot: Rgba, label: String) -> Div {
         .text_color(p.text_secondary)
         .child(div().size(px(space::X1_5)).rounded_full().bg(dot))
         .child(label)
+}
+
+/// A line that couldn't load: why, in muted text, and Try again on the right, in a card.
+pub fn retry_row(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    message: String,
+    on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    card(p).child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(space::X3))
+            .px(px(space::X2_5))
+            .py(px(space::X2))
+            .child(div().text_color(p.text_muted).child(message))
+            .child(
+                Button::new(id, rust_i18n::t!("common.retry").into_owned())
+                    .variant(Variant::Secondary)
+                    .size(Size::Sm)
+                    .on_click(on_retry),
+            ),
+    )
 }
 
 /// A screen's leading block (Home's Pendências, Working now, Today): the lead-size title in the text tone with its
