@@ -17,6 +17,8 @@ export const color = {
   onAccent: "#ffffff",
   accentText: "#80aeff", // working
   accentSoft: "rgba(42, 106, 240, 0.16)", // the selected place in the menu
+  addSoft: "rgba(98, 207, 155, 0.12)", // a diff's added line (success at 12%)
+  delSoft: "rgba(242, 125, 125, 0.12)", // a diff's removed line (danger at 12%)
   warning: "#f0b85a", // waiting on you
   success: "#62cf9b",
   danger: "#f27d7d",
@@ -57,6 +59,7 @@ export const radius = {
   bubbleTail: 6, // the person's bubble, bottom right
   button: 14, // main buttons and menu items
   control: 12, // card buttons and fields
+  segment: 10, // a segmented control (its segments 2 less)
   round: 999
 } as const
 
@@ -71,7 +74,8 @@ export const size = {
   menuItem: 50,
   stepPill: 34,
   send: 44,
-  toolbar: 52, // the browser's bar in control, the terminal's keys
+  toolbar: 52, // the browser's bar in control, a diff's pager
+  row: 56, // a file's row in Work, a Git action
   thumb: 96 // a tab's thumbnail
 } as const
 

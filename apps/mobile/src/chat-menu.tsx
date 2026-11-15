@@ -17,8 +17,19 @@ export function ChatMoreButton({ onPress }: { onPress: () => void }) {
 
 type Row = { readonly id: string; readonly label: string; readonly hint?: string | undefined; readonly go: () => void }
 
-export function ChatMenu({ open, onClose, chatId }: { open: boolean; onClose: () => void; chatId: string }) {
-  const rows: Row[] = [{ id: "browser", label: t("mobile.chat.seeBrowser"), go: () => router.push({ pathname: "/browser/[chat]", params: { chat: chatId } }) }]
+export function ChatMenu({ open, onClose, chatId, hasFolder }: { open: boolean; onClose: () => void; chatId: string; hasFolder: boolean }) {
+  const work = (tab: "changes" | "files" | "git") => () => router.push({ pathname: "/work/[chat]", params: { chat: chatId, tab } })
+  const rows: Row[] = [
+    { id: "browser", label: t("mobile.chat.seeBrowser"), go: () => router.push({ pathname: "/browser/[chat]", params: { chat: chatId } }) },
+    // Work, only for a conversation whose project has a folder.
+    ...(hasFolder
+      ? [
+          { id: "changes", label: t("mobile.chat.whatChanged"), go: work("changes") },
+          { id: "files", label: t("mobile.work.files"), go: work("files") },
+          { id: "git", label: t("mobile.work.git"), hint: t("mobile.chat.gitHint"), go: work("git") }
+        ]
+      : [])
+  ]
   return (
     <Sheet open={open} onClose={onClose} title={t("mobile.chat.more")} closeLabel={t("mobile.cancel")}>
       <View style={styles.group}>
