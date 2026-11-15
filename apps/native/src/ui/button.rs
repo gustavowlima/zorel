@@ -3,7 +3,8 @@
 // radii come from one scale (styles.css --z-control-h*, --z-radius-control*): Xs 24, Sm 26 (radius 8), Md 32 and
 // Lg 36 (radius 10). Variants: Primary (the solid accent, the one main action), Secondary (a control wash, the
 // default), Ghost (quiet: muted until hovered), Destructive. An icon-only button is square; `round` makes it a
-// circle (Send). It can be a popover's trigger (`Selectable`: open = the hovered wash stays).
+// circle (Send). It can be a popover's trigger (`Selectable`: open = the hovered wash stays), or a menu's (`menu`: the
+// same, and screen readers hear that it opens a menu and whether it's open).
 use gpui_kit::{
     assets::IconName,
     base::Button as BaseButton,
@@ -11,6 +12,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     *,
 };
+use rust_i18n::t;
 
 use crate::ui::icon::{self, icon};
 use crate::ui::space;
@@ -70,6 +72,8 @@ pub struct Button {
     size: Size,
     round: bool,
     open: bool,
+    /// It opens a menu (`open`: the menu is showing).
+    menu: bool,
     disabled: bool,
     on_click: Option<OnClick>,
 }
@@ -127,6 +131,7 @@ impl Button {
             size: Size::default(),
             round: false,
             open: false,
+            menu: false,
             disabled: false,
             on_click: None,
         }
@@ -185,6 +190,16 @@ impl Button {
         self
     }
 
+    /// It opens a menu, showing now when `open` (the hovered wash stays, as a popover's trigger). GPUI has no
+    /// aria-haspopup, so "Opens a menu" is its description; the expanded state is set too, which Windows and Linux
+    /// read, and the description says "Menu open" while it shows, for VoiceOver (AccessKit's macOS adapter doesn't read
+    /// expanded yet).
+    pub fn menu(mut self, open: bool) -> Self {
+        self.menu = true;
+        self.open = open;
+        self
+    }
+
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(handler));
         self
@@ -232,9 +247,18 @@ impl RenderOnce for Button {
         let fg_now = motion::color(&self.id, "fg", fg_target, window, cx);
         let sink = motion::sink(&self.id, live && state.pressed, window, cx);
         let name = self.name.clone().or(self.label.clone()).unwrap_or_default();
+        let menu = self.menu.then(|| {
+            let says = if self.open {
+                t!("common.menuOpen")
+            } else {
+                t!("common.opensMenu")
+            };
+            (self.open, says.into_owned())
+        });
         let button = BaseButton::new(self.id)
             .disabled(self.disabled)
             .accessibility_label(name)
+            .when_some(menu, |b, (open, says)| b.aria_expanded(open).aria_description(says))
             .relative()
             .top(sink)
             .flex()

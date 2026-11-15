@@ -541,6 +541,7 @@ impl Settings {
                 } else {
                     let label = name.clone();
                     Button::new(format!("phone-disconnect-{id}"), t!("phone.disconnect").into_owned())
+                        .name(t!("phone.disconnectName", name = name).into_owned())
                         .variant(Variant::Ghost)
                         .size(Size::Sm)
                         .on_click(cx.listener(move |_, _, window, cx| {

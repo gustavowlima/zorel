@@ -779,6 +779,7 @@ impl Composer {
                             .p(px(space::X1_5))
                             .child(
                                 Button::icon_only("more", IconName::Plus, t!("composer.more.label").into_owned())
+                                    .menu(self.menu.as_ref().is_some_and(|m| m.trigger == Trigger::More))
                                     .on_click(cx.listener(|this, _, _, cx| this.open_more(cx))),
                             )
                             .child(div().flex_1().min_w_0().children(bar))

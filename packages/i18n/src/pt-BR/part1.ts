@@ -22,6 +22,8 @@ export const part1 = {
     rename: "Renomear",
     open: "Abrir",
     more: "Mais ações",
+    opensMenu: "Abre um menu",
+    menuOpen: "Menu aberto",
     search: "Buscar",
     retry: "Tentar de novo",
     loading: "Carregando",

@@ -708,6 +708,7 @@ export const part3 = {
     anotherMake: "Gerar código",
     codeForMe: "No outro computador, no app Zorel: Adicionar servidor… Vale uma vez, por 10 minutos.",
     revoke: "Desconectar",
+    revokeName: "Desconectar {name}",
     revokeTitle: "Desconectar o {name}?",
     revokeBody: "Ele sai do Zorel na hora e não entra mais. Um novo código o traz de volta.",
     error: { failed: "Não deu certo. Tente de novo." }
@@ -870,6 +871,7 @@ export const part3 = {
     since: "conectado em {date}",
     thisComputer: "este computador",
     disconnect: "Desconectar",
+    disconnectName: "Desconectar {name}",
     disconnectTitle: "Desconectar o {name}?",
     disconnectBody: "Ele sai do Zorel na hora. Para usar de novo, é só ler um novo QR.",
     none: "Nenhum celular conectado ainda.",
