@@ -5,16 +5,16 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect, Exit, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Scope } from "effect"
 import { HttpRouter } from "effect/http"
 import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/auth.ts"
-import { Store } from "../../server/src/db.ts"
+import { type Repository, Store } from "../../server/src/db.ts"
 import { serverIdentity } from "../../server/src/devices.ts"
 import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing.ts"
 import { Runtime } from "../../server/src/runtime.ts"
 import { serverModeFrom } from "../../server/src/server-mode.ts"
 import { serverRoutes } from "../../server/src/server-routes.ts"
-import { claim, codeKey, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parsePairing, publicJwk, serverInfo, serverOrigin, signText } from "./pairing.ts"
+import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parsePairing, publicJwk, serverInfo, serverOrigin, signText } from "./pairing.ts"
 
 const URL_ = "https://z.example"
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
@@ -26,7 +26,11 @@ const scope = Scope.makeUnsafe()
 let a: ZorelAuth
 let http: Fetch
 let fingerprint: string
+let store: Repository
 let dispose = async () => {}
+// What the server's runtime was asked to decide: the route's checks are what's under test, not the runtime.
+const decided: Array<readonly [string, string]> = []
+const FakeRuntime = Layer.succeed(Runtime, { decide: (id: string, outcome: string) => Effect.sync(() => void decided.push([id, outcome])) } as unknown as Runtime["Service"])
 
 beforeAll(async () => {
   const dbPath = join(dir, "zorel.db")
@@ -35,8 +39,9 @@ beforeAll(async () => {
   const identity = await serverIdentity(undefined, async () => {})
   await migrateAuth(a)
   // What the routes ask for on each request: the store (the server's tables, migrated here) and the runtime, which
-  // only an approval reaches (the phone doesn't approve yet, M3).
-  const services = await Effect.runPromise(Layer.buildWithScope(Layer.mergeAll(Store.layer(dbPath), Layer.succeed(Runtime, {} as never)), scope))
+  // only an approval reaches.
+  const services = await Effect.runPromise(Layer.buildWithScope(Layer.mergeAll(Store.layer(dbPath), FakeRuntime), scope))
+  store = Context.get(services, Store)
   fingerprint = identity.fingerprint
   // Given to the whole chain: the routes and the guard in front of them (its visibility check reads the store).
   const web = HttpRouter.toWebHandler(serverRoutes(mode, a, identity), { disableLogger: true, middleware: (effect) => Effect.provide(effect, services) })
@@ -115,4 +120,61 @@ test("not a Zorel server, or no answer at all: said before any code is spent", a
   expect(await failure(serverInfo(URL_, down))).toBe("unreachable")
   expect(parsePairing("not json")).toBeUndefined()
   expect(parsePairing(JSON.stringify({ v: 1, url: "http://192.168.0.5", code: "K7Q4-M2XB-9TRD", fp: "a".repeat(43) }))).toBeUndefined()
+})
+
+test("an approval signed by the phone after a code-only sign-in: decided once, only in a chat its person sees", async () => {
+  const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
+  const phone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel 9", newSecretKey(random(48)), http)
+  const session = await openSession(phone, http, nonce())
+  // A card in the owner's own chat, and one in someone else's private chat (an owner doesn't see those).
+  const cardIn = (ownerId: string) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const chat = yield* store.createChat({ projectId: null, agentIds: [], model: "x/y", ownerId })
+        const turn = yield* store.enqueueTurn({ chatId: chat.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
+        return yield* store.addApproval({ chatId: chat.id, turnId: turn.id, stepId: null, agentId: null, kind: "command", tool: "Bash", summary: "Run ls", args: "ls", cwd: null, alwaysKey: null, expiresAt: Date.now() + 60_000 })
+      })
+    )
+  const mine = await cardIn(owner)
+  const theirs = await cardIn("someone-else")
+
+  expect(await decideApproval(phone, session, mine.id, "approved", http, nonce())).toBe("done")
+  expect(decided).toEqual([[mine.id, "approved"]])
+  expect(a.db.query("SELECT action FROM audit_events WHERE target_id = ?").get(mine.id)).toEqual({ action: "device.approved" })
+
+  // Not theirs to see, or unknown: the same "gone", and the runtime is never asked.
+  expect(await decideApproval(phone, session, theirs.id, "approved", http, nonce())).toBe("gone")
+  expect(await decideApproval(phone, session, "no-such-card", "denied", http, nonce())).toBe("gone")
+  expect(decided).toHaveLength(1)
+
+  // What a stolen session or a copied request can't do.
+  const body = (outcome: string, signedAs = outcome, n = nonce(), at = Date.now()) =>
+    JSON.stringify({ approvalId: mine.id, outcome, timestamp: at, nonce: n, signature: signText(phone.secretKey, `${phone.deviceId}.approve.${mine.id}.${signedAs}.${at}.${n}`) })
+  const send = (text: string, headers: Record<string, string> = { authorization: `Bearer ${session.token}` }) =>
+    http(`${URL_}/api/devices/${phone.deviceId}/approve`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: text })
+  expect((await send(body("denied", "approved"))).status).toBe(403) // the decision changed after signing
+  const once = body("approved")
+  expect((await send(once)).status).toBe(200)
+  expect((await send(once)).status).toBe(403) // the same signed request again
+  expect((await send(body("approved", "approved", nonce(), Date.now() - 5 * 60_000))).status).toBe(403) // too old
+  expect((await send(body("approved"), {})).status).toBe(403) // a signature without the device's session
+  expect(decided).toHaveLength(2)
+})
+
+test("the team's name: an admin gives it, the phone reads it before connecting; a member can't change it", async () => {
+  const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
+  const ownerPhone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel", newSecretKey(random(48)), http)
+  const asOwner = { authorization: `Bearer ${(await openSession(ownerPhone, http, nonce())).token}`, "content-type": "application/json" }
+  const rename = (name: unknown, headers: Record<string, string> = asOwner) => http(`${URL_}/api/team`, { method: "PATCH", headers, body: JSON.stringify({ name }) })
+
+  expect((await serverInfo(URL_, http)).name).toBeUndefined() // nobody named it yet
+  expect((await rename("  Loja   Aurora ")).status).toBe(200)
+  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora" })
+  for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", 42]) expect((await rename(bad)).status).toBe(400)
+
+  const bia = await claim({ url: URL_, code: issueCode(a.db, { role: "member" }).code }, "iPhone", newSecretKey(random(48)), http, "Bia")
+  const asBia = { authorization: `Bearer ${(await openSession(bia, http, nonce())).token}`, "content-type": "application/json" }
+  expect((await rename("Outro nome", asBia)).status).toBe(403)
+  expect((await rename("Outro nome", { "content-type": "application/json" })).status).toBe(403) // no session: the guard
+  expect((await serverInfo(URL_, http)).name).toBe("Loja Aurora")
 })

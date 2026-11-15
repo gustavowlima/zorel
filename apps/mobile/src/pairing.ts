@@ -168,3 +168,19 @@ export async function openSession(d: Device, http: Fetch, nonce: string, now = D
   if (res.status === 403 && (await errorOf(res)) === "device_not_active") throw new PairingError("signed_out")
   throw new PairingError("refused")
 }
+
+// Approves or declines a card from this phone (M3, after the biometric check): this device's signature over
+// "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>", sent with its session. "gone": the card was decided
+// elsewhere, expired, or isn't in a chat this person sees (the server answers those alike). A refused signature is
+// most often the phone's clock (the server allows ±2 min).
+export async function decideApproval(d: Device, session: Session, approvalId: string, outcome: "approved" | "denied", http: Fetch, nonce: string, now = Date.now()): Promise<"done" | "gone"> {
+  const signature = signText(d.secretKey, `${d.deviceId}.approve.${approvalId}.${outcome}.${now}.${nonce}`)
+  const res = await call(http, `${d.server}/api/devices/${d.deviceId}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${session.token}` },
+    body: JSON.stringify({ approvalId, outcome, timestamp: now, nonce, signature })
+  })
+  if (res.ok) return "done"
+  if (res.status === 404) return "gone"
+  throw new PairingError(res.status === 401 ? "signed_out" : "refused")
+}
