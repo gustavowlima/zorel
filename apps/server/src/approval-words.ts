@@ -119,10 +119,14 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
 }
 
 // Exactly what will be done or sent (the question, for a question), secrets masked, at most PREVIEW_MAX characters.
+const clip = (text: string) => (text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text)
 export async function previewOf(req: Pick<ApprovalRequest, "kind" | "summary" | "args">): Promise<string> {
-  const masked = await redact(req.kind === "question" ? req.summary : req.args)
-  return masked.length > PREVIEW_MAX ? `${masked.slice(0, PREVIEW_MAX - 1)}…` : masked
+  return clip(await redact(req.kind === "question" ? req.summary : req.args))
 }
 
-// Both, for a new card.
-export const describe = async (req: ApprovalRequest) => ({ words: wordsFor(req), preview: await previewOf(req) })
+// What a new card stores: its plain words, the preview, and its summary and args masked in full (the card's text is
+// for reading; the action itself runs with what the agent passed). Every client then gets them masked, the phone too.
+export async function describe(req: ApprovalRequest) {
+  const [summary, args] = await Promise.all([redact(req.summary), redact(req.args)])
+  return { words: wordsFor(req), preview: clip(req.kind === "question" ? summary : args), summary, args }
+}

@@ -1108,10 +1108,10 @@ const makeRuntime = Effect.gen(function* () {
   const waitFor = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits: "ok" | "answer" = "ok") =>
     Effect.gen(function* () {
       const now = Date.now()
-      const { words, preview } = yield* Effect.promise(() => describe(req))
+      const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
-        summary: req.summary, args: req.args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
+        summary, args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
         words, preview
       })
       const d = yield* Deferred.make<Decision>()
@@ -1995,10 +1995,10 @@ const makeRuntime = Effect.gen(function* () {
     requestApproval: (req) =>
       Effect.gen(function* () {
         const wait = req.expiresMs ?? APPROVAL_MS
-        const { words, preview } = yield* Effect.promise(() => describe(req))
+        const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
         const approval = yield* store.addApproval({
           chatId: req.chatId, turnId: null, runStepId: req.runStepId, stepId: null, agentId: req.agentId, kind: req.kind, tool: req.tool,
-          summary: req.summary, args: req.args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,
+          summary, args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,
           words, preview
         })
         const d = yield* Deferred.make<Decision>()

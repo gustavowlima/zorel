@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test"
 import type { Phrase } from "@zorel/contracts/events"
 import { type MessageKey, setLocale, t } from "@zorel/i18n"
-import { actionOf, type ApprovalRequest, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words.ts"
+import { actionOf, type ApprovalRequest, describe, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words.ts"
 import { DESKTOP_TOOL_NAMES } from "./desktop-apps.ts"
 import { registerSecret } from "./observability.ts"
 import { REQUEST_ACCESS_TOOL } from "./permissions.ts"
@@ -104,4 +104,16 @@ test("the preview is what will be done, secrets masked, at most 2000 characters;
   expect(long.length).toBe(PREVIEW_MAX)
   expect(long.endsWith("…")).toBe(true)
   expect(await previewOf({ kind: "question", summary: "Which photo goes first?", args: '{"options":["a","b"]}' })).toBe("Which photo goes first?")
+})
+
+test("a new card's args and summary are stored masked, in full: every client gets them that way, the phone included", async () => {
+  registerSecret("sk-zorel-test-1234567890")
+  const args = JSON.stringify({ url: "https://api.example.com", token: "sk-zorel-test-1234567890", note: "x".repeat(3000) })
+  const card = await describe({ kind: "tool", tool: "x", summary: "Ana wants to call it with sk-zorel-test-1234567890", args })
+  expect(card.args).not.toContain("sk-zorel-test-1234567890")
+  expect(card.summary).not.toContain("sk-zorel-test-1234567890")
+  expect(card.args).toContain("https://api.example.com")
+  expect(card.args.length).toBeGreaterThan(PREVIEW_MAX) // masked, not cut: the computer still shows it all
+  const plain = await describe({ kind: "question", tool: "zorel_ask_user", summary: "Which port?", args: '{"options":["3000","8080"]}' })
+  expect([plain.summary, plain.args]).toEqual(["Which port?", '{"options":["3000","8080"]}'])
 })
