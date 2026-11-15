@@ -1054,13 +1054,16 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         return [] // none yet, or unreadable: the day starts now
       }
     })()
+    // Keeping the sample is a side effect (memory and a file write), so it runs inside Effect.sync, not as a map's value.
     const sampleUse = Effect.all([processes, accounts.list]).pipe(
-      Effect.map(([{ usage }, all]) => {
-        const at = Date.now()
-        const limits = all.flatMap((a) => (a.usage?.windows ?? []).map((w) => ({ account: a.id, window: w.id, used: w.usedPercent })))
-        history = [...history.filter((s) => at - s.at < 24 * 60 * 60 * 1000), { at, cpu: usage.cpu, memory: usage.memory, parts: usage.parts, limits }]
-        writeFileSync(historyFile, JSON.stringify(history))
-      }),
+      Effect.flatMap(([{ usage }, all]) =>
+        Effect.sync(() => {
+          const at = Date.now()
+          const limits = all.flatMap((a) => (a.usage?.windows ?? []).map((w) => ({ account: a.id, window: w.id, used: w.usedPercent })))
+          history = [...history.filter((s) => at - s.at < 24 * 60 * 60 * 1000), { at, cpu: usage.cpu, memory: usage.memory, parts: usage.parts, limits }]
+          writeFileSync(historyFile, JSON.stringify(history))
+        })
+      ),
       Effect.catchCause((c) => Effect.logWarning("usage sample failed", String(c)))
     )
     yield* Effect.forkDetach(Effect.repeat(sampleUse, Schedule.spaced("5 minutes")))
