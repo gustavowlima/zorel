@@ -5,19 +5,21 @@
 // reached that server). Then it asks for sessions by signing a challenge: each lasts an hour, and approvals from a
 // device need its signature too. A revoked device never signs in again.
 import type { Database } from "bun:sqlite"
+import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
 import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { addPerson, auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
+import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
-import { issueCode, peekCode, useCode } from "./pairing.ts"
+import { issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
 import { Store } from "./db.ts"
+import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { Runtime } from "./runtime.ts"
 import { viewerScope } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
 
-const SESSION_MS = 60 * 60 * 1000
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
+const MAX_REASON = 2000 // an approval's reason or a question's answer, as the socket's decide takes it
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
 const b64u = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url")
@@ -65,8 +67,28 @@ function replayGuard(now = () => Date.now()) {
   }
 }
 
-type DeviceRow = { id: string; person_id: string; name: string; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
+type DeviceKind = "phone" | "computer"
+type DeviceRow = { id: string; person_id: string; name: string; kind: DeviceKind; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
 const deviceOf = (db: Database, id: string) => db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null
+export const deviceKindOf = (db: Database, id: string): DeviceKind => deviceOf(db, id)?.kind ?? "computer"
+
+// The generic signature (packages/contracts capabilities.ts): any request a device sends may carry it in three headers,
+// over the canonical text (device, method, path with query, SHA-256 of the body, time, one-use nonce). "absent" when
+// it carries none; "invalid" for a wrong, stale or replayed one, or a device that isn't active.
+export function requestSignatures(db: Database) {
+  const fresh = replayGuard()
+  return async (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array): Promise<"absent" | "valid" | "invalid"> => {
+    const signature = headers[SIGNATURE_HEADERS.signature]
+    if (!signature) return "absent"
+    const d = deviceOf(db, deviceId)
+    const signedAt = Number(headers[SIGNATURE_HEADERS.signedAt])
+    const nonce = headers[SIGNATURE_HEADERS.nonce] ?? ""
+    if (d?.state !== "active") return "invalid"
+    const text = signedRequestText({ deviceId, method, path, bodySha256: createHash("sha256").update(body).digest("base64url"), signedAt, nonce })
+    // The nonce is spent only once the signature checks, so a forged request can't burn a real one.
+    return (await verifyDevice(d.public_key, text, signature)) && fresh(signedAt, nonce) ? "valid" : "invalid"
+  }
+}
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
 const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => new URL(req.url, "http://x").pathname.split("/").at(-back)!
@@ -82,7 +104,7 @@ const claimLimit = () => {
   }
 }
 
-export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity) {
+export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, live = new LiveSessions()) {
   const fresh = replayGuard()
   const limited = claimLimit()
   const signedIn = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
@@ -100,7 +122,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const { code, expiresAt } = issueCode(a.db, { personId: me.id })
       auditRaw(a.db, { action: "device.code_made", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
-      return reply({ code, expiresAt, qr: JSON.stringify({ v: 1, url: mode.publicUrl.origin, code, fp: identity.fingerprint }) })
+      return reply(pairingOffer({ code, expiresAt }, { url: mode.publicUrl.origin, fp: identity.fingerprint }))
     })
   )
 
@@ -115,6 +137,8 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const body = yield* bodyOf(req)
       const code = typeof body.code === "string" ? body.code : ""
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : ""
+      // What it is, as it says: a phone signs its sensitive requests (capabilities.ts); anything else counts as a computer.
+      const kind: DeviceKind = body.kind === "phone" ? "phone" : "computer"
       const person = typeof body.person === "string" ? body.person.trim().slice(0, 80) : ""
       const jwk = body.publicKey as JsonWebKey | undefined
       if (!code || !name || jwk?.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string" || "d" in jwk) return reply({ error: "invalid" }, 400)
@@ -129,7 +153,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const row = { person_id: personId }
       const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
       const id = crypto.randomUUID()
-      a.db.query("INSERT INTO devices (id, person_id, name, public_key, state, created_at) VALUES (?, ?, ?, ?, 'active', ?)").run(id, row.person_id, name, publicKey, Date.now())
+      a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)").run(id, row.person_id, name, kind, publicKey, Date.now())
       auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name } })
       const signature = yield* Effect.promise(() => identity.sign(`${id}.${hashOf(publicKey)}`))
       return reply({ deviceId: id, state: "active", server: { publicKey: identity.publicJwk, fingerprint: identity.fingerprint, signature } })
@@ -142,11 +166,11 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const me = yield* signedIn(req)
       if (!me) return reply({ error: "signed_out" }, 401)
       const rows = (me.role === "member" ? a.db.query("SELECT * FROM devices WHERE person_id = ? AND state != 'revoked' ORDER BY created_at").all(me.id) : a.db.query("SELECT * FROM devices WHERE state != 'revoked' ORDER BY created_at").all()) as DeviceRow[]
-      return reply({ devices: rows.map((d) => ({ id: d.id, personId: d.person_id, name: d.name, state: d.state, createdAt: d.created_at, usedAt: d.used_at })) })
+      return reply({ devices: rows.map((d) => ({ id: d.id, personId: d.person_id, name: d.name, kind: d.kind, state: d.state, createdAt: d.created_at, usedAt: d.used_at })) })
     })
   )
 
-  // Revoke: the device's person, or an admin. Its session ends at once.
+  // Revoke: the device's person, or an admin. Its session ends at once, and so do the sockets it has open.
   const Revoke = HttpRouter.add("DELETE", "/api/devices/:id", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
@@ -155,6 +179,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (!d || d.state === "revoked" || (d.person_id !== me.id && me.role === "member")) return reply({ error: "not_found" }, 404)
       a.db.query("UPDATE devices SET state = 'revoked' WHERE id = ?").run(d.id)
       a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${d.id}`)
+      live.end({ deviceId: d.id }, ENDED.removed)
       auditRaw(a.db, { action: "device.revoked", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply({ ok: true })
     })
@@ -171,15 +196,18 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (d?.state !== "active" || !roleOf(a, d.person_id)) return reply({ error: "device_not_active" }, 403)
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.session.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const ctx = yield* Effect.promise(() => a.auth.$context)
-      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }))
+      const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }, true))
       a.db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(Date.now(), d.id)
-      return reply({ token: session.token, expiresAt: Date.now() + SESSION_MS })
+      return reply({ token: session.token, expiresAt: new Date(session.expiresAt).getTime() })
     })
   )
 
   // An approval from a device: signed "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>" by its key, from
-  // its own session. The approval must still be pending and belong to a chat the person sees (checked here, as the
-  // socket's decide does: the runtime decides any id it's given). Missing or not theirs, it answers the same 404.
+  // its own session. With a `reason` (an answer to a question, or why it's denied; up to 2,000 characters) the text is
+  // "<deviceId>.approve-reason.<approvalId>.<outcome>.<reasonSha256>.<timestamp>.<nonce>", the hash base64url SHA-256
+  // of the reason's UTF-8: the answer can't be swapped or dropped on the way (another label, so a signature for one
+  // text never reads as the other). The approval must still be pending and belong to a chat the person sees (checked
+  // here, as the socket's decide does: the runtime decides any id it's given). Missing or not theirs, the same 404.
   const Approve = HttpRouter.add("POST", "/api/devices/:id/approve", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
@@ -190,14 +218,20 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const timestamp = Number(body.timestamp)
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
+      const reason = typeof body.reason === "string" ? body.reason : undefined
       if (!me || !d || d.state !== "active" || d.person_id !== me.id || !outcome) return reply({ error: "not_allowed" }, 403)
-      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      if ((body.reason !== undefined && reason === undefined) || (reason?.length ?? 0) > MAX_REASON) return reply({ error: "bad_reason" }, 400)
+      const text =
+        reason === undefined
+          ? `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`
+          : `${d.id}.approve-reason.${approvalId}.${outcome}.${createHash("sha256").update(reason, "utf8").digest("base64url")}.${timestamp}.${nonce}`
+      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, text, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const store = yield* Store
       const open = (yield* store.openApprovals()).find((x) => x.id === approvalId)
       const chat = open && (yield* store.chatAccess(open.chatId))
       if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
+      const done = yield* runtime.decide(approvalId, outcome, reason).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
       return done ? reply({ ok: true }) : reply({ error: "not_found" }, 404)
     })

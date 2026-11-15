@@ -1,5 +1,5 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
-import { listFolders } from "./folders.ts"
+import { FolderRoots, listFolders } from "./folders.ts"
 import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
@@ -131,7 +131,13 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.projects(), (all) => all.filter((p) => v.project(p.id)))))
       // The subfolders of one folder, to pick a project's folder (names and paths only).
       .handle("folders", ({ query }) =>
-        Effect.try({ try: () => listFolders(query.dir), catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" })) })
+        Effect.gen(function* () {
+          const limit = yield* FolderRoots // a team server: only inside its roots, never into Zorel's data
+          return yield* Effect.try({
+            try: () => listFolders(query.dir, undefined, limit && { ...limit, hide: [...(limit.hide ?? []), dataDir] }),
+            catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" }))
+          })
+        })
       )
       .handle("create", ({ payload }) =>
         Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject)).pipe(
@@ -868,11 +874,13 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("signedIn", () =>
         store.mcpServers().pipe(Effect.map((all) => ({ signedIn: all.filter((s) => s.auth === "oauth" && isSignedIn(secrets, s.id)).map((s) => s.id), refused: all.filter((s) => hub.refused.has(s.id)).map((s) => s.id) })))
       )
-      // A device approves only with its signature (devices.ts, spec 014 FR-014): here it answers as missing, like the
-      // socket's decide, so a stolen session token alone can't approve anything.
+      // A device approves only with its signature (spec 014 FR-014): its signed route (devices.ts), or this one with the
+      // generic signature (capabilities.ts). Unsigned it answers as missing, like the socket's decide, so a stolen
+      // session token alone can't approve anything.
       .handle("decide", ({ params, payload }) =>
         Effect.gen(function* () {
-          if ((yield* Actor).device) return yield* notFound()
+          const actor = yield* Actor
+          if (actor.device && !actor.signed) return yield* notFound()
           return yield* runtime.decide(params.id, payload.approve ? "approved" : "denied").pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
         })
       )

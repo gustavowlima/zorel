@@ -3435,6 +3435,12 @@
           "items": {
             "$ref": "#/$defs/Folder"
           }
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

@@ -17,6 +17,7 @@ export interface Person {
 export interface SignedIn extends Person {
   readonly name: string
   readonly deviceId?: string | undefined // the device whose signature made this session (devices.ts names it "device:<id>")
+  readonly session?: { readonly id: string; readonly expiresAt: number } | undefined // which one, and until when
 }
 
 // Audit rows written straight to Zorel's table (sign-ins and the team happen outside Zorel's Effect services).
@@ -34,6 +35,8 @@ export function auditRaw(db: Database, e: { action: string; actorId: string; tar
   )
 }
 
+export const SESSION_MS = 60 * 60 * 1000 // a device's session: an hour, then it signs for a new one
+
 export function makeAuth(o: { dbPath: string; secret: string; mode: ServerMode }) {
   const db = new Database(o.dbPath)
   db.exec("PRAGMA journal_mode = WAL")
@@ -47,7 +50,9 @@ export function makeAuth(o: { dbPath: string; secret: string; mode: ServerMode }
     trustedOrigins: [origin],
     telemetry: { enabled: false },
     user: { modelName: "auth_users" },
-    session: { modelName: "auth_sessions" },
+    // A device's session lasts its hour and no more (devices.ts signs for a new one): Better Auth's defaults (7 days,
+    // extended on use) would keep a stolen token alive for a week.
+    session: { modelName: "auth_sessions", expiresIn: SESSION_MS / 1000, disableSessionRefresh: true },
     account: { modelName: "auth_accounts" },
     verification: { modelName: "auth_verifications" },
     // Sessions are made by devices.ts (a device's signature): the activity log has each one (FR-012).
@@ -89,7 +94,8 @@ export async function personOf(a: ZorelAuth, headers: Headers): Promise<SignedIn
   if (!session) return undefined
   const role = roleOf(a, session.user.id)
   const deviceId = DEVICE_SESSION.exec(session.session.userAgent ?? "")?.[1]
-  return role ? { id: session.user.id, role, name: session.user.name, ...(deviceId && { deviceId }) } : undefined
+  const live = { id: session.session.id, expiresAt: new Date(session.session.expiresAt).getTime() }
+  return role ? { id: session.user.id, role, name: session.user.name, ...(deviceId && { deviceId }), session: live } : undefined
 }
 export function roleOf(a: ZorelAuth, userId: string): Role | undefined {
   const row = a.db.query("SELECT role FROM auth_members WHERE userId = ? LIMIT 1").get(userId) as { role: string } | null

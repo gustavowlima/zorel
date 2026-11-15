@@ -224,7 +224,7 @@ export const en = {
       question: "ask you something",
       createAgents: "create new agents",
       changeAgent: "change an agent's settings",
-      connector: "use {connector}: {action}",
+      connector: "use {connector} for what it calls “{action}”", // the action is the connector's own name for it (S9)
       trustHost: "connect to {host} for the first time",
       remoteCommand: "run a command on {host}",
       task: "give a task to {target}",

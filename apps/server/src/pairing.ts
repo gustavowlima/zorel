@@ -55,3 +55,11 @@ export function useCode(db: Database, typed: string): For | undefined {
     .get(codeHash(typed), Date.now()) as Row | null
   return row ? forOf(row) : undefined
 }
+
+/** What a screen shows for a code: the code and until when, the QR's text with the server key's fingerprint (so the
+ * phone checks it reached this very server) and the same as a link (zorel://pair, the invite sent by message). */
+export function pairingOffer(made: { code: string; expiresAt: number }, server: { url: string; fp: string }) {
+  const qr = JSON.stringify({ v: 1, url: server.url, code: made.code, fp: server.fp })
+  const link = `zorel://pair?${new URLSearchParams({ url: server.url, code: made.code, fp: server.fp })}`
+  return { ...made, qr, link }
+}

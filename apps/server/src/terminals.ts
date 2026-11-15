@@ -13,6 +13,7 @@ import { TerminalFrame, type TerminalMessage } from "@zorel/contracts/terminal"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Socket } from "effect/socket"
+import { closeWhenEnded } from "./live-sessions.ts"
 import { Store } from "./db.ts"
 import { Workspace } from "./workspace.ts"
 import { projectFor } from "./chat.ts"
@@ -215,6 +216,8 @@ export const TerminalSocket = HttpRouter.add(
       )
     ).pipe(
       Effect.ignore,
+      // Its device removed, its session over or its access changed: closed with the code (live-sessions.ts).
+      Effect.raceFirst(closeWhenEnded(write)),
       // The socket went away: detach (the shell goes on) unless a newer socket already took over.
       Effect.ensuring(
         Effect.sync(() => {

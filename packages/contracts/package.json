@@ -8,11 +8,14 @@
     "./chat-state": "./src/chat-state.ts",
     "./events": "./src/events.ts",
     "./routes": "./src/routes.ts",
+    "./capabilities": "./src/capabilities.ts",
+    "./security-words": "./src/security-words.ts",
     "./session": "./src/session.ts",
     "./steps": "./src/steps.ts",
     "./terminal": "./src/terminal.ts"
   },
   "dependencies": {
+    "@noble/hashes": "2.4.0",
     "effect": "4.1.2"
   }
 }

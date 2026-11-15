@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `kind` text DEFAULT 'computer' NOT NULL;

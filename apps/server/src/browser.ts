@@ -25,6 +25,7 @@ import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
+import { closeWhenEnded } from "./live-sessions.ts"
 import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets.ts"
 
 // Where to find a browser, in order: Google Chrome, Microsoft Edge (on every Windows), then Playwright's headless
@@ -950,12 +951,14 @@ export const BrowserSocket = HttpRouter.add(
       })
     const actor = yield* Actor
     const mine = profileOf(YOU, actor.id) // the person's own tabs (theirs alone on a team server)
-    // Who drives: the person whose chat it is, or an owner or admin; anyone else who sees the chat only watches.
+    // Who drives: the person whose chat it is, or an owner or admin; anyone else who sees the chat only watches. A phone
+    // drives only from a socket it opened signed (capabilities.ts, review S4): unsigned, it watches.
     const access = yield* store.chatAccess(chatId)
     const audit = yield* Audit
+    const ownsIt = actor.role !== "member" || !access?.ownerId || access.ownerId === actor.id
     const who: Driver = {
       person: actor.id,
-      mayControl: actor.role !== "member" || !access?.ownerId || access.ownerId === actor.id,
+      mayControl: ownsIt && (actor.deviceKind !== "phone" || actor.signed === true),
       log: (taken) => run(audit.record(taken ? Actions.browserControlTaken : Actions.browserControlReturned, { target: { id: chatId, name: chatId }, actor: { type: "user", id: actor.id } }))
     }
     const detach = yield* Effect.promise(() =>
@@ -977,7 +980,11 @@ export const BrowserSocket = HttpRouter.add(
           }
         })
       )
-    ).pipe(Effect.ignore, Effect.ensuring(Effect.sync(detach)))
+    ).pipe(
+      Effect.ignore,
+      Effect.raceFirst(closeWhenEnded(write)), // device removed, session over, access changed: closed with the code
+      Effect.ensuring(Effect.sync(detach))
+    )
     return HttpServerResponse.empty()
   }).pipe(Effect.scoped, Effect.orDie)
 )
