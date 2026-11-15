@@ -2638,6 +2638,12 @@ export const en = {
       failed: "Failed · tap to see"
     },
     chat: {
+      tookOver: "{to} took over the chat",
+      reasonOf: "{text}. Reason: {reason}",
+      quote: "“{reason}”",
+      seeMore: "See more",
+      undo: "Undo",
+      undone: "Undone",
       back: "Back to {place}",
       placeholder: "Message {name}",
       placeholderNew: "Ask anything…",
