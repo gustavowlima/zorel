@@ -5,6 +5,7 @@
 // reached that server). Then it asks for sessions by signing a challenge: each lasts an hour, and approvals from a
 // device need its signature too. A revoked device never signs in again.
 import type { Database } from "bun:sqlite"
+import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
 import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
@@ -68,6 +69,25 @@ function replayGuard(now = () => Date.now()) {
 type DeviceKind = "phone" | "computer"
 type DeviceRow = { id: string; person_id: string; name: string; kind: DeviceKind; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
 const deviceOf = (db: Database, id: string) => db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null
+export const deviceKindOf = (db: Database, id: string): DeviceKind => deviceOf(db, id)?.kind ?? "computer"
+
+// The generic signature (packages/contracts capabilities.ts): any request a device sends may carry it in three headers,
+// over the canonical text (device, method, path with query, SHA-256 of the body, time, one-use nonce). "absent" when
+// it carries none; "invalid" for a wrong, stale or replayed one, or a device that isn't active.
+export function requestSignatures(db: Database) {
+  const fresh = replayGuard()
+  return async (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array): Promise<"absent" | "valid" | "invalid"> => {
+    const signature = headers[SIGNATURE_HEADERS.signature]
+    if (!signature) return "absent"
+    const d = deviceOf(db, deviceId)
+    const signedAt = Number(headers[SIGNATURE_HEADERS.signedAt])
+    const nonce = headers[SIGNATURE_HEADERS.nonce] ?? ""
+    if (d?.state !== "active") return "invalid"
+    const text = signedRequestText({ deviceId, method, path, bodySha256: createHash("sha256").update(body).digest("base64url"), signedAt, nonce })
+    // The nonce is spent only once the signature checks, so a forged request can't burn a real one.
+    return (await verifyDevice(d.public_key, text, signature)) && fresh(signedAt, nonce) ? "valid" : "invalid"
+  }
+}
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
 const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => new URL(req.url, "http://x").pathname.split("/").at(-back)!

@@ -1,0 +1,215 @@
+// The capability matrix end to end (packages/contracts capabilities.ts): the real server in server mode, a computer and
+// a phone of the same owner. Reading and working are free; a phone signs what decides, controls or changes for
+// everyone, with the generic signature in three headers. A computer keeps working as before (the desktop app signs
+// only its approvals and codes). Its own server, so its device claims don't count against another file's limit.
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { mkdirSync, mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { BunHttpServer } from "@effect/platform-bun"
+import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilities"
+import { Cause, Effect, Fiber, Layer, Stream } from "effect"
+import { HttpRouter } from "effect/http"
+import { Actor } from "./access.ts"
+import { Accounts } from "./accounts.ts"
+import { Audit } from "./audit.ts"
+import { makeAuth, migrateAuth, type ZorelAuth } from "./auth.ts"
+import { BrowserService } from "./browser.ts"
+import { DataDir, DbPath } from "./chat.ts"
+import { Store } from "./db.ts"
+import { serverIdentity } from "./devices.ts"
+import { Engines } from "./engines.ts"
+import { AppLive } from "./main.ts"
+import { issueCode } from "./pairing.ts"
+import { Pricing } from "./pricing.ts"
+import { Runtime } from "./runtime.ts"
+import { Secrets } from "./secrets.ts"
+import { serverModeFrom } from "./server-mode.ts"
+import { serverRoutes } from "./server-routes.ts"
+import { Tools } from "./tools.ts"
+import { Workspace } from "./workspace.ts"
+
+const port = 4900 + Math.floor(Math.random() * 500)
+const base = `http://localhost:${port}`
+const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}` })!
+const dir = mkdtempSync(join(tmpdir(), "zorel-capabilities-"))
+const dbPath = join(dir, "zorel.db")
+let a: ZorelAuth
+let stop = () => Promise.resolve()
+const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
+
+beforeAll(async () => {
+  a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
+  const identity = await serverIdentity(undefined, async () => {})
+  await migrateAuth(a)
+  const store = Store.layer(dbPath)
+  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const server = AppLive(undefined, serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
+  let failed = ""
+  const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
+  stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
+  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/server`).catch(() => null)); i++) await Bun.sleep(20)
+  if (failed) throw new Error(failed)
+}, 20_000)
+afterAll(() => stop())
+
+const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
+const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
+const b64u = (bytes: ArrayBuffer) => Buffer.from(bytes).toString("base64url")
+const sha = (text: string) => createHash("sha256").update(text).digest("base64url")
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
+
+// A device: its key, its claim (as a phone or a computer), a signed session, and the generic signature for a request.
+async function device(code: string, kind: "phone" | "computer", person?: string) {
+  const keys = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"])
+  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", keys.publicKey)
+  const claimed = (await (await post("/api/devices/claim", { code, name: kind, kind, person, publicKey: { kty, crv, x, y } })).json()) as { deviceId: string }
+  const id = claimed.deviceId
+  const sign = async (text: string) => b64u(await crypto.subtle.sign(SIGN, keys.privateKey, new TextEncoder().encode(text)))
+  const bearer = async () => {
+    const timestamp = Date.now()
+    const nonce = crypto.randomUUID()
+    const answer = await post(`/api/devices/${id}/session`, { timestamp, nonce, signature: await sign(`${id}.session.${timestamp}.${nonce}`) })
+    return { authorization: `Bearer ${((await answer.json()) as { token: string }).token}` }
+  }
+  // The three headers over the canonical text; `as` signs for another device's id (a key that isn't its own).
+  const signed = async (method: string, path: string, body = "", as = id) => {
+    const signedAt = Date.now()
+    const nonce = crypto.randomUUID()
+    const text = signedRequestText({ deviceId: as, method, path, bodySha256: sha(body), signedAt, nonce })
+    return { [SIGNATURE_HEADERS.signature]: await sign(text), [SIGNATURE_HEADERS.signedAt]: String(signedAt), [SIGNATURE_HEADERS.nonce]: nonce }
+  }
+  return { id, sign, bearer, signed }
+}
+type Device = Awaited<ReturnType<typeof device>>
+
+let computer: Device
+let phone: Device
+let asComputer: Record<string, string>
+let asPhone: Record<string, string>
+let agentId: string
+let chatId: string
+
+// A request as the phone: signed or not, with the body exactly as signed.
+const send = async (method: string, path: string, body?: unknown, sign = false, headers: Record<string, string> = {}) => {
+  const text = body === undefined ? "" : JSON.stringify(body)
+  const signature = sign ? await phone.signed(method, path, text) : {}
+  return fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...asPhone, ...signature, ...headers }, ...(body !== undefined && { body: text }) })
+}
+const openCard = () => {
+  const turnId = crypto.randomUUID()
+  const approvalId = crypto.randomUUID()
+  a.db.query("INSERT INTO turns (id, chat_id, model, state, created_at) VALUES (?, ?, 'x/y', 'running', ?)").run(turnId, chatId, Date.now())
+  a.db
+    .query("INSERT INTO approvals (id, chat_id, turn_id, kind, tool, summary, args, created_at, expires_at) VALUES (?, ?, ?, 'command', 'Bash', 'Run ls', 'ls', ?, ?)")
+    .run(approvalId, chatId, turnId, Date.now(), Date.now() + 60_000)
+  return { approvalId, outcome: () => (a.db.query("SELECT outcome FROM approvals WHERE id = ?").get(approvalId) as { outcome: string | null }).outcome }
+}
+// A socket's first message, or false when it doesn't open.
+const firstMessage = (path: string, headers: Record<string, string>) =>
+  new Promise<unknown>((resolve) => {
+    const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers } as unknown as string[])
+    ws.onmessage = (e) => {
+      resolve(JSON.parse(String(e.data)))
+      ws.close()
+    }
+    ws.onerror = () => resolve(false)
+    setTimeout(() => resolve("timeout"), 4000)
+  })
+const opens = (path: string, headers: Record<string, string>) =>
+  new Promise<boolean>((resolve) => {
+    const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers } as unknown as string[])
+    ws.onopen = () => {
+      resolve(true)
+      ws.close()
+    }
+    ws.onerror = () => resolve(false)
+  })
+
+test("the owner's computer and phone come in; the phone reads and works without signing", async () => {
+  computer = await device(issueCode(a.db, { role: "owner" }).code, "computer", "Ana")
+  asComputer = await computer.bearer()
+  const pair = await post(`/api/devices/${computer.id}/pair`, await (async () => {
+    const timestamp = Date.now()
+    const nonce = crypto.randomUUID()
+    return { timestamp, nonce, signature: await computer.sign(`${computer.id}.pair.${timestamp}.${nonce}`) }
+  })(), asComputer)
+  phone = await device(((await pair.json()) as { code: string }).code, "phone")
+  asPhone = await phone.bearer()
+  agentId = ((await (await post("/api/agents", { projectId: null, name: "Iris", instructions: "", model: "claude-cli/sonnet" }, asComputer)).json()) as { id: string }).id
+
+  expect((await send("GET", "/api/chats")).status).toBe(200) // read
+  const created = await send("POST", "/api/chats", { projectId: null, agentIds: [agentId], model: "claude-cli/sonnet" }) // work
+  expect(created.status).toBe(200)
+  chatId = ((await created.json()) as { id: string }).id
+  expect((await send("PATCH", `/api/chats/${chatId}`, { title: "Lançamento" })).status).toBe(200) // work
+})
+
+test("deciding is signed: an unsigned approval is refused and the card stays open; signed, it's decided", async () => {
+  const card = openCard()
+  const unsigned = await send("POST", `/api/approvals/${card.approvalId}`, { approve: true })
+  expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "decide" }])
+  expect(card.outcome()).toBeNull()
+  expect((await send("POST", `/api/approvals/${card.approvalId}`, { approve: true }, true)).status).toBe(204)
+  expect(card.outcome()).toBe("approved")
+})
+
+test("changing for everyone is signed: an agent, a chat's access, the team", async () => {
+  const unsigned = await send("PATCH", `/api/agents/${agentId}`, { name: "Iris Dois" })
+  expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
+  const signed = await send("PATCH", `/api/agents/${agentId}`, { name: "Iris Dois" }, true)
+  expect(signed.status).toBe(200)
+  expect(((await signed.json()) as { name: string }).name).toBe("Iris Dois")
+  expect((await send("PATCH", `/api/chats/${chatId}`, { access: "full" })).status).toBe(403) // the agents' reach in it
+  expect((await send("PATCH", `/api/chats/${chatId}`, { access: "full" }, true)).status).toBe(200)
+  expect((await send("PATCH", "/api/team", { name: "Loja Aurora" })).status).toBe(403)
+  expect((await send("PATCH", "/api/team", { name: "Loja Aurora" }, true)).status).toBe(200)
+})
+
+test("a signature binds the body, the path and one use, and only the device's own key makes it", async () => {
+  const path = `/api/agents/${agentId}`
+  const headersFor = await phone.signed("PATCH", path, JSON.stringify({ name: "A" }))
+  const tampered = await fetch(`${base}${path}`, { method: "PATCH", headers: { "content-type": "application/json", ...asPhone, ...headersFor }, body: JSON.stringify({ name: "B" }) })
+  expect([tampered.status, await tampered.json()]).toEqual([403, { error: "bad_signature" }])
+  const once = await phone.signed("PATCH", path, JSON.stringify({ name: "C" }))
+  const again = () => fetch(`${base}${path}`, { method: "PATCH", headers: { "content-type": "application/json", ...asPhone, ...once }, body: JSON.stringify({ name: "C" }) })
+  expect((await again()).status).toBe(200)
+  expect((await again()).status).toBe(403) // the same signed request again
+  const otherPath = await phone.signed("PATCH", "/api/team", JSON.stringify({ name: "C" }))
+  expect((await fetch(`${base}${path}`, { method: "PATCH", headers: { "content-type": "application/json", ...asPhone, ...otherPath }, body: JSON.stringify({ name: "C" }) })).status).toBe(403)
+  const byOtherKey = await computer.signed("PATCH", path, JSON.stringify({ name: "D" }), phone.id) // the computer's key, the phone's id
+  expect((await fetch(`${base}${path}`, { method: "PATCH", headers: { "content-type": "application/json", ...asPhone, ...byOtherKey }, body: JSON.stringify({ name: "D" }) })).status).toBe(403)
+})
+
+test("a computer keeps working as before: its changes go unsigned, its approvals only through its signed route", async () => {
+  expect((await fetch(`${base}/api/agents/${agentId}`, { method: "PATCH", headers: { "content-type": "application/json", ...asComputer }, body: JSON.stringify({ name: "Iris" }) })).status).toBe(200)
+  const card = openCard()
+  expect((await post(`/api/approvals/${card.approvalId}`, { approve: true }, asComputer)).status).toBe(404)
+  expect(card.outcome()).toBeNull()
+})
+
+test("a terminal opens from a phone only on a signed socket", async () => {
+  const path = `/api/terminals?chat=${chatId}&cols=80&rows=24`
+  mkdirSync(join(dir, "runs", chatId), { recursive: true }) // the chat's own folder, where its shell starts
+  expect(await opens(path, asComputer)).toBe(true) // a computer, as before
+  expect(await opens(path, asPhone)).toBe(false)
+  expect(await opens(path, { ...asPhone, ...(await phone.signed("GET", path)) })).toBe(true)
+})
+
+test("a phone drives the browser only from a socket it opened signed; unsigned it watches (S4)", async () => {
+  const path = `/api/browser?chat=${chatId}`
+  expect(await firstMessage(path, asPhone)).toMatchObject({ t: "state", mayControl: false })
+  expect(await firstMessage(path, { ...asPhone, ...(await phone.signed("GET", path)) })).toMatchObject({ t: "state", mayControl: true })
+  expect(await firstMessage(path, asComputer)).toMatchObject({ t: "state", mayControl: true }) // a computer, as before
+})
+
+test("removing another device is global; disconnecting this phone itself is work", async () => {
+  const other = await send("DELETE", `/api/devices/${computer.id}`)
+  expect([other.status, await other.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
+  expect((await fetch(`${base}/api/projects`, { headers: asComputer })).status).toBe(200) // still in
+  expect((await send("DELETE", `/api/devices/${phone.id}`)).status).toBe(200)
+})

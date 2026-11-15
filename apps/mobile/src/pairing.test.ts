@@ -14,6 +14,7 @@ import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing.ts
 import { Runtime } from "../../server/src/runtime.ts"
 import { serverModeFrom } from "../../server/src/server-mode.ts"
 import { serverRoutes } from "../../server/src/server-routes.ts"
+import { needsSignature, signedHeaders } from "./signing.ts"
 import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing.ts"
 
 const URL_ = "https://z.example"
@@ -190,18 +191,28 @@ test("an approval signed by the phone after a code-only sign-in: decided once, o
 test("the team's name: an admin gives it, the phone reads it before connecting; a member can't change it", async () => {
   const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
   const ownerPhone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel", newSecretKey(random(48)), http)
-  const asOwner = { authorization: `Bearer ${(await openSession(ownerPhone, http, nonce())).token}`, "content-type": "application/json" }
-  const rename = (name: unknown, headers: Record<string, string> = asOwner) => http(`${URL_}/api/team`, { method: "PATCH", headers, body: JSON.stringify({ name }) })
+  const ownerAs = { device: ownerPhone, token: (await openSession(ownerPhone, http, nonce())).token }
+  // Renaming the team changes it for everyone: a phone signs it (capabilities.ts).
+  const rename = (name: unknown, as: typeof ownerAs | null = ownerAs, sign = true) => {
+    const body = JSON.stringify({ name })
+    const signature = as && sign ? signedHeaders(as.device, "PATCH", "/api/team", body, nonce()) : {}
+    return http(`${URL_}/api/team`, { method: "PATCH", headers: { "content-type": "application/json", ...(as && { authorization: `Bearer ${as.token}` }), ...signature }, body })
+  }
 
   expect((await serverInfo(URL_, http)).name).toBeUndefined() // nobody named it yet
+  // The app knows from the same table which requests wait for biometrics and a signature.
+  expect([needsSignature(ownerPhone, "PATCH", "/api/team", { name: "x" }), needsSignature(ownerPhone, "PATCH", "/api/memories/m1", { state: "forgotten" })]).toEqual([true, false])
+  const unsigned = await rename("Loja Aurora", ownerAs, false)
+  expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
   expect((await rename("  Loja   Aurora ")).status).toBe(200)
   expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora" })
   // Control characters, and invisible format ones (U+202E turns the text around, U+200B hides in it), are refused.
   for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", "Loja‮Aurora", "Loja​Aurora", 42]) expect([bad, (await rename(bad)).status]).toEqual([bad, 400])
 
   const bia = await claim({ url: URL_, code: issueCode(a.db, { role: "member" }).code }, "iPhone", newSecretKey(random(48)), http, "Bia")
-  const asBia = { authorization: `Bearer ${(await openSession(bia, http, nonce())).token}`, "content-type": "application/json" }
-  expect((await rename("Outro nome", asBia)).status).toBe(403)
-  expect((await rename("Outro nome", { "content-type": "application/json" })).status).toBe(403) // no session: the guard
+  const biaAs = { device: bia, token: (await openSession(bia, http, nonce())).token }
+  const asMember = await rename("Outro nome", biaAs) // signed, but a member
+  expect([asMember.status, await asMember.json()]).toEqual([403, { error: "admins_only" }])
+  expect((await rename("Outro nome", null)).status).toBe(403) // no session: the guard
   expect((await serverInfo(URL_, http)).name).toBe("Loja Aurora")
 })

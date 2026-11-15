@@ -8,6 +8,8 @@ interface ActorInfo {
   readonly id: string
   readonly role: "owner" | "admin" | "member"
   readonly device?: boolean // a paired device's session: its approvals must be signed (devices.ts)
+  readonly deviceKind?: "phone" | "computer" | undefined // what the device said it is (a phone signs more)
+  readonly signed?: boolean // this request carried the device's valid signature (capabilities.ts)
 }
 
 export const LOCAL_ACTOR: ActorInfo = { id: "local", role: "owner" }
