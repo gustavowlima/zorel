@@ -2632,6 +2632,28 @@ export const en = {
       open: "Open",
       copyLink: "Copy link"
     },
+    box: {
+      more: "More options",
+      inChat: "In this chat",
+      callIn: "Call into the chat",
+      attaching: "Attaching…",
+      remove: "Remove {name}",
+      photo: "Photo",
+      photoHint: "From the phone's gallery",
+      photoName: "photo.jpg",
+      file: "File",
+      fileHint: "Up to 10, 20 MB each",
+      fileNamed: "File: {name}",
+      call: "Call a teammate",
+      skill: "Use a skill",
+      summarize: "Summarize the chat",
+      summarizeHint: "Folds older messages into a summary to make room",
+      summarized: "Chat summarized.",
+      newChat: "New chat",
+      newChatHint: "Start over in this project",
+      tooBig: "{name} is over 20 MB.",
+      uploadFailed: "Couldn't attach {name}."
+    },
     state: {
       running: "Working",
       waiting: "Waiting for you",

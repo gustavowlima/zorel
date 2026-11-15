@@ -62,7 +62,15 @@ export function addressed(text: string, to: Pick<Agent, "name"> | undefined, lea
 
 // What the person sent from this phone that the chat hasn't echoed yet. `seen`: the ids of the person's messages when
 // it was sent, so the echo is the first new one with the same words (clocks never compared).
-export type Outgoing = { readonly clientId: string; readonly text: string; readonly at: number; readonly state: "sending" | "sent" | "failed"; readonly seen: ReadonlyArray<string> }
+export type Outgoing = {
+  readonly clientId: string
+  readonly text: string
+  readonly at: number
+  readonly state: "sending" | "sent" | "failed"
+  readonly seen: ReadonlyArray<string>
+  readonly attachmentIds?: ReadonlyArray<string> | undefined
+  readonly files?: ReadonlyArray<string> | undefined // their names, for the bubble
+}
 
 export const unechoed = (outbox: ReadonlyArray<Outgoing>, messages: ReadonlyArray<Message>) =>
   outbox.filter((o) => o.state !== "sent" || !messages.some((m) => m.role === "user" && m.text === o.text && !o.seen.includes(m.id)))
@@ -205,3 +213,39 @@ export function noteLine(note: Note, agents: ReadonlyArray<Pick<Agent, "id" | "n
 
 // The agent a kept memory belongs to (its scope "agent:<id>"), else none.
 export const memoryAgent = (scope: string) => (scope.startsWith("agent:") ? scope.slice("agent:".length) : undefined)
+
+// ---------- the box: @ and + (desktop phase 3 §2) ----------
+
+// The mention the cursor is in: an @ after a space or at the start, and what's typed after it (no space yet).
+export function mentionAt(text: string, cursor: number): { readonly start: number; readonly query: string } | undefined {
+  const before = text.slice(0, cursor)
+  const m = /(^|\s)@([\p{L}\p{N}_-]*)$/u.exec(before)
+  if (!m) return undefined
+  return { start: before.length - m[2]!.length - 1, query: m[2]! }
+}
+
+// The text with that mention replaced by "@handle " (the server reads mentions by handle), and where the cursor goes.
+export function applyMention(text: string, at: { start: number; query: string }, agent: Pick<Agent, "name">): { readonly text: string; readonly cursor: number } {
+  const handle = `@${skillHandle(agent.name)} `
+  const end = at.start + 1 + at.query.length
+  const next = text.slice(0, at.start) + handle + text.slice(end).replace(/^ /, "")
+  return { text: next, cursor: at.start + handle.length }
+}
+
+// Who @ offers: the chat's agents first ("In this chat"), then the other teammates ("Call into the chat"), filtered by
+// what's typed (name, handle or role).
+export function mentionables(members: ReadonlyArray<Agent>, agents: ReadonlyArray<Agent>, query: string): { readonly agent: Agent; readonly member: boolean }[] {
+  const q = query.toLowerCase()
+  const fits = (a: Agent) => !q || a.name.toLowerCase().includes(q) || skillHandle(a.name).includes(q) || a.title.toLowerCase().includes(q)
+  const others = agents.filter((a) => isTeammate(a) && !members.some((m) => m.id === a.id))
+  return [...members.filter(fits).map((agent) => ({ agent, member: true })), ...others.filter(fits).map((agent) => ({ agent, member: false }))]
+}
+
+// The skills in a chat's reach (the person's, its project's, its agents'): kept, kind "skill" (desktop mentions::skills).
+export function skillsFor(memories: ReadonlyArray<Memory>, chat: Pick<Chat, "projectId" | "agentIds">): Memory[] {
+  const scopes = new Set(["user", ...(chat.projectId ? [`project:${chat.projectId}`] : []), ...chat.agentIds.map((a) => `agent:${a}`)])
+  return memories.filter((m) => m.kind === "skill" && m.state === "active" && scopes.has(m.scope))
+}
+
+// "$handle" for a skill (its title), as the server reads skills in a message.
+export const skillToken = (m: Pick<Memory, "title">) => `$${skillHandle(m.title)}`

@@ -2,8 +2,9 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agent, Api, type Chat, type Memory, type Message, type Today } from "@zorel/contracts"
-import { Effect, Layer } from "effect"
+import { type Agent, Api, Attachment, type Chat, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Today } from "@zorel/contracts"
+import { ATTACHMENT_NAME_HEADER } from "@zorel/contracts/routes"
+import { Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
@@ -64,6 +65,37 @@ export const listMemories = (d: Device): Promise<ReadonlyArray<Memory>> => reque
 export const setMemoryState = (d: Device, id: string, state: "active" | "forgotten"): Promise<Memory> =>
   request(d, (api) => api.memories.update({ params: { id }, payload: { state } }))
 
-// A new chat with one agent on its own model (Recentes' box): the same call the web's Home makes.
-export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">): Promise<Chat> =>
-  request(d, (api) => api.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: agent.model } }))
+// A new chat with one agent on its own model (the box of Home and Recentes, or + › New chat in a project's chat): the
+// same call the web's Home makes.
+export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">, projectId: string | null = null): Promise<Chat> =>
+  request(d, (api) => api.chats.create({ payload: { projectId, agentIds: [agent.id], model: agent.model } }))
+// + › Summarize the chat: older messages folded into its summary.
+export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))
+
+// A file the person picked (a photo or a document), as the pickers describe it.
+export type Picked = { readonly uri: string; readonly name: string; readonly mime: string; readonly size: number | undefined }
+export class TooBig extends Error {}
+const decodeAttachment = Schema.decodeUnknownSync(Attachment)
+
+// Sends a picked file to the chat (POST /api/chats/:id/attachments takes the raw bytes, the name URI-encoded in
+// x-file-name) and answers what the message then names by id. Over 20 MB it never leaves the phone.
+export async function uploadAttachment(d: Device, chatId: string, file: Picked): Promise<Attachment> {
+  if ((file.size ?? 0) > MAX_ATTACHMENT_BYTES) throw new TooBig(file.name)
+  const body = await (await globalThis.fetch(file.uri)).blob()
+  if (body.size > MAX_ATTACHMENT_BYTES) throw new TooBig(file.name)
+  const once = async () => {
+    const s = await session(d)
+    return http(`${d.server}/api/chats/${chatId}/attachments`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${s.token}`, "content-type": file.mime || "application/octet-stream", [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name) },
+      body
+    })
+  }
+  let res = await once()
+  if (res.status === 401) {
+    dropSession()
+    res = await once()
+  }
+  if (!res.ok) throw new Error(`zorel: upload refused (${res.status})`)
+  return decodeAttachment(await res.json())
+}

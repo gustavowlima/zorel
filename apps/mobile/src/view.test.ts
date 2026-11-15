@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, byNewest, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -230,5 +230,30 @@ describe("notes between messages", () => {
     expect(modelName("opus")).toBe("opus")
     expect(memoryAgent("agent:a1")).toBe("a1")
     expect(memoryAgent("user")).toBeUndefined()
+  })
+})
+
+describe("the box: @ and skills", () => {
+  test("the mention under the cursor: after a space or at the start, until a space", () => {
+    expect(mentionAt("@an", 3)).toEqual({ start: 0, query: "an" })
+    expect(mentionAt("oi @lé", 6)).toEqual({ start: 3, query: "lé" })
+    expect(mentionAt("oi @", 4)).toEqual({ start: 3, query: "" })
+    expect(mentionAt("ana@x", 5)).toBeUndefined()
+    expect(mentionAt("@ana feito", 10)).toBeUndefined()
+  })
+  test("picking someone writes their handle and moves the cursor past it", () => {
+    expect(applyMention("oi @lé tudo", { start: 3, query: "lé" }, leo)).toEqual({ text: "oi @leo-lima tudo", cursor: 13 })
+    expect(applyMention("@", { start: 0, query: "" }, ana)).toEqual({ text: "@ana ", cursor: 5 })
+  })
+  test("the chat's agents first, then the other teammates, filtered by what's typed", () => {
+    const rex = agent("a3", "Rex", { title: "Revisor" })
+    expect(mentionables([ana], [ana, leo, rex], "").map((x) => [x.agent.id, x.member])).toEqual([["a1", true], ["a2", false], ["a3", false]])
+    expect(mentionables([ana], [ana, leo, rex], "rev").map((x) => x.agent.id)).toEqual(["a3"])
+  })
+  test("skills in reach: kept, of the person, the project or the chat's agents", () => {
+    const skill = (id: string, scope: string, state = "active", kind = "skill") => ({ id, scope, kind, state, title: `Post ${id}`, text: "", origin: "manual", chatId: null, createdAt: 0, confirmedAt: 0 }) as never
+    const list = [skill("u", "user"), skill("p", "project:p1"), skill("o", "project:p2"), skill("a", "agent:a1"), skill("f", "user", "forgotten"), skill("m", "user", "active", "fact")]
+    expect(skillsFor(list, { projectId: "p1", agentIds: ["a1"] }).map((m: { id: string }) => m.id)).toEqual(["u", "p", "a"])
+    expect(skillToken({ title: "Post de lançamento" })).toBe("$post-de-lancamento")
   })
 })

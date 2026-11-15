@@ -23,7 +23,7 @@ type Client = Effect.Success<typeof makeClient>
 const AGAIN = Schedule.spaced("1 second")
 
 export interface Live {
-  readonly send: (payload: { chatId: string; clientId: string; text: string }) => Promise<{ readonly turnId: string }>
+  readonly send: (payload: { chatId: string; clientId: string; text: string; attachmentIds?: ReadonlyArray<string> }) => Promise<{ readonly turnId: string }>
   readonly interrupt: (chatId: string, turnId?: string) => Promise<void>
   // The open requests of every chat the person sees, and the ones that ended unanswered in the last 24 h.
   readonly approvals: () => Promise<ReadonlyArray<Approval>>
