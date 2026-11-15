@@ -211,9 +211,9 @@ impl Settings {
                                             }),
                                     ),
                             )
-                            .child(switch(
+                            .child(bare(
                                 SharedString::from(format!("mcp-on-{}", s.id)),
-                                String::new(),
+                                s.name.clone(),
                                 enabled,
                                 Rc::new(move |on, _, cx| {
                                     let id = on_id.clone();

@@ -263,9 +263,9 @@ impl Settings {
                                     }),
                             ),
                     )
-                    .child(switch(
+                    .child(bare(
                         SharedString::from(format!("file-skill-{}", f.path)),
-                        String::new(),
+                        f.name.clone(),
                         f.enabled,
                         Rc::new(move |on, _, cx| {
                             let path = path.clone();
@@ -316,9 +316,9 @@ impl Settings {
     fn native_skills_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let native = self.prefs.as_ref().is_some_and(|p| p.native_skills);
         let view = cx.entity().downgrade();
-        switch(
+        bare(
             "native-skills",
-            String::new(),
+            t!("skills.native").into_owned(),
             native,
             Rc::new(move |on, _, cx| {
                 let _ = view.update(cx, |this, cx| {
@@ -432,9 +432,9 @@ impl Settings {
         }
         let text = self.skills.file_text.as_ref().and_then(|(_, t)| t.clone());
         let (toggle, view) = (f.path.clone(), cx.entity().downgrade());
-        let use_here = switch(
+        let use_here = bare(
             SharedString::from(format!("file-skill-page-{}", f.path)),
-            String::new(),
+            t!("skills.useHere").into_owned(),
             f.enabled,
             Rc::new(move |on, _, cx| {
                 let path = toggle.clone();

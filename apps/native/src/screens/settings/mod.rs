@@ -34,7 +34,7 @@ use crate::{
         segmented::Segmented,
         select::{self, Select, SelectOption},
         space,
-        switch::switch,
+        switch::bare,
     },
 };
 
@@ -272,9 +272,9 @@ impl Settings {
             }),
         )
         .filled();
-        let steps = switch(
+        let steps = bare(
             "settings-live-steps",
-            String::new(),
+            t!("appearance.liveSteps").into_owned(),
             !local.live_steps_folded,
             Rc::new(|on, window, cx| {
                 Prefs::update(cx, |p| p.live_steps_folded = !on);
@@ -284,9 +284,9 @@ impl Settings {
             window,
             cx,
         );
-        let dev = switch(
+        let dev = bare(
             "settings-dev-tools",
-            String::new(),
+            t!("appearance.devTools").into_owned(),
             local.dev_tools,
             Rc::new(|on, window, cx| {
                 Prefs::update(cx, |p| p.dev_tools = on);
@@ -332,7 +332,7 @@ impl Settings {
             .get_or_insert_with(crate::shell::system::opens_at_login)
             .to_owned();
         let view = cx.entity().downgrade();
-        let login_switch = crate::ui::switch::bare(
+        let login_switch = bare(
             "settings-open-at-login",
             t!("appearance.openAtLogin").into_owned(),
             login,
@@ -346,7 +346,7 @@ impl Settings {
             window,
             cx,
         );
-        let awake = crate::ui::switch::bare(
+        let awake = bare(
             "settings-keep-awake",
             t!("appearance.keepAwake").into_owned(),
             Prefs::get(cx).keep_awake,
