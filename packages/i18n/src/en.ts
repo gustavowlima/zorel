@@ -2462,46 +2462,6 @@ export const en = {
   },
   // The phone app (apps/mobile, spec 021).
   mobile: {
-    // M1's words, until its screens give way to M2's (removed in the same branch).
-    pair: {
-      title: "Pair with Zorel",
-      intro: "Type your Zorel server's address and the code you got: an invite, or one made on your computer in Settings › Team › Connect another computer.",
-      address: "Server address",
-      addressExample: "zorel.yourcompany.com",
-      code: "Code",
-      codeExample: "K7Q4-M2XB-9TRD",
-      person: "Your name",
-      personHint: "This code is an invite: the team will see you by this name.",
-      name: "This phone's name",
-      defaultName: "My phone",
-      pair: "Pair",
-      scan: "Scan a QR code",
-      allowCamera: "Allow the camera",
-      cameraHint: "The camera only reads the pairing code.",
-      invalid: "That isn't a Zorel pairing code.",
-      addressInvalid: "Type the server's secure address (https), like zorel.yourcompany.com.",
-      codeFormat: "A code has 12 letters and numbers, like K7Q4-M2XB-9TRD.",
-      error: {
-        not_a_server: "There's no Zorel server at this address. Check it with whoever sent you the code.",
-        code_invalid: "This code was used or has expired. Ask for a new one.",
-        name_needed: "This code is an invite: type your name to join.",
-        too_many: "Too many tries. Wait a minute and try again.",
-        wrong_server: "The server couldn't prove it's the one in the code, so nothing was paired.",
-        unreachable: "Can't reach the server. Check the connection.",
-        refused: "The server refused. Ask for a new code and try again.",
-        signed_out: "This phone was removed from the server. Ask for a new code."
-      }
-    },
-    chats: {
-      title: "Chats",
-      empty: "No chats yet",
-      failed: "Couldn't load the chats.",
-      retry: "Try again",
-      untitled: "New chat",
-      unpair: "Unpair",
-      unpairTitle: "Unpair this phone?",
-      unpairBody: "It forgets {server}. Remove it on your computer too, in Settings › Team › Devices."
-    },
     connect: {
       welcomeTitle: "Use Zorel on your phone",
       welcomeBody: "Talk to your team and approve requests from anywhere.",
@@ -2539,6 +2499,7 @@ export const en = {
       doneTitleNoName: "All set!",
       doneBody: "Your phone is connected to {team}.",
       start: "Get started",
+      // "All set" shows the tips for what this version has; Pending and the browser's come with M3.
       tips: {
         askTitle: "Ask anything",
         askBody: "Write as in a chat. The team does the rest.",
@@ -2621,7 +2582,6 @@ export const en = {
       waitingYou: "Waiting for you",
       approveLater: "Approving from the phone comes in the next version. For now, decide on the computer.",
       steps: { one: "{count} step", other: "{count} steps" },
-      working: "Working",
       openSteps: "Show what was done",
       closeSteps: "Hide what was done",
       failed: "Couldn't open this conversation.",

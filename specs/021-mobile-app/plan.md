@@ -127,6 +127,41 @@ In the simulator, type `http://127.0.0.1:4417` and the code. More codes: the des
   one once; `signed_out` from the session route shows "This phone was removed".
 - A session refused with `bad_signature` is most often the phone's clock (±2 min): say so (spec edge case).
 
+### M2 as built (2026-11-15, branch `feat/mobile-app`)
+
+Design source: `Shared/zorel/design/celular-m1-m3-spec.md` (menu on the right, icon-only back, lay words).
+
+| Piece | Where | What it does |
+|---|---|---|
+| Shared fold and steps summary | `packages/contracts/src/chat-state.ts`, `steps.ts` | moved out of `apps/web` (the web imports them now): `reduceChat`, `summarize`, `interleave`, `savedStep`; tested there |
+| Tokens | `src/theme.ts` | the desktop palette, the one type scale (11.5 · 12.5 · 14 · 15 · 17 · 26), faces 44/34/26/20, the spec's measures |
+| Logo, faces, glyphs | `src/logo.tsx`, `face.tsx`, `icons.tsx` | the original mark drawn with views (pop on show, half turns while busy); faces as the web's; no icon or SVG library |
+| One live link | `src/live.ts`, `link.tsx` | one effect/rpc socket per app; `ConnectionHooks` say live/reconnecting; streams resubscribe after a drop; closed in the background, reopened in front; the session renewed 90 s before it ends by reconnecting |
+| Requests | `src/server.ts` | a 401 drops the session and retries once; FR-005 via `sameOriginFetch` (`pairing.ts`, tested) |
+| Conectar | `src/app/pair.tsx` | QR (main), invite, code by hand; "Connecting securely…", "All set"; errors at the top with the field outlined; 60 s countdown after `too_many`; `bad_signature` → "the phone's clock is off" (`PairingError` `clock`, tested against the real route) |
+| Navigation | `src/nav.tsx` | large title left, menu button right (logo, amber dot and count of chats waiting), floating menu (places this version has, the team with its link state, "Disconnect this phone"); back is a round icon named "Back to {place}"; the native stack keeps the edge swipe and Android's Back |
+| Recentes | `src/app/index.tsx` | face (ring/amber dot), title, time, state line, preview with `previewAgentId`, unread dot; waiting → working → newest; skeleton, empty, offline, failed; the box starts a chat with the agent used last (`chats.create` with its own model) |
+| Conversation | `src/app/chat/[id].tsx`, `steps.tsx`, `composer.tsx`, `who.tsx` | history + `subscribeChat`; live text with a blue cursor; work folded into one pill; "Message {name}"; "Who answers?" (named first with `@handle`); Stop = `interrupt` with the live turn; "Not sent · Try again" (same `clientId`); "Reconnecting…"; "{name} finished replying" for the screen reader |
+| First-time tips | `src/tour.tsx` | menu, then the box; once per phone (`expo-secure-store`) |
+| Pure parts | `src/view.ts` (+ `view.test.ts`) | order, preview, who answers, `@handle`, outbox echo, merge, endings, the folded line |
+
+**Invite link** (for the desktop's "send the invite", design spec §8 #18): `zorel://pair?url=<address>&code=<code>`
+(optional `&fp=<fingerprint>`), read by `parseInviteLink` with the same checks as a typed code. A universal `https`
+link needs associated domains (M5).
+
+**Not in M2, on purpose or for lack of a library already installed** (nothing new was installed):
+- no blur behind the menu (`expo-blur`), no gradient over the box (`expo-linear-gradient`), no swipe up to close the
+  menu (`react-native-gesture-handler`): the menu and notices are opaque `n6`, which reduced transparency asks anyway;
+- the menu lists Recentes and the team only: Início (§5.3), Pending (M3), the browser and Settings aren't built; the
+  conversation has no `•••` yet (its items belong to those places);
+- replies show as plain text (no Markdown renderer); handoff and memory notes aren't shown;
+- a request in the conversation has no Decline/Approve (M3, with biometrics); it says to decide on the computer;
+- "All set" shows only the "Ask anything" tip (Pending's and the browser's wait for M3).
+
+**Seen:** `tsc -p apps/mobile`, `bun test apps/mobile`, Biome, and `expo export --platform ios` (Metro bundles 1541
+modules to Hermes bytecode). **Not seen:** a simulator or a phone (none from the channel); the screens, VoiceOver and
+TalkBack, 130%/200% text and a real reconnect still need a run.
+
 ## M3 — Pending
 
 - `approvals` RPC (or `GET` when added) for the list; `subscribeStatus` keeps it fresh.

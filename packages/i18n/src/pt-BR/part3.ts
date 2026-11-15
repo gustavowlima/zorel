@@ -852,46 +852,6 @@ export const part3 = {
     }
   },
   mobile: {
-    // M1's words, until its screens give way to M2's (removed in the same branch).
-    pair: {
-      title: "Parear com o Zorel",
-      intro: "Digite o endereço do seu servidor Zorel e o código que você recebeu: um convite, ou um gerado no computador em Configurações › Equipe › Conectar outro computador.",
-      address: "Endereço do servidor",
-      addressExample: "zorel.suaempresa.com.br",
-      code: "Código",
-      codeExample: "K7Q4-M2XB-9TRD",
-      person: "Seu nome",
-      personHint: "Este código é um convite: a equipe vai ver você por este nome.",
-      name: "Nome deste celular",
-      defaultName: "Meu celular",
-      pair: "Parear",
-      scan: "Ler um QR code",
-      allowCamera: "Permitir a câmera",
-      cameraHint: "A câmera só lê o código de pareamento.",
-      invalid: "Isso não é um código de pareamento do Zorel.",
-      addressInvalid: "Digite o endereço seguro (https) do servidor, como zorel.suaempresa.com.br.",
-      codeFormat: "O código tem 12 letras e números, como K7Q4-M2XB-9TRD.",
-      error: {
-        not_a_server: "Não há um servidor Zorel neste endereço. Confira com quem enviou o código.",
-        code_invalid: "Este código já foi usado ou expirou. Peça um novo.",
-        name_needed: "Este código é um convite: digite seu nome para entrar.",
-        too_many: "Tentativas demais. Espere um minuto e tente de novo.",
-        wrong_server: "O servidor não provou ser o do código, então nada foi pareado.",
-        unreachable: "Não foi possível falar com o servidor. Confira a conexão.",
-        refused: "O servidor recusou. Peça um novo código e tente de novo.",
-        signed_out: "Este celular foi removido do servidor. Peça um novo código."
-      }
-    },
-    chats: {
-      title: "Conversas",
-      empty: "Nenhuma conversa ainda",
-      failed: "Não foi possível carregar as conversas.",
-      retry: "Tentar de novo",
-      untitled: "Nova conversa",
-      unpair: "Desparear",
-      unpairTitle: "Desparear este celular?",
-      unpairBody: "Ele esquece {server}. Remova também no computador, em Configurações › Equipe › Aparelhos."
-    },
     connect: {
       welcomeTitle: "Use o Zorel no celular",
       welcomeBody: "Converse com seu time e aprove pedidos de onde estiver.",
@@ -929,6 +889,7 @@ export const part3 = {
       doneTitleNoName: "Tudo certo!",
       doneBody: "Seu celular está conectado ao time {team}.",
       start: "Começar",
+      // "All set" shows the tips for what this version has; Pending and the browser's come with M3.
       tips: {
         askTitle: "Peça qualquer coisa",
         askBody: "Escreva como numa conversa. O time faz o resto.",
@@ -1011,7 +972,6 @@ export const part3 = {
       waitingYou: "Esperando você",
       approveLater: "Aprovar pelo celular chega na próxima versão. Por enquanto, decida no computador.",
       steps: { one: "{count} passo", other: "{count} passos" },
-      working: "Trabalhando",
       openSteps: "Ver o que foi feito",
       closeSteps: "Esconder o que foi feito",
       failed: "Não foi possível abrir a conversa.",
