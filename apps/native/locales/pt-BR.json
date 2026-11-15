@@ -2780,5 +2780,46 @@
       "dontAsk": "Não perguntar de novo",
       "quit": "Sair"
     }
+  },
+  "mobile": {
+    "pair": {
+      "title": "Parear com o Zorel",
+      "intro": "No computador, abra Zorel › Configurações › Equipe › Celulares › Parear um celular e leia o código.",
+      "allowCamera": "Permitir a câmera",
+      "cameraHint": "A câmera só lê o código de pareamento.",
+      "paste": "Ou cole o texto de pareamento",
+      "name": "Nome deste celular",
+      "defaultName": "Meu celular",
+      "pair": "Parear",
+      "invalid": "Isso não é um código de pareamento do Zorel.",
+      "error": {
+        "code_invalid": "Este código já foi usado ou expirou. Gere um novo.",
+        "too_many": "Tentativas demais. Espere um minuto e tente de novo.",
+        "wrong_server": "O servidor não provou ser o do código, então nada foi pareado.",
+        "unreachable": "Não foi possível falar com o servidor. Confira a conexão.",
+        "refused": "O servidor recusou. Gere um novo código e tente de novo."
+      }
+    },
+    "waiting": {
+      "title": "Aguardando confirmação",
+      "body": "No computador, confirme “%{name}” em Configurações › Equipe › Celulares.",
+      "again": "Parear de novo"
+    },
+    "chats": {
+      "title": "Conversas",
+      "empty": "Nenhuma conversa ainda",
+      "failed": "Não foi possível carregar as conversas.",
+      "retry": "Tentar de novo",
+      "untitled": "Nova conversa",
+      "unpair": "Desparear",
+      "unpairTitle": "Desparear este celular?",
+      "unpairBody": "Ele esquece %{server}. Remova também no computador, em Configurações › Equipe › Celulares."
+    },
+    "state": {
+      "running": "Trabalhando",
+      "waiting": "Esperando por você",
+      "failed": "Falhou"
+    },
+    "cancel": "Cancelar"
   }
 }

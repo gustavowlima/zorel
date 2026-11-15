@@ -2403,5 +2403,43 @@ export const en = {
       dontAsk: "Don't ask again",
       quit: "Quit"
     }
+  },
+  // The phone app (apps/mobile, spec 021).
+  mobile: {
+    pair: {
+      title: "Pair with Zorel",
+      intro: "On your computer, open Zorel › Settings › Team › Phones › Pair a phone, then scan the code.",
+      allowCamera: "Allow the camera",
+      cameraHint: "The camera only reads the pairing code.",
+      paste: "Or paste the pairing text",
+      name: "This phone's name",
+      defaultName: "My phone",
+      pair: "Pair",
+      invalid: "That isn't a Zorel pairing code.",
+      error: {
+        code_invalid: "This code was used or has expired. Make a new one.",
+        too_many: "Too many tries. Wait a minute and try again.",
+        wrong_server: "The server couldn't prove it's the one in the code, so nothing was paired.",
+        unreachable: "Can't reach the server. Check the connection.",
+        refused: "The server refused. Make a new code and try again."
+      }
+    },
+    waiting: {
+      title: "Waiting for confirmation",
+      body: "On your computer, confirm “{name}” in Settings › Team › Phones.",
+      again: "Pair again"
+    },
+    chats: {
+      title: "Chats",
+      empty: "No chats yet",
+      failed: "Couldn't load the chats.",
+      retry: "Try again",
+      untitled: "New chat",
+      unpair: "Unpair",
+      unpairTitle: "Unpair this phone?",
+      unpairBody: "It forgets {server}. Remove it on your computer too, in Settings › Team › Phones."
+    },
+    state: { running: "Working", waiting: "Waiting for you", failed: "Failed" },
+    cancel: "Cancel"
   }
 }

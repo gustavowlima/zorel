@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2023", "DOM"], "types": ["react-native"] },
+  "include": ["src", "../../packages/contracts/src", "../../packages/i18n/src"],
+  "exclude": ["../../packages/**/*.test.ts", "src/**/*.test.ts"]
+}
