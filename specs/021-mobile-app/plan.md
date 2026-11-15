@@ -54,13 +54,14 @@ apps/mobile/
   package.json             pinned versions (above); "main": "expo-router/entry"
   tsconfig.json            extends the repo base; includes contracts and i18n like the web
   src/app/_layout.tsx      theme (light/dark), Stack; gives packages/i18n the phone's locale
-  src/app/index.tsx        chats list + live state; waiting-for-confirmation; unpair
-  src/app/pair.tsx         QR scan or pasted text, phone name, claim
-  src/pairing.ts           the protocol: QR validation, key, claim with the server-signature check, signed sessions
-  src/pairing.test.ts      against the server's serverIdentity/verifyDevice (apps/server/src/devices.ts)
+  src/app/index.tsx        chats list + live state; "this phone was removed"; unpair
+  src/app/pair.tsx         address + code typed (name when it's an invite) or a QR scanned, phone name, claim
+  src/pairing.ts           the protocol: address/code/QR validation, GET /api/server, key, claim with the
+                           server-signature check, signed sessions; answers decoded with Effect Schema
+  src/pairing.test.ts      against the server's real serverRoutes (guard + devices.ts) on a temp database
   src/server.ts            session cache, HttpApiClient (bearer), effect/rpc over RN WebSocket (bearer on handshake)
   src/device-store.ts      expo-secure-store
-  src/ui.tsx               solid main button, centered message
+  src/ui.tsx               main button (solid or plain), centered message
 ```
 
 ## M1 as built (2026-11-11)
@@ -72,7 +73,26 @@ apps/mobile/
 - Bundle: `expo export --platform ios` → Hermes bytecode, 16 MB; 5.8 MB with Expo tree shaking (M5 turns it on for
   release builds).
 - Run: Expo Go (SDK 58) on an iOS 27 simulator, against `bun apps/server/src/main.ts` in server mode on
-  `http://127.0.0.1:4417` (see "How to run" below). Result recorded in tasks.md T009.
+  `http://127.0.0.1:4417` (see "How to run" below). The tasks.md this pointed to (T009) was never written, so the
+  simulator run is not on record.
+
+### Adapted to code-only sign-in (2026-11-14, branch `feat/mobile-app`)
+
+The server changed under M1 on 2026-11-13 (ca0fefc, 2775960; spec Baseline). What broke and what the phone does now:
+
+| Server change | Effect on the M1 phone | Now |
+|---|---|---|
+| Codes are `XXXX-XXXX-XXXX` (60 bits), typed by hand | every real code and QR refused (it expected 22 base64url characters) | the person types address + code; the code is checked against the server's alphabet and look-alikes (same `codeKey`) |
+| An invite needs the person's name (`400 name_needed`, code unspent) | refused as a generic error | asks "Your name" and claims again; asks up front when `GET /api/server` says `needsOwner` |
+| Devices are active at once; no confirm route | showed "Waiting for confirmation" forever-ish (polled every 3 s) | opens the chats at once |
+| `device_not_active` only means removed | read as "waiting" | "This phone was removed", then pair again |
+| Codes come from invites, admins, `zorel-server pair` or another device; QR only from `POST /api/devices/:id/pair` | started from a QR only | typed first, QR optional (pins the fingerprint) |
+| `GET /api/server` is open | not used: a wrong address read as "code used or expired" | checked first: "There's no Zorel server at this address" |
+
+Tests (`bun test apps/mobile`, 4 tests) drive the real `serverRoutes` (guard + `devices.ts` + `team-routes.ts`) on a
+temp database through `HttpRouter.toWebHandler`: the owner invite with and without a name, a code that works once,
+a session bearer the guard accepts (`GET /api/devices`), a device-made QR pinning the real fingerprint, a QR naming
+another key, removal → signed out, a non-Zorel address and no network.
 
 ## How to run M1
 
@@ -80,14 +100,15 @@ apps/mobile/
 bun install
 # a server in server mode, on this machine (plain HTTP is accepted only on loopback)
 ZOREL_SERVER=1 ZOREL_PUBLIC_URL=http://127.0.0.1:4417 ZOREL_LISTEN=127.0.0.1:4417 ZOREL_HOME=/tmp/zorel-dev \
-  bun apps/server/src/main.ts            # prints the one-time setup link: create the owner
+  bun apps/server/src/main.ts            # says it needs its first owner
+# the first owner's code (an invite: the phone asks for a name)
+ZOREL_PUBLIC_URL=http://127.0.0.1:4417 ZOREL_HOME=/tmp/zorel-dev bun apps/server/src/entry.ts pair
 # the app
 cd apps/mobile && bunx expo start --ios  # installs Expo Go for SDK 58 on the simulator
 ```
 
-In the web app: Settings › Team › Phones › Pair a phone. The simulator has no camera: take the pairing text from
-`POST /api/devices/pair` (the `qr` field) and paste it (until the web offers "Copy pairing text", spec decision 4).
-Then Confirm the phone in the web. A real phone needs the server on HTTPS (spec 017 recipes).
+In the simulator, type `http://127.0.0.1:4417` and the code. More codes: the desktop app's Settings › Team (invites,
+"Connect another computer"). A real phone needs the server on HTTPS (spec 017 recipes).
 
 ## M2 — A chat, live
 
@@ -100,12 +121,20 @@ Then Confirm the phone in the web. A real phone needs the server on HTTPS (spec 
   snapshot replaces the state). Session renewal re-creates the RPC layer with the new bearer.
 - FR-005: requests refuse cross-origin redirects (`redirect: "error"` on fetch where supported; otherwise compare the
   response URL's origin).
+- Lists stay fresh with the `changes` stream (605d03c): on `{list: "chats"}` read the chats again (today a chat made
+  elsewhere shows only after pull to refresh).
+- A request answered `401 signed_out` mid-session (expired or revoked bearer) drops the cached session and signs a new
+  one once; `signed_out` from the session route shows "This phone was removed".
+- A session refused with `bad_signature` is most often the phone's clock (±2 min): say so (spec edge case).
 
 ## M3 — Pending
 
 - `approvals` RPC (or `GET` when added) for the list; `subscribeStatus` keeps it fresh.
 - Approve/Decline: `expo-local-authentication` (biometrics) then `POST /api/devices/:id/approve` signed
-  `"<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>"` (spec 014). "Always allow" stays on the computer.
+  `"<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>"` (spec 014), with the session bearer too (the route
+  checks both). "Always allow" stays on the computer. The route and its signed text are unchanged since 2026-11-11
+  (checked 2026-11-14); the desktop signs the same text (`apps/native/src/net/link.rs` `approve`).
+- `pairing.test.ts` gets a real `Runtime` (or a fake with `decide`) to cover the signed approval end to end.
 - Tabs: Chats and Pending (`NativeTabs`, stable in SDK 58).
 
 ## M4 — Push

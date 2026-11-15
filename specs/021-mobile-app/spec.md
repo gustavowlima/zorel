@@ -8,14 +8,18 @@ not a PWA; a direct connection first (HTTPS or a private network) with a swappab
 relay of ours that carries no content; passkeys first. Spec 014 already built the server's half (device pairing,
 device sessions, device-signed approvals). Research for this spec: [research.md](research.md).
 
-## Baseline (2026-11-11)
+## Baseline (2026-11-11, pairing rows updated 2026-11-14)
+
+On 2026-11-13 the server moved to code-only sign-in (ca0fefc) and a device link for the desktop app (2775960). The
+rows below describe the server as of `019-native-desktop` (f082e98).
 
 | What | Today |
 |---|---|
-| Phone | No app. The web app works in a phone browser on a server, but with nothing native: no push, no device key |
-| Pairing (server) | Built (spec 014 M4): `POST /api/devices/pair` (signed-in person → code + QR `{v:1, url, code, fp}`, 5 min), `/claim` (open; device's P-256 public key; answer signed by the server identity), `/:id/confirm` and `DELETE /:id` (the person or an admin), `/:id/session` (signed → 1 h bearer), `/:id/approve` (signed approval) |
-| Pairing (web) | Settings › Team › Phones: "Pair a phone" shows the QR only (no copyable text); a waiting phone has Confirm |
-| Device sessions | A bearer token reaches every `/api` route and `/rpc` as the person, with `Actor.device = true`; `decide` over the socket is refused for devices (approvals go through the signed route) |
+| Phone | M1 built (this spec): pair and list chats |
+| Codes (server) | One-time, typed by hand: `XXXX-XXXX-XXXX`, Crockford base32 (60 bits), stored hashed, single use. Made by an admin as an invite (`POST /api/team/invitations`, a role, one day) or for someone's lost device (`POST /api/team/members/:userId/code`, 10 min), by `zorel-server pair` on the server (the first owner's invite), or by an active device signing `"<id>.pair.<timestamp>.<nonce>"` (`POST /api/devices/:id/pair`, 10 min, also answers a QR `{v:1, url, code, fp}`) |
+| Pairing (server) | `GET /api/server` (open: `{mode: "server", needsOwner}`); `POST /api/devices/claim` (open; device's P-256 public key and name, plus `person` for an invite, else `400 name_needed` with the code unspent; answer signed by the server identity; the device is **active at once**); `DELETE /api/devices/:id` (the person or an admin); `/:id/session` (signed → 1 h bearer; `403 device_not_active` once removed); `/:id/approve` (signed approval). No confirm step anymore |
+| Clients | No web app in server mode: the desktop app (spec 019, `apps/native/src/net/link.rs`) types the address and a code; Settings › Team shows codes as text (no QR yet) |
+| Device sessions | A bearer token reaches every `/api` route and `/rpc` as the person, with `Actor.device = true`; `decide` over the socket is refused for devices (approvals go through the signed route). The `changes` stream (605d03c) says which list changed |
 | Contracts | `packages/contracts`: HttpApi groups (`chats.list`, `chats.messages`…) and `ZorelRpc` (`subscribeChat`, `subscribeStatus`, `approvals`, `send`, `interrupt`, `decide`…), all Effect Schema |
 | Push | None. Desktop notifications only (spec 012 `notices`) |
 | Expo | SDK 58 (RN 0.88, New Architecture only, Expo Router 58, `@expo/ui`); see research.md |
@@ -24,23 +28,27 @@ device sessions, device-signed approvals). Research for this spec: [research.md]
 
 ### User Story 1 - Pair the phone with a server (Priority: P1)
 
-On the computer, the person opens Settings › Team › Phones › Pair a phone. On the phone, the Zorel app opens on
-"Pair with Zorel": it scans the QR (or takes its text pasted), the person names the phone, and pairs. The app shows
-"Waiting for confirmation" until the person presses Confirm on the computer; then it opens the chats.
+The person has a code: an invite from an admin, or one made on their computer in Settings › Team › Connect another
+computer. On the phone, the Zorel app opens on "Pair with Zorel": they type the server's address and the code (an
+invite also asks for their name), name the phone, and pair. The phone is in at once and opens the chats. A QR with
+the same code (when a computer shows one) can be scanned instead.
 
 **Why this priority**: Nothing else works without it, and it is where a mistake would let a stranger in.
 
-**Independent Test**: With a server in server mode, pair the simulator by pasting the QR text, confirm in the web,
-and see the chats.
+**Independent Test**: With a server in server mode, type its address and a code from `zorel-server pair` in the
+simulator, and see the chats.
 
 **Acceptance Scenarios**:
 
-1. **Given** a fresh QR, **When** the phone scans it, **Then** it pairs and waits for confirmation; after Confirm on
-   the computer it shows the chats within a few seconds, with no restart.
-2. **Given** a QR whose fingerprint doesn't match the key that answered (something in between), **When** the phone
+1. **Given** a fresh code, **When** the person types it with the address, **Then** the phone pairs and shows the
+   chats within a few seconds, with no step on the computer.
+2. **Given** an invite, **Then** the phone asks for the person's name before spending the code, and the team sees
+   them by that name.
+3. **Given** an address with no Zorel server, **Then** the phone says so before any code is spent.
+4. **Given** a QR whose fingerprint doesn't match the key that answered (something in between), **When** the phone
    claims, **Then** it refuses with "The server couldn't prove it's the one in the code" and stores nothing.
-3. **Given** a used or expired code, **Then** the phone says so and asks for a new one.
-4. **Given** a QR with a plain-HTTP address that isn't this machine, **Then** the phone refuses it before any request.
+5. **Given** a used or expired code, **Then** the phone says so and asks for a new one.
+6. **Given** a plain-HTTP address that isn't this machine, **Then** the phone refuses it before any request.
 
 ---
 
@@ -56,7 +64,7 @@ a live state: "Working", "Waiting for you", "Failed". Pull to refresh.
 
 **Acceptance Scenarios**:
 
-1. **Given** a paired, confirmed phone, **When** the app opens, **Then** it lists exactly the chats the person sees on
+1. **Given** a paired phone, **When** the app opens, **Then** it lists exactly the chats the person sees on
    the web (team visibility rules from spec 014 apply).
 2. **Given** an agent starts working in a chat, **Then** its row shows "Working" within a second.
 3. **Given** the device session expired (1 h), **When** the person pulls to refresh, **Then** the app signs a new
@@ -117,8 +125,10 @@ not the chat, not the agent.
 
 - The server changes address: pairing was for the old origin; the app shows the server unreachable and offers
   "Pair again".
-- The phone was removed on the computer: the server answers the same "not active" as an unconfirmed phone; the
-  waiting screen always offers "Pair again".
+- The phone was removed on the computer: its next session answers `device_not_active` (no device waits for
+  confirmation anymore, so it can only mean removed); the app says "This phone was removed" and offers "Pair again".
+- A QR whose fingerprint doesn't match: the server has already spent the code and made a device whose key the phone
+  then throws away. Nobody can sign as it; it shows in the person's devices until removed.
 - Two servers: out of scope for the first version (one server per app install); the transport and storage keep a
   list in mind (`Device` is per server).
 - Clock off on the phone: signed requests carry the phone's time; the server allows ±2 min. Beyond that, sessions
@@ -131,10 +141,12 @@ not the chat, not the agent.
 
 ### Functional Requirements
 
-- **FR-001**: The app MUST accept a pairing QR only with `v: 1`, an HTTPS origin (or plain HTTP on loopback, for a
-  simulator), a 128-bit code and a SHA-256 fingerprint, and MUST refuse anything else before any request.
+- **FR-001**: The app MUST accept only an HTTPS address (or plain HTTP on loopback, for a simulator) and a 12-character
+  code in the server's alphabet (typed, or from a QR with `v: 1` and a SHA-256 fingerprint), and MUST refuse anything
+  else before any request. It MUST check `GET /api/server` before claiming.
 - **FR-002**: The app MUST create its own P-256 key, send only the public half, and MUST check that the claim's
-  answer is signed by a key whose SPKI SHA-256 equals the QR's fingerprint before storing anything.
+  answer is signed by the server's identity key before storing anything; from a QR, that key's SPKI SHA-256 MUST
+  equal the QR's fingerprint. The fingerprint is kept with the pairing.
 - **FR-003**: The device key and pairing MUST be stored only in the OS's secure storage, readable only while the
   phone is unlocked and never copied to backups or other devices. From M5 the key MUST live in the Secure Enclave /
   Android Keystore and never be extractable.
@@ -159,7 +171,7 @@ not the chat, not the agent.
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: From scanning the QR to seeing the chats takes under 30 s, including the confirmation on the computer.
+- **SC-001**: From typing the code to seeing the chats takes under 30 s.
 - **SC-002**: A row's live state changes on the phone within 1 s of the change on the server, on Wi-Fi.
 - **SC-003**: No request from the app carries a cookie, and no secret leaves the phone except signatures.
 - **SC-004**: A cold start to the chats list takes under 2 s on a mid-range phone (production bundle with tree
@@ -186,9 +198,9 @@ not the chat, not the agent.
    Secure Enclave module before the first TestFlight build?
 2. **Push text**: a fixed, content-free sentence in the person's language ("Something in Zorel needs you"), or also
    a count ("2 things need you")? Both reveal no content; the count reveals activity.
-3. **Server change for "removed"**: let `/api/devices/:id/session` answer `device_revoked` (instead of the same
-   `device_not_active` as waiting), so the phone can say "This phone was removed" (a one-line server change).
-4. **Copyable pairing text on the web**: add "Copy pairing text" under the QR (simulators and phones whose camera
-   can't read the screen), or keep the QR only?
+3. ~~Server change for "removed"~~: settled by ca0fefc (no waiting state, so `device_not_active` means removed).
+4. **A QR on the desktop**: Settings › Team › Connect another computer shows the code as text; the server already
+   answers the QR next to it. Showing it lets a phone pin the server key's fingerprint instead of trusting the first
+   answer (desktop change, spec 019). Replaces the old "copyable pairing text on the web" (no web app in server mode).
 5. **Store identity**: bundle id `dev.zorel.mobile`, app name "Zorel", and the Expo/EAS account that owns the project
    and the push access token.
