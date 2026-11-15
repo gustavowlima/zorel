@@ -25,6 +25,7 @@ import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
+import { closeWhenEnded } from "./live-sessions.ts"
 import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./secrets.ts"
 
 // Where to find a browser, in order: Google Chrome, Microsoft Edge (on every Windows), then Playwright's headless
@@ -977,7 +978,11 @@ export const BrowserSocket = HttpRouter.add(
           }
         })
       )
-    ).pipe(Effect.ignore, Effect.ensuring(Effect.sync(detach)))
+    ).pipe(
+      Effect.ignore,
+      Effect.raceFirst(closeWhenEnded(write)), // device removed, session over, access changed: closed with the code
+      Effect.ensuring(Effect.sync(detach))
+    )
     return HttpServerResponse.empty()
   }).pipe(Effect.scoped, Effect.orDie)
 )

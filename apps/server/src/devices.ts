@@ -12,6 +12,7 @@ import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } fro
 import { hashOf } from "./page-files.ts"
 import { issueCode, peekCode, useCode } from "./pairing.ts"
 import { Store } from "./db.ts"
+import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { Runtime } from "./runtime.ts"
 import { viewerScope } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
@@ -81,7 +82,7 @@ const claimLimit = () => {
   }
 }
 
-export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity) {
+export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, live = new LiveSessions()) {
   const fresh = replayGuard()
   const limited = claimLimit()
   const signedIn = (req: HttpServerRequest.HttpServerRequest) => Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
@@ -145,7 +146,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  // Revoke: the device's person, or an admin. Its session ends at once.
+  // Revoke: the device's person, or an admin. Its session ends at once, and so do the sockets it has open.
   const Revoke = HttpRouter.add("DELETE", "/api/devices/:id", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
@@ -154,6 +155,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       if (!d || d.state === "revoked" || (d.person_id !== me.id && me.role === "member")) return reply({ error: "not_found" }, 404)
       a.db.query("UPDATE devices SET state = 'revoked' WHERE id = ?").run(d.id)
       a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${d.id}`)
+      live.end({ deviceId: d.id }, ENDED.removed)
       auditRaw(a.db, { action: "device.revoked", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply({ ok: true })
     })

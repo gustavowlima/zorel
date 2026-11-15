@@ -8,6 +8,7 @@ import { hasOwner, personOf, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
 import { deviceRoutes, type ServerIdentity } from "./devices.ts"
+import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"])
@@ -36,7 +37,9 @@ export function adminCheck(method: string, path: string, p: { role: string }): "
 // A device's pairing and sign-in: no cookie and no Origin (a phone app), checked by the code or the device's signature.
 const signedByDevice = (path: string) => path === "/api/devices/claim" || /^\/api\/devices\/[^/]+\/session$/.test(path)
 
-export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>) {
+const isUpgrade = (req: HttpServerRequest.HttpServerRequest) => (req.headers.upgrade ?? "").toLowerCase() === "websocket"
+
+export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, onRemoved?: (userId: string) => Promise<void>, live = new LiveSessions()) {
   const origin = mode.publicUrl.origin
   // Every request: an Origin, when sent, must be the public URL (other sites can't act or open sockets with the
   // person's cookie); a request that changes something from a browser must say it's same-origin; past the open paths,
@@ -59,7 +62,16 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         if (!(yield* mayReach(person, path, new URL(req.url, "http://x").searchParams))) return deny(404, "not_found")
         // A device's session can read and chat; approving goes through its signed route (devices.ts). Whether it is one
         // comes from the session, not from the header that carried the token.
-        return yield* app.pipe(Effect.provideService(Actor, { id: person.id, role: person.role, device: person.deviceId !== undefined }))
+        const served = app.pipe(Effect.provideService(Actor, { id: person.id, role: person.role, device: person.deviceId !== undefined }))
+        if (!isUpgrade(req) || !person.session) return yield* served
+        // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
+        // code; one that doesn't (the RPC's) is cut a moment later.
+        const held = live.hold({ personId: person.id, sessionId: person.session.id, deviceId: person.deviceId, expiresAt: person.session.expiresAt })
+        return yield* served.pipe(
+          Effect.provideService(SocketEnd, held.ended),
+          Effect.raceFirst(Effect.promise(() => held.ended).pipe(Effect.delay(CLOSE_GRACE_MS), Effect.as(HttpServerResponse.empty()))),
+          Effect.ensuring(Effect.sync(held.release))
+        )
       }),
     { global: true }
   )
@@ -73,5 +85,5 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved), deviceRoutes(mode, a, identity))
+  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live), deviceRoutes(mode, a, identity, live))
 }
