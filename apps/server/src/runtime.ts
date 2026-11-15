@@ -247,6 +247,11 @@ const makeRuntime = Effect.gen(function* () {
   const { hub, gateway } = yield* Tools
   const browsers = yield* BrowserService
   const services = yield* Effect.context<Store | Engines | DataDir>()
+  // Background work that writes later (consolidation, the memory map's backfill and nightly sleep) lives in the
+  // runtime's own scope: closing the runtime interrupts it before the database it writes to closes (forkDetach left
+  // it running against a closed database once the layer was gone, as in every test that builds the runtime).
+  const background = yield* Effect.scope
+  const inBackground = <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.forkIn(work, background)
 
   // ---------- events ----------
   const hubs = new Map<string, PubSub.PubSub<ChatEvent>>()
@@ -1650,7 +1655,7 @@ const makeRuntime = Effect.gen(function* () {
       workers.delete(chatId)
       // A failed last turn leaves the chat "failed" (the sidebar says so) until its next turn starts.
       yield* setStatus(chatId, failed === undefined ? "idle" : "failed", failed ?? null, "")
-      yield* Effect.forkDetach(consolidate(chatId, "window", (saved) => remembered(chatId, saved)).pipe(Effect.provide(services), quietly("consolidation", chatId)))
+      yield* inBackground(consolidate(chatId, "window", (saved) => remembered(chatId, saved)).pipe(Effect.provide(services), quietly("consolidation", chatId)))
       yield* learnWhenQuiet(chatId)
     }).pipe(Effect.ensuring(Effect.suspend(() => {
       if (!running.get(chatId)?.size) running.delete(chatId)
@@ -1713,7 +1718,7 @@ const makeRuntime = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* calmOff(chatId)
       // A finished one stays in the map until the chat's next turn: interrupting it then is a no-op.
-      quietTimers.set(chatId, yield* Effect.forkDetach(Effect.sleep(QUIET_AFTER).pipe(Effect.andThen(consolidate(chatId, "quiet", (saved) => remembered(chatId, saved)).pipe(Effect.provide(services), quietly("quiet consolidation", chatId))))))
+      quietTimers.set(chatId, yield* inBackground(Effect.sleep(QUIET_AFTER).pipe(Effect.andThen(consolidate(chatId, "quiet", (saved) => remembered(chatId, saved)).pipe(Effect.provide(services), quietly("quiet consolidation", chatId))))))
     })
 
   const PAUSED_KEY = "paused"
@@ -2051,13 +2056,13 @@ const makeRuntime = Effect.gen(function* () {
     )
   }
   // Facts kept before the memory's map existed are filed on it in the background, a little after start.
-  yield* Effect.forkDetach(Effect.sleep("20 seconds").pipe(Effect.andThen(mapEarlierFacts()), Effect.provide(services), quietly("memory map backfill")))
+  yield* inBackground(Effect.sleep("20 seconds").pipe(Effect.andThen(mapEarlierFacts()), Effect.provide(services), quietly("memory map backfill")))
   // Recall by meaning: the local model loads (and downloads once) in the background; turns never wait for it.
   if (process.env.NODE_ENV !== "test") yield* Effect.forkDetach(Effect.promise(() => startVectors(dataDir))) // tests never download it
   // The map sleeps once a day (and a little after start): orphan points go, twins merge. A failed night is logged and
   // the next one still comes (sleepMap dies on a database error, which would otherwise end the repeat).
   const sleep = store.sleepMap().pipe(Effect.catchCause((cause) => Effect.logWarning("memory map sleep failed", { cause: String(cause) })))
-  yield* Effect.forkDetach(Effect.sleep("1 minute").pipe(Effect.andThen(Effect.repeat(sleep, Schedule.spaced("1 day"))), Effect.ignore))
+  yield* inBackground(Effect.sleep("1 minute").pipe(Effect.andThen(Effect.repeat(sleep, Schedule.spaced("1 day"))), Effect.ignore))
   return service
 })
 

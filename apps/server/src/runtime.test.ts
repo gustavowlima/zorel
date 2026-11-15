@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -1200,6 +1201,19 @@ test("quietly (spec 011): a failure in background work is logged once with the c
   expect(lines[0]).toContain("chat-1")
   expect(lines[0]).toContain("disk is full")
   expect(lines[1]).toContain("no model answered")
+})
+
+test("closing the runtime stops its background work: nothing reads or writes the database after it closes", async () => {
+  const lines: string[] = []
+  const capture = Logger.formatLogFmt.pipe(Logger.map((l) => lines.push(l)))
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* Effect.scoped(Layer.build(layer(":memory:", Echo))) // the runtime starts, then closes with its database
+      yield* TestClock.adjust("2 minutes") // past the memory map's backfill (20 s) and its first sleep (1 min)
+      yield* TestClock.withLive(Effect.sleep("50 millis")) // anything still alive gets to run
+    }).pipe(Effect.provide([TestClock.layer(), Logger.layer([capture])]))
+  )
+  expect(lines.filter((l) => l.includes("failed"))).toEqual([])
 })
 
 test("release (spec 011): a deleted chat's open stream ends, and it can't be subscribed again", () =>

@@ -1066,7 +1066,8 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       ),
       Effect.catchCause((c) => Effect.logWarning("usage sample failed", String(c)))
     )
-    yield* Effect.forkDetach(Effect.repeat(sampleUse, Schedule.spaced("5 minutes")))
+    // In the layer's scope: closing the server stops the samples before the database they read closes.
+    yield* Effect.forkScoped(Effect.repeat(sampleUse, Schedule.spaced("5 minutes")))
     const storageReport = Effect.gen(function* () {
       const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
       return yield* Effect.promise(() => measure(dataDir, { projects, chats, messages }))
