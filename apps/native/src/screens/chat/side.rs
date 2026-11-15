@@ -7,6 +7,7 @@
 // menu lists what exists (folder-only tabs only with a folder).
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     net::types::{ChatsDiffSuccess, FileChangeStatus},
     state::prefs::Prefs,
@@ -76,7 +77,7 @@ pub(super) fn delta(added: f64, removed: f64, p: &Palette) -> Div {
         .flex()
         .flex_none()
         .gap(px(space::X1))
-        .text_xs()
+        .type_size(TypeScale::Small)
         .child(div().text_color(p.success).child(format!("+{added:.0}")))
         .child(div().text_color(p.danger).child(format!("−{removed:.0}")))
 }
@@ -85,7 +86,7 @@ pub(super) fn delta(added: f64, removed: f64, p: &Palette) -> Div {
 pub(super) fn status_mark(letter: &'static str, color: Rgba) -> Div {
     div()
         .flex_none()
-        .text_xs()
+        .type_size(TypeScale::Small)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color)
         .child(letter)
@@ -271,7 +272,7 @@ impl ChatScreen {
                 .pl(px(space::X2_5))
                 .pr(px(space::X1))
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .map(|d| crate::ui::layout::chosen(d, selected, p))
                 .when(selected, |d| d.text_color(p.text))
                 .when(!selected, |d| d.text_color(p.text_muted).hover(|s| s.bg(p.bg_control)))
@@ -403,7 +404,7 @@ impl ChatScreen {
                 .border_1()
                 .border_color(p.border)
                 .bg(p.bg_surface)
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.text)
                 .cursor_pointer()
@@ -497,7 +498,7 @@ impl ChatScreen {
                 )
                 .child(if m.reverted_at.is_some() {
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(t!("workspace.undone").into_owned())
                 } else {
@@ -551,7 +552,7 @@ impl ChatScreen {
                             .min_w_0()
                             .truncate()
                             .font_family(MONO)
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_secondary)
                             .child(c.path.clone()),
                     )
@@ -567,7 +568,7 @@ impl ChatScreen {
             Remote::Failed => vec![
                 div()
                     .px(px(space::X2))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_muted)
                     .child(t!("common.loadFailed").into_owned())
                     .into_any_element(),
@@ -578,7 +579,7 @@ impl ChatScreen {
                     .items_center()
                     .gap(px(space::X2))
                     .px(px(space::X2))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_muted)
                     .child(Loader::new(SharedString::from(format!("diff-{turn}"))).size(icon::XS))
                     .child(t!("workspace.loadingDiff").into_owned())
@@ -612,7 +613,7 @@ impl ChatScreen {
                                         .min_w_0()
                                         .truncate()
                                         .font_family(MONO)
-                                        .text_sm()
+                                        .type_size(TypeScale::Body)
                                         .child(f.path.clone()),
                                 )
                                 .child(delta(f.added, f.removed, p)),
@@ -621,7 +622,7 @@ impl ChatScreen {
                             div()
                                 .px(px(space::X3))
                                 .py(px(space::X2))
-                                .text_sm()
+                                .type_size(TypeScale::Body)
                                 .text_color(p.text_muted)
                                 .child(t!("workspace.binary").into_owned())
                                 .into_any_element()
@@ -690,7 +691,7 @@ impl ChatScreen {
                 .pr(px(space::X1))
                 .h(px(tokens::CONTROL_H_SM))
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .map(|d| {
                     if selected {
                         d.bg(p.bg_control).text_color(p.text)

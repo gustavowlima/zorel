@@ -4,6 +4,7 @@
 // and waits for an OK (remembered in the preferences). The change shows at once (optimistic); the reload corrects it.
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{net::types::ChatAccess, state::prefs::Prefs, ui::drawer};
 
 /// The four choices, in order: own (unset), ask, workspace, full.
@@ -130,13 +131,13 @@ pub(super) fn chip(chat: WeakEntity<ChatScreen>, level: Option<ChatAccess>) -> A
                 .p(px(space::X3))
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .child(t!("chatAccess.title").into_owned()),
                 )
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(t!("chatAccess.hint").into_owned()),
                 )

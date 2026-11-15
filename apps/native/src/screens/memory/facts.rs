@@ -16,6 +16,7 @@ use rust_i18n::t;
 use serde_json::json;
 
 use super::{MemoryEvent, MemoryScreen, is_fact, stale};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -235,7 +236,7 @@ impl MemoryScreen {
                         )
                         .child(
                             div()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(t!("memory.waitingParts", fresh = fresh, old = waiting - fresh).into_owned()),
                         ),
@@ -290,7 +291,7 @@ impl MemoryScreen {
         } else if tab == "forgotten" {
             blocks.push(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_dim)
                     .child(t!("memory.forgottenHint").into_owned())
                     .into_any_element(),
@@ -364,7 +365,12 @@ impl MemoryScreen {
                     .gap(px(space::X1_5))
                     .child(mark)
                     .child(crate::ui::layout::heading(p, name))
-                    .child(div().text_sm().text_color(p.text_dim).child(format!("· {audience}"))),
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_dim)
+                            .child(format!("· {audience}")),
+                    ),
             )
             .child(card)
             .when(more, |d| {
@@ -528,7 +534,7 @@ impl MemoryScreen {
         };
         let meta = if editing.is_some() {
             div()
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_dim)
                 .child(t!("memory.editKeys").into_owned())
                 .into_any_element()
@@ -546,7 +552,7 @@ impl MemoryScreen {
                 .flex_wrap()
                 .items_center()
                 .gap_x(px(space::X1_5))
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_dim)
                 .when_some(scope_line, |d, (mark, name)| d.child(mark).child(name).child("·"))
                 .child(if target.is_some() {
@@ -599,7 +605,9 @@ impl MemoryScreen {
                     )
                     .children(actions),
             )
-            .when_some(failed, |d, e| d.child(div().text_sm().text_color(p.danger).child(e)))
+            .when_some(failed, |d, e| {
+                d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
+            })
             .into_any_element()
     }
 
@@ -857,7 +865,7 @@ impl MemoryScreen {
                         .border_color(p.border_strong)
                         .bg(p.bg_raised)
                         .shadow_lg()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(
                             div()
                                 .flex_1()

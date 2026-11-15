@@ -14,6 +14,7 @@ use rust_i18n::t;
 use std::{cell::RefCell, rc::Rc};
 
 use super::{Settings, confirm_text, group, row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::link::{self, LinkError},
     shell::servers::{LOCAL, Servers, host_of, server_from},
@@ -44,7 +45,7 @@ impl Settings {
             let target = place.to_string();
             let open: AnyElement = if place == current {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("servers.here").into_owned())
                     .into_any_element()
@@ -206,7 +207,7 @@ pub fn add_dialog_at(address: Option<String>, window: &mut Window, cx: &mut App)
         let s = state.borrow().clone();
         let label = |text: String| {
             div()
-                .text_sm()
+                .type_size(Step::Body)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.text_secondary)
                 .child(text)
@@ -226,7 +227,7 @@ pub fn add_dialog_at(address: Option<String>, window: &mut Window, cx: &mut App)
                     .child(crate::ui::dialog::field(window, Input::new(&name).appearance(false)))
             })
             .child(
-                div().text_sm().text_color(p.text_muted).child(
+                div().type_size(Step::Body).text_color(p.text_muted).child(
                     if s.name_needed {
                         t!("servers.nameHint")
                     } else {
@@ -235,7 +236,9 @@ pub fn add_dialog_at(address: Option<String>, window: &mut Window, cx: &mut App)
                     .into_owned(),
                 ),
             )
-            .when_some(s.problem, |b, e| b.child(div().text_sm().text_color(p.danger).child(e)));
+            .when_some(s.problem, |b, e| {
+                b.child(div().type_size(Step::Body).text_color(p.danger).child(e))
+            });
         let submit = submit.clone();
         crate::ui::dialog::sheet(
             dialog,

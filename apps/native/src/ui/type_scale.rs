@@ -61,6 +61,12 @@ pub trait TypeStep: Styled + Sized {
             .font_weight(step.weight())
     }
 
+    /// The step's size and line height, keeping the weight the element already sets (the GPUI utilities it replaced,
+    /// `text_xs()` and `text_sm()`, set only a size; design spec phase 3 §4).
+    fn type_size(self, step: Step) -> Self {
+        self.text_size(px(step.size())).line_height(px(step.leading()))
+    }
+
     /// Tabular figures (OpenType `tnum`) for a number that changes in place (a total, a count, a size), so it doesn't
     /// shift as it ticks. Core Text applies the tag on macOS; a font without it just keeps its own figures.
     fn tabular_nums(self) -> Self {

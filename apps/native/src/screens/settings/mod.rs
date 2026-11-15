@@ -21,6 +21,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::{Value, json};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::Preferences,
@@ -532,7 +533,7 @@ pub(crate) fn note(text: String, p: &theme::tokens::Palette) -> AnyElement {
     div()
         .px(px(space::X3))
         .py(px(space::X3))
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text_muted)
         .child(text)
         .into_any_element()
@@ -580,7 +581,13 @@ fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme
                 .gap(px(space::X0_5))
                 .child(div().font_weight(FontWeight::MEDIUM).child(title))
                 .when(!hint.is_empty(), |d| {
-                    d.child(div().text_sm().text_color(p.text_muted).max_w(px(520.)).child(hint))
+                    d.child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .max_w(px(520.))
+                            .child(hint),
+                    )
                 }),
         )
         .child(div().flex_none().child(control))
@@ -650,7 +657,12 @@ impl Settings {
                             .iter()
                             .find(|(x, _)| *x == s)
                             .filter(|(_, n)| *n > 0)
-                            .map(|(_, n)| div().text_sm().text_color(p.text_muted).child(n.to_string())),
+                            .map(|(_, n)| {
+                                div()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .child(n.to_string())
+                            }),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.open(s, cx)))
                     .into_any_element()

@@ -17,6 +17,7 @@ use gpui_kit::{
 use rust_i18n::t;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -444,7 +445,7 @@ impl Composer {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(h),
                         )
@@ -667,7 +668,13 @@ impl Composer {
             // narrow screen they wrap.
             .when_some(tools, |c, t| c.child(div().w_full().px(px(space::X1)).child(t)))
             .when_some(self.error.clone(), |c, e| {
-                c.child(div().px(px(space::X1)).text_sm().text_color(p.danger).child(e))
+                c.child(
+                    div()
+                        .px(px(space::X1))
+                        .type_size(Step::Body)
+                        .text_color(p.danger)
+                        .child(e),
+                )
             })
     }
 }

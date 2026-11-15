@@ -19,6 +19,7 @@ pub use week::view_switch;
 
 use runs::delete_dialog;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Routine, RoutineLastStatus},
@@ -271,7 +272,7 @@ impl Routines {
             })
             .collect();
         let page = page.children(blocks).when_some(self.error.clone(), |d, e| {
-            d.child(div().text_sm().text_color(p.danger).child(e))
+            d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
         });
         let page = crate::ui::motion::enter(page, "routines-view-list", crate::ui::motion::PAGE_MS, 6.);
         div()
@@ -321,7 +322,7 @@ impl Routines {
                     div()
                         .flex_none()
                         .w(px(TIME_LANE))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .children(at.map(|at| format::clock(at, format::lang()))),
                 )
@@ -340,7 +341,13 @@ impl Routines {
                             .when(!r.enabled, |d| d.text_color(p.text_muted))
                             .child(r.name.clone()),
                     )
-                    .child(div().truncate().text_sm().text_color(p.text_muted).child(hint)),
+                    .child(
+                        div()
+                            .truncate()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(hint),
+                    ),
             )
             .child({
                 let flow = id.clone();

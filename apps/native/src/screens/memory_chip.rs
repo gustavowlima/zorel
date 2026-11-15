@@ -4,6 +4,7 @@
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::types::{Memory, MemoryKind, MemoryState},
     state::store::Store,
@@ -88,7 +89,7 @@ pub fn chip(m: &Memory, store: &Store, decide: Decide, p: &Palette) -> AnyElemen
                         .flex()
                         .items_baseline()
                         .gap(px(space::X1_5))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(
                             div()
                                 .flex_none()
@@ -98,7 +99,13 @@ pub fn chip(m: &Memory, store: &Store, decide: Decide, p: &Palette) -> AnyElemen
                         )
                         .child(div().min_w_0().truncate().text_color(p.text_muted).child(what)),
                 )
-                .child(div().text_sm().text_color(p.text_secondary).line_clamp(2).child(text)),
+                .child(
+                    div()
+                        .type_size(Step::Body)
+                        .text_color(p.text_secondary)
+                        .line_clamp(2)
+                        .child(text),
+                ),
         )
         .map(|row| {
             if pending {

@@ -1,5 +1,6 @@
 // Agent page › Work: what the agent is doing and its sessions.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl AgentPage {
     pub(super) fn work(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -71,7 +72,7 @@ impl AgentPage {
                 )
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(t!("agent.work.idle").into_owned()),
                 )
@@ -89,7 +90,7 @@ impl AgentPage {
                 .leading(icon(IconName::MessageCircle, icon::SM).text_color(p.text_muted))
                 .trailing(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(c.last_at.map(|at| format::age(at, when_now, l)).unwrap_or_default()),
                 )

@@ -1,11 +1,11 @@
 // Layout pieces (apps/web/src/ui/layout.tsx): a card is the surface tone with the card radius and a hairline; a row
 // sits inside it with the row radius (card radius − inset, concentric).
-use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::button::{Button, Size, Variant};
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 
 /// The two content widths. PAGE_W: lists, settings, forms and Home, so moving between them the content doesn't jump.
 /// PANEL_W: what needs room (the conversation, Usage's charts, the Routines week). No screen keeps a width of its own.
@@ -40,14 +40,14 @@ pub fn float<S: Styled>(surface: S, p: &Palette) -> S {
         .bg(p.bg_float) // the surface tone, opaque (no backdrop blur here): it floats by its line and shadow
         .shadow_lg()
         // One type size for everything that floats, whatever row opened it (a menu must not inherit its opener's font).
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text)
 }
 
 /// A block's title (small, muted): the one heading every page's blocks use, over a card, a list or fields.
 pub fn heading(p: &Palette, title: String) -> Div {
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .child(title)

@@ -8,6 +8,7 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 
 use super::{Settings, confirm_text, group, note, row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     runtime,
     state::{remote::Remote, store::Method},
@@ -44,11 +45,11 @@ fn show_code(origin: String, code: String, hint: String, window: &mut Window, cx
                 .flex()
                 .flex_col()
                 .gap(px(space::X1))
-                .child(div().text_sm().text_color(p.text_muted).child(label))
+                .child(div().type_size(Step::Body).text_color(p.text_muted).child(label))
                 .child(
                     div()
                         .font_family(crate::ui::code::MONO)
-                        .when(big, |d| d.text_xl().font_weight(FontWeight::SEMIBOLD))
+                        .when(big, |d| d.type_step(Step::Title))
                         .child(value),
                 )
         };
@@ -479,7 +480,7 @@ impl Settings {
             .when(self.team.failed, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.danger)
                         .child(t!("people.error.failed").into_owned()),
                 )

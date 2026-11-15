@@ -4,6 +4,7 @@
 // command or URL, secrets as NAME=value kept in the system keychain); under it, what each mode means.
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     net::types::{McpServer, McpServerMode},
     ui::button::{Button, Size, Variant},
@@ -201,7 +202,7 @@ impl Settings {
                                         div()
                                             .truncate()
                                             .font_family(crate::ui::code::MONO)
-                                            .text_xs()
+                                            .type_size(TypeScale::Small)
                                             .text_color(p.text_muted)
                                             .child(if s.url.is_empty() {
                                                 format!("{} {}", s.command, s.args.join(" "))
@@ -281,12 +282,17 @@ impl Settings {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .text_color(p.text_muted)
                             .child(t!(format!("mcp.modeHints.{}", MODES[at].1)).into_owned()),
                     )
                     .when_some(tested, |d, line| {
-                        d.child(div().text_sm().text_color(p.text_secondary).child(line))
+                        d.child(
+                            div()
+                                .type_size(TypeScale::Body)
+                                .text_color(p.text_secondary)
+                                .child(line),
+                        )
                     })
                     .into_any_element()
             })
@@ -355,7 +361,7 @@ impl Settings {
                 .flex()
                 .flex_col()
                 .gap(px(space::X1_5))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .child(div().text_color(p.text_muted).child(t!("mcp.modesTitle").into_owned()))
                 .children(MODES.iter().map(|(_, k)| {
                     div()

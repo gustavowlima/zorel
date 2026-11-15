@@ -3,12 +3,12 @@
 // beside the days as stacked areas by provider (each provider its colour, its logo, its share), four quiet
 // totals, each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
 // account, as ranked bars) and the most expensive turns (each opens its chat). Subscriptions show the API equivalent.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::*;
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -370,7 +370,7 @@ impl Usage {
                             div()
                                 .w(px(40.))
                                 .text_right()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_muted)
                                 .child(format::percent(share)),
                         ),
@@ -397,7 +397,7 @@ impl Usage {
                             .flex_col()
                             .gap(px(space::X1))
                             .child(div().type_step(Step::Display).tabular_nums().child(self.show(total)))
-                            .child(div().text_sm().text_color(p.text_muted).child(format!(
+                            .child(div().type_size(Step::Body).text_color(p.text_muted).child(format!(
                                 "{} · {}",
                                 tn("usage.turnCount", turns as i64),
                                 if self.metric == 0 {
@@ -416,11 +416,16 @@ impl Usage {
                     .flex_1()
                     .min_w_0()
                     .gap(px(space::X2))
-                    .child(div().text_sm().text_color(p.text_muted).child(if self.metric == 0 {
-                        t!("usage.chart.cost").into_owned()
-                    } else {
-                        t!("usage.chart.tokens").into_owned()
-                    }))
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(if self.metric == 0 {
+                                t!("usage.chart.cost").into_owned()
+                            } else {
+                                t!("usage.chart.tokens").into_owned()
+                            }),
+                    )
                     .child(div().flex_1().min_h(px(260.)).child(chart)),
             )
             .into_any_element()
@@ -561,7 +566,7 @@ impl Usage {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_xs()
+                                    .type_size(Step::Small)
                                     .text_color(p.text_muted)
                                     .child(a.identity.clone().unwrap_or_default()),
                             ),
@@ -572,10 +577,15 @@ impl Usage {
                             .flex_col()
                             .gap(px(space::X3))
                             .child(div().h(px(220.)).child(chart))
-                            .child(div().text_xs().text_color(p.text_muted).child(resets.join(" · ")))
+                            .child(
+                                div()
+                                    .type_size(Step::Small)
+                                    .text_color(p.text_muted)
+                                    .child(resets.join(" · ")),
+                            )
                             .into_any_element(),
                         None => div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("usage.noReading").into_owned())
                             .into_any_element(),
@@ -642,7 +652,14 @@ impl Usage {
                 .flex()
                 .items_center()
                 .gap(px(space::X3))
-                .child(div().w(px(200.)).flex_none().truncate().text_sm().child(name.clone()))
+                .child(
+                    div()
+                        .w(px(200.))
+                        .flex_none()
+                        .truncate()
+                        .type_size(Step::Body)
+                        .child(name.clone()),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -655,7 +672,7 @@ impl Usage {
                     div()
                         .w(px(80.))
                         .text_right()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .child(self.show(*v)),
                 )
@@ -663,7 +680,7 @@ impl Usage {
                     div()
                         .w(px(44.))
                         .text_right()
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_muted)
                         .child(format::percent(v / total)),
                 )
@@ -739,11 +756,17 @@ impl Usage {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(turn.chat_title.clone()))
-                            .child(div().truncate().text_xs().text_color(p.text_muted).child(detail)),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(Step::Small)
+                                    .text_color(p.text_muted)
+                                    .child(detail),
+                            ),
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(format::cost(turn.cost)),
                     )
@@ -760,7 +783,7 @@ impl Usage {
             .child(section_title(t!("usage.topTurns").into_owned(), p))
             .child(if rows.is_empty() {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("usage.noTopTurns").into_owned())
                     .into_any_element()
@@ -782,7 +805,7 @@ impl Usage {
 
 fn section_title(text: String, p: &tokens::Palette) -> Div {
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .child(text)

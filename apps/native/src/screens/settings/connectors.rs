@@ -7,6 +7,7 @@ use super::*;
 
 use crate::assets::GRAPHITE;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     net::types::{McpServer, McpServerAuth},
     ui::button::{Button, Size, Variant},
@@ -364,7 +365,7 @@ impl Settings {
                                     .child(
                                         div()
                                             .truncate()
-                                            .text_xs()
+                                            .type_size(TypeScale::Small)
                                             .text_color(p.text_muted)
                                             .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
                                     ),
@@ -380,7 +381,7 @@ impl Settings {
                             .pt(px(space::X2_5))
                             .border_t_1()
                             .border_color(super::divider(p))
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .child(div().size(px(6.)).rounded_full().bg(dot))
                             .map(|d| {
                                 if attention && !waiting {
@@ -416,7 +417,12 @@ impl Settings {
                             ),
                     )
                     .when_some(tested, |d, line| {
-                        d.child(div().text_xs().text_color(p.text_secondary).child(line))
+                        d.child(
+                            div()
+                                .type_size(TypeScale::Small)
+                                .text_color(p.text_secondary)
+                                .child(line),
+                        )
                     })
                     .into_any_element()
             })
@@ -496,7 +502,7 @@ impl Settings {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_xs()
+                                        .type_size(TypeScale::Small)
                                         .text_color(p.text_muted)
                                         .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
                                 ),
@@ -511,7 +517,7 @@ impl Settings {
                             .pt(px(space::X2_5))
                             .border_t_1()
                             .border_color(super::divider(p))
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .child(div().size(px(6.)).rounded_full().bg(p.text_dim))
                             .child(
                                 div()
@@ -549,7 +555,7 @@ impl Settings {
             .flex_col()
             .gap(px(space::X8))
             .when_some(self.connectors.error.clone(), |d, e| {
-                d.child(div().text_sm().text_color(p.danger).child(e))
+                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
             .child(
                 div().flex().flex_col().gap(px(space::X2_5)).child(

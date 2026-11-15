@@ -1,5 +1,6 @@
 // What an approval decided, shown in the timeline where it happened.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl ChatScreen {
     /// A decided approval or question (the web's ReceiptCard): its outcome and what it was (or what you said), a
@@ -54,7 +55,7 @@ impl ChatScreen {
             .h(px(tokens::CONTROL_H_SM))
             .px(px(space::X2))
             .rounded(px(tokens::RADIUS_CONTROL_SM))
-            .text_sm()
+            .type_size(TypeScale::Body)
             .text_color(p.text_muted)
             .hover(|s| s.bg(p.bg_control))
             .child(icon(mark, icon::XS).text_color(mark_color))
@@ -93,7 +94,7 @@ impl ChatScreen {
                 .border_1()
                 .border_color(p.border)
                 .bg(p.bg_code)
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .when(question || !summary.contains(&command), |c| {
                     c.child(div().text_color(p.text_secondary).child(summary.clone()))
                 })

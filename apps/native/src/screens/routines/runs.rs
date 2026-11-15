@@ -5,6 +5,7 @@ use rust_i18n::t;
 use serde_json::Value;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Routine, RoutineRun, RoutineRunOutcome, RoutineRunState},
@@ -77,7 +78,13 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<Action>, p: &them
                 .flex_1()
                 .min_w_0()
                 .child(div().truncate().child(title))
-                .child(div().truncate().text_sm().text_color(p.text_muted).child(meta)),
+                .child(
+                    div()
+                        .truncate()
+                        .type_size(Step::Body)
+                        .text_color(p.text_muted)
+                        .child(meta),
+                ),
         )
         .when(clickable, |d| {
             d.child(crate::ui::icon::icon(IconName::ChevronRight, 14.).text_color(p.text_dim))

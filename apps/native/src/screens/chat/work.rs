@@ -1,5 +1,6 @@
 // Steps: a run of them as one folded line that opens to each (finished and live), and each step's row.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl ChatScreen {
     /// One folded line of work ("Read 2 files and ran 3 commands · 1 failed · 12s") that opens to its steps.
@@ -344,7 +345,7 @@ pub(super) fn step_line(
         .items_center()
         .gap(px(space::X2))
         .min_h(px(tokens::CONTROL_H_SM))
-        .text_sm()
+        .type_size(TypeScale::Body)
         .text_color(color)
         .child(
             div()
@@ -365,7 +366,7 @@ pub(super) fn code_box(text: String, color: Rgba, p: &Palette) -> Div {
         .rounded(px(tokens::RADIUS_CONTROL))
         .bg(p.bg_code)
         .font_family(MONO)
-        .text_sm()
+        .type_size(TypeScale::Body)
         .text_color(color)
         .child(text)
 }

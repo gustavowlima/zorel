@@ -1,7 +1,6 @@
 // One open approval or question as a card (apps/web/src/features/inbox.tsx ApprovalItem): who waits, in which chat,
 // the kind on the right; a command as code, a tool call as its summary and tool; a question with an answer box. Its
 // actions are callbacks, so Needs you and Home share the very same card.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -12,6 +11,7 @@ use gpui_kit::{
 use rust_i18n::t;
 
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::types::{Approval, ApprovalKind},
     state::store::Store,
@@ -71,9 +71,22 @@ pub fn item(
                         .gap(px(space::X2))
                         .flex_1()
                         .min_w_0()
-                        .child(div().flex_none().text_sm().font_weight(FontWeight::MEDIUM).child(who))
+                        .child(
+                            div()
+                                .flex_none()
+                                .type_size(Step::Body)
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(who),
+                        )
                         .when_some(context, |d, c| {
-                            d.child(div().min_w_0().truncate().text_sm().text_color(p.text_muted).child(c))
+                            d.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .child(c),
+                            )
                         }),
                 )
                 .child(
@@ -82,7 +95,7 @@ pub fn item(
                         .rounded_full()
                         .px(px(space::X2))
                         .py(px(space::X0_5))
-                        .text_xs()
+                        .type_size(Step::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .bg(kind_colors.0)
                         .text_color(kind_colors.1)
@@ -223,7 +236,12 @@ pub fn card(
                     .flex_col()
                     .gap(px(space::X1))
                     .child(div().font_weight(FontWeight::MEDIUM).child(a.summary.clone()))
-                    .child(div().text_sm().text_color(p.text_muted).child(a.tool.clone())),
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(a.tool.clone()),
+                    ),
             };
             card.child(body).child(
                 div()

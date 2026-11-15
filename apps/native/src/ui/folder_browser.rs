@@ -8,6 +8,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde::Deserialize;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::http::Http,
     runtime, theme,
@@ -143,7 +144,7 @@ impl Render for FolderBrowser {
                     .min_w_0()
                     .px(px(space::X1_5))
                     .truncate()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_secondary)
                     .child(here),
             )
@@ -186,7 +187,7 @@ impl Render for FolderBrowser {
                 .px(px(space::X2_5))
                 .rounded(px(tokens::RADIUS_ROW))
                 .cursor_pointer()
-                .text_sm()
+                .type_size(Step::Body)
                 .hover(|d| d.bg(p.bg_control))
                 .child(
                     icon(if f.git { IconName::GitBranch } else { IconName::Folder }, icon::MD).text_color(p.text_muted),
@@ -195,7 +196,7 @@ impl Render for FolderBrowser {
                 .when(f.git, |r| {
                     r.child(
                         div()
-                            .text_xs()
+                            .type_size(Step::Small)
                             .text_color(p.text_dim)
                             .child(t!("project.gitRepo").into_owned()),
                     )
@@ -227,7 +228,7 @@ impl Render for FolderBrowser {
                             div()
                                 .px(px(space::X2_5))
                                 .py(px(space::X2))
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_dim)
                                 .child(t!("project.noFolders").into_owned()),
                         )
@@ -235,7 +236,7 @@ impl Render for FolderBrowser {
                     .children(rows),
             )
             .when_some(self.error.clone(), |c, e| {
-                c.child(div().text_sm().text_color(p.danger).child(e))
+                c.child(div().type_size(Step::Body).text_color(p.danger).child(e))
             })
     }
 }

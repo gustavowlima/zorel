@@ -1,5 +1,6 @@
 // Your messages and going back: the bubble, rewinding to a message, a turn's changes and undoing them.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl ChatScreen {
     /// Your message: a bubble on the right; copy and time show on hover.
@@ -52,11 +53,12 @@ impl ChatScreen {
                     .gap(px(space::X1))
                     .opacity(0.)
                     .group_hover(group, |s| s.opacity(1.))
-                    .child(div().text_xs().text_color(p.text_dim).child(format::time(
-                        m.at,
-                        format::now_ms(),
-                        format::lang(),
-                    )))
+                    .child(
+                        div()
+                            .type_size(TypeScale::Small)
+                            .text_color(p.text_dim)
+                            .child(format::time(m.at, format::now_ms(), format::lang())),
+                    )
                     .child(
                         Button::icon_only(
                             SharedString::from(format!("copy-{}", m.id)),
@@ -113,7 +115,13 @@ impl ChatScreen {
                 ));
             }
             if let Some(e) = error.borrow().clone() {
-                body.push(div().text_sm().text_color(p.danger).child(e).into_any_element());
+                body.push(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .text_color(p.danger)
+                        .child(e)
+                        .into_any_element(),
+                );
             }
             let (view, id, files, error) = (view.clone(), id.clone(), files.clone(), error.clone());
             crate::ui::dialog::sheet(
@@ -211,7 +219,7 @@ impl ChatScreen {
             .rounded(px(tokens::RADIUS_CARD))
             .border_1()
             .border_color(p.border)
-            .text_sm()
+            .type_size(TypeScale::Body)
             .child(icon(IconName::File, icon::XS).text_color(p.text_muted))
             .child(
                 div()
@@ -255,7 +263,9 @@ impl ChatScreen {
                 .flex_col()
                 .gap(px(space::X1_5))
                 .child(row)
-                .when_some(error, |c, e| c.child(div().text_sm().text_color(p.danger).child(e)))
+                .when_some(error, |c, e| {
+                    c.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
+                })
                 .into_any_element(),
         )
     }

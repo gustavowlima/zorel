@@ -3,7 +3,6 @@
 // still; drag the ground to pan, a point to pull it, the wheel or the buttons to zoom; the pointer lights a point's
 // links and names them. A point opens a panel: the facts that prove it, what it's linked to, and bridges to other
 // projects' points (connect / disconnect). A point whose facts all wait for review breathes.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::{cell::Cell, collections::HashSet, rc::Rc};
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -12,6 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{MemoryScreen, facts::owner_name};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -463,7 +463,7 @@ impl MemoryScreen {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .text_xs()
+                    .type_size(Step::Small)
                     .text_color(if dim { p.text_dim } else { p.text_secondary })
                     .when(pt.kind == "project", |d| d.font_weight(FontWeight::SEMIBOLD))
                     .child(div().truncate().child(pt.name.clone()))
@@ -488,7 +488,7 @@ impl MemoryScreen {
                     .w(px(140.))
                     .flex()
                     .justify_center()
-                    .text_xs()
+                    .type_size(Step::Small)
                     .text_color(p.text_muted)
                     .child(div().truncate().child(l.rel.clone()))
             })
@@ -583,7 +583,7 @@ impl MemoryScreen {
                     .absolute()
                     .bottom(px(space::X4))
                     .left(px(space::X6))
-                    .text_xs()
+                    .type_size(Step::Small)
                     .text_color(p.text_dim)
                     .child(t!("memory.mapCount", points = data.points.len(), links = data.links.len()).into_owned()),
             );
@@ -628,7 +628,7 @@ impl MemoryScreen {
                     .border_1()
                     .border_color(p.border_strong)
                     .bg(p.bg_field)
-                    .text_sm()
+                    .type_size(Step::Body)
                     .cursor_pointer()
                     .when(!on, |d| d.opacity(0.45))
                     .child(div().size(px(8.)).rounded_full().bg(color(k, p)))
@@ -730,7 +730,7 @@ impl MemoryScreen {
                             .text_color(if pending { p.text_secondary } else { p.text })
                             .child(m.text.clone()),
                     )
-                    .child(div().text_sm().text_color(p.text_dim).child(meta))
+                    .child(div().type_size(Step::Body).text_color(p.text_dim).child(meta))
                     .into_any_element()
             })
             .collect();
@@ -766,7 +766,7 @@ impl MemoryScreen {
                         .hover(|d| d.bg(p.bg_control))
                         .child(div().size(px(8.)).flex_none().rounded_full().bg(color(&other.kind, p)))
                         .child(div().flex_1().min_w_0().truncate().child(other.name.clone()))
-                        .child(div().text_sm().text_color(p.text_dim).child(detail))
+                        .child(div().type_size(Step::Body).text_color(p.text_dim).child(detail))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.map.selected = Some(id.clone());
                             cx.notify();
@@ -834,7 +834,7 @@ impl MemoryScreen {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .type_size(Step::Label)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(color(&pt.kind, p))
                                     .child(t!(format!("memory.kind.{}", pt.kind)).into_owned().to_uppercase()),

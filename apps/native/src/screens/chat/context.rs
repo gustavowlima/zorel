@@ -6,6 +6,7 @@
 use super::*;
 
 use crate::net::types::{ContextUsage, ContextUsagePartsItemId as Part};
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 const ALERT: f64 = 0.8;
 
@@ -120,7 +121,7 @@ fn details(
             .flex()
             .items_center()
             .gap(px(space::X2_5))
-            .text_sm()
+            .type_size(TypeScale::Body)
             .child(mark)
             .child(
                 div()
@@ -155,7 +156,7 @@ fn details(
                         .when_some(ratio, |d, r| {
                             d.child(
                                 div()
-                                    .text_sm()
+                                    .type_size(TypeScale::Body)
                                     .text_color(if r >= ALERT { p.warning } else { p.text_muted })
                                     .child(t!("context.used", percent = format::percent(r)).into_owned()),
                             )
@@ -181,7 +182,7 @@ fn details(
                 )
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(match usage.window_tokens {
                             Some(w) => t!(
@@ -210,12 +211,12 @@ fn details(
                 .when_some(usage.last_input_tokens, |d, n| {
                     d.child(
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_secondary)
                             .child(t!("context.lastRead", tokens = format::compact(n)).into_owned()),
                     )
                 })
-                .child(div().text_sm().text_color(p.text_muted).child(format!(
+                .child(div().type_size(TypeScale::Body).text_color(p.text_muted).child(format!(
                     "{} {}",
                     t!(
                         "context.autoCompact",

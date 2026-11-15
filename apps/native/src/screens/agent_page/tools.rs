@@ -1,5 +1,6 @@
 // Agent page › Tools: the connectors and tools it may use, and how.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl AgentPage {
     pub(super) fn tools(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -23,7 +24,7 @@ impl AgentPage {
                         .child(div().font_weight(FontWeight::MEDIUM).child(title))
                         .child(
                             div()
-                                .text_sm()
+                                .type_size(TypeScale::Body)
                                 .text_color(if warn { p.warning } else { p.text_muted })
                                 .child(hint),
                         ),
@@ -223,7 +224,7 @@ impl AgentPage {
             })
             .child(
                 div()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_dim)
                     .child(t!("agent.perm.guard").into_owned()),
             )

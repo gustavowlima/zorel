@@ -2,12 +2,12 @@
 // slides in from the right on the sheet radius, with a header (a mark, the title and a line under it, Close), a body
 // that scrolls in titled sections, and its actions kept at the foot. A click on the dimmed screen closes it.
 // Reusable: the Builder's proposal uses it now, the agent's own page next.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -73,7 +73,7 @@ impl Drawer {
                             .min_w_0()
                             .child(div().type_step(Step::Title).truncate().child(self.title))
                             .when_some(self.subtitle, |c, s| {
-                                c.child(div().text_sm().text_color(p.text_muted).truncate().child(s))
+                                c.child(div().type_size(Step::Body).text_color(p.text_muted).truncate().child(s))
                             }),
                     )
                     .child(
@@ -152,12 +152,14 @@ pub fn section(title: String, hint: Option<String>, fields: Vec<AnyElement>, win
                 .gap(px(space::X0_5))
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(title),
                 )
-                .when_some(hint, |c, h| c.child(div().text_sm().text_color(p.text_muted).child(h))),
+                .when_some(hint, |c, h| {
+                    c.child(div().type_size(Step::Body).text_color(p.text_muted).child(h))
+                }),
         )
         .children(fields)
         .into_any_element()
@@ -170,9 +172,11 @@ pub fn field(label: String, hint: Option<String>, control: AnyElement, window: &
         .flex()
         .flex_col()
         .gap(px(space::X1_5))
-        .child(div().text_sm().text_color(p.text_muted).child(label))
+        .child(div().type_size(Step::Body).text_color(p.text_muted).child(label))
         .child(control)
-        .when_some(hint, |c, h| c.child(div().text_xs().text_color(p.text_dim).child(h)))
+        .when_some(hint, |c, h| {
+            c.child(div().type_size(Step::Small).text_color(p.text_dim).child(h))
+        })
         .into_any_element()
 }
 
@@ -227,7 +231,7 @@ pub fn choices(
                         .flex_1()
                         .min_w_0()
                         .child(div().font_weight(FontWeight::MEDIUM).child(label))
-                        .child(div().text_sm().text_color(p.text_muted).child(hint)),
+                        .child(div().type_size(Step::Body).text_color(p.text_muted).child(hint)),
                 )
                 .when(on, |r| {
                     r.child(crate::ui::icon::icon(IconName::Check, crate::ui::icon::MD).text_color(p.accent_text))

@@ -3,13 +3,13 @@
 // face, name, role and "proposed by the Builder", what it does, its model and access; Create (as proposed or as
 // edited), Edit first (model and access, inline) and Discard. Pure drawing: the chat screen owns the state and passes
 // what each button does.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     i18n::tn,
     net::types::{Agent, ProposedAgent, ProposedAgentAccess},
@@ -146,11 +146,13 @@ pub fn card(c: Card, window: &Window) -> AnyElement {
                                 .flex_1()
                                 .min_w_0()
                                 .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(d.name.clone()))
-                                .child(div().text_sm().text_color(p.text_muted).truncate().child(format!(
-                                    "{} · {}",
-                                    d.title,
-                                    t!("builder.proposedBy")
-                                ))),
+                                .child(
+                                    div()
+                                        .type_size(Step::Body)
+                                        .text_color(p.text_muted)
+                                        .truncate()
+                                        .child(format!("{} · {}", d.title, t!("builder.proposedBy"))),
+                                ),
                         )
                         .child(
                             Button::icon_only(
@@ -170,7 +172,7 @@ pub fn card(c: Card, window: &Window) -> AnyElement {
                             .child(d.description.clone()),
                     )
                 })
-                .child(div().text_sm().text_color(p.text_muted).child(facts))
+                .child(div().type_size(Step::Body).text_color(p.text_muted).child(facts))
                 .into_any_element()
         })
         .collect();
@@ -252,7 +254,7 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
 pub fn creating(window: &Window) -> AnyElement {
     let p = theme::palette(window);
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text_muted)
         .child(t!("builder.creating").into_owned())
         .into_any_element()
@@ -321,7 +323,7 @@ pub fn editor(e: Editor, window: &mut Window, cx: &mut App) -> AnyElement {
                 .py(px(space::X2_5))
                 .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
                 .bg(p.bg_code)
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_secondary)
                 .child(d.instructions.clone())
                 .into_any_element(),

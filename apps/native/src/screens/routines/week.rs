@@ -9,6 +9,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use super::{DAY_MS, Routines, RoutinesEvent};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{RoutineRunOutcome, RoutineRunState, RoutineWeek},
@@ -213,7 +214,7 @@ impl Routines {
                     .items_center()
                     .gap(px(space::X2))
                     .ml_auto()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .when(done > 0, |d| d.child(format!("{} {done}", t!("routines.stats.runs"))))
                     .when(needs > 0, |d| {
@@ -244,7 +245,7 @@ impl Routines {
             .flex_wrap()
             .items_center()
             .gap(px(space::X4))
-            .text_sm()
+            .type_size(Step::Body)
             .text_color(p.text_muted)
             .child(legend(dot().bg(p.warning), t!("routines.legend.needs").into_owned()))
             .child(legend(dot().bg(p.text), t!("routines.legend.something").into_owned()))
@@ -328,7 +329,7 @@ impl Routines {
                         .gap(px(space::X1_5))
                         .border_l_1()
                         .border_color(p.border)
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(if is_today { p.text } else { p.text_muted })
                         .child(name)
                         .child(
@@ -362,7 +363,7 @@ impl Routines {
                         .absolute()
                         .right(px(space::X2))
                         .top(px(top))
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_dim)
                         .child(format!("{h:02}:00"))
                 })
@@ -376,7 +377,7 @@ impl Routines {
                         .px(px(space::X1))
                         .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.accent)
-                        .text_xs()
+                        .type_size(Step::Small)
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.on_accent)
                         .child(format::clock(now, format::lang())),
@@ -454,7 +455,7 @@ impl Routines {
                         .border_dashed()
                         .border_color(p.border_strong)
                         .px(px(space::X1_5))
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_muted)
                         .invisible()
                         .group_hover("slot", |s| s.visible())
@@ -534,7 +535,7 @@ impl Routines {
                     .when(b.look == Look::Planned, |d| d.border_dashed())
                     .border_color(border)
                     .bg(bg)
-                    .text_xs()
+                    .type_size(Step::Small)
                     .text_color(text)
                     .overflow_hidden()
                     .cursor_pointer()

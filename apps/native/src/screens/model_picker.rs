@@ -4,7 +4,6 @@
 // id on API providers, and, for engines that reason, the level as a segmented choice. Picking closes it.
 // ponytail: each account's limits (web LimitWindows) and "Set up" open Settings › Providers once that screen exists;
 // until then the sidebar's usage popover shows the limits.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -18,6 +17,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     assets::provider_mark,
     labels::{model_name, provider_label, split_model},
@@ -471,7 +471,7 @@ impl ModelPicker {
                 .border_color(p.border)
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("model.effort").into_owned()),
                 )
@@ -614,7 +614,13 @@ impl ModelPicker {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(e.label.clone()),
                     )
-                    .child(div().truncate().text_sm().text_color(p.text_muted).child(kind)),
+                    .child(
+                        div()
+                            .truncate()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(kind),
+                    ),
             )
             // Not set up (signed out, no key, server off): it says so; the setup lives in Settings › Providers.
             .when(!e.available && !limited, |c| {
@@ -626,7 +632,7 @@ impl ModelPicker {
                         .gap(px(space::X2))
                         .px(px(space::X2_5))
                         .py(px(space::X1))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(
                             div().flex_1().text_color(p.text_muted).child(
                                 t!(if signed_out {
@@ -797,7 +803,7 @@ fn option_row(
                 .min_w_0()
                 .child(div().truncate().child(title))
                 .when_some(note, |c, n| {
-                    c.child(div().truncate().text_sm().text_color(p.text_muted).child(n))
+                    c.child(div().truncate().type_size(Step::Body).text_color(p.text_muted).child(n))
                 }),
         )
         .when(selected, |r| {

@@ -4,7 +4,6 @@
 // saved version, any older one restorable). Profile and access edit a draft that one Save (in the head) saves, with
 // Discard; the limits and a forgotten memory apply at once. ⋯ archives or deletes it (never the last agent).
 // ponytail: the failover list editor and its own computer (container/host, lent folders) come with Settings.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -23,6 +22,7 @@ mod tools;
 mod work;
 use serde_json::{Value, json};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Agent, AgentAccess, AgentVersion, ChatStatusState, McpServer, MemoryKind, MemoryState},
@@ -350,12 +350,12 @@ impl AgentPage {
                     .flex_1()
                     .min_w_0()
                     .child(div().type_step(Step::Title).truncate().child(a.name.clone()))
-                    .child(div().text_sm().text_color(p.text_muted).child(subtitle)),
+                    .child(div().type_size(Step::Body).text_color(p.text_muted).child(subtitle)),
             )
             .when(dirty, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("agent.unsaved").into_owned()),
                 )
@@ -466,7 +466,7 @@ impl AgentPage {
                                 )
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .type_size(Step::Body)
                                         .text_color(p.text_muted)
                                         .child(t!("agent.archivedBody").into_owned()),
                                 ),

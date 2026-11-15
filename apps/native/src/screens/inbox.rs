@@ -8,6 +8,7 @@ use rust_i18n::t;
 use std::rc::Rc;
 
 use crate::screens::approval::{self, is_question};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::ui::{
     scene::{self, Moment},
     space,
@@ -219,7 +220,7 @@ impl Inbox {
                 .when_some(m.reason.clone(), |c, why| {
                     c.child(
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("memoryChip.why", reason = why).into_owned()),
                     )
@@ -302,7 +303,7 @@ impl Inbox {
                         div()
                             .mt(px(space::X3))
                             .text_center()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("inbox.thatsAll").into_owned()),
                     )

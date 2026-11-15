@@ -10,6 +10,7 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 
 use super::{Settings, list, row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     i18n::tn,
     runtime,
@@ -280,7 +281,7 @@ impl Settings {
             .child(list(t!("channels.telegram").into_owned(), rows, space::X3, p))
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_dim)
                     .max_w(px(560.))
                     .child(t!("channels.telegramIntro").into_owned()),
@@ -288,7 +289,7 @@ impl Settings {
             .when(self.channels.failed, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.danger)
                         .child(t!("channels.saveFailed").into_owned()),
                 )

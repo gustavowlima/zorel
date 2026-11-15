@@ -355,7 +355,12 @@ impl Onboarding {
                         .child(pill(0))
                         .child(pill(1)),
                 )
-                .child(div().text_sm().text_color(p.text_muted).child(label.into_owned())),
+                .child(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .text_color(p.text_muted)
+                        .child(label.into_owned()),
+                ),
         )
         .child(
             div().flex_1().flex().justify_end().child(
@@ -459,7 +464,7 @@ impl Onboarding {
         ];
         let main = if looking && !ready {
             div()
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_muted)
                 .child(t!("firstRun.looking").into_owned())
                 .into_any_element()
@@ -500,7 +505,7 @@ impl Onboarding {
                 }),
             ))
             .when_some(self.error.clone(), |d, e| {
-                d.child(div().text_sm().text_color(p.danger).child(e))
+                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
             .child(self.foot(
                 aside,
@@ -618,7 +623,7 @@ impl Onboarding {
                         .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.bg_control)
                         .font_family(crate::ui::code::MONO)
-                        .text_xs()
+                        .type_size(TypeScale::Small)
                         .child("agy"),
                 )
                 .child(
@@ -662,7 +667,7 @@ impl Onboarding {
                     .flex()
                     .items_center()
                     .gap(px(space::X2))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_secondary)
                     .child(
                         div()
@@ -672,7 +677,7 @@ impl Onboarding {
                             .size(px(20.))
                             .rounded_full()
                             .bg(p.bg_control)
-                            .text_xs()
+                            .type_size(TypeScale::Label)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child((i + 1).to_string()),
                     )
@@ -802,7 +807,7 @@ fn engine_line(
                 .child(
                     div()
                         .truncate()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(if ready { p.success } else { p.text_muted })
                         .child(status),
                 ),
@@ -906,7 +911,7 @@ pub(crate) fn ready(
                 .pt(px(space::X6))
                 .border_t_1()
                 .border_color(p.border)
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_secondary)
                 .child(t!("firstRun.readyTipMention", handle = handle).into_owned())
                 .child(
@@ -928,7 +933,7 @@ pub(crate) fn ready(
                                 .rounded(px(crate::theme::tokens::RADIUS_TAG))
                                 .border_1()
                                 .border_color(p.border_strong)
-                                .text_xs()
+                                .type_size(TypeScale::Small)
                                 .text_color(p.text_muted)
                                 .child("⌘K"),
                         )

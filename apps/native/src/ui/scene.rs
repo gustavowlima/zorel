@@ -4,6 +4,7 @@
 // over a title and a hint, centred.
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{face::AgentFace, icon::icon, motion, space},
@@ -176,6 +177,8 @@ pub fn inset(
                         .text_color(p.text)
                         .child(title.into()),
                 )
-                .when_some(hint, |d, h| d.child(div().text_sm().text_color(p.text_muted).child(h))),
+                .when_some(hint, |d, h| {
+                    d.child(div().type_size(Step::Body).text_color(p.text_muted).child(h))
+                }),
         )
 }

@@ -4,6 +4,7 @@
 // drawn exactly as the timeline draws it (its replies, its live turn); Make lead and Remove at the foot.
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{screens::chat_actions, ui::drawer};
 
 /// What an agent is doing in this chat right now.
@@ -142,7 +143,7 @@ impl ChatScreen {
         if session.is_empty() {
             session.push(
                 div()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_dim)
                     .child(t!("team.sessionEmpty").into_owned())
                     .into_any_element(),

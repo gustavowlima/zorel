@@ -1003,7 +1003,7 @@ impl Root {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text)
                         .child(t!("pause.banner").into_owned()),
                 )

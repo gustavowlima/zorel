@@ -20,6 +20,7 @@ use super::{
     kinds,
     model::{Branch, Graph, Item, Kind, Problem},
 };
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::{http::HttpError, types::McpServer},
     route::Route,
@@ -365,7 +366,7 @@ impl FlowEditor {
             .flex()
             .items_center()
             .gap(px(space::X2))
-            .child(div().text_sm().text_color(p.text_muted).child(status))
+            .child(div().type_size(Step::Body).text_color(p.text_muted).child(status))
             .when(dirty, |d| {
                 d.child(
                     Button::new("flow-discard", t!("flows.discard").into_owned())
@@ -461,7 +462,7 @@ impl FlowEditor {
                         .bg(p.wait_soft)
                         .text_color(p.warning)
                         .child(crate::ui::icon::icon(IconName::CircleAlert, 16.))
-                        .child(div().flex_1().text_sm().child(message))
+                        .child(div().flex_1().type_size(Step::Body).child(message))
                         .when(conflict, |d| {
                             d.child(
                                 Button::new("flow-reload", t!("flows.reload").into_owned())
@@ -538,13 +539,13 @@ impl FlowEditor {
                             .flex()
                             .items_center()
                             .gap(px(space::X1_5))
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.warning)
                             .child(crate::ui::icon::icon(IconName::CircleAlert, 13.))
                             .child(div().truncate().child(m.clone())),
                         None => div()
                             .truncate()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(kinds::detail(n, &self.servers)),
                     }),
@@ -852,7 +853,7 @@ fn branch_tag(b: Branch, p: &Palette) -> Div {
         .px(px(space::X1_5))
         .rounded(px(crate::theme::tokens::RADIUS_TAG))
         .bg(motion::fade(color, 0.14))
-        .text_xs()
+        .type_size(Step::Small)
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .child(t!(format!("flows.branch.{}", b.key())).into_owned())

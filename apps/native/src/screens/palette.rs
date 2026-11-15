@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     labels::chat_title,
@@ -211,7 +212,7 @@ impl Palette {
                     .px(px(space::X2_5))
                     .pt(px(space::X2))
                     .pb(px(space::X1))
-                    .text_sm()
+                    .type_size(Step::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text_muted)
                     .child(title)
@@ -247,7 +248,7 @@ impl Palette {
                                 .min_w_0()
                                 .child(div().truncate().child(entry.label))
                                 .when_some(entry.hint, |c, h| {
-                                    c.child(div().truncate().text_sm().text_color(p.text_muted).child(h))
+                                    c.child(div().truncate().type_size(Step::Body).text_color(p.text_muted).child(h))
                                 }),
                         )
                         .on_mouse_move(cx.listener(move |this, _, _, cx| {
@@ -315,7 +316,7 @@ impl Palette {
                                 .px(px(space::X4))
                                 .py(px(space::X6))
                                 .text_center()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(t!("palette.empty").into_owned()),
                         )

@@ -7,6 +7,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
 use crate::ui::icon::{self, icon};
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::motion,
@@ -315,7 +316,7 @@ impl RenderOnce for NavRow {
                         .when_some(self.detail, |c, (text, tone)| {
                             c.child(
                                 div()
-                                    .text_xs()
+                                    .type_size(Step::Small)
                                     .truncate()
                                     .text_color(tone.unwrap_or(p.text_muted))
                                     .child(text),

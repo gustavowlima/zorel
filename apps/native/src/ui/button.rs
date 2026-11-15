@@ -14,6 +14,7 @@ use gpui_kit::{
 
 use crate::ui::icon::{self, icon};
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::motion,
@@ -246,7 +247,9 @@ impl RenderOnce for Button {
             .rounded(px(if self.round { height / 2. } else { radius }))
             .bg(bg_now)
             .text_color(fg_now)
-            .when(self.size == Size::Sm || self.size == Size::Xs, |b| b.text_sm())
+            .when(self.size == Size::Sm || self.size == Size::Xs, |b| {
+                b.type_size(Step::Body)
+            })
             .font_weight(FontWeight::MEDIUM)
             .when(self.disabled, |b| b.opacity(0.5))
             // A button's press is its own: the row or card around it doesn't act too.

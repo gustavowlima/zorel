@@ -1,6 +1,6 @@
 // The sidebar's rows: a chat, a group of them (the first few, then More), and a section's head.
 use super::*;
-use crate::ui::type_scale::{Step, TypeStep};
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl Sidebar {
     pub(super) fn chat_row(
@@ -50,7 +50,7 @@ impl Sidebar {
             .on_hover_trailing(more)
             .leading(leading)
             .when_some(detail, |r, d| r.detail(d, tone))
-            .trailing(div().text_xs().text_color(p.text_dim).child(age))
+            .trailing(div().type_size(TypeScale::Small).text_color(p.text_dim).child(age))
             .indent(0.)
             .active(active)
             .emphasis(state == FaceState::Waiting)
@@ -145,7 +145,7 @@ impl Sidebar {
             .pl(px(space::X2_5))
             .pr(px(space::X1))
             .mt(px(space::X2))
-            .type_step(Step::Label)
+            .type_step(TypeScale::Label)
             .text_color(p.text_muted)
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_section(key, cx)))

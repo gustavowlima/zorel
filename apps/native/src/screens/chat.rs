@@ -48,6 +48,7 @@ mod work;
 use self::{reply::*, work::*};
 
 use crate::state::remote::Remote;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -640,7 +641,7 @@ impl ChatScreen {
                 div()
                     .max_w(px(360.))
                     .text_center()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_dim)
                     .child(t!("team.mentionHint").into_owned()),
             )
@@ -789,7 +790,7 @@ impl ChatScreen {
                             .flex()
                             .items_center()
                             .min_h(px(tokens::CONTROL_H_SM))
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .text_color(p.text_dim)
                             .child(tn("queue.ahead", ahead as i64)),
                     )
@@ -799,7 +800,7 @@ impl ChatScreen {
         let sent = self.sent.map(|key| {
             div()
                 .px(px(space::X3))
-                .text_xs()
+                .type_size(TypeScale::Small)
                 .text_color(p.text_dim)
                 .child(t!(key).into_owned())
         });

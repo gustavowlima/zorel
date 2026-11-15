@@ -1,5 +1,6 @@
 // Agent page › Memory: what it remembers, and forgetting it.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl AgentPage {
     pub(super) fn memory(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -30,7 +31,12 @@ impl AgentPage {
                         .when(!m.title.is_empty(), |d| {
                             d.child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
                         })
-                        .child(div().text_sm().text_color(p.text_secondary).child(m.text.clone())),
+                        .child(
+                            div()
+                                .type_size(TypeScale::Body)
+                                .text_color(p.text_secondary)
+                                .child(m.text.clone()),
+                        ),
                 )
                 .child(
                     Button::new(

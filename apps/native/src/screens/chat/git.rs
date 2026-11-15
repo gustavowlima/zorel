@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use crate::net::types::{ChatsGitDraftSuccess, GitStatus};
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 #[derive(Default)]
 pub struct Git {
@@ -100,7 +101,9 @@ fn milestone(
                                 .text_color(if state == 2 { p.text_muted } else { p.text })
                                 .child(title),
                         )
-                        .when_some(hint, |d, h| d.child(div().text_sm().text_color(p.text_muted).child(h))),
+                        .when_some(hint, |d, h| {
+                            d.child(div().type_size(TypeScale::Body).text_color(p.text_muted).child(h))
+                        }),
                 )
                 .children(body),
         )
@@ -188,7 +191,7 @@ impl ChatScreen {
         if !s.repo {
             return div()
                 .p(px(space::X4))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_muted)
                 .child(t!("git.notRepo").into_owned())
                 .into_any_element();
@@ -258,7 +261,7 @@ impl ChatScreen {
             0,
             div()
                 .font_family(MONO)
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .child(s.branch.clone().unwrap_or_else(|| t!("git.detached").into_owned()))
                 .into_any_element(),
             (!where_.is_empty()).then(|| where_.join(" · ")),
@@ -281,7 +284,7 @@ impl ChatScreen {
                             .gap(px(space::X2))
                             .h(px(tokens::CONTROL_H_SM))
                             .px(px(space::X2))
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .child(icon(IconName::File, icon::XS).text_color(p.text_muted))
                             .child(div().flex_none().child(name.to_string()))
                             .child(
@@ -311,7 +314,7 @@ impl ChatScreen {
                                 .px(px(space::X3))
                                 .pt(px(space::X2))
                                 .font_family(MONO)
-                                .text_sm()
+                                .type_size(TypeScale::Body)
                                 .child(Textarea::new(&message)),
                         )
                         .child(
@@ -623,7 +626,7 @@ impl ChatScreen {
             .clone()
             .map(|e| (e, true))
             .or(self.git.done.clone().map(|d| (d, false)));
-        let part = |title: String| div().text_sm().text_color(p.text_muted).child(title);
+        let part = |title: String| div().type_size(TypeScale::Body).text_color(p.text_muted).child(title);
         let mut column = div().flex().flex_col().gap(px(space::X6)).p(px(space::X4)).child(
             div()
                 .flex()
@@ -637,7 +640,7 @@ impl ChatScreen {
                             .px(px(space::X3))
                             .py(px(space::X2))
                             .rounded(px(tokens::RADIUS_CONTROL))
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .map(|d| {
                                 if error {
                                     d.bg(p.danger_soft).text_color(p.danger).font_family(MONO)
@@ -663,7 +666,7 @@ impl ChatScreen {
                             .items_center()
                             .gap(px(space::X3))
                             .h(px(32.))
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .child(div().flex_none().size(px(8.)).rounded_full().map(|d| {
                                 if c.pushed {
                                     d.border_1().border_color(p.border_strong)
@@ -683,7 +686,7 @@ impl ChatScreen {
                                 div()
                                     .flex_none()
                                     .font_family(MONO)
-                                    .text_xs()
+                                    .type_size(TypeScale::Small)
                                     .text_color(p.text_dim)
                                     .child(c.sha.clone()),
                             )
@@ -692,7 +695,7 @@ impl ChatScreen {
                                     .flex_none()
                                     .w(px(48.))
                                     .text_right()
-                                    .text_xs()
+                                    .type_size(TypeScale::Small)
                                     .text_color(p.text_dim)
                                     .child(format::age(c.at, now, format::lang())),
                             )
@@ -719,12 +722,16 @@ impl ChatScreen {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_sm().child(t!("git.inWorktree").into_owned()))
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Body)
+                                    .child(t!("git.inWorktree").into_owned()),
+                            )
                             .child(
                                 div()
                                     .truncate()
                                     .font_family(MONO)
-                                    .text_xs()
+                                    .type_size(TypeScale::Small)
                                     .text_color(p.text_muted)
                                     .child(path),
                             ),
@@ -784,7 +791,7 @@ impl ChatScreen {
                 more.when(as_worktree, |d| {
                     d.child(
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .child(t!("git.worktreeHint").into_owned()),
                     )

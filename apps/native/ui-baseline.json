@@ -1,6 +1,5 @@
 {
   "src/app.rs": {
-    ".text_sm()": 1,
     "px(1200.)": 1,
     "px(440.)": 1,
     "px(800.)": 1,
@@ -16,47 +15,33 @@
     "px(TRAFFIC_LIGHTS_Y)": 1
   },
   "src/screens/agent_page.rs": {
-    ".text_sm()": 3,
     "px(px(space::X6))": 1
   },
   "src/screens/agent_page/activity.rs": {
-    ".text_sm()": 3,
     "px(32.)": 1,
     "px(px(space::X3))": 1
   },
   "src/screens/agent_page/memory.rs": {
-    ".text_sm()": 1,
     "px(px(space::X3))": 1
   },
-  "src/screens/agent_page/profile.rs": {
-    ".text_sm()": 1,
-    ".text_xs()": 1
-  },
   "src/screens/agent_page/tools.rs": {
-    ".text_sm()": 2,
     "px(LEAD)": 1,
     "px(px(space::X3))": 2
   },
   "src/screens/agent_page/work.rs": {
-    ".text_sm()": 2,
     "px(16.)": 2,
     "px(8.)": 1,
     "px(px(space::X3))": 1
   },
   "src/screens/agents.rs": {
-    ".text_sm()": 2,
     "px(28.)": 1,
     "px(px(space::X6))": 1
   },
   "src/screens/approval.rs": {
-    ".text_sm()": 3,
-    ".text_xs()": 1,
     "px(px(space::X2))": 1,
     "px(px(space::X4))": 1
   },
   "src/screens/browser.rs": {
-    ".text_sm()": 8,
-    ".text_xs()": 1,
     "px((f32::from(window.viewport_size().height) - 150.).max(200.) * 1.6)": 1,
     "px(120.)": 1,
     "px(16.)": 1,
@@ -70,21 +55,17 @@
     "px(380.)": 1
   },
   "src/screens/chat.rs": {
-    ".text_sm()": 1,
-    ".text_xs()": 2,
     "px(360.)": 1,
     "px(COLUMN)": 2,
     "px(px(space::X3))": 2,
     "px(px(space::X6))": 2
   },
   "src/screens/chat/access.rs": {
-    ".text_sm()": 2,
     "px(384.)": 1,
     "px(6.)": 1
   },
   "src/screens/chat/attachments.rs": {
     ".size(16.)": 1,
-    ".text_sm()": 2,
     "px(200.)": 1,
     "px(240.)": 1,
     "px(px(space::X2_5))": 1,
@@ -92,11 +73,9 @@
     "px(THUMB_H)": 2
   },
   "src/screens/chat/browser_card.rs": {
-    ".text_sm()": 2,
     "px(px(space::X3))": 2
   },
   "src/screens/chat/context.rs": {
-    ".text_sm()": 5,
     "px(2.)": 1,
     "px(320.)": 1,
     "px(4.)": 1,
@@ -104,12 +83,9 @@
     "px(8.)": 1
   },
   "src/screens/chat/crew.rs": {
-    ".size(36.)": 1,
-    ".text_sm()": 1
+    ".size(36.)": 1
   },
   "src/screens/chat/files.rs": {
-    ".text_sm()": 6,
-    ".text_xs()": 2,
     "px(160.)": 1,
     "px(7.)": 1,
     "px(px(space::X1_5))": 1,
@@ -119,8 +95,6 @@
   },
   "src/screens/chat/git.rs": {
     ".border_2()": 1,
-    ".text_sm()": 10,
-    ".text_xs()": 3,
     "px(1.)": 1,
     "px(16.)": 3,
     "px(18.)": 1,
@@ -135,23 +109,15 @@
     "px(px(space::X3))": 3
   },
   "src/screens/chat/history.rs": {
-    ".text_sm()": 3,
-    ".text_xs()": 1,
     "px(500.)": 1,
     "px(px(space::X3))": 2
   },
-  "src/screens/chat/live.rs": {
-    ".text_sm()": 2
-  },
   "src/screens/chat/receipt.rs": {
-    ".text_sm()": 2,
     "px(520.)": 1,
     "px(px(space::X2))": 1,
     "px(px(space::X3))": 1
   },
   "src/screens/chat/reply.rs": {
-    ".text_sm()": 4,
-    ".text_xs()": 2,
     "px(1.)": 2,
     "px(28.)": 2,
     "px(576.)": 1,
@@ -159,8 +125,6 @@
     "px(px(space::X3))": 1
   },
   "src/screens/chat/side.rs": {
-    ".text_sm()": 9,
-    ".text_xs()": 2,
     "px(-4.)": 1,
     "px(1.)": 1,
     "px(14.)": 1,
@@ -173,8 +137,6 @@
     "px(width)": 1
   },
   "src/screens/chat/task.rs": {
-    ".text_sm()": 3,
-    ".text_xs()": 1,
     "px(480.)": 1,
     "px(8.)": 1,
     "px(px(space::X3))": 1,
@@ -182,11 +144,9 @@
     "px(theme::tokens::RADIUS_CARD)": 1
   },
   "src/screens/chat/work.rs": {
-    ".text_sm()": 2,
     "px(px(space::X2_5))": 1
   },
   "src/screens/composer.rs": {
-    ".text_sm()": 2,
     "px(180.)": 1,
     "px(220.)": 1,
     "px(420.)": 1,
@@ -212,13 +172,10 @@
   },
   "src/screens/inbox.rs": {
     ".size(24.)": 1,
-    ".text_sm()": 2,
     "px(px(space::X6))": 1
   },
   "src/screens/members.rs": {
     ".border_2()": 1,
-    ".text_sm()": 7,
-    ".text_xs()": 1,
     "px(-6.)": 1,
     "px(20.)": 1,
     "px(320.)": 1,
@@ -230,7 +187,6 @@
   },
   "src/screens/memory/facts.rs": {
     ".size(16.)": 1,
-    ".text_sm()": 7,
     "px(220.)": 1,
     "px(520.)": 1,
     "px(px(space::X3))": 2,
@@ -239,8 +195,6 @@
     "px(theme::tokens::RADIUS_CARD)": 2
   },
   "src/screens/memory/map.rs": {
-    ".text_sm()": 3,
-    ".text_xs()": 4,
     "px(*r)": 2,
     "px(0.)": 1,
     "px(1.)": 3,
@@ -272,8 +226,6 @@
     "px(y)": 1
   },
   "src/screens/memory/pages.rs": {
-    ".text_sm()": 8,
-    ".text_xs()": 1,
     "px(240.)": 1,
     "px(300.)": 1,
     "px(32.)": 1,
@@ -284,11 +236,9 @@
     "px(theme::tokens::RADIUS_ROW)": 1
   },
   "src/screens/memory_chip.rs": {
-    ".text_sm()": 2,
     "px(px(space::X3))": 1
   },
   "src/screens/model_picker.rs": {
-    ".text_sm()": 4,
     "px(18.)": 1,
     "px(2.)": 2,
     "px(400.)": 1,
@@ -301,8 +251,6 @@
     ".border_4()": 1,
     ".size(48.)": 1,
     ".size(ARRIVING)": 1,
-    ".text_sm()": 6,
-    ".text_xs()": 3,
     "px(-8.)": 1,
     "px((STAGE - side) / 2.)": 2,
     "px(1.)": 1,
@@ -330,28 +278,23 @@
     "px(theme::tokens::RADIUS_SHEET)": 1
   },
   "src/screens/palette.rs": {
-    ".text_sm()": 3,
     "px(576.)": 1,
     "px(px(space::X2_5))": 2,
     "px(px(space::X4))": 2
   },
   "src/screens/project.rs": {
-    ".text_sm()": 12,
     "px(px(space::X3))": 1,
     "px(px(space::X6))": 1
   },
   "src/screens/proposal.rs": {
     ".size(36.)": 2,
-    ".text_sm()": 4,
     "px(420.)": 1,
     "px(px(space::X3))": 1
   },
   "src/screens/routines/create.rs": {
-    ".text_sm()": 2,
     "px(120.)": 1
   },
   "src/screens/routines/flow/delivery.rs": {
-    ".text_sm()": 6,
     "px(14. + 18.)": 1,
     "px(18.)": 1,
     "px(2.)": 1,
@@ -363,8 +306,6 @@
     "px(theme::tokens::RADIUS_CONTROL)": 1
   },
   "src/screens/routines/flow/editor.rs": {
-    ".text_sm()": 4,
-    ".text_xs()": 1,
     "px(18.)": 1,
     "px(2.)": 1,
     "px(item.depth as f32 * INDENT)": 1,
@@ -375,8 +316,6 @@
     "px(theme::tokens::RADIUS_CARD)": 1
   },
   "src/screens/routines/flow/fields.rs": {
-    ".text_sm()": 6,
-    ".text_xs()": 5,
     "px(160.)": 1,
     "px(36.)": 1,
     "px(px(space::X3))": 1,
@@ -387,8 +326,6 @@
     "px(size)": 1
   },
   "src/screens/routines/flow/trace.rs": {
-    ".text_sm()": 6,
-    ".text_xs()": 2,
     "px(1.)": 1,
     "px(28.)": 1,
     "px(480.)": 1,
@@ -400,25 +337,20 @@
     "px(theme::tokens::RADIUS_CONTROL)": 2
   },
   "src/screens/routines/mod.rs": {
-    ".text_sm()": 3,
     "px(px(space::X3))": 1,
     "px(px(space::X6))": 1,
     "px(TIME_LANE)": 1
   },
   "src/screens/routines/runs.rs": {
-    ".text_sm()": 1,
     "px(8.)": 1,
     "px(px(space::X3))": 1,
     "px(theme::tokens::RADIUS_ROW)": 1
   },
   "src/screens/routines/sheet.rs": {
-    ".size(32.)": 1,
-    ".text_sm()": 1
+    ".size(32.)": 1
   },
   "src/screens/routines/week.rs": {
     ".size(14.)": 1,
-    ".text_sm()": 3,
-    ".text_xs()": 4,
     "px(-4.)": 1,
     "px(-5.)": 1,
     "px(-8.)": 1,
@@ -454,7 +386,6 @@
     "px(top)": 2
   },
   "src/screens/settings/audit.rs": {
-    ".text_sm()": 7,
     "px(112.)": 1,
     "px(220.)": 1,
     "px(24.)": 1,
@@ -463,19 +394,15 @@
     "px(theme::tokens::RADIUS_CONTROL)": 1
   },
   "src/screens/settings/channels.rs": {
-    ".text_sm()": 2,
     "px(220.)": 1,
     "px(560.)": 1,
     "px(px(space::X2))": 1
   },
   "src/screens/settings/connectors.rs": {
-    ".text_sm()": 1,
-    ".text_xs()": 5,
     "px(6.)": 2,
     "px(px(space::X4))": 2
   },
   "src/screens/settings/mod.rs": {
-    ".text_sm()": 3,
     "px(1.)": 2,
     "px(224.)": 1,
     "px(520.)": 1,
@@ -489,14 +416,8 @@
     "px(theme::tokens::RADIUS_CARD)": 1,
     "px(theme::tokens::ROW_H)": 1
   },
-  "src/screens/settings/places.rs": {
-    ".text_sm()": 4
-  },
   "src/screens/settings/processes.rs": {
     ".size(36.)": 1,
-    ".text_lg()": 1,
-    ".text_sm()": 7,
-    ".text_xs()": 3,
     "px(10.)": 1,
     "px(2.)": 1,
     "px(200.)": 1,
@@ -508,9 +429,6 @@
     "px(theme::tokens::RADIUS_CARD)": 2
   },
   "src/screens/settings/providers.rs": {
-    ".text_lg()": 1,
-    ".text_sm()": 11,
-    ".text_xs()": 3,
     "px(0.)": 2,
     "px(120.)": 1,
     "px(180.)": 1,
@@ -522,21 +440,15 @@
     "px(px(space::X3))": 2
   },
   "src/screens/settings/servers.rs": {
-    ".text_sm()": 2,
-    ".text_xs()": 2,
     "px(150.)": 1
   },
   "src/screens/settings/skills.rs": {
-    ".text_lg()": 2,
-    ".text_sm()": 5,
-    ".text_xs()": 2,
     "px(0.)": 2,
     "px(px(space::X3))": 2,
     "px(theme::tokens::RADIUS_CARD)": 2,
     "px(theme::tokens::RADIUS_ROW)": 2
   },
   "src/screens/settings/storage.rs": {
-    ".text_sm()": 11,
     "px(0.)": 1,
     "px(2.)": 1,
     "px(200.)": 1,
@@ -547,13 +459,7 @@
     "px(px(space::X3))": 2,
     "px(theme::tokens::RADIUS_ROW)": 1
   },
-  "src/screens/settings/team.rs": {
-    ".text_sm()": 2,
-    ".text_xl()": 1
-  },
   "src/screens/sidebar.rs": {
-    ".text_sm()": 2,
-    ".text_xs()": 3,
     "px(-0.5)": 1,
     "px(-crate::ui::collapse::GUTTER)": 1,
     "px(0.)": 1,
@@ -575,16 +481,10 @@
     "px(px(space::X2_5))": 2
   },
   "src/screens/sidebar/rows.rs": {
-    ".text_xs()": 1,
     "px(20.)": 1
-  },
-  "src/screens/sidebar_actions.rs": {
-    ".text_sm()": 3
   },
   "src/screens/sidebar_foot.rs": {
     ".border_2()": 1,
-    ".text_sm()": 3,
-    ".text_xs()": 2,
     "px(108.)": 1,
     "px(320.)": 1,
     "px(34.)": 1,
@@ -593,7 +493,6 @@
     "px(8.)": 1
   },
   "src/screens/terminal.rs": {
-    ".text_xs()": 1,
     "px(cell_w * (to - from) as f32)": 1,
     "px(cell_w * *span as f32)": 1,
     "px(cell_w)": 2,
@@ -604,8 +503,6 @@
     "px(row as f32 * LINE_H)": 1
   },
   "src/screens/usage.rs": {
-    ".text_sm()": 8,
-    ".text_xs()": 5,
     "px(200.)": 1,
     "px(220.)": 1,
     "px(260.)": 1,
@@ -625,7 +522,6 @@
     "px(size)": 1
   },
   "src/ui/button.rs": {
-    ".text_sm()": 1,
     "px(2.)": 1,
     "px(height)": 2,
     "px(icon_size * 0.7)": 1,
@@ -635,8 +531,6 @@
   },
   "src/ui/chart.rs": {
     ".border_2()": 1,
-    ".text_sm()": 2,
-    ".text_xs()": 3,
     "px(-30.)": 1,
     "px((1. - (v / top).clamp(0., 1.)) * h)": 1,
     "px(1.)": 2,
@@ -683,8 +577,6 @@
     "px(px(space::X3))": 1
   },
   "src/ui/drawer.rs": {
-    ".text_sm()": 5,
-    ".text_xs()": 1,
     "px(px(space::X3))": 1,
     "px(px(space::X5))": 3,
     "px(WIDTH)": 1
@@ -712,12 +604,9 @@
     "px(y - dot / 2. - tokens::RING_W)": 1
   },
   "src/ui/field.rs": {
-    ".text_sm()": 2,
     "px(px(space::X2_5))": 2
   },
   "src/ui/folder_browser.rs": {
-    ".text_sm()": 4,
-    ".text_xs()": 1,
     "px(0.)": 2,
     "px(LIST_H)": 1,
     "px(px(space::X1_5))": 1,
@@ -738,7 +627,6 @@
     "px(LIGHTS + space::X3)": 1
   },
   "src/ui/layout.rs": {
-    ".text_sm()": 2,
     "px(px(space::X2_5))": 2,
     "px(px(space::X2))": 1
   },
@@ -769,7 +657,6 @@
   "src/ui/menu.rs": {
     ".border_2()": 1,
     ".p_4()": 1,
-    ".text_xs()": 2,
     "px(-2.)": 2,
     "px(1.)": 1,
     "px(192.)": 1,
@@ -788,7 +675,6 @@
     "px(rise * (1. - t))": 2
   },
   "src/ui/nav.rs": {
-    ".text_xs()": 1,
     "px(-2.)": 2,
     "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1,
     "px(space::X2_5 + self.indent)": 1
@@ -819,7 +705,6 @@
     "px(stroke)": 1
   },
   "src/ui/scene.rs": {
-    ".text_sm()": 1,
     "px(-6. + 3. * (t * std::f32::consts::TAU).sin().abs())": 1,
     "px(-6.)": 2,
     "px(14.)": 1,
@@ -837,7 +722,6 @@
   },
   "src/ui/select.rs": {
     ".size(16.)": 1,
-    ".text_sm()": 2,
     "px(256.)": 1,
     "px(280.)": 1,
     "px(320.)": 1,
@@ -856,8 +740,6 @@
     "px(radius)": 1
   },
   "src/ui/step_tree.rs": {
-    ".text_sm()": 2,
-    ".text_xs()": 2,
     "px(1.)": 3,
     "px(20.)": 1,
     "px(6.)": 1,
@@ -882,7 +764,7 @@
     "px(0.)": 2
   },
   "src/ui/type_scale.rs": {
-    "px(step.leading())": 1,
-    "px(step.size())": 1
+    "px(step.leading())": 2,
+    "px(step.size())": 2
   }
 }

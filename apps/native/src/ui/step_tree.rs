@@ -8,6 +8,7 @@
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -81,7 +82,7 @@ pub fn head(h: Head, window: &mut Window, cx: &mut App) -> AnyElement {
         .max_w_full()
         .min_w_0()
         .pr(px(space::X2_5))
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(fg)
         .child(div().flex_none().w(px(icon::MD)).flex().justify_center().child(mark))
         .child(
@@ -204,7 +205,7 @@ impl Row {
                         .flex()
                         .items_center()
                         .gap(px(space::X2))
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_dim)
                         .children(self.facts),
                 )
@@ -216,7 +217,7 @@ impl Row {
                         .min_w_0()
                         .truncate()
                         .font_family(crate::ui::code::MONO)
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_dim)
                         .opacity(lit)
                         .child(hint),
@@ -288,7 +289,7 @@ pub fn note(text: String, last: bool, window: &Window) -> AnyElement {
         .py(px(space::X1))
         .pr(px(space::X2_5))
         .pl(px(GLYPH_X))
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text_dim)
         .when(!last, |d| {
             d.child(

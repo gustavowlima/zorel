@@ -5,7 +5,6 @@
 // state, open projects and closed sections are remembered (state/prefs.rs).
 // Row menus and new project: sidebar_actions.rs; the foot (where you work, usage, pause, settings): sidebar_foot.rs.
 // Every place has its screen; a place without a route would show disabled.
-use crate::ui::type_scale::{Step, TypeStep};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -26,6 +25,7 @@ use crate::ui::button::{Button, Size, Variant};
 use crate::ui::icon::{self, icon};
 use crate::ui::{motion, space};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -388,7 +388,7 @@ impl Sidebar {
                     .px(px(space::X1_5))
                     .rounded_full()
                     .bg(p.accent)
-                    .text_xs()
+                    .type_size(Step::Label)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.on_accent)
                     .child(pending.to_string()),
@@ -496,7 +496,7 @@ impl Sidebar {
                         div()
                             .px(px(space::X2_5))
                             .py(px(space::X1_5))
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("nav.emptyProjects").into_owned())
                             .into_any_element(),
@@ -533,7 +533,7 @@ impl Sidebar {
                     let expanded = open_here || Prefs::get(cx).expanded_projects.contains(&project.id);
                     let trailing: AnyElement = match (waiting, running) {
                         (w, _) if w > 0 => div()
-                            .text_xs()
+                            .type_size(Step::Small)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.warning)
                             .child(w.to_string())
@@ -542,7 +542,7 @@ impl Sidebar {
                             .size(icon::XS)
                             .into_any_element(),
                         _ => div()
-                            .text_xs()
+                            .type_size(Step::Small)
                             .text_color(p.text_dim)
                             .child(chats.len().to_string())
                             .into_any_element(),
@@ -694,7 +694,7 @@ impl Sidebar {
                         div()
                             .px(px(space::X2_5))
                             .py(px(space::X1_5))
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("nav.noChats").into_owned())
                             .into_any_element(),

@@ -1,5 +1,6 @@
 // Agent page › Activity: its versions, and restoring one.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl AgentPage {
     pub(super) fn activity(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -29,7 +30,7 @@ impl AgentPage {
                             .flex_none()
                             .w(px(32.))
                             .font_family(crate::ui::code::MONO)
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .child(format!("v{n}")),
                     )
@@ -37,12 +38,12 @@ impl AgentPage {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .child(format!("{who} · {}", format::age(v.at, now, l))),
                     )
                     .child(if i == 0 {
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .child(t!("agent.current").into_owned())
                             .into_any_element()

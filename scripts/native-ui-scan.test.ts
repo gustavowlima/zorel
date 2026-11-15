@@ -105,6 +105,12 @@ describe("the second review's gaps (M1′) all fail", () => {
     write("src/screens/home.rs", `const ODD: f32 = 13.;\n${withLine(".size(ODD)")}`)
     expect(passes()).toBe(false)
   })
+  test("a GPUI font utility, even after --update", () => {
+    write("src/screens/home.rs", withLine(".text_sm()"))
+    expect(passes()).toBe(false)
+    expect(run("--update").exitCode).toBe(0)
+    expect(passes()).toBe(false)
+  })
   test("a thick gpui border", () => {
     write("src/screens/home.rs", withLine(".border_2()"))
     expect(passes()).toBe(false)

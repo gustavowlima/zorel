@@ -15,6 +15,7 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 
 use super::Routines;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     state::store::Method,
@@ -173,12 +174,12 @@ impl Routines {
                                     .child(div().w(px(120.)).child(time)),
                             )
                         })
-                        .child(div().text_sm().text_color(p.text_muted).child(summary))
+                        .child(div().type_size(Step::Body).text_color(p.text_muted).child(summary))
                         .into_any_element(),
                     window,
                 ))
                 .when_some(error.borrow().clone(), |d, e| {
-                    d.child(div().text_sm().text_color(p.danger).child(e))
+                    d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
                 });
             let ready = !f.agent.is_empty()
                 && !name.read(cx).value().trim().is_empty()

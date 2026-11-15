@@ -3,8 +3,8 @@
 // where it goes by part; then what runs in the background now, read every 5 s while the section shows: servers the
 // agents started (Stop), shells (Close), agent sessions (Close), connections (Disconnect), each with its use.
 use super::*;
-use crate::ui::type_scale::{Step, TypeStep};
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     format,
     net::types::{ProcessList, UsageSample},
@@ -152,14 +152,20 @@ impl Settings {
                         .flex_1()
                         .min_w_0()
                         .child(div().truncate().child(title))
-                        .child(div().truncate().text_xs().text_color(p.text_muted).child(detail)),
+                        .child(
+                            div()
+                                .truncate()
+                                .type_size(TypeScale::Small)
+                                .text_color(p.text_muted)
+                                .child(detail),
+                        ),
                 )
                 .child(
                     div()
                         .flex_none()
                         .w(px(64.))
                         .text_right()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(format!("{cpu:.0}%")),
                 )
@@ -168,7 +174,7 @@ impl Settings {
                         .flex_none()
                         .w(px(72.))
                         .text_right()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(format::bytes(memory)),
                 )
@@ -335,13 +341,13 @@ impl Settings {
                         .flex()
                         .items_center()
                         .gap(px(space::X1_5))
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(div().size(px(8.)).rounded_full().bg(color))
                         .child(label),
                 )
-                .child(div().type_step(Step::Title).tabular_nums().child(value))
-                .child(div().type_step(Step::Small).text_color(p.text_muted).child(hint))
+                .child(div().type_step(TypeScale::Title).tabular_nums().child(value))
+                .child(div().type_step(TypeScale::Small).text_color(p.text_muted).child(hint))
         };
         div()
             .flex()
@@ -361,12 +367,11 @@ impl Settings {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .type_step(TypeScale::Lead)
                                     .child(t!(format!("processes.usage.mood.{feeling}")).into_owned()),
                             )
                             .child(
-                                div().text_sm().text_color(p.text_muted).child(
+                                div().type_size(TypeScale::Body).text_color(p.text_muted).child(
                                     t!(
                                         "processes.usage.moodHint",
                                         memory = format::bytes(u.memory),
@@ -385,7 +390,7 @@ impl Settings {
                             .py(px(space::X1))
                             .rounded_full()
                             .bg(crate::ui::motion::fade(p.success, 0.12))
-                            .text_xs()
+                            .type_size(TypeScale::Label)
                             .text_color(p.success)
                             .child(div().size(px(6.)).rounded_full().bg(p.success))
                             .child(t!("processes.usage.live").into_owned()),
@@ -496,7 +501,7 @@ impl Settings {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .text_color(p.text_muted)
                             .child(t!("processes.usage.peak", value = peaks).into_owned()),
                     ),
@@ -505,7 +510,7 @@ impl Settings {
             .when(self.processes.history.len() < 2, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(t!("processes.usage.dayEmpty").into_owned()),
                 )
@@ -550,7 +555,7 @@ fn usage_split(l: &ProcessList, window: &Window) -> Option<AnyElement> {
             .gap(px(space::X3))
             .child(
                 div()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text_muted)
                     .child(t!("processes.usage.split").into_owned()),
@@ -579,7 +584,7 @@ fn usage_split(l: &ProcessList, window: &Window) -> Option<AnyElement> {
                             .flex()
                             .items_center()
                             .gap(px(space::X1_5))
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .child(div().size(px(8.)).rounded_full().bg(*c))
                             .child(div().text_color(p.text_secondary).child(name.clone()))
                             .child(div().text_color(p.text_muted).child(format::bytes(*m)))
