@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agent, Api, type Chat, type Message } from "@zorel/contracts"
+import { type Agent, Api, type Chat, type Memory, type Message } from "@zorel/contracts"
 import { Effect, Layer } from "effect"
 import { Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
@@ -56,6 +56,12 @@ async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unk
 export const listChats = (d: Device): Promise<ReadonlyArray<Chat>> => request(d, (api) => api.chats.list())
 export const listAgents = (d: Device): Promise<ReadonlyArray<Agent>> => request(d, (api) => api.agents.list())
 export const listMessages = (d: Device, chatId: string): Promise<ReadonlyArray<Message>> => request(d, (api) => api.chats.messages({ params: { id: chatId } }))
+export const listMemories = (d: Device): Promise<ReadonlyArray<Memory>> => request(d, (api) => api.memories.list())
+// Keep a proposed memory, or let one go (Discard, Undo): its state. A phone's session may be refused this (the
+// card then says to decide on the computer).
+export const setMemoryState = (d: Device, id: string, state: "active" | "forgotten"): Promise<Memory> =>
+  request(d, (api) => api.memories.update({ params: { id }, payload: { state } }))
+
 // A new chat with one agent on its own model (Recentes' box): the same call the web's Home makes.
 export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">): Promise<Chat> =>
   request(d, (api) => api.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: agent.model } }))

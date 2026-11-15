@@ -147,15 +147,17 @@ export default function Connect() {
           <T kind="body" tone="secondary">
             {t("mobile.connect.doneBody", { team: teamOf(done) })}
           </T>
-          {/* What's worth knowing first: only what this version has (Pending and the browser come with M3). */}
-          <View style={styles.tip}>
-            <T kind="lead" strong="semibold">
-              {t("mobile.connect.tips.askTitle")}
-            </T>
-            <T kind="body" tone="muted">
-              {t("mobile.connect.tips.askBody")}
-            </T>
-          </View>
+          {/* What's worth knowing first: only the places this version has (the browser's tip comes with it). */}
+          {(["ask", "pending"] as const).map((tip) => (
+            <View key={tip} style={styles.tip}>
+              <T kind="lead" strong="semibold">
+                {t(`mobile.connect.tips.${tip}Title`)}
+              </T>
+              <T kind="body" tone="muted">
+                {t(`mobile.connect.tips.${tip}Body`)}
+              </T>
+            </View>
+          ))}
         </ScrollView>
         <View style={styles.footer}>
           <Button label={t("mobile.connect.start")} onPress={() => router.replace("/")} />

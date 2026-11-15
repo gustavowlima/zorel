@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Composer } from "../../composer.tsx"
+import { RequestCard } from "../../decide.tsx"
 import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
@@ -21,7 +22,7 @@ import { listChats, listMessages } from "../../server.ts"
 import { liveRows, savedRows, StepsPill } from "../../steps.tsx"
 import { color, face, margin, radius, size, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows, T, styles as ui } from "../../ui.tsx"
-import { addressed, endingOf, liveLine, membersOf, mergeMessages, type Outgoing, savedLine, unechoed } from "../../view.ts"
+import { addressed, endingOf, liveLine, membersOf, mergeMessages, type Outgoing, questionOptions, savedLine, unechoed } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
@@ -268,29 +269,33 @@ function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Age
   )
 }
 
-// A request waiting on the person, inside the conversation: no face (the reply above has it), an amber outline, the
-// plain title the server words (else its summary) and the exact preview as the agent's own text. Deciding from the
-// phone is M3 (Pending, with biometrics).
+// A request waiting on the person, inside the conversation: the same card as Pendências without a face (the reply
+// above has it), Decline · Approve opening the decision sheet. A question shows what was asked; answering from the
+// phone needs the server's signed answer (spec 021 M3, Back-end), so it says to answer on the computer meanwhile.
 function Request({ approval: a }: { approval: Approval }) {
-  const phrase = a.title && t(a.title.key as MessageKey, a.title.params)
-  const title = phrase && phrase !== a.title?.key ? phrase : a.summary
+  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} />
+  const options = questionOptions(a)
   return (
-    <View style={styles.request} accessible accessibilityLabel={`${t("mobile.chat.waitingYou")}. ${title}`}>
+    <View style={styles.request} accessible accessibilityLabel={`${t("mobile.chat.waitingYou")}. ${a.preview ?? a.summary}`}>
       <T kind="label" strong="semibold" tone="warning">
         {t("mobile.chat.waitingYou")}
       </T>
-      <T kind="lead" strong="semibold">
-        {title}
+      <T kind="lead" strong="semibold" selectable>
+        {a.preview ?? a.summary}
       </T>
-      {a.preview ? (
-        <View style={styles.well}>
-          <T kind="body" tone="secondary" selectable>
-            {a.preview}
-          </T>
+      {options.length > 0 && (
+        <View style={styles.options}>
+          {options.map((o) => (
+            <View key={o} style={styles.option}>
+              <T kind="body" tone="secondary">
+                {o}
+              </T>
+            </View>
+          ))}
         </View>
-      ) : null}
+      )}
       <T kind="small" tone="muted">
-        {t("mobile.chat.approveLater")}
+        {t("mobile.pending.answerOnComputer")}
       </T>
     </View>
   )
@@ -307,5 +312,7 @@ const styles = StyleSheet.create({
   author: { flexDirection: "row", alignItems: "center", gap: space.s },
   replyBody: { gap: space.s, paddingLeft: face.m + space.s },
   request: { gap: space.s, padding: margin.card, borderRadius: radius.card, borderWidth: 1.5, borderColor: color.warning, backgroundColor: color.surface },
-  well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised }
+  well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
+  option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.raised }
 })
