@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { placeName } from "../../chats.tsx"
 import { Composer } from "../../composer.tsx"
 import { RequestCard } from "../../decide.tsx"
+import { Markdown } from "../../markdown.tsx"
 import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
@@ -236,11 +237,7 @@ function Reply({ message: m, agents }: { message: Message; agents: ReadonlyArray
       <Author agentId={m.agentId} agents={agents} at={m.at} />
       <View style={styles.replyBody}>
         {line && <StepsPill line={line} rows={savedRows(m)} />}
-        {m.text ? (
-          <T kind="lead" selectable>
-            {m.text}
-          </T>
-        ) : null}
+        {m.text ? <Markdown text={m.text} /> : null}
         {ending && (
           <T kind="small" tone={ending === "failed" ? "danger" : "muted"}>
             {t(ENDING[ending])}
@@ -259,11 +256,9 @@ function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Age
       <Author agentId={live.agentId} agents={agents} working />
       <View style={styles.replyBody}>
         {line && <StepsPill line={line} rows={liveRows(live.steps)} />}
-        <T kind="lead">
-          {live.text}
-          <T kind="lead" tone="accentText" accessible={false}>
-            {CURSOR}
-          </T>
+        {live.text ? <Markdown text={live.text} live /> : null}
+        <T kind="lead" tone="accentText" accessible={false}>
+          {CURSOR}
         </T>
       </View>
     </View>

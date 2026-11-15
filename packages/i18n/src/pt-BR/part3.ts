@@ -1011,6 +1011,19 @@ export const part3 = {
       discard: "Descartar",
       onComputer: "Decida no computador"
     },
+    md: {
+      image: "Imagem · {alt} · {host}",
+      noAlt: "sem descrição",
+      code: "código",
+      codeOf: "Código, {lang}",
+      copy: "Copiar",
+      copyCode: "Copiar o código",
+      copied: "Copiado",
+      showAll: { one: "Mostrar tudo · {count} linha", other: "Mostrar tudo · {count} linhas" },
+      openTitle: "Abrir {host}?",
+      open: "Abrir",
+      copyLink: "Copiar link"
+    },
     state: {
       running: "Trabalhando",
       waiting: "Esperando você",

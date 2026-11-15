@@ -2619,6 +2619,19 @@ export const en = {
       discard: "Discard",
       onComputer: "Decide on the computer"
     },
+    md: {
+      image: "Image · {alt} · {host}",
+      noAlt: "no description",
+      code: "code",
+      codeOf: "Code, {lang}",
+      copy: "Copy",
+      copyCode: "Copy the code",
+      copied: "Copied",
+      showAll: { one: "Show all · {count} line", other: "Show all · {count} lines" },
+      openTitle: "Open {host}?",
+      open: "Open",
+      copyLink: "Copy link"
+    },
     state: {
       running: "Working",
       waiting: "Waiting for you",
