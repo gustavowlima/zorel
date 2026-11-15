@@ -2462,6 +2462,7 @@ export const en = {
   },
   // The phone app (apps/mobile, spec 021).
   mobile: {
+    // M1's words, until its screens give way to M2's (removed in the same branch).
     pair: {
       title: "Pair with Zorel",
       intro: "Type your Zorel server's address and the code you got: an invite, or one made on your computer in Settings › Team › Connect another computer.",
@@ -2491,11 +2492,6 @@ export const en = {
         signed_out: "This phone was removed from the server. Ask for a new code."
       }
     },
-    removed: {
-      title: "This phone was removed",
-      body: "{server} no longer accepts this phone. Ask for a new code to pair it again.",
-      again: "Pair again"
-    },
     chats: {
       title: "Chats",
       empty: "No chats yet",
@@ -2506,7 +2502,130 @@ export const en = {
       unpairTitle: "Unpair this phone?",
       unpairBody: "It forgets {server}. Remove it on your computer too, in Settings › Team › Devices."
     },
-    state: { running: "Working", waiting: "Waiting for you", failed: "Failed" },
+    connect: {
+      welcomeTitle: "Use Zorel on your phone",
+      welcomeBody: "Talk to your team and approve requests from anywhere.",
+      scan: "Scan the QR on the computer",
+      scanHint: "On the computer: Settings › Phone",
+      invite: "I got an invite",
+      inviteHint: "Tap the link someone sent you",
+      manual: "Type the code instead",
+      cameraTitle: "Point at the QR on the computer",
+      cameraBody: "It's in Settings › Phone, in Zorel on the computer.",
+      allowCamera: "Allow the camera",
+      cameraWhy: "The camera only reads the QR.",
+      notZorel: "This QR isn't from Zorel. Get a new one on the computer.",
+      inviteTitle: "Join the {team} team",
+      inviteBody: "You'll see conversations and approve the agents' requests.",
+      inviteName: "What should the team call you?",
+      join: "Join",
+      secure: "Secure connection to {address}",
+      manualTitle: "Type the code",
+      manualBody: "On the computer, open Settings › Phone for the address and code.",
+      address: "Zorel address",
+      addressExample: "zorel.yourcompany.com",
+      addressInvalid: "Type Zorel's secure address (https), like zorel.yourcompany.com.",
+      code: "Code",
+      codeExample: "K7Q4-M2XB-9TRD",
+      codeFormat: "A code has 12 letters and numbers, like K7Q4-M2XB-9TRD.",
+      person: "Your name",
+      phoneName: "This phone's name",
+      defaultPhoneName: "My phone",
+      connect: "Connect",
+      connecting: "Connecting securely…",
+      retry: "Try again",
+      wait: "Try again in {count} s",
+      doneTitle: "All set, {name}!",
+      doneTitleNoName: "All set!",
+      doneBody: "Your phone is connected to {team}.",
+      start: "Get started",
+      tips: {
+        askTitle: "Ask anything",
+        askBody: "Write as in a chat. The team does the rest.",
+        pendingTitle: "Pending",
+        pendingBody: "When an agent needs your OK, it shows up here.",
+        browserTitle: "Browser",
+        browserBody: "See what the agents do on websites and help if needed."
+      },
+      error: {
+        not_a_server: "We couldn't find Zorel at this address. Check with whoever sent the invite.",
+        wrong_server: "This QR isn't from your Zorel. Get a new one on the computer.",
+        code_invalid: "This code was already used or has expired. Ask for a new one.",
+        name_needed: "This code is an invite: type your name to join.",
+        unreachable: "Can't reach Zorel. Check your internet and try again.",
+        too_many: "Too many tries. Wait a minute and try again.",
+        refused: "Zorel didn't accept this phone. Ask for a new code and try again.",
+        signed_out: "This phone was disconnected. Ask for a new invite.",
+        clock: "This phone's clock is off. Set the time to automatic and try again."
+      }
+    },
+    removed: {
+      title: "This phone was disconnected",
+      body: "{team} no longer accepts this phone. Ask for a new invite.",
+      again: "Connect again"
+    },
+    tour: {
+      step: "Tip {n} of {total}",
+      menuTitle: "Your menu is here",
+      menuBody: "Pending, conversations, the browser and settings. The orange dot tells you when someone needs you.",
+      composerTitle: "Write as in a chat",
+      composerBody: "Ask anything. The team decides who does it.",
+      gotIt: "Got it"
+    },
+    menu: {
+      button: { one: "Menu, {count} pending", other: "Menu, {count} pending" },
+      buttonNone: "Menu",
+      close: "Close the menu",
+      recent: "Recent",
+      connected: "Connected",
+      disconnect: "Disconnect this phone",
+      disconnectTitle: "Disconnect this phone?",
+      disconnectBody: "It forgets {team}. Remove it on the computer too, in Settings › Phone.",
+      disconnectConfirm: "Disconnect"
+    },
+    recent: {
+      title: "Recent",
+      emptyTitle: "No conversations yet",
+      emptyBody: "Start one below or on the computer.",
+      offlineTitle: "Offline",
+      offlineBody: "Showing what was already here. Trying again…",
+      failed: "Couldn't load the conversations.",
+      retry: "Try again",
+      untitled: "New conversation",
+      by: "{name}: {text}",
+      unread: "unread",
+      loading: "Loading conversations"
+    },
+    state: {
+      running: "Working",
+      waiting: "Waiting for you",
+      failed: "Failed · tap to see"
+    },
+    chat: {
+      back: "Back to {place}",
+      placeholder: "Message {name}",
+      placeholderNew: "Ask anything…",
+      send: "Send",
+      stop: "Stop {name}'s reply",
+      answers: "{name} answers",
+      pick: "Choose who answers. Now: {name}",
+      whoTitle: "Who answers?",
+      whoBody: "If you're not sure, leave it to {name}, who answers and calls whoever is needed.",
+      recommended: "recommended",
+      chosen: "chosen",
+      reconnecting: "Reconnecting… picking up where it left off.",
+      notSent: "Not sent",
+      tryAgain: "Try again",
+      finished: "{name} finished replying",
+      waitingYou: "Waiting for you",
+      approveLater: "Approving from the phone comes in the next version. For now, decide on the computer.",
+      steps: { one: "{count} step", other: "{count} steps" },
+      working: "Working",
+      openSteps: "Show what was done",
+      closeSteps: "Hide what was done",
+      failed: "Couldn't open this conversation.",
+      empty: "Start the conversation"
+    },
     cancel: "Cancel"
   }
 }
