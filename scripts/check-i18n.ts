@@ -4,6 +4,7 @@
 import { parse } from "@babel/parser"
 import { Glob } from "bun"
 import { relative } from "node:path"
+import { compareTerms, type Terms, terms } from "./i18n-terms.ts"
 
 const ROOT = new URL("../apps/web/", import.meta.url).pathname
 const PROPS = new Set(["placeholder", "aria-label", "title", "label", "description", "confirmLabel", "hint", "content", "alt", "subtitle"])
@@ -57,22 +58,20 @@ for await (const abs of new Glob("src/**/*.rs").scan({ cwd: NATIVE, absolute: tr
   })
 }
 
-// Plain words where anyone starts (Home, the sidebar, Pendências, the first run): no engineering jargon in pt-BR, and
-// none of the names the glossary retired (the design spec's list plus ours). "Notificações" names the system notices
-// only, so a key about notifications may use it. KNOWN holds what still waits for the glossary pass (Skills →
-// Habilidades); a new term anywhere here fails.
-const PLAIN = ["home", "nav", "inbox", "firstRun"]
-const JARGON = /\b(?:tokens?|diff|MCP|skills?|CLI|turnos?|workspace|prompt|commit|pull request|webhook|sandbox|Builder)\b/i
-const NOTICES = /\bNotifica(?:ções|ção)\b/i
-const KNOWN = new Set(["nav.skills", "inbox.betterSkill"])
+// Plain words in the whole pt-BR interface (scripts/i18n-terms.ts): no new engineering jargon and none of the names
+// the glossary retired. What exists today is frozen per (key, term) in packages/i18n/retired-terms.json: a new pair
+// fails, and so does a paid one until `bun scripts/check-i18n.ts --update` locks it in.
+const TERMS = new URL("../packages/i18n/retired-terms.json", import.meta.url).pathname
 const pt = JSON.parse(await Bun.file(`${NATIVE}locales/pt-BR.json`).text()) as Record<string, unknown>
-const plain = (node: unknown, path: string): void => {
-  if (typeof node === "string") {
-    const retired = JARGON.test(node) || (NOTICES.test(node) && !/notif/i.test(path))
-    if (retired && !KNOWN.has(path)) problems.push(`  pt-BR ${path}: "${node}" uses a technical or retired term (see the glossary)`)
-  } else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) plain(v, `${path}.${k}`)
+const used = terms(pt)
+if (process.argv.includes("--update")) {
+  await Bun.write(TERMS, `${JSON.stringify(used, null, 2)}\n`)
+  console.log(`retired-terms.json atualizado: ${Object.values(used).flat().length} pares em ${Object.keys(used).length} chaves.`)
 }
-for (const ns of PLAIN) plain(pt[ns], ns)
+const frozen: Terms = (await Bun.file(TERMS).exists()) ? await Bun.file(TERMS).json() : {}
+const { added, removed } = compareTerms(frozen, used)
+for (const pair of added) problems.push(`  pt-BR ${pair}: technical or retired term (see the glossary)`)
+for (const pair of removed) problems.push(`  pt-BR ${pair}: paid off; run \`bun scripts/check-i18n.ts --update\` to lock it in`)
 
 if (problems.length) {
   console.error(`check:i18n falhou, texto fora do catálogo (use t() de @zorel/i18n):\n${problems.join("\n")}`)

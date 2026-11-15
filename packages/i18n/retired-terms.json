@@ -1,0 +1,415 @@
+{
+  "accounts.intro": [
+    "cli"
+  ],
+  "agent.mem.learnsUndo": [
+    "skill"
+  ],
+  "agent.monthlyLimit": [
+    "token"
+  ],
+  "agent.monthlyLimitHint": [
+    "token"
+  ],
+  "agent.perm.connectorHint": [
+    "mcp"
+  ],
+  "agent.perm.filesHint.full": [
+    "sandbox"
+  ],
+  "agent.replyLimit": [
+    "token"
+  ],
+  "agent.skillsTab.action": [
+    "skill"
+  ],
+  "agent.skillsTab.empty": [
+    "skill"
+  ],
+  "agent.skillsTab.emptyHint": [
+    "skill"
+  ],
+  "agent.skillsTab.errorTitle": [
+    "skill"
+  ],
+  "agent.skillsTab.hint": [
+    "skill"
+  ],
+  "agent.skillsTab.limitsNote": [
+    "skill"
+  ],
+  "agent.skillsTab.nativeBody": [
+    "skill"
+  ],
+  "agent.skillsTab.nativeTitle": [
+    "skill"
+  ],
+  "agent.skillsTab.onlyOne": [
+    "skill"
+  ],
+  "agent.skillsTab.openKnowledge": [
+    "skill"
+  ],
+  "agent.skillsTab.title": [
+    "skill"
+  ],
+  "agent.tabs.memory": [
+    "skill"
+  ],
+  "agent.tokens": [
+    "token"
+  ],
+  "agent.usageHint": [
+    "token",
+    "turno"
+  ],
+  "agents.emptyHint": [
+    "builder"
+  ],
+  "audit.actions.git_committed": [
+    "commit"
+  ],
+  "audit.actions.git_pr_created": [
+    "pull request"
+  ],
+  "audit.actions.mcp_server_added": [
+    "mcp"
+  ],
+  "audit.actions.mcp_server_removed": [
+    "mcp"
+  ],
+  "audit.actions.mcp_server_updated": [
+    "mcp"
+  ],
+  "audit.actions.turn_undone": [
+    "turno"
+  ],
+  "audit.kinds.tools": [
+    "mcp"
+  ],
+  "builder.conversation": [
+    "builder"
+  ],
+  "builder.failedTitle": [
+    "builder"
+  ],
+  "builder.introBody": [
+    "builder"
+  ],
+  "builder.noModel": [
+    "builder"
+  ],
+  "builder.powersHint": [
+    "builder"
+  ],
+  "builder.proposedBy": [
+    "builder"
+  ],
+  "builder.subtitle": [
+    "builder"
+  ],
+  "channels.paste": [
+    "token"
+  ],
+  "channels.removeTitle": [
+    "token"
+  ],
+  "channels.saveFailed": [
+    "token"
+  ],
+  "channels.token": [
+    "token"
+  ],
+  "channels.tokenFromEnv": [
+    "token"
+  ],
+  "channels.tokenSavedHint": [
+    "token"
+  ],
+  "chat.monthlyLimit": [
+    "token"
+  ],
+  "chat.rewindFailed": [
+    "turno"
+  ],
+  "composer.placeholder": [
+    "skill"
+  ],
+  "composer.skills": [
+    "skill"
+  ],
+  "computer.ownHost": [
+    "sandbox"
+  ],
+  "computer.ownNone": [
+    "sandbox"
+  ],
+  "connectors.createToken": [
+    "token"
+  ],
+  "connectors.intro": [
+    "token"
+  ],
+  "connectors.token": [
+    "token"
+  ],
+  "connectors.tokenPlaceholder": [
+    "token"
+  ],
+  "context.estimate": [
+    "token"
+  ],
+  "context.lastRead": [
+    "token"
+  ],
+  "context.ofWindow": [
+    "token"
+  ],
+  "context.parts.skills": [
+    "skill"
+  ],
+  "context.tokensOnly": [
+    "token"
+  ],
+  "context.windowUnknown": [
+    "token"
+  ],
+  "failover.empty": [
+    "turno"
+  ],
+  "failover.intro": [
+    "turno"
+  ],
+  "failover.perToken": [
+    "token"
+  ],
+  "flows.triggerHint.webhook": [
+    "webhook"
+  ],
+  "git.ahead.one": [
+    "commit"
+  ],
+  "git.committed": [
+    "commit"
+  ],
+  "git.createPr": [
+    "pull request"
+  ],
+  "git.message": [
+    "commit"
+  ],
+  "git.noPr": [
+    "pull request"
+  ],
+  "git.openPr": [
+    "pull request"
+  ],
+  "git.prBody": [
+    "pull request"
+  ],
+  "git.prCreated": [
+    "pull request"
+  ],
+  "git.prTitle": [
+    "pull request"
+  ],
+  "git.pullRequest": [
+    "pull request"
+  ],
+  "git.push.one": [
+    "commit"
+  ],
+  "git.updatesPr": [
+    "pull request"
+  ],
+  "inbox.betterSkill": [
+    "skill"
+  ],
+  "keys.intro": [
+    "cli"
+  ],
+  "knowledge.newSkill": [
+    "skill"
+  ],
+  "knowledge.skill": [
+    "skill"
+  ],
+  "mcp.emptyHint": [
+    "mcp"
+  ],
+  "mcp.urlHint": [
+    "mcp"
+  ],
+  "memory.approvalHint": [
+    "skill"
+  ],
+  "model.agentCli": [
+    "cli"
+  ],
+  "model.cliDefault": [
+    "cli"
+  ],
+  "model.notes.default": [
+    "cli"
+  ],
+  "model.providers.gemini-cli": [
+    "cli"
+  ],
+  "nav.skills": [
+    "skill"
+  ],
+  "newRoutine.summary.script": [
+    "webhook"
+  ],
+  "newRoutine.tellMeHint": [
+    "notificações"
+  ],
+  "providers.cliInstallHints.gemini": [
+    "cli"
+  ],
+  "providers.names.gemini": [
+    "cli"
+  ],
+  "routines.copyHook": [
+    "webhook"
+  ],
+  "routines.hint": [
+    "webhook"
+  ],
+  "routines.outsideNote": [
+    "webhook"
+  ],
+  "routines.runs.tokens": [
+    "token"
+  ],
+  "routines.runs.trigger.webhook": [
+    "webhook"
+  ],
+  "settings.addToken": [
+    "token"
+  ],
+  "settings.needsToken": [
+    "token"
+  ],
+  "settings.servers": [
+    "mcp"
+  ],
+  "settings.skills": [
+    "skill"
+  ],
+  "settings.skillsNote": [
+    "skill"
+  ],
+  "setup.cloudflareSteps": [
+    "token"
+  ],
+  "setup.cloudflareToken": [
+    "token"
+  ],
+  "skills.native": [
+    "skill"
+  ],
+  "skills.nativeHint": [
+    "skill"
+  ],
+  "skills.new": [
+    "skill"
+  ],
+  "skills.noMatch": [
+    "skill"
+  ],
+  "skills.noneYet": [
+    "skill"
+  ],
+  "skills.search": [
+    "skill"
+  ],
+  "skills.title": [
+    "skill"
+  ],
+  "status.failed": [
+    "turno"
+  ],
+  "storage.categories.workspaces": [
+    "workspace"
+  ],
+  "storage.cleanups.orphansHint": [
+    "workspace"
+  ],
+  "storage.move.confirmTitle": [
+    "workspace"
+  ],
+  "storage.move.export": [
+    "workspace"
+  ],
+  "storage.move.import": [
+    "workspace"
+  ],
+  "storage.move.importHint": [
+    "workspace"
+  ],
+  "usage.avgTurn": [
+    "turno"
+  ],
+  "usage.chart.tokens": [
+    "token"
+  ],
+  "usage.costHint": [
+    "token"
+  ],
+  "usage.empty": [
+    "turno"
+  ],
+  "usage.metricTokens": [
+    "token"
+  ],
+  "usage.noTopTurns": [
+    "turno"
+  ],
+  "usage.shareOfCost": [
+    "token"
+  ],
+  "usage.shareOfTokens": [
+    "token"
+  ],
+  "usage.tokens": [
+    "token"
+  ],
+  "usage.tokensInOut": [
+    "token"
+  ],
+  "usage.topTurns": [
+    "turno"
+  ],
+  "usage.totalTokens": [
+    "token"
+  ],
+  "usage.turnCount.one": [
+    "turno"
+  ],
+  "usage.turnCount.other": [
+    "turno"
+  ],
+  "usage.unpricedTokens": [
+    "token"
+  ],
+  "usedBy.goneHint": [
+    "skill"
+  ],
+  "usedBy.hint": [
+    "skill"
+  ],
+  "workspace.loadingDiff": [
+    "diff"
+  ],
+  "workspace.noChangesHint": [
+    "diff",
+    "turno"
+  ],
+  "workspace.undoBody": [
+    "turno"
+  ],
+  "workspace.undoTitle": [
+    "turno"
+  ]
+}
