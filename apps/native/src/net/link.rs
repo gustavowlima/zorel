@@ -181,6 +181,60 @@ pub struct Pairing {
     pub qr: Option<String>,
 }
 
+/// What a device is (the contract's DeviceKind): what it said when it claimed its code. Servers before `kind`, and any
+/// kind this app doesn't know, read as a computer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    Phone,
+    #[default]
+    #[serde(other)]
+    Computer,
+}
+
+/// One row of GET /api/devices (the contract's DeviceSummary). Hand-written as Pairing is: the device routes aren't in
+/// the wire schema build.rs reads.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSummary {
+    pub id: String,
+    #[serde(default)]
+    pub person_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: DeviceKind,
+    /// When it connected (epoch ms).
+    #[serde(default)]
+    pub created_at: Option<f64>,
+    /// When it last signed in (epoch ms); None before its first time.
+    #[serde(default)]
+    pub used_at: Option<f64>,
+}
+
+/// GET /api/devices: a member's own devices; an admin's answer holds everyone's.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct DeviceList {
+    pub devices: Vec<DeviceSummary>,
+}
+
+impl DeviceList {
+    /// The person this computer belongs to (its own row's), when the list has it.
+    pub fn owner(&self, here: Option<&str>) -> Option<&str> {
+        let here = here?;
+        self.devices.iter().find(|d| d.id == here).map(|d| d.person_id.as_str())
+    }
+
+    /// The devices of this computer's person; all of them when the list doesn't say whose this computer is.
+    pub fn mine(&self, here: Option<&str>) -> Vec<&DeviceSummary> {
+        let owner = self.owner(here);
+        self.devices
+            .iter()
+            .filter(|d| owner.is_none_or(|o| d.person_id == o))
+            .collect()
+    }
+}
+
 /// Pairs with `origin` by a code typed in the app; an invite's code also needs the person's name (else NameNeeded).
 pub async fn pair(origin: String, code: String, person: Option<String>) -> Result<Device, LinkError> {
     claim(origin, &code, person).await

@@ -17,7 +17,7 @@ use super::{Section, Settings, confirm_text, group, note, row};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
-    net::link::Pairing,
+    net::link::{DeviceList, DeviceSummary, Pairing},
     runtime,
     state::{remote::Remote, store::Method},
     theme::{self, tokens},
@@ -33,11 +33,11 @@ const POLL: Duration = Duration::from_secs(3);
 pub struct Phone {
     pairing: Option<Remote<Pairing>>,
     /// GET /api/devices (the person's own; an admin's answer holds everyone's, filtered by person here).
-    devices: Option<Remote<Value>>,
+    devices: Option<Remote<DeviceList>>,
     /// The device ids when the QR was made: a new one is the phone that read it.
     known: Option<HashSet<String>>,
-    /// The phone that just connected (its name).
-    connected: Option<String>,
+    /// The phone that just connected.
+    connected: Option<DeviceSummary>,
     /// The typed code shown instead of only the QR.
     typing: bool,
     polling: bool,
@@ -50,29 +50,26 @@ impl Phone {
             && matches!(&self.pairing, Some(Remote::Ready(p)) if p.expires_at <= 0. || p.expires_at > format::now_ms())
     }
 
-    /// The devices read again: a device that wasn't there when the QR was made is the phone that read it.
-    fn seen(&mut self, devices: Value) {
+    /// The devices read again: a device of this computer's person (`here` is this computer's id) that wasn't there
+    /// when the QR was made is the phone that read it. An admin's list holds everyone's: someone else's new device is
+    /// theirs, and the QR keeps waiting. Without this computer's row nobody can tell whose a device is, so none counts.
+    fn seen(&mut self, devices: DeviceList, here: Option<&str>) {
         if let Some(known) = &self.known
             && self.connected.is_none()
-            && let Some(new) = devices["devices"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|d| d["id"].as_str().is_some_and(|id| !known.contains(id)))
+            && let Some(owner) = devices.owner(here)
+            && let Some(new) = devices
+                .devices
+                .iter()
+                .find(|d| d.person_id == owner && !known.contains(&d.id))
         {
-            self.connected = Some(new["name"].as_str().unwrap_or_default().to_string());
+            self.connected = Some(new.clone());
         }
         self.devices = Some(Remote::Ready(devices));
     }
 }
 
-fn ids(devices: &Value) -> HashSet<String> {
-    devices["devices"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|d| d["id"].as_str().map(String::from))
-        .collect()
+fn ids(devices: &DeviceList) -> HashSet<String> {
+    devices.devices.iter().map(|d| d.id.clone()).collect()
 }
 
 /// The QR as dark squares on a white tile (QR_SIZE with at least QR_MARGIN around): whole-pixel squares, so no seam
@@ -116,6 +113,17 @@ fn qr_tile(text: &str, faded: bool) -> Option<Div> {
 }
 
 impl Settings {
+    /// This computer's device id on the team server.
+    fn phone_here(&self, cx: &App) -> Option<String> {
+        self.store
+            .read(cx)
+            .http
+            .credential
+            .device
+            .as_ref()
+            .map(|d| d.id.clone())
+    }
+
     fn phone_bearer(&self, cx: &App) -> Option<(std::sync::Arc<crate::net::link::Device>, (&'static str, String))> {
         let http = &self.store.read(cx).http;
         let device = http.credential.device.clone()?;
@@ -134,7 +142,7 @@ impl Settings {
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move {
-                let devices = http.get::<Value>("/api/devices").await.ok();
+                let devices = http.get::<DeviceList>("/api/devices").await.ok();
                 (device.pairing(bearer).await, devices)
             })
             .await;
@@ -159,7 +167,7 @@ impl Settings {
     fn phone_devices(&mut self, cx: &mut Context<Self>) {
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
-            let got = runtime::spawn(async move { http.get::<Value>("/api/devices").await }).await;
+            let got = runtime::spawn(async move { http.get::<DeviceList>("/api/devices").await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.phone.devices = Some(match got {
                     Ok(Ok(v)) => Remote::Ready(v),
@@ -191,11 +199,12 @@ impl Settings {
                     break;
                 }
                 let http = http.clone();
-                let got = runtime::spawn(async move { http.get::<Value>("/api/devices").await }).await;
+                let got = runtime::spawn(async move { http.get::<DeviceList>("/api/devices").await }).await;
                 let done = this
                     .update(cx, |this, cx| {
-                        if let Ok(Ok(v)) = got {
-                            this.phone.seen(v);
+                        if let Ok(Ok(list)) = got {
+                            let here = this.phone_here(cx);
+                            this.phone.seen(list, here.as_deref());
                         }
                         cx.notify();
                         !this.phone.waiting()
@@ -271,7 +280,7 @@ impl Settings {
                 .child(body)
                 .into_any_element()
         };
-        if let Some(name) = self.phone.connected.clone() {
+        if let Some(name) = self.phone.connected.as_ref().map(|d| d.name.clone()) {
             return card(
                 div()
                     .flex()
@@ -489,31 +498,15 @@ impl Settings {
             }
             _ => return crate::ui::skeleton::rows("phone-devices-sk", 2, window, cx),
         };
-        let here = self
-            .store
-            .read(cx)
-            .http
-            .credential
-            .device
-            .as_ref()
-            .map(|d| d.id.clone());
-        let all: Vec<Value> = devices["devices"].as_array().cloned().unwrap_or_default();
+        let here = self.phone_here(cx);
         // Only this person's (an admin's answer lists everyone's): the ones of this computer's person.
-        let me = all
-            .iter()
-            .find(|d| d["id"].as_str() == here.as_deref())
-            .and_then(|d| d["personId"].as_str().map(String::from));
-        let mine: Vec<&Value> = all
-            .iter()
-            .filter(|d| me.is_none() || d["personId"].as_str() == me.as_deref())
-            .collect();
+        let mine = devices.mine(here.as_deref());
         let now = format::now_ms();
         let mut rows: Vec<AnyElement> = mine
             .iter()
             .map(|d| {
-                let id = d["id"].as_str().unwrap_or_default().to_string();
-                let name = d["name"].as_str().unwrap_or_default().to_string();
-                let hint = match (d["usedAt"].as_f64(), d["createdAt"].as_f64()) {
+                let (id, name) = (d.id.clone(), d.name.clone());
+                let hint = match (d.used_at, d.created_at) {
                     (Some(used), _) => t!("phone.used", when = format::time(used, now, format::lang())).into_owned(),
                     (None, Some(made)) => {
                         t!("phone.since", date = format::day_month(made, format::lang())).into_owned()
@@ -562,7 +555,7 @@ impl Settings {
                 row(name, hint, control, p)
             })
             .collect();
-        if mine.iter().all(|d| d["id"].as_str() == here.as_deref()) {
+        if mine.iter().all(|d| Some(d.id.as_str()) == here.as_deref()) {
             rows.push(note(t!("phone.none").into_owned(), p));
         }
         group(t!("phone.devices").into_owned(), rows, p).into_any_element()
@@ -574,7 +567,11 @@ mod tests {
     use serde_json::json;
 
     use super::{Phone, ids, qr_tile};
-    use crate::{format, net::link::Pairing, state::remote::Remote};
+    use crate::{
+        format,
+        net::link::{DeviceKind, DeviceList, Pairing},
+        state::remote::Remote,
+    };
 
     fn pairing(expires_at: f64) -> Pairing {
         Pairing {
@@ -584,20 +581,83 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_device_that_was_not_there_is_the_phone_that_read_the_qr() {
-        let before = json!({ "devices": [{ "id": "mac", "name": "MacBook" }] });
-        let mut phone = Phone {
-            known: Some(ids(&before)),
+    fn list(value: serde_json::Value) -> DeviceList {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn waiting_since(before: &DeviceList) -> Phone {
+        Phone {
+            known: Some(ids(before)),
             pairing: Some(Remote::Ready(pairing(0.))),
             ..Default::default()
-        };
+        }
+    }
+
+    #[test]
+    fn a_device_that_was_not_there_is_the_phone_that_read_the_qr() {
+        let before = list(json!({ "devices": [{ "id": "mac", "personId": "bia", "name": "MacBook" }] }));
+        let mut phone = waiting_since(&before);
         assert!(phone.waiting());
-        phone.seen(before);
+        phone.seen(before, Some("mac"));
         assert_eq!(phone.connected, None);
-        phone.seen(json!({ "devices": [{ "id": "mac", "name": "MacBook" }, { "id": "ip", "name": "iPhone de Ana" }] }));
-        assert_eq!(phone.connected.as_deref(), Some("iPhone de Ana"));
+        phone.seen(
+            list(json!({ "devices": [
+                { "id": "mac", "personId": "bia", "name": "MacBook" },
+                { "id": "ip", "personId": "bia", "name": "iPhone de Bia", "kind": "phone" }
+            ] })),
+            Some("mac"),
+        );
+        assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone de Bia"));
         assert!(!phone.waiting());
+    }
+
+    #[test]
+    fn someone_elses_new_device_is_not_this_persons_phone() {
+        // An admin's list holds everyone's: Ana connecting her phone while Bia's QR shows isn't Bia's phone.
+        let before = list(json!({ "devices": [
+            { "id": "mac", "personId": "bia", "name": "MacBook" },
+            { "id": "pc", "personId": "ana", "name": "PC de Ana" }
+        ] }));
+        let mut phone = waiting_since(&before);
+        phone.seen(
+            list(json!({ "devices": [
+                { "id": "mac", "personId": "bia", "name": "MacBook" },
+                { "id": "pc", "personId": "ana", "name": "PC de Ana" },
+                { "id": "ip-ana", "personId": "ana", "name": "iPhone de Ana", "kind": "phone" }
+            ] })),
+            Some("mac"),
+        );
+        assert_eq!(phone.connected, None);
+        assert!(phone.waiting(), "Bia's QR still works and nobody used it");
+        // Without this computer's row, nobody can tell whose a new device is.
+        phone.seen(
+            list(json!({ "devices": [{ "id": "ip-bia", "personId": "bia", "name": "iPhone de Bia" }] })),
+            Some("mac"),
+        );
+        assert_eq!(phone.connected, None);
+    }
+
+    #[test]
+    fn a_device_row_says_its_kind_and_older_servers_mean_a_computer() {
+        let got = list(json!({ "devices": [
+            { "id": "a", "personId": "p", "name": "iPhone", "kind": "phone", "createdAt": 1.0, "usedAt": null },
+            { "id": "b", "personId": "p", "name": "MacBook", "createdAt": 2.0 },
+            { "id": "c", "personId": "p", "name": "Tablet", "kind": "tablet", "createdAt": 3.0, "usedAt": 4.0 }
+        ] }));
+        let kinds: Vec<DeviceKind> = got.devices.iter().map(|d| d.kind).collect();
+        assert_eq!(kinds, [DeviceKind::Phone, DeviceKind::Computer, DeviceKind::Computer]);
+        assert_eq!(got.devices[2].used_at, Some(4.));
+        assert_eq!(got.mine(Some("a")).len(), 3);
+        let everyone = list(json!({ "devices": [
+            { "id": "a", "personId": "p", "name": "MacBook" },
+            { "id": "b", "personId": "q", "name": "PC" }
+        ] }));
+        assert_eq!(everyone.mine(Some("a")).len(), 1);
+        assert_eq!(
+            everyone.mine(None).len(),
+            2,
+            "a list that doesn't say whose this computer is shows all"
+        );
     }
 
     #[test]
