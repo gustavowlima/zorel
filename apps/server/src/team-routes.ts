@@ -7,7 +7,7 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { auditRaw, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
-import { codeHash, issueCode } from "./pairing.ts"
+import { codeHash, issueCode, pairingOffer } from "./pairing.ts"
 
 const decodeRename = Schema.decodeUnknownOption(TeamRename)
 
@@ -18,8 +18,9 @@ const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSuccee
 const INVITE_MS = 24 * 60 * 60 * 1000 // an invite lasts a day (FR-005)
 const owners = (a: ZorelAuth) => (a.db.query("SELECT COUNT(*) AS n FROM auth_members WHERE role LIKE '%owner%'").get() as { n: number }).n
 
-// `live`: the open sockets (live-sessions.ts), cut when someone is removed or their role or projects change.
-export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<void> = async () => {}, live = new LiveSessions()) {
+// `live`: the open sockets (live-sessions.ts), cut when someone is removed or their role or projects change. `server`:
+// its address and identity key's fingerprint, for the QR and link of an invite or a code for a lost device.
+export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<void> = async () => {}, live = new LiveSessions(), server?: { url: string; fp: string }) {
   // The signed-in person, else 401; an admin action also needs an admin.
   const who = (req: HttpServerRequest.HttpServerRequest, admin: boolean) =>
     Effect.promise(() => personOf(a, headersOf(req))).pipe(
@@ -69,7 +70,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       if (role === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403) // only an owner makes owners
       const made = issueCode(a.db, { role }, INVITE_MS)
       log(me, "team.invited", { type: "invitation", id: codeHash(made.code), name: role })
-      return reply(made)
+      return reply(server ? pairingOffer(made, server) : made) // with its QR and link: the phone checks the server key
     })
   )
 
@@ -94,7 +95,8 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       if (!role) return reply({ error: "not_found" }, 404)
       if (role === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
       log(me, "device.code_made", { type: "person", id: userId, name: userId })
-      return reply(issueCode(a.db, { personId: userId }))
+      const made = issueCode(a.db, { personId: userId })
+      return reply(server ? pairingOffer(made, server) : made)
     })
   )
 

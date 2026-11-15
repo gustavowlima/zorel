@@ -216,3 +216,20 @@ test("the team's name: an admin gives it, the phone reads it before connecting; 
   expect((await rename("Outro nome", null)).status).toBe(403) // no session: the guard
   expect((await serverInfo(URL_, http)).name).toBe("Loja Aurora")
 })
+
+test("an invite comes with the QR and the link the phone reads, naming this server's key", async () => {
+  const owner = (a.db.query("SELECT userId FROM auth_members WHERE role LIKE '%owner%' LIMIT 1").get() as { userId: string }).userId
+  const phone = await claim({ url: URL_, code: issueCode(a.db, { personId: owner }).code }, "Pixel 8", newSecretKey(random(48)), http)
+  const token = (await openSession(phone, http, nonce())).token
+  const body = JSON.stringify({ role: "member" })
+  const made = await http(`${URL_}/api/team/invitations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...signedHeaders(phone, "POST", "/api/team/invitations", body, nonce()) },
+    body
+  })
+  expect(made.status).toBe(200)
+  const invite = (await made.json()) as { code: string; qr: string; link: string }
+  expect(parsePairing(invite.qr)).toEqual({ url: URL_, code: invite.code, fp: fingerprint })
+  const link = new URL(invite.link)
+  expect([link.protocol, link.host, link.searchParams.get("url"), link.searchParams.get("code"), link.searchParams.get("fp")]).toEqual(["zorel:", "pair", URL_, invite.code, fingerprint])
+})
