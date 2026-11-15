@@ -1,7 +1,7 @@
 // Getting around (design spec §4): no tab bar. A place's top has its large title on the left and, on the right, the
 // menu button (logo, an amber dot when someone waits on you, a chevron) that opens a floating menu anchored right. An
 // open screen's top has only a back icon, named "Back to {place}"; the iOS edge swipe and Android's Back do the same
-// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser), and
+// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser, M4), and
 // the button counts what waits on the person in Pending: requests, questions and memories.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
@@ -15,12 +15,13 @@ import { T, styles as ui, type ViewRef } from "./ui.tsx"
 import { usePending } from "./pending.tsx"
 import { color, logoSize, margin, radius, size, space } from "./theme.ts"
 
-export type Place = "home" | "pending" | "recent"
-type Href = "/" | "/pending" | "/recent"
+export type Place = "home" | "pending" | "recent" | "browser"
+type Href = "/" | "/pending" | "/recent" | "/browser"
 const PLACES: ReadonlyArray<{ id: Place; href: Href; label: () => string }> = [
   { id: "home", href: "/", label: () => t("mobile.menu.home") },
   { id: "pending", href: "/pending", label: () => t("mobile.menu.pending") },
-  { id: "recent", href: "/recent", label: () => t("mobile.menu.recent") }
+  { id: "recent", href: "/recent", label: () => t("mobile.menu.recent") },
+  { id: "browser", href: "/browser", label: () => t("mobile.menu.browser") }
 ]
 
 // A place's top: the large title on the left, the screen's actions and the menu button on the right.

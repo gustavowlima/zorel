@@ -70,7 +70,9 @@ export const size = {
   menuWidth: 300,
   menuItem: 50,
   stepPill: 34,
-  send: 44
+  send: 44,
+  toolbar: 52, // the browser's bar in control, the terminal's keys
+  thumb: 96 // a tab's thumbnail
 } as const
 
 export const face = { xl: 44, l: 34, m: 26, s: 20 } as const
