@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
+import { pairingCodeKey } from "@zorel/contracts/security-words"
 import { codeKey, issueCode, newCode, peekCode, useCode } from "./pairing.ts"
 import { envOf } from "./setup/plan.ts"
 
@@ -13,6 +14,8 @@ test("a code is typed by hand: XXXX-XXXX-XXXX, forgiving case, dashes and look-a
   expect(newCode()).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/)
   expect(codeKey(" k7q4-m2xb 9trd ")).toBe("K7Q4M2XB9TRD")
   expect(codeKey("oi1l-0000-1111")).toBe(codeKey("0111-0000-1111"))
+  // The safety words hash the code as this compares it, so both devices get the same words from what each one has.
+  for (const typed of [" k7q4-m2xb 9trd ", "oi1l-0000-1111", newCode()]) expect(pairingCodeKey(typed)).toBe(codeKey(typed))
 })
 
 test("a code works once, until it expires", () => {

@@ -15,6 +15,7 @@
     "./terminal": "./src/terminal.ts"
   },
   "dependencies": {
+    "@noble/hashes": "2.4.0",
     "effect": "4.1.2"
   }
 }

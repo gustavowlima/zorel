@@ -1,12 +1,13 @@
-// Safety words (security review S5): a few plain words drawn from the server identity key's fingerprint, shown on the
-// computer and on the phone that joins by a typed code, so the person can tell the phone reached this very server and
-// not a look-alike that relayed the code. A QR already carries the fingerprint and checks it: no words there.
+// Safety words (security review S5, QA D3): a few plain words shown on the computer and on the phone that joins by a
+// typed code, so the person can tell the phone reached this very server and not a look-alike that relayed the code. A
+// QR already carries the fingerprint and checks it: no words there.
+// The words come from SHA-256 over the server key's fingerprint and the pairing code together, not from the fingerprint
+// alone: the fingerprint is fixed and known to anyone who once saw a QR or an invite, so words from it alone could be
+// matched ahead of time, at leisure, by a key made for the purpose. Bound to the code, they can only be attacked once
+// the code is seen, within its 10 minutes. Six words: 48 bits.
 // The same list position on every device, each in its own language (pt-BR words have no diacritics, so nothing reads
-// differently on another keyboard or font). One byte of the fingerprint picks each word: 256 words per list.
-// Four words by default: 32 bits. With three (24 bits), someone who once saw the fingerprint (an old QR) finds a key
-// with the same words in seconds; with four it takes hours, with five days.
-import { Result } from "effect"
-import { Base64Url } from "effect/encoding"
+// differently on another keyboard or font). One byte of the digest picks each word: 256 words per list.
+import { sha256 } from "@noble/hashes/sha2.js"
 
 export const SECURITY_WORDS = {
   "pt-BR": [
@@ -59,12 +60,27 @@ export const SECURITY_WORDS = {
   ]
 } as const satisfies Record<string, ReadonlyArray<string>>
 export type SecurityWordsLanguage = keyof typeof SECURITY_WORDS
-export const SECURITY_WORDS_COUNT = 4
+export const SECURITY_WORDS_COUNT = 6
 
-// The words for a fingerprint (base64url SHA-256, 43 characters): its first `count` bytes, one word each.
-export function securityWords(fingerprint: string, language: SecurityWordsLanguage = "en", count = SECURITY_WORDS_COUNT): ReadonlyArray<string> {
-  const bytes = Result.getOrThrow(Base64Url.decode(fingerprint))
-  if (bytes.length < count) throw new Error("fingerprint too short")
+// A code as the server compares it (apps/server pairing.ts codeKey): case, spaces and dashes don't matter; i/l read as
+// 1, o as 0. So "k7q4 m2xb 9trd" typed on the phone gives the words the computer shows for "K7Q4-M2XB-9TRD".
+export const pairingCodeKey = (typed: string) =>
+  typed
+    .toUpperCase()
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0")
+    .replace(/[^0-9A-Z]/g, "")
+
+// The text hashed for the words: a label, the fingerprint (base64url SHA-256 of the server key, 43 characters) and the
+// code's key, one per line.
+export const securityWordsText = (fingerprint: string, code: string) => ["zorel-words", fingerprint, pairingCodeKey(code)].join("\n")
+
+// The words for a server fingerprint and a pairing code: the first `count` bytes of the digest, one word each.
+export function securityWords(fingerprint: string, code: string, language: SecurityWordsLanguage = "en", count = SECURITY_WORDS_COUNT): ReadonlyArray<string> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(fingerprint)) throw new Error("not a fingerprint")
+  if (pairingCodeKey(code).length === 0) throw new Error("no code")
+  if (count < 1 || count > 32) throw new Error("count out of range")
+  const digest = sha256(new TextEncoder().encode(securityWordsText(fingerprint, code)))
   const list: ReadonlyArray<string> = SECURITY_WORDS[language]
-  return [...bytes.slice(0, count)].map((b) => list[b]!)
+  return [...digest.slice(0, count)].map((b) => list[b]!)
 }
