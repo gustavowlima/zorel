@@ -25,6 +25,7 @@ export const en = {
     more: "More actions",
     search: "Search",
     retry: "Try again",
+    loading: "Loading",
     checking: "Checking…",
     loadFailed: "Couldn't read this",
     loadFailedHint: "Zorel's server didn't answer. Check that it is running, then try again.",

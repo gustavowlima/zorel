@@ -24,6 +24,7 @@ export const part1 = {
     more: "Mais ações",
     search: "Buscar",
     retry: "Tentar de novo",
+    loading: "Carregando",
     checking: "Verificando…",
     loadFailed: "Não foi possível carregar",
     loadFailedHint: "O servidor do Zorel não respondeu. Confira se ele está em execução e tente de novo.",
