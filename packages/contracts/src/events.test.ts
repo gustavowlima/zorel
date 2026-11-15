@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { ChatEvent, ZorelRpc } from "./events.ts"
+import { ChatEvent, ListChanged, ZorelRpc } from "./events.ts"
 
 const decode = Schema.decodeUnknownSync(ChatEvent)
 const turn = { id: "t1", chatId: "c1", agentId: "a1", model: "claude-cli/opus", accountId: null, clientId: "client-0001", state: "running", startedAt: 1, endedAt: null, firstTokenAt: null, error: null, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 } }
@@ -22,6 +22,19 @@ describe("ChatEvent", () => {
   })
 
   test("the RPC group has the procedures from the architecture", () => {
-    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "decide", "interrupt", "notices", "retry", "runs", "send", "steer", "subscribeChat", "subscribeStatus"])
+    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "changes", "decide", "interrupt", "notices", "retry", "runs", "send", "steer", "subscribeChat", "subscribeStatus"])
+  })
+})
+
+describe("ListChanged", () => {
+  const decodeList = Schema.decodeUnknownSync(ListChanged)
+
+  test("carries only the name of a list the clients read again", () => {
+    for (const list of ["projects", "chats", "agents", "teams", "routines", "memories"] as const) expect(decodeList({ list }).list).toBe(list)
+  })
+
+  test("rejects a list the clients don't know", () => {
+    expect(() => decodeList({ list: "secrets" })).toThrow()
+    expect(() => decodeList({})).toThrow()
   })
 })
