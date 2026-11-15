@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { listFolders } from "./folders.ts"
+import { folderAllowed, listFolders, sameFolder } from "./folders.ts"
 
 test("folders: only folders, visible first, git marked; ~ is home; a file or a relative path is refused", () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "zorel-folders-")))
@@ -76,6 +76,30 @@ test("team server traversal: .., links out, look-alike names, hidden folders and
   // Outside the roots, a missing folder answers like an existing one: no probing what's on the disk.
   expect(reason(join(base, "secret", "nope"))).toBe("forbidden")
   expect(reason(join(root, "nope"))).toBe("missing") // inside: said plainly
+})
+
+test("team server: a project's folder by the listing's own rule, on its real path; a new one by its parent's (QA C1)", () => {
+  const { base, root, outside, limit } = teamServer()
+  for (const ok of [join(root, "site"), join(root, "site-link"), join(root, "novo"), join(root, "site", "src")]) expect([ok, folderAllowed(limit, ok)]).toEqual([ok, true])
+  const refused = [
+    join(root, "atalho"), // a link inside that leads out
+    join(root, "atalho", "novo"), // a new folder under it: judged by where its parent really is
+    outside,
+    join(root, "..", "secret"),
+    join(base, "home-evil"),
+    join(root, ".ssh"),
+    join(root, ".novo"), // a new hidden folder
+    join(root, ".zorel", "runs"), // Zorel's data
+    "/",
+    "/etc",
+    "site",
+    `${root}/site\0`
+  ]
+  for (const bad of refused) expect([bad, folderAllowed(limit, bad)]).toEqual([bad, false])
+  // The folder a project already has, written as stored or through a link that leads there.
+  expect(sameFolder(join(root, "site"), join(root, "site"))).toBe(true)
+  expect(sameFolder(join(root, "site-link"), join(root, "site"))).toBe(true)
+  expect(sameFolder(join(root, "loja"), join(root, "site"))).toBe(false)
 })
 
 test("team server: a root that is a link is that root; no root left means nothing is listed", () => {

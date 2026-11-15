@@ -1,5 +1,5 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
-import { FolderRoots, listFolders } from "./folders.ts"
+import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
 import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
@@ -127,6 +127,20 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
             (r) => ("error" in r ? Effect.fail(new GitFailed({ message: r.error })) : Effect.succeed({ ...input, path: r.path }))
           )
         : Effect.succeed(input)
+    // A team server (QA C1): a project's folder, picked or cloned into, is an admin's choice and lies inside the roots
+    // the folder picker lists (folders.ts), judged by its real path; else its agents would read and write wherever a
+    // member pointed them (~/.ssh, /etc). Checked before anything is cloned. Sending the folder it already has (the
+    // desktop's settings send it with a new name) isn't a choice. Locally (one person, their own computer): no limit.
+    const folderChoice = (input: { path?: string | null | undefined; repository?: string | null | undefined }, current?: string | null) =>
+      Effect.gen(function* () {
+        const limit = yield* FolderRoots
+        const target = input.repository ? cloneTarget(input.path, input.repository) : input.path
+        if (!limit || !target) return
+        if (!input.repository && current && sameFolder(target, current)) return
+        const forbidden = new WorkspaceInvalid({ reason: "forbidden" })
+        if ((yield* Actor).role === "member") return yield* forbidden
+        if (!folderAllowed({ ...limit, hide: [...(limit.hide ?? []), dataDir] }, target)) return yield* forbidden
+      })
     return h
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.projects(), (all) => all.filter((p) => v.project(p.id)))))
       // The subfolders of one folder, to pick a project's folder (names and paths only).
@@ -140,7 +154,8 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
         })
       )
       .handle("create", ({ payload }) =>
-        Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject)).pipe(
+        folderChoice(payload).pipe(
+          Effect.andThen(Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject))),
           Effect.tap((p) => audit.record(Actions.projectCreated, { target: p, after: { name: p.name, path: p.path } }))
         )
       )
@@ -152,6 +167,7 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
           const inReach = (ids: ReadonlyArray<string> | undefined, all: ReadonlyArray<{ id: string; projectId: string | null }>) => (ids ?? []).every((id) => near(all.find((x) => x.id === id)))
           if (payload.agentIds?.length && !inReach(payload.agentIds, yield* store.agents())) return yield* notFound()
           if (payload.teamIds?.length && !inReach(payload.teamIds, yield* store.teams())) return yield* notFound()
+          yield* folderChoice(payload, before?.path)
           const after = yield* Effect.flatMap(withPath(payload), (p) => found(store.updateProject(params.id, p)))
           if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser"]) })
           return after

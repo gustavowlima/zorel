@@ -20,7 +20,7 @@ pages: a person is their devices, each with its own key, brought in by a one-tim
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
-| `ZOREL_FOLDER_ROOTS` | no | Where a project's folder is picked from, separated like `PATH` (`/srv/projects:/home/team/repos`). Default: the home folder. Listing shows only real folders inside them, never hidden folders, links that lead out, or the data folder. `/` is refused |
+| `ZOREL_FOLDER_ROOTS` | no | Where a project's folder is picked from, separated like `PATH` (`/srv/projects:/home/team/repos`). Default: the home folder. Listing shows only real folders inside them, never hidden folders, links that lead out, or the data folder. A project's folder (picked or cloned into) must be inside them by the same rule, and only owners and admins choose it. `/` is refused |
 
 A misconfigured server refuses to start and says why. It never starts open.
 
