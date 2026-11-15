@@ -25,6 +25,24 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
     why: "the Git panel shows only in a project with Git, to people who know its words"
   },
   {
+    keys: [
+      "mobile.chat.gitHint",
+      "mobile.work.ahead.",
+      "mobile.work.branchBody",
+      "mobile.work.commit",
+      "mobile.work.commitTitle",
+      "mobile.work.commitVerb",
+      "mobile.work.gitDone.",
+      "mobile.work.openPr",
+      "mobile.work.pr",
+      "mobile.work.prTitle",
+      "mobile.work.pushTitle.",
+      "mobile.work.uncommitted."
+    ],
+    terms: ["commit", "pull request"],
+    why: "the phone's Git sheet (Work › Git, and the menu entry that opens it): the desktop's Git panel on the phone"
+  },
+  {
     keys: ["providers.names.gemini", "model.providers.gemini-cli", "providers.cliInstallHints.gemini"],
     terms: ["cli"],
     why: "a product's name (Gemini CLI) and its install command"
