@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { codePreview, hostOf, inlineText, parse } from "./markdown.ts"
+import { codePreview, hostOf, inlineText, isWebLink, parse, punycode } from "./markdown.ts"
 
 describe("a reply's Markdown, node by node (design spec §11.2)", () => {
   test("paragraphs with bold, italic, strikethrough and inline code", () => {
@@ -68,6 +68,12 @@ describe("around the Markdown", () => {
     expect(hostOf("https://user:pw@pay.example.com/x")).toBe("pay.example.com")
     expect(hostOf("https://pay​.example‮.com/")).toBe("pay.example.com")
     expect(hostOf("mailto:ana@example.com")).toBe("mailto:ana@example.com")
+    // QA revision 4: the authority ends at a backslash, the last @ ends the user info, other scripts show as punycode.
+    expect(hostOf("https://evil.com\\@google.com/")).toBe("evil.com")
+    expect(hostOf("https://google.com@evil.com:8443/x")).toBe("evil.com:8443")
+    expect(hostOf("https://münchen.de")).toBe("xn--mnchen-3ya.de")
+    expect(hostOf("https://аpple.com")).toBe("xn--pple-43d.com")
+    expect(hostOf("https://Zorel.DEV")).toBe("zorel.dev")
   })
   test("a long code block shows 14 lines until opened", () => {
     const text = Array.from({ length: 20 }, (_, i) => `l${i}`).join("\n")
@@ -76,4 +82,16 @@ describe("around the Markdown", () => {
     expect(codePreview(text, true)).toMatchObject({ shown: text, cut: false })
     expect(codePreview("a\nb", false)).toMatchObject({ cut: false, total: 2 })
   })
+})
+
+test("only web links open from a reply (QA MD1)", () => {
+  expect(isWebLink("https://zorel.dev")).toBe(true)
+  expect(isWebLink("HTTP://example.com/x")).toBe(true)
+  for (const other of ["zorel://pair?url=https://x&code=AAAA", "tel:+5511999999999", "sms:123", "javascript:alert(1)", "intent://x", "mailto:a@b.c"]) expect(isWebLink(other)).toBe(false)
+})
+
+test("punycode, as RFC 3492 spells it", () => {
+  expect(punycode("bücher")).toBe("xn--bcher-kva")
+  expect(punycode("münchen")).toBe("xn--mnchen-3ya")
+  expect(punycode("日本語")).toBe("xn--wgv71a119e")
 })
