@@ -195,7 +195,8 @@ test("the team's name: an admin gives it, the phone reads it before connecting; 
   expect((await serverInfo(URL_, http)).name).toBeUndefined() // nobody named it yet
   expect((await rename("  Loja   Aurora ")).status).toBe(200)
   expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora" })
-  for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", 42]) expect((await rename(bad)).status).toBe(400)
+  // Control characters, and invisible format ones (U+202E turns the text around, U+200B hides in it), are refused.
+  for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", "Loja‮Aurora", "Loja​Aurora", 42]) expect([bad, (await rename(bad)).status]).toEqual([bad, 400])
 
   const bia = await claim({ url: URL_, code: issueCode(a.db, { role: "member" }).code }, "iPhone", newSecretKey(random(48)), http, "Bia")
   const asBia = { authorization: `Bearer ${(await openSession(bia, http, nonce())).token}`, "content-type": "application/json" }

@@ -29,15 +29,21 @@ export type ApprovalRequest = Pick<NativeApproval, "kind" | "tool" | "summary" |
 export const PREVIEW_MAX = 2000
 const PARAM_MAX = 80
 
-// A value inside a sentence: one line, short, no control characters.
-const clean = (text: string) =>
-  text
+// A value inside a sentence: one line, no control or invisible format characters (U+202E would turn the text around),
+// short. A cut shows "…": at the start for a host, whose end is the domain that matters ("…evil.example"), at the end
+// for anything else.
+const TAILS = new Set(["host"])
+const clean = (name: string, text: string) => {
+  const line = text
+    .replace(/\p{Cf}+/gu, "")
     .replace(/\p{Cc}+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, PARAM_MAX)
+  if (line.length <= PARAM_MAX) return line
+  return TAILS.has(name) ? `…${line.slice(line.length - PARAM_MAX + 1)}` : `${line.slice(0, PARAM_MAX - 1)}…`
+}
 const phrase = (key: MessageKey, params?: Record<string, string>): Phrase =>
-  params ? { key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, clean(v)])) } : { key }
+  params ? { key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, clean(k, v)])) } : { key }
 
 // "instagram_publishPost" on the connector "Instagram" → "publish post": the tool's own words, the connector's name left out.
 const toolWords = (tool: string) => tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
