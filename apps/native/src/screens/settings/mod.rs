@@ -85,11 +85,11 @@ impl Section {
         }
     }
 
-    fn icon(self) -> IconName {
-        match self {
+    fn icon(self) -> gpui_kit::component::Icon {
+        let name = match self {
+            Section::Phone => return icon::device(crate::net::link::DeviceKind::Phone, icon::MD),
             Section::General => IconName::Settings,
             Section::Team => IconName::Users,
-            Section::Phone => IconName::Link, // the icon set has no phone
             Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
             Section::Skills => IconName::Layers, // not the Memory's brain: the sidebar already has it
@@ -98,7 +98,8 @@ impl Section {
             Section::Channels => IconName::Send,
             Section::Storage => IconName::Box,
             Section::Audit => IconName::Shield,
-        }
+        };
+        icon(name, icon::MD)
     }
 }
 
@@ -581,15 +582,33 @@ pub(crate) fn group(title: String, rows: Vec<AnyElement>, p: &theme::tokens::Pal
 
 /// One setting: its title and hint on the left, its control on the right.
 pub(crate) fn row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
-    row_in(title, hint, control, space::X3, p)
+    row_in(None, title, hint, control, space::X3, p)
+}
+
+/// A setting row with a mark before its title (a device's icon).
+pub(crate) fn lead_row(
+    lead: AnyElement,
+    title: String,
+    hint: String,
+    control: AnyElement,
+    p: &theme::tokens::Palette,
+) -> AnyElement {
+    row_in(Some(lead), title, hint, control, space::X3, p)
 }
 
 /// A setting row with no side padding, for `flat`: inside a card, on that card's text edge.
 pub(crate) fn flat_row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
-    row_in(title, hint, control, 0., p)
+    row_in(None, title, hint, control, 0., p)
 }
 
-fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme::tokens::Palette) -> AnyElement {
+fn row_in(
+    lead: Option<AnyElement>,
+    title: String,
+    hint: String,
+    control: AnyElement,
+    side: f32,
+    p: &theme::tokens::Palette,
+) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -600,20 +619,29 @@ fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme
         .child(
             div()
                 .flex()
-                .flex_col()
+                .items_center()
+                .gap(px(space::X3))
                 .flex_1()
                 .min_w_0()
-                .gap(px(space::X0_5))
-                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                .when(!hint.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .type_size(Step::Body)
-                            .text_color(p.text_muted)
-                            .max_w(px(520.))
-                            .child(hint),
-                    )
-                }),
+                .when_some(lead, |d, lead| d.child(div().flex_none().child(lead)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(space::X0_5))
+                        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+                        .when(!hint.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .max_w(px(520.))
+                                    .child(hint),
+                            )
+                        }),
+                ),
         )
         .child(div().flex_none().child(control))
         .into_any_element()
@@ -675,7 +703,7 @@ impl Settings {
                     .text_color(if active { p.text } else { p.text_secondary })
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
-                    .child(icon(s.icon(), icon::MD).text_color(if active { p.text } else { p.text_muted }))
+                    .child(s.icon().text_color(if active { p.text } else { p.text_muted }))
                     .child(div().flex_1().child(t!(format!("settings.{}", s.key())).into_owned()))
                     .children(
                         counts

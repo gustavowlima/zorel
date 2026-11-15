@@ -4,8 +4,10 @@
 // The QR is drawn here (crate qrcode, only its matrix): dark squares on a white tile, so it reads on the dark theme.
 // While it shows, the devices are read every 3 s; a new one means the phone got in. Without a team server (no device
 // key, no public address) the page says what's missing.
+// Each device shows the Designer's phone or computer by its `kind` (a computer from servers before it); the phone that
+// just connected shows in the accent.
 // ponytail: the safety words (S5) and the WhatsApp invite wait on the Back-end (a shared word list; the invitation's
-// QR with `fp`); a phone/computer icon per device waits on `kind` in the device rows.
+// QR with `fp`).
 use std::{collections::HashSet, time::Duration};
 
 use gpui_kit::{prelude::FluentBuilder, *};
@@ -13,7 +15,7 @@ use qrcode::{Color, QrCode};
 use rust_i18n::t;
 use serde_json::Value;
 
-use super::{Section, Settings, confirm_text, group, note, row};
+use super::{Section, Settings, confirm_text, group, lead_row, note};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
@@ -514,6 +516,12 @@ impl Settings {
             .iter()
             .map(|d| {
                 let (id, name) = (d.id.clone(), d.name.clone());
+                let new = self.phone.connected.as_ref().is_some_and(|c| c.id == id);
+                let mark = crate::ui::icon::device(d.kind, crate::ui::icon::MD).text_color(if new {
+                    p.accent
+                } else {
+                    p.text_muted
+                });
                 let hint = match (d.used_at, d.created_at) {
                     (Some(used), _) => t!("phone.used", when = format::time(used, now, format::lang())).into_owned(),
                     (None, Some(made)) => {
@@ -560,7 +568,7 @@ impl Settings {
                         }))
                         .into_any_element()
                 };
-                row(name, hint, control, p)
+                lead_row(mark.into_any_element(), name, hint, control, p)
             })
             .collect();
         if mine.iter().all(|d| Some(d.id.as_str()) == here.as_deref()) {
