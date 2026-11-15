@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, statSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { homedir, tmpdir } from "node:os"
+import { delimiter, join } from "node:path"
 import { fileVault } from "./secrets.ts"
 import { serverModeFrom } from "./server-mode.ts"
 
@@ -11,10 +11,19 @@ test("server mode: off unless asked; needs an https public URL (http only for th
   expect(() => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "http://zorel.example" })).toThrow("must be https")
   expect(() => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "nope" })).toThrow("isn't a URL")
   const m = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://zorel.example/some/path", ZOREL_LISTEN: "0.0.0.0:8080", ZOREL_TRUSTED_PROXIES: "127.0.0.1, 10.0.0.2" })!
-  expect(m).toEqual({ host: "0.0.0.0", port: 8080, publicUrl: new URL("https://zorel.example"), trustedProxies: ["127.0.0.1", "10.0.0.2"] })
+  expect(m).toEqual({ host: "0.0.0.0", port: 8080, publicUrl: new URL("https://zorel.example"), trustedProxies: ["127.0.0.1", "10.0.0.2"], folderRoots: [homedir()] })
   expect(serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "http://localhost:4317" })!.host).toBe("127.0.0.1") // default: this machine only
   expect(serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_LISTEN: "[::]:4317" })!.host).toBe("::")
   expect(() => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_LISTEN: "0.0.0.0:99999" })).toThrow("no valid port")
+})
+
+test("server mode: projects' folders are picked inside ZOREL_FOLDER_ROOTS, the home folder by default, never the whole disk", () => {
+  const at = (roots: string) => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: "https://a.ts.net", ZOREL_FOLDER_ROOTS: roots })!.folderRoots
+  expect(at(["/srv/projetos", " /home/time/repos/ "].join(delimiter))).toEqual(["/srv/projetos", "/home/time/repos"])
+  expect(at("")).toEqual([homedir()])
+  expect(() => at("projetos")).toThrow("absolute")
+  expect(() => at("/")).toThrow("whole disk")
+  expect(() => at("/srv/../")).toThrow("whole disk")
 })
 
 test("file vault: values sealed on disk, readable again with the key, the key file only the user's", async () => {

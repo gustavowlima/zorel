@@ -1,5 +1,5 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
-import { listFolders } from "./folders.ts"
+import { FolderRoots, listFolders } from "./folders.ts"
 import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
@@ -131,7 +131,13 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.projects(), (all) => all.filter((p) => v.project(p.id)))))
       // The subfolders of one folder, to pick a project's folder (names and paths only).
       .handle("folders", ({ query }) =>
-        Effect.try({ try: () => listFolders(query.dir), catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" })) })
+        Effect.gen(function* () {
+          const limit = yield* FolderRoots // a team server: only inside its roots, never into Zorel's data
+          return yield* Effect.try({
+            try: () => listFolders(query.dir, undefined, limit && { ...limit, hide: [...(limit.hide ?? []), dataDir] }),
+            catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" }))
+          })
+        })
       )
       .handle("create", ({ payload }) =>
         Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject)).pipe(

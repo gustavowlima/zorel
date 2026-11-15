@@ -4,7 +4,7 @@
 // only its approvals and codes). Its own server, so its device claims don't count against another file's limit.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
@@ -32,8 +32,11 @@ import { Workspace } from "./workspace.ts"
 
 const port = 4900 + Math.floor(Math.random() * 500)
 const base = `http://localhost:${port}`
-const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}` })!
-const dir = mkdtempSync(join(tmpdir(), "zorel-capabilities-"))
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-capabilities-"))) // Zorel's data
+const disk = realpathSync(mkdtempSync(join(tmpdir(), "zorel-capabilities-disk-"))) // the team computer's other folders
+const projects = join(disk, "projetos") // the one folder projects are picked from (ZOREL_FOLDER_ROOTS)
+for (const d of ["projetos/loja/.git", "projetos/.ssh", "fora"]) mkdirSync(join(disk, d), { recursive: true })
+const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}`, ZOREL_FOLDER_ROOTS: projects })!
 const dbPath = join(dir, "zorel.db")
 let a: ZorelAuth
 let stop = () => Promise.resolve()
@@ -240,6 +243,22 @@ test("memories from the phone, by the desktop's own calls: keep, discard, undo a
   expect([moved.status, await moved.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
   expect((await send("PATCH", `/api/memories/${id}`, { scope: `project:${project.id}` }, true)).status).toBe(200)
   expect((await send("DELETE", `/api/memories/${id}`)).status).toBe(403) // deleted for good: signed
+})
+
+test("the team computer's folders, to make a project from the phone: read, unsigned, only inside the roots, admins only", async () => {
+  const top = await send("GET", "/api/folders")
+  expect(top.status).toBe(200)
+  expect(await top.json()).toMatchObject({ dir: projects, parent: null, roots: [projects], folders: [{ name: "loja", path: join(projects, "loja"), git: true }] })
+  for (const outside of [join(disk, "fora"), `${projects}/../fora`, "/etc", dir]) {
+    const refused = await send("GET", `/api/folders?dir=${encodeURIComponent(outside)}`)
+    expect([outside, refused.status, await refused.json()]).toEqual([outside, 400, { _tag: "WorkspaceInvalid", reason: "forbidden" }])
+  }
+  expect((await send("GET", `/api/folders?dir=${encodeURIComponent(join(projects, ".ssh"))}`)).status).toBe(400) // hidden
+  // A member can't create a project with a folder on the server, so doesn't list its folders either.
+  const member = await device(issueCode(a.db, { role: "member" }).code, "phone", "Bia")
+  const asMember = await member.bearer()
+  const listed = await fetch(`${base}/api/folders`, { headers: asMember })
+  expect([listed.status, await listed.json()]).toEqual([403, { error: "admins_only" }])
 })
 
 test("removing another device is global; disconnecting this phone itself is work", async () => {
