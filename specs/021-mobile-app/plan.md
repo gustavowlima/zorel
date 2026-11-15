@@ -196,6 +196,35 @@ is worded by its kind alone (security review S2). The agent's own text never rea
 `actionLabel` (a test sends a misleading summary through every case, and a command named like a Zorel tool).
 A connector's tool words (`publish post`) come from the connector's tool name, untranslated.
 
+### M3 as built (2026-11-15, branch `feat/mobile-app`)
+
+Scope from `Shared/zorel/paridade-celular-desktop.md` (the phone does what the desktop does) and design spec §11.
+
+| Part | Where | What it does |
+|---|---|---|
+| Pendências | `src/pending.tsx`, `src/decide.tsx`, `src/app/pending.tsx` | open requests and questions of every chat (`approvals` RPC; the Agent creator's proposals left in its chat), expired ones (`expiredApprovals`), proposed memories (`GET /api/memories`, state `pending`), receipts of this session; read again when a chat's "waiting" changes, on `changes {memories}` and after each decision |
+| Decision | `src/decide.tsx`, `src/biometric.ts` | the sheet (iOS pageSheet); Approve asks the phone's lock (`expo-local-authentication`: Face ID, fingerprint or passcode) then sends `decideApproval` signed; Decline confirms; lock failed, no lock, offline and "decided elsewhere" each say so; a toast opens the chat |
+| Memories | `src/decide.tsx`, `src/notes.tsx` | Keep · Discard and Undo through `PATCH /api/memories/:id`; 401/403/404 from a phone's session show "Decide on the computer" |
+| Menu and count | `src/nav.tsx` | Home · Pendências (amber count) · Recentes; the button counts requests, questions and memories |
+| Home | `src/app/index.tsx`, `src/chats.tsx` | where the app opens: greeting, badges (pending, working, ready today from `GET /api/today`), one request, working now, two recent, the box, "Start here" with three ideas; Recentes moved to `/recent` |
+| Markdown | `src/markdown.ts`, `src/markdown.tsx` | the web's analyser (mdast + GFM) folded into a small model and drawn on the one scale; links and image chips behind "Open {host}?"; code blocks copy (`expo-clipboard`), scroll and fold at 14 lines |
+| Notes | `src/notes.tsx`, `view.ts › noteLine` | handoffs and model switches as one line; what an agent kept with Undo; proposals of the chat at its end |
+| The box | `src/composer.tsx`, `src/more.tsx` | @ lists the chat's agents then the others; + offers Photo, File (`expo-image-picker`, `expo-document-picker`), Call a teammate, Use a skill, Summarize, New chat in a project; files upload when picked and go by id |
+
+**Waits on the Back-end:**
+- **A question's answer from the phone.** The socket's `decide` refuses a device (FR-014) and the signed route
+  `POST /api/devices/:id/approve` takes no answer text. The card shows the question and its options and asks to answer
+  on the computer. Proposal: the signed route accepts `reason` (≤ 2000), with its hash in the signed text.
+- Whether a phone's session may change memories (Keep, Discard, Undo): the cards already fall back.
+
+**Left for M4 (and later):** the conversation's `•••` (people, go to), attachments from Home's and Recentes' box (a
+new chat first) and opening a file (`/api/attachments/:id` needs the bearer), the browser, the work panel and the
+terminal (M4), steering a running reply and the queue, the model picker ("Automatic").
+
+**Seen:** typecheck, `bun test apps/mobile`, Biome and `expo export --platform ios`. **Not seen:** a simulator or a
+phone: Face ID and the passcode fallback, the pickers, uploads, pageSheet swipe, Markdown speed on a low-end Android,
+VoiceOver and TalkBack.
+
 ## M4 — Push
 
 - Relay (a new small service, separate deploy, outside this repo's apps or in `apps/relay`): `POST /register`
