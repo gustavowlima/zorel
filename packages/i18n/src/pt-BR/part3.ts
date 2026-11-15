@@ -870,6 +870,16 @@ export const part3 = {
       inviteName: "Como o time vai chamar você?",
       join: "Entrar",
       secure: "Conexão segura com {address}",
+      checkTitle: "Confira o endereço",
+      checkAddress: "Endereço: {address}",
+      checkBody: "Este convite não traz a verificação do seu time. Só continue se este for o endereço do Zorel de quem convidou você.",
+      checkContinue: "É o endereço certo",
+      wordsTitle: "Confira as palavras",
+      wordsBody: { one: "Peça a quem convidou para abrir o convite no Zorel do computador. Esta palavra precisa ser a mesma que aparece lá.", other: "Peça a quem convidou para abrir o convite no Zorel do computador. Estas {count} palavras precisam ser as mesmas que aparecem lá, nesta ordem." },
+      word: "Palavra {n} de {count}: {word}",
+      wordsSame: "São as mesmas",
+      wordsDifferent: "São diferentes",
+      wordsDiffer: "As palavras não batem: este endereço pode não ser do seu time. O celular não foi conectado. Avise quem enviou o convite.",
       manualTitle: "Digitar o código",
       manualBody: "No computador, abra Ajustes › Celular para ver o endereço e o código.",
       address: "Endereço do Zorel",
@@ -1022,7 +1032,9 @@ export const part3 = {
       showAll: { one: "Mostrar tudo · {count} linha", other: "Mostrar tudo · {count} linhas" },
       openTitle: "Abrir {host}?",
       open: "Abrir",
-      copyLink: "Copiar link"
+      copyLink: "Copiar link",
+      notWebTitle: "Este link não abre daqui",
+      notWebBody: "Não é um site: ele abriria outro app. Copie se quiser usar."
     },
     box: {
       more: "Mais opções",
