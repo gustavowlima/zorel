@@ -968,6 +968,7 @@ export const part3 = {
       close: "Fechar o menu",
       recent: "Recentes",
       connected: "Conectado",
+      reconnecting: "Reconectando…",
       disconnect: "Desconectar este celular",
       disconnectTitle: "Desconectar este celular?",
       disconnectBody: "Ele esquece {team}. Remova também no computador, em Ajustes › Celular.",

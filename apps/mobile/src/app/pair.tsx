@@ -1,144 +1,315 @@
-// Pair this phone with a Zorel server (spec 021 M1, spec 014): type the server's address and a one-time code (an
-// invite also asks for the person's name), or scan the QR another of the person's devices shows. The phone's key is
-// made here and only its public half is sent.
+// Connect this phone to the team (design spec §5.1, board 12): three ways in — the QR on the computer (main), an invite
+// link, the code typed by hand (last) — then "All set" and what's worth knowing first. The phone's key is made here and
+// only its public half is sent. Errors show at the top and outline the field at fault; a wrong format only after
+// leaving the field. An invite link (zorel://pair?url=…&code=…) opens straight on "Join the {team} team".
 import { t } from "@zorel/i18n"
 import { CameraView, useCameraPermissions } from "expo-camera"
 import { getRandomBytes } from "expo-crypto"
-import { router, Stack, useTheme } from "expo-router"
-import { useRef, useState } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
-import { saveDevice } from "../device-store.ts"
-import { claim, type Fetch, newSecretKey, type Pairing, PairingError, pairingCode, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
-import { dropSession } from "../server.ts"
-import { Button } from "../ui.tsx"
+import { router, useLocalSearchParams } from "expo-router"
+import { useEffect, useRef, useState } from "react"
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { teamOf, useLink } from "../link.tsx"
+import { Logo } from "../logo.tsx"
+import { BackButton } from "../nav.tsx"
+import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
+import { httpCall } from "../server.ts"
+import { color, logoSize, margin, radius, space } from "../theme.ts"
+import { Button, Choice, Field, Notice, T, styles as ui } from "../ui.tsx"
 
-const http = fetch as unknown as Fetch
+type Step = "welcome" | "camera" | "manual" | "invite" | "connecting" | "done"
+type Problem = PairingErrorCode | "not_zorel"
+const WAIT_S = 60
 
-export default function Pair() {
-  const { colors } = useTheme()
-  const [permission, requestPermission] = useCameraPermissions()
-  const [scanning, setScanning] = useState(false)
+// Which field a refusal is about (its outline turns red).
+const culprit = (p: Problem | undefined) => (p === "not_a_server" ? "address" : p === "code_invalid" || p === "too_many" ? "code" : p === "name_needed" ? "person" : undefined)
+const words = (p: Problem) => (p === "not_zorel" ? t("mobile.connect.notZorel") : t(`mobile.connect.error.${p}`))
+
+export default function Connect() {
+  const insets = useSafeAreaInsets()
+  const { signIn } = useLink()
+  const params = useLocalSearchParams<{ url?: string; code?: string; fp?: string }>()
+  const [step, setStep] = useState<Step>("welcome")
+  const [back, setBack] = useState<Step>("welcome") // where a refusal returns to
+  const [inviteOnly, setInviteOnly] = useState(false) // "I got an invite": the name goes with the code
   const [address, setAddress] = useState("")
   const [code, setCode] = useState("")
   const [person, setPerson] = useState("")
-  const [askName, setAskName] = useState(false) // the code is an invite: the person's name goes with it
-  const [name, setName] = useState(t("mobile.pair.defaultName"))
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  const [phone, setPhone] = useState(t("mobile.connect.defaultPhoneName"))
+  const [touched, setTouched] = useState({ address: false, code: false })
+  const [problem, setProblem] = useState<Problem | undefined>(undefined)
+  const [pending, setPending] = useState<{ pairing: Pairing; team: string | undefined } | undefined>(undefined)
+  const [done, setDone] = useState<Device | undefined>(undefined)
+  const [waitUntil, setWaitUntil] = useState(0)
+  const [now, setNow] = useState(Date.now())
+  const [permission, requestPermission] = useCameraPermissions()
   const scanned = useRef(false) // the scanner reports the same code many times a second
 
-  const pair = async (p: Pairing) => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      // A wrong address says so before any code is spent; a server with no owner yet only takes an invite.
-      const info = await serverInfo(p.url, http)
-      if (info.needsOwner && !person.trim()) {
-        setAskName(true)
-        setError(t("mobile.pair.error.name_needed"))
-        return
-      }
-      const device = await claim(p, name.trim() || t("mobile.pair.defaultName"), newSecretKey(getRandomBytes(48)), http, person)
-      await saveDevice(device)
-      dropSession()
-      router.replace("/")
-    } catch (e) {
-      if (!(e instanceof PairingError)) console.warn("zorel: pairing failed", e)
-      if (e instanceof PairingError && e.code === "name_needed") setAskName(true)
-      setError(t(`mobile.pair.error.${e instanceof PairingError ? e.code : "refused"}`))
-      scanned.current = false
-    } finally {
-      setBusy(false)
+  // Too many tries: the button waits a minute, counting down.
+  useEffect(() => {
+    if (waitUntil <= now) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [waitUntil, now])
+  const waitLeft = Math.max(0, Math.ceil((waitUntil - now) / 1000))
+
+  const fail = (p: Problem, returnTo: Step) => {
+    setProblem(p)
+    if (p === "too_many") {
+      setWaitUntil(Date.now() + WAIT_S * 1000)
+      setNow(Date.now())
     }
-  }
-  const pairTyped = () => {
-    const url = serverOrigin(address)
-    if (!url) return setError(t("mobile.pair.addressInvalid"))
-    const typed = pairingCode(code)
-    if (!typed) return setError(t("mobile.pair.codeFormat"))
-    void pair({ url, code: typed })
-  }
-  const pairScanned = (text: string) => {
-    const p = parsePairing(text)
-    if (!p) {
-      scanned.current = false
-      return setError(t("mobile.pair.invalid"))
-    }
-    setScanning(false)
-    void pair(p)
+    scanned.current = false
+    setStep(returnTo)
   }
 
-  const input = [styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]
-  const label = [styles.label, { color: colors.text }]
-  return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Stack.Screen options={{ title: t("mobile.pair.title") }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.body, { color: colors.text }]}>{t("mobile.pair.intro")}</Text>
-        <Text style={label}>{t("mobile.pair.address")}</Text>
-        <TextInput
-          accessibilityLabel={t("mobile.pair.address")}
-          placeholder={t("mobile.pair.addressExample")}
-          style={input}
+  const connect = async (p: Pairing, from: Step, name?: string) => {
+    setProblem(undefined)
+    setBack(from)
+    setStep("connecting")
+    try {
+      // A wrong address says so before any code is spent; a team with no owner yet, or an invite, takes a name.
+      const info = await serverInfo(p.url, httpCall)
+      if ((info.needsOwner || inviteOnly || from === "invite") && !name?.trim()) {
+        setPending({ pairing: p, team: info.name })
+        setStep("invite")
+        return
+      }
+      const claimed = await claim(p, phone.trim() || t("mobile.connect.defaultPhoneName"), newSecretKey(getRandomBytes(48)), httpCall, name)
+      const device: Device = { ...claimed, team: info.name, person: name?.trim() || undefined }
+      await signIn(device)
+      setDone(device)
+      setStep("done")
+    } catch (e) {
+      if (!(e instanceof PairingError)) console.warn("zorel: connecting failed", e)
+      const code = e instanceof PairingError ? e.code : "refused"
+      if (code === "name_needed") {
+        setPending({ pairing: p, team: undefined })
+        setProblem(code)
+        setStep("invite")
+        return
+      }
+      fail(code, from)
+    }
+  }
+
+  // Opened by an invite link: straight to "Join the {team} team".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
+  useEffect(() => {
+    if (!params.url || !params.code) return
+    const query = Object.entries(params)
+      .filter(([, v]) => typeof v === "string")
+      .map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`)
+      .join("&")
+    const p = parseInviteLink(`zorel://pair?${query}`)
+    if (!p) return setProblem("code_invalid")
+    void connect(p, "invite")
+  }, [params.url, params.code])
+
+  const typed = () => {
+    const url = serverOrigin(address)
+    const c = pairingCode(code)
+    setTouched({ address: true, code: true })
+    if (!url || !c) return
+    void connect({ url, code: c }, "manual", inviteOnly ? person : undefined)
+  }
+  const onScan = (text: string) => {
+    if (scanned.current || step !== "camera") return
+    scanned.current = true
+    const p = parsePairing(text)
+    if (!p) return fail("not_zorel", "camera")
+    void connect(p, "camera")
+  }
+
+  const addressError = touched.address && address.trim() && !serverOrigin(address) ? t("mobile.connect.addressInvalid") : culprit(problem) === "address" ? words(problem!) : undefined
+  const codeError = touched.code && code.trim() && !pairingCode(code) ? t("mobile.connect.codeFormat") : culprit(problem) === "code" ? words(problem!) : undefined
+  const mainLabel = waitLeft > 0 ? t("mobile.connect.wait", { count: waitLeft }) : problem === "unreachable" ? t("mobile.connect.retry") : t("mobile.connect.connect")
+  const top = problem && step !== "connecting" ? <Notice tone="danger" text={words(problem)} /> : null
+
+  if (step === "connecting")
+    return (
+      <View style={[styles.screen, styles.middle]} accessibilityLiveRegion="polite">
+        <Logo size={logoSize.connect} busy />
+        <T kind="lead" tone="secondary" accessibilityRole="text">
+          {t("mobile.connect.connecting")}
+        </T>
+      </View>
+    )
+
+  if (step === "done" && done)
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top + space.xxl, paddingBottom: insets.bottom + space.l }]}>
+        <ScrollView contentContainerStyle={styles.page}>
+          <Logo size={logoSize.connect} />
+          <T kind="display" strong="semibold" accessibilityRole="header">
+            {done.person ? t("mobile.connect.doneTitle", { name: done.person }) : t("mobile.connect.doneTitleNoName")}
+          </T>
+          <T kind="body" tone="secondary">
+            {t("mobile.connect.doneBody", { team: teamOf(done) })}
+          </T>
+          {/* What's worth knowing first: only what this version has (Pending and the browser come with M3). */}
+          <View style={styles.tip}>
+            <T kind="lead" strong="semibold">
+              {t("mobile.connect.tips.askTitle")}
+            </T>
+            <T kind="body" tone="muted">
+              {t("mobile.connect.tips.askBody")}
+            </T>
+          </View>
+        </ScrollView>
+        <View style={styles.footer}>
+          <Button label={t("mobile.connect.start")} onPress={() => router.replace("/")} />
+        </View>
+      </View>
+    )
+
+  if (step === "invite" && pending)
+    return (
+      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep(back === "invite" ? "welcome" : back)}>
+        {top}
+        <Logo size={logoSize.connect} />
+        <T kind="display" strong="semibold" accessibilityRole="header">
+          {t("mobile.connect.inviteTitle", { team: pending.team || teamOf({ server: pending.pairing.url }) })}
+        </T>
+        <T kind="body" tone="secondary">
+          {t("mobile.connect.inviteBody")}
+        </T>
+        <Field label={t("mobile.connect.inviteName")} value={person} onChangeText={setPerson} maxLength={80} textContentType="name" autoFocus error={culprit(problem) === "person" ? words(problem!) : undefined} />
+        <Button label={t("mobile.connect.join")} disabled={!person.trim() || waitLeft > 0} onPress={() => void connect(pending.pairing, "invite", person)} />
+        <T kind="small" tone="muted" style={ui.center}>
+          {t("mobile.connect.secure", { address: pending.pairing.url.replace(/^https?:\/\//, "") })}
+        </T>
+      </Screen>
+    )
+
+  if (step === "camera")
+    return (
+      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
+        {top}
+        <T kind="display" strong="semibold" accessibilityRole="header">
+          {t("mobile.connect.cameraTitle")}
+        </T>
+        <T kind="body" tone="secondary">
+          {t("mobile.connect.cameraBody")}
+        </T>
+        {permission?.granted ? (
+          <CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => onScan(data)} />
+        ) : (
+          <View style={[styles.camera, styles.cameraOff]}>
+            <T kind="body" tone="secondary" style={ui.center}>
+              {t("mobile.connect.cameraWhy")}
+            </T>
+            <Button label={t("mobile.connect.allowCamera")} onPress={() => void requestPermission()} />
+          </View>
+        )}
+        <Button label={t("mobile.connect.manual")} variant="link" onPress={() => setStep("manual")} />
+      </Screen>
+    )
+
+  if (step === "manual")
+    return (
+      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
+        {top}
+        <T kind="display" strong="semibold" accessibilityRole="header">
+          {t("mobile.connect.manualTitle")}
+        </T>
+        <T kind="body" tone="secondary">
+          {t("mobile.connect.manualBody")}
+        </T>
+        <Field
+          label={t("mobile.connect.address")}
+          placeholder={t("mobile.connect.addressExample")}
           value={address}
           onChangeText={setAddress}
+          onBlur={() => setTouched((x) => ({ ...x, address: true }))}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
           textContentType="URL"
+          error={addressError}
         />
-        <Text style={label}>{t("mobile.pair.code")}</Text>
-        <TextInput accessibilityLabel={t("mobile.pair.code")} placeholder={t("mobile.pair.codeExample")} style={input} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} maxLength={20} />
-        {askName ? (
-          <>
-            <Text style={label}>{t("mobile.pair.person")}</Text>
-            <TextInput accessibilityLabel={t("mobile.pair.person")} accessibilityHint={t("mobile.pair.personHint")} style={input} value={person} onChangeText={setPerson} maxLength={80} textContentType="name" autoFocus />
-            <Text style={[styles.hint, { color: colors.text }]}>{t("mobile.pair.personHint")}</Text>
-          </>
-        ) : null}
-        <Text style={label}>{t("mobile.pair.name")}</Text>
-        <TextInput accessibilityLabel={t("mobile.pair.name")} style={input} value={name} onChangeText={setName} maxLength={60} />
-        {error ? (
-          <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.notification }]}>
-            {error}
-          </Text>
-        ) : null}
-        <Button busy={busy} disabled={!address.trim() || !code.trim() || (askName && !person.trim())} onPress={pairTyped}>
-          {t("mobile.pair.pair")}
-        </Button>
-        {!scanning ? (
-          <Button plain disabled={busy} onPress={() => setScanning(true)}>
-            {t("mobile.pair.scan")}
-          </Button>
-        ) : permission?.granted ? (
-          <CameraView
-            style={styles.camera}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={({ data }) => {
-              if (scanned.current || busy) return
-              scanned.current = true
-              pairScanned(data)
-            }}
-          />
-        ) : (
-          <View style={[styles.camera, styles.cameraOff, { borderColor: colors.border }]}>
-            <Text style={[styles.body, { color: colors.text }]}>{t("mobile.pair.cameraHint")}</Text>
-            <Button onPress={() => void requestPermission()}>{t("mobile.pair.allowCamera")}</Button>
-          </View>
-        )}
+        <Field
+          label={t("mobile.connect.code")}
+          placeholder={t("mobile.connect.codeExample")}
+          value={code}
+          onChangeText={setCode}
+          onBlur={() => setTouched((x) => ({ ...x, code: true }))}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={20}
+          error={codeError}
+        />
+        {inviteOnly && <Field label={t("mobile.connect.person")} value={person} onChangeText={setPerson} maxLength={80} textContentType="name" error={culprit(problem) === "person" ? words(problem!) : undefined} />}
+        <Field label={t("mobile.connect.phoneName")} value={phone} onChangeText={setPhone} maxLength={60} />
+        <Button label={mainLabel} disabled={!address.trim() || !code.trim() || (inviteOnly && !person.trim()) || waitLeft > 0} onPress={typed} />
+      </Screen>
+    )
+
+  return (
+    <Screen top={insets.top} bottom={insets.bottom}>
+      {top}
+      <Logo size={logoSize.connect} />
+      <T kind="display" strong="semibold" accessibilityRole="header">
+        {t("mobile.connect.welcomeTitle")}
+      </T>
+      <T kind="body" tone="secondary">
+        {t("mobile.connect.welcomeBody")}
+      </T>
+      <View style={styles.choices}>
+        <Choice
+          main
+          title={t("mobile.connect.scan")}
+          hint={t("mobile.connect.scanHint")}
+          onPress={() => {
+            setProblem(undefined)
+            setInviteOnly(false)
+            setStep("camera")
+          }}
+        />
+        <Choice
+          title={t("mobile.connect.invite")}
+          hint={t("mobile.connect.inviteHint")}
+          onPress={() => {
+            setProblem(undefined)
+            setInviteOnly(true)
+            setStep("manual")
+          }}
+        />
+      </View>
+      <Button
+        label={t("mobile.connect.manual")}
+        variant="link"
+        onPress={() => {
+          setProblem(undefined)
+          setInviteOnly(false)
+          setStep("manual")
+        }}
+      />
+    </Screen>
+  )
+}
+
+// A connecting screen: 24 of margin, a back icon when there's somewhere to go back to (the steps aren't routes, so it
+// goes back a step), scrolling above the keyboard.
+function Screen({ top, bottom, onBack, children }: { top: number; bottom: number; onBack?: () => void; children: React.ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={[styles.bar, { paddingTop: top + space.s }]}>{onBack ? <BackButton place={t("mobile.connect.welcomeTitle")} onPress={onBack} /> : null}</View>
+      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
+        {children}
       </ScrollView>
     </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  content: { padding: 16, gap: 12 },
-  body: { fontSize: 16, lineHeight: 22 },
-  hint: { fontSize: 14, lineHeight: 20, opacity: 0.7 },
-  camera: { height: 280, borderRadius: 16, overflow: "hidden" },
-  cameraOff: { borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12, justifyContent: "center" },
-  label: { fontSize: 14, fontWeight: "600", marginTop: 8 },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 }
+  screen: { flex: 1, backgroundColor: color.canvas },
+  middle: { alignItems: "center", justifyContent: "center", gap: space.l },
+  bar: { minHeight: space.s, paddingHorizontal: margin.connect },
+  page: { gap: space.l, paddingHorizontal: margin.connect, paddingTop: space.l },
+  choices: { gap: space.m, marginTop: space.s },
+  camera: { height: 300, borderRadius: radius.card, overflow: "hidden" },
+  cameraOff: { borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, padding: space.l, gap: space.m, justifyContent: "center" },
+  tip: { gap: space.xs, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface },
+  footer: { paddingHorizontal: margin.connect }
 })
