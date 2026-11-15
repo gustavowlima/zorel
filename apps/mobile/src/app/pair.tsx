@@ -1,8 +1,11 @@
 // Connect this phone to the team (design spec §5.1, board 12): three ways in — the QR on the computer (main), an invite
 // link, the code typed by hand (last) — then "All set" and what's worth knowing first. The phone's key is made here and
 // only its public half is sent. Errors show at the top and outline the field at fault; a wrong format only after
-// leaving the field. An invite link (zorel://pair?url=…&code=…) opens straight on "Join the {team} team".
-import { t } from "@zorel/i18n"
+// leaving the field. An invite link with the team's fingerprint (zorel://pair?url=…&code=…&fp=…) opens on "Join the
+// {team} team". One without it (QA M2-1: anyone can write such a link, and the team name comes from that address)
+// first shows the address large and asks before the phone contacts it; after joining, it shows the safety words to
+// compare with the computer's, and the phone is kept only if they match.
+import { locale, t } from "@zorel/i18n"
 import { CameraView, useCameraPermissions } from "expo-camera"
 import { getRandomBytes } from "expo-crypto"
 import { router, useLocalSearchParams } from "expo-router"
@@ -13,17 +16,18 @@ import { teamOf, useLink } from "../link.tsx"
 import { Logo } from "../logo.tsx"
 import { BackButton } from "../nav.tsx"
 import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
+import { wordsFor } from "../pairing-words.ts"
 import { httpCall } from "../server.ts"
 import { color, logoSize, margin, radius, space } from "../theme.ts"
-import { Button, Choice, Field, Notice, T, styles as ui } from "../ui.tsx"
+import { Button, Choice, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
 
-type Step = "welcome" | "camera" | "manual" | "invite" | "connecting" | "done"
-type Problem = PairingErrorCode | "not_zorel"
+type Step = "welcome" | "camera" | "manual" | "check" | "invite" | "connecting" | "words" | "done"
+type Problem = PairingErrorCode | "not_zorel" | "words_differ"
 const WAIT_S = 60
 
 // Which field a refusal is about (its outline turns red).
 const culprit = (p: Problem | undefined) => (p === "not_a_server" ? "address" : p === "code_invalid" || p === "too_many" ? "code" : p === "name_needed" ? "person" : undefined)
-const words = (p: Problem) => (p === "not_zorel" ? t("mobile.connect.notZorel") : t(`mobile.connect.error.${p}`))
+const words = (p: Problem) => (p === "not_zorel" ? t("mobile.connect.notZorel") : p === "words_differ" ? t("mobile.connect.wordsDiffer") : t(`mobile.connect.error.${p}`))
 
 export default function Connect() {
   const insets = useSafeAreaInsets()
@@ -40,6 +44,8 @@ export default function Connect() {
   const [problem, setProblem] = useState<Problem | undefined>(undefined)
   const [pending, setPending] = useState<{ pairing: Pairing; team: string | undefined } | undefined>(undefined)
   const [done, setDone] = useState<Device | undefined>(undefined)
+  const [checking, setChecking] = useState<Pairing | undefined>(undefined) // a link without fp, before any contact
+  const [verify, setVerify] = useState<{ device: Device; words: ReadonlyArray<string> } | undefined>(undefined)
   const [waitUntil, setWaitUntil] = useState(0)
   const [now, setNow] = useState(Date.now())
   const [permission, requestPermission] = useCameraPermissions()
@@ -77,6 +83,14 @@ export default function Connect() {
       }
       const claimed = await claim(p, phone.trim() || t("mobile.connect.defaultPhoneName"), newSecretKey(getRandomBytes(48)), httpCall, name)
       const device: Device = { ...claimed, team: info.name, person: name?.trim() || undefined }
+      // An invite without the team's fingerprint: kept only once the person sees the same words as the computer.
+      if ((from === "invite" || inviteOnly) && !p.fp) {
+        const safety = wordsFor(device.fingerprint, p.code, locale())
+        if (!safety) throw new PairingError("wrong_server")
+        setVerify({ device, words: safety })
+        setStep("words")
+        return
+      }
       await signIn(device)
       setDone(device)
       setStep("done")
@@ -103,6 +117,12 @@ export default function Connect() {
       .join("&")
     const p = parseInviteLink(`zorel://pair?${query}`)
     if (!p) return setProblem("code_invalid")
+    if (!p.fp) {
+      // Nothing is asked of that address until the person says it's the right one.
+      setChecking(p)
+      setStep("check")
+      return
+    }
     void connect(p, "invite")
   }, [params.url, params.code])
 
@@ -163,6 +183,71 @@ export default function Connect() {
           <Button label={t("mobile.connect.start")} onPress={() => router.replace("/")} />
         </View>
       </View>
+    )
+
+  if (step === "check" && checking)
+    return (
+      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
+        <T kind="display" strong="semibold" accessibilityRole="header">
+          {t("mobile.connect.checkTitle")}
+        </T>
+        <View style={styles.address} accessible accessibilityLabel={t("mobile.connect.checkAddress", { address: checking.url.replace(/^https?:\/\//, "") })}>
+          <T kind="title" strong="semibold" selectable style={styles.mono}>
+            {checking.url.replace(/^https?:\/\//, "")}
+          </T>
+        </View>
+        <T kind="body" tone="secondary">
+          {t("mobile.connect.checkBody")}
+        </T>
+        <Button label={t("mobile.connect.checkContinue")} onPress={() => void connect(checking, "invite")} />
+        <Button variant="link" label={t("mobile.cancel")} onPress={() => setStep("welcome")} />
+      </Screen>
+    )
+
+  if (step === "words" && verify)
+    return (
+      <Screen top={insets.top} bottom={insets.bottom}>
+        <T kind="display" strong="semibold" accessibilityRole="header">
+          {t("mobile.connect.wordsTitle")}
+        </T>
+        <T kind="body" tone="secondary">
+          {t("mobile.connect.wordsBody", { count: verify.words.length })}
+        </T>
+        <View style={styles.words} accessibilityRole="list">
+          {verify.words.map((w, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a word can come twice; its place is what tells them apart
+            <View key={i} style={styles.word} accessible accessibilityLabel={t("mobile.connect.word", { n: i + 1, count: verify.words.length, word: w })}>
+              <T kind="small" tone="muted">
+                {i + 1}
+              </T>
+              <T kind="lead" strong="semibold">
+                {w}
+              </T>
+            </View>
+          ))}
+        </View>
+        <T kind="small" tone="muted">
+          {t("mobile.connect.secure", { address: verify.device.server.replace(/^https?:\/\//, "") })}
+        </T>
+        <Button
+          label={t("mobile.connect.wordsSame")}
+          onPress={async () => {
+            await signIn(verify.device)
+            setDone(verify.device)
+            setVerify(undefined)
+            setStep("done")
+          }}
+        />
+        <Button
+          variant="secondary"
+          label={t("mobile.connect.wordsDifferent")}
+          onPress={() => {
+            // Not kept: the phone forgets this pairing and says what to do.
+            setVerify(undefined)
+            fail("words_differ", "welcome")
+          }}
+        />
+      </Screen>
     )
 
   if (step === "invite" && pending)
@@ -313,5 +398,9 @@ const styles = StyleSheet.create({
   camera: { height: 300, borderRadius: radius.card, overflow: "hidden" },
   cameraOff: { borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, padding: space.l, gap: space.m, justifyContent: "center" },
   tip: { gap: space.xs, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface },
-  footer: { paddingHorizontal: margin.connect }
+  footer: { paddingHorizontal: margin.connect },
+  address: { padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.warning },
+  mono: { fontFamily: MONO },
+  words: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
+  word: { width: "31%", flexGrow: 1, gap: space.xs / 2, padding: space.m, borderRadius: radius.control, backgroundColor: color.surface }
 })

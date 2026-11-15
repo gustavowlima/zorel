@@ -1,9 +1,12 @@
 // The phone's shared pieces, on theme.ts only: text on the one scale, buttons, a field, a notice, a sheet, skeleton
 // rows and an empty state. Every pressable has a role and a name for the screen reader; nothing is smaller than 44.
 import type { ComponentRef, ReactNode } from "react"
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View } from "react-native"
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { color, face, margin, radius, size, space, type, weight } from "./theme.ts"
+
+// Code, paths, addresses and the terminal: the system's monospace.
+export const MONO = Platform.select({ ios: "Menlo", default: "monospace" })
 
 // A View's instance (React Native 0.88 types it as a host element), for refs that measure or focus it.
 export type ViewRef = ComponentRef<typeof View>

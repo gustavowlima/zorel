@@ -2478,6 +2478,16 @@ export const en = {
       inviteName: "What should the team call you?",
       join: "Join",
       secure: "Secure connection to {address}",
+      checkTitle: "Check the address",
+      checkAddress: "Address: {address}",
+      checkBody: "This invite doesn't carry your team's check. Go on only if this is the Zorel address of whoever invited you.",
+      checkContinue: "It's the right address",
+      wordsTitle: "Check the words",
+      wordsBody: { one: "Ask whoever invited you to open the invite in Zorel on their computer. This word must be the same one shown there.", other: "Ask whoever invited you to open the invite in Zorel on their computer. These {count} words must be the same ones shown there, in this order." },
+      word: "Word {n} of {count}: {word}",
+      wordsSame: "They match",
+      wordsDifferent: "They're different",
+      wordsDiffer: "The words don't match: this address may not be your team's. This phone didn't connect. Tell whoever sent the invite.",
       manualTitle: "Type the code",
       manualBody: "On the computer, open Settings › Phone for the address and code.",
       address: "Zorel address",
@@ -2630,7 +2640,9 @@ export const en = {
       showAll: { one: "Show all · {count} line", other: "Show all · {count} lines" },
       openTitle: "Open {host}?",
       open: "Open",
-      copyLink: "Copy link"
+      copyLink: "Copy link",
+      notWebTitle: "This link doesn't open from here",
+      notWebBody: "It's not a website: it would open another app. Copy it if you want to use it."
     },
     box: {
       more: "More options",
