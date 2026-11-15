@@ -40,6 +40,10 @@ pub struct Phone {
     known: Option<HashSet<String>>,
     /// The phone that just connected.
     connected: Option<DeviceSummary>,
+    /// "Done!" takes the focus once when it appears, so screen readers say it: GPUI has no live regions yet (AccessKit
+    /// has `live`, GPUI doesn't set it), and a status that takes the focus is read at once.
+    announce: bool,
+    done_focus: Option<FocusHandle>,
     /// The typed code shown instead of only the QR.
     typing: bool,
     polling: bool,
@@ -65,6 +69,7 @@ impl Phone {
                 .find(|d| d.person_id == owner && !known.contains(&d.id))
         {
             self.connected = Some(new.clone());
+            self.announce = true;
         }
         self.devices = Some(Remote::Ready(devices));
     }
@@ -148,6 +153,7 @@ impl Settings {
         };
         self.phone.pairing = Some(Remote::Loading);
         self.phone.connected = None;
+        self.phone.announce = false;
         self.phone.known = None;
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
@@ -291,6 +297,11 @@ impl Settings {
                 .into_any_element()
         };
         if let Some(name) = self.phone.connected.as_ref().map(|d| d.name.clone()) {
+            let done = t!("phone.connected", name = name).into_owned();
+            let focus = self.phone.done_focus.get_or_insert_with(|| cx.focus_handle()).clone();
+            if std::mem::take(&mut self.phone.announce) {
+                focus.focus(window, cx);
+            }
             return card(
                 div()
                     .flex()
@@ -299,6 +310,10 @@ impl Settings {
                     .gap(px(space::X3))
                     .child(
                         div()
+                            .id("phone-done")
+                            .track_focus(&focus)
+                            .role(Role::Status)
+                            .aria_label(done.clone())
                             .flex()
                             .items_center()
                             .gap(px(space::X2))
@@ -306,11 +321,7 @@ impl Settings {
                                 crate::ui::icon::icon(gpui_kit::assets::IconName::CircleCheck, crate::ui::icon::MD)
                                     .text_color(p.success),
                             )
-                            .child(
-                                div()
-                                    .type_size(Step::Body)
-                                    .child(t!("phone.connected", name = name).into_owned()),
-                            ),
+                            .child(div().type_size(Step::Body).child(done)),
                     )
                     .child(
                         Button::new("phone-another", t!("phone.another").into_owned())
@@ -625,6 +636,7 @@ mod tests {
             Some("mac"),
         );
         assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone de Bia"));
+        assert!(phone.announce, "\"Done!\" takes the focus once, for screen readers");
         assert!(!phone.waiting());
     }
 
@@ -645,6 +657,7 @@ mod tests {
             Some("mac"),
         );
         assert_eq!(phone.connected, None);
+        assert!(!phone.announce);
         assert!(phone.waiting(), "Bia's QR still works and nobody used it");
         // Without this computer's row, nobody can tell whose a new device is.
         phone.seen(
