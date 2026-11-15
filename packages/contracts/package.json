@@ -8,6 +8,7 @@
     "./events": "./src/events.ts",
     "./routes": "./src/routes.ts",
     "./session": "./src/session.ts",
+    "./steps": "./src/steps.ts",
     "./terminal": "./src/terminal.ts"
   },
   "dependencies": {

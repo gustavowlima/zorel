@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test"
-import { interleave, summarize, type SummaryStep } from "./steps.ts"
+import { interleave, savedStep, summarize, type SummaryStep } from "./steps.ts"
+
+test("a saved step reads as the summary's: an edit's files from its args, the title the screen gives", () => {
+  expect(savedStep({ tool: "edit", status: "ok", args: "a.ts, b.ts", title: "Edit 2 files" })).toEqual({ kind: "edit", status: "ok", title: "Edit 2 files", detail: "a.ts, b.ts", files: ["a.ts", "b.ts"] })
+  expect(savedStep({ tool: "run", status: "error", args: "bun test", detail: "bun test apps/web" }, "Run the tests")).toEqual({ kind: "run", status: "error", title: "Run the tests", detail: "bun test apps/web", files: [] })
+  expect(savedStep({ tool: "github_search", status: "ok", args: "{}" }).title).toBe("")
+  const { parts } = summarize([savedStep({ tool: "edit", status: "ok", args: "a.ts" }), savedStep({ tool: "edit", status: "ok", args: "a.ts, b.ts" })])
+  expect(parts).toEqual([{ kind: "edit", count: 2 }])
+})
 
 const step = (kind: string, title: string, over: Partial<SummaryStep> = {}): SummaryStep => ({ kind, status: "ok", title, detail: "", files: [], ...over })
 
