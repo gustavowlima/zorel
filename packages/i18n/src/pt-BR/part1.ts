@@ -234,7 +234,6 @@ export const part1 = {
       command: "rodar um comando neste computador",
       edit: "alterar arquivos do projeto",
       network: "abrir um endereço na internet",
-      readOutside: "ler arquivos fora do projeto",
       tool: "usar uma ferramenta"
     },
     consequences: {
@@ -254,7 +253,6 @@ export const part1 = {
       command: "o comando roda na pasta do projeto",
       edit: "os arquivos mudam como mostrado",
       network: "o agente lê o que estiver lá",
-      readOutside: "o agente vê o que tem neles",
       tool: "a ferramenta roda com o que está mostrado"
     },
     actions: {
