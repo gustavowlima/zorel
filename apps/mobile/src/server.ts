@@ -10,6 +10,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
 import { type Device, type Fetch, openSession, type Session, sameOriginFetch } from "./pairing.ts"
+import { signingFetch, statusOf } from "./signed.ts"
 
 // Every request from the phone (FR-005: never redirected to another origin).
 export const http = sameOriginFetch(globalThis.fetch.bind(globalThis))
@@ -27,23 +28,26 @@ export async function session(d: Device): Promise<Session> {
 export const dropSession = () => {
   current = undefined
 }
+// The bearer in use, to tell whether a request renewed it (link.tsx reconnects with the new one).
+export const sessionToken = () => current?.token
 
-const httpLayer = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(http)))
+// A one-use nonce for a signed request (random bytes, base64url).
+export const newNonce = () => Base64Url.encode(getRandomBytes(18))
+
+// Every request of a device goes through its signing fetch (signed.ts): what must be signed is, inside a confirmed
+// action; outside one it isn't sent.
+const layerFor = (d: Device) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, http, newNonce))))
 const makeApi = (d: Device, token: string) => HttpApiClient.make(Api, { baseUrl: d.server, transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)) })
 type ApiClient = Effect.Success<ReturnType<typeof makeApi>>
 
-// The answer's status when a request failed on one (HttpClientError's reason carries the response).
-export const statusOf = (e: unknown): number | undefined => {
-  const reason = (e as { reason?: { response?: { status?: unknown } } } | null)?.reason
-  return typeof reason?.response?.status === "number" ? reason.response.status : undefined
-}
+export { statusOf }
 
 // One request with this phone's session. A 401 mid-session (an expired or revoked bearer) drops the session and signs
 // a new one once; a removed phone then fails with PairingError "signed_out".
 async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>): Promise<A> {
   const once = async () => {
     const s = await session(d)
-    return makeApi(d, s.token).pipe(Effect.flatMap(f), Effect.provide(httpLayer), Effect.runPromise)
+    return makeApi(d, s.token).pipe(Effect.flatMap(f), Effect.provide(layerFor(d)), Effect.runPromise)
   }
   try {
     return await once()

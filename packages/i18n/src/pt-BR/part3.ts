@@ -1080,6 +1080,22 @@ export const part3 = {
       failed: "Não foi possível abrir a conversa.",
       empty: "Comece a conversa"
     },
+    confirm: {
+      ifConfirm: "Se você confirmar: {consequence}",
+      lockFailed: "Não deu para confirmar que é você. Nada mudou.",
+      noLock: "Ative o Face ID ou o código do celular para fazer isso daqui.",
+      clock: "O relógio do celular está diferente do Zorel. Acerte a hora automática e tente de novo.",
+      forbidden: "Você não tem permissão para isso neste time.",
+      offline: "Sem conexão: nada foi enviado.",
+      failed: "Não deu certo. Nada mudou.",
+      needsConnection: "Precisa de conexão"
+    },
+    cut: {
+      session_ended: "A conexão segura venceu. Reconectando…",
+      device_removed: "Este celular foi desconectado.",
+      access_changed: "Seu acesso mudou. Atualizando…",
+      tapToContinue: "A conexão segura venceu. Toque para continuar."
+    },
     cancel: "Cancelar"
   }
 }
