@@ -1,6 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"
+import { ChatsProvider } from "../chats.tsx"
 import { LinkProvider } from "../link.tsx"
 import { PendingProvider } from "../pending.tsx"
 import { color } from "../theme.ts"
@@ -20,9 +21,11 @@ export default function Layout() {
       <ThemeProvider value={theme}>
         <StatusBar barStyle="light-content" />
         <LinkProvider>
-          <PendingProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
-          </PendingProvider>
+          <ChatsProvider>
+            <PendingProvider>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
+            </PendingProvider>
+          </ChatsProvider>
         </LinkProvider>
       </ThemeProvider>
     </SafeAreaProvider>

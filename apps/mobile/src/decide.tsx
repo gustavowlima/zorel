@@ -7,12 +7,12 @@
 import type { Agent, Memory } from "@zorel/contracts"
 import type { Approval } from "@zorel/contracts/events"
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { router } from "expo-router"
 import { useEffect, useState } from "react"
 import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
 import { Face, toneOf } from "./face.tsx"
+import { type From, openChat } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { type Receipt, usePending } from "./pending.tsx"
 import { color, face, margin, radius, space } from "./theme.ts"
@@ -191,7 +191,7 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
   )
 }
 
-export function QuestionCard({ approval: a, chatTitle }: { approval: Approval } & Where) {
+export function QuestionCard({ approval: a, chatTitle, from = "pending" }: { approval: Approval; from?: From } & Where) {
   const { agents } = useLink()
   const agent = agents.find((x) => x.id === a.agentId)
   return (
@@ -212,7 +212,7 @@ export function QuestionCard({ approval: a, chatTitle }: { approval: Approval } 
           )}
         </View>
       </View>
-      <Button compact variant="secondary" label={t("mobile.pending.answerInChat")} onPress={() => router.push({ pathname: "/chat/[id]", params: { id: a.chatId } })} />
+      <Button compact variant="secondary" label={t("mobile.pending.answerInChat")} onPress={() => openChat(a.chatId, from)} />
     </View>
   )
 }

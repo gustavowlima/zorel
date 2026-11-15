@@ -3,7 +3,7 @@
 // ("Stop {name}'s reply"). Text only in M2 (attachments later).
 import type { Agent } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
-import { forwardRef, useState } from "react"
+import { forwardRef, useEffect, useState } from "react"
 import { Pressable, StyleSheet, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Face, toneOf } from "./face.tsx"
@@ -19,11 +19,16 @@ type Props = {
   onSend: (text: string) => void
   working?: { name: string; onStop: () => void } | undefined
   disabled?: boolean
+  // Text put in the box from outside (an idea from "Start here"); a new object each time, so the same idea twice works.
+  fill?: { readonly text: string } | undefined
 }
 
-export const Composer = forwardRef<ViewRef, Props>(function Composer({ placeholder, who, agents, onWho, onSend, working, disabled = false }, ref) {
+export const Composer = forwardRef<ViewRef, Props>(function Composer({ placeholder, who, agents, onWho, onSend, working, disabled = false, fill }, ref) {
   const insets = useSafeAreaInsets()
   const [text, setText] = useState("")
+  useEffect(() => {
+    if (fill) setText(fill.text)
+  }, [fill])
   const ready = text.trim().length > 0 && !disabled
   const stop = working && !ready
   const press = () => {

@@ -140,3 +140,23 @@ export function questionOptions(a: Pick<Approval, "args">): string[] {
 
 // Newest first, so the request that just came in is on top.
 export const byNewest = <T extends { createdAt: number }>(items: ReadonlyArray<T>): T[] => [...items].sort((a, b) => b.createdAt - a.createdAt)
+
+// ---------- Home ----------
+
+// The greeting's part of the day, from the phone's own hour.
+export const partOfDay = (hour: number): "morning" | "afternoon" | "evening" => (hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening")
+
+// Working now: the chats an agent works in, the latest first (§5.3).
+export function workingNow(chats: ReadonlyArray<Chat>, statuses: Readonly<Record<string, ChatStatus>>): Chat[] {
+  return chats
+    .filter((c) => statuses[c.id]?.state === "running")
+    .sort((a, b) => (statuses[b.id]?.updatedAt ?? 0) - (statuses[a.id]?.updatedAt ?? 0))
+}
+
+// What Home draws under its title: its sections, or one "Start here" block when there's nothing in any of them yet.
+export type HomeFeed = { readonly kind: "loading" } | { readonly kind: "start" } | { readonly kind: "sections"; readonly pending: boolean; readonly working: boolean; readonly recent: boolean }
+export function homeFeed(f: { loaded: boolean; pending: number; working: number; recent: number }): HomeFeed {
+  if (!f.loaded) return { kind: "loading" }
+  if (f.pending + f.working + f.recent === 0) return { kind: "start" }
+  return { kind: "sections", pending: f.pending > 0, working: f.working > 0, recent: f.recent > 0 }
+}
