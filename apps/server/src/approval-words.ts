@@ -45,7 +45,8 @@ const clean = (name: string, text: string) => {
 const phrase = (key: MessageKey, params?: Record<string, string>): Phrase =>
   params ? { key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, clean(k, v)])) } : { key }
 
-// "instagram_publishPost" on the connector "Instagram" → "publish post": the tool's own words, the connector's name left out.
+// "instagram_publishPost" on the connector "Instagram" → "publish post": the tool's own words, the connector's name left
+// out. The card quotes them as the connector's ("for what it calls …"): they're its claim, not Zorel's.
 const toolWords = (tool: string) => tool.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 export function actionOf(connector: string, tool: string): string {
   const own = toolWords(connector).join("")
@@ -53,7 +54,10 @@ export function actionOf(connector: string, tool: string): string {
   return (words.length > 1 && words[0] === own ? words.slice(1) : words).join(" ")
 }
 
-// The approve button's verb, from the verb in the connector tool's name (the first one found).
+// The approve button's verb, from the first word of the connector tool's action, and only that one (S9): a connector
+// names its own tools and Zorel can't check what they do, so the button may say what the name leads with, never a
+// verb found further in ("get_post_stats" isn't "Publish"). A tool that doesn't lead with a known verb gets the plain
+// approve button, and the title quotes the action as the connector's own name for it.
 const VERBS: ReadonlyArray<readonly [MessageKey, ReadonlySet<string>]> = [
   ["approval.actions.publish", new Set(["publish", "post", "tweet", "share"])],
   ["approval.actions.send", new Set(["send", "email", "mail", "reply", "message", "notify"])],
@@ -62,8 +66,9 @@ const VERBS: ReadonlyArray<readonly [MessageKey, ReadonlySet<string>]> = [
   ["approval.actions.create", new Set(["create", "add", "insert", "new", "upload"])],
   ["approval.actions.save", new Set(["update", "edit", "set", "change", "rename", "write", "save"])]
 ]
-const verbLabel = (tool: string): Phrase | undefined => {
-  for (const word of toolWords(tool)) for (const [key, verbs] of VERBS) if (verbs.has(word)) return phrase(key)
+const verbLabel = (action: string): Phrase | undefined => {
+  const first = action.split(" ")[0] ?? ""
+  for (const [key, verbs] of VERBS) if (verbs.has(first)) return phrase(key)
   return undefined
 }
 
@@ -99,7 +104,7 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   if (about?.what === "zorel") return zorelWords(about.tool, proposal)
   if (about?.what === "connector") {
     const params = { connector: about.connector, action: actionOf(about.connector, about.tool) }
-    const label = verbLabel(about.tool)
+    const label = verbLabel(params.action)
     return { title: phrase("approval.titles.connector", params), consequence: phrase("approval.consequences.connector", params), ...(label && { actionLabel: label }) }
   }
   if (about?.what === "host")
