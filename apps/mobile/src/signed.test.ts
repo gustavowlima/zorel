@@ -1,5 +1,5 @@
-// The phone's signed requests: what the matrix frees, what it signs inside a confirmed action, what it refuses to send
-// outside one, and what a failure means for the person. The signature itself is checked against the server's guard in
+// The phone's signed requests: what the matrix frees, what only a confirmed action's own fetch signs (never the app's,
+// not even at the same time), what it refuses to send otherwise, and what a failure means for the person. The signature itself is checked against the server's guard in
 // pairing.test.ts; here, that the headers carry a valid one over the canonical text.
 import { expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
@@ -8,7 +8,7 @@ import { SIGNATURE_HEADERS, signedRequestText } from "@zorel/contracts/capabilit
 import { Base64Url } from "effect/encoding"
 import { cutOf } from "./cuts.ts"
 import { type Device, newSecretKey, publicJwk } from "./pairing.ts"
-import { NeedsConfirmation, pathOf, problemOf, SignatureRefused, signatureFor, signedAction, signingFetch } from "./signed.ts"
+import { type Confirmation, NeedsConfirmation, pathOf, problemOf, SignatureRefused, signatureFor, signedAction, signingFetch, socketSignature } from "./signed.ts"
 
 const device: Device = { server: "https://z.example", deviceId: "dev-1", name: "iPhone", fingerprint: "f".repeat(43), secretKey: newSecretKey(new Uint8Array(48).fill(7)) }
 const nonce = () => "n".repeat(24)
@@ -46,27 +46,82 @@ test("inside a confirmed action, the headers carry this phone's signature over t
 
 const decode = (s: string) => new Uint8Array(Buffer.from(s, "base64url"))
 
-test("the fetch signs only inside signedAction, and a refused signature means the clock", async () => {
+const COMMIT = "https://z.example/api/chats/c1/git/commit"
+const commitInit = (message: string): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) })
+const headersOf = (init?: RequestInit) => ({ ...((init?.headers as Record<string, string>) ?? {}) })
+
+test("only the action's own fetch signs; the app's fetch never does, and a refused signature means the clock", async () => {
   const sent: Array<Record<string, string>> = []
   const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
   let reply = answer(200, { sha: "abc" })
   const base = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    sent.push({ ...((init?.headers as Record<string, string>) ?? {}) })
+    sent.push(headersOf(init))
     return reply
   }) as typeof fetch
-  const f = signingFetch(device, base, nonce)
-  const commit = () => f("https://z.example/api/chats/c1/git/commit", { method: "POST", headers: { "content-type": "application/json" }, body: '{"message":"x"}' })
-  await expect(commit()).rejects.toBeInstanceOf(NeedsConfirmation)
+  const app = signingFetch(device, base, nonce)
+  await expect(app(COMMIT, commitInit("x"))).rejects.toBeInstanceOf(NeedsConfirmation)
+  // Even inside a confirmed action, the app's fetch doesn't sign: only the one made with its Confirmation does.
+  await expect(signedAction(() => app(COMMIT, commitInit("x")))).rejects.toBeInstanceOf(NeedsConfirmation)
   expect(sent).toHaveLength(0) // never left the phone
-  expect((await signedAction(commit)).status).toBe(200)
+  expect((await signedAction((c) => signingFetch(device, base, nonce, c)(COMMIT, commitInit("x")))).status).toBe(200)
   expect(sent[0]?.[SIGNATURE_HEADERS.signature]).toBeString()
   expect(sent[0]?.["content-type"]).toBe("application/json")
-  await expect(commit()).rejects.toBeInstanceOf(NeedsConfirmation) // the confirmation was for that one action
   reply = answer(403, { error: "bad_signature" })
-  await expect(signedAction(commit)).rejects.toBeInstanceOf(SignatureRefused)
+  await expect(signedAction((c) => signingFetch(device, base, nonce, c)(COMMIT, commitInit("x")))).rejects.toBeInstanceOf(SignatureRefused)
   // A free request goes untouched.
-  await f("https://z.example/api/chats", { method: "GET" })
+  reply = answer(200, [])
+  await app("https://z.example/api/chats", { method: "GET" })
   expect(sent.at(-1)?.[SIGNATURE_HEADERS.signature]).toBeUndefined()
+})
+
+test("while a confirmed action waits on the network, another request at the same time can't ride on it (QA P1)", async () => {
+  const sent: Array<{ body: string; signed: boolean }> = []
+  let release = () => {}
+  const network = new Promise<void>((r) => {
+    release = r
+  })
+  const base = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const first = sent.length === 0
+    sent.push({ body: String(init?.body), signed: headersOf(init)[SIGNATURE_HEADERS.signature] !== undefined })
+    if (first) await network // the action's request is still on its way; any other answers at once
+    return new Response(JSON.stringify({ sha: "abc" }), { status: 200 })
+  }) as typeof fetch
+  const app = signingFetch(device, base, nonce)
+  const action = signedAction((c) => signingFetch(device, base, nonce, c)(COMMIT, commitInit("the action's")))
+  // The action's request is out and waiting; meanwhile, any other screen asks for a signed one.
+  await Promise.resolve()
+  const other = app(COMMIT, commitInit("someone else's"))
+  await expect(other).rejects.toBeInstanceOf(NeedsConfirmation)
+  release()
+  expect((await action).status).toBe(200)
+  expect(sent).toEqual([{ body: JSON.stringify({ message: "the action's" }), signed: true }])
+})
+
+test("a Confirmation works only while its action runs, and only one signedAction made", async () => {
+  const base = (async () => new Response("{}", { status: 200 })) as typeof fetch
+  let kept: Confirmation | undefined
+  await signedAction(async (c) => {
+    kept = c
+  })
+  // Kept past its action: no longer signs.
+  await expect(signingFetch(device, base, nonce, kept)(COMMIT, commitInit("late"))).rejects.toBeInstanceOf(NeedsConfirmation)
+  // A look-alike isn't one.
+  const forged: Confirmation = { live: () => true }
+  await expect(signingFetch(device, base, nonce, forged)(COMMIT, commitInit("forged"))).rejects.toBeInstanceOf(NeedsConfirmation)
+})
+
+test("a socket's handshake signs by the same rule", async () => {
+  const path = "/api/terminals?chat=c1&cols=80&rows=24"
+  expect(() => socketSignature(device, path, undefined, nonce())).toThrow(NeedsConfirmation)
+  expect(() => socketSignature(device, path, { live: () => true }, nonce())).toThrow(NeedsConfirmation)
+  const headers = await signedAction(async (c) => socketSignature(device, path, c, nonce(), NOW))
+  expect(headers[SIGNATURE_HEADERS.signedAt]).toBe(String(NOW))
+  expect(headers[SIGNATURE_HEADERS.signature]).toBeString()
+  let kept: Confirmation | undefined
+  await signedAction(async (c) => {
+    kept = c
+  })
+  expect(() => socketSignature(device, path, kept, nonce())).toThrow(NeedsConfirmation)
 })
 
 test("what a failure means for the person", () => {

@@ -1,9 +1,10 @@
 // The phone's signed requests (packages/contracts capabilities.ts; design spec M4–M6 §0.1). A screen asks the matrix
 // before it acts (`needsSignature`) and, for what decides, controls or changes for everyone, confirms the person with
-// the phone's lock (confirm.tsx) and runs the request inside `signedAction`. Underneath, every request of the app goes
-// through `signingFetch`: inside a confirmed action it signs what the matrix says must be signed; outside one it
-// refuses to send it at all, so no screen can skip the lock by mistake. One confirmation, one action (its own retry
-// included), never a window in which several pass.
+// the phone's lock (confirm.tsx) and runs the action inside `signedAction`, which hands it a Confirmation: that action's
+// own right to sign, good only while it runs. Only a fetch made with it signs (its own retry included); the app's
+// fetch never signs and refuses to send what must be signed, and so does a socket's handshake without it. So one
+// confirmation is one action: another request made at the same time, while the action waits on the network, can't
+// ride on it (QA revision 5, P1).
 import { needsSignature, signedHeaders } from "./signing.ts"
 import type { Device } from "./pairing.ts"
 
@@ -20,15 +21,22 @@ export class NeedsConfirmation extends Error {
 // The server refused this phone's signature (403 bad_signature): most often the phone's clock (±2 min).
 export class SignatureRefused extends Error {}
 
-let armed = 0
+// One confirmed action's right to sign. Only signedAction makes one (a look-alike object isn't in `issued`), and it
+// stops working when the action ends.
+export type Confirmation = { readonly live: () => boolean }
+const issued = new WeakSet<Confirmation>()
+const valid = (c: Confirmation | undefined): c is Confirmation => c !== undefined && issued.has(c) && c.live()
 
-// Runs one confirmed action: the requests it makes are signed. Call it only after the phone's lock said yes.
-export async function signedAction<A>(act: () => Promise<A>): Promise<A> {
-  armed++
+// Runs one confirmed action with its Confirmation, to hand to the requests and sockets it makes. Call it only after the
+// phone's lock said yes.
+export async function signedAction<A>(act: (c: Confirmation) => Promise<A>): Promise<A> {
+  let live = true
+  const c: Confirmation = { live: () => live }
+  issued.add(c)
   try {
-    return await act()
+    return await act(c)
   } finally {
-    armed--
+    live = false
   }
 }
 
@@ -76,12 +84,13 @@ const errorOf = (res: Response): Promise<unknown> =>
     .then((j: unknown) => (typeof j === "object" && j !== null && "error" in j ? j.error : undefined))
     .catch(() => undefined)
 
-// The app's fetch for one device: signs inside a confirmed action, refuses outside one (see above).
+// A device's fetch: with a live Confirmation it signs what must be signed; without one (the app's own fetch) it sends
+// what's free and refuses the rest, unsent.
 export const signingFetch =
-  (d: Device, base: typeof fetch, nonce: () => string): typeof fetch =>
+  (d: Device, base: typeof fetch, nonce: () => string, c?: Confirmation): typeof fetch =>
   async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-    const extra = signatureFor(d, init?.method ?? "GET", url, init?.body, armed > 0, nonce)
+    const extra = signatureFor(d, init?.method ?? "GET", url, init?.body, valid(c), nonce)
     const signed = Object.keys(extra).length > 0
     const res = await base(input, signed ? { ...init, headers: withHeaders(init?.headers, extra) } : init)
     if (signed && res.status === 403 && (await errorOf(res)) === "bad_signature") throw new SignatureRefused()
@@ -107,5 +116,8 @@ export function problemOf(e: unknown): ConfirmProblem {
 }
 
 // A socket that controls (the browser) or runs something (a terminal) opens signed: its handshake carries the headers.
-// Call it only inside a confirmed action's moment (right after the phone's lock), as for a request.
-export const socketSignature = (d: Device, path: string, nonce: string, now = Date.now()) => signedHeaders(d, "GET", path, undefined, nonce, now)
+// The same rule as a request: only with the live Confirmation of the action that opens it.
+export function socketSignature(d: Device, path: string, c: Confirmation | undefined, nonce: string, now = Date.now()): Record<string, string> {
+  if (!valid(c)) throw new NeedsConfirmation("GET", pathOf(path))
+  return signedHeaders(d, "GET", path, undefined, nonce, now)
+}

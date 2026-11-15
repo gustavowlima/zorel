@@ -92,11 +92,11 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
         consequence={undoing ? t("mobile.work.undoBody", { time: formatTime(undoing.at) }) : ""}
         verb={t("mobile.work.undoVerb")}
         preview={undoing ? <FileList paths={undoing.files.map((f) => f.path)} /> : null}
-        onConfirm={async () => {
+        onConfirm={async (c) => {
           const g = undoing
           if (!g || !device) return
           try {
-            await undoTurn(device, g.turnId)
+            await undoTurn(device, g.turnId, c)
             onReload()
           } catch (e) {
             const files = (e as { _tag?: string; files?: ReadonlyArray<string> } | null)?._tag === "UndoConflict" ? (e as { files: ReadonlyArray<string> }).files : undefined

@@ -10,7 +10,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
 import { type Device, type Fetch, openSession, type Session, sameOriginFetch } from "./pairing.ts"
-import { signingFetch, statusOf } from "./signed.ts"
+import { type Confirmation, signingFetch, statusOf } from "./signed.ts"
 
 // Every request from the phone (FR-005: never redirected to another origin).
 export const http = sameOriginFetch(globalThis.fetch.bind(globalThis))
@@ -34,9 +34,9 @@ export const sessionToken = () => current?.token
 // A one-use nonce for a signed request (random bytes, base64url).
 export const newNonce = () => Base64Url.encode(getRandomBytes(18))
 
-// Every request of a device goes through its signing fetch (signed.ts): what must be signed is, inside a confirmed
-// action; outside one it isn't sent.
-const layerFor = (d: Device) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, http, newNonce))))
+// Every request of a device goes through its signing fetch (signed.ts): with a confirmed action's Confirmation it signs
+// what must be signed; without one (every other request) it never signs and doesn't send what must be.
+const layerFor = (d: Device, c?: Confirmation) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, http, newNonce, c))))
 const makeApi = (d: Device, token: string) => HttpApiClient.make(Api, { baseUrl: d.server, transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)) })
 type ApiClient = Effect.Success<ReturnType<typeof makeApi>>
 
@@ -44,10 +44,10 @@ export { statusOf }
 
 // One request with this phone's session. A 401 mid-session (an expired or revoked bearer) drops the session and signs
 // a new one once; a removed phone then fails with PairingError "signed_out".
-async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>): Promise<A> {
+async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>, c?: Confirmation): Promise<A> {
   const once = async () => {
     const s = await session(d)
-    return makeApi(d, s.token).pipe(Effect.flatMap(f), Effect.provide(layerFor(d)), Effect.runPromise)
+    return makeApi(d, s.token).pipe(Effect.flatMap(f), Effect.provide(layerFor(d, c)), Effect.runPromise)
   }
   try {
     return await once()
@@ -77,22 +77,24 @@ export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">, projec
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))
 
 // ---------- Work (M4): what a chat changed, its files, its Git ----------
-// Reading is free; Undo and Git's commit, push, pull request and new branch are "decide": the screen runs them inside a
-// confirmed action (confirm.tsx), and the signing fetch refuses them otherwise.
+// Reading is free; Undo and Git's commit, push, pull request and new branch are "decide": they take the Confirmation of
+// the action that runs them (confirm.tsx), and without it the signing fetch refuses them.
 export const listProjects = (d: Device): Promise<ReadonlyArray<Project>> => request(d, (api) => api.projects.list())
 export const turnDiff = (d: Device, turnId: string): Promise<{ readonly files: ReadonlyArray<FileDiff>; readonly revertedAt: number | null }> =>
   request(d, (api) => api.chats.diff({ params: { id: turnId } }))
-export const undoTurn = (d: Device, turnId: string) => request(d, (api) => api.chats.undo({ params: { id: turnId } }))
+export const undoTurn = (d: Device, turnId: string, c: Confirmation) => request(d, (api) => api.chats.undo({ params: { id: turnId } }), c)
 export const projectFiles = (d: Device, projectId: string, chatId: string): Promise<ReadonlyArray<WorkspaceFile>> =>
   request(d, (api) => api.projects.files({ params: { id: projectId }, query: { chatId } }))
 export const readFile = (d: Device, chatId: string, path: string): Promise<{ readonly contents: string | null; readonly size: number }> =>
   request(d, (api) => api.chats.readFile({ params: { id: chatId }, query: { path } }))
 export const gitStatus = (d: Device, chatId: string): Promise<GitStatus> => request(d, (api) => api.chats.git({ params: { id: chatId } }))
 export const gitDraft = (d: Device, chatId: string, kind: "commit" | "pr") => request(d, (api) => api.chats.gitDraft({ params: { id: chatId }, payload: { kind } }))
-export const gitCommit = (d: Device, chatId: string, message: string) => request(d, (api) => api.chats.gitCommit({ params: { id: chatId }, payload: { message } }))
-export const gitPush = (d: Device, chatId: string) => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }))
-export const gitPr = (d: Device, chatId: string, title: string, body: string) => request(d, (api) => api.chats.gitPr({ params: { id: chatId }, payload: { title, body } }))
-export const gitBranch = (d: Device, chatId: string, name: string) => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }))
+export const gitCommit = (d: Device, chatId: string, message: string, c: Confirmation) =>
+  request(d, (api) => api.chats.gitCommit({ params: { id: chatId }, payload: { message } }), c)
+export const gitPush = (d: Device, chatId: string, c: Confirmation) => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }), c)
+export const gitPr = (d: Device, chatId: string, title: string, body: string, c: Confirmation) =>
+  request(d, (api) => api.chats.gitPr({ params: { id: chatId }, payload: { title, body } }), c)
+export const gitBranch = (d: Device, chatId: string, name: string, c: Confirmation) => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }), c)
 // The chat's shells (they outlive the screen); closing one is work.
 export const listTerminals = (d: Device, chatId: string) => request(d, (api) => api.chats.terminals({ params: { id: chatId } }))
 export const closeTerminal = (d: Device, chatId: string, terminal: string) => request(d, (api) => api.chats.closeTerminal({ params: { id: chatId, terminal } }))

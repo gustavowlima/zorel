@@ -21,7 +21,7 @@ import { type Cut, cutOf } from "./cuts.ts"
 import { Face, toneOf } from "./face.tsx"
 import { useLink } from "./link.tsx"
 import { session } from "./server.ts"
-import { socketSignature } from "./signed.ts"
+import { type Confirmation, socketSignature } from "./signed.ts"
 import { color, face, margin, radius, size, space, type } from "./theme.ts"
 import { Button, Empty, MONO, Notice, Sheet, T, styles as ui } from "./ui.tsx"
 import { addressed, membersOf } from "./view.ts"
@@ -164,10 +164,10 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
 
   const send = (f: Parameters<BrowserSocket["send"]>[0]) => socket.current?.send(f)
 
-  const takeOver = async () => {
+  const takeOver = async (c: Confirmation) => {
     if (!device) return
     const nonce = Base64Url.encode(getRandomBytes(18))
-    setSigned(socketSignature(device, browserPath(chat.id), nonce))
+    setSigned(socketSignature(device, browserPath(chat.id), c, nonce))
   }
   const handBack = () => {
     send({ t: "release" })
