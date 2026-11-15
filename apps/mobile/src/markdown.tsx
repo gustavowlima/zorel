@@ -6,12 +6,11 @@
 import { t } from "@zorel/i18n"
 import * as Clipboard from "expo-clipboard"
 import { Fragment, useEffect, useMemo, useState } from "react"
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
-import { type Block, codePreview, hostOf, type Inline, inlineText, parse } from "./markdown.ts"
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { type Block, codePreview, hostOf, type Inline, inlineText, isWebLink, parse } from "./markdown.ts"
 import { color, radius, space, type, weight } from "./theme.ts"
-import { Button, Sheet, T, styles as ui } from "./ui.tsx"
+import { Button, MONO, Sheet, T, styles as ui } from "./ui.tsx"
 
-const MONO = Platform.select({ ios: "Menlo", default: "monospace" })
 const LIVE_MS = 100
 const INDENT = space.xl
 
@@ -225,26 +224,40 @@ function Table({ head, rows, onLink }: { head: ReadonlyArray<ReadonlyArray<Inlin
   )
 }
 
-// "Open {host}?" with the host whole: Open · Copy link · Cancel. Shared by links and image chips.
+// "Open {host}?" with the host whole: Open · Copy link · Cancel. Shared by links and image chips. Only a web link
+// opens (QA MD1); another scheme says it doesn't open from here and can only be copied.
 export function LinkSheet({ href, onClose }: { href: string | undefined; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (href) setCopied(false)
   }, [href])
+  const web = href !== undefined && isWebLink(href)
   return (
-    <Sheet open={href !== undefined} onClose={onClose} title={href ? t("mobile.md.openTitle", { host: hostOf(href) }) : ""} closeLabel={t("mobile.cancel")}>
+    <Sheet
+      open={href !== undefined}
+      onClose={onClose}
+      title={href ? (web ? t("mobile.md.openTitle", { host: hostOf(href) }) : t("mobile.md.notWebTitle")) : ""}
+      closeLabel={t("mobile.cancel")}
+    >
       {href ? (
         <T kind="small" tone="muted" selectable numberOfLines={3}>
           {href.replace(/\p{Cf}/gu, "")}
         </T>
       ) : null}
-      <Button
-        label={t("mobile.md.open")}
-        onPress={() => {
-          if (href) Linking.openURL(href).catch(() => {})
-          onClose()
-        }}
-      />
+      {!web && href ? (
+        <T kind="body" tone="secondary">
+          {t("mobile.md.notWebBody")}
+        </T>
+      ) : null}
+      {web && (
+        <Button
+          label={t("mobile.md.open")}
+          onPress={() => {
+            if (href && isWebLink(href)) Linking.openURL(href).catch(() => {})
+            onClose()
+          }}
+        />
+      )}
       <Button
         variant="secondary"
         label={copied ? t("mobile.md.copied") : t("mobile.md.copyLink")}
