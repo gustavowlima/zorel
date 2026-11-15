@@ -854,25 +854,36 @@ export const part3 = {
   mobile: {
     pair: {
       title: "Parear com o Zorel",
-      intro: "No computador, abra Zorel › Configurações › Equipe › Celulares › Parear um celular e leia o código.",
-      allowCamera: "Permitir a câmera",
-      cameraHint: "A câmera só lê o código de pareamento.",
-      paste: "Ou cole o texto de pareamento",
+      intro: "Digite o endereço do seu servidor Zorel e o código que você recebeu: um convite, ou um gerado no computador em Configurações › Equipe › Conectar outro computador.",
+      address: "Endereço do servidor",
+      addressExample: "zorel.suaempresa.com.br",
+      code: "Código",
+      codeExample: "K7Q4-M2XB-9TRD",
+      person: "Seu nome",
+      personHint: "Este código é um convite: a equipe vai ver você por este nome.",
       name: "Nome deste celular",
       defaultName: "Meu celular",
       pair: "Parear",
+      scan: "Ler um QR code",
+      allowCamera: "Permitir a câmera",
+      cameraHint: "A câmera só lê o código de pareamento.",
       invalid: "Isso não é um código de pareamento do Zorel.",
+      addressInvalid: "Digite o endereço seguro (https) do servidor, como zorel.suaempresa.com.br.",
+      codeFormat: "O código tem 12 letras e números, como K7Q4-M2XB-9TRD.",
       error: {
-        code_invalid: "Este código já foi usado ou expirou. Gere um novo.",
+        not_a_server: "Não há um servidor Zorel neste endereço. Confira com quem enviou o código.",
+        code_invalid: "Este código já foi usado ou expirou. Peça um novo.",
+        name_needed: "Este código é um convite: digite seu nome para entrar.",
         too_many: "Tentativas demais. Espere um minuto e tente de novo.",
         wrong_server: "O servidor não provou ser o do código, então nada foi pareado.",
         unreachable: "Não foi possível falar com o servidor. Confira a conexão.",
-        refused: "O servidor recusou. Gere um novo código e tente de novo."
+        refused: "O servidor recusou. Peça um novo código e tente de novo.",
+        signed_out: "Este celular foi removido do servidor. Peça um novo código."
       }
     },
-    waiting: {
-      title: "Aguardando confirmação",
-      body: "No computador, confirme “{name}” em Configurações › Equipe › Celulares.",
+    removed: {
+      title: "Este celular foi removido",
+      body: "{server} não aceita mais este celular. Peça um novo código para parear de novo.",
       again: "Parear de novo"
     },
     chats: {
@@ -883,7 +894,7 @@ export const part3 = {
       untitled: "Nova conversa",
       unpair: "Desparear",
       unpairTitle: "Desparear este celular?",
-      unpairBody: "Ele esquece {server}. Remova também no computador, em Configurações › Equipe › Celulares."
+      unpairBody: "Ele esquece {server}. Remova também no computador, em Configurações › Equipe › Aparelhos."
     },
     state: { running: "Trabalhando", waiting: "Esperando por você", failed: "Falhou" },
     cancel: "Cancelar"

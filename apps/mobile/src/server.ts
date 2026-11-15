@@ -15,12 +15,12 @@ import { type Device, type Fetch, openSession, type Session } from "./pairing.ts
 
 let current: Session | undefined
 
-// A session that still has a minute left, or a new one signed by this phone's key.
-export async function session(d: Device): Promise<Session | "waiting"> {
+// A session that still has a minute left, or a new one signed by this phone's key (PairingError "signed_out" when the
+// server removed this phone).
+export async function session(d: Device): Promise<Session> {
   if (current && current.expiresAt - Date.now() > 60_000) return current
-  const next = await openSession(d, fetch as unknown as Fetch, Base64Url.encode(getRandomBytes(18)))
-  current = next === "waiting" ? undefined : next
-  return next
+  current = await openSession(d, fetch as unknown as Fetch, Base64Url.encode(getRandomBytes(18)))
+  return current
 }
 export const dropSession = () => {
   current = undefined

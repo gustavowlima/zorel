@@ -1,19 +1,25 @@
-// The phone's half of device pairing (spec 021 M1; the server's half is apps/server/src/devices.ts, spec 014 M4).
-// The QR carries {url, code, fp}: the server's address, a one-time code and the fingerprint of the server's identity
-// key. The phone makes its own P-256 key, claims the code with the public half and checks the answer was signed by
-// the key the QR named, so a QR pointing at something in between fails here. It then asks for one-hour sessions by
-// signing "<deviceId>.session.<timestamp>.<nonce>"; the server answers "not active" until the person confirms it.
+// The phone's half of device pairing (spec 021 M1; the server's half is apps/server/src/devices.ts and pairing.ts).
+// A team server signs people in only with one-time codes (ca0fefc): the person types the server's address and a code
+// shown as XXXX-XXXX-XXXX. It is an invite (then their name goes with it: the claim makes the person), one an admin
+// made for a lost device, one `zorel-server pair` printed, or one another of their devices made. That last one also
+// comes as a QR {v: 1, url, code, fp} with the fingerprint of the server's identity key.
+// The phone makes its own P-256 key, claims the code with the public half and checks that the answer was signed by
+// the server's identity key. From a QR, it must also be the key the QR named, so a QR pointing at something in
+// between fails here. A typed code has no fingerprint: HTTPS vouches for the address and the phone keeps the key's
+// fingerprint from then on. The device is active at once. It asks for one-hour sessions by signing
+// "<deviceId>.session.<timestamp>.<nonce>"; a device removed on the server answers "device_not_active".
 import { p256 } from "@noble/curves/nist.js"
 import { sha256 } from "@noble/hashes/sha2.js"
-import { Result } from "effect"
+import { RouteError, ServerInfo } from "@zorel/contracts/routes"
+import { Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
-export type Pairing = { readonly url: string; readonly code: string; readonly fp: string }
+export type Pairing = { readonly url: string; readonly code: string; readonly fp?: string | undefined }
 // What the phone keeps (in the system keychain, see device-store.ts). The secret never leaves the phone.
 export type Device = { readonly server: string; readonly deviceId: string; readonly name: string; readonly fingerprint: string; readonly secretKey: string }
 export type Session = { readonly token: string; readonly expiresAt: number }
-export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<Response>
-export type PairingErrorCode = "code_invalid" | "too_many" | "wrong_server" | "unreachable" | "refused"
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Response>
+export type PairingErrorCode = "not_a_server" | "code_invalid" | "name_needed" | "too_many" | "wrong_server" | "unreachable" | "refused" | "signed_out"
 export class PairingError extends Error {
   constructor(readonly code: PairingErrorCode) {
     super(code)
@@ -26,17 +32,47 @@ const enc = new TextEncoder()
 const b64u = (bytes: Uint8Array) => Base64Url.encode(bytes)
 const unb64u = (text: string) => Result.getOrThrow(Base64Url.decode(text))
 
-// Only HTTPS, or plain HTTP on this very machine (a simulator next to the server): the desktop app's rule (spec 017).
+// What the server answers (devices.ts). Anything else is not the server the person meant.
+const Point = Schema.Struct({ x: Schema.String, y: Schema.String })
+const Claimed = Schema.Struct({ deviceId: Schema.String, server: Schema.Struct({ publicKey: Point, signature: Schema.String }) })
+const Opened = Schema.Struct({ token: Schema.String, expiresAt: Schema.Number })
+const Qr = Schema.Struct({ v: Schema.Literal(1), url: Schema.String, code: Schema.String, fp: Schema.String })
+const decodeInfo = Schema.decodeUnknownOption(ServerInfo)
+const decodeClaimed = Schema.decodeUnknownOption(Claimed)
+const decodeOpened = Schema.decodeUnknownOption(Opened)
+const decodeError = Schema.decodeUnknownOption(RouteError)
+const decodeQr = Schema.decodeUnknownOption(Qr)
+
+// ---------- what the person types ----------
+
+// The server's address: HTTPS (assumed when no scheme is typed), or plain HTTP on this very machine (a simulator next
+// to the server), the desktop app's rule (spec 017).
 export function serverOrigin(text: string): string | undefined {
+  const typed = text.trim()
+  if (!typed) return undefined
   try {
-    const u = new URL(text)
+    const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`)
     return u.protocol === "https:" || (u.protocol === "http:" && LOOPBACK.has(u.hostname)) ? u.origin : undefined
   } catch {
     return undefined
   }
 }
 
-// The QR's text (or the same text pasted). Anything else is refused before a request is made.
+// A code as the server compares it (pairing.ts codeKey): case, spaces and dashes don't matter, i/l read as 1, o as 0.
+export const codeKey = (typed: string) =>
+  typed
+    .toUpperCase()
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0")
+    .replace(/[^0-9A-Z]/g, "")
+// Twelve characters of Crockford base32 (no I, L, O or U), shown as XXXX-XXXX-XXXX; anything else is a typo.
+const CODE = /^[0-9A-HJKMNP-TV-Z]{12}$/
+export function pairingCode(typed: string): string | undefined {
+  const key = codeKey(typed)
+  return CODE.test(key) ? `${key.slice(0, 4)}-${key.slice(4, 8)}-${key.slice(8)}` : undefined
+}
+
+// A QR's text (POST /api/devices/:id/pair answers it next to the code). Anything else is refused before a request.
 export function parsePairing(text: string): Pairing | undefined {
   let raw: unknown
   try {
@@ -44,13 +80,12 @@ export function parsePairing(text: string): Pairing | undefined {
   } catch {
     return undefined
   }
-  if (!raw || typeof raw !== "object") return undefined
-  const { v, url, code, fp } = raw as Record<string, unknown>
-  const origin = typeof url === "string" ? serverOrigin(url) : undefined
-  if (v !== 1 || !origin || typeof code !== "string" || typeof fp !== "string") return undefined
-  // 128-bit code and SHA-256 fingerprint, both base64url (devices.ts).
-  if (code.length !== 22 || fp.length !== 43 || !B64U.test(code) || !B64U.test(fp)) return undefined
-  return { url: origin, code, fp }
+  const qr = Option.getOrUndefined(decodeQr(raw))
+  const url = qr && serverOrigin(qr.url)
+  const code = qr && pairingCode(qr.code)
+  // SHA-256 fingerprint, base64url (devices.ts).
+  if (!qr || !url || !code || qr.fp.length !== 43 || !B64U.test(qr.fp)) return undefined
+  return { url, code, fp: qr.fp }
 }
 
 // ---------- keys ----------
@@ -72,49 +107,64 @@ const SPKI_P256 = Uint8Array.from([0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x8
 export const fingerprintOf = (jwk: { x: string; y: string }) => b64u(sha256(new Uint8Array([...SPKI_P256, ...pointOf(jwk)])))
 const hashOf = (text: string) => b64u(sha256(enc.encode(text)))
 
-const post = async (http: Fetch, url: string, body: unknown) => {
+// ---------- protocol ----------
+
+const call = async (http: Fetch, url: string, init: Parameters<Fetch>[1]) => {
   try {
-    return await http(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    return await http(url, init)
   } catch {
     throw new PairingError("unreachable")
   }
 }
+const post = (http: Fetch, url: string, body: unknown) => call(http, url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+const json = (res: Response): Promise<unknown> => res.json().catch(() => undefined)
+const errorOf = async (res: Response) => Option.getOrUndefined(decodeError(await json(res)))?.error
 
-// ---------- protocol ----------
+// GET /api/server: only a team server answers it (a local one answers the web app, another site something else), and
+// says whether it still waits for its first owner (then the code is an invite and needs the person's name).
+export async function serverInfo(origin: string, http: Fetch): Promise<ServerInfo> {
+  const res = await call(http, `${origin}/api/server`, { method: "GET", headers: { accept: "application/json" } })
+  const info = res.ok ? Option.getOrUndefined(decodeInfo(await json(res))) : undefined
+  if (!info) throw new PairingError("not_a_server")
+  return info
+}
 
-export async function claim(p: Pairing, name: string, secretKey: string, http: Fetch): Promise<Device> {
+// Claims the code with this phone's key. `person` is the name an invite makes the person with; without it an invite
+// answers "name_needed" and the code is not spent.
+export async function claim(p: Pairing, name: string, secretKey: string, http: Fetch, person?: string): Promise<Device> {
   const jwk = publicJwk(secretKey)
-  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, publicKey: jwk })
-  if (!res.ok) throw new PairingError(res.status === 404 ? "code_invalid" : res.status === 429 ? "too_many" : "refused")
-  const body = (await res.json()) as { deviceId?: unknown; server?: { publicKey?: { x?: unknown; y?: unknown }; signature?: unknown } }
-  const key = body.server?.publicKey
-  const signature = body.server?.signature
-  if (typeof body.deviceId !== "string" || typeof key?.x !== "string" || typeof key.y !== "string" || typeof signature !== "string") throw new PairingError("wrong_server")
-  const server = { x: key.x, y: key.y }
-  // The answer must come from the server the QR named: its key has the QR's fingerprint and it signed this claim
-  // (the device id and a hash of our public key, as the server stored it).
+  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, person: person?.trim() || undefined, publicKey: jwk })
+  if (!res.ok) {
+    const error = await errorOf(res)
+    throw new PairingError(res.status === 400 && error === "name_needed" ? "name_needed" : res.status === 404 ? "code_invalid" : res.status === 429 ? "too_many" : "refused")
+  }
+  const body = Option.getOrUndefined(decodeClaimed(await json(res)))
+  if (!body) throw new PairingError("wrong_server")
+  const server = body.server.publicKey
+  // The server signed this claim (the device id and a hash of our public key, as it stored it) with its identity key.
   const stored = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
   const signed = (() => {
     try {
-      return p256.verify(unb64u(signature), enc.encode(`${body.deviceId}.${hashOf(stored)}`), pointOf(server), { lowS: false })
+      return p256.verify(unb64u(body.server.signature), enc.encode(`${body.deviceId}.${hashOf(stored)}`), pointOf(server), { lowS: false })
     } catch {
       return false
     }
   })()
-  if (fingerprintOf(server) !== p.fp || !signed) throw new PairingError("wrong_server")
-  return { server: p.url, deviceId: body.deviceId, name, fingerprint: p.fp, secretKey }
+  const fingerprint = fingerprintOf(server)
+  if (!signed || (p.fp !== undefined && fingerprint !== p.fp)) throw new PairingError("wrong_server")
+  return { server: p.url, deviceId: body.deviceId, name, fingerprint, secretKey }
 }
 
-// A one-hour session, or "waiting" while nobody has confirmed this phone yet (a removed phone answers the same).
-export async function openSession(d: Device, http: Fetch, nonce: string, now = Date.now()): Promise<Session | "waiting"> {
+// A one-hour session. A device removed on the server (by the person or an admin), or whose person left the team,
+// answers "device_not_active": this pairing is over ("signed_out").
+export async function openSession(d: Device, http: Fetch, nonce: string, now = Date.now()): Promise<Session> {
   const signature = signText(d.secretKey, `${d.deviceId}.session.${now}.${nonce}`)
   const res = await post(http, `${d.server}/api/devices/${d.deviceId}/session`, { timestamp: now, nonce, signature })
   if (res.ok) {
-    const body = (await res.json()) as { token?: unknown; expiresAt?: unknown }
-    if (typeof body.token === "string" && typeof body.expiresAt === "number") return { token: body.token, expiresAt: body.expiresAt }
+    const session = Option.getOrUndefined(decodeOpened(await json(res)))
+    if (session) return session
     throw new PairingError("refused")
   }
-  const error = ((await res.json().catch(() => ({}))) as { error?: unknown }).error
-  if (res.status === 403 && error === "device_not_active") return "waiting"
+  if (res.status === 403 && (await errorOf(res)) === "device_not_active") throw new PairingError("signed_out")
   throw new PairingError("refused")
 }

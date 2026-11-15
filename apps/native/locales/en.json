@@ -2784,25 +2784,36 @@
   "mobile": {
     "pair": {
       "title": "Pair with Zorel",
-      "intro": "On your computer, open Zorel › Settings › Team › Phones › Pair a phone, then scan the code.",
-      "allowCamera": "Allow the camera",
-      "cameraHint": "The camera only reads the pairing code.",
-      "paste": "Or paste the pairing text",
+      "intro": "Type your Zorel server's address and the code you got: an invite, or one made on your computer in Settings › Team › Connect another computer.",
+      "address": "Server address",
+      "addressExample": "zorel.yourcompany.com",
+      "code": "Code",
+      "codeExample": "K7Q4-M2XB-9TRD",
+      "person": "Your name",
+      "personHint": "This code is an invite: the team will see you by this name.",
       "name": "This phone's name",
       "defaultName": "My phone",
       "pair": "Pair",
+      "scan": "Scan a QR code",
+      "allowCamera": "Allow the camera",
+      "cameraHint": "The camera only reads the pairing code.",
       "invalid": "That isn't a Zorel pairing code.",
+      "addressInvalid": "Type the server's secure address (https), like zorel.yourcompany.com.",
+      "codeFormat": "A code has 12 letters and numbers, like K7Q4-M2XB-9TRD.",
       "error": {
-        "code_invalid": "This code was used or has expired. Make a new one.",
+        "not_a_server": "There's no Zorel server at this address. Check it with whoever sent you the code.",
+        "code_invalid": "This code was used or has expired. Ask for a new one.",
+        "name_needed": "This code is an invite: type your name to join.",
         "too_many": "Too many tries. Wait a minute and try again.",
         "wrong_server": "The server couldn't prove it's the one in the code, so nothing was paired.",
         "unreachable": "Can't reach the server. Check the connection.",
-        "refused": "The server refused. Make a new code and try again."
+        "refused": "The server refused. Ask for a new code and try again.",
+        "signed_out": "This phone was removed from the server. Ask for a new code."
       }
     },
-    "waiting": {
-      "title": "Waiting for confirmation",
-      "body": "On your computer, confirm “%{name}” in Settings › Team › Phones.",
+    "removed": {
+      "title": "This phone was removed",
+      "body": "%{server} no longer accepts this phone. Ask for a new code to pair it again.",
       "again": "Pair again"
     },
     "chats": {
@@ -2813,7 +2824,7 @@
       "untitled": "New chat",
       "unpair": "Unpair",
       "unpairTitle": "Unpair this phone?",
-      "unpairBody": "It forgets %{server}. Remove it on your computer too, in Settings › Team › Phones."
+      "unpairBody": "It forgets %{server}. Remove it on your computer too, in Settings › Team › Devices."
     },
     "state": {
       "running": "Working",

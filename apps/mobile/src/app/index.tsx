@@ -1,5 +1,5 @@
-// The paired server's chats, with each one's live state (spec 021 M1). No pairing: go pair. Paired but not yet
-// confirmed: say so and ask the server again every few seconds.
+// The paired server's chats, with each one's live state (spec 021 M1). No pairing: go pair. Removed on the server (by
+// the person or an admin): say so and pair again.
 import type { Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { formatAge, t } from "@zorel/i18n"
@@ -7,11 +7,11 @@ import { Redirect, Stack, useFocusEffect, useTheme } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { forgetDevice, loadDevice } from "../device-store.ts"
-import type { Device } from "../pairing.ts"
+import { type Device, PairingError } from "../pairing.ts"
 import { dropSession, listChats, session, watchStatus } from "../server.ts"
 import { Button, Message } from "../ui.tsx"
 
-type View_ = "loading" | "waiting" | "failed" | "ready"
+type View_ = "loading" | "removed" | "failed" | "ready"
 const STATE_LABEL = { running: "mobile.state.running", waiting: "mobile.state.waiting", failed: "mobile.state.failed" } as const
 
 export default function Chats() {
@@ -32,11 +32,11 @@ export default function Chats() {
   const load = useCallback(async (d: Device) => {
     try {
       const s = await session(d)
-      if (s === "waiting") return setView("waiting")
       setToken(s.token)
       setChats(await listChats(d, s.token))
       setView("ready")
     } catch (e) {
+      if (e instanceof PairingError && e.code === "signed_out") return setView("removed")
       console.warn("zorel: loading chats failed", e)
       setView("failed")
     }
@@ -45,11 +45,6 @@ export default function Chats() {
   useEffect(() => {
     if (device) void load(device)
   }, [device, load])
-  useEffect(() => {
-    if (view !== "waiting" || !device) return
-    const id = setInterval(() => void load(device), 3000)
-    return () => clearInterval(id)
-  }, [view, device, load])
   useEffect(() => (device && token ? watchStatus(device, token, (s) => setStatus((m) => ({ ...m, [s.chatId]: s }))) : undefined), [device, token])
 
   const unpair = async () => {
@@ -77,12 +72,12 @@ export default function Chats() {
       }}
     />
   )
-  if (view === "waiting" && device)
+  if (view === "removed" && device)
     return (
       <>
         {header}
-        <Message title={t("mobile.waiting.title")} body={t("mobile.waiting.body", { name: device.name })}>
-          <Button onPress={() => void unpair()}>{t("mobile.waiting.again")}</Button>
+        <Message title={t("mobile.removed.title")} body={t("mobile.removed.body", { server: new URL(device.server).host })}>
+          <Button onPress={() => void unpair()}>{t("mobile.removed.again")}</Button>
         </Message>
       </>
     )
