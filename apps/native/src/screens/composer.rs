@@ -10,7 +10,7 @@ use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
     assets::IconName,
-    base::input::{InlineToken, InlineTokenContext, InputEvent, Textarea, TextareaState},
+    base::input::{InlineToken, InlineTokenContext, InputAccessibility, InputEvent, Textarea, TextareaState},
     prelude::FluentBuilder,
     *,
 };
@@ -116,6 +116,13 @@ fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
     Some((trigger, start, &word[first.len_utf8()..]))
 }
 
+/// What a screen reader is told about the box: a multiline text field named "Message", with the visible hint.
+fn accessibility(placeholder: &str) -> InputAccessibility {
+    InputAccessibility::new(Some(Role::MultilineTextInput))
+        .with_label(Some(t!("composer.label").into_owned().into()))
+        .with_placeholder(Some(placeholder.to_string().into()))
+}
+
 /// The options that match what's typed, best first (the handle starts with it, then a word of the name, then anywhere).
 pub fn rank(options: Vec<MenuOption>, query: &str) -> Vec<MenuOption> {
     let q = query.to_lowercase();
@@ -169,8 +176,10 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> Self {
         let text = cx.new(|cx| {
-            let mut state = TextareaState::new(window, cx).placeholder(placeholder);
+            let mut state = TextareaState::new(window, cx).placeholder(placeholder.clone());
             state.set_auto_grow(if large { 2 } else { 1 }, 8, cx);
+            // A screen reader hears a multiline text field named "Message", with the hint as its placeholder.
+            state.set_accessibility(accessibility(&placeholder));
             state
         });
         let sub = cx.subscribe_in(&text, window, |this, _, event: &InputEvent, window, cx| match event {
@@ -233,7 +242,10 @@ impl Composer {
 
     /// The hint shown while the box is empty (a chat names who answers: "Message Ana").
     pub fn set_placeholder(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.text.update(cx, |t, cx| t.set_placeholder(text, window, cx));
+        self.text.update(cx, |t, cx| {
+            t.set_accessibility(accessibility(&text));
+            t.set_placeholder(text, window, cx);
+        });
     }
 
     /// What the menus offer here.
