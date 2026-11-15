@@ -11,6 +11,9 @@ use crate::ui::type_scale::{Step, TypeStep};
 /// PANEL_W: what needs room (the conversation, Usage's charts, the Routines week). No screen keeps a width of its own.
 pub const PAGE_W: f32 = 760.;
 pub const PANEL_W: f32 = 920.;
+/// The message box's menus (design spec phase 3 §2): the + menu, and the @ list.
+pub const MENU_W: f32 = 288.;
+pub const LIST_W: f32 = 320.;
 
 pub fn card(p: &Palette) -> Div {
     div()

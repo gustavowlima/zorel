@@ -623,6 +623,8 @@ export const part2 = {
     title: "Aparência",
     liveSteps: "Mostrar as etapas em tempo real",
     liveStepsHint: "Cada etapa de um agente aparece na lista abaixo da resposta, na hora. Se estiver desativado, só a etapa atual aparece, e você abre a lista com um clique. Vale a partir da próxima resposta.",
+    devTools: "Ferramentas de dev",
+    devToolsHint: "Os comandos com / na caixa de mensagem e os detalhes técnicos, como os comandos executados. Desligado, tudo fica em palavras comuns.",
     theme: "Tema",
     themeHint: "Seguir o sistema usa o modo claro ou escuro do seu computador.",
     system: "Seguir o sistema",

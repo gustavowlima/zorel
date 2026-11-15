@@ -149,7 +149,6 @@
   "src/screens/composer.rs": {
     "px(180.)": 1,
     "px(220.)": 1,
-    "px(420.)": 1,
     "px(if self.large { crate::theme::tokens::TEXT_LEAD } else { crate::theme::tokens::TEXT_BODY })": 1,
     "px(if self.large { space::X3 } else { space::X2_5 })": 1,
     "px(if self.large { space::X4 } else { space::X3 })": 1,
@@ -244,7 +243,7 @@
     "px(400.)": 1,
     "px(448.)": 1,
     "px(60.)": 1,
-    "px(px(space::X2_5))": 4,
+    "px(px(space::X2_5))": 5,
     "px(px(space::X3))": 1
   },
   "src/screens/onboarding.rs": {

@@ -17,7 +17,9 @@
   },
   "src/ui/layout.rs": {
     "PAGE_W": "760.",
-    "PANEL_W": "920."
+    "PANEL_W": "920.",
+    "MENU_W": "288.",
+    "LIST_W": "320."
   },
   "src/ui/face.rs": {
     "FACE_S": "20.",

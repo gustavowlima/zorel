@@ -147,6 +147,12 @@ impl ChatScreen {
         cx.notify();
     }
 
+    /// Opens the panel on a tab (the + menu's "See what changed" and "Commands run").
+    pub(super) fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.side.get_or_insert_with(Side::default);
+        self.open_tab(tab, cx);
+    }
+
     pub(super) fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         // Git is read fresh each time it's shown (a shell or an agent may have committed meanwhile).
         if tab == Tab::Git {

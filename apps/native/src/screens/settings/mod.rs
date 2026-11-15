@@ -276,6 +276,18 @@ impl Settings {
             window,
             cx,
         );
+        let dev = switch(
+            "settings-dev-tools",
+            String::new(),
+            local.dev_tools,
+            Rc::new(|on, window, cx| {
+                Prefs::update(cx, |p| p.dev_tools = on);
+                window.refresh();
+                cx.refresh_windows();
+            }),
+            window,
+            cx,
+        );
         group(
             t!("appearance.title").into_owned(),
             vec![
@@ -289,6 +301,12 @@ impl Settings {
                     t!("appearance.liveSteps").into_owned(),
                     t!("appearance.liveStepsHint").into_owned(),
                     steps,
+                    p,
+                ),
+                row(
+                    t!("appearance.devTools").into_owned(),
+                    t!("appearance.devToolsHint").into_owned(),
+                    dev,
                     p,
                 ),
             ],

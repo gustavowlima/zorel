@@ -233,7 +233,11 @@ impl ChatScreen {
         // The engine's own slash commands for this chat (Claude Code's built-in, the user's, the project's).
         let commands: Rc<std::cell::RefCell<Vec<crate::net::types::EngineCommand>>> = Default::default();
         let sources = Self::sources(&chat_id, &store, commands.clone(), cx.entity().downgrade());
-        composer.update(cx, |c, _| c.set_sources(sources));
+        let more = Self::more(&chat_id, &store, cx.entity().downgrade());
+        composer.update(cx, |c, _| {
+            c.set_sources(sources);
+            c.set_more(more);
+        });
         composer.update(cx, |c, cx| c.focus(window, cx));
         {
             let (http, path, commands) = (
@@ -837,7 +841,17 @@ impl ChatScreen {
                 account_id: chat.account_id.clone(),
                 effort: chat.effort.map(|e| e.to_string()),
             };
-            self.model.update(cx, |m, cx| m.set_value(choice, cx));
+            // Automatic is the lead's own model.
+            let store = self.store.read(cx);
+            let auto = chat
+                .agent_ids
+                .first()
+                .and_then(|id| store.agent(id))
+                .map(|a| (ModelChoice::of(a), a.name.clone()));
+            self.model.update(cx, |m, cx| {
+                m.set_value(choice, cx);
+                m.set_auto(auto, cx);
+            });
         }
         // The box says who answers ("Message Ana"); a chat with nobody keeps the general hint.
         let store = self.store.read(cx);

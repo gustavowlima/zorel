@@ -2,6 +2,9 @@
 // quiet button (the provider's mark, the model's name, the account when there are several); it opens a float with a
 // rail of accounts and providers, the selected one's models (or a search across all of them), a field for any model
 // id on API providers, and, for engines that reason, the level as a segmented choice. Picking closes it.
+// "Automatic" (design spec phase 3 §2.4): when the choice is the answering agent's own model (`set_auto`), the button
+// says Automatic, not a model's name; another model shows its name with a × back to Automatic, and the float starts
+// with "Automatic · recommended". The level is a developer's choice (Settings › Developer tools).
 // ponytail: each account's limits (web LimitWindows) and "Set up" open Settings › Providers once that screen exists;
 // until then the sidebar's usage popover shows the limits.
 use std::rc::Rc;
@@ -237,6 +240,8 @@ pub struct ModelPicker {
     current_key: Option<String>,
     /// Below the trigger (Home's box near the top) or above it (a chat's box at the bottom).
     above: bool,
+    /// The answering agent's own choice and name: what "Automatic" means here (none: no agent yet).
+    auto: Option<(ModelChoice, String)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -267,7 +272,30 @@ impl ModelPicker {
             on_change,
             above,
             current_key: None,
+            auto: None,
             _subscriptions: subscriptions,
+        }
+    }
+
+    /// The answering agent's own choice and name ("Automatic"); none while nobody answers yet.
+    pub fn set_auto(&mut self, auto: Option<(ModelChoice, String)>, cx: &mut Context<Self>) {
+        if self.auto != auto {
+            self.auto = auto;
+            cx.notify();
+        }
+    }
+
+    /// The choice is the agent's own model: the button says Automatic.
+    fn is_auto(&self) -> bool {
+        self.auto.as_ref().is_some_and(|(c, _)| c.model == self.value.model)
+    }
+
+    /// Back to the agent's own model.
+    fn back_to_auto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((choice, _)) = self.auto.clone() {
+            self.value = choice.clone();
+            (self.on_change)(choice, window, cx);
+            cx.notify();
         }
     }
 
@@ -446,7 +474,38 @@ impl ModelPicker {
             list(Vec::new())
         };
 
-        let effort = EFFORT_PROVIDERS.contains(&split_model(&self.value.model).0).then(|| {
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+        // Automatic first: the agent's own model and its backups, recommended.
+        let auto = self.auto.clone().map(|(choice, name)| {
+            let pop = popover.clone();
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X1))
+                .p(px(space::X2_5))
+                .border_b_1()
+                .border_color(p.border)
+                .child(
+                    option_row(
+                        "model-auto",
+                        t!("model.autoRecommended").into_owned(),
+                        Some(t!("model.autoHint", name = name).into_owned()),
+                        self.is_auto(),
+                        window,
+                        cx,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| this.change(choice.clone(), &pop, window, cx))),
+                )
+                .child(
+                    div()
+                        .px(px(space::X2_5))
+                        .pt(px(space::X1_5))
+                        .type_size(Step::Small)
+                        .text_color(p.text_muted)
+                        .child(t!("model.onlyHere").into_owned()),
+                )
+        });
+        let effort = (dev && EFFORT_PROVIDERS.contains(&split_model(&self.value.model).0)).then(|| {
             let level = self.value.effort.clone().unwrap_or_else(|| "default".into());
             let selected = EFFORTS.iter().position(|e| *e == level).unwrap_or(0);
             let view = cx.entity().downgrade();
@@ -492,6 +551,7 @@ impl ModelPicker {
             .w(px(448.))
             .flex()
             .flex_col()
+            .children(auto)
             .child(
                 div()
                     .flex()
@@ -710,17 +770,29 @@ impl ModelPicker {
                     .map(|e| e.label.clone())
             })
             .flatten();
+        let auto = self.is_auto();
         let label = match account {
+            _ if auto => t!("model.auto").into_owned(),
             Some(a) => format!("{} · {a}", model_name(&self.value.model, &models)),
             None => model_name(&self.value.model, &models),
         };
         let trigger = Button::new("model-trigger", label)
             .variant(Variant::Ghost)
             .size(Size::Sm)
-            .leading(mark(provider, icon::SM, p.text_secondary))
+            .when(!auto, |b| b.leading(mark(provider, icon::SM, p.text_secondary)))
             .name(t!("model.choose").into_owned());
         let picker = cx.entity();
-        Popover::new("model-picker")
+        // Another model than the agent's: a × goes back to Automatic.
+        let back = (!auto && self.auto.is_some()).then(|| {
+            Button::icon_only(
+                "model-back-to-auto",
+                IconName::Close,
+                t!("model.backToAuto").into_owned(),
+            )
+            .size(Size::Xs)
+            .on_click(cx.listener(|this, _, window, cx| this.back_to_auto(window, cx)))
+        });
+        let popover = Popover::new("model-picker")
             .anchor(if self.above {
                 Anchor::BottomRight
             } else {
@@ -732,7 +804,8 @@ impl ModelPicker {
             .content(move |_, window, cx| {
                 let popover = cx.entity();
                 picker.update(cx, |p, cx| p.body(popover, window, cx))
-            })
+            });
+        div().flex().items_center().child(popover).children(back)
     }
 }
 

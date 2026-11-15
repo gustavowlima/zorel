@@ -114,7 +114,8 @@ impl Home {
                     .into_any_element()
             }))
         });
-        // # and @ call the agents and teams of the chosen project (all of them join the new chat when named).
+        // @ calls the agents and teams of the chosen project (all of them join the new chat when named; the first
+        // one answers).
         let (source_scope, sources_store) = (scope.downgrade(), store.clone());
         let sources: crate::screens::composer::Sources = Rc::new(move |trigger, cx| {
             use crate::screens::composer::Trigger;
@@ -122,9 +123,7 @@ impl Home {
                 .upgrade()
                 .and_then(|s| s.read(cx).project_id().map(str::to_string));
             match trigger {
-                Trigger::Lead | Trigger::Mention => {
-                    crate::screens::mentions::people(sources_store.read(cx), project.as_deref(), None)
-                }
+                Trigger::Mention => crate::screens::mentions::people(sources_store.read(cx), project.as_deref(), None),
                 _ => Vec::new(),
             }
         });
@@ -316,7 +315,19 @@ impl Home {
         let greeting = format!("{} · {}", t!(part), format::weekday_date(now, format::lang()));
         // The model picker shows the chat's model to be: the person's pick, else the lead's.
         let choice = self.choice(cx);
-        self.model.update(cx, |m, cx| m.set_value(choice, cx));
+        // Automatic is the lead's own model ("Uses Ana's model and moves to a backup if it fails").
+        let auto = {
+            let store = self.store.read(cx);
+            self.scope
+                .read(cx)
+                .members(store)
+                .first()
+                .map(|a| (ModelChoice::of(a), a.name.clone()))
+        };
+        self.model.update(cx, |m, cx| {
+            m.set_value(choice, cx);
+            m.set_auto(auto, cx);
+        });
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
         let blocks: Vec<Div> = match feed(facts) {
