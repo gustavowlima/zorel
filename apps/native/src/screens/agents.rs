@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     labels::{model_name, provider_label, split_model},
     net::types::{Agent, ChatStatusState},
@@ -135,7 +136,7 @@ impl Agents {
             SharedString::from(format!("agents-face-{}", agent.id)),
             store.tone(Some(&agent.id)),
         )
-        .size(28.)
+        .size(crate::ui::face::FACE_M)
         .state(state);
         // ⋯ and right-click: archive or restore, delete. The only agent has neither (every chat needs one): no menu
         // that only says why it can't.
@@ -179,7 +180,7 @@ impl Agents {
         .detail(line, (state == FaceState::Waiting).then_some(p.warning))
         .emphasis(true)
         .when(!last, |r| r.menu(items).on_hover_trailing(more).hover_beside())
-        .trailing(div().text_sm().text_color(p.text_muted).child(model))
+        .trailing(div().type_size(Step::Body).text_color(p.text_muted).child(model))
         // The row opens its page (Work: what it does, Talk with it).
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(AgentsEvent::Navigate(Route::Agent { id: id.clone() }))))
         .into_any_element()
@@ -200,7 +201,7 @@ fn group(p: &theme::tokens::Palette, title: String, action: Option<AnyElement>, 
                 .child(
                     div()
                         .flex_1()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.text_muted)
                         .child(title),

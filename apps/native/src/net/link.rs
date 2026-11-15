@@ -141,6 +141,12 @@ impl Device {
     /// A one-time code for another computer of the same person (10 minutes), signed "<id>.pair.<timestamp>.<nonce>":
     /// a session alone can't make one.
     pub async fn code_for_another(&self, bearer: (&'static str, String)) -> Result<String, LinkError> {
+        self.pairing(bearer).await.map(|p| p.code)
+    }
+
+    /// The same request with all the server answers: the code, when it ends (epoch ms) and the QR's text
+    /// (`{v, url, code, fp}`, the server's key fingerprint in it) that Settings › Phone draws.
+    pub async fn pairing(&self, bearer: (&'static str, String)) -> Result<Pairing, LinkError> {
         let (timestamp, nonce) = (now_ms(), super::random_hex(16));
         let body = json!({
             "timestamp": timestamp,
@@ -153,10 +159,79 @@ impl Device {
             Some(bearer),
         )
         .await?;
-        answer["code"]
+        let code = answer["code"]
             .as_str()
             .map(String::from)
-            .ok_or_else(|| LinkError::Refused("no code".into()))
+            .ok_or_else(|| LinkError::Refused("no code".into()))?;
+        Ok(Pairing {
+            code,
+            expires_at: answer["expiresAt"].as_f64().unwrap_or_default(),
+            qr: answer["qr"].as_str().map(String::from),
+        })
+    }
+}
+
+/// A code for another device of the person, as the server made it (POST /api/devices/:id/pair).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pairing {
+    pub code: String,
+    /// When it stops working (epoch ms); 0 when the server didn't say.
+    pub expires_at: f64,
+    /// The QR's text; absent from older servers.
+    pub qr: Option<String>,
+}
+
+/// What a device is (the contract's DeviceKind): what it said when it claimed its code. Servers before `kind`, and any
+/// kind this app doesn't know, read as a computer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    Phone,
+    #[default]
+    #[serde(other)]
+    Computer,
+}
+
+/// One row of GET /api/devices (the contract's DeviceSummary). Hand-written as Pairing is: the device routes aren't in
+/// the wire schema build.rs reads.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSummary {
+    pub id: String,
+    #[serde(default)]
+    pub person_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: DeviceKind,
+    /// When it connected (epoch ms).
+    #[serde(default)]
+    pub created_at: Option<f64>,
+    /// When it last signed in (epoch ms); None before its first time.
+    #[serde(default)]
+    pub used_at: Option<f64>,
+}
+
+/// GET /api/devices: a member's own devices; an admin's answer holds everyone's.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct DeviceList {
+    pub devices: Vec<DeviceSummary>,
+}
+
+impl DeviceList {
+    /// The person this computer belongs to (its own row's), when the list has it.
+    pub fn owner(&self, here: Option<&str>) -> Option<&str> {
+        let here = here?;
+        self.devices.iter().find(|d| d.id == here).map(|d| d.person_id.as_str())
+    }
+
+    /// The devices of this computer's person; all of them when the list doesn't say whose this computer is.
+    pub fn mine(&self, here: Option<&str>) -> Vec<&DeviceSummary> {
+        let owner = self.owner(here);
+        self.devices
+            .iter()
+            .filter(|d| owner.is_none_or(|o| d.person_id == o))
+            .collect()
     }
 }
 

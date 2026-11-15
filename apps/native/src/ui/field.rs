@@ -3,6 +3,7 @@
 // (`appearance(false)`) inside it, so every field, select and search reads as the same family.
 use gpui_kit::{assets::IconName, *};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::tokens::{self, Palette},
     ui::{icon::icon, space},
@@ -19,7 +20,7 @@ pub fn frame(content: impl IntoElement, p: &Palette) -> Div {
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)
-        .text_sm()
+        .type_size(Step::Body)
         .child(div().flex_1().min_w_0().child(content))
 }
 
@@ -33,7 +34,7 @@ pub fn area(content: impl IntoElement, p: &Palette) -> Div {
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)
-        .text_sm()
+        .type_size(Step::Body)
         .child(content)
 }
 

@@ -5,6 +5,7 @@
 // with its steps and Keep / Discard or Archive; a file's with where it comes from, its switch and the file itself.
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     net::types::{FileSkill, FileSkillSource, Memory, MemoryKind, MemoryOrigin, MemoryState},
     state::store::Method,
@@ -204,7 +205,7 @@ impl Settings {
                             .child(div().font_weight(FontWeight::MEDIUM).truncate().child(title_of(m)))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(TypeScale::Body)
                                     .text_color(if waiting { p.accent_text } else { p.text_muted })
                                     .child(format!("{hint} · {}", self.scope_label(&m.scope, cx))),
                             ),
@@ -250,17 +251,21 @@ impl Settings {
                             .flex_1()
                             .min_w_0()
                             .child(div().font_weight(FontWeight::MEDIUM).child(f.name.clone()))
-                            .child(div().truncate().text_sm().text_color(p.text_muted).child(
-                                if f.description.is_empty() {
-                                    source.clone()
-                                } else {
-                                    format!("{source} · {}", f.description)
-                                },
-                            )),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(TypeScale::Body)
+                                    .text_color(p.text_muted)
+                                    .child(if f.description.is_empty() {
+                                        source.clone()
+                                    } else {
+                                        format!("{source} · {}", f.description)
+                                    }),
+                            ),
                     )
-                    .child(switch(
+                    .child(bare(
                         SharedString::from(format!("file-skill-{}", f.path)),
-                        String::new(),
+                        f.name.clone(),
                         f.enabled,
                         Rc::new(move |on, _, cx| {
                             let path = path.clone();
@@ -311,9 +316,9 @@ impl Settings {
     fn native_skills_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let native = self.prefs.as_ref().is_some_and(|p| p.native_skills);
         let view = cx.entity().downgrade();
-        switch(
+        bare(
             "native-skills",
-            String::new(),
+            t!("skills.native").into_owned(),
             native,
             Rc::new(move |on, _, cx| {
                 let _ = view.update(cx, |this, cx| {
@@ -380,15 +385,15 @@ impl Settings {
                     .gap(px(space::X1_5))
                     .child(
                         div()
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.text_muted)
                             .child(t!("knowledge.skill").into_owned()),
                     )
-                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title_of(&m)))
+                    .child(div().type_step(TypeScale::Lead).child(title_of(&m)))
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .child(format!("{} · {origin}", self.scope_label(&m.scope, cx))),
                     ),
@@ -427,9 +432,9 @@ impl Settings {
         }
         let text = self.skills.file_text.as_ref().and_then(|(_, t)| t.clone());
         let (toggle, view) = (f.path.clone(), cx.entity().downgrade());
-        let use_here = switch(
+        let use_here = bare(
             SharedString::from(format!("file-skill-page-{}", f.path)),
-            String::new(),
+            t!("skills.useHere").into_owned(),
             f.enabled,
             Rc::new(move |on, _, cx| {
                 let path = toggle.clone();
@@ -450,15 +455,15 @@ impl Settings {
                     .gap(px(space::X1_5))
                     .child(
                         div()
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.text_muted)
                             .child(source_of(&f)),
                     )
-                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(f.name.clone()))
+                    .child(div().type_step(TypeScale::Lead).child(f.name.clone()))
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .font_family(crate::ui::code::MONO)
                             .text_color(p.text_muted)
                             .child(f.path.clone()),
@@ -489,7 +494,7 @@ impl Settings {
                             markdown::render(&format!("file-skill-text-{}", f.path), &blocks, window).into_any_element()
                         }
                         None => div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .child(t!("common.loadFailed").into_owned())
                             .into_any_element(),

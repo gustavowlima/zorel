@@ -4,6 +4,7 @@ use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::space;
+use crate::ui::type_scale::TypeStep;
 
 /// The monospace face used for code.
 pub const MONO: &str = "Menlo";
@@ -16,6 +17,6 @@ pub fn code_block(p: &Palette, text: impl Into<SharedString>) -> Div {
         .border_color(p.border)
         .p(px(space::X2_5))
         .font_family(MONO)
-        .text_size(px(12.5))
+        .type_size(crate::ui::type_scale::Step::Small)
         .child(text.into())
 }

@@ -12,6 +12,14 @@ use crate::{
 /// One breath, in and out.
 const BREATH_MS: u64 = 1600;
 
+/// A skeleton's frame as a screen reader hears it: a status named "Loading" (the shapes inside say nothing).
+fn loading(key: &SharedString) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("{key}-loading")))
+        .role(Role::Status)
+        .aria_label(rust_i18n::t!("common.loading").into_owned())
+}
+
 /// A block that breathes; `key` makes its animation its own.
 fn block(key: SharedString, w: Length, h: f32, radius: f32, window: &Window, cx: &App) -> AnyElement {
     let p = theme::palette(window);
@@ -64,7 +72,7 @@ pub fn row(key: impl Into<SharedString>, window: &Window, cx: &App) -> AnyElemen
 pub fn rows(key: impl Into<SharedString>, n: usize, window: &Window, cx: &App) -> AnyElement {
     let key: SharedString = key.into();
     let p = theme::palette(window);
-    div()
+    loading(&key)
         .flex()
         .flex_col()
         .p(px(space::X1))
@@ -80,7 +88,7 @@ pub fn rows(key: impl Into<SharedString>, n: usize, window: &Window, cx: &App) -
 pub fn card(key: impl Into<SharedString>, h: f32, window: &Window, cx: &App) -> AnyElement {
     let key: SharedString = key.into();
     let p = theme::palette(window);
-    div()
+    loading(&key)
         .flex()
         .flex_col()
         .gap(px(space::X3))

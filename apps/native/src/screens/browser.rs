@@ -17,6 +17,7 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     i18n::tn,
     net::{
@@ -405,11 +406,11 @@ impl Browser {
                         .justify_between()
                         .px(px(space::X3))
                         .py(px(space::X2))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(div().truncate().child(label))
                         .child(
                             div()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_muted)
                                 .child(tn("browser.tabCount", count as i64)),
                         ),
@@ -429,7 +430,7 @@ impl Browser {
             .size_full()
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("browser.cardsHint").into_owned()),
             )
@@ -496,7 +497,7 @@ impl Browser {
                 .pr(px(space::X1))
                 .h(px(tokens::CONTROL_H_SM))
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .text_sm()
+                .type_size(Step::Body)
                 .map(|d| {
                     if tab.active {
                         d.bg(p.bg_control).text_color(p.text)
@@ -604,7 +605,7 @@ impl Browser {
                     .px(px(space::X2_5))
                     .rounded(px(tokens::RADIUS_CONTROL_SM))
                     .bg(p.bg_field)
-                    .text_sm()
+                    .type_size(Step::Body)
                     .child(div().flex_1().child(Input::new(&self.address).appearance(false))),
             )
             .child(
@@ -662,7 +663,7 @@ impl Browser {
                 )
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("browser.emptyHint").into_owned()),
                 )
@@ -692,7 +693,7 @@ impl Browser {
                             .items_center()
                             .justify_center()
                             .bg(p.overlay)
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text)
                             .child(t!("browser.masked").into_owned()),
                     )
@@ -816,7 +817,7 @@ impl Browser {
                         .py(px(space::X2))
                         .border_t_1()
                         .border_color(p.border)
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(s),
                 )
             })
@@ -826,7 +827,7 @@ impl Browser {
                         .flex_none()
                         .px(px(space::X3))
                         .py(px(space::X1_5))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.danger)
                         .child(e),
                 )

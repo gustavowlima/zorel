@@ -4,6 +4,7 @@
 // faces, the words rising in; then connecting an AI (Claude, ChatGPT, Gemini: found, installed from the
 // official source or signed in from here; other AIs in Providers); then the first agent, made in the app's Builder.
 // "Set up later" makes a general agent instead. Once the first agent exists, a ready screen says how to go on.
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use std::collections::HashSet;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -354,7 +355,12 @@ impl Onboarding {
                         .child(pill(0))
                         .child(pill(1)),
                 )
-                .child(div().text_sm().text_color(p.text_muted).child(label.into_owned())),
+                .child(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .text_color(p.text_muted)
+                        .child(label.into_owned()),
+                ),
         )
         .child(
             div().flex_1().flex().justify_end().child(
@@ -382,9 +388,7 @@ impl Onboarding {
             .child(words(
                 div()
                     .mt(px(space::X10))
-                    .text_size(px(34.))
-                    .line_height(px(42.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .type_step(TypeScale::Display)
                     .child(t!("firstRun.openingTitle").into_owned()),
                 "opening-title",
                 0,
@@ -392,7 +396,8 @@ impl Onboarding {
             .child(words(
                 div()
                     .mt(px(space::X2_5))
-                    .text_size(px(16.))
+                    .type_step(TypeScale::Lead)
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(p.text_secondary)
                     .child(t!("firstRun.openingLede").into_owned()),
                 "opening-lede",
@@ -459,7 +464,7 @@ impl Onboarding {
         ];
         let main = if looking && !ready {
             div()
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_muted)
                 .child(t!("firstRun.looking").into_owned())
                 .into_any_element()
@@ -500,7 +505,7 @@ impl Onboarding {
                 }),
             ))
             .when_some(self.error.clone(), |d, e| {
-                d.child(div().text_sm().text_color(p.danger).child(e))
+                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
             .child(self.foot(
                 aside,
@@ -618,7 +623,7 @@ impl Onboarding {
                         .rounded(px(crate::theme::tokens::RADIUS_TAG))
                         .bg(p.bg_control)
                         .font_family(crate::ui::code::MONO)
-                        .text_xs()
+                        .type_size(TypeScale::Small)
                         .child("agy"),
                 )
                 .child(
@@ -662,7 +667,7 @@ impl Onboarding {
                     .flex()
                     .items_center()
                     .gap(px(space::X2))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_secondary)
                     .child(
                         div()
@@ -672,7 +677,7 @@ impl Onboarding {
                             .size(px(20.))
                             .rounded_full()
                             .bg(p.bg_control)
-                            .text_xs()
+                            .type_size(TypeScale::Label)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child((i + 1).to_string()),
                     )
@@ -734,17 +739,11 @@ fn heading(title: String, lede: String, p: &Palette) -> Div {
         .flex_1()
         .min_w_0()
         .gap(px(space::X2))
+        .child(div().type_step(TypeScale::Display).child(title))
         .child(
             div()
-                .text_size(px(28.))
-                .line_height(px(34.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .child(
-            div()
-                .text_size(px(15.))
-                .line_height(px(23.))
+                .type_step(TypeScale::Lead)
+                .font_weight(FontWeight::NORMAL)
                 .text_color(p.text_secondary)
                 .child(lede),
         )
@@ -808,7 +807,7 @@ fn engine_line(
                 .child(
                     div()
                         .truncate()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(if ready { p.success } else { p.text_muted })
                         .child(status),
                 ),
@@ -866,13 +865,13 @@ pub(crate) fn ready(
                 .max_w(px(520.))
                 .child(
                     div()
-                        .text_size(px(30.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .type_step(TypeScale::Display)
                         .child(t!("firstRun.readyTitle", name = agent.name).into_owned()),
                 )
                 .child(
                     div()
-                        .text_size(px(16.))
+                        .type_step(TypeScale::Lead)
+                        .font_weight(FontWeight::NORMAL)
                         .text_color(p.text_secondary)
                         .child(t!("firstRun.readyLede").into_owned()),
                 ),
@@ -912,7 +911,7 @@ pub(crate) fn ready(
                 .pt(px(space::X6))
                 .border_t_1()
                 .border_color(p.border)
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_secondary)
                 .child(t!("firstRun.readyTipMention", handle = handle).into_owned())
                 .child(
@@ -934,7 +933,7 @@ pub(crate) fn ready(
                                 .rounded(px(crate::theme::tokens::RADIUS_TAG))
                                 .border_1()
                                 .border_color(p.border_strong)
-                                .text_xs()
+                                .type_size(TypeScale::Small)
                                 .text_color(p.text_muted)
                                 .child("⌘K"),
                         )

@@ -48,6 +48,7 @@ mod work;
 use self::{reply::*, work::*};
 
 use crate::state::remote::Remote;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -82,7 +83,7 @@ use crate::{
 
 /// The timeline's column (prototype: a comfortable reading width).
 /// The conversation's column: wide enough to use a big window, still a comfortable line; narrower windows wrap.
-const COLUMN: f32 = 920.;
+const COLUMN: f32 = crate::ui::layout::PANEL_W;
 /// A reply continues the previous one (no face, no name) when the same agent answers within this.
 const CONTINUES_MS: f64 = 5. * 60. * 1000.;
 /// Frames a revealed delta takes to show (the web's ~6).
@@ -144,6 +145,8 @@ pub struct ChatScreen {
     /// A message whose text was just copied (its ✓ for a moment).
     copied: Option<String>,
     composer: Entity<Composer>,
+    /// The box's hint as last set ("Message {lead}"): set again only when the lead's name changes.
+    placeholder_for: Option<String>,
     /// Why undoing a turn failed (a conflict lists the files), by turn.
     undo_errors: HashMap<String, String>,
     model: Entity<ModelPicker>,
@@ -207,7 +210,8 @@ impl ChatScreen {
         composer.update(cx, |c, _| {
             c.set_tools(Rc::new(move |window, cx| {
                 let usage = chat.upgrade().and_then(|v| v.read(cx).context.clone());
-                let meter = context::meter(chat.clone(), usage, window);
+                let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+                let meter = context::meter(chat.clone(), usage, dev, window);
                 let level = chat.upgrade().and_then(|v| {
                     let v = v.read(cx);
                     v.store.read(cx).chat(&v.chat_id).and_then(|c| c.access)
@@ -230,7 +234,11 @@ impl ChatScreen {
         // The engine's own slash commands for this chat (Claude Code's built-in, the user's, the project's).
         let commands: Rc<std::cell::RefCell<Vec<crate::net::types::EngineCommand>>> = Default::default();
         let sources = Self::sources(&chat_id, &store, commands.clone(), cx.entity().downgrade());
-        composer.update(cx, |c, _| c.set_sources(sources));
+        let more = Self::more(&chat_id, &store, cx.entity().downgrade());
+        composer.update(cx, |c, _| {
+            c.set_sources(sources);
+            c.set_more(more);
+        });
         composer.update(cx, |c, cx| c.focus(window, cx));
         {
             let (http, path, commands) = (
@@ -284,6 +292,7 @@ impl ChatScreen {
             open: HashSet::new(),
             copied: None,
             composer,
+            placeholder_for: None,
             undo_errors: HashMap::new(),
             model,
             queue: Vec::new(),
@@ -637,7 +646,7 @@ impl ChatScreen {
                 div()
                     .max_w(px(360.))
                     .text_center()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_dim)
                     .child(t!("team.mentionHint").into_owned()),
             )
@@ -677,7 +686,15 @@ impl ChatScreen {
             });
             // Inside its chat: no chat name, no "Open the chat".
             cards.push(motion::enter(
-                approval::card(a, self.store.read(cx), answer.as_ref(), decide, None, window),
+                approval::card(
+                    a,
+                    self.store.read(cx),
+                    answer.as_ref(),
+                    decide,
+                    None,
+                    approval::CardFace::None,
+                    window,
+                ),
                 SharedString::from(format!("tray-{}", a.id)),
                 motion::ENTER_MS,
                 8.,
@@ -778,7 +795,7 @@ impl ChatScreen {
                             .flex()
                             .items_center()
                             .min_h(px(tokens::CONTROL_H_SM))
-                            .text_xs()
+                            .type_size(TypeScale::Small)
                             .text_color(p.text_dim)
                             .child(tn("queue.ahead", ahead as i64)),
                     )
@@ -788,7 +805,7 @@ impl ChatScreen {
         let sent = self.sent.map(|key| {
             div()
                 .px(px(space::X3))
-                .text_xs()
+                .type_size(TypeScale::Small)
                 .text_color(p.text_dim)
                 .child(t!(key).into_owned())
         });
@@ -825,7 +842,32 @@ impl ChatScreen {
                 account_id: chat.account_id.clone(),
                 effort: chat.effort.map(|e| e.to_string()),
             };
-            self.model.update(cx, |m, cx| m.set_value(choice, cx));
+            // Automatic is the lead's own model.
+            let store = self.store.read(cx);
+            let auto = chat
+                .agent_ids
+                .first()
+                .and_then(|id| store.agent(id))
+                .map(|a| (ModelChoice::of(a), a.name.clone()));
+            self.model.update(cx, |m, cx| {
+                m.set_value(choice, cx);
+                m.set_auto(auto, cx);
+            });
+        }
+        // The box says who answers ("Message Ana"); a chat with nobody keeps the general hint.
+        let store = self.store.read(cx);
+        let lead = store
+            .chat(&self.chat_id)
+            .and_then(|c| c.agent_ids.first())
+            .and_then(|id| store.agent(id))
+            .map(|a| a.name.clone());
+        if lead != self.placeholder_for {
+            let hint = match &lead {
+                Some(name) => t!("composer.placeholderFor", name = name).into_owned(),
+                None => t!("composer.placeholder").into_owned(),
+            };
+            self.placeholder_for = lead;
+            self.composer.update(cx, |c, cx| c.set_placeholder(hint, window, cx));
         }
         let bottom = self.bottom(window, cx);
         let editor = self.editor(window, cx);

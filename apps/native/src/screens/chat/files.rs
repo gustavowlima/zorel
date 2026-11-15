@@ -9,6 +9,7 @@
 use super::*;
 
 use crate::net::types::{ChatsReadFileSuccess, WorkspaceFile, WorkspaceFileStatus as Status};
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 /// One node of the tree.
 #[derive(Clone, Debug, PartialEq)]
@@ -356,7 +357,7 @@ impl ChatScreen {
                 .flex()
                 .items_center()
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .map(|d| {
                     if shown.is_none() {
                         d.bg(p.bg_control).text_color(p.text)
@@ -391,7 +392,7 @@ impl ChatScreen {
                     .pr(px(space::X1))
                     .h(px(tokens::CONTROL_H_SM))
                     .rounded(px(tokens::RADIUS_CONTROL_SM))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .map(|d| {
                         if selected {
                             d.bg(p.bg_control).text_color(p.text)
@@ -499,7 +500,7 @@ impl ChatScreen {
                 div()
                     .px(px(space::X3))
                     .py(px(space::X2))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_muted)
                     .child(t!("explorer.noMatch").into_owned())
                     .into_any_element(),
@@ -581,7 +582,7 @@ impl ChatScreen {
                 .pl(px(space::X2 + depth as f32 * 14.))
                 .pr(px(space::X2))
                 .rounded(px(tokens::RADIUS_CONTROL_SM))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .hover(|s| s.bg(p.bg_control))
                 .child(div().flex_none().w(px(icon::XS)).when(folder, |d| {
                     d.child(
@@ -696,7 +697,7 @@ impl ChatScreen {
                     .min_w_0()
                     .truncate()
                     .font_family(MONO)
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_secondary)
                     .child(path.to_string()),
             )
@@ -704,7 +705,7 @@ impl ChatScreen {
                 t.child(
                     div()
                         .flex_none()
-                        .text_xs()
+                        .type_size(TypeScale::Small)
                         .text_color(p.text_muted)
                         .child(t!("explorer.unsaved").into_owned()),
                 )
@@ -714,7 +715,7 @@ impl ChatScreen {
             actions.push(
                 div()
                     .flex_none()
-                    .text_xs()
+                    .type_size(TypeScale::Small)
                     .text_color(p.text_dim)
                     .child(language)
                     .into_any_element(),
@@ -770,7 +771,7 @@ impl ChatScreen {
                 .into_any_element(),
             Some(Doc::CantShow) => div()
                 .p(px(space::X4))
-                .text_sm()
+                .type_size(TypeScale::Body)
                 .text_color(p.text_muted)
                 .child(t!("explorer.cantShow").into_owned())
                 .into_any_element(),

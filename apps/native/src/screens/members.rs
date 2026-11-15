@@ -14,6 +14,7 @@ use gpui_kit::{
 use rust_i18n::t;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     i18n::tn,
     net::types::Agent,
@@ -163,7 +164,7 @@ impl RenderOnce for Faces {
             .px(px(space::X1_5))
             .rounded_full()
             .bg(bg)
-            .text_sm()
+            .type_size(Step::Body)
             .text_color(p.text_muted)
             .when(empty, |r| {
                 r.child(icon(IconName::Plus, icon::XS))
@@ -178,7 +179,7 @@ impl RenderOnce for Faces {
                         .border_color(p.bg_canvas)
                         .child(
                             AgentFace::new(SharedString::from(format!("{key}-{id}")), *tone)
-                                .size(20.)
+                                .size(crate::ui::face::FACE_S)
                                 .state(if i == 0 { lead } else { FaceState::Idle }),
                         )
                 })))
@@ -264,7 +265,7 @@ fn list(
             .pt(px(if rule { space::X2_5 } else { space::X1 }))
             .pb(px(space::X1_5))
             .when(rule, |d| d.mt(px(space::X1)).border_t_1().border_color(p.border))
-            .text_sm()
+            .type_size(Step::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_muted)
             .child(text)
@@ -285,7 +286,7 @@ fn list(
                 .border_1()
                 .border_color(crate::ui::face::mix(hue, 0.35, p.bg_surface))
                 .bg(crate::ui::face::mix(hue, 0.12, p.bg_surface))
-                .text_xs()
+                .type_size(Step::Label)
                 .font_weight(FontWeight::MEDIUM)
                 .child(t!("team.lead").into_owned())
                 .into_any_element()
@@ -344,7 +345,10 @@ fn list(
             .py(px(space::X1_5))
             .rounded(px(tokens::RADIUS_ROW))
             .bg(bg)
-            .child(AgentFace::new(SharedString::from(format!("picker-face-{}", a.id)), *tone).size(20.))
+            .child(
+                AgentFace::new(SharedString::from(format!("picker-face-{}", a.id)), *tone)
+                    .size(crate::ui::face::FACE_S),
+            )
             .child(
                 div()
                     .flex()
@@ -352,7 +356,13 @@ fn list(
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().font_weight(FontWeight::MEDIUM).child(a.name.clone()))
-                    .child(div().truncate().text_sm().text_color(p.text_muted).child(hint.clone())),
+                    .child(
+                        div()
+                            .truncate()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(hint.clone()),
+                    ),
             )
             .child(action)
             .children(remove)
@@ -378,7 +388,7 @@ fn list(
                 .px(px(space::X2))
                 .pt(px(space::X2))
                 .pb(px(space::X1))
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_dim)
                 .child(t!("team.mentionHint").into_owned())
                 .into_any_element(),
@@ -445,7 +455,7 @@ fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: 
             div()
                 .px(px(space::X2))
                 .py(px(space::X1_5))
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_muted)
                 .child(t!("agents.noMatch").into_owned())
                 .into_any_element(),
@@ -460,7 +470,7 @@ fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: 
             pick_row(
                 SharedString::from(format!("{key}-add-{}", a.id)),
                 AgentFace::new(SharedString::from(format!("{key}-face-{}", a.id)), *tone)
-                    .size(20.)
+                    .size(crate::ui::face::FACE_S)
                     .into_any_element(),
                 a.name.clone(),
                 (!a.title.is_empty()).then(|| a.title.clone()),
@@ -554,7 +564,7 @@ fn teams_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: &
         rows.push(
             div()
                 .px(px(space::X2))
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.warning)
                 .child(tn("teams.overflow", spilled as i64))
                 .into_any_element(),
@@ -610,7 +620,7 @@ fn pick_row(
                 .min_w_0()
                 .child(div().truncate().child(name))
                 .when_some(hint, |c, h| {
-                    c.child(div().truncate().text_sm().text_color(p.text_muted).child(h))
+                    c.child(div().truncate().type_size(Step::Body).text_color(p.text_muted).child(h))
                 }),
         )
         .child(icon(IconName::Plus, icon::XS).text_color(p.text_muted));

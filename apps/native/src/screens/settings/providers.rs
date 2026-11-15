@@ -5,6 +5,7 @@
 // where to get one); then the local servers and agent CLIs and whether they answer. Zorel never reads a CLI's login.
 use super::*;
 
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use crate::{
     labels::{pace_of, tone_of, window_label},
     net::types::{KeyInfo, ModelInfo, ProviderAccount},
@@ -387,7 +388,7 @@ impl Settings {
                                 .flex()
                                 .items_center()
                                 .gap(px(space::X1_5))
-                                .text_sm()
+                                .type_size(TypeScale::Body)
                                 .text_color(if warning { p.warning } else { p.text_muted })
                                 .when(on && !warning, |d| {
                                     d.child(div().size(px(6.)).rounded_full().bg(p.success))
@@ -479,13 +480,13 @@ impl Settings {
                             .flex()
                             .items_center()
                             .gap(px(space::X2_5))
-                            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(name.clone()))
+                            .child(div().type_step(TypeScale::Lead).child(name.clone()))
                             .child(
                                 div()
                                     .px(px(space::X2))
                                     .py(px(space::X0_5))
                                     .rounded_full()
-                                    .text_xs()
+                                    .type_size(TypeScale::Label)
                                     .bg(if connected {
                                         crate::ui::motion::fade(p.success, 0.15)
                                     } else {
@@ -499,11 +500,16 @@ impl Settings {
                                     }),
                             ),
                     )
-                    .child(div().text_sm().text_color(p.text_muted).child(if users > 0 {
-                        crate::i18n::tn("providers.agentsUse", users as i64)
-                    } else {
-                        t!("providers.noAgentsUse").into_owned()
-                    })),
+                    .child(
+                        div()
+                            .type_size(TypeScale::Body)
+                            .text_color(p.text_muted)
+                            .child(if users > 0 {
+                                crate::i18n::tn("providers.agentsUse", users as i64)
+                            } else {
+                                t!("providers.noAgentsUse").into_owned()
+                            }),
+                    ),
             );
         let mut sections: Vec<AnyElement> = Vec::new();
         if let Some(provider) = pr.account {
@@ -524,7 +530,7 @@ impl Settings {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_sm()
+                                    .type_size(TypeScale::Body)
                                     .text_color(p.text_muted)
                                     .child(t!("settings.subscriptions").into_owned()),
                             )
@@ -577,7 +583,7 @@ impl Settings {
             .child(div().flex().ml(px(-space::X2_5)).child(back))
             .child(head)
             .when_some(self.providers.error.clone(), |d, e| {
-                d.child(div().text_sm().text_color(p.danger).child(e))
+                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
             .children(sections)
             .into_any_element()
@@ -615,7 +621,7 @@ impl Settings {
                         .flex()
                         .items_center()
                         .gap(px(space::X2))
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_muted)
                         .child(crate::labels::provider_label(h))
                         .when(none, |d| {
@@ -624,7 +630,7 @@ impl Settings {
                                     .px(px(space::X1_5))
                                     .rounded(px(tokens::RADIUS_CONTROL_SM))
                                     .bg(p.bg_control)
-                                    .text_xs()
+                                    .type_size(TypeScale::Small)
                                     .child(why.into_owned()),
                             )
                         }),
@@ -643,7 +649,13 @@ impl Settings {
                                 .min_w_0()
                                 .child(div().truncate().child(m.name.clone().unwrap_or_else(|| m.id.clone())))
                                 .when_some(m.note.clone(), |d, n| {
-                                    d.child(div().truncate().text_sm().text_color(p.text_muted).child(n))
+                                    d.child(
+                                        div()
+                                            .truncate()
+                                            .type_size(TypeScale::Body)
+                                            .text_color(p.text_muted)
+                                            .child(n),
+                                    )
                                 })
                         })),
                 )
@@ -691,11 +703,11 @@ impl Settings {
                             .flex_1()
                             .min_w_0()
                             .child(div().font_weight(FontWeight::MEDIUM).child(name.clone()))
-                            .child(div().text_sm().text_color(p.text_muted).child(k)),
+                            .child(div().type_size(TypeScale::Body).text_color(p.text_muted).child(k)),
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(if set { p.success } else { p.text_muted })
                             .child(
                                 if set {
@@ -868,13 +880,19 @@ impl Settings {
                                                 .px(px(space::X1_5))
                                                 .rounded_full()
                                                 .bg(p.bg_control)
-                                                .text_xs()
+                                                .type_size(TypeScale::Label)
                                                 .text_color(p.text_muted)
                                                 .child(t!("accounts.default").into_owned()),
                                         )
                                     }),
                             )
-                            .child(div().truncate().text_sm().text_color(p.text_muted).child(who)),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(TypeScale::Body)
+                                    .text_color(p.text_muted)
+                                    .child(who),
+                            ),
                     )
                     .child(
                         div()
@@ -897,7 +915,7 @@ impl Settings {
                             .flex_none()
                             .w(px(120.))
                             .text_right()
-                            .text_sm()
+                            .type_size(TypeScale::Body)
                             .text_color(p.text_muted)
                             .children(meter.map(|(used, color, reset, alert)| {
                                 div().child(
@@ -944,7 +962,7 @@ impl Settings {
                 d.child(
                     div()
                         .pl(px(34.))
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_secondary)
                         .child(t!("accounts.stepPaste").into_owned()),
                 )

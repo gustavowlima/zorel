@@ -15,6 +15,7 @@ use gpui_kit::{
 use rust_i18n::t;
 use serde_json::{Value, json};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     route::Route,
@@ -207,7 +208,7 @@ impl ProjectPage {
                 crate::ui::switch::bare(format!("crew-{field}-{id}"), title.clone(), on, toggle, window, cx)
             } else {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("project.crewFull").into_owned())
                     .into_any_element()
@@ -249,7 +250,7 @@ impl ProjectPage {
             .child(crate::ui::layout::heading(p, t!("project.crew").into_owned()))
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("project.crewHint").into_owned()),
             )
@@ -265,7 +266,7 @@ impl ProjectPage {
                 space::X3,
                 p,
             ))
-            .child(div().text_sm().text_color(p.text_muted).child(summary))
+            .child(div().type_size(Step::Body).text_color(p.text_muted).child(summary))
             .into_any_element()
     }
 
@@ -286,7 +287,7 @@ impl ProjectPage {
                 let role = m["role"].as_str().unwrap_or("member");
                 let control = if role != "member" {
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("project.seesAll").into_owned())
                         .into_any_element()
@@ -306,7 +307,7 @@ impl ProjectPage {
                     )
                 } else {
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(
                             if members.contains(&id) {
@@ -344,7 +345,7 @@ impl ProjectPage {
                 )
             } else {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(
                         if shared {
@@ -366,7 +367,7 @@ impl ProjectPage {
                 .child(crate::ui::layout::heading(p, t!("project.people").into_owned()))
                 .child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("project.peopleHint").into_owned()),
                 )
@@ -496,7 +497,7 @@ impl ProjectPage {
                     .hover(|d| d.bg(p.bg_control))
                     .child(crate::ui::icon::icon(IconName::MessageCircle, crate::ui::icon::SM).text_color(p.text_muted))
                     .child(div().flex_1().min_w_0().truncate().child(crate::labels::chat_title(c)))
-                    .child(div().text_sm().text_color(p.text_muted).child(format::age(
+                    .child(div().type_size(Step::Body).text_color(p.text_muted).child(format::age(
                         c.created_at,
                         now,
                         format::lang(),
@@ -525,8 +526,11 @@ impl ProjectPage {
                 .bg(p.bg_control)
                 .cursor_pointer()
                 .hover(|d| d.bg(p.bg_control_hover))
-                .text_sm()
-                .child(AgentFace::new(SharedString::from(format!("project-face-{id}")), *tone).size(20.))
+                .type_size(Step::Body)
+                .child(
+                    AgentFace::new(SharedString::from(format!("project-face-{id}")), *tone)
+                        .size(crate::ui::face::FACE_S),
+                )
                 .child(name.clone())
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(ProjectEvent::Navigate(Route::Agent { id: open.clone() }))),
@@ -600,7 +604,7 @@ impl ProjectPage {
                         window,
                     ))
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(div().text_sm().text_color(p.danger).child(e))
+                        d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
                     })
                     .when(dirty, |d| {
                         d.child(
@@ -625,7 +629,7 @@ impl ProjectPage {
                                 )
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .type_size(Step::Body)
                                         .text_color(p.text_muted)
                                         .child(t!("project.unsaved").into_owned()),
                                 ),
@@ -654,7 +658,7 @@ impl ProjectPage {
                         SharedString::from(format!("project-agent-face-{}", a.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(28.),
+                    .size(crate::ui::face::FACE_M),
                 )
                 .detail(a.title.clone(), None)
                 .emphasis(true)
@@ -676,7 +680,7 @@ impl ProjectPage {
                     .child(
                         div()
                             .flex_1()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.text_muted)
                             .child(t!("project.ownAgents").into_owned()),

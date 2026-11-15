@@ -6,6 +6,14 @@ use gpui_kit::{AssetSource, Result, SharedString, assets::icon_assets};
 
 pub const LOGO: &str = "zorel/logo.svg";
 
+/// The Designer's device icons (assets/devices: grid 24, Lucide's stroke, so they thin to Zorel's as the rest).
+pub const PHONE: &str = "icons/zorel-phone.svg";
+pub const COMPUTER: &str = "icons/zorel-computer.svg";
+const DEVICES: [(&str, &[u8]); 2] = [
+    (PHONE, include_bytes!("../assets/devices/phone.svg")),
+    (COMPUTER, include_bytes!("../assets/devices/computer.svg")),
+];
+
 /// The providers' marks (assets/providers, single colour), by asset path.
 const PROVIDERS: [(&str, &[u8]); 8] = [
     ("providers/claude.svg", include_bytes!("../assets/providers/claude.svg")),
@@ -261,9 +269,13 @@ impl AssetSource for Assets {
         {
             return Ok(Some(Cow::Borrowed(mark)));
         }
-        let bytes = match ZorelIcons.load(path)? {
+        let own = DEVICES.iter().find(|(p, _)| *p == path).map(|(_, b)| Cow::Borrowed(*b));
+        let bytes = match own {
             Some(bytes) => Some(bytes),
-            None => gpui_kit::assets::Assets.load(path)?,
+            None => match ZorelIcons.load(path)? {
+                Some(bytes) => Some(bytes),
+                None => gpui_kit::assets::Assets.load(path)?,
+            },
         };
         Ok(bytes.map(|b| if path.starts_with("icons/") { thin(b) } else { b }))
     }
@@ -292,8 +304,13 @@ mod tests {
 
     #[test]
     fn icons_are_drawn_at_zorels_stroke() {
-        let svg = super::Assets.load("icons/plus.svg").unwrap().unwrap();
-        let text = std::str::from_utf8(&svg).unwrap();
-        assert!(text.contains("stroke-width=\"1.6\"") && !text.contains("stroke-width=\"2\""));
+        for path in ["icons/plus.svg", super::PHONE, super::COMPUTER] {
+            let svg = super::Assets.load(path).unwrap().unwrap();
+            let text = std::str::from_utf8(&svg).unwrap();
+            assert!(
+                text.contains("stroke-width=\"1.6\"") && !text.contains("stroke-width=\"2\""),
+                "{path}"
+            );
+        }
     }
 }

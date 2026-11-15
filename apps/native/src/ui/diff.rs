@@ -1,6 +1,7 @@
 // One file's diff, unified (the web's DiffView, without its syntax colours): each hunk under a quiet separator, every
 // line with its old and new numbers, added lines on the success tint, removed on the danger tint, context plain; long
 // lines wrap. The patch is parsed once by the caller (`parse`), so drawing is cheap.
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{prelude::FluentBuilder, *};
 
 use crate::{
@@ -99,8 +100,7 @@ pub fn render(lines: &[Line], window: &Window) -> AnyElement {
         .py(px(space::X1))
         .bg(p.bg_code)
         .font_family(MONO)
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .type_step(Step::Small)
         .children(lines.iter().map(|l| {
             match l.kind {
                 Kind::Hunk => div()

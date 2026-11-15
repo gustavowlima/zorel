@@ -1,5 +1,6 @@
 // A finished reply: who answers, its text cut where its steps began, and the notes between replies.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl ChatScreen {
     /// A note in words (the web's TimelineNote).
@@ -145,7 +146,13 @@ impl ChatScreen {
                     .flex()
                     .items_center()
                     .gap(px(space::X3))
-                    .child(div().flex_1().text_sm().text_color(p.warning).child(text))
+                    .child(
+                        div()
+                            .flex_1()
+                            .type_size(TypeScale::Body)
+                            .text_color(p.warning)
+                            .child(text),
+                    )
                     .children(retry)
                     .into_any_element(),
                 Tone::Danger => div()
@@ -168,12 +175,17 @@ impl ChatScreen {
                             .gap(px(space::X0_5))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(TypeScale::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.text)
                                     .child(t!("chat.failed").into_owned()),
                             )
-                            .child(div().text_sm().text_color(p.text_secondary).child(text)),
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Body)
+                                    .text_color(p.text_secondary)
+                                    .child(text),
+                            ),
                     )
                     .children(other)
                     .children(retry)
@@ -258,7 +270,7 @@ impl ChatScreen {
             .child(
                 div()
                     .px(px(space::X1_5))
-                    .text_xs()
+                    .type_size(TypeScale::Small)
                     .text_color(p.text_dim)
                     .child(format::time(m.at, format::now_ms(), format::lang())),
             )
@@ -308,7 +320,7 @@ pub(super) fn reply_frame(
 ) -> AnyElement {
     let face = who.as_ref().map(|(tone, _, _, _)| {
         AgentFace::new(SharedString::from(format!("face-{key}")), *tone)
-            .size(28.)
+            .size(crate::ui::face::FACE_M)
             .state(state)
     });
     div()
@@ -331,7 +343,9 @@ pub(super) fn reply_frame(
                             .h(px(28.))
                             .gap(px(space::X2))
                             .child(div().font_weight(FontWeight::SEMIBOLD).text_color(hue).child(name))
-                            .when_some(model, |r, m| r.child(div().text_xs().text_color(p.text_dim).child(m))),
+                            .when_some(model, |r, m| {
+                                r.child(div().type_size(TypeScale::Small).text_color(p.text_dim).child(m))
+                            }),
                     )
                 })
                 .children(column),
@@ -346,7 +360,7 @@ pub(super) fn separator(text: String, window: &Window) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(space::X3))
-        .text_sm()
+        .type_size(TypeScale::Body)
         .text_color(p.text_muted)
         .child(div().flex_1().h(px(1.)).bg(p.border))
         .child(div().max_w(px(576.)).text_center().child(text))

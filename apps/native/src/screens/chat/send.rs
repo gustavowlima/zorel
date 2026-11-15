@@ -18,9 +18,10 @@ impl ChatScreen {
                 return Vec::new();
             };
             match trigger {
-                Trigger::Lead | Trigger::Mention => {
+                Trigger::Mention => {
                     crate::screens::mentions::people(s, chat.project_id.as_deref(), Some(&chat.agent_ids))
                 }
+                Trigger::More => Vec::new(),
                 Trigger::Skill => {
                     let mut scopes = vec!["user".to_string()];
                     scopes.extend(chat.project_id.as_ref().map(|p| format!("project:{p}")));
@@ -66,6 +67,72 @@ impl ChatScreen {
                     out
                 }
             }
+        })
+    }
+
+    /// What the + menu adds in a chat (design spec phase 3 §2.3): summarize it; in a project, start over in it; with a
+    /// folder, what changed; with the developer tools on, the commands run.
+    pub(super) fn more(chat_id: &str, store: &Entity<Store>, view: WeakEntity<Self>) -> crate::screens::composer::More {
+        use crate::screens::composer::{Mark, MenuOption};
+        let (chat_id, store) = (chat_id.to_string(), store.clone());
+        Rc::new(move |cx| {
+            let s = store.read(cx);
+            let Some(chat) = s.chat(&chat_id) else {
+                return Vec::new();
+            };
+            let project = chat.project_id.clone();
+            let folder = project
+                .as_deref()
+                .and_then(|id| s.projects.iter().find(|p| p.id == id))
+                .is_some_and(|p| p.path.is_some());
+            let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+            let on_view = |f: fn(&mut ChatScreen, &mut Context<ChatScreen>)| -> crate::ui::Action {
+                let view = view.clone();
+                Rc::new(move |_, cx| {
+                    let _ = view.update(cx, f);
+                })
+            };
+            let mut out = vec![MenuOption {
+                id: "summarize".into(),
+                label: t!("composer.command.compact").into_owned(),
+                hint: Some(t!("composer.command.compactHint").into_owned()),
+                mark: Mark::Icon(IconName::Minimize2),
+                run: Some(on_view(|this, cx| this.compact(cx))),
+            }];
+            if let Some(project_id) = project {
+                let view = view.clone();
+                out.push(MenuOption {
+                    id: "new-chat".into(),
+                    label: t!("composer.command.newChat").into_owned(),
+                    hint: Some(t!("composer.command.newChatHint").into_owned()),
+                    mark: Mark::Icon(IconName::SquarePen),
+                    run: Some(Rc::new(move |_, cx| {
+                        let project_id = Some(project_id.clone());
+                        let _ = view.update(cx, |_, cx| {
+                            cx.emit(ChatEvent::Navigate(crate::route::Route::Home { project_id }))
+                        });
+                    })),
+                });
+            }
+            if folder {
+                out.push(MenuOption {
+                    id: "changes".into(),
+                    label: t!("composer.command.changes").into_owned(),
+                    hint: None,
+                    mark: Mark::Icon(IconName::FileDiff),
+                    run: Some(on_view(|this, cx| this.show_tab(super::side::Tab::Changes, cx))),
+                });
+                if dev {
+                    out.push(MenuOption {
+                        id: "commands-run".into(),
+                        label: t!("composer.command.terminal").into_owned(),
+                        hint: None,
+                        mark: Mark::Icon(IconName::SquareTerminal),
+                        run: Some(on_view(|this, cx| this.show_tab(super::side::Tab::Terminal, cx))),
+                    });
+                }
+            }
+            out
         })
     }
 

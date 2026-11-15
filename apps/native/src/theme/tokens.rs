@@ -46,6 +46,7 @@ pub struct Palette {
     pub diff_del: Rgba,
     pub on_accent: Rgba,
     pub bg_float: Rgba,
+    pub highlight: Rgba,
     pub overlay: Rgba,
     pub agent_1: Rgba,
     pub agent_2: Rgba,
@@ -129,9 +130,9 @@ pub const DARK: Palette = Palette {
         a: 1.0,
     },
     bg_raised: Rgba {
-        r: 0.102,
-        g: 0.1059,
-        b: 0.1255,
+        r: 0.1294,
+        g: 0.1333,
+        b: 0.1569,
         a: 1.0,
     },
     bg_control: Rgba {
@@ -303,10 +304,16 @@ pub const DARK: Palette = Palette {
         a: 1.0,
     },
     bg_float: Rgba {
-        r: 0.102,
-        g: 0.1059,
-        b: 0.1255,
+        r: 0.1569,
+        g: 0.1608,
+        b: 0.1843,
         a: 1.0,
+    },
+    highlight: Rgba {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 0.05,
     },
     overlay: Rgba {
         r: 0.0,
@@ -354,6 +361,30 @@ pub const DARK: Palette = Palette {
 
 /// px
 pub const FONT_SIZE: f32 = 14.0;
+/// px
+pub const TEXT_LABEL: f32 = 11.5;
+/// px
+pub const TEXT_SMALL: f32 = 12.5;
+/// px
+pub const TEXT_BODY: f32 = 14.0;
+/// px
+pub const TEXT_LEAD: f32 = 15.0;
+/// px
+pub const TEXT_TITLE: f32 = 17.0;
+/// px
+pub const TEXT_DISPLAY: f32 = 26.0;
+/// px
+pub const LEADING_LABEL: f32 = 16.0;
+/// px
+pub const LEADING_SMALL: f32 = 18.0;
+/// px
+pub const LEADING_BODY: f32 = 21.0;
+/// px
+pub const LEADING_LEAD: f32 = 23.0;
+/// px
+pub const LEADING_TITLE: f32 = 24.0;
+/// px
+pub const LEADING_DISPLAY: f32 = 32.0;
 /// px
 pub const CONTROL_H: f32 = 36.0;
 /// px

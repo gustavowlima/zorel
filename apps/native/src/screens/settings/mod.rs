@@ -7,6 +7,7 @@
 mod audit;
 mod channels;
 pub(crate) mod connectors;
+mod phone;
 pub(crate) mod places;
 mod processes;
 mod providers;
@@ -21,6 +22,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::{Value, json};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::Preferences,
@@ -32,7 +34,7 @@ use crate::{
         segmented::Segmented,
         select::{self, Select, SelectOption},
         space,
-        switch::switch,
+        switch::bare,
     },
 };
 
@@ -40,6 +42,7 @@ use crate::{
 pub enum Section {
     General,
     Team,
+    Phone,
     Providers,
     Connectors,
     Skills,
@@ -51,9 +54,10 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 10] = [
+    pub const ALL: [Section; 11] = [
         Section::General,
         Section::Team,
+        Section::Phone,
         Section::Providers,
         Section::Connectors,
         Section::Skills,
@@ -69,6 +73,7 @@ impl Section {
         match self {
             Section::General => "general",
             Section::Team => "team",
+            Section::Phone => "phone",
             Section::Providers => "providers",
             Section::Connectors => "mcp",
             Section::Skills => "skills",
@@ -80,8 +85,9 @@ impl Section {
         }
     }
 
-    fn icon(self) -> IconName {
-        match self {
+    fn icon(self) -> gpui_kit::component::Icon {
+        let name = match self {
+            Section::Phone => return icon::device(crate::net::link::DeviceKind::Phone, icon::MD),
             Section::General => IconName::Settings,
             Section::Team => IconName::Users,
             Section::Providers => IconName::KeyRound,
@@ -92,7 +98,8 @@ impl Section {
             Section::Channels => IconName::Send,
             Section::Storage => IconName::Box,
             Section::Audit => IconName::Shield,
-        }
+        };
+        icon(name, icon::MD)
     }
 }
 
@@ -113,6 +120,7 @@ pub struct Settings {
     storage: storage::Storage,
     audit: audit::Audit,
     team: team::Team,
+    phone: phone::Phone,
     /// Whether Zorel opens at login, read from the system once.
     open_at_login: Option<bool>,
 }
@@ -183,6 +191,7 @@ impl Settings {
             storage: Default::default(),
             audit: Default::default(),
             team: Default::default(),
+            phone: Default::default(),
             open_at_login: None,
         };
         this.load_connectors(cx);
@@ -263,12 +272,24 @@ impl Settings {
             }),
         )
         .filled();
-        let steps = switch(
+        let steps = bare(
             "settings-live-steps",
-            String::new(),
+            t!("appearance.liveSteps").into_owned(),
             !local.live_steps_folded,
             Rc::new(|on, window, cx| {
                 Prefs::update(cx, |p| p.live_steps_folded = !on);
+                window.refresh();
+                cx.refresh_windows();
+            }),
+            window,
+            cx,
+        );
+        let dev = bare(
+            "settings-dev-tools",
+            t!("appearance.devTools").into_owned(),
+            local.dev_tools,
+            Rc::new(|on, window, cx| {
+                Prefs::update(cx, |p| p.dev_tools = on);
                 window.refresh();
                 cx.refresh_windows();
             }),
@@ -290,6 +311,12 @@ impl Settings {
                     steps,
                     p,
                 ),
+                row(
+                    t!("appearance.devTools").into_owned(),
+                    t!("appearance.devToolsHint").into_owned(),
+                    dev,
+                    p,
+                ),
             ],
             p,
         )
@@ -305,7 +332,7 @@ impl Settings {
             .get_or_insert_with(crate::shell::system::opens_at_login)
             .to_owned();
         let view = cx.entity().downgrade();
-        let login_switch = crate::ui::switch::bare(
+        let login_switch = bare(
             "settings-open-at-login",
             t!("appearance.openAtLogin").into_owned(),
             login,
@@ -319,7 +346,7 @@ impl Settings {
             window,
             cx,
         );
-        let awake = crate::ui::switch::bare(
+        let awake = bare(
             "settings-keep-awake",
             t!("appearance.keepAwake").into_owned(),
             Prefs::get(cx).keep_awake,
@@ -532,7 +559,7 @@ pub(crate) fn note(text: String, p: &theme::tokens::Palette) -> AnyElement {
     div()
         .px(px(space::X3))
         .py(px(space::X3))
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text_muted)
         .child(text)
         .into_any_element()
@@ -555,15 +582,33 @@ pub(crate) fn group(title: String, rows: Vec<AnyElement>, p: &theme::tokens::Pal
 
 /// One setting: its title and hint on the left, its control on the right.
 pub(crate) fn row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
-    row_in(title, hint, control, space::X3, p)
+    row_in(None, title, hint, control, space::X3, p)
+}
+
+/// A setting row with a mark before its title (a device's icon).
+pub(crate) fn lead_row(
+    lead: AnyElement,
+    title: String,
+    hint: String,
+    control: AnyElement,
+    p: &theme::tokens::Palette,
+) -> AnyElement {
+    row_in(Some(lead), title, hint, control, space::X3, p)
 }
 
 /// A setting row with no side padding, for `flat`: inside a card, on that card's text edge.
 pub(crate) fn flat_row(title: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
-    row_in(title, hint, control, 0., p)
+    row_in(None, title, hint, control, 0., p)
 }
 
-fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme::tokens::Palette) -> AnyElement {
+fn row_in(
+    lead: Option<AnyElement>,
+    title: String,
+    hint: String,
+    control: AnyElement,
+    side: f32,
+    p: &theme::tokens::Palette,
+) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -574,14 +619,29 @@ fn row_in(title: String, hint: String, control: AnyElement, side: f32, p: &theme
         .child(
             div()
                 .flex()
-                .flex_col()
+                .items_center()
+                .gap(px(space::X3))
                 .flex_1()
                 .min_w_0()
-                .gap(px(space::X0_5))
-                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                .when(!hint.is_empty(), |d| {
-                    d.child(div().text_sm().text_color(p.text_muted).max_w(px(520.)).child(hint))
-                }),
+                .when_some(lead, |d, lead| d.child(div().flex_none().child(lead)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(space::X0_5))
+                        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+                        .when(!hint.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .max_w(px(520.))
+                                    .child(hint),
+                            )
+                        }),
+                ),
         )
         .child(div().flex_none().child(control))
         .into_any_element()
@@ -643,14 +703,19 @@ impl Settings {
                     .text_color(if active { p.text } else { p.text_secondary })
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
-                    .child(icon(s.icon(), icon::MD).text_color(if active { p.text } else { p.text_muted }))
+                    .child(s.icon().text_color(if active { p.text } else { p.text_muted }))
                     .child(div().flex_1().child(t!(format!("settings.{}", s.key())).into_owned()))
                     .children(
                         counts
                             .iter()
                             .find(|(x, _)| *x == s)
                             .filter(|(_, n)| *n > 0)
-                            .map(|(_, n)| div().text_sm().text_color(p.text_muted).child(n.to_string())),
+                            .map(|(_, n)| {
+                                div()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .child(n.to_string())
+                            }),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.open(s, cx)))
                     .into_any_element()
@@ -659,6 +724,7 @@ impl Settings {
         let body = match current {
             Section::General => self.general(window, cx),
             Section::Team => self.team_view(window, cx),
+            Section::Phone => self.phone_view(window, cx),
             Section::Providers => self.providers_view(window, cx),
             Section::Connectors => self.connectors_view(window, cx),
             Section::Skills => self.skills_view(window, cx),

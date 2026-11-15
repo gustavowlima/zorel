@@ -1,6 +1,7 @@
 // A dialog's sheet (apps/web/src/ui/dialog.tsx): the sheet radius, a strong border, the canvas, 24px padding and 16px
 // between its parts; the title at 17/24 semibold, an optional muted description, the body, and the actions on the
 // right. The kit's dialog host keeps the behaviour (the overlay, focus, Escape, its entrance); only the look is ours.
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{component::dialog::Dialog, prelude::FluentBuilder, *};
 
 use crate::{
@@ -54,13 +55,7 @@ pub fn sheet(dialog: Dialog, window: &Window, width: Width, sheet: Sheet) -> Dia
                         .flex()
                         .flex_col()
                         .gap(px(space::X1))
-                        .child(
-                            div()
-                                .text_size(px(17.))
-                                .line_height(px(24.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(sheet.title),
-                        )
+                        .child(div().type_step(Step::Title).child(sheet.title))
                         .when_some(sheet.description, |c, d| {
                             c.child(div().text_color(p.text_muted).child(d))
                         }),

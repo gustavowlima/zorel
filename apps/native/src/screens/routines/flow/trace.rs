@@ -9,6 +9,7 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 
 use super::{editor::FlowEvent, kinds, model::Graph};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -70,7 +71,7 @@ fn pill(text: String, color: Rgba) -> Div {
         .py(px(1.))
         .rounded_full()
         .bg(crate::ui::motion::fade(color, 0.14))
-        .text_xs()
+        .type_size(Step::Label)
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .child(text)
@@ -260,7 +261,7 @@ impl RunTrace {
                 .flex_1()
                 .min_w_0()
                 .gap(px(space::X0_5))
-                .child(div().text_sm().text_color(p.text_dim).child(label))
+                .child(div().type_size(Step::Body).text_color(p.text_dim).child(label))
                 .child(div().truncate().child(value))
         };
         let facts = div()
@@ -325,7 +326,7 @@ impl RunTrace {
             .when(live, |c| {
                 c.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_dim)
                         .child(t!("flows.run.resume", n = detail.steps.len().saturating_sub(1)).into_owned()),
                 )
@@ -383,18 +384,30 @@ impl RunTrace {
                             .items_center()
                             .gap(px(space::X2_5))
                             .child(div().truncate().font_weight(FontWeight::MEDIUM).child(title))
-                            .child(div().flex_1().truncate().text_sm().text_color(p.text_dim).child(meta))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_dim)
+                                    .child(meta),
+                            )
                             .child(pill(
                                 t!(format!("flows.state.{}", state_key(&s.state))).into_owned(),
                                 tone(&s.state, p),
                             )),
                     )
                     .when_some(node.as_ref(), |d, n| {
-                        d.child(div().text_sm().text_color(p.text_muted).child(kinds::detail(n, &[])))
+                        d.child(
+                            div()
+                                .type_size(Step::Body)
+                                .text_color(p.text_muted)
+                                .child(kinds::detail(n, &[])),
+                        )
                     })
                     .when_some(
                         s.error.clone().filter(|_| !matches!(s.state, RunStepState::Uncertain)),
-                        |d, e| d.child(div().text_sm().text_color(p.danger).child(e)),
+                        |d, e| d.child(div().type_size(Step::Body).text_color(p.danger).child(e)),
                     )
                     .when(matches!(s.state, RunStepState::Waiting), |d| {
                         d.child(
@@ -468,7 +481,7 @@ impl RunTrace {
                     .child(t!("flows.uncertain.title").into_owned()),
             )
             .child(
-                div().text_sm().text_color(p.text_secondary).child(
+                div().type_size(Step::Body).text_color(p.text_secondary).child(
                     if self.failed {
                         t!("flows.uncertain.failed")
                     } else {
@@ -559,7 +572,7 @@ fn code(text: String, p: &Palette) -> AnyElement {
         .rounded(px(theme::tokens::RADIUS_CONTROL))
         .bg(p.bg_code)
         .font_family(crate::ui::code::MONO)
-        .text_xs()
+        .type_size(Step::Small)
         .text_color(p.text_secondary)
         .child(text)
         .into_any_element()

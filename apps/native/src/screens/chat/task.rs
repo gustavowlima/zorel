@@ -6,6 +6,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use super::{ChatEvent, ChatScreen};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     route::Route,
     theme::{self, tokens::Palette},
@@ -131,7 +132,7 @@ impl ChatScreen {
                     .child(div().size(px(8.)).rounded_full().bg(color))
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(color)
                             .child(t!(format!("task.status.{}", r.status.key())).into_owned()),
@@ -146,11 +147,16 @@ impl ChatScreen {
                         .gap(px(space::X0_5))
                         .child(
                             div()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_dim)
                                 .child(t!("task.evidence").into_owned()),
                         )
-                        .child(div().text_sm().text_color(p.text_secondary).child(r.evidence.clone())),
+                        .child(
+                            div()
+                                .type_size(Step::Body)
+                                .text_color(p.text_secondary)
+                                .child(r.evidence.clone()),
+                        ),
                 )
             })
             .child(
@@ -210,13 +216,16 @@ impl ChatScreen {
                         .py(px(space::X2))
                         .border_b_1()
                         .border_color(p.border)
-                        .child(AgentFace::new(SharedString::from(format!("task-face-{id}")), tone).size(20.))
+                        .child(
+                            AgentFace::new(SharedString::from(format!("task-face-{id}")), tone)
+                                .size(crate::ui::face::FACE_S),
+                        )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(title),
                         )

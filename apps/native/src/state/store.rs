@@ -11,8 +11,8 @@ use crate::{
         rpc::Rpc,
         types::{
             AccountsListSuccess, Agent, AgentBuiltin, AgentTeam, AgentsListSuccess, AgentsTeamsSuccess, Approval, Chat,
-            ChatStatus, ChatsListSuccess, MemoriesListSuccess, Memory, ModelInfo, Preferences, Project,
-            ProjectsListSuccess, ProviderAccount, Routine, RoutinesListSuccess, SettingsModelsSuccess,
+            ChatStatus, ChatStatusState, ChatsListSuccess, MemoriesListSuccess, Memory, ModelInfo, Preferences,
+            Project, ProjectsListSuccess, ProviderAccount, Routine, RoutinesListSuccess, SettingsModelsSuccess,
         },
     },
     runtime,
@@ -441,5 +441,23 @@ impl Store {
 
     pub fn status(&self, chat_id: &str) -> Option<&ChatStatus> {
         self.chats.statuses.get(chat_id)
+    }
+
+    /// The chats an agent is working in now (a known chat whose turn runs), latest activity first. The one source for
+    /// Home's "working" badge and its Working now section, so the two never disagree.
+    pub fn working_chats(&self) -> Vec<(&ChatStatus, &Chat)> {
+        let mut live: Vec<_> = self
+            .chats
+            .statuses
+            .values()
+            .filter(|s| matches!(s.state, ChatStatusState::Running))
+            .filter_map(|s| self.chat(&s.chat_id).map(|c| (s, c)))
+            .collect();
+        live.sort_by(|a, b| {
+            b.1.last_at
+                .unwrap_or(b.1.created_at)
+                .total_cmp(&a.1.last_at.unwrap_or(a.1.created_at))
+        });
+        live
     }
 }

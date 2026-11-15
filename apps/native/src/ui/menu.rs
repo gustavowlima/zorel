@@ -8,6 +8,7 @@ use gpui_kit::{assets::IconName, base::Popup, component::Selectable, prelude::Fl
 
 use crate::ui::Action;
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -432,7 +433,7 @@ fn surface(key: &ElementId, entries: Vec<Entry>, close: Action, window: &mut Win
                         .child(
                             div()
                                 .truncate()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(if more.hint_danger { p.danger } else { p.text_muted })
                                 .child(hint),
                         ),
@@ -442,7 +443,13 @@ fn surface(key: &ElementId, entries: Vec<Entry>, close: Action, window: &mut Win
                     r.child(icon(IconName::Check, icon::MD).flex_none().text_color(p.accent_text))
                 })
                 .when_some(more.shortcut.filter(|_| !more.checked), |r, keys| {
-                    r.child(div().flex_none().text_xs().text_color(p.text_muted).child(keys))
+                    r.child(
+                        div()
+                            .flex_none()
+                            .type_size(Step::Small)
+                            .text_color(p.text_muted)
+                            .child(keys),
+                    )
                 })
                 .on_click(move |_, window, cx| {
                     close(window, cx);

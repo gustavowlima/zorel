@@ -1,14 +1,14 @@
 // The first run's set (features/first-run.tsx), after Zorel's mark: the core in the middle and the agents around it.
-// The opening draws the mark (the corner dots, the arcs into the core, the core lighting), opens the orbits and puts
+// The opening draws the mark (the core, the arcs round it, their dots, the core lighting), opens the orbits and puts
 // the agents on them, one moment of about three seconds that a click or a key skips. The orbits stay behind every
 // step: a suggestion lights its agent, a new agent is born at the core while the Builder works and takes an orbit.
 // The mark glides between the opening and the steps (layoutId). Reduced motion: everything is still (MotionConfig).
 import { AnimatePresence, type MotionProps, motion, useReducedMotion } from "motion/react"
-import { type ReactNode, useEffect, useId } from "react"
+import { type ReactNode, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "./button"
 import { ArrowLeft } from "./icons"
-import { CoreCut, Logo } from "./logo"
+import { Logo, MARK, MARK_ARCS, MARK_DOTS } from "./logo"
 import { ORBITERS, RINGS, Spokes } from "./orbit"
 
 const EXPO = [0.16, 1, 0.3, 1] as const
@@ -58,25 +58,21 @@ function Dot({ r, size, color, ...motionProps }: { r: number; size: number; colo
   )
 }
 
-// The mark drawn for the opening: two corner dots, the arcs from them into the core, the core lighting with a bloom.
+// The mark drawn for the opening (as the native app's ui/mark.rs): the core pops, the two arcs sweep round it, the dots
+// land at their ends, and the core lights with a bloom.
 function DrawnMark() {
-  const cut = useId()
   const arc = (d: string, i: number) => (
-    <motion.path key={d} d={d} mask={`url(#${cut})`} stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.95, delay: 0.25 + i * 0.06, ease: EXPO }} />
+    <motion.path key={d} d={d} stroke="currentColor" strokeWidth={MARK.width} fill="none" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, delay: 0.18 + i * 0.06, ease: EXPO }} />
   )
   const pop = (cx: number, cy: number, r: number, delay: number) => (
     <motion.circle cx={cx} cy={cy} r={r} fill="currentColor" style={{ transformBox: "fill-box", transformOrigin: "center" }} initial={{ scale: 0 }} animate={{ scale: [0, 1.22, 1] }} transition={{ duration: 0.6, delay, ease: EXPO }} />
   )
   return (
     <svg viewBox="0 0 100 100" fill="none" aria-hidden="true" className="size-full overflow-visible">
-      <CoreCut id={cut} />
-      <motion.circle cx="50" cy="50" r="13" fill="none" stroke="var(--z-accent-text)" strokeWidth="1.2" style={{ transformBox: "fill-box", transformOrigin: "center" }} initial={{ opacity: 0, scale: 1 }} animate={{ opacity: [0.9, 0], scale: [1, 7] }} transition={{ duration: 1.4, delay: 1.1, ease: EXPO }} />
-      {/* Both arcs drawn from their corner toward the core (the second one is the mark's lower arc, reversed). */}
-      {arc("M21.7 21.7 A40 40 0 0 1 78.3 21.7 L61.3 38.7", 0)}
-      {arc("M78.3 78.3 A40 40 0 0 1 21.7 78.3 L38.7 61.3", 1)}
-      {pop(50, 50, 13, 1.05)}
-      {pop(21.7, 21.7, 8, 0.05)}
-      {pop(78.3, 78.3, 8, 0.13)}
+      <motion.circle cx="50" cy="50" r={MARK.core} fill="none" stroke="var(--z-accent-text)" strokeWidth="1.2" style={{ transformBox: "fill-box", transformOrigin: "center" }} initial={{ opacity: 0, scale: 1 }} animate={{ opacity: [0.9, 0], scale: [1, 7] }} transition={{ duration: 1.4, delay: 1.1, ease: EXPO }} />
+      {pop(50, 50, MARK.core, 0)}
+      {MARK_ARCS.map((d, i) => arc(d, i))}
+      {MARK_DOTS.map(([cx, cy], i) => pop(cx, cy, MARK.dot, 0.62 + i * 0.06))}
     </svg>
   )
 }

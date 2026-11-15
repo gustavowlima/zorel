@@ -19,6 +19,7 @@ pub use week::view_switch;
 
 use runs::delete_dialog;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Routine, RoutineLastStatus},
@@ -204,10 +205,19 @@ impl Routines {
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // The week first (always there: an empty slot starts a routine); the agenda when picked.
         if !crate::state::prefs::Prefs::get(cx).routines_list {
+            // The week is a panel: the same 920 as the conversation and Usage, centred.
             return div()
                 .id("routines")
                 .size_full()
-                .child(self.week_view(window, cx))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .h_full()
+                        .w_full()
+                        .max_w(px(crate::ui::layout::PANEL_W))
+                        .child(self.week_view(window, cx)),
+                )
                 .into_any_element();
         }
         let p = theme::palette(window);
@@ -262,7 +272,7 @@ impl Routines {
             })
             .collect();
         let page = page.children(blocks).when_some(self.error.clone(), |d, e| {
-            d.child(div().text_sm().text_color(p.danger).child(e))
+            d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
         });
         let page = crate::ui::motion::enter(page, "routines-view-list", crate::ui::motion::PAGE_MS, 6.);
         div()
@@ -312,12 +322,12 @@ impl Routines {
                     div()
                         .flex_none()
                         .w(px(TIME_LANE))
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .children(at.map(|at| format::clock(at, format::lang()))),
                 )
             })
-            .child(AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(28.))
+            .child(AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(crate::ui::face::FACE_M))
             .child(
                 div()
                     .flex()
@@ -331,7 +341,13 @@ impl Routines {
                             .when(!r.enabled, |d| d.text_color(p.text_muted))
                             .child(r.name.clone()),
                     )
-                    .child(div().truncate().text_sm().text_color(p.text_muted).child(hint)),
+                    .child(
+                        div()
+                            .truncate()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(hint),
+                    ),
             )
             .child({
                 let flow = id.clone();

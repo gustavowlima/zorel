@@ -8,6 +8,7 @@ use rust_i18n::t;
 use std::rc::Rc;
 
 use crate::screens::approval::{self, is_question};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::ui::{
     scene::{self, Moment},
     space,
@@ -157,7 +158,15 @@ impl Inbox {
             let open: approval::OpenChat = Rc::new(move |chat_id, _, cx| {
                 let _ = view.update(cx, |_, cx| cx.emit(InboxEvent::OpenChat(chat_id)));
             });
-            let card = approval::card(&a, self.store.read(cx), answer.as_ref(), decide, Some(open), window);
+            let card = approval::card(
+                &a,
+                self.store.read(cx),
+                answer.as_ref(),
+                decide,
+                Some(open),
+                approval::CardFace::Large,
+                window,
+            );
             items.push((a.created_at, card.into_any_element()));
         }
         if show(Filter::Memories, filter) {
@@ -196,67 +205,70 @@ impl Inbox {
                         .map(|x| (c, x.title.clone()))
                 });
                 let (discard, keep) = (m.id.clone(), m.id.clone());
-                let card = approval::item(p, "memory", (p.bg_control, p.text_secondary), face, who, Some(what))
-                    .when(!m.title.trim().is_empty(), |c| {
-                        c.child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
-                    })
-                    .child(div().text_color(p.text_secondary).child(m.text.clone()))
-                    .when_some(m.reason.clone(), |c, why| {
-                        c.child(
-                            div()
-                                .text_sm()
-                                .text_color(p.text_muted)
-                                .child(t!("memoryChip.why", reason = why).into_owned()),
-                        )
-                    })
-                    .child(
+                let card = approval::item(
+                    p,
+                    "memory",
+                    (p.bg_control, p.text_secondary),
+                    Some(face),
+                    who,
+                    Some(what),
+                )
+                .when(!m.title.trim().is_empty(), |c| {
+                    c.child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
+                })
+                .child(div().text_color(p.text_secondary).child(m.text.clone()))
+                .when_some(m.reason.clone(), |c, why| {
+                    c.child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .when_some(source, |row, (chat, title)| {
-                                row.child(
-                                    Button::new(
-                                        SharedString::from(format!("mem-chat-{}", m.id)),
-                                        t!("memoryChip.fromChat", title = title).into_owned(),
-                                    )
-                                    .variant(Variant::Ghost)
-                                    .size(Size::Sm)
-                                    .trailing(gpui_kit::assets::IconName::ArrowRight)
-                                    .on_click(
-                                        cx.listener(move |_, _, _, cx| cx.emit(InboxEvent::OpenChat(chat.clone()))),
-                                    ),
-                                )
-                            })
-                            .child(div().flex_1())
-                            .child(
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(t!("memoryChip.why", reason = why).into_owned()),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .when_some(source, |row, (chat, title)| {
+                            row.child(
                                 Button::new(
-                                    SharedString::from(format!("discard-{}", m.id)),
-                                    t!("inbox.discard").into_owned(),
+                                    SharedString::from(format!("mem-chat-{}", m.id)),
+                                    t!("memoryChip.fromChat", title = title).into_owned(),
                                 )
                                 .variant(Variant::Ghost)
                                 .size(Size::Sm)
+                                .trailing(gpui_kit::assets::IconName::ArrowRight)
+                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(InboxEvent::OpenChat(chat.clone())))),
+                            )
+                        })
+                        .child(div().flex_1())
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("discard-{}", m.id)),
+                                t!("inbox.discard").into_owned(),
+                            )
+                            .variant(Variant::Ghost)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.store.update(cx, |s, cx| s.set_memory(&discard, "forgotten", cx))
+                            })),
+                        )
+                        // ponytail: "Edit" / "Review the change" open the memory screen, which lands with T055.
+                        .when(m.replaces.is_none(), |row| {
+                            row.child(
+                                Button::new(
+                                    SharedString::from(format!("keep-{}", m.id)),
+                                    t!("inbox.keep").into_owned(),
+                                )
+                                .variant(Variant::Primary)
+                                .size(Size::Sm)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.store.update(cx, |s, cx| s.set_memory(&discard, "forgotten", cx))
+                                    this.store.update(cx, |s, cx| s.set_memory(&keep, "active", cx))
                                 })),
                             )
-                            // ponytail: "Edit" / "Review the change" open the memory screen, which lands with T055.
-                            .when(m.replaces.is_none(), |row| {
-                                row.child(
-                                    Button::new(
-                                        SharedString::from(format!("keep-{}", m.id)),
-                                        t!("inbox.keep").into_owned(),
-                                    )
-                                    .variant(Variant::Primary)
-                                    .size(Size::Sm)
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            this.store.update(cx, |s, cx| s.set_memory(&keep, "active", cx))
-                                        },
-                                    )),
-                                )
-                            }),
-                    );
+                        }),
+                );
                 items.push((m.created_at, card.into_any_element()));
             }
         }
@@ -291,7 +303,7 @@ impl Inbox {
                         div()
                             .mt(px(space::X3))
                             .text_center()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("inbox.thatsAll").into_owned()),
                     )

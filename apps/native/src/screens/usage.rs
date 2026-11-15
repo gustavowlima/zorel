@@ -1,13 +1,14 @@
 // Usage (apps/web/src/features/usage.tsx, ARCHITECTURE §10.2): what the agents consumed, from Zorel's own records.
-// The strip holds the metric (cost or tokens) and the range (this month, 7 or 30 days). Below: the headline number
-// beside the days as stacked areas by provider (each provider its colour, its logo, its share), four quiet
-// totals, each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
+// The strip holds the metric (cost, or tokens with the dev tools) and the range (this month, 7 or 30 days). Below: the
+// headline number beside the days as stacked areas by provider (each provider its colour, its logo, its share), four
+// quiet totals in tokens (dev tools only: design spec phase 3 §1 keeps the unit there), each subscription's limit windows as rings with when they reset, where it went (model, agent, project or
 // account, as ranked bars) and the most expensive turns (each opens its chat). Subscriptions show the API equivalent.
 use std::rc::Rc;
 
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 use rust_i18n::t;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -147,6 +148,7 @@ impl Usage {
     /// The strip's controls: the metric and the range, quiet, on its right.
     pub fn tabs(usage: &Entity<Self>, cx: &App) -> AnyElement {
         let this = usage.read(cx);
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
         let (v1, v2) = (usage.downgrade(), usage.downgrade());
         let metric: segmented::OnPick = Rc::new(move |ix, _, cx| {
             let _ = v1.update(cx, |this, cx| {
@@ -165,19 +167,22 @@ impl Usage {
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(
-                Segmented::new(
-                    "usage-metric",
-                    t!("usage.metric").into_owned(),
-                    vec![
-                        t!("usage.metricCost").into_owned().into(),
-                        t!("usage.metricTokens").into_owned().into(),
-                    ],
-                    this.metric,
-                    metric,
+            // Cost or tokens: the unit is a dev tool; without them the page is in money only.
+            .when(dev, |d| {
+                d.child(
+                    Segmented::new(
+                        "usage-metric",
+                        t!("usage.metric").into_owned(),
+                        vec![
+                            t!("usage.metricCost").into_owned().into(),
+                            t!("usage.metricTokens").into_owned().into(),
+                        ],
+                        this.metric,
+                        metric,
+                    )
+                    .quiet(),
                 )
-                .quiet(),
-            )
+            })
             .child(
                 Segmented::new(
                     "usage-range",
@@ -213,6 +218,10 @@ impl Usage {
 
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
+        if !dev {
+            self.metric = 0;
+        }
         let now = format::now_ms();
         let since = start_of(RANGES[self.range], now);
         let rows: Vec<UsageRow> = match &self.rows {
@@ -224,12 +233,14 @@ impl Usage {
                     .flex_col()
                     .gap(px(space::X8))
                     .w_full()
-                    .max_w(px(1040.))
+                    .max_w(px(crate::ui::layout::PANEL_W))
                     .mx_auto()
                     .px(px(space::X8))
                     .py(px(space::X6))
                     .child(crate::ui::skeleton::card("usage-sk-headline", 340., window, cx))
-                    .child(crate::ui::skeleton::tiles("usage-sk-tiles", 4, window, cx))
+                    .when(dev, |d| {
+                        d.child(crate::ui::skeleton::tiles("usage-sk-tiles", 4, window, cx))
+                    })
                     .child(crate::ui::skeleton::card("usage-sk-limits", 280., window, cx))
                     .into_any_element();
             }
@@ -241,7 +252,7 @@ impl Usage {
             .flex_col()
             .gap(px(space::X8))
             .w_full()
-            .max_w(px(1040.))
+            .max_w(px(crate::ui::layout::PANEL_W))
             .mx_auto()
             .px(px(space::X8))
             .py(px(space::X6));
@@ -256,7 +267,7 @@ impl Usage {
             ))
         } else {
             page.child(self.headline(&rows, since, now, window, cx))
-                .child(self.totals(&rows, window))
+                .when(dev, |d| d.child(self.totals(&rows, window)))
                 .children(self.subscriptions(now, window, cx))
                 .child(self.breakdown(&rows, window, cx))
                 .child(self.top_turns(window, cx))
@@ -369,7 +380,7 @@ impl Usage {
                             div()
                                 .w(px(40.))
                                 .text_right()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_muted)
                                 .child(format::percent(share)),
                         ),
@@ -395,13 +406,8 @@ impl Usage {
                             .flex()
                             .flex_col()
                             .gap(px(space::X1))
-                            .child(
-                                div()
-                                    .text_size(px(40.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(self.show(total)),
-                            )
-                            .child(div().text_sm().text_color(p.text_muted).child(format!(
+                            .child(div().type_step(Step::Display).tabular_nums().child(self.show(total)))
+                            .child(div().type_size(Step::Body).text_color(p.text_muted).child(format!(
                                 "{} · {}",
                                 tn("usage.turnCount", turns as i64),
                                 if self.metric == 0 {
@@ -420,11 +426,16 @@ impl Usage {
                     .flex_1()
                     .min_w_0()
                     .gap(px(space::X2))
-                    .child(div().text_sm().text_color(p.text_muted).child(if self.metric == 0 {
-                        t!("usage.chart.cost").into_owned()
-                    } else {
-                        t!("usage.chart.tokens").into_owned()
-                    }))
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(if self.metric == 0 {
+                                t!("usage.chart.cost").into_owned()
+                            } else {
+                                t!("usage.chart.tokens").into_owned()
+                            }),
+                    )
                     .child(div().flex_1().min_h(px(260.)).child(chart)),
             )
             .into_any_element()
@@ -449,8 +460,8 @@ impl Usage {
                 .bg(p.bg_surface)
                 .border_1()
                 .border_color(p.border)
-                .child(div().text_xs().text_color(p.text_muted).child(label))
-                .child(div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(div().type_step(Step::Small).text_color(p.text_muted).child(label))
+                .child(div().type_step(Step::Title).tabular_nums().child(value))
         };
         div()
             .flex()
@@ -565,7 +576,7 @@ impl Usage {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_xs()
+                                    .type_size(Step::Small)
                                     .text_color(p.text_muted)
                                     .child(a.identity.clone().unwrap_or_default()),
                             ),
@@ -576,10 +587,15 @@ impl Usage {
                             .flex_col()
                             .gap(px(space::X3))
                             .child(div().h(px(220.)).child(chart))
-                            .child(div().text_xs().text_color(p.text_muted).child(resets.join(" · ")))
+                            .child(
+                                div()
+                                    .type_size(Step::Small)
+                                    .text_color(p.text_muted)
+                                    .child(resets.join(" · ")),
+                            )
                             .into_any_element(),
                         None => div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("usage.noReading").into_owned())
                             .into_any_element(),
@@ -646,7 +662,14 @@ impl Usage {
                 .flex()
                 .items_center()
                 .gap(px(space::X3))
-                .child(div().w(px(200.)).flex_none().truncate().text_sm().child(name.clone()))
+                .child(
+                    div()
+                        .w(px(200.))
+                        .flex_none()
+                        .truncate()
+                        .type_size(Step::Body)
+                        .child(name.clone()),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -659,7 +682,7 @@ impl Usage {
                     div()
                         .w(px(80.))
                         .text_right()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .child(self.show(*v)),
                 )
@@ -667,7 +690,7 @@ impl Usage {
                     div()
                         .w(px(44.))
                         .text_right()
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_muted)
                         .child(format::percent(v / total)),
                 )
@@ -712,6 +735,7 @@ impl Usage {
     /// The most expensive turns in the range: chat, agent and model, tokens, cost; a row opens its chat.
     fn top_turns(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
         let store = self.store.read(cx);
         let rows: Vec<AnyElement> = self
             .top
@@ -719,12 +743,15 @@ impl Usage {
             .take(6)
             .map(|turn| {
                 let chat = turn.chat_id.clone();
-                let detail = format!(
-                    "{} · {} · {}",
+                let mut detail = format!(
+                    "{} · {}",
                     store.agent_name(turn.agent_id.as_deref()),
                     labels::model_name(&turn.model, &store.models),
-                    format::compact(turn.input_tokens + turn.output_tokens),
                 );
+                // Its size in tokens, a dev tool.
+                if dev {
+                    detail = format!("{detail} · {}", format::compact(turn.input_tokens + turn.output_tokens));
+                }
                 div()
                     .id(SharedString::from(format!("top-turn-{}", turn.turn_id)))
                     .flex()
@@ -743,11 +770,17 @@ impl Usage {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(turn.chat_title.clone()))
-                            .child(div().truncate().text_xs().text_color(p.text_muted).child(detail)),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(Step::Small)
+                                    .text_color(p.text_muted)
+                                    .child(detail),
+                            ),
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(format::cost(turn.cost)),
                     )
@@ -764,7 +797,7 @@ impl Usage {
             .child(section_title(t!("usage.topTurns").into_owned(), p))
             .child(if rows.is_empty() {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("usage.noTopTurns").into_owned())
                     .into_any_element()
@@ -786,7 +819,7 @@ impl Usage {
 
 fn section_title(text: String, p: &tokens::Palette) -> Div {
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .child(text)

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::*;
 
 use crate::net::types::Attachment;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 const THUMB_H: f32 = 112.;
 
@@ -113,7 +114,7 @@ impl ChatScreen {
             .bg(p.bg_control)
             .hover(|s| s.bg(p.bg_control_hover))
             .cursor_pointer()
-            .text_size(px(12.5))
+            .type_size(TypeScale::Small)
             .text_color(p.text_secondary)
             .child(icon(IconName::File, icon::XS))
             .child(div().max_w(px(200.)).truncate().child(a.name.clone()))
@@ -167,7 +168,7 @@ impl ChatScreen {
                     .into_any_element(),
                 Remote::Loading => Loader::new("viewer-loading").size(icon::MD).into_any_element(),
                 Remote::Failed => div()
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_muted)
                     .child(t!("common.loadFailed").into_owned())
                     .into_any_element(),
@@ -226,7 +227,7 @@ impl ChatScreen {
                 .border_color(p.border)
                 .bg(p.bg_surface)
                 .child(
-                    div().text_sm().child(
+                    div().type_size(TypeScale::Body).child(
                         div()
                             .flex()
                             .flex_wrap()

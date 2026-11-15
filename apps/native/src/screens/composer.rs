@@ -2,21 +2,24 @@
 // the text (Enter sends, Shift+Enter breaks the line, grows to 8 lines), files to attach (+, up to 10, 20 MB each),
 // the round send button, and under the box a tools slot (access, context, the model). It only collects: whoever owns it decides what sending means
 // (create the chat, send, or queue) through `on_submit`, and can hand the text back when sending failed.
-// Typing a trigger opens a menu above the box with what the screen offers (`set_sources`): # and @ call an agent or a
-// team (a chip in its hue, "@handle" in the text), $ a skill, / at a line's start a command (Zorel's run here, the
-// engine's are written in). ↑/↓ move, Enter or Tab pick, Esc closes; the list enters with motion.
+// Only two symbols (design spec phase 3 §2): @ opens what the screen offers (`set_sources`), an agent or a team (a
+// chip in its hue, "@handle" in the text); + opens a menu with everything else: attach files (⌘U), call someone, use
+// a skill (its list, searched as you type), and what the screen adds (`set_more`: summarize, a new chat, what
+// changed…). # and $ are plain text again; / at a line's start opens the commands only with Settings › Developer
+// tools on. ↑/↓ move, Enter or Tab pick, Esc closes; the list enters with motion.
 // ponytail: @ project files, paste and drop of files come with the side panel's Files.
 use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
     assets::IconName,
-    base::input::{InlineToken, InlineTokenContext, InputEvent, Textarea, TextareaState},
+    base::input::{InlineToken, InlineTokenContext, InputAccessibility, InputEvent, Textarea, TextareaState},
     prelude::FluentBuilder,
     *,
 };
 use rust_i18n::t;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{
@@ -47,23 +50,22 @@ pub type Tools = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 /// What opens a menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Trigger {
-    /// `#`: call an agent or a team (the chip says "@handle", as "@" does).
-    Lead,
-    /// `@`: mention an agent or a team.
+    /// `@`: call or mention an agent or a team (on Home, the first one answers).
     Mention,
-    /// `$`: a skill.
+    /// + › Use a skill: a skill (no symbol; the chip carries "$handle", as the server reads it).
     Skill,
-    /// `/` at a line's start: a command.
+    /// `/` at a line's start, with the developer tools on: a command.
     Command,
+    /// The + button: what the box can do here.
+    More,
 }
 
 impl Trigger {
-    fn of(c: char) -> Option<Self> {
+    /// The symbol that opens a menu as it's typed: @ always, / only for developers.
+    fn of(c: char, dev: bool) -> Option<Self> {
         match c {
-            '#' => Some(Self::Lead),
             '@' => Some(Self::Mention),
-            '$' => Some(Self::Skill),
-            '/' => Some(Self::Command),
+            '/' if dev => Some(Self::Command),
             _ => None,
         }
     }
@@ -90,6 +92,9 @@ pub struct MenuOption {
 /// What the screen offers for a trigger.
 pub type Sources = Rc<dyn Fn(Trigger, &App) -> Vec<MenuOption> + 'static>;
 
+/// What the screen adds to the + menu (each option runs its action).
+pub type More = Rc<dyn Fn(&App) -> Vec<MenuOption> + 'static>;
+
 /// The menu open now: its trigger, where it began in the text (bytes), the options and the selected one.
 struct Menu {
     trigger: Trigger,
@@ -98,9 +103,9 @@ struct Menu {
     selected: usize,
 }
 
-/// The trigger the cursor is in: the run of non-space characters before it starts with #, @ or $ (after a space or at
-/// the start), or with / at the start of a line. Returns the trigger, where it starts and what's typed after it.
-fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
+/// The trigger the cursor is in: the run of non-space characters before it starts with @ (after a space or at the
+/// start), or with / at the start of a line when `dev`. Returns the trigger, where it starts and what's typed after it.
+fn trigger_at(text: &str, cursor: usize, dev: bool) -> Option<(Trigger, usize, &str)> {
     let before = text.get(..cursor)?;
     let start = before
         .char_indices()
@@ -109,11 +114,18 @@ fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
         .map_or(0, |(i, c)| i + c.len_utf8());
     let word = &before[start..];
     let first = word.chars().next()?;
-    let trigger = Trigger::of(first)?;
+    let trigger = Trigger::of(first, dev)?;
     if trigger == Trigger::Command && start > 0 && !before[..start].ends_with('\n') {
         return None;
     }
     Some((trigger, start, &word[first.len_utf8()..]))
+}
+
+/// What a screen reader is told about the box: a multiline text field named "Message", with the visible hint.
+fn accessibility(placeholder: &str) -> InputAccessibility {
+    InputAccessibility::new(Some(Role::MultilineTextInput))
+        .with_label(Some(t!("composer.label").into_owned().into()))
+        .with_placeholder(Some(placeholder.to_string().into()))
 }
 
 /// The options that match what's typed, best first (the handle starts with it, then a word of the name, then anywhere).
@@ -146,10 +158,15 @@ pub struct Composer {
     files: Vec<PathBuf>,
     error: Option<String>,
     on_submit: OnSubmit,
-    /// Beside the send button (the model picker).
+    /// Under the box (the chat's access, context and model).
     tools: Option<Tools>,
+    /// Inside the box's bottom bar, between + and send (Home: project, who answers, the model).
+    bar: Option<Tools>,
     sources: Option<Sources>,
+    more: Option<More>,
     menu: Option<Menu>,
+    /// A list opened from + (a skill): it follows what's typed after where it opened, up to a space.
+    forced: Option<(Trigger, usize)>,
     large: bool,
     _subscription: Subscription,
     /// Text to add at the end on the next frame (it needs the window to edit the box).
@@ -167,8 +184,10 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> Self {
         let text = cx.new(|cx| {
-            let mut state = TextareaState::new(window, cx).placeholder(placeholder);
+            let mut state = TextareaState::new(window, cx).placeholder(placeholder.clone());
             state.set_auto_grow(if large { 2 } else { 1 }, 8, cx);
+            // A screen reader hears a multiline text field named "Message", with the hint as its placeholder.
+            state.set_accessibility(accessibility(&placeholder));
             state
         });
         let sub = cx.subscribe_in(&text, window, |this, _, event: &InputEvent, window, cx| match event {
@@ -210,8 +229,11 @@ impl Composer {
             error: None,
             on_submit,
             tools: None,
+            bar: None,
             sources: None,
+            more: None,
             menu: None,
+            forced: None,
             large,
             _subscription: sub,
             _enter: enter,
@@ -223,9 +245,27 @@ impl Composer {
         self.tools = Some(tools);
     }
 
+    /// What sits inside the bottom bar, after + (it takes the room up to send).
+    pub fn set_bar(&mut self, bar: Tools) {
+        self.bar = Some(bar);
+    }
+
+    /// The hint shown while the box is empty (a chat names who answers: "Message Ana").
+    pub fn set_placeholder(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.text.update(cx, |t, cx| {
+            t.set_accessibility(accessibility(&text));
+            t.set_placeholder(text, window, cx);
+        });
+    }
+
     /// What the menus offer here.
     pub fn set_sources(&mut self, sources: Sources) {
         self.sources = Some(sources);
+    }
+
+    /// What the + menu adds here (the chat: summarize, a new chat, what changed, the commands run).
+    pub fn set_more(&mut self, more: More) {
+        self.more = Some(more);
     }
 
     /// Focus the text (Home autofocuses it).
@@ -256,12 +296,21 @@ impl Composer {
 
     /// The text changed: open, narrow or close the menu for the trigger under the cursor.
     fn follow(&mut self, cx: &mut Context<Self>) {
+        let dev = crate::state::prefs::Prefs::get(cx).dev_tools;
         let state = self.text.read(cx);
         let (value, cursor) = (state.value().to_string(), state.cursor());
+        // A list opened from + keeps following what's typed after it opened, until a space ends it.
+        let forced = self.forced.and_then(|(trigger, start)| {
+            let typed = value.get(start..cursor)?;
+            (!typed.chars().any(char::is_whitespace)).then(|| (trigger, start, typed.to_string()))
+        });
+        if forced.is_none() {
+            self.forced = None;
+        }
         let found = self
             .sources
             .clone()
-            .zip(trigger_at(&value, cursor).map(|(t, s, q)| (t, s, q.to_string())));
+            .zip(forced.or_else(|| trigger_at(&value, cursor, dev).map(|(t, s, q)| (t, s, q.to_string()))));
         self.menu = found.and_then(|(sources, (trigger, start, query))| {
             let options = rank(sources(trigger, cx), &query);
             let selected = self
@@ -320,18 +369,96 @@ impl Composer {
                         Mark::Face(tone) => format!("face:{tone}"),
                         Mark::Icon(_) => "plain".to_string(),
                     };
+                    // A skill's chip says what it is ("Skill: Post de lançamento"); the text keeps "$handle".
+                    let label = if trigger == Trigger::Skill {
+                        t!("composer.skillChip", name = option.label).into_owned()
+                    } else {
+                        option.label.clone()
+                    };
                     let token = InlineToken::new(format!("{mark}|{}", option.id), format!("{sigil}{}", option.id))
-                        .with_label(option.label.clone());
+                        .with_label(label);
                     if t.replace_range_with_token(range, token, window, cx).is_ok() {
                         t.insert(" ", window, cx);
                     }
                 }
             }
         });
+        self.forced = None;
         if let Some(run) = option.run {
             run(window, cx);
         }
         cx.notify();
+    }
+
+    /// The + menu: attach, call someone, use a skill, then what the screen adds. Pressed again, it closes.
+    fn open_more(&mut self, cx: &mut Context<Self>) {
+        if self.menu.as_ref().is_some_and(|m| m.trigger == Trigger::More) {
+            self.menu = None;
+            cx.notify();
+            return;
+        }
+        let me = cx.entity().downgrade();
+        let action = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| -> Action {
+            let me = me.clone();
+            Rc::new(move |window, cx| {
+                let _ = me.update(cx, |this, cx| f(this, window, cx));
+            })
+        };
+        let mut options = vec![
+            MenuOption {
+                id: "attach".into(),
+                label: t!("composer.more.attach").into_owned(),
+                hint: Some(t!("composer.more.attachHint").into_owned()),
+                mark: Mark::Icon(IconName::File),
+                run: Some(action(|this, _, cx| this.attach(cx))),
+            },
+            MenuOption {
+                id: "call".into(),
+                label: t!("composer.more.call").into_owned(),
+                hint: None,
+                mark: Mark::Icon(IconName::Users),
+                run: Some(action(Self::call)),
+            },
+        ];
+        let has_skills = self.sources.as_ref().is_some_and(|s| !s(Trigger::Skill, cx).is_empty());
+        if has_skills {
+            options.push(MenuOption {
+                id: "skill".into(),
+                label: t!("composer.more.skill").into_owned(),
+                hint: None,
+                mark: Mark::Icon(IconName::Zap),
+                run: Some(action(Self::open_skills)),
+            });
+        }
+        if let Some(more) = &self.more {
+            options.extend(more(cx));
+        }
+        let start = self.text.read(cx).cursor();
+        self.menu = Some(Menu {
+            trigger: Trigger::More,
+            start,
+            options,
+            selected: 0,
+        });
+        cx.notify();
+    }
+
+    /// + › Call someone: an @ at the cursor, which opens the list.
+    fn call(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.text.update(cx, |t, cx| {
+            let (value, cursor) = (t.value().to_string(), t.cursor());
+            let after_space = value[..cursor].chars().last().is_none_or(char::is_whitespace);
+            t.insert(if after_space { "@" } else { " @" }, window, cx);
+        });
+        self.focus(window, cx);
+    }
+
+    /// + › Use a skill: the skills' list at the cursor, searched by what's typed next.
+    fn open_skills(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let start = self.text.read(cx).cursor();
+        self.forced = Some((Trigger::Skill, start));
+        self.focus(window, cx);
+        self.follow(cx);
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -401,7 +528,11 @@ impl Composer {
                 };
                 div()
                     .id(SharedString::from(format!("menu-option-{i}")))
-                    .role(Role::ListBoxOption)
+                    .role(if menu.trigger == Trigger::More {
+                        Role::MenuItem
+                    } else {
+                        Role::ListBoxOption
+                    })
                     .aria_selected(on)
                     .flex()
                     .items_center()
@@ -419,7 +550,7 @@ impl Composer {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(h),
                         )
@@ -443,13 +574,19 @@ impl Composer {
             })
             .collect();
         let key = format!("composer-menu-{:?}", menu.trigger);
+        // The + menu is a menu of actions; the others list what to put in the text.
+        let role = if menu.trigger == Trigger::More {
+            Role::Menu
+        } else {
+            Role::ListBox
+        };
         // Floating above the box: the absolute box places it (out of the flow, nothing moves); the panel inside
         // enters with motion (motion::enter sets its own position, so it never goes on the absolute box).
         let panel = layout::panel("composer-menu", p)
             .w_full()
             .flex()
             .flex_col()
-            .role(Role::ListBox)
+            .role(role)
             .children(rows);
         Some(
             div()
@@ -457,7 +594,13 @@ impl Composer {
                 .bottom_full()
                 .left_0()
                 .mb(px(space::X1_5))
-                .w(px(420.))
+                .map(|d| {
+                    if menu.trigger == Trigger::More {
+                        d.w(px(layout::MENU_W))
+                    } else {
+                        d.w(px(layout::LIST_W))
+                    }
+                })
                 .max_w_full()
                 .child(motion::enter(panel, SharedString::from(key), motion::MENU_IN_MS, -4.))
                 .into_any_element(),
@@ -527,7 +670,7 @@ impl Composer {
                     .pr(px(space::X1))
                     .rounded_full()
                     .bg(p.bg_control)
-                    .text_size(px(12.5))
+                    .type_size(Step::Small)
                     .text_color(p.text_secondary)
                     .child(icon(IconName::File, icon::XS))
                     .child(div().max_w(px(180.)).truncate().child(name.clone()))
@@ -547,6 +690,7 @@ impl Composer {
             })
             .collect();
         let tools = self.tools.clone().map(|f| f(window, cx));
+        let bar = self.bar.clone().map(|f| f(window, cx));
         let can_send = !self.text.read(cx).value().trim().is_empty() || !self.files.is_empty();
         let menu = self.menu_view(window, cx);
         let open = self.menu.is_some();
@@ -563,18 +707,29 @@ impl Composer {
                 match event.keystroke.key.as_str() {
                     "down" => this.step(1, cx),
                     "up" => this.step(-1, cx),
-                    "tab" => this.pick(None, window, cx),
+                    // Enter here too: with the + menu open, the focus is on the + button, not the text.
+                    "tab" | "enter" => this.pick(None, window, cx),
                     "escape" => {
                         this.menu = None;
+                        this.forced = None;
                         cx.notify();
                     }
                     _ => return,
                 }
                 cx.stop_propagation();
             }))
+            // ⌘U attaches files without opening the menu.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let k = &event.keystroke;
+                if k.key == "u" && k.modifiers.platform && !k.modifiers.shift {
+                    this.attach(cx);
+                    cx.stop_propagation();
+                }
+            }))
             .children(menu)
             .child(
                 div()
+                    .relative()
                     .rounded(px(tokens::RADIUS_CARD))
                     .bg(p.bg_raised)
                     .border_1()
@@ -582,6 +737,16 @@ impl Composer {
                     .shadow_lg()
                     .flex()
                     .flex_col()
+                    // A 1px light along the top edge (the prototype's raised piece), clear of the rounded corners.
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(tokens::RADIUS_CARD))
+                            .right(px(tokens::RADIUS_CARD))
+                            .h_px()
+                            .bg(p.highlight),
+                    )
                     .when(!chips.is_empty(), |c| {
                         c.child(
                             div()
@@ -597,7 +762,7 @@ impl Composer {
                         div()
                             .px(px(if self.large { space::X4 } else { space::X3 }))
                             .pt(px(if self.large { space::X3 } else { space::X2_5 }))
-                            .text_size(px(if self.large { 15. } else { 14. }))
+                            .type_size(if self.large { Step::Lead } else { Step::Body })
                             .text_color(p.text)
                             .child(Textarea::new(&self.text).token(chip)),
                     )
@@ -609,10 +774,11 @@ impl Composer {
                             .gap(px(space::X1))
                             .p(px(space::X1_5))
                             .child(
-                                Button::icon_only("attach", IconName::Plus, t!("composer.attach").into_owned())
-                                    .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
+                                Button::icon_only("more", IconName::Plus, t!("composer.more.label").into_owned())
+                                    .menu(self.menu.as_ref().is_some_and(|m| m.trigger == Trigger::More))
+                                    .on_click(cx.listener(|this, _, _, cx| this.open_more(cx))),
                             )
-                            .child(div().flex_1())
+                            .child(div().flex_1().min_w_0().children(bar))
                             .child(
                                 Button::icon_only("send", IconName::ArrowUp, t!("composer.send").into_owned())
                                     .variant(Variant::Primary)
@@ -626,7 +792,13 @@ impl Composer {
             // narrow screen they wrap.
             .when_some(tools, |c, t| c.child(div().w_full().px(px(space::X1)).child(t)))
             .when_some(self.error.clone(), |c, e| {
-                c.child(div().px(px(space::X1)).text_sm().text_color(p.danger).child(e))
+                c.child(
+                    div()
+                        .px(px(space::X1))
+                        .type_size(Step::Body)
+                        .text_color(p.danger)
+                        .child(e),
+                )
             })
     }
 }
@@ -639,15 +811,18 @@ mod tests {
     #[test]
     fn triggers_open_where_the_cursor_is() {
         assert_eq!(
-            trigger_at("hi @at", 6).map(|t| (t.0, t.1, t.2)),
+            trigger_at("hi @at", 6, false).map(|t| (t.0, t.1, t.2)),
             Some((Trigger::Mention, 3, "at"))
         );
-        assert_eq!(trigger_at("#", 1).map(|t| t.0), Some(Trigger::Lead));
-        assert_eq!(trigger_at("mail me@x", 9), None); // not after a space
-        assert_eq!(trigger_at("/comp", 5).map(|t| t.2), Some("comp"));
-        assert_eq!(trigger_at("a /comp", 7), None); // a command only at a line's start
-        assert_eq!(trigger_at("a\n/new", 6).map(|t| t.0), Some(Trigger::Command));
-        assert_eq!(trigger_at("ok $sk", 6).map(|t| t.0), Some(Trigger::Skill));
+        assert_eq!(trigger_at("mail me@x", 9, false), None); // not after a space
+        // # and $ are text: "post com #promoção", "R$ 50".
+        assert_eq!(trigger_at("post com #promo", 15, false), None);
+        assert_eq!(trigger_at("R$ 50 ok $sk", 12, true), None);
+        // / opens the commands only for developers, and only at a line's start.
+        assert_eq!(trigger_at("/comp", 5, false), None);
+        assert_eq!(trigger_at("/comp", 5, true).map(|t| t.2), Some("comp"));
+        assert_eq!(trigger_at("a /comp", 7, true), None);
+        assert_eq!(trigger_at("a\n/new", 6, true).map(|t| t.0), Some(Trigger::Command));
     }
 
     #[test]

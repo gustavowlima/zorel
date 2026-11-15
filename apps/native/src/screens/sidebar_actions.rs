@@ -19,6 +19,7 @@ use crate::ui::button::{Button, Variant};
 use crate::ui::dialog::{Sheet, Width, field, sheet};
 use serde_json::json;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     route::Route,
     screens::{
@@ -204,12 +205,12 @@ impl Sidebar {
             );
             let label = |text: String| {
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text_secondary)
                     .child(text)
             };
-            let hint = |text: String| div().text_sm().text_color(p.text_muted).child(text);
+            let hint = |text: String| div().type_size(Step::Body).text_color(p.text_muted).child(text);
             // "Choose folder…" opens the in-app folder list under the field (and closes it again).
             let browse = |id: &'static str| {
                 let form = form.clone();
@@ -249,7 +250,7 @@ impl Sidebar {
                     .when(remote, |b| b.child(hint(t!("project.cloneHintServer").into_owned()))),
                 _ => body.child(hint(t!("project.whereNoneHint").into_owned())),
             };
-            body = body.when_some(state.error.clone(), |b, e| b.child(div().text_sm().text_color(p.danger).child(e)));
+            body = body.when_some(state.error.clone(), |b, e| b.child(div().type_size(Step::Body).text_color(p.danger).child(e)));
 
             let (name, path, repo, clone_into, form, view) =
                 (name.clone(), path.clone(), repo.clone(), clone_into.clone(), form.clone(), view.clone());

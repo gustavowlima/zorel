@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 const REFRESH_MS: u64 = 4000;
 
@@ -97,7 +98,7 @@ impl ChatScreen {
                         .border_color(p.border)
                         .child(icon(IconName::Globe, icon::SM).text_color(p.text_muted))
                         .child(
-                            div().flex_1().min_w_0().truncate().text_sm().child(
+                            div().flex_1().min_w_0().truncate().type_size(TypeScale::Body).child(
                                 div()
                                     .flex()
                                     .child(
@@ -149,7 +150,7 @@ impl ChatScreen {
                                         .px(px(space::X3))
                                         .rounded_full()
                                         .bg(p.bg_control)
-                                        .text_sm()
+                                        .type_size(TypeScale::Body)
                                         .text_color(p.text_muted)
                                         .child(icon(IconName::Globe, icon::XS))
                                         .child(div().truncate().child(host_of(&url))),

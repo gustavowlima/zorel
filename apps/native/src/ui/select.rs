@@ -18,6 +18,7 @@ use gpui_kit::{
 
 use crate::ui::icon::{self, icon};
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     theme::{self, tokens},
     ui::{face::AgentFace, layout, motion},
@@ -163,7 +164,7 @@ impl RenderOnce for Select {
                                 .mb(px(space::X1))
                                 .rounded(px(tokens::RADIUS_CONTROL_SM))
                                 .bg(p.bg_field)
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .child(icon(IconName::Search, icon::SM).text_color(p.text_muted))
                                 .child(div().flex_1().child(Input::new(&q).appearance(false))),
                         )
@@ -250,7 +251,7 @@ impl RenderOnce for Trigger {
                     r.h(px(tokens::CONTROL_H_SM)).max_w(px(256.))
                 }
             })
-            .text_sm()
+            .type_size(Step::Body)
             .text_color(fg)
             .when_some(self.prefix, |r, icon_name| r.child(icon(icon_name, icon::MD)))
             .when_some(self.chosen.as_ref().map(|c| c.mark.clone()), |r, m| {

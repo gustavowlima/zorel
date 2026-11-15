@@ -2,6 +2,7 @@
 // bottom to top), drawn as a smooth line over a soft fill in one colour. Decoration plus a reading: no hit testing.
 use std::rc::Rc;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{prelude::FluentBuilder, *};
 
 /// The chart, filling its box; `points` sorted by x. Fewer than two points draw nothing.
@@ -106,7 +107,7 @@ pub fn lines(
         .w(px(axis_w))
         .flex_none()
         .when(axis_w > 0., |a| a.pr(px(8.)))
-        .text_xs()
+        .type_size(Step::Small)
         .text_color(p.text_dim)
         .children(ticks.iter().map(|t| div().text_right().child(show(top * t))));
     let painted: Vec<(Rgba, Vec<f32>)> = series.iter().map(|s| (s.color, s.values.clone())).collect();
@@ -230,8 +231,13 @@ pub fn lines(
             .border_1()
             .border_color(p.border_strong)
             .shadow_lg()
-            .text_sm()
-            .child(div().text_xs().text_color(p.text_muted).child(labels[i].clone()))
+            .type_size(Step::Body)
+            .child(
+                div()
+                    .type_size(Step::Small)
+                    .text_color(p.text_muted)
+                    .child(labels[i].clone()),
+            )
             .children(series.iter().map(|s| {
                 div()
                     .flex()
@@ -266,7 +272,7 @@ pub fn lines(
                     .left(px(-30.))
                     .w(px(60.))
                     .text_center()
-                    .text_xs()
+                    .type_size(Step::Small)
                     .text_color(if highlight { p.text } else { p.text_dim })
                     .child(l.clone()),
             )
@@ -276,7 +282,7 @@ pub fn lines(
             .flex()
             .items_center()
             .gap(px(6.))
-            .text_sm()
+            .type_size(Step::Body)
             .text_color(p.text_secondary)
             .child(div().size(px(9.)).rounded(px(2.)).bg(s.color))
             .child(s.name.clone())

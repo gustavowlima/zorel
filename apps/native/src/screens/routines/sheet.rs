@@ -8,6 +8,7 @@ use rust_i18n::t;
 use serde_json::json;
 
 use super::{Routines, RoutinesEvent, runs::run_row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Routine, RoutineRun},
@@ -103,7 +104,7 @@ impl Routines {
                         .child(
                             div()
                                 .truncate()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(when_of(&r, now)),
                         ),

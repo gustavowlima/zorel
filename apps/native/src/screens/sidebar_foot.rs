@@ -10,6 +10,7 @@ use crate::ui::{
     layout,
 };
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     labels::{Tone, pace_of, tone_of, window_label, window_minutes},
@@ -84,7 +85,7 @@ impl Sidebar {
             vec![
                 div()
                     .py(px(space::X2))
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(t!("nav.usageNone").into_owned())
                     .into_any_element(),
@@ -101,7 +102,7 @@ impl Sidebar {
                         };
                         vec![
                             div()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_muted)
                                 .child(t!(key).into_owned())
                                 .into_any_element(),
@@ -128,7 +129,7 @@ impl Sidebar {
                                     .flex()
                                     .items_center()
                                     .gap(px(space::X2_5))
-                                    .text_xs()
+                                    .type_size(Step::Label)
                                     .child(
                                         div()
                                             .w(px(108.))
@@ -177,7 +178,7 @@ impl Sidebar {
                                 .child(crate::screens::model_picker::mark(&account.provider, 18., p.text))
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .type_size(Step::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .truncate()
                                         .child(account.label.clone()),
@@ -219,7 +220,7 @@ impl Sidebar {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(Step::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(t!("nav.usage").into_owned()),
                             )

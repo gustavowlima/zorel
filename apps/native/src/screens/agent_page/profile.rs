@@ -1,5 +1,6 @@
 // Agent page › Profile: name, title, description, instructions, model, access and limits.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl AgentPage {
     pub(super) fn field(label: String, hint: Option<String>, control: AnyElement, p: &tokens::Palette) -> Div {
@@ -7,9 +8,16 @@ impl AgentPage {
             .flex()
             .flex_col()
             .gap(px(space::X1_5))
-            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(label))
+            .child(
+                div()
+                    .type_size(TypeScale::Body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(label),
+            )
             .child(control)
-            .when_some(hint, |d, h| d.child(div().text_xs().text_color(p.text_muted).child(h)))
+            .when_some(hint, |d, h| {
+                d.child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(h))
+            })
     }
 
     pub(super) fn limit_select(&self, a: &Agent, field: &'static str, steps: &[f64], current: Option<f64>) -> Select {

@@ -7,6 +7,7 @@ use rust_i18n::t;
 use serde_json::Value;
 
 use super::{Settings, list, note, row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -141,17 +142,17 @@ impl Settings {
                             .gap(px(space::X1))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(Step::Body)
                                     .text_color(p.text_muted)
                                     .child(t!("storage.onThisComputer").into_owned()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(40.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .type_step(Step::Display)
+                                    .tabular_nums()
                                     .child(format::bytes(total)),
                             )
-                            .child(div().text_sm().text_color(p.text_muted).child(measured)),
+                            .child(div().type_size(Step::Body).text_color(p.text_muted).child(measured)),
                     )
                     .child(
                         Button::new("storage-measure", t!("storage.measure").into_owned())
@@ -182,7 +183,7 @@ impl Settings {
                             .flex()
                             .items_center()
                             .gap(px(space::X2))
-                            .text_sm()
+                            .type_size(Step::Body)
                             .child(div().size(px(8.)).flex_none().rounded_full().bg(color(id, p)))
                             .child(
                                 div()
@@ -204,7 +205,7 @@ impl Settings {
             )
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_dim)
                     .child(t!("storage.otherHint").into_owned()),
             );
@@ -234,7 +235,7 @@ impl Settings {
                             )
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(Step::Body)
                                     .text_color(p.text_muted)
                                     .child(tn("storage.chatsIn", pr["chats"].as_i64().unwrap_or(0))),
                             ),
@@ -257,7 +258,7 @@ impl Settings {
                             .child(format::bytes(b))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_size(Step::Body)
                                     .text_color(p.text_muted)
                                     .child(format::percent(share(b))),
                             ),
@@ -306,9 +307,19 @@ impl Settings {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(title))
-                            .child(div().truncate().text_sm().text_color(p.text_muted).child(hint)),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(Step::Body)
+                                    .text_color(p.text_muted)
+                                    .child(hint),
+                            ),
                     )
-                    .child(div().text_sm().child(format::bytes(c["bytes"].as_f64().unwrap_or(0.))))
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .child(format::bytes(c["bytes"].as_f64().unwrap_or(0.))),
+                    )
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(super::SettingsEvent::Navigate(Route::Chat { id: id.clone() }))
                     }))
@@ -433,11 +444,16 @@ impl Settings {
                     .flex_col()
                     .gap(px(space::X2))
                     .child(list(t!("storage.cleanUp").into_owned(), cleanups, space::X3, p))
-                    .child(div().text_sm().text_color(p.text_muted).child(if freeable > 0. {
-                        t!("storage.canFree", size = format::bytes(freeable)).into_owned()
-                    } else {
-                        t!("storage.nothing").into_owned()
-                    })),
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(if freeable > 0. {
+                                t!("storage.canFree", size = format::bytes(freeable)).into_owned()
+                            } else {
+                                t!("storage.nothing").into_owned()
+                            }),
+                    ),
             )
             .child(
                 div()
@@ -447,13 +463,13 @@ impl Settings {
                     .child(list(t!("storage.move.title").into_owned(), move_rows, space::X3, p))
                     .child(
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_dim)
                             .child(t!("storage.move.hint").into_owned()),
                     ),
             )
             .when_some(self.storage.failed.clone(), |d, e| {
-                d.child(div().text_sm().text_color(p.danger).child(e))
+                d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
             })
             .into_any_element()
     }

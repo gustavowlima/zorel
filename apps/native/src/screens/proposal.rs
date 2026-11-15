@@ -9,6 +9,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use crate::ui::Action;
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     i18n::tn,
     net::types::{Agent, ProposedAgent, ProposedAgentAccess},
@@ -43,7 +44,7 @@ pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) 
         .gap(px(space::X5))
         .pt(px(space::X14))
         .text_center()
-        .child(AgentFace::new("builder-intro-face", tone).size(64.))
+        .child(AgentFace::new("builder-intro-face", tone).size(crate::ui::face::FACE_XL))
         .child(
             div()
                 .flex()
@@ -51,7 +52,7 @@ pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) 
                 .items_center()
                 .gap(px(space::X1_5))
                 .max_w(px(420.))
-                .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                .child(div().type_step(Step::Title).child(name))
                 .child(
                     div()
                         .text_color(p.text_muted)
@@ -145,11 +146,13 @@ pub fn card(c: Card, window: &Window) -> AnyElement {
                                 .flex_1()
                                 .min_w_0()
                                 .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(d.name.clone()))
-                                .child(div().text_sm().text_color(p.text_muted).truncate().child(format!(
-                                    "{} · {}",
-                                    d.title,
-                                    t!("builder.proposedBy")
-                                ))),
+                                .child(
+                                    div()
+                                        .type_size(Step::Body)
+                                        .text_color(p.text_muted)
+                                        .truncate()
+                                        .child(format!("{} · {}", d.title, t!("builder.proposedBy"))),
+                                ),
                         )
                         .child(
                             Button::icon_only(
@@ -169,7 +172,7 @@ pub fn card(c: Card, window: &Window) -> AnyElement {
                             .child(d.description.clone()),
                     )
                 })
-                .child(div().text_sm().text_color(p.text_muted).child(facts))
+                .child(div().type_size(Step::Body).text_color(p.text_muted).child(facts))
                 .into_any_element()
         })
         .collect();
@@ -224,7 +227,9 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
     let rows = agents.iter().map(|(a, tone)| {
         let (id, open) = (a.id.clone(), open.clone());
         crate::ui::nav::NavRow::new(SharedString::from(format!("made-{}", a.id)), a.name.clone())
-            .leading(AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(28.))
+            .leading(
+                AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(crate::ui::face::FACE_M),
+            )
             .detail(
                 if a.title.is_empty() {
                     a.model.clone()
@@ -249,7 +254,7 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
 pub fn creating(window: &Window) -> AnyElement {
     let p = theme::palette(window);
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text_muted)
         .child(t!("builder.creating").into_owned())
         .into_any_element()
@@ -318,7 +323,7 @@ pub fn editor(e: Editor, window: &mut Window, cx: &mut App) -> AnyElement {
                 .py(px(space::X2_5))
                 .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
                 .bg(p.bg_code)
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_secondary)
                 .child(d.instructions.clone())
                 .into_any_element(),

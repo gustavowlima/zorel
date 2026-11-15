@@ -3,11 +3,19 @@
 use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
+use crate::ui::button::{Button, Size, Variant};
 use crate::ui::space;
+use crate::ui::type_scale::{Step, TypeStep};
 
-/// The width of a page's content column (lists, settings, forms): one for every page, so moving between them the
-/// content doesn't jump. Usage (charts) and the chat keep wider columns of their own.
+/// The two content widths. PAGE_W: lists, settings, forms and Home, so moving between them the content doesn't jump.
+/// PANEL_W: what needs room (the conversation, Usage's charts, the Routines week). No screen keeps a width of its own.
 pub const PAGE_W: f32 = 760.;
+pub const PANEL_W: f32 = 920.;
+/// The message box's menus (design spec phase 3 §2): the + menu, and the @ list.
+pub const MENU_W: f32 = 288.;
+pub const LIST_W: f32 = 320.;
+/// Settings › Phone's QR tile (design spec phase 3 §3.2); its squares keep the QR's quiet zone inside it.
+pub const QR_SIZE: f32 = 200.;
 
 pub fn card(p: &Palette) -> Div {
     div()
@@ -37,14 +45,14 @@ pub fn float<S: Styled>(surface: S, p: &Palette) -> S {
         .bg(p.bg_float) // the surface tone, opaque (no backdrop blur here): it floats by its line and shadow
         .shadow_lg()
         // One type size for everything that floats, whatever row opened it (a menu must not inherit its opener's font).
-        .text_sm()
+        .type_size(Step::Body)
         .text_color(p.text)
 }
 
 /// A block's title (small, muted): the one heading every page's blocks use, over a card, a list or fields.
 pub fn heading(p: &Palette, title: String) -> Div {
     div()
-        .text_sm()
+        .type_size(Step::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .child(title)
@@ -78,6 +86,99 @@ pub fn chosen<S: Styled>(s: S, on: bool, p: &Palette) -> S {
     } else {
         s.border_1().border_color(crate::ui::motion::fade(p.select_line, 0.))
     }
+}
+
+/// A count beside a title, in a neutral pill (the label step on the controls' wash). The state colours stay on dots
+/// and outlines (Home's badges), never on a count.
+pub fn count_pill(p: &Palette, n: usize) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .h(px(space::X5))
+        .px(px(space::X2))
+        .rounded_full()
+        .bg(p.bg_control)
+        .type_step(Step::Label)
+        .text_color(p.text_secondary)
+        .child(n.to_string())
+}
+
+/// A badge: a state's dot and a short label in the label step ("● 2 pendências"). A screen reader hears it as a
+/// status with that label (the dot's colour is never the only signal).
+pub fn badge(p: &Palette, id: impl Into<ElementId>, dot: Rgba, label: String) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Status)
+        .aria_label(label.clone())
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .h(px(tokens::CONTROL_H_XS))
+        .px(px(space::X2_5))
+        .rounded_full()
+        .bg(p.bg_control)
+        .type_step(Step::Label)
+        .text_color(p.text_secondary)
+        .child(div().size(px(space::X1_5)).rounded_full().bg(dot))
+        .child(label)
+}
+
+/// A line that couldn't load: why, in muted text, and Try again on the right, in a card.
+pub fn retry_row(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    message: String,
+    on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    card(p).child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(space::X3))
+            .px(px(space::X2_5))
+            .py(px(space::X2))
+            .child(div().text_color(p.text_muted).child(message))
+            .child(
+                Button::new(id, rust_i18n::t!("common.retry").into_owned())
+                    .variant(Variant::Secondary)
+                    .size(Size::Sm)
+                    .on_click(on_retry),
+            ),
+    )
+}
+
+/// A screen's leading block (Home's Pendências, Working now, Today): the lead-size title in the text tone with its
+/// count in a pill, an action on the right, then the body. Other pages keep `section`'s small muted heading.
+pub fn lead_section(
+    p: &Palette,
+    title: String,
+    count: Option<Div>,
+    action: Option<AnyElement>,
+    body: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X3))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(space::X3))
+                .min_h(px(space::X7))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .child(div().type_step(Step::Lead).text_color(p.text).child(title))
+                        .children(count),
+                )
+                .children(action),
+        )
+        .child(body)
 }
 
 /// The room inside a content card.

@@ -13,6 +13,7 @@ use super::{
     kinds,
     model::{Graph, Kind, Node, ref_of},
 };
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
@@ -118,7 +119,11 @@ fn input_kind(prop: &Value) -> Input_ {
 }
 
 fn hint(text: String, p: &Palette) -> AnyElement {
-    div().text_sm().text_color(p.text_muted).child(text).into_any_element()
+    div()
+        .type_size(Step::Body)
+        .text_color(p.text_muted)
+        .child(text)
+        .into_any_element()
 }
 
 impl FlowEditor {
@@ -194,7 +199,7 @@ impl FlowEditor {
             .gap(px(space::X4))
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_dim)
                     .child(t!(format!("flows.kindHint.{}", n.kind.key())).into_owned()),
             )
@@ -401,7 +406,7 @@ impl FlowEditor {
                 .border_1()
                 .border_color(if on { p.accent_line } else { p.border_strong })
                 .bg(if on { p.accent_faint } else { p.bg_field })
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(if on { p.accent_text } else { p.text_secondary })
                 .cursor_pointer()
                 .hover(|s| s.border_color(p.accent_line))
@@ -525,7 +530,7 @@ impl FlowEditor {
             div()
                 .flex()
                 .gap(px(space::X2))
-                .text_sm()
+                .type_size(Step::Body)
                 .child(
                     div()
                         .text_color(p.text_muted)
@@ -1002,7 +1007,7 @@ impl FlowEditor {
                     .flex()
                     .items_center()
                     .gap(px(space::X2))
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(div().flex_1().min_w_0().truncate().child(if required {
                         format!("{label} *")
@@ -1015,7 +1020,7 @@ impl FlowEditor {
             .when_some(prop.get("description").and_then(Value::as_str), |d, desc| {
                 d.child(
                     div()
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_dim)
                         .child(desc.chars().take(200).collect::<String>()),
                 )
@@ -1138,7 +1143,7 @@ impl FlowEditor {
                     .when(bad, |d| {
                         d.child(
                             div()
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.danger)
                                 .child(t!("flows.form.badJson").into_owned()),
                         )
@@ -1218,7 +1223,13 @@ impl FlowEditor {
 
 /// A test's answer, under its button.
 pub(super) fn tested(t: &Tested, p: &Palette) -> Option<AnyElement> {
-    let line = |text: String, color: Rgba| div().text_sm().text_color(color).child(text).into_any_element();
+    let line = |text: String, color: Rgba| {
+        div()
+            .type_size(Step::Body)
+            .text_color(color)
+            .child(text)
+            .into_any_element()
+    };
     let code = |text: String| {
         div()
             .px(px(space::X3))
@@ -1226,7 +1237,7 @@ pub(super) fn tested(t: &Tested, p: &Palette) -> Option<AnyElement> {
             .rounded(px(theme::tokens::RADIUS_CONTROL))
             .bg(p.bg_code)
             .font_family(crate::ui::code::MONO)
-            .text_xs()
+            .type_size(Step::Small)
             .text_color(p.text_secondary)
             .child(text.chars().take(4000).collect::<String>())
             .into_any_element()
@@ -1270,11 +1281,11 @@ pub(super) fn tested(t: &Tested, p: &Palette) -> Option<AnyElement> {
                                 .min_w_0()
                                 .truncate()
                                 .font_family(crate::ui::code::MONO)
-                                .text_xs()
+                                .type_size(Step::Small)
                                 .text_color(p.text_muted)
                                 .child(item["preview"].as_str().unwrap_or("").to_string()),
                         )
-                        .child(div().text_xs().text_color(p.text_secondary).child(
+                        .child(div().type_size(Step::Small).text_color(p.text_secondary).child(
                             t!(format!("flows.verdict.{}", item["verdict"].as_str().unwrap_or("seen"))).into_owned(),
                         ))
                         .into_any_element()

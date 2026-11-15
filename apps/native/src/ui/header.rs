@@ -2,6 +2,7 @@
 // the card), ending where the sidebar's logo and name begin (the card's top edge lines up with them). The title at 14px semibold, a small context beside it (project, branch),
 // then whatever the screen puts on the right (faces, and soon the tabs of what the chat has open: terminal, files,
 // browser). It drags the window, as a title bar does.
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::{prelude::FluentBuilder, *};
 
 use crate::{theme, ui::space};
@@ -88,7 +89,7 @@ impl RenderOnce for Header {
                     .flex_none()
                     .max_w(px(420.))
                     .truncate()
-                    .text_size(px(14.))
+                    .type_step(Step::Body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text)
                     .child(self.title),
@@ -98,7 +99,7 @@ impl RenderOnce for Header {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(12.5))
+                        .type_step(Step::Small)
                         .text_color(p.text_muted)
                         .child(c),
                 )

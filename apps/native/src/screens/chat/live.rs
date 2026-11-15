@@ -1,5 +1,6 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now.
 use super::*;
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 impl ChatScreen {
     /// A turn in progress, laid out as it happens (the web's LiveMessage): what it has written so far, cut where steps
@@ -77,7 +78,7 @@ impl ChatScreen {
             if !words.is_empty() {
                 column.push(
                     div()
-                        .text_sm()
+                        .type_size(TypeScale::Body)
                         .text_color(p.text_dim)
                         .line_clamp(2)
                         .child(words)
@@ -156,7 +157,7 @@ impl ChatScreen {
                     .items_center()
                     .gap(px(space::X2))
                     .h(px(tokens::CONTROL_H_SM))
-                    .text_sm()
+                    .type_size(TypeScale::Body)
                     .child(div().flex_none().w(px(icon::MD)).flex().justify_center().child(mark))
                     .child(div().min_w_0().child(words))
                     .when_some(elapsed, |r, e| {

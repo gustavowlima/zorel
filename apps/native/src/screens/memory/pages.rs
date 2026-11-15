@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{MemoryScreen, facts::owner_name};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format, runtime,
     screens::settings::list,
@@ -283,18 +284,24 @@ impl MemoryScreen {
                         })
                         .child(div().truncate().child(pg.title.clone())),
                 )
-                .child(div().truncate().text_sm().text_color(p.text_muted).child(format!(
-                    "{} · {}",
-                    owner_name(&pg.scope, store),
-                    format::age(pg.updated_at, now, format::lang())
-                )))
+                .child(
+                    div()
+                        .truncate()
+                        .type_size(Step::Body)
+                        .text_color(p.text_muted)
+                        .child(format!(
+                            "{} · {}",
+                            owner_name(&pg.scope, store),
+                            format::age(pg.updated_at, now, format::lang())
+                        )),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| this.open_page(id.clone(), cx)))
         });
         let empty = shown.is_empty().then(|| {
             div()
                 .px(px(space::X2))
                 .py(px(space::X6))
-                .text_sm()
+                .type_size(Step::Body)
                 .text_color(p.text_muted)
                 .child(
                     if pages.is_empty() {
@@ -392,7 +399,7 @@ impl MemoryScreen {
                     crate::ui::field::area(
                         div()
                             .font_family(crate::ui::code::MONO)
-                            .text_sm()
+                            .type_size(Step::Body)
                             .child(Textarea::new(&self.pages.body)),
                         p,
                     )
@@ -494,19 +501,14 @@ impl MemoryScreen {
                             .flex_1()
                             .min_w_0()
                             .gap(px(space::X1))
-                            .child(
-                                div()
-                                    .text_size(px(20.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(pg.title.clone()),
-                            )
-                            .child(div().text_sm().text_color(p.text_muted).child(where_))
+                            .child(div().type_step(Step::Title).child(pg.title.clone()))
+                            .child(div().type_size(Step::Body).text_color(p.text_muted).child(where_))
                             .when_some(pg.file.clone(), |d, f| {
                                 d.child(
                                     div()
                                         .truncate()
                                         .font_family(crate::ui::code::MONO)
-                                        .text_xs()
+                                        .type_size(Step::Small)
                                         .text_color(p.text_dim)
                                         .child(format!("knowledge/{f}")),
                                 )
@@ -565,20 +567,20 @@ impl MemoryScreen {
                         div()
                             .w(px(32.))
                             .font_family(crate::ui::code::MONO)
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(format!("v{n}")),
                     )
                     .child(
                         div()
                             .flex_1()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_secondary)
                             .child(format!("{by} · {}", format::age(v.at, now, l))),
                     )
                     .child(if i == 0 {
                         div()
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(t!("agent.current").into_owned())
                             .into_any_element()
@@ -655,12 +657,7 @@ impl MemoryScreen {
         .filled();
         let ready = !self.pages.title.read(cx).value().trim().is_empty();
         Self::column()
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t!("pages.new").into_owned()),
-            )
+            .child(div().type_step(Step::Title).child(t!("pages.new").into_owned()))
             .child(
                 div()
                     .flex()
@@ -684,7 +681,7 @@ impl MemoryScreen {
                 crate::ui::field::area(
                     div()
                         .font_family(crate::ui::code::MONO)
-                        .text_sm()
+                        .type_size(Step::Body)
                         .child(Textarea::new(&self.pages.body)),
                     p,
                 )

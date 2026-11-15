@@ -4,6 +4,7 @@
 import { parse } from "@babel/parser"
 import { Glob } from "bun"
 import { relative } from "node:path"
+import { compareTerms, type Terms, terms } from "./i18n-terms.ts"
 
 const ROOT = new URL("../apps/web/", import.meta.url).pathname
 const PROPS = new Set(["placeholder", "aria-label", "title", "label", "description", "confirmLabel", "hint", "content", "alt", "subtitle"])
@@ -56,6 +57,21 @@ for await (const abs of new Glob("src/**/*.rs").scan({ cwd: NATIVE, absolute: tr
     }
   })
 }
+
+// Plain words in the whole pt-BR interface (scripts/i18n-terms.ts): no new engineering jargon and none of the names
+// the glossary retired. What exists today is frozen per (key, term) in packages/i18n/retired-terms.json: a new pair
+// fails, and so does a paid one until `bun scripts/check-i18n.ts --update` locks it in.
+const TERMS = new URL("../packages/i18n/retired-terms.json", import.meta.url).pathname
+const pt = JSON.parse(await Bun.file(`${NATIVE}locales/pt-BR.json`).text()) as Record<string, unknown>
+const used = terms(pt)
+if (process.argv.includes("--update")) {
+  await Bun.write(TERMS, `${JSON.stringify(used, null, 2)}\n`)
+  console.log(`retired-terms.json atualizado: ${Object.values(used).flat().length} pares em ${Object.keys(used).length} chaves.`)
+}
+const frozen: Terms = (await Bun.file(TERMS).exists()) ? await Bun.file(TERMS).json() : {}
+const { added, removed } = compareTerms(frozen, used)
+for (const pair of added) problems.push(`  pt-BR ${pair}: technical or retired term (see the glossary)`)
+for (const pair of removed) problems.push(`  pt-BR ${pair}: paid off; run \`bun scripts/check-i18n.ts --update\` to lock it in`)
 
 if (problems.length) {
   console.error(`check:i18n falhou, texto fora do catálogo (use t() de @zorel/i18n):\n${problems.join("\n")}`)

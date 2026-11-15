@@ -18,6 +18,7 @@ use gpui_kit::{prelude::FluentBuilder, *};
 use rust_i18n::t;
 use tokio::sync::mpsc;
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::{
         http::Http,
@@ -521,7 +522,7 @@ impl Render for Shell {
                         .absolute()
                         .bottom(px(space::X2))
                         .left(px(space::X3))
-                        .text_xs()
+                        .type_size(Step::Small)
                         .text_color(p.text_dim)
                         .child(t!("workspace.shellEnded").into_owned()),
                 )

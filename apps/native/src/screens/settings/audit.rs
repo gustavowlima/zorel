@@ -13,6 +13,7 @@ use rust_i18n::t;
 use serde_json::Value;
 
 use super::{Settings, list, note};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format, runtime,
     state::remote::Remote,
@@ -263,7 +264,7 @@ impl Settings {
                 .items_center()
                 .justify_between()
                 .child(
-                    div().text_sm().text_color(p.text_muted).child(
+                    div().type_size(Step::Body).text_color(p.text_muted).child(
                         t!(
                             "audit.range",
                             first = page * size + 1,
@@ -291,7 +292,7 @@ impl Settings {
                         )
                         .child(
                             div()
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .text_color(p.text_muted)
                                 .child(t!("audit.pageOf", page = page + 1, pages = pages).into_owned()),
                         )
@@ -406,7 +407,7 @@ impl Settings {
                                 .flex_wrap()
                                 .items_center()
                                 .gap_x(px(space::X1_5))
-                                .text_sm()
+                                .type_size(Step::Body)
                                 .child(
                                     div()
                                         .text_color(p.text_muted)
@@ -431,14 +432,19 @@ impl Settings {
                         }))
                     })
                     .when_some(e["reason"].as_str(), |d, r| {
-                        d.child(div().text_sm().text_color(p.text_muted).child(r.to_string()))
+                        d.child(
+                            div()
+                                .type_size(Step::Body)
+                                .text_color(p.text_muted)
+                                .child(r.to_string()),
+                        )
                     })
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(space::X2))
-                            .text_sm()
+                            .type_size(Step::Body)
                             .text_color(p.text_muted)
                             .child(who)
                             .child(
@@ -479,7 +485,7 @@ impl Settings {
                                     .p(px(space::X3))
                                     .rounded(px(theme::tokens::RADIUS_CONTROL))
                                     .bg(p.bg_control)
-                                    .text_sm()
+                                    .type_size(Step::Body)
                                     .children(changes.iter().map(|c| {
                                         let before = shown(&c["before"]);
                                         let value = if before == "—" {
@@ -523,7 +529,7 @@ impl Settings {
             .child(
                 div()
                     .flex_none()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_muted)
                     .child(format::clock(at, format::lang())),
             )

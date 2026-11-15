@@ -22,6 +22,7 @@ mod tools;
 mod work;
 use serde_json::{Value, json};
 
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     net::types::{Agent, AgentAccess, AgentVersion, ChatStatusState, McpServer, MemoryKind, MemoryState},
@@ -339,26 +340,22 @@ impl AgentPage {
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(AgentFace::new(SharedString::from(format!("page-face-{}", a.id)), tone).size(40.))
+            .child(
+                AgentFace::new(SharedString::from(format!("page-face-{}", a.id)), tone).size(crate::ui::face::FACE_XL),
+            )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child(a.name.clone()),
-                    )
-                    .child(div().text_sm().text_color(p.text_muted).child(subtitle)),
+                    .child(div().type_step(Step::Title).truncate().child(a.name.clone()))
+                    .child(div().type_size(Step::Body).text_color(p.text_muted).child(subtitle)),
             )
             .when(dirty, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_muted)
                         .child(t!("agent.unsaved").into_owned()),
                 )
@@ -469,7 +466,7 @@ impl AgentPage {
                                 )
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .type_size(Step::Body)
                                         .text_color(p.text_muted)
                                         .child(t!("agent.archivedBody").into_owned()),
                                 ),

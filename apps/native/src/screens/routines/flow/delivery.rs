@@ -13,6 +13,7 @@ use super::{
     fields::{Need, text_field_of},
     model::{Graph, Kind, Node},
 };
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::types::Routine,
     runtime,
@@ -170,7 +171,7 @@ impl FlowEditor {
                 .border_1()
                 .border_color(if on { p.accent_line } else { p.border_strong })
                 .bg(if on { p.accent_faint } else { p.bg_field })
-                .text_sm()
+                .type_size(Step::Body)
                 // the label stays in the text's own colours; the accent is only the outline and the wash
                 .text_color(if on { p.text } else { p.text_secondary })
                 .cursor_pointer()
@@ -281,7 +282,7 @@ impl FlowEditor {
             .when(outside, |b| {
                 b.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.text_dim)
                         .child(t!("routines.outsideNote").into_owned()),
                 )
@@ -323,7 +324,13 @@ impl FlowEditor {
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .child(t!("newRoutine.resultTitle").into_owned()),
                                         )
-                                        .child(div().truncate().text_sm().text_color(p.text_muted).child(summary(&d))),
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .type_size(Step::Body)
+                                                .text_color(p.text_muted)
+                                                .child(summary(&d)),
+                                        ),
                                 ),
                         )
                         .child(body),
@@ -381,7 +388,7 @@ impl FlowEditor {
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(format!("{server} · {tool}")),
                                 )
-                                .child(div().truncate().text_sm().text_color(p.text_muted).child(
+                                .child(div().truncate().type_size(Step::Body).text_color(p.text_muted).child(
                                     t!("deliver.into", field = c["textField"].as_str().unwrap_or("")).into_owned(),
                                 )),
                         )
@@ -438,7 +445,7 @@ impl FlowEditor {
             .child(flat(t!("deliver.section").into_owned(), rows, 15. + space::X3, p))
             .child(
                 div()
-                    .text_sm()
+                    .type_size(Step::Body)
                     .text_color(p.text_dim)
                     .child(t!("deliver.hint").into_owned()),
             )
@@ -485,7 +492,7 @@ impl FlowEditor {
             if texts.is_empty() {
                 parts.push(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.danger)
                         .child(t!("deliver.noText").into_owned())
                         .into_any_element(),
@@ -630,20 +637,20 @@ fn send_tile(p: &Palette) -> Div {
 /// The card's line: when and where, in a few words.
 fn summary(d: &Delivery) -> String {
     let when = t!(format!("routines.tell.{}", d.tell)).into_owned();
-    let mut wheres: Vec<String> = CHANNELS
+    let mut destinations: Vec<String> = CHANNELS
         .iter()
         .filter(|c| d.channels.iter().any(|x| x == *c))
         .map(|c| t!(format!("routines.channels.{c}")).into_owned())
         .collect();
-    wheres.extend(
+    destinations.extend(
         d.connectors
             .iter()
             .filter_map(|c| c["tool"].as_str().map(str::to_string)),
     );
-    if wheres.is_empty() {
+    if destinations.is_empty() {
         when
     } else {
-        format!("{when} · {}", wheres.join(", "))
+        format!("{when} · {}", destinations.join(", "))
     }
 }
 

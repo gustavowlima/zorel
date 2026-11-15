@@ -7,7 +7,8 @@ use gpui_kit::{assets::IconName, component::WindowExt as _, prelude::FluentBuild
 use rust_i18n::t;
 use serde_json::{Value, json};
 
-use super::{Settings, confirm_text, group, note, row};
+use super::{Settings, confirm_text, group, lead_row, note, row};
+use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     runtime,
     state::{remote::Remote, store::Method},
@@ -24,7 +25,7 @@ const ROLES: [&str; 3] = ["member", "admin", "owner"];
 #[derive(Default)]
 pub struct Team {
     /// GET /api/team and GET /api/devices.
-    data: Option<Remote<(Value, Value)>>,
+    data: Option<Remote<(Value, crate::net::link::DeviceList)>>,
     /// The role the next invite gives.
     invite_role: Option<String>,
     failed: bool,
@@ -44,11 +45,11 @@ fn show_code(origin: String, code: String, hint: String, window: &mut Window, cx
                 .flex()
                 .flex_col()
                 .gap(px(space::X1))
-                .child(div().text_sm().text_color(p.text_muted).child(label))
+                .child(div().type_size(Step::Body).text_color(p.text_muted).child(label))
                 .child(
                     div()
                         .font_family(crate::ui::code::MONO)
-                        .when(big, |d| d.text_xl().font_weight(FontWeight::SEMIBOLD))
+                        .when(big, |d| d.type_step(Step::Title))
                         .child(value),
                 )
         };
@@ -90,7 +91,7 @@ impl Settings {
         cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move {
                 let team = http.get::<Value>("/api/team").await?;
-                let devices = http.get::<Value>("/api/devices").await?;
+                let devices = http.get::<crate::net::link::DeviceList>("/api/devices").await?;
                 Ok::<_, crate::net::http::HttpError>((team, devices))
             })
             .await;
@@ -406,14 +407,12 @@ impl Settings {
 
         // Devices: mine (an admin sees everyone's); each signs in with its own key. This one is left by forgetting
         // the server (Settings › General), not here.
-        let mut device_rows: Vec<AnyElement> = devices["devices"]
-            .as_array()
-            .unwrap_or(&empty)
+        let mut device_rows: Vec<AnyElement> = devices
+            .devices
             .iter()
             .map(|d| {
-                let id = d["id"].as_str().unwrap_or_default().to_string();
-                let device = d["name"].as_str().unwrap_or_default().to_string();
-                let owner = d["personId"].as_str().unwrap_or_default();
+                let (id, device) = (d.id.clone(), d.name.clone());
+                let owner = d.person_id.as_str();
                 let here = this_device.as_deref() == Some(id.as_str());
                 let hint = [
                     (owner != me).then(|| name_of(owner)),
@@ -428,6 +427,7 @@ impl Settings {
                 } else {
                     let name = device.clone();
                     Button::new(format!("device-revoke-{id}"), t!("people.revoke").into_owned())
+                        .name(t!("people.revokeName", name = name).into_owned())
                         .variant(Variant::Ghost)
                         .size(Size::Sm)
                         .on_click(cx.listener(move |_, _, window, cx| {
@@ -455,7 +455,8 @@ impl Settings {
                         }))
                         .into_any_element()
                 };
-                row(device, hint, control, p)
+                let mark = crate::ui::icon::device(d.kind, crate::ui::icon::MD).text_color(p.text_muted);
+                lead_row(mark.into_any_element(), device, hint, control, p)
             })
             .collect();
         device_rows.push(row(
@@ -479,7 +480,7 @@ impl Settings {
             .when(self.team.failed, |d| {
                 d.child(
                     div()
-                        .text_sm()
+                        .type_size(Step::Body)
                         .text_color(p.danger)
                         .child(t!("people.error.failed").into_owned()),
                 )

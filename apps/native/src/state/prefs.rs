@@ -35,6 +35,8 @@ pub struct Prefs {
     pub first_agent_pending: bool,
     /// Keep the computer awake while plugged in (shell/system.rs).
     pub keep_awake: bool,
+    /// Settings › Developer tools: the message box's / commands and the technical details (design spec phase 3 §2).
+    pub dev_tools: bool,
 }
 
 fn file() -> Option<PathBuf> {
