@@ -170,6 +170,28 @@ test("changing for everyone is signed: an agent, a chat's access, the team", asy
   expect((await send("PATCH", "/api/team", { name: "Loja Aurora" }, true)).status).toBe(200)
 })
 
+test("creating a chat with its own access is signed, as changing it is: nothing is created unsigned (QA D1)", async () => {
+  const chats = async () => ((await (await send("GET", "/api/chats")).json()) as Array<{ id: string }>).length
+  const before = await chats()
+  for (const extra of [{ access: "full" }, { accountId: null }]) {
+    const unsigned = await send("POST", "/api/chats", { projectId: null, agentIds: [agentId], model: "claude-cli/sonnet", ...extra })
+    expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
+  }
+  expect(await chats()).toBe(before)
+  const signed = await send("POST", "/api/chats", { projectId: null, agentIds: [agentId], model: "claude-cli/sonnet", access: "full" }, true)
+  expect(signed.status).toBe(200)
+  expect(((await signed.json()) as { access: string | null }).access).toBe("full")
+  expect(await chats()).toBe(before + 1)
+})
+
+test("a memory for a project is signed from the start, not only when moved there (QA D4)", async () => {
+  const project = (await (await send("POST", "/api/projects", { name: "Vitrine", brief: "" })).json()) as { id: string }
+  const body = { scope: `project:${project.id}`, kind: "fact", title: "", text: "Deploy às sextas" }
+  const unsigned = await send("POST", "/api/memories", body)
+  expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
+  expect((await send("POST", "/api/memories", body, true)).status).toBe(200)
+})
+
 test("a signature binds the body, the path and one use, and only the device's own key makes it", async () => {
   const path = `/api/agents/${agentId}`
   const headersFor = await phone.signed("PATCH", path, JSON.stringify({ name: "A" }))

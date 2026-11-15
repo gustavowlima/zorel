@@ -33,8 +33,11 @@ describe("capabilities", () => {
 
   test("reading and working are free; deciding and changing for everyone are signed", () => {
     expect(capabilityOf("GET", "/api/chats")).toBe("read")
-    expect(capabilityOf("POST", "/api/chats")).toBe("work")
+    expect(capabilityOf("POST", "/api/chats", { body: { projectId: "p1", agentIds: ["a1"], model: "m" } })).toBe("work")
     expect(capabilityOf("PATCH", "/api/memories/m1", { body: { state: "forgotten" } })).toBe("work")
+    expect(capabilityOf("POST", "/api/routines/r1/run")).toBe("work") // running an existing routine
+    for (const [method, path] of [["POST", "/api/routines"], ["PATCH", "/api/routines/r1"], ["PUT", "/api/routines/r1/flow"], ["POST", "/api/routines/r1/delivery/test"], ["POST", "/api/routines/r1/flow/test-step"]] as const)
+      expect(capabilityOf(method, path)).toBe("decide") // what runs later unwatched, or a step or a delivery now
     expect(capabilityOf("POST", "/api/approvals/a1")).toBe("decide")
     expect(capabilityOf("GET", "/api/terminals", { upgrade: true })).toBe("decide")
     expect(capabilityOf("GET", "/api/terminals")).toBe("read")
@@ -47,8 +50,19 @@ describe("capabilities", () => {
   test("a change whose reach depends on what it sets: an agent's access, a project's folder; one's own device", () => {
     expect(capabilityOf("PATCH", "/api/chats/c1", { body: { title: "Lançamento" } })).toBe("work")
     expect(capabilityOf("PATCH", "/api/chats/c1", { body: { access: "full" } })).toBe("global")
+    // Creating a chat with its own access, account or backups overrides its agents', as changing it does.
+    for (const extra of [{ access: "full" }, { accountId: "acc1" }, { accountId: null }, { failover: [] }])
+      expect(capabilityOf("POST", "/api/chats", { body: { projectId: "p1", agentIds: ["a1"], model: "m", ...extra } })).toBe("global")
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "" } })).toBe("work")
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "", path: "/srv/loja" } })).toBe("global")
+    expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "", repository: "https://example.com/loja.git" } })).toBe("global")
+    expect(capabilityOf("PATCH", "/api/projects/p1", { body: { repository: "https://example.com/loja.git" } })).toBe("global")
+    // A new memory: in one's own scope, work; for a project, an agent or chosen agents, global.
+    expect(capabilityOf("POST", "/api/memories", { body: { scope: "user", kind: "fact", title: "", text: "Chá verde" } })).toBe("work")
+    expect(capabilityOf("POST", "/api/memories", { body: { scope: "project:p1", kind: "fact", title: "", text: "Deploy às sextas" } })).toBe("global")
+    expect(capabilityOf("POST", "/api/memories", { body: { scope: "agent:a1", kind: "fact", title: "", text: "Tom formal" } })).toBe("global")
+    expect(capabilityOf("POST", "/api/memories", { body: { scope: "user", kind: "fact", title: "", text: "x", agents: ["a1"] } })).toBe("global")
+    expect(capabilityOf("POST", "/api/memories", { body: undefined })).toBe("global") // unreadable: signed
     expect(capabilityOf("PATCH", "/api/projects/p1", { body: { sharedBrowser: true } })).toBe("global")
     for (const state of ["active", "forgotten"]) expect(capabilityOf("PATCH", "/api/memories/m1", { body: { state } })).toBe("work") // keep, discard, undo, forget
     expect(capabilityOf("PATCH", "/api/memories/m1", { body: { text: "Prefere respostas curtas" } })).toBe("work")

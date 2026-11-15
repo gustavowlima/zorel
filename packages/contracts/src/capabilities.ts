@@ -18,11 +18,18 @@ type Rule = readonly [method: string, path: string, capability: Capability | ((p
 
 // Fields that make a change apply to everyone (an agent's reach, a project's folder or shared browser, who's in it).
 const has = (body: unknown, keys: ReadonlyArray<string>) => typeof body === "object" && body !== null && keys.some((k) => k in body)
-const chatPatch = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId", "failover"]) ? "global" : "work")
-const projectChange = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["path", "sharedBrowser", "agentIds", "teamIds"]) ? "global" : "work")
+// A chat's access, account or backups override its agents' own: global, when creating it as when changing it.
+const chatAccess = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId", "failover"]) ? "global" : "work")
+const projectChange = (_: ReadonlyArray<string>, ctx: Context): Capability =>
+  has(ctx.body, ["path", "repository", "sharedBrowser", "agentIds", "teamIds"]) ? "global" : "work"
 // Keeping, discarding, forgetting (its state) or rewording a memory is work; moving it to another owner (into a
-// project everyone there reads) or changing which agents get it is global.
+// project everyone there reads) or changing which agents get it is global. Creating one is work only in one's own scope.
 const memoryPatch = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["scope", "agents"]) ? "global" : "work")
+const memoryCreate = (_: ReadonlyArray<string>, ctx: Context): Capability => {
+  const body = ctx.body
+  const own = typeof body === "object" && body !== null && "scope" in body && body.scope === "user"
+  return own && !has(body, ["agents"]) ? "work" : "global"
+}
 // Removing a device: this one itself ("Disconnect this phone") is work; any other is global.
 const deviceRemoval = (params: ReadonlyArray<string>, ctx: Context): Capability => (params[0] === ctx.deviceId ? "work" : "global")
 
@@ -30,8 +37,8 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   // ---------- work: the conversation and one's own work ----------
   ["POST", "/api/activity", "work"],
   ["POST", "/api/today/read", "work"],
-  ["POST", "/api/chats", "work"],
-  ["PATCH", "/api/chats/:id", chatPatch], // title, model, members; its agents' access, account or backups: global
+  ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
+  ["PATCH", "/api/chats/:id", chatAccess], // title, model, members; its agents' access, account or backups: global
   ["PUT", "/api/chats/order", "work"],
   ["PUT", "/api/projects/order", "work"],
   ["POST", "/api/chats/:id/attachments", "work"],
@@ -41,9 +48,9 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["DELETE", "/api/chats/:id/servers/:pid", "work"], // stopping the chat's dev server
   ["DELETE", "/api/chats/:id/terminals/:terminal", "work"], // closing a terminal
   ["POST", "/api/agents/builder", "work"], // the agent creator's chat; what it proposes is a card to approve
-  ["POST", "/api/projects", projectChange], // a name and a brief; with a folder on the server: global
+  ["POST", "/api/projects", projectChange], // a name and a brief; with a folder or a repository on the server: global
   ["PATCH", "/api/projects/:id", projectChange],
-  ["POST", "/api/memories", "work"],
+  ["POST", "/api/memories", memoryCreate], // in one's own scope; for a project, an agent or chosen agents: global
   ["PATCH", "/api/memories/:id", memoryPatch], // keep, discard, forget (state) or reword; another owner or agents: global
   ["POST", "/api/memories/:id/restore", "work"],
   ["POST", "/api/memories/map/links", "work"],
@@ -51,12 +58,9 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/pages", "work"],
   ["PATCH", "/api/pages/:id", "work"], // every change is a version that can be restored
   ["POST", "/api/pages/:id/versions/:n/restore", "work"],
-  ["POST", "/api/routines", "work"],
-  ["PATCH", "/api/routines/:id", "work"],
-  ["PUT", "/api/routines/:id/flow", "work"],
+  // Running an existing routine, or checking what its trigger would see, is work. Creating or changing one decides
+  // what runs later with no one watching; a test step or a test delivery acts or sends now: decide (below).
   ["POST", "/api/routines/:id/run", "work"],
-  ["POST", "/api/routines/:id/delivery/test", "work"],
-  ["POST", "/api/routines/:id/flow/test-step", "work"],
   ["POST", "/api/routines/:id/flow/test-trigger", "work"],
   ["POST", "/api/routines/test-trigger", "work"],
   ["POST", "/api/mcp/:id/options", "work"], // a connector's choices for a step, read only
@@ -65,6 +69,11 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   // ---------- decide: approving, controlling, running something on the server ----------
   ["POST", "/api/approvals/:id", "decide"],
   ["POST", "/api/routines/:id/runs/:runId/resolve", "decide"], // a run's "Ask me", like an approval
+  ["POST", "/api/routines", "decide"],
+  ["PATCH", "/api/routines/:id", "decide"],
+  ["PUT", "/api/routines/:id/flow", "decide"],
+  ["POST", "/api/routines/:id/delivery/test", "decide"], // sends a message now
+  ["POST", "/api/routines/:id/flow/test-step", "decide"], // runs one step now, connectors included
   ["POST", "/api/turns/:id/undo", "decide"], // puts the project's files back
   ["PUT", "/api/chats/:id/file", "decide"], // writes a file in the project
   ["POST", "/api/chats/:id/fs", "decide"], // moves or deletes files
