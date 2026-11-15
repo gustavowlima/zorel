@@ -114,7 +114,7 @@ export const part1 = {
     afternoon: "Boa tarde",
     evening: "Boa noite",
     needsYou: "Pendências",
-    seeAll: "Ver todas",
+    seeAll: "Ver todas as {count}",
     workingNow: "Trabalhando agora",
     today: "Desde o último resumo",
     todaySince: "desde {time}",

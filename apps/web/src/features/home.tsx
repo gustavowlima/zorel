@@ -189,7 +189,7 @@ function NeedsYouNow() {
       {...(approvals.length > 2 && {
         action: (
           <Button size="sm" variant="ghost" onPress={() => go({ view: "inbox" })}>
-            {t("home.seeAll")}
+            {t("home.seeAll", { count: approvals.length })}
           </Button>
         )
       })}

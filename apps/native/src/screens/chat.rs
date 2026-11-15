@@ -680,7 +680,15 @@ impl ChatScreen {
             });
             // Inside its chat: no chat name, no "Open the chat".
             cards.push(motion::enter(
-                approval::card(a, self.store.read(cx), answer.as_ref(), decide, None, window),
+                approval::card(
+                    a,
+                    self.store.read(cx),
+                    answer.as_ref(),
+                    decide,
+                    None,
+                    approval::CardFace::None,
+                    window,
+                ),
                 SharedString::from(format!("tray-{}", a.id)),
                 motion::ENTER_MS,
                 8.,

@@ -29,6 +29,14 @@ pub type Decide = Rc<dyn Fn(String, &'static str, Option<String>, &mut Window, &
 /// Open a chat by id.
 pub type OpenChat = Rc<dyn Fn(String, &mut Window, &mut App) + 'static>;
 
+/// The asking agent's face on a card, by where the card sits (design spec, phases 1–2): large (34) on Home and in
+/// Pendências; none inside a chat, where the agent's message beside it already shows the face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardFace {
+    Large,
+    None,
+}
+
 /// A question in words (zorel_ask_user); a routine's "Ask me" step is a yes or no, so it counts as an approval.
 pub fn is_question(a: &Approval) -> bool {
     matches!(a.kind, ApprovalKind::Question) && a.run_step_id.is_none()
@@ -40,7 +48,7 @@ pub fn item(
     p: &Palette,
     kind: &str,
     kind_colors: (Rgba, Rgba),
-    face: AnyElement,
+    face: Option<AnyElement>,
     who: String,
     context: Option<String>,
 ) -> Div {
@@ -55,7 +63,7 @@ pub fn item(
                 .flex()
                 .items_center()
                 .gap(px(space::X2_5))
-                .child(face)
+                .children(face)
                 .child(
                     div()
                         .flex()
@@ -96,13 +104,14 @@ fn options_of(a: &Approval) -> Vec<String> {
 }
 
 /// The card for one approval; `answer` is the question's answer box (a question only). `open` (outside the chat)
-/// adds the chat's name and "Open the chat"; inside it, neither is needed.
+/// adds the chat's name and "Open the chat"; inside it, neither is needed. `face` follows where the card sits.
 pub fn card(
     a: &Approval,
     store: &Store,
     answer: Option<&Entity<TextareaState>>,
     decide: Decide,
     open: Option<OpenChat>,
+    face: CardFace,
     window: &Window,
 ) -> Div {
     let p = theme::palette(window);
@@ -120,10 +129,12 @@ pub fn card(
             .map(crate::labels::chat_title)
             .unwrap_or_default()
     });
-    let face = AgentFace::new(SharedString::from(format!("approval-face-{}", a.id)), tone)
-        .size(crate::ui::face::FACE_L)
-        .state(FaceState::Waiting)
-        .into_any_element();
+    let face = (face == CardFace::Large).then(|| {
+        AgentFace::new(SharedString::from(format!("approval-face-{}", a.id)), tone)
+            .size(crate::ui::face::FACE_L)
+            .state(FaceState::Waiting)
+            .into_any_element()
+    });
     let (kind, colors) = if question {
         ("question", (p.accent_soft, p.accent_text))
     } else {

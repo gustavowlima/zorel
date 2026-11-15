@@ -115,7 +115,7 @@ export const en = {
     afternoon: "Good afternoon",
     evening: "Good evening",
     needsYou: "Pending",
-    seeAll: "See all",
+    seeAll: "See all {count}",
     workingNow: "Working now",
     today: "Since your last brief",
     todaySince: "since {time}",

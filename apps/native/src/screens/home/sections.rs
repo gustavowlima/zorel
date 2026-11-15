@@ -96,7 +96,7 @@ impl Home {
         }
         let approvals = self.store.read(cx).needs_you();
         let see_all = (approvals.len() > 2).then(|| {
-            Button::new("see-all", t!("home.seeAll").into_owned())
+            Button::new("see-all", t!("home.seeAll", count = approvals.len()).into_owned())
                 .variant(Variant::Ghost)
                 .size(Size::Sm)
                 .on_click(cx.listener(|this, _, _, cx| this.go(Route::Inbox, cx)))
@@ -119,6 +119,7 @@ impl Home {
                 answer.as_ref(),
                 decide,
                 Some(open),
+                approval::CardFace::Large,
                 window,
             ));
         }
