@@ -1,6 +1,6 @@
 // Retired terms in every namespace, with the exemption per (key, term): the review's regressions must show.
 import { describe, expect, test } from "bun:test"
-import { compareTerms, term, terms } from "./i18n-terms.ts"
+import { compareTerms, KEPT, term, terms } from "./i18n-terms.ts"
 
 const base = { nav: { skills: "Skills" }, chat: { editFromHere: "Editar a partir daqui" } }
 
@@ -36,5 +36,24 @@ describe("retired terms", () => {
       "builder",
       "notificações"
     ])
+  })
+})
+
+describe("the glossary's exceptions", () => {
+  test("a placeholder isn't text anyone reads", () => {
+    expect(terms({ agent: { skillsTab: { action: "{action}: {skill}" } }, x: { y: "%{skill} pronto" } })).toEqual({})
+  })
+  test("a term stays only where KEPT names the key, and only that term", () => {
+    const t = terms({
+      git: { message: "Mensagem do commit", pr: "Abrir pull request" },
+      providers: { names: { gemini: "Gemini CLI" } },
+      usage: { tokens: "Tokens", empty: "Nenhum turno ainda" },
+      channels: { paste: "Cole a chave do bot (o BotFather chama de token)", token: "Token do bot" },
+      skills: { nativeHint: "As habilidades (~/.claude/skills) e o workspace" }
+    })
+    expect(t).toEqual({ "channels.token": ["token"], "skills.nativeHint": ["workspace"], "usage.empty": ["turno"] })
+  })
+  test("every exception says why", () => {
+    for (const k of KEPT) expect(k.why.length).toBeGreaterThan(10)
   })
 })

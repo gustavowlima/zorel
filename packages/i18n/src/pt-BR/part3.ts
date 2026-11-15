@@ -26,7 +26,7 @@ export const part3 = {
     reviewTitle: "Revisar memórias",
     approvalReview: "Esperar minha revisão",
     approvalUndo: "Salvar com Desfazer",
-    approvalHint: "Vale para todo agente que aprende: um fato novo espera por você ou é salvo na hora, com um aviso e Desfazer na conversa. Correções e skills sempre esperam.",
+    approvalHint: "Vale para todo agente que aprende: um fato novo espera por você ou é salvo na hora, com um aviso e Desfazer na conversa. Correções e habilidades sempre esperam.",
     aboutYou: "Sobre você",
     subtitle: { one: "1 memória · o que os agentes sabem sobre você e seu trabalho", other: "{count} memórias · o que os agentes sabem sobre você e seu trabalho" },
     search: "Buscar memórias",
@@ -150,7 +150,7 @@ export const part3 = {
     startOver: "Começar de novo",
     tellMeOn: "Ligado",
     tellMe: "Me avisar aqui",
-    tellMeHint: "Você recebe uma notificação aqui quando uma execução encontrar algo novo. Dá para mudar isso nas configurações da rotina.",
+    tellMeHint: "Você recebe um aviso aqui quando uma execução encontrar algo novo. Dá para mudar isso nos ajustes da rotina.",
     todo: {
       starts: "Escolha quando a rotina executa.",
       connector: "Escolha o conector a observar.",
@@ -176,7 +176,7 @@ export const part3 = {
       dayStart: "Executa uma vez por dia, quando seu dia começa: na sua primeira atividade do dia ou no horário definido em Configurações › Geral.",
       arrives: "Executa com o que houver de novo desde a última verificação; o que já existe agora não dispara a rotina.",
       message: "Cada mensagem nova inicia uma execução própria, uma de cada vez. O que já existe agora não conta.",
-      script: "Executa quando um script neste computador chama o webhook dela (o endereço aparece depois que ela for criada).",
+      script: "Executa quando outro sistema avisar, chamando o endereço de aviso dela (o endereço aparece depois que ela for criada).",
       hand: "Executa só quando você clica em Executar agora.",
       posts: "Depois, posta com {tools}."
     }
@@ -254,7 +254,7 @@ export const part3 = {
     triggerHint: {
       manual: "Executa quando você clica em Executar agora.",
       dayStart: "Executa uma vez por dia, na sua primeira atividade.",
-      webhook: "Executa quando um script neste computador chama o webhook dela.",
+      webhook: "Executa quando outro sistema avisar, chamando o endereço de aviso dela.",
       schedule: "Executa no horário agendado.",
       watch: "Executa com o que aparecer de novo em um conector."
     },
@@ -402,7 +402,7 @@ export const part3 = {
   },
   routines: {
     title: "Rotinas",
-    hint: "O que ele faz sozinho: em um horário, sob demanda, quando um conector tem algo novo ou quando um script local chama o webhook. Cada rotina executa na própria conversa.",
+    hint: "O que ele faz sozinho: em um horário, sob demanda, quando um conector tem algo novo ou quando outro sistema avisa. Cada rotina executa na própria conversa.",
     pageHint: "O que seus agentes fazem sozinhos: em um horário, quando chamados ou quando aparece algo novo.",
     emptyTitle: "Nenhuma rotina ainda",
     emptyHint: "Escolha um agente e o que ele deve fazer sozinho, ou peça a um agente, em uma conversa, que proponha uma.",
@@ -427,7 +427,7 @@ export const part3 = {
     runNow: "Executar agora",
     runFailed: "Não foi possível iniciar a execução.",
     enabled: "{name} ligada",
-    copyHook: "Copiar URL do webhook",
+    copyHook: "Copiar o endereço de aviso",
     deleteTitle: "Excluir {name}?",
     deleteBody: "A rotina para. A conversa dela continua, com o que ela fez.",
     // Spec 012
@@ -464,7 +464,7 @@ export const part3 = {
     urgentHint: "Uma execução que precisa de você avisa mesmo no horário de silêncio.",
     lookFirst: "Verificar antes, gastando pouco",
     lookFirstHint: "Um modelo pequeno verifica os itens novos antes de o agente começar e pula a execução quando não há nada a fazer.",
-    outsideNote: "Textos de um conector ou webhook não vêm de você: essas execuções perguntam antes de agir, e o que aprendem espera sua revisão.",
+    outsideNote: "Textos de um conector ou de outro sistema não vêm de você: essas execuções perguntam antes de agir, e o que aprendem espera sua revisão.",
     save: "Salvar",
     saveFailed: "Não foi possível salvar a rotina.",
     runs: {
@@ -474,7 +474,7 @@ export const part3 = {
       clear: "Limpar histórico",
       clearTitle: "Limpar o histórico de {name}?",
       clearBody: "As execuções saem desta lista. As respostas continuam na conversa da rotina.",
-      trigger: { schedule: "Agendada", day_start: "Início do dia", now: "Executar agora", webhook: "Webhook", watch: "Conector" },
+      trigger: { schedule: "Agendada", day_start: "Início do dia", now: "Executar agora", webhook: "Aviso de outro sistema", watch: "Conector" },
       outcome: { nothing: "Nada novo", something: "Algo novo", needs: "Pendente" },
       queued: "Na fila",
       running: "Executando",
@@ -498,15 +498,15 @@ export const part3 = {
   },
   builder: {
     title: "Criar com IA",
-    subtitle: "Descreva o trabalho; o Builder propõe os agentes.",
+    subtitle: "Descreva o trabalho; o Criador de agentes propõe os agentes.",
     manual: "Criar eu mesmo",
     failed: "Algo deu errado ao abrir a conversa. Confira o provedor em Configurações e tente de novo.",
-    failedTitle: "Não foi possível iniciar o Builder",
+    failedTitle: "Não foi possível iniciar o Criador de agentes",
     noModelTitle: "Nenhum modelo disponível",
-    noModel: "O Builder precisa de um modelo com login ou chave. Configure um em Provedores.",
+    noModel: "O Criador de agentes precisa de um modelo com login ou chave. Configure um em Provedores.",
     openProviders: "Abrir Provedores",
-    conversation: "Conversa com o Builder",
-    introBody: "Diga o que você quer delegar. O Builder faz algumas perguntas e propõe um agente ou um time para você revisar.",
+    conversation: "Conversa com o Criador de agentes",
+    introBody: "Diga o que você quer delegar. O Criador de agentes faz algumas perguntas e propõe um agente ou um time para você revisar.",
     suggest: {
       review: "Revisar pull requests e sinalizar mudanças arriscadas",
       triage: "Triar issues novas toda manhã",
@@ -525,13 +525,13 @@ export const part3 = {
     permissions: "Permissões",
     proposal: "Proposta",
     notNow: "Agora não",
-    proposedBy: "proposta do Builder",
+    proposedBy: "proposta do Criador de agentes",
     editFirst: "Editar antes",
     discard: "Descartar",
     createNamed: "Criar {name}",
     everyProject: "Todos os projetos",
     powersTitle: "O que {name} pode fazer?",
-    powersHint: "Só o que o trabalho precisa. O Builder sugeriu o mínimo; dá para mudar depois.",
+    powersHint: "Só o que o trabalho precisa. O Criador de agentes sugeriu o mínimo; dá para mudar depois.",
     createAll: { one: "Criar", other: "Criar todos os {count}" },
     untilYouApprove: "Nada é criado até você aprovar",
     details: "Detalhes de {name}",
@@ -599,7 +599,7 @@ export const part3 = {
     globalHint: "Disponível em todos os projetos.",
     working: "trabalhando",
     empty: "Nenhum agente ainda",
-    emptyHint: "Descreva o trabalho e o Builder propõe os agentes, ou comece com um em branco."
+    emptyHint: "Conte que trabalho você quer passar adiante e o Criador de agentes monta o time. Ou comece com um agente em branco."
   },
   chatAccess: {
     title: "Acesso nesta conversa",
@@ -784,8 +784,8 @@ export const part3 = {
     proxy: "Já tenho um proxy ou túnel",
     proxyHint: "apontando para http://127.0.0.1:4317",
     recommended: "recomendado",
-    cloudflareSteps: "Na Cloudflare: Zero Trust › Networks › Tunnels › Create a tunnel (Cloudflared). Adicione um public hostname com o serviço http://localhost:4317 e copie o token do túnel (o texto longo depois de --token).",
-    cloudflareToken: "O token do túnel",
+    cloudflareSteps: "Na Cloudflare: Zero Trust › Networks › Tunnels › Create a tunnel (Cloudflared). Adicione um public hostname com o serviço http://localhost:4317 e copie a chave do túnel (o texto longo depois de --token).",
+    cloudflareToken: "A chave do túnel",
     cloudflareHost: "O public hostname que você definiu lá",
     tailscaleInstall: "O Tailscale não está instalado. Instalar agora (pelo instalador do próprio tailscale.com)?",
     tailscaleUp: "Coloque esta máquina na sua rede Tailscale: abra o link que aparecer.",
