@@ -11,7 +11,9 @@ import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/h
 import { addPerson, auditRaw, personOf, roleOf, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
 import { issueCode, peekCode, useCode } from "./pairing.ts"
+import { Store } from "./db.ts"
 import { Runtime } from "./runtime.ts"
+import { viewerScope } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
 
 const SESSION_MS = 60 * 60 * 1000
@@ -176,7 +178,8 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   )
 
   // An approval from a device: signed "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>" by its key, from
-  // its own session. The approval must still be pending; the runtime checks it belongs to a chat the person sees.
+  // its own session. The approval must still be pending and belong to a chat the person sees (checked here, as the
+  // socket's decide does: the runtime decides any id it's given). Missing or not theirs, it answers the same 404.
   const Approve = HttpRouter.add("POST", "/api/devices/:id/approve", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
@@ -189,6 +192,10 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const signature = typeof body.signature === "string" ? body.signature : ""
       if (!me || !d || d.state !== "active" || d.person_id !== me.id || !outcome) return reply({ error: "not_allowed" }, 403)
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      const store = yield* Store
+      const open = (yield* store.openApprovals()).find((x) => x.id === approvalId)
+      const chat = open && (yield* store.chatAccess(open.chatId))
+      if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
       const done = yield* runtime.decide(approvalId, outcome).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
