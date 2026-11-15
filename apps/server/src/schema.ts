@@ -550,6 +550,7 @@ export const devices = sqliteTable(
     id: text().primaryKey(),
     personId: text("person_id").notNull(),
     name: text().notNull(),
+    kind: text({ enum: ["phone", "computer"] }).notNull().default("computer"), // as it said on claiming; a phone signs more
     publicKey: text("public_key").notNull(), // JWK (P-256), as the device sent it
     state: text({ enum: ["active", "revoked"] }).notNull(),
     createdAt: integer("created_at").notNull(),

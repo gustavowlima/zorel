@@ -176,7 +176,7 @@ export async function serverInfo(origin: string, http: Fetch): Promise<ServerInf
 // answers "name_needed" and the code is not spent.
 export async function claim(p: Pairing, name: string, secretKey: string, http: Fetch, person?: string): Promise<Device> {
   const jwk = publicJwk(secretKey)
-  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, person: person?.trim() || undefined, publicKey: jwk })
+  const res = await post(http, `${p.url}/api/devices/claim`, { code: p.code, name, kind: "phone", person: person?.trim() || undefined, publicKey: jwk })
   if (!res.ok) {
     const error = await errorOf(res)
     throw new PairingError(res.status === 400 && error === "name_needed" ? "name_needed" : res.status === 404 ? "code_invalid" : res.status === 429 ? "too_many" : "refused")

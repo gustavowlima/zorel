@@ -112,7 +112,8 @@ test("a device's signed session is a bearer the server accepts; removed on the s
 
   const listed = await http(`${URL_}/api/devices`, { method: "GET", headers: bearer })
   expect(listed.status).toBe(200)
-  expect(((await listed.json()) as { devices: Array<{ id: string }> }).devices.map((d) => d.id)).toContain(device.deviceId)
+  const devices = ((await listed.json()) as { devices: Array<{ id: string; kind: string }> }).devices
+  expect(devices.find((d) => d.id === device.deviceId)?.kind).toBe("phone") // this app says it's a phone
 
   // The same device asks for a code for another device of the person: the answer's QR names this server's key.
   const qrCode = async () => {
