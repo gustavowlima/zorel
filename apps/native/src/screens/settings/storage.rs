@@ -146,7 +146,12 @@ impl Settings {
                                     .text_color(p.text_muted)
                                     .child(t!("storage.onThisComputer").into_owned()),
                             )
-                            .child(div().type_step(Step::Display).child(format::bytes(total)))
+                            .child(
+                                div()
+                                    .type_step(Step::Display)
+                                    .tabular_nums()
+                                    .child(format::bytes(total)),
+                            )
                             .child(div().text_sm().text_color(p.text_muted).child(measured)),
                     )
                     .child(

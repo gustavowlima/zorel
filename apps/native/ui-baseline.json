@@ -2,8 +2,6 @@
   "src/app.rs": {
     ".text_sm()": 1,
     "px(1200.)": 1,
-    "px(14.)": 1,
-    "px(34.)": 1,
     "px(440.)": 1,
     "px(800.)": 1,
     "px(crate::ui::header::HEIGHT)": 1,
@@ -498,7 +496,7 @@
     ".size(36.)": 1,
     ".text_lg()": 1,
     ".text_sm()": 7,
-    ".text_xs()": 4,
+    ".text_xs()": 3,
     "px(10.)": 1,
     "px(2.)": 1,
     "px(200.)": 1,
@@ -607,7 +605,7 @@
   },
   "src/screens/usage.rs": {
     ".text_sm()": 8,
-    ".text_xs()": 6,
+    ".text_xs()": 5,
     "px(200.)": 1,
     "px(220.)": 1,
     "px(260.)": 1,

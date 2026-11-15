@@ -396,7 +396,7 @@ impl Usage {
                             .flex()
                             .flex_col()
                             .gap(px(space::X1))
-                            .child(div().type_step(Step::Display).child(self.show(total)))
+                            .child(div().type_step(Step::Display).tabular_nums().child(self.show(total)))
                             .child(div().text_sm().text_color(p.text_muted).child(format!(
                                 "{} · {}",
                                 tn("usage.turnCount", turns as i64),
@@ -445,8 +445,8 @@ impl Usage {
                 .bg(p.bg_surface)
                 .border_1()
                 .border_color(p.border)
-                .child(div().text_xs().text_color(p.text_muted).child(label))
-                .child(div().type_step(Step::Title).child(value))
+                .child(div().type_step(Step::Small).text_color(p.text_muted).child(label))
+                .child(div().type_step(Step::Title).tabular_nums().child(value))
         };
         div()
             .flex()

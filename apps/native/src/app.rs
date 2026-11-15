@@ -9,7 +9,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{component as gpui_component, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
-use crate::ui::{header::Header, orbit::Orbit, space};
+use crate::ui::{
+    header::Header,
+    orbit::Orbit,
+    space,
+    type_scale::{Step, TypeStep},
+};
 use crate::{
     engine::Launch,
     i18n,
@@ -627,7 +632,7 @@ impl Root {
             .clone();
         mark.update(cx, |m, cx| m.busy(busy, cx));
         let line = div()
-            .text_size(px(14.))
+            .type_step(Step::Body)
             .text_color(if failed { p.danger } else { p.text_muted })
             .max_w(px(440.))
             .child(text);
@@ -640,11 +645,7 @@ impl Root {
             .items_center()
             .text_center()
             .child(after(
-                div()
-                    .mt(px(space::X8))
-                    .text_size(px(34.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+                div().mt(px(space::X8)).type_step(Step::Display).child(title),
                 "splash-title",
                 SPLASH_WORDS_MS,
             ))

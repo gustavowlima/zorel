@@ -60,6 +60,12 @@ pub trait TypeStep: Styled + Sized {
             .line_height(px(step.leading()))
             .font_weight(step.weight())
     }
+
+    /// Tabular figures (OpenType `tnum`) for a number that changes in place (a total, a count, a size), so it doesn't
+    /// shift as it ticks. Core Text applies the tag on macOS; a font without it just keeps its own figures.
+    fn tabular_nums(self) -> Self {
+        self.font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+    }
 }
 
 impl<T: Styled> TypeStep for T {}

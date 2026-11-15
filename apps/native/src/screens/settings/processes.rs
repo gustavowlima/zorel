@@ -340,8 +340,8 @@ impl Settings {
                         .child(div().size(px(8.)).rounded_full().bg(color))
                         .child(label),
                 )
-                .child(div().type_step(Step::Title).child(value))
-                .child(div().text_xs().text_color(p.text_dim).child(hint))
+                .child(div().type_step(Step::Title).tabular_nums().child(value))
+                .child(div().type_step(Step::Small).text_color(p.text_muted).child(hint))
         };
         div()
             .flex()
