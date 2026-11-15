@@ -40,7 +40,8 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     })
   )
 
-  // The team's name (admins): what the phone shows before the address ("Loja Aurora"). One line of plain text.
+  // The team's name (admins): what the phone shows before the address ("Loja Aurora"). One line of plain text: no
+  // control characters and no invisible format ones (U+202E would turn the name around on the pairing screen).
   const Rename = HttpRouter.add("PATCH", "/api/team", (req) =>
     Effect.gen(function* () {
       const me = yield* who(req, true)
@@ -48,7 +49,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
       const body = yield* bodyOf(req)
       const typed = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : ""
       const name = Option.getOrUndefined(decodeRename({ name: typed }))?.name
-      if (!name || /\p{Cc}/u.test(name)) return reply({ error: "invalid" }, 400)
+      if (!name || /[\p{Cc}\p{Cf}]/u.test(name)) return reply({ error: "invalid" }, 400)
       const before = teamName(a) ?? ""
       if (!renameTeam(a, name)) return reply({ error: "no_team" }, 409)
       log(me, "team.renamed", { type: "team", id: "team", name: `${before} → ${name}` })

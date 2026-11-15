@@ -77,8 +77,21 @@ test("a connector: its name and the tool's words, the verb as the button; values
   expect(w.title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "publish post" } })
   expect(w.actionLabel).toEqual({ key: "approval.actions.publish" })
   expect(wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Notion", tool: "search" } })).actionLabel).toBeUndefined()
-  const odd = wordsFor(agent({ kind: "network", tool: "zorel_ssh_key", about: { what: "host", host: `evil\n\u0007${"a".repeat(200)}` } }))
-  expect(odd.title.params!.host).toBe(`evil ${"a".repeat(75)}`)
+})
+
+test("values in a sentence: one line, no invisible format characters, and a cut that shows where it was", () => {
+  // A long host keeps its end, the domain that matters, behind "…" (a cut end would hide it).
+  const long = `login.mybank.com.${"x".repeat(120)}.evil.example`
+  const host = wordsFor(agent({ kind: "network", tool: "zorel_ssh_key", about: { what: "host", host: long } })).title.params!.host!
+  expect(host.length).toBe(80)
+  expect(host.startsWith("…")).toBe(true)
+  expect(host.endsWith(".evil.example")).toBe(true)
+  // Anything else keeps its start and says it was cut.
+  const target = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "task", target: `Leo ${"y".repeat(200)}` } })).title.params!.target!
+  expect([target.length, target.startsWith("Leo "), target.endsWith("…")]).toEqual([80, true, true])
+  // U+202E (right-to-left override) and zero-width characters go; control characters become a space.
+  const sly = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Insta‮gram​", tool: "publish\n\u0007post" } }))
+  expect(sly.title.params).toEqual({ connector: "Instagram", action: "publish post" })
 })
 
 test("the preview is what will be done, secrets masked, at most 2000 characters; a question's is the question", async () => {
