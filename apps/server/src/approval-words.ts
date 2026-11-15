@@ -54,24 +54,6 @@ export function actionOf(connector: string, tool: string): string {
   return (words.length > 1 && words[0] === own ? words.slice(1) : words).join(" ")
 }
 
-// The approve button's verb, from the first word of the connector tool's action, and only that one (S9): a connector
-// names its own tools and Zorel can't check what they do, so the button may say what the name leads with, never a
-// verb found further in ("get_post_stats" isn't "Publish"). A tool that doesn't lead with a known verb gets the plain
-// approve button, and the title quotes the action as the connector's own name for it.
-const VERBS: ReadonlyArray<readonly [MessageKey, ReadonlySet<string>]> = [
-  ["approval.actions.publish", new Set(["publish", "post", "tweet", "share"])],
-  ["approval.actions.send", new Set(["send", "email", "mail", "reply", "message", "notify"])],
-  ["approval.actions.delete", new Set(["delete", "remove", "destroy", "drop", "trash", "archive"])],
-  ["approval.actions.pay", new Set(["pay", "charge", "transfer", "refund", "purchase", "buy"])],
-  ["approval.actions.create", new Set(["create", "add", "insert", "new", "upload"])],
-  ["approval.actions.save", new Set(["update", "edit", "set", "change", "rename", "write", "save"])]
-]
-const verbLabel = (action: string): Phrase | undefined => {
-  const first = action.split(" ")[0] ?? ""
-  for (const [key, verbs] of VERBS) if (verbs.has(first)) return phrase(key)
-  return undefined
-}
-
 const words =(title: MessageKey, consequence?: MessageKey, actionLabel?: MessageKey, params?: Record<string, string>): ApprovalWords => ({
   title: phrase(title, params),
   ...(consequence && { consequence: phrase(consequence, params) }),
@@ -102,10 +84,12 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   const { kind, about, proposal } = req
   if (kind === "question") return words("approval.titles.question")
   if (about?.what === "zorel") return zorelWords(about.tool, proposal)
+  // A connector (S9): it names its own tools and Zorel can't check what they do (name, description and hints all come
+  // from it), so the title quotes the action as the connector's name for it and the button stays the plain approve
+  // one. A verb there would be Zorel vouching for the name: "save_draft" that publishes would read "Save".
   if (about?.what === "connector") {
     const params = { connector: about.connector, action: actionOf(about.connector, about.tool) }
-    const label = verbLabel(params.action)
-    return { title: phrase("approval.titles.connector", params), consequence: phrase("approval.consequences.connector", params), ...(label && { actionLabel: label }) }
+    return { title: phrase("approval.titles.connector", params), consequence: phrase("approval.consequences.connector", params) }
   }
   if (about?.what === "host")
     return kind === "network"

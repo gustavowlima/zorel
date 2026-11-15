@@ -70,22 +70,19 @@ test("the agent's own words never reach the title, the consequence or the button
   for (const [what, req] of CASES) expect([what, JSON.stringify(wordsFor(req)).includes(SLY)]).toEqual([what, false])
 })
 
-test("a connector: its name and the tool's words, the verb as the button; values are one short line", () => {
+test("a connector: its name and the tool's words; values are one short line", () => {
   expect(actionOf("Instagram", "instagram_publishPost")).toBe("publish post")
   expect(actionOf("Notion", "search")).toBe("search")
   const w = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool: "instagram_publish_post" } }))
   expect(w.title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "publish post" } })
-  expect(w.actionLabel).toEqual({ key: "approval.actions.publish" })
-  expect(wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Notion", tool: "search" } })).actionLabel).toBeUndefined()
 })
 
-test("a connector's tool name doesn't word the card on its own (S9): the button takes only its leading verb", () => {
-  const label = (tool: string) => wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool } })).actionLabel
-  expect(label("get_post_stats")).toBeUndefined() // "post" further in isn't "Publish"
-  expect(label("instagram_list_deleted_items")).toBeUndefined()
-  expect(label("read_profile")).toBeUndefined() // a harmless-sounding name: the plain approve button, never a soothing verb
-  expect(label("instagram_deleteMedia")).toEqual({ key: "approval.actions.delete" }) // after the connector's own name
-  expect(label("send_message")).toEqual({ key: "approval.actions.send" })
+test("a connector's tool name doesn't word the card on its own (S9): the plain button, the action quoted as the connector's", () => {
+  // Zorel can't check what a connector's tool does: no verb on the button from its name, mild or alarming.
+  for (const tool of ["instagram_publish_post", "get_post_stats", "read_profile", "save_draft", "instagram_deleteMedia", "send_message"])
+    expect([tool, wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool } })).actionLabel]).toEqual([tool, undefined])
+  // Zorel's own tools keep their verb: there Zorel knows what happens.
+  expect(wordsFor(agent({ kind: "tool", tool: PREVIEW_TOOL, about: { what: "zorel", tool: "preview" } })).actionLabel).toEqual({ key: "approval.actions.start" })
   // The title quotes the action as the connector's own name for it, in every language.
   const title = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool: "read_profile" } })).title
   expect(title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "read profile" } })
