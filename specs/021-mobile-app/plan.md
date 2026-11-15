@@ -189,9 +189,11 @@ Every field is optional in `packages/contracts`: a card or server from before th
 | `Chat.previewAgentId` | `index.ts` | who wrote `preview`: an agent id, or null for the person | "Ana: …" in Recentes |
 | `ServerInfo.name` | `routes.ts` | the team's name once an admin set it (`PATCH /api/team`, 1–60 characters, one line) | "Loja Aurora" before the address when connecting |
 
-The words come from `apps/server/src/approval-words.ts`: only the card's kind, Zorel's own tool names, the connector and
-tool as configured, the SSH host, a task's target agent or a routine's action (call sites pass `about`). The agent's
-own text never reaches `title`, `consequence` or `actionLabel` (a test sends a misleading summary through every case).
+The words come from `apps/server/src/approval-words.ts`: only the card's kind and what the runtime marks with `about`
+(one of Zorel's own tools, the connector and tool as configured, the SSH host, a task's target agent or a routine's
+action). Never from a tool's name: an engine names its own tools (ACP passes the agent's title), so an engine's request
+is worded by its kind alone (security review S2). The agent's own text never reaches `title`, `consequence` or
+`actionLabel` (a test sends a misleading summary through every case, and a command named like a Zorel tool).
 A connector's tool words (`publish post`) come from the connector's tool name, untranslated.
 
 ## M4 — Push

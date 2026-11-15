@@ -1,22 +1,25 @@
 // What an approval card says in plain words (spec 021 M3, the phone's Pendências): what the agent wants to do (after
 // "{agent} wants to"), what happens if the person approves, and the approve button's verb. Each is a key of
 // packages/i18n with its values, so every device words it in its own language.
-// The words come only from what the server knows about the call: its kind, which of Zorel's tools it is, and for a
-// connector or another computer the name the person gave it and the host it goes to. Never from text the agent wrote,
-// so an agent can't word its own request to look harmless. What the agent wrote is the preview: shown as it is, with
-// secrets masked.
+// The words come only from what the server knows about the call: its kind, and what the runtime marked (`about`):
+// which of Zorel's own tools it is, a connector or another computer with the name the person gave it and the host it
+// goes to. Never from text the agent wrote, and never from the tool's name: an engine names its own tools (ACP passes
+// the agent's title), so a request from an engine is worded by its kind alone. An agent can't word its own request to
+// look harmless. What the agent wrote is the preview: shown as it is, with secrets masked.
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import type { MessageKey } from "@zorel/i18n"
 import type { NativeApproval } from "./engines/session.ts"
 import { redact } from "./observability.ts"
 import type { ApprovalWords } from "./schema.ts"
 
-// What the call site knows beyond the tool's name (the runtime fills it; the agent never does).
+// What the call site knows beyond the tool's name (the runtime fills it; the agent and the engines never do).
 export type ApprovalAbout =
+  | { readonly what: "zorel"; readonly tool: ZorelTool } // one of Zorel's own tools, marked where the runtime handles it
   | { readonly what: "connector"; readonly connector: string; readonly tool: string } // an MCP server's tool, as configured
   | { readonly what: "host"; readonly host: string } // another computer over SSH: trusting its key, or a command there
   | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
   | { readonly what: "routine"; readonly action: "create" | "remove" }
+export type ZorelTool = "agents" | "preview" | "page" | "access" | "desktop" | "browser"
 
 export type ApprovalRequest = Pick<NativeApproval, "kind" | "tool" | "summary" | "args"> & {
   readonly proposal?: ProposalOf | null | undefined
@@ -58,19 +61,36 @@ const verbLabel = (tool: string): Phrase | undefined => {
   return undefined
 }
 
-// Zorel's own tools that ask (their names are fixed by the server: approval-words.test.ts checks them).
-const READS = new Set(["Read", "Glob", "Grep", "LS"])
-const words = (title: MessageKey, consequence?: MessageKey, actionLabel?: MessageKey, params?: Record<string, string>): ApprovalWords => ({
+const words =(title: MessageKey, consequence?: MessageKey, actionLabel?: MessageKey, params?: Record<string, string>): ApprovalWords => ({
   title: phrase(title, params),
   ...(consequence && { consequence: phrase(consequence, params) }),
   ...(actionLabel && { actionLabel: phrase(actionLabel) })
 })
 
+// Zorel's own tools, by the runtime's marker.
+function zorelWords(tool: ZorelTool, proposal: ProposalOf | null | undefined): ApprovalWords {
+  switch (tool) {
+    case "agents":
+      return proposal?.kind === "update"
+        ? words("approval.titles.changeAgent", "approval.consequences.changeAgent", "approval.actions.save")
+        : words("approval.titles.createAgents", "approval.consequences.createAgents", "approval.actions.create")
+    case "preview":
+      return words("approval.titles.preview", "approval.consequences.preview", "approval.actions.start")
+    case "page":
+      return words("approval.titles.page", "approval.consequences.page", "approval.actions.save")
+    case "access":
+      return words("approval.titles.access", "approval.consequences.access", "approval.actions.allow")
+    case "desktop":
+      return words("approval.titles.desktop", "approval.consequences.desktop")
+    case "browser":
+      return words("approval.titles.browser", "approval.consequences.browser")
+  }
+}
+
 export function wordsFor(req: ApprovalRequest): ApprovalWords {
-  const { kind, tool, about, proposal } = req
+  const { kind, about, proposal } = req
   if (kind === "question") return words("approval.titles.question")
-  if (proposal?.kind === "create") return words("approval.titles.createAgents", "approval.consequences.createAgents", "approval.actions.create")
-  if (proposal?.kind === "update") return words("approval.titles.changeAgent", "approval.consequences.changeAgent", "approval.actions.save")
+  if (about?.what === "zorel") return zorelWords(about.tool, proposal)
   if (about?.what === "connector") {
     const params = { connector: about.connector, action: actionOf(about.connector, about.tool) }
     const label = verbLabel(about.tool)
@@ -85,16 +105,10 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
     return about.action === "create"
       ? words("approval.titles.createRoutine", "approval.consequences.createRoutine", "approval.actions.create")
       : words("approval.titles.removeRoutine", "approval.consequences.removeRoutine", "approval.actions.remove")
-  if (tool === "zorel_preview") return words("approval.titles.preview", "approval.consequences.preview", "approval.actions.start")
-  if (tool === "zorel_knowledge_write") return words("approval.titles.page", "approval.consequences.page", "approval.actions.save")
-  if (tool === "zorel_request_access") return words("approval.titles.access", "approval.consequences.access", "approval.actions.allow")
-  if (tool.startsWith("desktop_")) return words("approval.titles.desktop", "approval.consequences.desktop")
-  if (tool.startsWith("browser_")) return words("approval.titles.browser", "approval.consequences.browser")
+  // No marker: an engine's request (or one from before the markers), worded by its kind alone, no name in the sentence.
   if (kind === "command") return words("approval.titles.command", "approval.consequences.command", "approval.actions.run")
   if (kind === "edit") return words("approval.titles.edit", "approval.consequences.edit")
   if (kind === "network") return words("approval.titles.network", "approval.consequences.network")
-  if (READS.has(tool)) return words("approval.titles.readOutside", "approval.consequences.readOutside")
-  // Anything else (an engine's own tool, named by the engine): no name in the sentence.
   return words("approval.titles.tool", "approval.consequences.tool")
 }
 

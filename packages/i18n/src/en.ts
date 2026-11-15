@@ -238,7 +238,6 @@ export const en = {
       command: "run a command on this computer",
       edit: "change files in the project",
       network: "open an address on the internet",
-      readOutside: "read files outside the project",
       tool: "use a tool"
     },
     consequences: {
@@ -258,7 +257,6 @@ export const en = {
       command: "the command runs in the project's folder",
       edit: "the files change as shown",
       network: "the agent reads what's there",
-      readOutside: "the agent sees what's in them",
       tool: "the tool runs with what's shown"
     },
     actions: {

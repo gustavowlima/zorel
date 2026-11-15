@@ -604,7 +604,7 @@ const makeRuntime = Effect.gen(function* () {
       const alwaysKey = plan.key.slice(plan.key.indexOf("|") + 1)
       // "Always" for this command, chosen on an earlier card, holds from then on.
       if (turnAccess(chat, agent, row) !== "full" && !perms.always.includes(alwaysKey)) {
-        const card = { kind: "tool" as const, tool: PREVIEW_TOOL.name, summary: `${nameOf(agent)} wants to run the dev server: ${plan.line}`, args: plan.line, cwd: plan.dir }
+        const card = { kind: "tool" as const, tool: PREVIEW_TOOL.name, summary: `${nameOf(agent)} wants to run the dev server: ${plan.line}`, args: plan.line, cwd: plan.dir, about: { what: "zorel", tool: "preview" } as const }
         const outcome = await run(askApproval(chat, row, agent, s, card, alwaysKey))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
@@ -717,7 +717,7 @@ const makeRuntime = Effect.gen(function* () {
       const card = cardText(proposal.text)
       if (!card) return textResult(TOO_LARGE, true)
       const s = await step(proposal.title, name, proposal.names)
-      const { outcome, reason: change, overrides } = await run(waitFor(chat, row, agent, s, { kind: "tool", tool: name, summary: proposal.title, args: card, cwd: null, proposal: proposal.of }, null))
+      const { outcome, reason: change, overrides } = await run(waitFor(chat, row, agent, s, { kind: "tool", tool: name, summary: proposal.title, args: card, cwd: null, proposal: proposal.of, about: { what: "zorel", tool: "agents" } }, null))
       if (outcome === "denied" || outcome === "expired") {
         keep({ tool: name, args: "", status: "refused", result: "" })
         await finish(s, "refused")
@@ -949,7 +949,7 @@ const makeRuntime = Effect.gen(function* () {
       // unseen), waits for the user's OK. A new project or agent page goes in at once, as a version.
       if (scope === "user" || existing) {
         const summary = scope === "user" ? `${nameOf(agent)} wants to ${existing ? "update" : "write"} a page about you: ${title}` : `${nameOf(agent)} wants to change the page ${existing!.title}`
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary, args: `# ${title}\n\n${body}`.slice(0, 12_000), cwd: null }))
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary, args: `# ${title}\n\n${body}`.slice(0, 12_000), cwd: null, about: { what: "zorel", tool: "page" } }))
         if (outcome !== "approved" && outcome !== "always") {
           await finish(s, "refused")
           return textResult("The user declined this page.", true)
@@ -983,7 +983,7 @@ const makeRuntime = Effect.gen(function* () {
         if (typeof change === "string") return textResult(change, true)
         const title = `${nameOf(agent)} asks to ${change.label}`
         const s = await step(title, name)
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: String(args.reason ?? "").slice(0, 2000), cwd: null }))
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: String(args.reason ?? "").slice(0, 2000), cwd: null, about: { what: "zorel", tool: "access" } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
           return textResult("The user declined. Work with what you have, or ask them.", true)
@@ -1024,7 +1024,7 @@ const makeRuntime = Effect.gen(function* () {
       if ((DESKTOP_TOOL_NAMES as ReadonlyArray<string>).includes(name)) {
         const s = await step(`${name.replace("desktop_", "")} ${typeof args.app === "string" ? args.app : ""}`.trim(), name)
         const ask = async (summary: string) => {
-          const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null }))
+          const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null, about: { what: "zorel", tool: "desktop" } }))
           return outcome === "approved" || outcome === "always"
         }
         if (CHANGING_DESKTOP_TOOLS.has(name)) onWrite()
@@ -1044,7 +1044,7 @@ const makeRuntime = Effect.gen(function* () {
         if (gate.approve) {
           const card = cardText(JSON.stringify(args, null, 2))
           if (!card) return textResult(TOO_LARGE, true)
-          const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${browserStepTitle(name, args).toLowerCase()}`, args: card, cwd: null }, gate.alwaysKey))
+          const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${browserStepTitle(name, args).toLowerCase()}`, args: card, cwd: null, about: { what: "zorel", tool: "browser" } }, gate.alwaysKey))
           if (outcome === "denied" || outcome === "expired") {
             keep({ tool: name, args: shown, status: "refused", result: "" })
             await finish(s, "refused")

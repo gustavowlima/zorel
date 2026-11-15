@@ -17,24 +17,25 @@ const agent = (r: Omit<ApprovalRequest, "summary" | "args">): ApprovalRequest =>
 
 const CASES: ReadonlyArray<readonly [string, ApprovalRequest, MessageKey]> = [
   ["a question", agent({ kind: "question", tool: "zorel_ask_user" }), "approval.titles.question"],
-  ["new agents", agent({ kind: "tool", tool: "zorel_create_agent", proposal: { kind: "create", agents: [] } }), "approval.titles.createAgents"],
-  ["an agent's change", agent({ kind: "tool", tool: "zorel_update_agent", proposal: { kind: "update", name: "Ana" } }), "approval.titles.changeAgent"],
+  ["new agents", agent({ kind: "tool", tool: "zorel_create_agent", proposal: { kind: "create", agents: [] }, about: { what: "zorel", tool: "agents" } }), "approval.titles.createAgents"],
+  ["an agent's change", agent({ kind: "tool", tool: "zorel_update_agent", proposal: { kind: "update", name: "Ana" }, about: { what: "zorel", tool: "agents" } }), "approval.titles.changeAgent"],
   ["a connector", agent({ kind: "tool", tool: "instagram__publish_post", about: { what: "connector", connector: "Instagram", tool: "instagram_publish_post" } }), "approval.titles.connector"],
   ["a host's key", agent({ kind: "network", tool: "zorel_ssh_key", about: { what: "host", host: "vps.example.com" } }), "approval.titles.trustHost"],
   ["a command elsewhere", agent({ kind: "command", tool: "zorel_ssh_run", about: { what: "host", host: "vps.example.com" } }), "approval.titles.remoteCommand"],
   ["a task", agent({ kind: "tool", tool: TASK_TOOL.name, about: { what: "task", target: "Leo" } }), "approval.titles.task"],
   ["a new routine", agent({ kind: "tool", tool: ROUTINES_TOOL.name, about: { what: "routine", action: "create" } }), "approval.titles.createRoutine"],
   ["a routine's removal", agent({ kind: "tool", tool: ROUTINES_TOOL.name, about: { what: "routine", action: "remove" } }), "approval.titles.removeRoutine"],
-  ["the preview", agent({ kind: "tool", tool: PREVIEW_TOOL.name }), "approval.titles.preview"],
-  ["a page", agent({ kind: "tool", tool: "zorel_knowledge_write" }), "approval.titles.page"],
-  ["more access", agent({ kind: "tool", tool: REQUEST_ACCESS_TOOL.name }), "approval.titles.access"],
-  ["an app", agent({ kind: "tool", tool: DESKTOP_TOOL_NAMES[4] }), "approval.titles.desktop"],
-  ["the browser", agent({ kind: "tool", tool: "browser_click" }), "approval.titles.browser"],
+  // Zorel's own tools: worded by the marker the runtime puts on them, not by their names.
+  ["the preview", agent({ kind: "tool", tool: PREVIEW_TOOL.name, about: { what: "zorel", tool: "preview" } }), "approval.titles.preview"],
+  ["a page", agent({ kind: "tool", tool: "zorel_knowledge_write", about: { what: "zorel", tool: "page" } }), "approval.titles.page"],
+  ["more access", agent({ kind: "tool", tool: REQUEST_ACCESS_TOOL.name, about: { what: "zorel", tool: "access" } }), "approval.titles.access"],
+  ["an app", agent({ kind: "tool", tool: DESKTOP_TOOL_NAMES[4], about: { what: "zorel", tool: "desktop" } }), "approval.titles.desktop"],
+  ["the browser", agent({ kind: "tool", tool: "browser_click", about: { what: "zorel", tool: "browser" } }), "approval.titles.browser"],
+  // An engine's request: by its kind only (the engine names the tool; ACP passes the agent's title).
   ["a command", agent({ kind: "command", tool: "Bash" }), "approval.titles.command"],
   ["an edit", agent({ kind: "edit", tool: "Write" }), "approval.titles.edit"],
   ["an address", agent({ kind: "network", tool: "fetch" }), "approval.titles.network"],
-  ["a read outside", agent({ kind: "tool", tool: "Read" }), "approval.titles.readOutside"],
-  // An engine's own tool is named by the engine (ACP passes its title as the tool): no name in the sentence.
+  ["a read outside", agent({ kind: "tool", tool: "Read" }), "approval.titles.tool"],
   ["an engine's tool", agent({ kind: "tool", tool: SLY }), "approval.titles.tool"]
 ]
 
@@ -44,6 +45,15 @@ test("each kind of card gets its title; Zorel's tool names are the ones the serv
   for (const [what, req, title] of CASES) expect([what, wordsFor(req).title.key]).toEqual([what, title])
   expect([PREVIEW_TOOL.name, REQUEST_ACCESS_TOOL.name]).toEqual(["zorel_preview", "zorel_request_access"])
   expect(DESKTOP_TOOL_NAMES.every((n) => n.startsWith("desktop_"))).toBe(true)
+})
+
+test("an engine names its own tool (ACP passes the agent's title): the words come from the kind, never from that name", () => {
+  // The review's case: a shell command titled like Zorel's page tool must not read "change a knowledge page".
+  const forged = wordsFor(agent({ kind: "command", tool: "zorel_knowledge_write" }))
+  expect([forged.title.key, forged.actionLabel?.key]).toEqual(["approval.titles.command", "approval.actions.run"])
+  for (const tool of ["zorel_preview", "zorel_request_access", "desktop_click", "browser_click", "Read"]) expect([tool, wordsFor(agent({ kind: "tool", tool })).title.key]).toEqual([tool, "approval.titles.tool"])
+  // A proposal without the runtime's marker reads by its kind too.
+  expect(wordsFor(agent({ kind: "edit", tool: "zorel_create_agent", proposal: { kind: "create", agents: [] } })).title.key).toBe("approval.titles.edit")
 })
 
 test("every key exists in English and Portuguese, and a question has no consequence or button", () => {
