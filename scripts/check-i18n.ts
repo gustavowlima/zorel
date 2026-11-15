@@ -57,6 +57,19 @@ for await (const abs of new Glob("src/**/*.rs").scan({ cwd: NATIVE, absolute: tr
   })
 }
 
+// Plain words where anyone starts (Home, the sidebar, Pendências, the first run): no engineering jargon in pt-BR.
+// KNOWN holds what still waits for the glossary pass (Skills → Habilidades); a new term anywhere here fails.
+const PLAIN = ["home", "nav", "inbox", "firstRun"]
+const JARGON = /\b(tokens?|diff|MCP|skills?|CLI|turnos?|workspace|prompt|commit|pull request|webhook|sandbox)\b/i
+const KNOWN = new Set(["nav.skills", "inbox.betterSkill"])
+const pt = JSON.parse(await Bun.file(`${NATIVE}locales/pt-BR.json`).text()) as Record<string, unknown>
+const plain = (node: unknown, path: string): void => {
+  if (typeof node === "string") {
+    if (JARGON.test(node) && !KNOWN.has(path)) problems.push(`  pt-BR ${path}: "${node}" uses a technical term (see the glossary)`)
+  } else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) plain(v, `${path}.${k}`)
+}
+for (const ns of PLAIN) plain(pt[ns], ns)
+
 if (problems.length) {
   console.error(`check:i18n falhou, texto fora do catálogo (use t() de @zorel/i18n):\n${problems.join("\n")}`)
   process.exit(1)

@@ -1,0 +1,231 @@
+{
+  "src/screens/agent_page.rs": {
+    "literal-px": 1,
+    "literal-text-size": 1
+  },
+  "src/screens/agent_page/activity.rs": {
+    "literal-px": 1
+  },
+  "src/screens/agent_page/work.rs": {
+    "literal-px": 3
+  },
+  "src/screens/agents.rs": {
+    "literal-px": 1
+  },
+  "src/screens/approval.rs": {
+    "literal-px": 1,
+    "literal-size": 1
+  },
+  "src/screens/browser.rs": {
+    "literal-px": 3
+  },
+  "src/screens/builder.rs": {
+    "literal-px": 1
+  },
+  "src/screens/chat.rs": {
+    "literal-px": 1
+  },
+  "src/screens/chat/access.rs": {
+    "literal-px": 2
+  },
+  "src/screens/chat/attachments.rs": {
+    "literal-px": 2,
+    "literal-size": 1
+  },
+  "src/screens/chat/context.rs": {
+    "literal-px": 6
+  },
+  "src/screens/chat/crew.rs": {
+    "literal-size": 1
+  },
+  "src/screens/chat/files.rs": {
+    "literal-px": 2
+  },
+  "src/screens/chat/git.rs": {
+    "literal-px": 11
+  },
+  "src/screens/chat/history.rs": {
+    "literal-px": 1
+  },
+  "src/screens/chat/receipt.rs": {
+    "literal-px": 1
+  },
+  "src/screens/chat/reply.rs": {
+    "literal-px": 5
+  },
+  "src/screens/chat/side.rs": {
+    "literal-px": 6
+  },
+  "src/screens/chat/task.rs": {
+    "literal-px": 2
+  },
+  "src/screens/composer.rs": {
+    "literal-px": 3
+  },
+  "src/screens/home.rs": {
+    "literal-px": 4
+  },
+  "src/screens/inbox.rs": {
+    "literal-size": 1
+  },
+  "src/screens/members.rs": {
+    "literal-px": 5
+  },
+  "src/screens/memory/facts.rs": {
+    "literal-px": 2,
+    "literal-size": 1
+  },
+  "src/screens/memory/map.rs": {
+    "literal-px": 16,
+    "literal-text-size": 1
+  },
+  "src/screens/memory/pages.rs": {
+    "literal-px": 6,
+    "literal-text-size": 2
+  },
+  "src/screens/model_picker.rs": {
+    "literal-px": 7,
+    "literal-text-size": 1
+  },
+  "src/screens/onboarding.rs": {
+    "literal-px": 18,
+    "literal-size": 1,
+    "literal-text-size": 5
+  },
+  "src/screens/palette.rs": {
+    "literal-px": 1
+  },
+  "src/screens/proposal.rs": {
+    "literal-px": 1,
+    "literal-size": 2
+  },
+  "src/screens/routines/create.rs": {
+    "literal-px": 1
+  },
+  "src/screens/routines/flow/delivery.rs": {
+    "literal-px": 3
+  },
+  "src/screens/routines/flow/editor.rs": {
+    "literal-px": 2
+  },
+  "src/screens/routines/flow/fields.rs": {
+    "literal-px": 2
+  },
+  "src/screens/routines/flow/trace.rs": {
+    "literal-px": 3
+  },
+  "src/screens/routines/runs.rs": {
+    "literal-px": 1
+  },
+  "src/screens/routines/sheet.rs": {
+    "literal-size": 1
+  },
+  "src/screens/routines/week.rs": {
+    "literal-px": 17,
+    "literal-size": 1
+  },
+  "src/screens/settings/audit.rs": {
+    "literal-px": 5
+  },
+  "src/screens/settings/channels.rs": {
+    "literal-px": 2
+  },
+  "src/screens/settings/connectors.rs": {
+    "literal-px": 2
+  },
+  "src/screens/settings/mod.rs": {
+    "literal-px": 4
+  },
+  "src/screens/settings/processes.rs": {
+    "literal-px": 9,
+    "literal-size": 1,
+    "literal-text-size": 1
+  },
+  "src/screens/settings/providers.rs": {
+    "literal-px": 9
+  },
+  "src/screens/settings/servers.rs": {
+    "literal-px": 1
+  },
+  "src/screens/settings/skills.rs": {
+    "literal-px": 2
+  },
+  "src/screens/settings/storage.rs": {
+    "literal-px": 9,
+    "literal-text-size": 1
+  },
+  "src/screens/sidebar.rs": {
+    "literal-px": 5
+  },
+  "src/screens/sidebar/rows.rs": {
+    "literal-px": 1
+  },
+  "src/screens/sidebar_foot.rs": {
+    "literal-px": 7
+  },
+  "src/screens/usage.rs": {
+    "literal-px": 11,
+    "literal-text-size": 2
+  },
+  "src/ui/button.rs": {
+    "literal-px": 1
+  },
+  "src/ui/chart.rs": {
+    "literal-px": 26
+  },
+  "src/ui/collapse.rs": {
+    "literal-px": 1
+  },
+  "src/ui/dialog.rs": {
+    "literal-px": 1
+  },
+  "src/ui/diff.rs": {
+    "literal-px": 3
+  },
+  "src/ui/drawer.rs": {
+    "literal-px": 1
+  },
+  "src/ui/face.rs": {
+    "literal-px": 8
+  },
+  "src/ui/folder_browser.rs": {
+    "literal-px": 2
+  },
+  "src/ui/header.rs": {
+    "literal-px": 1
+  },
+  "src/ui/layer.rs": {
+    "literal-px": 2
+  },
+  "src/ui/markdown.rs": {
+    "literal-px": 4
+  },
+  "src/ui/menu.rs": {
+    "literal-px": 11
+  },
+  "src/ui/nav.rs": {
+    "literal-px": 2
+  },
+  "src/ui/orbit.rs": {
+    "literal-px": 1
+  },
+  "src/ui/scene.rs": {
+    "literal-px": 4
+  },
+  "src/ui/select.rs": {
+    "literal-px": 4,
+    "literal-size": 1
+  },
+  "src/ui/selectable.rs": {
+    "literal-px": 3
+  },
+  "src/ui/step_tree.rs": {
+    "literal-px": 5
+  },
+  "src/ui/switch.rs": {
+    "literal-px": 2
+  },
+  "src/ui/text_select.rs": {
+    "literal-px": 2
+  }
+}
