@@ -18,19 +18,3 @@ export function useReducedMotion(): boolean {
   return reduced
 }
 
-// "Reduce transparency" (iOS): the menu, notices and tips go opaque.
-export function useReducedTransparency(): boolean {
-  const [reduced, setReduced] = useState(false)
-  useEffect(() => {
-    let live = true
-    AccessibilityInfo.isReduceTransparencyEnabled().then((on) => {
-      if (live) setReduced(on)
-    })
-    const sub = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setReduced)
-    return () => {
-      live = false
-      sub.remove()
-    }
-  }, [])
-  return reduced
-}

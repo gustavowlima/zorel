@@ -15,11 +15,21 @@ import { Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
 export type Pairing = { readonly url: string; readonly code: string; readonly fp?: string | undefined }
-// What the phone keeps (in the system keychain, see device-store.ts). The secret never leaves the phone.
-export type Device = { readonly server: string; readonly deviceId: string; readonly name: string; readonly fingerprint: string; readonly secretKey: string }
+// What the phone keeps (in the system keychain, see device-store.ts). The secret never leaves the phone. `team`: the
+// team's name when its admin set one (ServerInfo.name), `person`: the name an invite was claimed with; for the screens.
+export type Device = {
+  readonly server: string
+  readonly deviceId: string
+  readonly name: string
+  readonly fingerprint: string
+  readonly secretKey: string
+  readonly team?: string | undefined
+  readonly person?: string | undefined
+}
 export type Session = { readonly token: string; readonly expiresAt: number }
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Response>
-export type PairingErrorCode = "not_a_server" | "code_invalid" | "name_needed" | "too_many" | "wrong_server" | "unreachable" | "refused" | "signed_out"
+// clock: the server refused the session's signature, most often because the phone's clock is off (it allows ±2 min).
+export type PairingErrorCode = "not_a_server" | "code_invalid" | "name_needed" | "too_many" | "wrong_server" | "unreachable" | "refused" | "signed_out" | "clock"
 export class PairingError extends Error {
   constructor(readonly code: PairingErrorCode) {
     super(code)
@@ -88,6 +98,28 @@ export function parsePairing(text: string): Pairing | undefined {
   return { url, code, fp: qr.fp }
 }
 
+// An invite as a link (zorel://pair?url=<address>&code=<code>, optionally &fp=<fingerprint>): what the desktop's
+// "send the invite" makes, so a tap opens the app filled in. The same checks as a QR or a typed code.
+// Read by hand: React Native's URL has no full searchParams.
+export function parseInviteLink(link: string): Pairing | undefined {
+  const query = /^zorel:\/\/pair\/?\?(.*)$/i.exec(link.trim())?.[1]
+  if (query === undefined) return undefined
+  const params = new Map<string, string>()
+  for (const part of query.split("&")) {
+    const [key, value = ""] = part.split("=")
+    try {
+      if (key) params.set(decodeURIComponent(key), decodeURIComponent(value.replace(/\+/g, " ")))
+    } catch {
+      return undefined // a broken %-escape
+    }
+  }
+  const url = serverOrigin(params.get("url") ?? "")
+  const code = pairingCode(params.get("code") ?? "")
+  const fp = params.get("fp")
+  if (!url || !code || (fp !== undefined && (fp.length !== 43 || !B64U.test(fp)))) return undefined
+  return { url, code, fp }
+}
+
 // ---------- keys ----------
 
 // A new secret key from 48 random bytes (the caller's source: expo-crypto on the phone, WebCrypto in tests).
@@ -106,6 +138,17 @@ const pointOf = (jwk: { x: string; y: string }) => new Uint8Array([4, ...unb64u(
 const SPKI_P256 = Uint8Array.from([0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00])
 export const fingerprintOf = (jwk: { x: string; y: string }) => b64u(sha256(new Uint8Array([...SPKI_P256, ...pointOf(jwk)])))
 const hashOf = (text: string) => b64u(sha256(enc.encode(text)))
+
+// FR-005: a request never follows a redirect to another origin. `redirect: "error"` where the platform honours it;
+// otherwise the answer's own URL must be on the origin asked.
+export const sameOriginFetch =
+  (base: typeof fetch): typeof fetch =>
+  async (input, init) => {
+    const asked = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    const res = await base(input, { ...init, redirect: "error" })
+    if (res.url && new URL(res.url).origin !== new URL(asked).origin) throw new TypeError("zorel: refused a redirect to another origin")
+    return res
+  }
 
 // ---------- protocol ----------
 
@@ -165,8 +208,9 @@ export async function openSession(d: Device, http: Fetch, nonce: string, now = D
     if (session) return session
     throw new PairingError("refused")
   }
-  if (res.status === 403 && (await errorOf(res)) === "device_not_active") throw new PairingError("signed_out")
-  throw new PairingError("refused")
+  const error = res.status === 403 ? await errorOf(res) : undefined
+  if (error === "device_not_active") throw new PairingError("signed_out")
+  throw new PairingError(error === "bad_signature" ? "clock" : "refused")
 }
 
 // Approves or declines a card from this phone (M3, after the biometric check): this device's signature over

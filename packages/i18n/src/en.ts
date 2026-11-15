@@ -2578,6 +2578,7 @@ export const en = {
       close: "Close the menu",
       recent: "Recent",
       connected: "Connected",
+      reconnecting: "Reconnecting…",
       disconnect: "Disconnect this phone",
       disconnectTitle: "Disconnect this phone?",
       disconnectBody: "It forgets {team}. Remove it on the computer too, in Settings › Phone.",

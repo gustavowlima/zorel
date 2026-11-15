@@ -1,0 +1,162 @@
+// The phone's one link to its team, shared by every screen: the saved device, a session, one live connection and what
+// every screen reads from it (each chat's status, the agents, which lists changed). In the background the socket
+// closes; back in front it opens again with a fresh session and every screen subscribes again (the snapshot replaces
+// what it held). A session is renewed a little before its hour ends by reconnecting with the new bearer.
+import type { Agent } from "@zorel/contracts"
+import type { ChatStatus } from "@zorel/contracts/events"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { AppState } from "react-native"
+import { forgetDevice, loadDevice, saveDevice } from "./device-store.ts"
+import { connect, type Live, type LinkState } from "./live.ts"
+import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
+import { dropSession, httpCall, listAgents, session } from "./server.ts"
+
+const RENEW_BEFORE = 90_000
+const RETRY_AFTER = 5_000
+
+type LinkValue = {
+  readonly device: Device | null | undefined // undefined: still reading the keychain; null: not connected yet
+  readonly team: string // the team's name, else its address
+  readonly live: Live | null
+  readonly state: LinkState
+  readonly removed: boolean // the team no longer accepts this phone
+  readonly problem: PairingErrorCode | undefined // the session couldn't open (the clock, no network)
+  readonly statuses: Readonly<Record<string, ChatStatus>>
+  readonly agents: ReadonlyArray<Agent>
+  readonly chatsChanged: number // goes up when someone changed the chat list
+  readonly signIn: (d: Device) => Promise<void>
+  readonly forget: () => Promise<void>
+  readonly report: (e: unknown) => void // a request failed: a removed phone shows as removed
+}
+
+const Ctx = createContext<LinkValue | null>(null)
+
+export function useLink(): LinkValue {
+  const v = useContext(Ctx)
+  if (!v) throw new Error("useLink outside LinkProvider")
+  return v
+}
+
+export const teamOf = (d: Pick<Device, "server" | "team">) => d.team || d.server.replace(/^https?:\/\//, "")
+
+export function LinkProvider({ children }: { children: ReactNode }) {
+  const [device, setDevice] = useState<Device | null | undefined>(undefined)
+  const [front, setFront] = useState(AppState.currentState !== "background")
+  const [generation, setGeneration] = useState(0)
+  const [live, setLive] = useState<Live | null>(null)
+  const [state, setState] = useState<LinkState>("connecting")
+  const [removed, setRemoved] = useState(false)
+  const [problem, setProblem] = useState<PairingErrorCode | undefined>(undefined)
+  const [statuses, setStatuses] = useState<Readonly<Record<string, ChatStatus>>>({})
+  const [agents, setAgents] = useState<ReadonlyArray<Agent>>([])
+  const [chatsChanged, setChatsChanged] = useState(0)
+  const deviceRef = useRef(device)
+  deviceRef.current = device
+  const liveRef = useRef(live)
+  liveRef.current = live
+  // Which phone and team: a new name for the team changes the device but not the connection.
+  const key = device ? `${device.server} ${device.deviceId}` : ""
+
+  useEffect(() => {
+    loadDevice().then((d) => setDevice(d ?? null))
+    const sub = AppState.addEventListener("change", (s) => setFront(s === "active" || s === "inactive"))
+    return () => sub.remove()
+  }, [])
+
+  const report = useCallback((e: unknown) => {
+    if (e instanceof PairingError && e.code === "signed_out") setRemoved(true)
+  }, [])
+
+  // The connection: opened in front with a session, closed in the background, renewed before the session ends.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` and `generation` reconnect on purpose (another phone, renewal, retry)
+  useEffect(() => {
+    const device = deviceRef.current
+    if (!device || !front || removed) return
+    let cancelled = false
+    let current: Live | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    setState(liveRef.current ? "reconnecting" : "connecting")
+    session(device).then(
+      (s) => {
+        if (cancelled) return
+        setProblem(undefined)
+        current = connect(device, s.token, (st) => {
+          if (!cancelled) setState(st)
+        })
+        setLive(current)
+        timer = setTimeout(() => {
+          dropSession()
+          setGeneration((g) => g + 1)
+        }, Math.max(RETRY_AFTER, s.expiresAt - Date.now() - RENEW_BEFORE))
+      },
+      (e: unknown) => {
+        if (cancelled) return
+        if (e instanceof PairingError && e.code === "signed_out") return setRemoved(true)
+        setProblem(e instanceof PairingError ? e.code : "unreachable")
+        setState("reconnecting")
+        timer = setTimeout(() => setGeneration((g) => g + 1), RETRY_AFTER)
+      }
+    )
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+      current?.close()
+    }
+  }, [key, front, removed, generation])
+
+  // What every screen reads from the connection.
+  useEffect(() => {
+    const device = deviceRef.current
+    if (!live || !device) return
+    const loadAgents = () => listAgents(device).then(setAgents, report)
+    loadAgents()
+    const stopStatuses = live.statuses((s) => setStatuses((all) => ({ ...all, [s.chatId]: s })))
+    const stopChanges = live.changes((c) => {
+      if (c.list === "agents" || c.list === "teams") loadAgents()
+      if (c.list === "chats") setChatsChanged((n) => n + 1)
+    })
+    // The team's name, if its admin set or changed it.
+    serverInfo(device.server, httpCall).then(
+      (info) => {
+        const now = deviceRef.current
+        if (now && info.name && info.name !== now.team) {
+          const named = { ...now, team: info.name }
+          setDevice(named)
+          saveDevice(named)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      stopStatuses()
+      stopChanges()
+    }
+  }, [live, report])
+
+  const signIn = useCallback(async (d: Device) => {
+    dropSession()
+    await saveDevice(d)
+    setRemoved(false)
+    setProblem(undefined)
+    setStatuses({})
+    setAgents([])
+    setDevice(d)
+  }, [])
+
+  const forget = useCallback(async () => {
+    live?.close()
+    dropSession()
+    await forgetDevice()
+    setLive(null)
+    setStatuses({})
+    setAgents([])
+    setRemoved(false)
+    setDevice(null)
+  }, [live])
+
+  const value = useMemo<LinkValue>(
+    () => ({ device, team: device ? teamOf(device) : "", live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report }),
+    [device, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report]
+  )
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}

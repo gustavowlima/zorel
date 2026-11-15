@@ -14,7 +14,7 @@ import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing.ts
 import { Runtime } from "../../server/src/runtime.ts"
 import { serverModeFrom } from "../../server/src/server-mode.ts"
 import { serverRoutes } from "../../server/src/server-routes.ts"
-import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parsePairing, publicJwk, serverInfo, serverOrigin, signText } from "./pairing.ts"
+import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing.ts"
 
 const URL_ = "https://z.example"
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
@@ -66,6 +66,29 @@ test("what the person types: an HTTPS address (scheme optional) and a code forgi
   expect(pairingCode("UUUU-M2XB-9TRD")).toBeUndefined() // no U in the alphabet
 })
 
+test("an invite link opens the app filled in, with the same checks as a typed code", () => {
+  expect(parseInviteLink("zorel://pair?url=zorel.example.com&code=k7q4%20m2xb%209trd")).toEqual({ url: "https://zorel.example.com", code: "K7Q4-M2XB-9TRD", fp: undefined })
+  expect(parseInviteLink(`zorel://pair/?url=https%3A%2F%2Fz.example&code=K7Q4-M2XB-9TRD&fp=${"a".repeat(43)}`)).toEqual({ url: URL_, code: "K7Q4-M2XB-9TRD", fp: "a".repeat(43) })
+  expect(parseInviteLink("zorel://pair?url=http%3A%2F%2F192.168.0.5&code=K7Q4-M2XB-9TRD")).toBeUndefined() // plain HTTP off this machine
+  expect(parseInviteLink("zorel://pair?url=z.example&code=K7Q4")).toBeUndefined()
+  expect(parseInviteLink("zorel://pair?url=z.example&code=K7Q4-M2XB-9TRD&fp=short")).toBeUndefined()
+  expect(parseInviteLink("https://z.example/pair?url=z.example&code=K7Q4-M2XB-9TRD")).toBeUndefined()
+  expect(parseInviteLink("zorel://pair?url=%E0%A4%A&code=K7Q4-M2XB-9TRD")).toBeUndefined()
+})
+
+test("FR-005: no request follows a redirect to another origin", async () => {
+  const answer = (url: string) => Object.defineProperty(new Response("{}"), "url", { value: url })
+  const asked: Array<RequestInit | undefined> = []
+  const base = (to: string) => (async (_input: unknown, init?: RequestInit) => {
+    asked.push(init)
+    return answer(to)
+  }) as unknown as typeof fetch
+  expect((await sameOriginFetch(base(`${URL_}/api/chats`))(`${URL_}/api/chats`, { method: "GET" })).ok).toBe(true)
+  expect(asked[0]?.redirect).toBe("error")
+  await expect(sameOriginFetch(base("https://evil.example/api/chats"))(`${URL_}/api/chats`)).rejects.toThrow("another origin")
+  expect((await sameOriginFetch(base(""))(`${URL_}/api/chats`)).ok).toBe(true) // no final URL to compare (a test server)
+})
+
 test("the first owner: the server says it needs one, the invite needs a name and isn't spent without it", async () => {
   expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: true })
   const invite = { url: URL_, code: issueCode(a.db, { role: "owner" }).code }
@@ -84,6 +107,8 @@ test("a device's signed session is a bearer the server accepts; removed on the s
   const session = await openSession(device, http, nonce())
   const bearer = { authorization: `Bearer ${session.token}` }
   expect(session.expiresAt).toBeGreaterThan(Date.now())
+  // A phone whose clock is ten minutes off signs a time the server won't take: said as the clock, not "refused".
+  expect(await failure(openSession(device, http, nonce(), Date.now() - 10 * 60_000))).toBe("clock")
 
   const listed = await http(`${URL_}/api/devices`, { method: "GET", headers: bearer })
   expect(listed.status).toBe(200)
