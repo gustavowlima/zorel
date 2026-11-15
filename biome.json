@@ -13,6 +13,9 @@
       "complexity": {
         "noBannedTypes": "off"
       },
+      "correctness": {
+        "noReactNativeRawText": { "level": "error", "options": { "skip": ["T"] } }
+      },
       "a11y": {
         "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["Input", "Textarea", "Select", "ModelPicker"] } }
       },
