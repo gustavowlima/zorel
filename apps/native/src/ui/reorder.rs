@@ -147,7 +147,7 @@ impl Render for Ghost {
         let mark: Option<AnyElement> = match row.mark {
             DragMark::Face(tone) => Some(
                 crate::ui::face::AgentFace::new(SharedString::from(format!("ghost-face-{}", row.id)), tone)
-                    .size(crate::ui::face::FACE_SM)
+                    .size(crate::ui::face::FACE_S)
                     .into_any_element(),
             ),
             DragMark::Icon(name) => Some(

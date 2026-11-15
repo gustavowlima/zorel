@@ -17,9 +17,9 @@ interface Rule {
 }
 
 const RULES: ReadonlyArray<Rule> = [
-  { id: "literal-px", hint: "use space::X*, a tokens:: size, layout::PAGE_W/WIDE_W or face::FACE_*", pattern: /\bpx\(\s*-?\d+(?:\.\d*)?\s*\)/g },
-  { id: "literal-text-size", hint: "use a type step: tokens::TEXT_XS/TEXT_SM/FONT_SIZE/TEXT_LG/TEXT_TITLE/TEXT_DISPLAY", pattern: /\btext_size\(\s*px\(\s*\d/g },
-  { id: "literal-size", hint: "a face: face::FACE_SM/FACE_MD/FACE_LG/FACE_XL; an icon: icon::SM/MD", pattern: /\.size\(\s*\d+(?:\.\d*)?\s*\)/g }
+  { id: "literal-px", hint: "use space::X*, a tokens:: size, layout::PAGE_W/PANEL_W or face::FACE_*", pattern: /\bpx\(\s*-?\d+(?:\.\d*)?\s*\)/g },
+  { id: "literal-text-size", hint: "use a type step: tokens::TEXT_LABEL/TEXT_SMALL/TEXT_BODY/TEXT_LEAD/TEXT_TITLE/TEXT_DISPLAY", pattern: /\btext_size\(\s*px\(\s*\d/g },
+  { id: "literal-size", hint: "a face: face::FACE_S/FACE_M/FACE_L/FACE_XL; an icon: icon::SM/MD", pattern: /\.size\(\s*\d+(?:\.\d*)?\s*\)/g }
 ]
 
 type Counts = Record<string, Record<string, number>> // file → rule → count

@@ -88,7 +88,7 @@ impl RenderOnce for Header {
                     .flex_none()
                     .max_w(px(420.))
                     .truncate()
-                    .text_size(px(crate::theme::tokens::FONT_SIZE))
+                    .text_size(px(crate::theme::tokens::TEXT_BODY))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text)
                     .child(self.title),
@@ -98,7 +98,7 @@ impl RenderOnce for Header {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(crate::theme::tokens::TEXT_SM))
+                        .text_size(px(crate::theme::tokens::TEXT_SMALL))
                         .text_color(p.text_muted)
                         .child(c),
                 )

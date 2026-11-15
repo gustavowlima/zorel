@@ -204,10 +204,19 @@ impl Routines {
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // The week first (always there: an empty slot starts a routine); the agenda when picked.
         if !crate::state::prefs::Prefs::get(cx).routines_list {
+            // The week is a panel: the same 920 as the conversation and Usage, centred.
             return div()
                 .id("routines")
                 .size_full()
-                .child(self.week_view(window, cx))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .h_full()
+                        .w_full()
+                        .max_w(px(crate::ui::layout::PANEL_W))
+                        .child(self.week_view(window, cx)),
+                )
                 .into_any_element();
         }
         let p = theme::palette(window);
@@ -318,7 +327,7 @@ impl Routines {
                 )
             })
             .child(
-                AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(crate::ui::face::FACE_MD),
+                AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(crate::ui::face::FACE_M),
             )
             .child(
                 div()

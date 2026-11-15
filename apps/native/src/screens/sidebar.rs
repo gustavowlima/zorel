@@ -793,7 +793,7 @@ impl Sidebar {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(crate::theme::tokens::TEXT_LG))
+                                .text_size(px(crate::theme::tokens::TEXT_LEAD))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text)
                                 .child(t!("app.name").into_owned()),

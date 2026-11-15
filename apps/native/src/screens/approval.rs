@@ -120,7 +120,7 @@ pub fn card(
             .unwrap_or_default()
     });
     let face = AgentFace::new(SharedString::from(format!("approval-face-{}", a.id)), tone)
-        .size(24.)
+        .size(crate::ui::face::FACE_L)
         .state(FaceState::Waiting)
         .into_any_element();
     let (kind, colors) = if question {
@@ -167,7 +167,7 @@ pub fn card(
             });
             card.child(
                 div()
-                    .text_size(px(crate::theme::tokens::TEXT_LG))
+                    .text_size(px(crate::theme::tokens::TEXT_LEAD))
                     .line_height(px(22.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(a.summary.clone()),

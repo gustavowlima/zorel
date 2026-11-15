@@ -528,7 +528,7 @@ impl ProjectPage {
                 .text_sm()
                 .child(
                     AgentFace::new(SharedString::from(format!("project-face-{id}")), *tone)
-                        .size(crate::ui::face::FACE_SM),
+                        .size(crate::ui::face::FACE_S),
                 )
                 .child(name.clone())
                 .on_click(
@@ -657,7 +657,7 @@ impl ProjectPage {
                         SharedString::from(format!("project-agent-face-{}", a.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(crate::ui::face::FACE_MD),
+                    .size(crate::ui::face::FACE_M),
                 )
                 .detail(a.title.clone(), None)
                 .emphasis(true)

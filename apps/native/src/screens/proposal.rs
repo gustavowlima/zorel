@@ -230,7 +230,7 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
         let (id, open) = (a.id.clone(), open.clone());
         crate::ui::nav::NavRow::new(SharedString::from(format!("made-{}", a.id)), a.name.clone())
             .leading(
-                AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(crate::ui::face::FACE_MD),
+                AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(crate::ui::face::FACE_M),
             )
             .detail(
                 if a.title.is_empty() {

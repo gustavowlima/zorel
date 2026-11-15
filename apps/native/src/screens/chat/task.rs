@@ -212,7 +212,7 @@ impl ChatScreen {
                         .border_color(p.border)
                         .child(
                             AgentFace::new(SharedString::from(format!("task-face-{id}")), tone)
-                                .size(crate::ui::face::FACE_SM),
+                                .size(crate::ui::face::FACE_S),
                         )
                         .child(
                             div()

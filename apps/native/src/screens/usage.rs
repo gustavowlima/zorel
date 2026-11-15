@@ -224,7 +224,7 @@ impl Usage {
                     .flex_col()
                     .gap(px(space::X8))
                     .w_full()
-                    .max_w(px(crate::ui::layout::WIDE_W))
+                    .max_w(px(crate::ui::layout::PANEL_W))
                     .mx_auto()
                     .px(px(space::X8))
                     .py(px(space::X6))
@@ -241,7 +241,7 @@ impl Usage {
             .flex_col()
             .gap(px(space::X8))
             .w_full()
-            .max_w(px(crate::ui::layout::WIDE_W))
+            .max_w(px(crate::ui::layout::PANEL_W))
             .mx_auto()
             .px(px(space::X8))
             .py(px(space::X6));

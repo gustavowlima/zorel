@@ -82,7 +82,7 @@ use crate::{
 
 /// The timeline's column (prototype: a comfortable reading width).
 /// The conversation's column: wide enough to use a big window, still a comfortable line; narrower windows wrap.
-const COLUMN: f32 = crate::ui::layout::WIDE_W;
+const COLUMN: f32 = crate::ui::layout::PANEL_W;
 /// A reply continues the previous one (no face, no name) when the same agent answers within this.
 const CONTINUES_MS: f64 = 5. * 60. * 1000.;
 /// Frames a revealed delta takes to show (the web's ~6).

@@ -438,7 +438,7 @@ impl Home {
                     .child(div().flex().children(crew.iter().take(3).enumerate().map(|(i, a)| {
                         div().when(i > 0, |d| d.ml(px(-6.))).child(
                             AgentFace::new(SharedString::from(format!("crew-{}", a.id)), store.tone(Some(&a.id)))
-                                .size(face::FACE_SM),
+                                .size(face::FACE_S),
                         )
                     })))
                     .child(div().max_w(px(192.)).truncate().child(label))
@@ -539,11 +539,11 @@ impl Home {
                         SharedString::from(format!("working-{}", chat.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(face::FACE_MD)
+                    .size(face::FACE_M)
                     .state(FaceState::Working)
                     .into_any_element(),
                     None => WorkingRing::new(SharedString::from(format!("ring-{}", chat.id)))
-                        .size(face::FACE_MD)
+                        .size(face::FACE_M)
                         .into_any_element(),
                 };
                 let id = chat.id.clone();
@@ -633,7 +633,7 @@ impl Home {
                     .when_some(tone, |r, tone| {
                         r.leading(
                             AgentFace::new(SharedString::from(format!("today-face-{}", run.id)), tone)
-                                .size(face::FACE_MD),
+                                .size(face::FACE_M),
                         )
                     })
                     .detail(hint, None)
@@ -735,7 +735,7 @@ impl Home {
                         .flex()
                         .items_center()
                         .gap(px(space::X3))
-                        .child(AgentFace::new("start-face", 0).size(face::FACE_MD))
+                        .child(AgentFace::new("start-face", 0).size(face::FACE_M))
                         .child(
                             div()
                                 .flex()
@@ -743,7 +743,7 @@ impl Home {
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_size(px(tokens::TEXT_LG))
+                                        .text_size(px(tokens::TEXT_LEAD))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(t!("home.start.title").into_owned()),
                                 )
@@ -877,7 +877,7 @@ fn quiet_body(p: &Palette, id: &'static str, title: &str, hint: &str) -> Div {
         .gap(px(space::X4))
         .px(px(space::X2_5))
         .py(px(space::X2))
-        .child(AgentFace::new(id, 0).size(face::FACE_MD))
+        .child(AgentFace::new(id, 0).size(face::FACE_M))
         .child(
             div()
                 .flex()

@@ -46,6 +46,7 @@ pub struct Palette {
     pub diff_del: Rgba,
     pub on_accent: Rgba,
     pub bg_float: Rgba,
+    pub highlight: Rgba,
     pub overlay: Rgba,
     pub agent_1: Rgba,
     pub agent_2: Rgba,
@@ -308,6 +309,12 @@ pub const DARK: Palette = Palette {
         b: 0.1843,
         a: 1.0,
     },
+    highlight: Rgba {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 0.05,
+    },
     overlay: Rgba {
         r: 0.0,
         g: 0.0,
@@ -355,11 +362,13 @@ pub const DARK: Palette = Palette {
 /// px
 pub const FONT_SIZE: f32 = 14.0;
 /// px
-pub const TEXT_XS: f32 = 11.5;
+pub const TEXT_LABEL: f32 = 11.5;
 /// px
-pub const TEXT_SM: f32 = 12.5;
+pub const TEXT_SMALL: f32 = 12.5;
 /// px
-pub const TEXT_LG: f32 = 15.0;
+pub const TEXT_BODY: f32 = 14.0;
+/// px
+pub const TEXT_LEAD: f32 = 15.0;
 /// px
 pub const TEXT_TITLE: f32 = 17.0;
 /// px

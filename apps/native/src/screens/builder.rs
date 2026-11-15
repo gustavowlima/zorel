@@ -126,7 +126,7 @@ impl Builder {
             .items_center()
             .justify_center()
             .gap(px(space::X2))
-            .child(AgentFace::new("builder-offline", 0).size(crate::ui::face::FACE_LG))
+            .child(AgentFace::new("builder-offline", 0).size(crate::ui::face::FACE_XL))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(t!(title).into_owned()))
             .child(
                 div()

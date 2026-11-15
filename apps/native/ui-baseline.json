@@ -13,8 +13,7 @@
     "literal-px": 1
   },
   "src/screens/approval.rs": {
-    "literal-px": 1,
-    "literal-size": 1
+    "literal-px": 1
   },
   "src/screens/browser.rs": {
     "literal-px": 3

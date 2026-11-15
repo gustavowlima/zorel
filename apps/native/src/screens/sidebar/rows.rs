@@ -22,7 +22,7 @@ impl Sidebar {
                 SharedString::from(format!("side-face-{}", chat.id)),
                 store.tone(Some(agent)),
             )
-            .size(crate::ui::face::FACE_SM)
+            .size(crate::ui::face::FACE_S)
             .state(state)
             .into_any_element(),
             None => icon(IconName::MessageCircle, icon::MD)
@@ -144,7 +144,7 @@ impl Sidebar {
             .pl(px(space::X2_5))
             .pr(px(space::X1))
             .mt(px(space::X2))
-            .text_size(px(crate::theme::tokens::TEXT_XS))
+            .text_size(px(crate::theme::tokens::TEXT_LABEL))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_muted)
             .cursor_pointer()

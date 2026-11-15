@@ -16,6 +16,6 @@ pub fn code_block(p: &Palette, text: impl Into<SharedString>) -> Div {
         .border_color(p.border)
         .p(px(space::X2_5))
         .font_family(MONO)
-        .text_size(px(crate::theme::tokens::TEXT_SM))
+        .text_size(px(crate::theme::tokens::TEXT_SMALL))
         .child(text.into())
 }

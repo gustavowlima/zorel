@@ -6,9 +6,9 @@ use crate::theme::{tokens, tokens::Palette};
 use crate::ui::space;
 
 /// The two content widths. PAGE_W: lists, settings, forms and Home, so moving between them the content doesn't jump.
-/// WIDE_W: what needs room (the conversation, Usage's charts). No screen keeps a width of its own.
+/// PANEL_W: what needs room (the conversation, Usage's charts, the Routines week). No screen keeps a width of its own.
 pub const PAGE_W: f32 = 760.;
-pub const WIDE_W: f32 = 920.;
+pub const PANEL_W: f32 = 920.;
 
 pub fn card(p: &Palette) -> Div {
     div()
@@ -90,7 +90,7 @@ pub fn count_pill(p: &Palette, n: usize, waiting: bool) -> Div {
         .h(px(space::X5))
         .px(px(space::X2))
         .rounded_full()
-        .text_size(px(tokens::TEXT_SM))
+        .text_size(px(tokens::TEXT_SMALL))
         .font_weight(FontWeight::MEDIUM)
         .map(|d| {
             if waiting {
@@ -129,7 +129,7 @@ pub fn lead_section(
                         .gap(px(space::X2))
                         .child(
                             div()
-                                .text_size(px(tokens::TEXT_LG))
+                                .text_size(px(tokens::TEXT_LEAD))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text)
                                 .child(title),

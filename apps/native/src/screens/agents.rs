@@ -135,7 +135,7 @@ impl Agents {
             SharedString::from(format!("agents-face-{}", agent.id)),
             store.tone(Some(&agent.id)),
         )
-        .size(crate::ui::face::FACE_MD)
+        .size(crate::ui::face::FACE_M)
         .state(state);
         // ⋯ and right-click: archive or restore, delete. The only agent has neither (every chat needs one): no menu
         // that only says why it can't.
