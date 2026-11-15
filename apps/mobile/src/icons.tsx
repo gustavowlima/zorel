@@ -1,0 +1,49 @@
+// The few glyphs the phone draws, made of views (no icon font or SVG library to install). Decorative: the control
+// around each one carries its name for the screen reader.
+import { View } from "react-native"
+import { color as palette } from "./theme.ts"
+
+type Glyph = { size?: number; color?: string }
+
+// A chevron: two strokes of a square's corner, turned to point the way.
+const TURN = { left: "45deg", right: "-135deg", up: "135deg", down: "-45deg" } as const
+export function Chevron({ size = 16, color = palette.text, direction = "left" }: Glyph & { direction?: keyof typeof TURN }) {
+  const arm = Math.round(size * 0.5)
+  const stroke = Math.max(1.5, size / 9)
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: arm, height: arm, borderLeftWidth: stroke, borderBottomWidth: stroke, borderColor: color, transform: [{ translateX: direction === "left" ? arm * 0.3 : direction === "right" ? -arm * 0.3 : 0 }, { translateY: direction === "up" ? arm * 0.3 : direction === "down" ? -arm * 0.3 : 0 }, { rotate: TURN[direction] }] }} />
+    </View>
+  )
+}
+
+// Send: an arrow up (a stem and a chevron).
+export function ArrowUp({ size = 18, color = palette.onAccent }: Glyph) {
+  const stroke = Math.max(2, size / 8)
+  return (
+    <View style={{ width: size, height: size, alignItems: "center" }}>
+      <View style={{ position: "absolute", top: size * 0.12, width: size * 0.5, height: size * 0.5, borderLeftWidth: stroke, borderTopWidth: stroke, borderColor: color, transform: [{ rotate: "45deg" }] }} />
+      <View style={{ position: "absolute", top: size * 0.14, bottom: size * 0.08, width: stroke, backgroundColor: color, borderRadius: stroke }} />
+    </View>
+  )
+}
+
+// Stop: a rounded square.
+export function StopSquare({ size = 14, color = palette.onAccent }: Glyph) {
+  return <View style={{ width: size, height: size, borderRadius: size / 5, backgroundColor: color }} />
+}
+
+// Done: a check (two strokes of a turned corner).
+export function Check({ size = 14, color = palette.success }: Glyph) {
+  const stroke = Math.max(1.5, size / 7)
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: size * 0.55, height: size * 0.32, borderLeftWidth: stroke, borderBottomWidth: stroke, borderColor: color, transform: [{ translateY: -size * 0.08 }, { rotate: "-45deg" }] }} />
+    </View>
+  )
+}
+
+// A dot of state (waiting, unread, connected).
+export function Dot({ size = 8, color = palette.accent }: Glyph) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
+}
