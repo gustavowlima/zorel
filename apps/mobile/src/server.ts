@@ -93,6 +93,9 @@ export const gitCommit = (d: Device, chatId: string, message: string) => request
 export const gitPush = (d: Device, chatId: string) => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }))
 export const gitPr = (d: Device, chatId: string, title: string, body: string) => request(d, (api) => api.chats.gitPr({ params: { id: chatId }, payload: { title, body } }))
 export const gitBranch = (d: Device, chatId: string, name: string) => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }))
+// The chat's shells (they outlive the screen); closing one is work.
+export const listTerminals = (d: Device, chatId: string) => request(d, (api) => api.chats.terminals({ params: { id: chatId } }))
+export const closeTerminal = (d: Device, chatId: string, terminal: string) => request(d, (api) => api.chats.closeTerminal({ params: { id: chatId, terminal } }))
 
 // A file the person picked (a photo or a document), as the pickers describe it.
 export type Picked = { readonly uri: string; readonly name: string; readonly mime: string; readonly size: number | undefined }

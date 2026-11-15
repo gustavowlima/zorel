@@ -6,13 +6,14 @@
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
 import { forwardRef, type ReactNode, useState } from "react"
-import { Alert, Modal, Pressable, StyleSheet, View } from "react-native"
+import { Alert, Modal, Pressable, StyleSheet, Switch, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Chevron, Dot } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { Logo } from "./logo.tsx"
 import { T, styles as ui, type ViewRef } from "./ui.tsx"
 import { usePending } from "./pending.tsx"
+import { useDevTools } from "./prefs.ts"
 import { color, logoSize, margin, radius, size, space } from "./theme.ts"
 
 export type Place = "home" | "pending" | "recent" | "browser"
@@ -68,6 +69,7 @@ const MenuButton = forwardRef<ViewRef, { onPress: () => void }>(function MenuBut
 function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: () => void; place: Place; count?: number | undefined; top: number }) {
   const { team, state, forget } = useLink()
   const pending = usePending().count
+  const [devTools, setDevTools] = useDevTools()
   const go = (href: Href) => {
     onClose()
     router.navigate(href)
@@ -126,6 +128,16 @@ function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: ()
           <T kind="small" tone="muted">
             {state === "live" ? t("mobile.menu.connected") : t("mobile.menu.reconnecting")}
           </T>
+        </View>
+        {/* This phone's dev tools (the terminal), here until Ajustes comes in M6. */}
+        <View style={styles.item}>
+          <View style={ui.grow}>
+            <T kind="body">{t("mobile.menu.devTools")}</T>
+            <T kind="small" tone="muted">
+              {t("mobile.menu.devToolsHint")}
+            </T>
+          </View>
+          <Switch accessibilityLabel={t("mobile.menu.devTools")} value={devTools} onValueChange={setDevTools} trackColor={{ true: color.accent, false: color.borderStrong }} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.menu.disconnect")} onPress={disconnect} style={({ pressed }) => [styles.item, { opacity: pressed ? 0.8 : 1 }]}>
           <T kind="body" tone="danger">
