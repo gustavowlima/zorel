@@ -24,7 +24,7 @@ import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
 import { useDevTools } from "../../prefs.ts"
 import { closeTerminal, listProjects, listTerminals, session } from "../../server.ts"
-import { socketSignature } from "../../signed.ts"
+import { type Confirmation, signedAction, socketSignature } from "../../signed.ts"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term.ts"
 import { agentHues, color, margin, radius, size, space, type } from "../../theme.ts"
 import { Button, Empty, MONO, Notice, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
@@ -95,14 +95,14 @@ function Screen() {
   }, [])
   useEffect(() => disconnect, [disconnect])
 
-  // Opens a shell (a new one, or `attach` again), signed; call it right after the phone's lock.
+  // Opens a shell (a new one, or `attach` again), signed with the Confirmation of the action that asked for it.
   const open = useCallback(
-    async (attach?: Shell) => {
+    async (c: Confirmation, attach?: Shell) => {
       if (!device || !chat) return
       disconnect()
       const s = await session(device)
       const path = terminalPath(chat.id, grid, attach?.id)
-      const headers = { authorization: `Bearer ${s.token}`, ...socketSignature(device, path, Base64Url.encode(getRandomBytes(18))) }
+      const headers = { authorization: `Bearer ${s.token}`, ...socketSignature(device, path, c, Base64Url.encode(getRandomBytes(18))) }
       const Ctor = globalThis.WebSocket as unknown as NativeWebSocket
       const ws = new Ctor(`${device.server.replace(/^http/, "ws")}${path}`, undefined, { headers })
       ws.binaryType = "arraybuffer"
@@ -159,7 +159,7 @@ function Screen() {
   const resume = async () => {
     if (!shell) return
     const ok = await confirmIdentity(t("mobile.terminal.continue"), t("mobile.cancel")).catch(() => "failed" as const)
-    if (ok === "ok") await open(shell)
+    if (ok === "ok") await signedAction((c) => open(c, shell))
   }
   const send = (d: string) => {
     if (!d || socket.current?.readyState !== 1) return
@@ -353,8 +353,8 @@ function Screen() {
         title={shell && phase === "closed" ? t("mobile.terminal.reopenTitle", { n: shell.n }) : t("mobile.terminal.openTitle", { project: name })}
         consequence={t("mobile.terminal.openBody", { folder })}
         verb={t("mobile.terminal.openVerb")}
-        onConfirm={async () => {
-          await open(asking === "new" ? undefined : shell)
+        onConfirm={async (c) => {
+          await open(c, asking === "new" ? undefined : shell)
           setAsking(undefined)
         }}
         onClose={() => {

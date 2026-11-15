@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { View } from "react-native"
 import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
 import { useLink } from "./link.tsx"
-import { type ConfirmProblem, problemOf, signedAction } from "./signed.ts"
+import { type Confirmation, type ConfirmProblem, problemOf, signedAction } from "./signed.ts"
 import { space } from "./theme.ts"
 import { Button, Notice, Sheet, T } from "./ui.tsx"
 
@@ -21,7 +21,7 @@ type Props = {
   verb: string // the button's verb ("Take over")
   preview?: ReactNode
   ready?: boolean // false: something in the preview is still missing (a commit's message)
-  onConfirm: () => Promise<void> // runs signed, after the lock
+  onConfirm: (c: Confirmation) => Promise<void> // runs after the lock, with this action's right to sign
   onClose: () => void
   onCancelled?: () => void // the lock said no (the browser keeps watching)
 }

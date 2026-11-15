@@ -13,6 +13,7 @@ import { Chevron } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { LinkSheet } from "./markdown.tsx"
 import { gitBranch, gitCommit, gitDraft, gitPr, gitPush, gitStatus } from "./server.ts"
+import type { Confirmation } from "./signed.ts"
 import { color, margin, radius, size, space, type } from "./theme.ts"
 import { Button, Empty, MONO, Notice, SkeletonRows, T, styles as ui } from "./ui.tsx"
 import { membersOf } from "./view.ts"
@@ -74,13 +75,13 @@ export function GitPane({ chat, onBranch, onAsk }: { chat: Chat; onBranch: (b: s
     if (a === "pr" && !title) draft("pr")
   }
   // The action, signed (ConfirmAct runs it after the lock); git's refusal shows apart, with the agent's help for conflicts.
-  const run = async () => {
+  const run = async (c: Confirmation) => {
     if (!device || !action) return
     try {
-      if (action === "commit") await gitCommit(device, chat.id, message.trim())
-      else if (action === "push") await gitPush(device, chat.id)
-      else if (action === "pr") setPrUrl((await gitPr(device, chat.id, title.trim(), body)).url)
-      else await gitBranch(device, chat.id, branch.trim())
+      if (action === "commit") await gitCommit(device, chat.id, message.trim(), c)
+      else if (action === "push") await gitPush(device, chat.id, c)
+      else if (action === "pr") setPrUrl((await gitPr(device, chat.id, title.trim(), body, c)).url)
+      else await gitBranch(device, chat.id, branch.trim(), c)
       setDone(t(`mobile.work.gitDone.${action}`))
       if (action === "commit") setMessage("")
       if (action === "branch") setBranch("")
