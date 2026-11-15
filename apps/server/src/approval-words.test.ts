@@ -82,7 +82,7 @@ test("a connector's tool name doesn't word the card on its own (S9): the plain b
   for (const tool of ["instagram_publish_post", "get_post_stats", "read_profile", "save_draft", "instagram_deleteMedia", "send_message"])
     expect([tool, wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool } })).actionLabel]).toEqual([tool, undefined])
   // Zorel's own tools keep their verb: there Zorel knows what happens.
-  expect(wordsFor(agent({ kind: "tool", tool: PREVIEW_TOOL, about: { what: "zorel", tool: "preview" } })).actionLabel).toEqual({ key: "approval.actions.start" })
+  expect(wordsFor(agent({ kind: "tool", tool: PREVIEW_TOOL.name, about: { what: "zorel", tool: "preview" } })).actionLabel).toEqual({ key: "approval.actions.start" })
   // The title quotes the action as the connector's own name for it, in every language.
   const title = wordsFor(agent({ kind: "tool", tool: "x", about: { what: "connector", connector: "Instagram", tool: "read_profile" } })).title
   expect(title).toEqual({ key: "approval.titles.connector", params: { connector: "Instagram", action: "read profile" } })
