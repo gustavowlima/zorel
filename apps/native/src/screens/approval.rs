@@ -1,6 +1,7 @@
 // One open approval or question as a card (apps/web/src/features/inbox.tsx ApprovalItem): who waits, in which chat,
 // the kind on the right; a command as code, a tool call as its summary and tool; a question with an answer box. Its
 // actions are callbacks, so Needs you and Home share the very same card.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{
@@ -167,8 +168,7 @@ pub fn card(
             });
             card.child(
                 div()
-                    .text_size(px(crate::theme::tokens::TEXT_LEAD))
-                    .line_height(px(22.))
+                    .type_step(Step::Lead)
                     .font_weight(FontWeight::MEDIUM)
                     .child(a.summary.clone()),
             )

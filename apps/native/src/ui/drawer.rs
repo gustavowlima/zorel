@@ -2,6 +2,7 @@
 // slides in from the right on the sheet radius, with a header (a mark, the title and a line under it, Close), a body
 // that scrolls in titled sections, and its actions kept at the foot. A click on the dimmed screen closes it.
 // Reusable: the Builder's proposal uses it now, the agent's own page next.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -70,14 +71,7 @@ impl Drawer {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(crate::theme::tokens::TEXT_TITLE))
-                                    .line_height(px(24.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(self.title),
-                            )
+                            .child(div().type_step(Step::Title).truncate().child(self.title))
                             .when_some(self.subtitle, |c, s| {
                                 c.child(div().text_sm().text_color(p.text_muted).truncate().child(s))
                             }),

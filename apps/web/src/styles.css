@@ -60,6 +60,13 @@
   --z-text-lead: 15px;
   --z-text-title: 17px;
   --z-text-display: 26px;
+  /* Each step's line height (whole pixels), read with its size: the web's text-* line heights, the native type_step. */
+  --z-leading-label: 16px;
+  --z-leading-small: 18px;
+  --z-leading-body: 21px;
+  --z-leading-lead: 23px;
+  --z-leading-title: 24px;
+  --z-leading-display: 32px;
   --z-control-h: 36px;
   --z-control-h-sm: 30px;
   --z-control-h-xs: 26px;
@@ -325,18 +332,18 @@
   --radius-2xl: var(--z-radius-sheet);
   /* Six type steps (spec 018): label 11.5, small 12.5, body 14, lead 15, title 17, display 26; whole-pixel lines. */
   --text-xs: var(--z-text-label);
-  --text-xs--line-height: 16px;
+  --text-xs--line-height: var(--z-leading-label);
   --text-sm: var(--z-text-small);
-  --text-sm--line-height: 18px;
+  --text-sm--line-height: var(--z-leading-small);
   --text-base: var(--z-text-body);
-  --text-base--line-height: 21px;
+  --text-base--line-height: var(--z-leading-body);
   --text-lg: var(--z-text-lead);
-  --text-lg--line-height: 23px;
+  --text-lg--line-height: var(--z-leading-lead);
   --text-title: var(--z-text-title);
-  --text-title--line-height: 24px;
+  --text-title--line-height: var(--z-leading-title);
   --text-title--letter-spacing: -0.018em;
   --text-display: var(--z-text-display);
-  --text-display--line-height: 32px;
+  --text-display--line-height: var(--z-leading-display);
   --text-display--letter-spacing: -0.03em;
   /* The conversation: a reading column (~75 characters a line) and a size of its own, a step above the UI's 13px. */
   --text-chat: 14px;

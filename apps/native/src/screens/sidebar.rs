@@ -5,6 +5,7 @@
 // state, open projects and closed sections are remembered (state/prefs.rs).
 // Row menus and new project: sidebar_actions.rs; the foot (where you work, usage, pause, settings): sidebar_foot.rs.
 // Every place has its screen; a place without a route would show disabled.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -793,8 +794,7 @@ impl Sidebar {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(crate::theme::tokens::TEXT_LEAD))
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .type_step(Step::Lead)
                                 .text_color(p.text)
                                 .child(t!("app.name").into_owned()),
                         )

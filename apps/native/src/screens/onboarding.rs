@@ -4,6 +4,7 @@
 // faces, the words rising in; then connecting an AI (Claude, ChatGPT, Gemini: found, installed from the
 // official source or signed in from here; other AIs in Providers); then the first agent, made in the app's Builder.
 // "Set up later" makes a general agent instead. Once the first agent exists, a ready screen says how to go on.
+use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 use std::collections::HashSet;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -743,8 +744,8 @@ fn heading(title: String, lede: String, p: &Palette) -> Div {
         )
         .child(
             div()
-                .text_size(px(crate::theme::tokens::TEXT_LEAD))
-                .line_height(px(23.))
+                .type_step(TypeScale::Lead)
+                .font_weight(FontWeight::NORMAL)
                 .text_color(p.text_secondary)
                 .child(lede),
         )

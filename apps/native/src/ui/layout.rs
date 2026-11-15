@@ -1,5 +1,6 @@
 // Layout pieces (apps/web/src/ui/layout.tsx): a card is the surface tone with the card radius and a hairline; a row
 // sits inside it with the row radius (card radius − inset, concentric).
+use crate::ui::type_scale::{Step, TypeStep};
 use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
@@ -91,8 +92,7 @@ pub fn count_pill(p: &Palette, n: usize) -> Div {
         .px(px(space::X2))
         .rounded_full()
         .bg(p.bg_control)
-        .text_size(px(tokens::TEXT_LABEL))
-        .font_weight(FontWeight::MEDIUM)
+        .type_step(Step::Label)
         .text_color(p.text_secondary)
         .child(n.to_string())
 }
@@ -107,8 +107,7 @@ pub fn badge(p: &Palette, dot: Rgba, label: String) -> Div {
         .px(px(space::X2_5))
         .rounded_full()
         .bg(p.bg_control)
-        .text_size(px(tokens::TEXT_LABEL))
-        .font_weight(FontWeight::MEDIUM)
+        .type_step(Step::Label)
         .text_color(p.text_secondary)
         .child(div().size(px(space::X1_5)).rounded_full().bg(dot))
         .child(label)
@@ -139,13 +138,7 @@ pub fn lead_section(
                         .flex()
                         .items_center()
                         .gap(px(space::X2))
-                        .child(
-                            div()
-                                .text_size(px(tokens::TEXT_LEAD))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(p.text)
-                                .child(title),
-                        )
+                        .child(div().type_step(Step::Lead).text_color(p.text).child(title))
                         .children(count),
                 )
                 .children(action),

@@ -3,6 +3,7 @@
 // first two, decided in place), who is working now and what the routines brought today. One column on the page width,
 // everything on its left edge. While the lists load each section shows its skeleton (never a false "all clear"); with
 // nothing in any section yet, one "Start here" block with ideas stands in for the three empty ones.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::{collections::HashMap, rc::Rc};
 
 use gpui_kit::{assets::IconName, base::input::TextareaState, prelude::FluentBuilder, *};
@@ -703,7 +704,7 @@ impl Home {
         }
         // Like the other sections: the title (and since when) above, the rows in a card.
         let since = div()
-            .text_size(px(tokens::TEXT_SMALL))
+            .type_step(Step::Small)
             .text_color(p.text_muted)
             .child(t!("home.todaySince", time = format::time(today.from, now, l)).into_owned())
             .into_any_element();
@@ -771,15 +772,10 @@ impl Home {
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
+                                .child(div().type_step(Step::Lead).child(t!("home.start.title").into_owned()))
                                 .child(
                                     div()
-                                        .text_size(px(tokens::TEXT_LEAD))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(t!("home.start.title").into_owned()),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(tokens::TEXT_SMALL))
+                                        .type_step(Step::Small)
                                         .text_color(p.text_muted)
                                         .child(t!("home.start.hint").into_owned()),
                                 ),
@@ -875,17 +871,12 @@ impl Home {
                                             .gap(px(space::X1))
                                             .min_w_0()
                                             .child(
-                                                div()
-                                                    .text_size(px(tokens::TEXT_SMALL))
-                                                    .text_color(p.text_muted)
-                                                    .child(greeting),
+                                                div().type_step(Step::Small).text_color(p.text_muted).child(greeting),
                                             )
                                             .child(
                                                 div()
                                                     // --text-display (GPUI has no letter-spacing for its -0.03em).
-                                                    .text_size(px(tokens::TEXT_DISPLAY))
-                                                    .line_height(px(32.))
-                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .type_step(Step::Display)
                                                     .child(t!("home.title").into_owned()),
                                             ),
                                     )

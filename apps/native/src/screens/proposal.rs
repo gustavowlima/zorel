@@ -3,6 +3,7 @@
 // face, name, role and "proposed by the Builder", what it does, its model and access; Create (as proposed or as
 // edited), Edit first (model and access, inline) and Discard. Pure drawing: the chat screen owns the state and passes
 // what each button does.
+use crate::ui::type_scale::{Step, TypeStep};
 use std::rc::Rc;
 
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -51,12 +52,7 @@ pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) 
                 .items_center()
                 .gap(px(space::X1_5))
                 .max_w(px(420.))
-                .child(
-                    div()
-                        .text_size(px(crate::theme::tokens::TEXT_TITLE))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(name),
-                )
+                .child(div().type_step(Step::Title).child(name))
                 .child(
                     div()
                         .text_color(p.text_muted)

@@ -1,0 +1,88 @@
+// The six type steps (DESIGN.md › The Six Steps Rule; styles.css --z-text-* and --z-leading-*): each step's size,
+// line height and default weight, applied together, so a screen never pairs a size with a hand-picked line height.
+// One scale for the web and this client. A block that needs another weight sets it after `type_step`.
+use gpui_kit::*;
+
+use crate::theme::tokens;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Labels and counts in a pill (11.5 / 16, medium).
+    Label,
+    /// Metadata and hints (12.5 / 18).
+    Small,
+    /// Reading and controls (14 / 21).
+    Body,
+    /// Home's section titles, a card's title (15 / 23, semibold).
+    Lead,
+    /// A page's or a dialog's title (17 / 24, semibold).
+    Title,
+    /// Home's and the first run's headline (26 / 32, semibold).
+    Display,
+}
+
+impl Step {
+    pub fn size(self) -> f32 {
+        match self {
+            Step::Label => tokens::TEXT_LABEL,
+            Step::Small => tokens::TEXT_SMALL,
+            Step::Body => tokens::TEXT_BODY,
+            Step::Lead => tokens::TEXT_LEAD,
+            Step::Title => tokens::TEXT_TITLE,
+            Step::Display => tokens::TEXT_DISPLAY,
+        }
+    }
+
+    pub fn leading(self) -> f32 {
+        match self {
+            Step::Label => tokens::LEADING_LABEL,
+            Step::Small => tokens::LEADING_SMALL,
+            Step::Body => tokens::LEADING_BODY,
+            Step::Lead => tokens::LEADING_LEAD,
+            Step::Title => tokens::LEADING_TITLE,
+            Step::Display => tokens::LEADING_DISPLAY,
+        }
+    }
+
+    pub fn weight(self) -> FontWeight {
+        match self {
+            Step::Label => FontWeight::MEDIUM,
+            Step::Small | Step::Body => FontWeight::NORMAL,
+            Step::Lead | Step::Title | Step::Display => FontWeight::SEMIBOLD,
+        }
+    }
+}
+
+/// `.type_step(Step::Display)`: size, line height and the step's weight at once.
+pub trait TypeStep: Styled + Sized {
+    fn type_step(self, step: Step) -> Self {
+        self.text_size(px(step.size()))
+            .line_height(px(step.leading()))
+            .font_weight(step.weight())
+    }
+}
+
+impl<T: Styled> TypeStep for T {}
+
+#[cfg(test)]
+mod tests {
+    use super::Step;
+
+    #[test]
+    fn every_line_is_taller_than_its_text_and_grows_with_it() {
+        let steps = [
+            Step::Label,
+            Step::Small,
+            Step::Body,
+            Step::Lead,
+            Step::Title,
+            Step::Display,
+        ];
+        for s in steps {
+            assert!(s.leading() > s.size(), "{s:?}");
+        }
+        for pair in steps.windows(2) {
+            assert!(pair[1].size() > pair[0].size() && pair[1].leading() > pair[0].leading());
+        }
+    }
+}

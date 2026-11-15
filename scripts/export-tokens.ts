@@ -78,7 +78,7 @@ const NATIVE = new Set(
   bg-control bg-control-hover bg-hover bg-field bg-code border border-strong select select-line text text-secondary
   text-muted text-dim accent accent-hover accent-text accent-soft accent-faint accent-line success success-faint warning
   wait-soft danger danger-soft diff-add diff-del on-accent bg-float overlay agent-1 agent-2 agent-3 agent-4 agent-5 agent-6
-  font-size text-label text-small text-body text-lead text-title text-display highlight control-h control-h-sm control-h-xs control-h-lg field-h nav-h nav-h-tall row-h radius-control
+  font-size text-label text-small text-body text-lead text-title text-display leading-label leading-small leading-body leading-lead leading-title leading-display highlight control-h control-h-sm control-h-xs control-h-lg field-h nav-h nav-h-tall row-h radius-control
   radius-control-sm radius-row radius-seg radius-card inset-card radius-sheet radius-tag eye-w eye-h eye-gap eye-lift
   ring-w ring-turn`
     .split(/\s+/)

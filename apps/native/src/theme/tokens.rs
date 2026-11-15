@@ -374,6 +374,18 @@ pub const TEXT_TITLE: f32 = 17.0;
 /// px
 pub const TEXT_DISPLAY: f32 = 26.0;
 /// px
+pub const LEADING_LABEL: f32 = 16.0;
+/// px
+pub const LEADING_SMALL: f32 = 18.0;
+/// px
+pub const LEADING_BODY: f32 = 21.0;
+/// px
+pub const LEADING_LEAD: f32 = 23.0;
+/// px
+pub const LEADING_TITLE: f32 = 24.0;
+/// px
+pub const LEADING_DISPLAY: f32 = 32.0;
+/// px
 pub const CONTROL_H: f32 = 36.0;
 /// px
 pub const CONTROL_H_SM: f32 = 30.0;
