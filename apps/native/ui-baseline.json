@@ -6,7 +6,6 @@
     "px(crate::ui::header::HEIGHT)": 1,
     "px(MIN_WINDOW.0)": 1,
     "px(MIN_WINDOW.1)": 1,
-    "px(px(space::X4))": 1,
     "px(theme::tokens::FONT_SIZE)": 2,
     "px(theme::tokens::RADIUS_CARD - 1.)": 1,
     "px(theme::tokens::RADIUS_CARD)": 1,
@@ -14,51 +13,31 @@
     "px(TRAFFIC_LIGHTS_X)": 1,
     "px(TRAFFIC_LIGHTS_Y)": 1
   },
-  "src/screens/agent_page.rs": {
-    "px(px(space::X6))": 1
-  },
   "src/screens/agent_page/activity.rs": {
-    "px(32.)": 1,
-    "px(px(space::X3))": 1
-  },
-  "src/screens/agent_page/memory.rs": {
-    "px(px(space::X3))": 1
+    "px(32.)": 1
   },
   "src/screens/agent_page/tools.rs": {
-    "px(LEAD)": 1,
-    "px(px(space::X3))": 2
+    "px(LEAD)": 1
   },
   "src/screens/agent_page/work.rs": {
     "px(16.)": 2,
-    "px(8.)": 1,
-    "px(px(space::X3))": 1
+    "px(8.)": 1
   },
   "src/screens/agents.rs": {
-    "px(28.)": 1,
-    "px(px(space::X6))": 1
-  },
-  "src/screens/approval.rs": {
-    "px(px(space::X2))": 1,
-    "px(px(space::X4))": 1
+    "px(28.)": 1
   },
   "src/screens/browser.rs": {
     "px((f32::from(window.viewport_size().height) - 150.).max(200.) * 1.6)": 1,
     "px(120.)": 1,
     "px(16.)": 1,
-    "px(180.)": 1,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X2))": 2,
-    "px(px(space::X3))": 3,
-    "px(px(space::X6))": 1
+    "px(180.)": 1
   },
   "src/screens/builder.rs": {
     "px(380.)": 1
   },
   "src/screens/chat.rs": {
     "px(360.)": 1,
-    "px(COLUMN)": 2,
-    "px(px(space::X3))": 2,
-    "px(px(space::X6))": 2
+    "px(COLUMN)": 2
   },
   "src/screens/chat/access.rs": {
     "px(384.)": 1,
@@ -68,12 +47,7 @@
     ".size(16.)": 1,
     "px(200.)": 1,
     "px(240.)": 1,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 1,
     "px(THUMB_H)": 2
-  },
-  "src/screens/chat/browser_card.rs": {
-    "px(px(space::X3))": 2
   },
   "src/screens/chat/context.rs": {
     "px(2.)": 1,
@@ -88,9 +62,6 @@
   "src/screens/chat/files.rs": {
     "px(160.)": 1,
     "px(7.)": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 4,
     "px(space::X2 + depth as f32 * 14.)": 1
   },
   "src/screens/chat/git.rs": {
@@ -104,25 +75,18 @@
     "px(48.)": 1,
     "px(7.5)": 1,
     "px(8.)": 1,
-    "px(if last { 0. } else { space::X4 })": 1,
-    "px(px(space::X2))": 1,
-    "px(px(space::X3))": 3
+    "px(if last { 0. } else { space::X4 })": 1
   },
   "src/screens/chat/history.rs": {
-    "px(500.)": 1,
-    "px(px(space::X3))": 2
+    "px(500.)": 1
   },
   "src/screens/chat/receipt.rs": {
-    "px(520.)": 1,
-    "px(px(space::X2))": 1,
-    "px(px(space::X3))": 1
+    "px(520.)": 1
   },
   "src/screens/chat/reply.rs": {
     "px(1.)": 2,
     "px(28.)": 2,
-    "px(576.)": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X3))": 1
+    "px(576.)": 1
   },
   "src/screens/chat/side.rs": {
     "px(-4.)": 1,
@@ -131,47 +95,29 @@
     "px(280.)": 1,
     "px(4.)": 1,
     "px(8.)": 1,
-    "px(px(space::X2))": 3,
-    "px(px(space::X3))": 6,
-    "px(px(space::X4))": 1,
     "px(width)": 1
   },
   "src/screens/chat/task.rs": {
     "px(480.)": 1,
     "px(8.)": 1,
-    "px(px(space::X3))": 1,
-    "px(px(space::X4))": 1,
     "px(theme::tokens::RADIUS_CARD)": 1
-  },
-  "src/screens/chat/work.rs": {
-    "px(px(space::X2_5))": 1
   },
   "src/screens/composer.rs": {
     "px(180.)": 1,
     "px(220.)": 1,
     "px(if self.large { crate::theme::tokens::TEXT_LEAD } else { crate::theme::tokens::TEXT_BODY })": 1,
     "px(if self.large { space::X3 } else { space::X2_5 })": 1,
-    "px(if self.large { space::X4 } else { space::X3 })": 1,
-    "px(px(if self.large { space::X4 } else { space::X3 }))": 1,
-    "px(px(space::X1))": 3,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 1
+    "px(if self.large { space::X4 } else { space::X3 })": 1
   },
   "src/screens/home.rs": {
-    "px(384.)": 1,
-    "px(px(space::X7))": 1
+    "px(384.)": 1
   },
   "src/screens/home/scope.rs": {
     "px(-6.)": 1,
-    "px(192.)": 1,
-    "px(px(space::X1))": 1
-  },
-  "src/screens/home/sections.rs": {
-    "px(px(space::X3))": 1
+    "px(192.)": 1
   },
   "src/screens/inbox.rs": {
-    ".size(24.)": 1,
-    "px(px(space::X6))": 1
+    ".size(24.)": 1
   },
   "src/screens/members.rs": {
     ".border_2()": 1,
@@ -180,17 +126,12 @@
     "px(320.)": 1,
     "px(480.)": 1,
     "px(6.)": 1,
-    "px(if rule { space::X2_5 } else { space::X1 })": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X2))": 6
+    "px(if rule { space::X2_5 } else { space::X1 })": 1
   },
   "src/screens/memory/facts.rs": {
     ".size(16.)": 1,
     "px(220.)": 1,
     "px(520.)": 1,
-    "px(px(space::X3))": 2,
-    "px(px(space::X4))": 1,
-    "px(px(space::X6))": 1,
     "px(theme::tokens::RADIUS_CARD)": 2
   },
   "src/screens/memory/map.rs": {
@@ -205,10 +146,6 @@
     "px(4.)": 1,
     "px(5.)": 1,
     "px(8.)": 2,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 2,
-    "px(px(space::X5))": 1,
-    "px(px(space::X6))": 2,
     "px(r * 2.)": 2,
     "px(ring * 2.)": 2,
     "px(ring)": 1,
@@ -229,22 +166,14 @@
     "px(300.)": 1,
     "px(32.)": 1,
     "px(420.)": 1,
-    "px(px(space::X2))": 1,
-    "px(px(space::X3))": 3,
-    "px(px(space::X6))": 2,
     "px(theme::tokens::RADIUS_ROW)": 1
-  },
-  "src/screens/memory_chip.rs": {
-    "px(px(space::X3))": 1
   },
   "src/screens/model_picker.rs": {
     "px(18.)": 1,
     "px(2.)": 2,
     "px(400.)": 1,
     "px(448.)": 1,
-    "px(60.)": 1,
-    "px(px(space::X2_5))": 5,
-    "px(px(space::X3))": 1
+    "px(60.)": 1
   },
   "src/screens/onboarding.rs": {
     ".border_4()": 1,
@@ -263,9 +192,6 @@
     "px(64.)": 1,
     "px(BAND_H)": 1,
     "px(CARD_W)": 1,
-    "px(px(space::X1_5))": 2,
-    "px(px(space::X3))": 1,
-    "px(px(space::X6))": 3,
     "px(side)": 1,
     "px(SIZE * crate::ui::mark::pop(t).max(0.))": 1,
     "px(SIZE)": 2,
@@ -277,18 +203,11 @@
     "px(theme::tokens::RADIUS_SHEET)": 1
   },
   "src/screens/palette.rs": {
-    "px(576.)": 1,
-    "px(px(space::X2_5))": 2,
-    "px(px(space::X4))": 2
-  },
-  "src/screens/project.rs": {
-    "px(px(space::X3))": 1,
-    "px(px(space::X6))": 1
+    "px(576.)": 1
   },
   "src/screens/proposal.rs": {
     ".size(36.)": 2,
-    "px(420.)": 1,
-    "px(px(space::X3))": 1
+    "px(420.)": 1
   },
   "src/screens/routines/create.rs": {
     "px(120.)": 1
@@ -298,8 +217,6 @@
     "px(18.)": 1,
     "px(2.)": 1,
     "px(36.)": 1,
-    "px(px(space::X3))": 1,
-    "px(px(space::X4))": 2,
     "px(theme::tokens::CONTROL_H_SM)": 1,
     "px(theme::tokens::RADIUS_CARD)": 1,
     "px(theme::tokens::RADIUS_CONTROL)": 1
@@ -309,15 +226,11 @@
     "px(2.)": 1,
     "px(item.depth as f32 * INDENT)": 1,
     "px(line_depth as f32 * INDENT + LINE_X)": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X4))": 2,
-    "px(px(space::X6))": 1,
     "px(theme::tokens::RADIUS_CARD)": 1
   },
   "src/screens/routines/flow/fields.rs": {
     "px(160.)": 1,
     "px(36.)": 1,
-    "px(px(space::X3))": 1,
     "px(theme::tokens::RADIUS_CONTROL)": 1
   },
   "src/screens/routines/flow/kinds.rs": {
@@ -328,21 +241,14 @@
     "px(1.)": 1,
     "px(28.)": 1,
     "px(480.)": 1,
-    "px(px(space::X2))": 1,
-    "px(px(space::X3))": 3,
-    "px(px(space::X4))": 1,
-    "px(px(space::X6))": 1,
     "px(theme::tokens::RADIUS_CARD)": 1,
     "px(theme::tokens::RADIUS_CONTROL)": 2
   },
   "src/screens/routines/mod.rs": {
-    "px(px(space::X3))": 1,
-    "px(px(space::X6))": 1,
     "px(TIME_LANE)": 1
   },
   "src/screens/routines/runs.rs": {
     "px(8.)": 1,
-    "px(px(space::X3))": 1,
     "px(theme::tokens::RADIUS_ROW)": 1
   },
   "src/screens/routines/sheet.rs": {
@@ -375,9 +281,6 @@
     "px(HEAD_H)": 1,
     "px(HOUR_PX / 2.)": 1,
     "px(HOURS_W)": 2,
-    "px(px(space::X1_5))": 2,
-    "px(px(space::X1))": 1,
-    "px(px(space::X6))": 1,
     "px(theme::tokens::RADIUS_CARD)": 1,
     "px(top_of(day_start))": 1,
     "px(top_of(now_minutes) - 1.)": 1,
@@ -389,27 +292,20 @@
     "px(220.)": 1,
     "px(24.)": 1,
     "px(240.)": 2,
-    "px(px(space::X3))": 1,
     "px(theme::tokens::RADIUS_CONTROL)": 1
   },
   "src/screens/settings/channels.rs": {
     "px(220.)": 1,
-    "px(560.)": 1,
-    "px(px(space::X2))": 1
+    "px(560.)": 1
   },
   "src/screens/settings/connectors.rs": {
-    "px(6.)": 2,
-    "px(px(space::X4))": 2
+    "px(6.)": 2
   },
   "src/screens/settings/mod.rs": {
     "px(1.)": 2,
     "px(224.)": 1,
     "px(520.)": 1,
     "px(inset)": 2,
-    "px(px(side))": 1,
-    "px(px(space::X2_5))": 1,
-    "px(px(space::X3))": 1,
-    "px(px(space::X8))": 1,
     "px(side)": 1,
     "px(theme::tokens::INSET_CARD)": 1,
     "px(theme::tokens::RADIUS_CARD)": 1,
@@ -424,7 +320,6 @@
     "px(64.)": 1,
     "px(72.)": 1,
     "px(8.)": 2,
-    "px(px(space::X2_5))": 1,
     "px(theme::tokens::RADIUS_CARD)": 2
   },
   "src/screens/settings/providers.rs": {
@@ -433,17 +328,13 @@
     "px(180.)": 1,
     "px(30.)": 1,
     "px(34.)": 2,
-    "px(6.)": 2,
-    "px(px(space::X1_5))": 2,
-    "px(px(space::X2))": 3,
-    "px(px(space::X3))": 2
+    "px(6.)": 2
   },
   "src/screens/settings/servers.rs": {
     "px(150.)": 1
   },
   "src/screens/settings/skills.rs": {
     "px(0.)": 2,
-    "px(px(space::X3))": 2,
     "px(theme::tokens::RADIUS_CARD)": 2,
     "px(theme::tokens::RADIUS_ROW)": 2
   },
@@ -455,7 +346,6 @@
     "px(6.)": 1,
     "px(8.)": 2,
     "px(80.)": 1,
-    "px(px(space::X3))": 2,
     "px(theme::tokens::RADIUS_ROW)": 1
   },
   "src/screens/sidebar.rs": {
@@ -473,11 +363,7 @@
     "px(if folded { RAIL_WIDTH } else { OPEN_WIDTH })": 1,
     "px(if folded { space::X2 } else { space::X4 })": 1,
     "px(if open { 0. } else { -90. })": 1,
-    "px(NARROW)": 1,
-    "px(px(crate::ui::collapse::GUTTER))": 1,
-    "px(px(if folded { (RAIL_WIDTH - RAIL_ITEM) / 2. } else { space::X3 }))": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X2_5))": 2
+    "px(NARROW)": 1
   },
   "src/screens/sidebar/rows.rs": {
     "px(20.)": 1
@@ -498,7 +384,6 @@
     "px(col as f32 * cell_w)": 1,
     "px(FONT_SIZE)": 2,
     "px(LINE_H)": 5,
-    "px(px(space::X2))": 1,
     "px(row as f32 * LINE_H)": 1
   },
   "src/screens/usage.rs": {
@@ -510,9 +395,7 @@
     "px(40.)": 1,
     "px(44.)": 1,
     "px(8.)": 1,
-    "px(80.)": 1,
-    "px(px(space::X3))": 1,
-    "px(px(space::X8))": 2
+    "px(80.)": 1
   },
   "src/ui/brand.rs": {
     "px((size * 0.28).round())": 1,
@@ -525,8 +408,7 @@
     "px(height)": 2,
     "px(icon_size * 0.7)": 1,
     "px(if self.round { height / 2. } else { radius })": 1,
-    "px(pad)": 1,
-    "px(px(pad))": 1
+    "px(pad)": 1
   },
   "src/ui/chart.rs": {
     ".border_2()": 1,
@@ -550,7 +432,6 @@
     "px(axis_w)": 3,
     "px(cx_ - r)": 1,
     "px(cy_ - r)": 1,
-    "px(px(12.))": 1,
     "px(r * 2.)": 1,
     "px(t * h)": 1,
     "px(w - x + 12.)": 1,
@@ -562,22 +443,17 @@
     "px(-GUTTER)": 1,
     "px(0.)": 1,
     "px(GUTTER)": 1,
-    "px(if open { full } else { 0. })": 1,
-    "px(px(GUTTER))": 1
+    "px(if open { full } else { 0. })": 1
   },
   "src/ui/dialog.rs": {
-    "px()": 1,
     "px(self)": 1,
     "px(width.px())": 1
   },
   "src/ui/diff.rs": {
     "px(14.)": 1,
-    "px(36.)": 1,
-    "px(px(space::X3))": 1
+    "px(36.)": 1
   },
   "src/ui/drawer.rs": {
-    "px(px(space::X3))": 1,
-    "px(px(space::X5))": 3,
     "px(WIDTH)": 1
   },
   "src/ui/face.rs": {
@@ -602,19 +478,13 @@
     "px(x - dot / 2. - tokens::RING_W)": 1,
     "px(y - dot / 2. - tokens::RING_W)": 1
   },
-  "src/ui/field.rs": {
-    "px(px(space::X2_5))": 2
-  },
   "src/ui/folder_browser.rs": {
     "px(0.)": 2,
-    "px(LIST_H)": 1,
-    "px(px(space::X1_5))": 1,
-    "px(px(space::X2_5))": 2
+    "px(LIST_H)": 1
   },
   "src/ui/header.rs": {
     "px(420.)": 1,
     "px(HEIGHT)": 1,
-    "px(px(space::X3))": 1,
     "px(space::X3 + self.inset)": 1
   },
   "src/ui/icon.rs": {
@@ -624,10 +494,6 @@
     "px(0.)": 2,
     "px(crate::ui::header::HEIGHT)": 1,
     "px(LIGHTS + space::X3)": 1
-  },
-  "src/ui/layout.rs": {
-    "px(px(space::X2_5))": 2,
-    "px(px(space::X2))": 1
   },
   "src/ui/loader.rs": {
     "px(self.size)": 1
@@ -650,8 +516,7 @@
     "px(MIN_COL * cols as f32)": 1,
     "px(MIN_COL)": 1,
     "px(PAD * 0.66)": 1,
-    "px(PAD)": 1,
-    "px(px(PAD))": 1
+    "px(PAD)": 1
   },
   "src/ui/menu.rs": {
     ".border_2()": 1,
@@ -665,7 +530,6 @@
     "px(480.)": 1,
     "px(640.)": 1,
     "px(8.)": 2,
-    "px(px(space::X2_5))": 1,
     "px(space::X1 * (1. - t))": 1
   },
   "src/ui/motion.rs": {
@@ -693,7 +557,6 @@
   "src/ui/reorder.rs": {
     "px(from * (1. - t))": 1,
     "px(gap)": 1,
-    "px(px(crate::ui::space::X2_5))": 1,
     "px(row.width)": 1
   },
   "src/ui/ring.rs": {
@@ -710,13 +573,10 @@
     "px(384.)": 1,
     "px(back_r)": 1,
     "px(boxed)": 1,
-    "px(card_r)": 1,
-    "px(px(space::X4))": 1,
-    "px(px(space::X6))": 1
+    "px(card_r)": 1
   },
   "src/ui/segmented.rs": {
     "px(OPTION_H)": 2,
-    "px(px(space::X2_5))": 1,
     "px(TRACK)": 3
   },
   "src/ui/select.rs": {
@@ -725,8 +585,7 @@
     "px(280.)": 1,
     "px(320.)": 1,
     "px(6.)": 1,
-    "px(if query.is_some() { 256. } else { 160. })": 1,
-    "px(px(space::X2_5))": 3
+    "px(if query.is_some() { 256. } else { 160. })": 1
   },
   "src/ui/selectable.rs": {
     "px(1.)": 1,
@@ -735,7 +594,6 @@
   "src/ui/skeleton.rs": {
     "px(d)": 1,
     "px(h)": 2,
-    "px(px(space::X3))": 1,
     "px(radius)": 1
   },
   "src/ui/step_tree.rs": {

@@ -158,6 +158,9 @@ describe("the scanner", () => {
     expect(out).not.toContain("px(1.)")
     expect(out).not.toContain("px(3.)")
   })
+  test("the .px() padding method isn't a size; its argument is", () => {
+    expect(hits(".px(px(space::X2_5)).px(px(13.))").map((h) => h.key)).toEqual(["px(13.)"])
+  })
   test("keeps each size as its text, with its line", () => {
     expect(hits("x\n.w(px( 13. ))\n.p_3()").map((h) => [h.key, h.line])).toEqual([
       ["px(13.)", 2],

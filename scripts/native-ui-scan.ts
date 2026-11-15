@@ -100,7 +100,8 @@ export function hits(src: string): Hit[] {
   const lineAt = (at: number) => text.slice(0, at).split("\n").length
   const found: Hit[] = []
   // px( / rems( / Pixels( with their whole argument (balanced parentheses).
-  for (const m of text.matchAll(/\b(px|rems|Pixels)\(/g)) {
+  // Not the `.px(...)` method (horizontal padding): its argument is matched on its own.
+  for (const m of text.matchAll(/(?<![.\w])(px|rems|Pixels)\(/g)) {
     const arg = argument(text, m.index! + m[0].length)
     if (ON_SCALE.test(arg)) continue
     found.push({ key: `${m[1]}(${arg})`, line: lineAt(m.index!) })
