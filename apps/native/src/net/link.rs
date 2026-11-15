@@ -141,6 +141,12 @@ impl Device {
     /// A one-time code for another computer of the same person (10 minutes), signed "<id>.pair.<timestamp>.<nonce>":
     /// a session alone can't make one.
     pub async fn code_for_another(&self, bearer: (&'static str, String)) -> Result<String, LinkError> {
+        self.pairing(bearer).await.map(|p| p.code)
+    }
+
+    /// The same request with all the server answers: the code, when it ends (epoch ms) and the QR's text
+    /// (`{v, url, code, fp}`, the server's key fingerprint in it) that Settings › Phone draws.
+    pub async fn pairing(&self, bearer: (&'static str, String)) -> Result<Pairing, LinkError> {
         let (timestamp, nonce) = (now_ms(), super::random_hex(16));
         let body = json!({
             "timestamp": timestamp,
@@ -153,11 +159,26 @@ impl Device {
             Some(bearer),
         )
         .await?;
-        answer["code"]
+        let code = answer["code"]
             .as_str()
             .map(String::from)
-            .ok_or_else(|| LinkError::Refused("no code".into()))
+            .ok_or_else(|| LinkError::Refused("no code".into()))?;
+        Ok(Pairing {
+            code,
+            expires_at: answer["expiresAt"].as_f64().unwrap_or_default(),
+            qr: answer["qr"].as_str().map(String::from),
+        })
     }
+}
+
+/// A code for another device of the person, as the server made it (POST /api/devices/:id/pair).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pairing {
+    pub code: String,
+    /// When it stops working (epoch ms); 0 when the server didn't say.
+    pub expires_at: f64,
+    /// The QR's text; absent from older servers.
+    pub qr: Option<String>,
 }
 
 /// Pairs with `origin` by a code typed in the app; an invite's code also needs the person's name (else NameNeeded).

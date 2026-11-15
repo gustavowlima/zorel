@@ -7,6 +7,7 @@
 mod audit;
 mod channels;
 pub(crate) mod connectors;
+mod phone;
 pub(crate) mod places;
 mod processes;
 mod providers;
@@ -41,6 +42,7 @@ use crate::{
 pub enum Section {
     General,
     Team,
+    Phone,
     Providers,
     Connectors,
     Skills,
@@ -52,9 +54,10 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 10] = [
+    pub const ALL: [Section; 11] = [
         Section::General,
         Section::Team,
+        Section::Phone,
         Section::Providers,
         Section::Connectors,
         Section::Skills,
@@ -70,6 +73,7 @@ impl Section {
         match self {
             Section::General => "general",
             Section::Team => "team",
+            Section::Phone => "phone",
             Section::Providers => "providers",
             Section::Connectors => "mcp",
             Section::Skills => "skills",
@@ -85,6 +89,7 @@ impl Section {
         match self {
             Section::General => IconName::Settings,
             Section::Team => IconName::Users,
+            Section::Phone => IconName::Link, // the icon set has no phone
             Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
             Section::Skills => IconName::Layers, // not the Memory's brain: the sidebar already has it
@@ -114,6 +119,7 @@ pub struct Settings {
     storage: storage::Storage,
     audit: audit::Audit,
     team: team::Team,
+    phone: phone::Phone,
     /// Whether Zorel opens at login, read from the system once.
     open_at_login: Option<bool>,
 }
@@ -184,6 +190,7 @@ impl Settings {
             storage: Default::default(),
             audit: Default::default(),
             team: Default::default(),
+            phone: Default::default(),
             open_at_login: None,
         };
         this.load_connectors(cx);
@@ -689,6 +696,7 @@ impl Settings {
         let body = match current {
             Section::General => self.general(window, cx),
             Section::Team => self.team_view(window, cx),
+            Section::Phone => self.phone_view(window, cx),
             Section::Providers => self.providers_view(window, cx),
             Section::Connectors => self.connectors_view(window, cx),
             Section::Skills => self.skills_view(window, cx),

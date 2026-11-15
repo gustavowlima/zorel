@@ -758,6 +758,7 @@ export const en = {
     storage: "Storage",
     audit: "Audit log",
     team: "Team",
+    phone: "Phone",
     processes: "Processes",
     general: "General",
     accounts: "Accounts",
@@ -2286,9 +2287,9 @@ export const en = {
     anotherHint: "A code for one more computer of yours. Every device signs in with its own key, kept in its system keychain.",
     anotherMake: "Make a code",
     codeForMe: "On your other computer, in the Zorel app: Add a server… It works once, for 10 minutes.",
-    revoke: "Remove",
-    revokeTitle: "Remove {name}?",
-    revokeBody: "It's signed out at once and can't sign in again. A new code brings it back.",
+    revoke: "Disconnect",
+    revokeTitle: "Disconnect {name}?",
+    revokeBody: "It leaves Zorel right away and can't come back in. A new code brings it back.",
     error: { failed: "That didn't work. Try again." }
   },
   // The first run (spec 015): the person's first agent, before anything else.
@@ -2432,5 +2433,32 @@ export const en = {
       dontAsk: "Don't ask again",
       quit: "Quit"
     }
+  },
+  // Settings › Phone (design spec phase 3 §3).
+  phone: {
+    intro: "Approve requests, reply and follow your team from anywhere.",
+    connect: "Connect your phone",
+    step1: "Install the Zorel app on your phone.",
+    step2: "Open it and tap Scan the QR.",
+    step3: "Point the camera at this square.",
+    validUntil: "Valid until {time}, once.",
+    expired: "This QR expired",
+    newQr: "Make another",
+    typeInstead: "Phone can't scan? Type the code",
+    address: "Address",
+    connected: "Done! {name} is connected.",
+    another: "Connect another",
+    devices: "Your devices",
+    used: "used {when}",
+    since: "connected on {date}",
+    thisComputer: "this computer",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect {name}?",
+    disconnectBody: "It leaves Zorel right away. To use it again, scan a new QR.",
+    none: "No phone connected yet.",
+    noAddress: "For your phone to reach this computer, Zorel needs an internet address: a team server, or access from outside set up.",
+    qrAlt: "QR to connect the phone. If you can't use the camera, use Type the code.",
+    failed: "Couldn't make the QR right now.",
+    loading: "Making the QR"
   }
 }

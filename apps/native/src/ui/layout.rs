@@ -14,6 +14,9 @@ pub const PANEL_W: f32 = 920.;
 /// The message box's menus (design spec phase 3 §2): the + menu, and the @ list.
 pub const MENU_W: f32 = 288.;
 pub const LIST_W: f32 = 320.;
+/// Settings › Phone's QR tile and the white around its squares (design spec phase 3 §3.2).
+pub const QR_SIZE: f32 = 200.;
+pub const QR_MARGIN: f32 = 12.;
 
 pub fn card(p: &Palette) -> Div {
     div()

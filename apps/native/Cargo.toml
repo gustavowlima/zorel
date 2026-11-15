@@ -46,6 +46,7 @@ auto-launch = "0.6.0"
 single-instance = "0.3.3"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] } # team servers: each one's device key in the system keychain (T047)
 p256 = { version = "0.14", features = ["ecdsa"] } # the device key that signs a team server's sessions and approvals (P-256, as the server checks)
+qrcode = { version = "0.14", default-features = false } # Settings › Phone's QR: only the matrix; GPUI draws its squares (no image or SVG features)
 
 [dev-dependencies]
 # Headless windows for UI integration tests (`#[gpui_kit::test]`, `gpui_kit::test`): the same crate, one more feature.

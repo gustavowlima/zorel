@@ -311,6 +311,9 @@
     "px(theme::tokens::RADIUS_CARD)": 1,
     "px(theme::tokens::ROW_H)": 1
   },
+  "src/screens/settings/phone.rs": {
+    "px(v as f32 * module)": 1
+  },
   "src/screens/settings/processes.rs": {
     ".size(36.)": 1,
     "px(10.)": 1,

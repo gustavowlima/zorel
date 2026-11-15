@@ -707,9 +707,9 @@ export const part3 = {
     anotherHint: "Um código para mais um computador seu. Cada aparelho entra com a própria chave, guardada no chaveiro do sistema.",
     anotherMake: "Gerar código",
     codeForMe: "No outro computador, no app Zorel: Adicionar servidor… Vale uma vez, por 10 minutos.",
-    revoke: "Remover",
-    revokeTitle: "Remover {name}?",
-    revokeBody: "Ele sai na hora e não entra mais. Um novo código o traz de volta.",
+    revoke: "Desconectar",
+    revokeTitle: "Desconectar o {name}?",
+    revokeBody: "Ele sai do Zorel na hora e não entra mais. Um novo código o traz de volta.",
     error: { failed: "Não deu certo. Tente de novo." }
   },
   firstRun: {
@@ -850,5 +850,32 @@ export const part3 = {
       dontAsk: "Não perguntar de novo",
       quit: "Sair"
     }
+  },
+  // Ajustes › Celular (spec de design, fase 3 §3).
+  phone: {
+    intro: "Aprove pedidos, responda e acompanhe o time de onde estiver.",
+    connect: "Conectar o seu celular",
+    step1: "Instale o app Zorel no celular.",
+    step2: "Abra e toque em Ler o QR do computador.",
+    step3: "Aponte a câmera para este quadrado.",
+    validUntil: "Vale até {time}, uma vez só.",
+    expired: "Este QR venceu",
+    newQr: "Gerar outro",
+    typeInstead: "O celular não lê o QR? Digitar o código",
+    address: "Endereço",
+    connected: "Pronto! {name} está conectado.",
+    another: "Conectar outro",
+    devices: "Seus aparelhos",
+    used: "usado {when}",
+    since: "conectado em {date}",
+    thisComputer: "este computador",
+    disconnect: "Desconectar",
+    disconnectTitle: "Desconectar o {name}?",
+    disconnectBody: "Ele sai do Zorel na hora. Para usar de novo, é só ler um novo QR.",
+    none: "Nenhum celular conectado ainda.",
+    noAddress: "Para o celular alcançar este computador, o Zorel precisa de um endereço na internet: um servidor de equipe, ou o acesso de fora configurado.",
+    qrAlt: "QR para conectar o celular. Se não puder usar a câmera, use Digitar o código.",
+    failed: "Não deu para gerar o QR agora.",
+    loading: "Gerando o QR"
   }
 }

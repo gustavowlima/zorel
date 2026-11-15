@@ -10,6 +10,7 @@ export const part2 = {
     storage: "Armazenamento",
     audit: "Registro de auditoria",
     team: "Equipe",
+    phone: "Celular",
     processes: "Processos",
     general: "Geral",
     accounts: "Contas",

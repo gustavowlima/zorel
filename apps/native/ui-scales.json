@@ -19,7 +19,9 @@
     "PAGE_W": "760.",
     "PANEL_W": "920.",
     "MENU_W": "288.",
-    "LIST_W": "320."
+    "LIST_W": "320.",
+    "QR_SIZE": "200.",
+    "QR_MARGIN": "12."
   },
   "src/ui/face.rs": {
     "FACE_S": "20.",
