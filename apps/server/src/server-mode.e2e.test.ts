@@ -249,6 +249,30 @@ test("devices (M4): another computer by a code my device signs for; the server's
   expect((await laptop.session()).status).toBe(403)
 })
 
+test("a device decides only signed: the unsigned route and the socket answer as missing and leave the card open", async () => {
+  // An open card in the owner's own chat (the owner signs in with a device, like everyone on a team server).
+  const agent = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>
+  const chat = (await (await post("/api/chats", { projectId: null, agentIds: [agent[0]!.id], model: "claude-cli/sonnet" }, owner)).json()) as { id: string }
+  const turnId = crypto.randomUUID()
+  const approvalId = crypto.randomUUID()
+  a.db.query("INSERT INTO turns (id, chat_id, model, state, created_at) VALUES (?, ?, 'x/y', 'running', ?)").run(turnId, chat.id, Date.now())
+  a.db
+    .query("INSERT INTO approvals (id, chat_id, turn_id, kind, tool, summary, args, created_at, expires_at) VALUES (?, ?, ?, 'command', 'Bash', 'Run ls', 'ls', ?, ?)")
+    .run(approvalId, chat.id, turnId, Date.now(), Date.now() + 60_000)
+  const outcome = () => (a.db.query("SELECT outcome FROM approvals WHERE id = ?").get(approvalId) as { outcome: string | null }).outcome
+
+  expect((await post(`/api/approvals/${approvalId}`, { approve: true }, owner)).status).toBe(404)
+  expect(JSON.stringify(await rpcCall(owner, "decide", { approvalId, outcome: "approved" }))).toContain("ApprovalNotFound")
+  expect(outcome()).toBeNull()
+
+  // The device's signature decides it.
+  const timestamp = Date.now()
+  const nonce = crypto.randomUUID()
+  const signature = await ownerDevice.sign(`${ownerDevice.deviceId}.approve.${approvalId}.approved.${timestamp}.${nonce}`)
+  expect((await post(`/api/devices/${ownerDevice.deviceId}/approve`, { approvalId, outcome: "approved", timestamp, nonce, signature }, owner)).status).toBe(200)
+  expect(outcome()).toBe("approved")
+})
+
 test("lost devices: an admin makes a code for someone's new computer; or runs `zorel-server pair` on the server", async () => {
   const biaId = ((await (await fetch(`${base}/api/team`, { headers: bia })).json()) as { me: { id: string } }).me.id
   expect((await post(`/api/team/members/${biaId}/code`, {}, bia)).status).toBe(403) // members can't

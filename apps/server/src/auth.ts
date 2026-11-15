@@ -16,6 +16,7 @@ export interface Person {
 }
 export interface SignedIn extends Person {
   readonly name: string
+  readonly deviceId?: string | undefined // the device whose signature made this session (devices.ts names it "device:<id>")
 }
 
 // Audit rows written straight to Zorel's table (sign-ins and the team happen outside Zorel's Effect services).
@@ -80,12 +81,15 @@ export type ZorelAuth = ReturnType<typeof makeAuth>
 export const migrateAuth = async (a: ZorelAuth) => (await getMigrations(a.auth.options)).runMigrations()
 
 // Who a request is: its session (cookie, or a device's bearer) and their role in the team; none when signed out or no
-// longer a member (removed people keep no access even if a session survived).
+// longer a member (removed people keep no access even if a session survived). Whether it's a device comes from the
+// session itself, however the token arrived, not from which header carried it.
+const DEVICE_SESSION = /^device:(.+)$/
 export async function personOf(a: ZorelAuth, headers: Headers): Promise<SignedIn | undefined> {
   const session = await a.auth.api.getSession({ headers }).catch(() => null)
   if (!session) return undefined
   const role = roleOf(a, session.user.id)
-  return role ? { id: session.user.id, role, name: session.user.name } : undefined
+  const deviceId = DEVICE_SESSION.exec(session.session.userAgent ?? "")?.[1]
+  return role ? { id: session.user.id, role, name: session.user.name, ...(deviceId && { deviceId }) } : undefined
 }
 export function roleOf(a: ZorelAuth, userId: string): Role | undefined {
   const row = a.db.query("SELECT role FROM auth_members WHERE userId = ? LIMIT 1").get(userId) as { role: string } | null
