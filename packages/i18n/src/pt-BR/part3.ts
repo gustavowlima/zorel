@@ -852,6 +852,7 @@ export const part3 = {
     }
   },
   mobile: {
+    // M1's words, until its screens give way to M2's (removed in the same branch).
     pair: {
       title: "Parear com o Zorel",
       intro: "Digite o endereço do seu servidor Zorel e o código que você recebeu: um convite, ou um gerado no computador em Configurações › Equipe › Conectar outro computador.",
@@ -881,11 +882,6 @@ export const part3 = {
         signed_out: "Este celular foi removido do servidor. Peça um novo código."
       }
     },
-    removed: {
-      title: "Este celular foi removido",
-      body: "{server} não aceita mais este celular. Peça um novo código para parear de novo.",
-      again: "Parear de novo"
-    },
     chats: {
       title: "Conversas",
       empty: "Nenhuma conversa ainda",
@@ -896,7 +892,130 @@ export const part3 = {
       unpairTitle: "Desparear este celular?",
       unpairBody: "Ele esquece {server}. Remova também no computador, em Configurações › Equipe › Aparelhos."
     },
-    state: { running: "Trabalhando", waiting: "Esperando por você", failed: "Falhou" },
+    connect: {
+      welcomeTitle: "Use o Zorel no celular",
+      welcomeBody: "Converse com seu time e aprove pedidos de onde estiver.",
+      scan: "Ler o QR do computador",
+      scanHint: "No computador: Ajustes › Celular",
+      invite: "Recebi um convite",
+      inviteHint: "Toque no link que mandaram para você",
+      manual: "Digitar o código à mão",
+      cameraTitle: "Aponte para o QR do computador",
+      cameraBody: "Ele aparece em Ajustes › Celular, no Zorel do computador.",
+      allowCamera: "Permitir a câmera",
+      cameraWhy: "A câmera só lê o QR.",
+      notZorel: "Este QR não é do Zorel. Peça um novo no computador.",
+      inviteTitle: "Entre no time {team}",
+      inviteBody: "Você vai ver as conversas e poder aprovar pedidos dos agentes.",
+      inviteName: "Como o time vai chamar você?",
+      join: "Entrar",
+      secure: "Conexão segura com {address}",
+      manualTitle: "Digitar o código",
+      manualBody: "No computador, abra Ajustes › Celular para ver o endereço e o código.",
+      address: "Endereço do Zorel",
+      addressExample: "zorel.suaempresa.com.br",
+      addressInvalid: "Digite o endereço seguro (https) do Zorel, como zorel.suaempresa.com.br.",
+      code: "Código",
+      codeExample: "K7Q4-M2XB-9TRD",
+      codeFormat: "O código tem 12 letras e números, como K7Q4-M2XB-9TRD.",
+      person: "Seu nome",
+      phoneName: "Nome deste celular",
+      defaultPhoneName: "Meu celular",
+      connect: "Conectar",
+      connecting: "Conectando com segurança…",
+      retry: "Tentar de novo",
+      wait: "Tentar de novo em {count} s",
+      doneTitle: "Tudo certo, {name}!",
+      doneTitleNoName: "Tudo certo!",
+      doneBody: "Seu celular está conectado ao time {team}.",
+      start: "Começar",
+      tips: {
+        askTitle: "Peça qualquer coisa",
+        askBody: "Escreva como numa conversa. O time faz o resto.",
+        pendingTitle: "Pendências",
+        pendingBody: "Quando um agente precisar do seu OK, aparece aqui.",
+        browserTitle: "Navegador",
+        browserBody: "Veja o que os agentes fazem nos sites e ajude se precisar."
+      },
+      error: {
+        not_a_server: "Não achamos um Zorel neste endereço. Confira com quem enviou o convite.",
+        wrong_server: "Este QR não é do seu Zorel. Peça um novo no computador.",
+        code_invalid: "Este código já foi usado ou expirou. Peça um novo.",
+        name_needed: "Este código é um convite: digite seu nome para entrar.",
+        unreachable: "Sem conexão com o Zorel. Confira a internet e tente de novo.",
+        too_many: "Tentativas demais. Espere um minuto e tente de novo.",
+        refused: "O Zorel não aceitou este celular. Peça um novo código e tente de novo.",
+        signed_out: "Este celular foi desconectado. Peça um novo convite.",
+        clock: "O relógio deste celular está errado. Deixe a hora automática e tente de novo."
+      }
+    },
+    removed: {
+      title: "Este celular foi desconectado",
+      body: "{team} não aceita mais este celular. Peça um novo convite.",
+      again: "Conectar de novo"
+    },
+    tour: {
+      step: "Dica {n} de {total}",
+      menuTitle: "Seu menu fica aqui",
+      menuBody: "Pendências, conversas, o navegador e os ajustes. O ponto laranja avisa quando alguém precisa de você.",
+      composerTitle: "Escreva como numa conversa",
+      composerBody: "Peça qualquer coisa. O time decide quem faz.",
+      gotIt: "Entendi"
+    },
+    menu: {
+      button: { one: "Menu, {count} pendência", other: "Menu, {count} pendências" },
+      buttonNone: "Menu",
+      close: "Fechar o menu",
+      recent: "Recentes",
+      connected: "Conectado",
+      disconnect: "Desconectar este celular",
+      disconnectTitle: "Desconectar este celular?",
+      disconnectBody: "Ele esquece {team}. Remova também no computador, em Ajustes › Celular.",
+      disconnectConfirm: "Desconectar"
+    },
+    recent: {
+      title: "Recentes",
+      emptyTitle: "Nenhuma conversa ainda",
+      emptyBody: "Comece uma conversa aqui embaixo ou no computador.",
+      offlineTitle: "Sem conexão",
+      offlineBody: "Mostrando o que já estava aqui. Tentando de novo…",
+      failed: "Não foi possível carregar as conversas.",
+      retry: "Tentar de novo",
+      untitled: "Nova conversa",
+      by: "{name}: {text}",
+      unread: "não lida",
+      loading: "Carregando as conversas"
+    },
+    state: {
+      running: "Trabalhando",
+      waiting: "Esperando você",
+      failed: "Falhou · toque para ver"
+    },
+    chat: {
+      back: "Voltar para {place}",
+      placeholder: "Mensagem para {name}",
+      placeholderNew: "Peça qualquer coisa…",
+      send: "Enviar",
+      stop: "Parar a resposta de {name}",
+      answers: "{name} responde",
+      pick: "Escolher quem responde. Agora: {name}",
+      whoTitle: "Quem responde?",
+      whoBody: "Se não souber, deixe com {name}, que responde e chama quem for preciso.",
+      recommended: "recomendado",
+      chosen: "escolhido",
+      reconnecting: "Reconectando… a conversa volta onde parou.",
+      notSent: "Não enviada",
+      tryAgain: "Tentar de novo",
+      finished: "{name} terminou de responder",
+      waitingYou: "Esperando você",
+      approveLater: "Aprovar pelo celular chega na próxima versão. Por enquanto, decida no computador.",
+      steps: { one: "{count} passo", other: "{count} passos" },
+      working: "Trabalhando",
+      openSteps: "Ver o que foi feito",
+      closeSteps: "Esconder o que foi feito",
+      failed: "Não foi possível abrir a conversa.",
+      empty: "Comece a conversa"
+    },
     cancel: "Cancelar"
   }
 }
