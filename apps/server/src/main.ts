@@ -868,11 +868,13 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
       .handle("signedIn", () =>
         store.mcpServers().pipe(Effect.map((all) => ({ signedIn: all.filter((s) => s.auth === "oauth" && isSignedIn(secrets, s.id)).map((s) => s.id), refused: all.filter((s) => hub.refused.has(s.id)).map((s) => s.id) })))
       )
-      // A device approves only with its signature (devices.ts, spec 014 FR-014): here it answers as missing, like the
-      // socket's decide, so a stolen session token alone can't approve anything.
+      // A device approves only with its signature (spec 014 FR-014): its signed route (devices.ts), or this one with the
+      // generic signature (capabilities.ts). Unsigned it answers as missing, like the socket's decide, so a stolen
+      // session token alone can't approve anything.
       .handle("decide", ({ params, payload }) =>
         Effect.gen(function* () {
-          if ((yield* Actor).device) return yield* notFound()
+          const actor = yield* Actor
+          if (actor.device && !actor.signed) return yield* notFound()
           return yield* runtime.decide(params.id, payload.approve ? "approved" : "denied").pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
         })
       )
