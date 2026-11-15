@@ -19,6 +19,7 @@ import { viewerScope } from "./visibility.ts"
 import type { ServerMode } from "./server-mode.ts"
 
 const SKEW_MS = 2 * 60 * 1000 // a signed request's time may be this far from the server's
+const MAX_REASON = 2000 // an approval's reason or a question's answer, as the socket's decide takes it
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
 const b64u = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url")
@@ -202,8 +203,11 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   )
 
   // An approval from a device: signed "<deviceId>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>" by its key, from
-  // its own session. The approval must still be pending and belong to a chat the person sees (checked here, as the
-  // socket's decide does: the runtime decides any id it's given). Missing or not theirs, it answers the same 404.
+  // its own session. With a `reason` (an answer to a question, or why it's denied; up to 2,000 characters) the text is
+  // "<deviceId>.approve-reason.<approvalId>.<outcome>.<reasonSha256>.<timestamp>.<nonce>", the hash base64url SHA-256
+  // of the reason's UTF-8: the answer can't be swapped or dropped on the way (another label, so a signature for one
+  // text never reads as the other). The approval must still be pending and belong to a chat the person sees (checked
+  // here, as the socket's decide does: the runtime decides any id it's given). Missing or not theirs, the same 404.
   const Approve = HttpRouter.add("POST", "/api/devices/:id/approve", (req) =>
     Effect.gen(function* () {
       const me = yield* signedIn(req)
@@ -214,14 +218,20 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const timestamp = Number(body.timestamp)
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
+      const reason = typeof body.reason === "string" ? body.reason : undefined
       if (!me || !d || d.state !== "active" || d.person_id !== me.id || !outcome) return reply({ error: "not_allowed" }, 403)
-      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
+      if ((body.reason !== undefined && reason === undefined) || (reason?.length ?? 0) > MAX_REASON) return reply({ error: "bad_reason" }, 400)
+      const text =
+        reason === undefined
+          ? `${d.id}.approve.${approvalId}.${outcome}.${timestamp}.${nonce}`
+          : `${d.id}.approve-reason.${approvalId}.${outcome}.${createHash("sha256").update(reason, "utf8").digest("base64url")}.${timestamp}.${nonce}`
+      if (!(yield* Effect.promise(() => verifyDevice(d.public_key, text, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const store = yield* Store
       const open = (yield* store.openApprovals()).find((x) => x.id === approvalId)
       const chat = open && (yield* store.chatAccess(open.chatId))
       if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
+      const done = yield* runtime.decide(approvalId, outcome, reason).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
       return done ? reply({ ok: true }) : reply({ error: "not_found" }, 404)
     })
