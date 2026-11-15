@@ -56,7 +56,7 @@ pub fn sheet(dialog: Dialog, window: &Window, width: Width, sheet: Sheet) -> Dia
                         .gap(px(space::X1))
                         .child(
                             div()
-                                .text_size(px(17.))
+                                .text_size(px(crate::theme::tokens::TEXT_TITLE))
                                 .line_height(px(24.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(sheet.title),

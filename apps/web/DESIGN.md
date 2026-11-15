@@ -6,8 +6,8 @@ colors:
   canvas: "#121419"
   sidebar: "#0b0c10"
   surface: "#191b21"
-  raised: "#202229"
-  float: "rgba(32, 34, 41, 0.86)"
+  raised: "#212228"
+  float: "rgba(40, 41, 47, 0.86)"
   control: "rgba(232, 238, 255, 0.07)"
   control-hover: "rgba(232, 238, 255, 0.09)"
   control-active: "rgba(232, 238, 255, 0.12)"
@@ -195,8 +195,9 @@ Normative for everything below; where an older section disagrees, this one wins 
 - **Personal accent**: Settings › Appearance › Action colour (per browser, `zorel.accent`), refused with the reason when
   white can't be read on it (`theme.ts`). Blue stays the default and the only action colour.
 - **Links** are the text tone (secondary, brighter on hover), never blue; check:ui rule `blue-link`.
-- **Type**: Inter with optical sizing; label 11.5 · small 12.5 · body 13.5 · lead 14.5 · title 17 · display 26; tabular
-  figures only on numbers that line up (`num`).
+- **Type**: Inter with optical sizing; label 11.5 · small 12.5 · body 14 · lead 15 · title 17 · display 26 (`--z-text-*`
+  in styles.css: the web's text-xs…text-display, the native client's tokens::TEXT_*); tabular figures only on numbers
+  that line up (`num`).
 - **Agents are faces** (`ui/face.tsx`, behind `AgentAvatar`): a circle in the hue with two white pill eyes; working =
   a flat ring with a travelling dot; waiting = a breathing amber dot; done/failed = green/red dot; alive faces glance and
   blink; reduced motion stills it all. People are rounded squares (`PersonAvatar`). Loading uses the same ring
@@ -280,7 +281,7 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 - **Code** (12px, mono): inline code and blocks.
 
 ### Named Rules
-**The Four Sizes Rule.** Only 11, 12, 13 and 15px. New hierarchy comes from weight (400/500/600) or text tone, never from a fifth size.
+**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. `check:native-ui` flags a literal size in the native client.
 
 ## Layout
 
@@ -307,7 +308,7 @@ Control height follows the fixed scale: 24px (icons and inline actions), 28px (l
 
 ## Elevation & Depth
 
-No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised, each step a little lighter in the dark theme. 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
+No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench → surface → raised → float, each step a little lighter in the dark theme (raised `#212228` for the composer and what sits on a card, float `#28292f` for menus and popovers; 2026-11-14, they used to share the surface tone). 6% borders separate when tone alone is not enough; popovers and dialogs use the strong border.
 
 **The Dialog Rule.** Creating something with more than one field (a project, a custom MCP server) happens in a centred dialog, never in a popover hanging from its button or a form pushed into the page.
 

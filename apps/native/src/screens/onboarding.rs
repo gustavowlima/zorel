@@ -743,7 +743,7 @@ fn heading(title: String, lede: String, p: &Palette) -> Div {
         )
         .child(
             div()
-                .text_size(px(15.))
+                .text_size(px(crate::theme::tokens::TEXT_LG))
                 .line_height(px(23.))
                 .text_color(p.text_secondary)
                 .child(lede),

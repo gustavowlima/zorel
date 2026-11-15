@@ -210,7 +210,10 @@ impl ChatScreen {
                         .py(px(space::X2))
                         .border_b_1()
                         .border_color(p.border)
-                        .child(AgentFace::new(SharedString::from(format!("task-face-{id}")), tone).size(20.))
+                        .child(
+                            AgentFace::new(SharedString::from(format!("task-face-{id}")), tone)
+                                .size(crate::ui::face::FACE_SM),
+                        )
                         .child(
                             div()
                                 .flex_1()

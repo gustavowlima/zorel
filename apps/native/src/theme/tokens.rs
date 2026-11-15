@@ -129,9 +129,9 @@ pub const DARK: Palette = Palette {
         a: 1.0,
     },
     bg_raised: Rgba {
-        r: 0.102,
-        g: 0.1059,
-        b: 0.1255,
+        r: 0.1294,
+        g: 0.1333,
+        b: 0.1569,
         a: 1.0,
     },
     bg_control: Rgba {
@@ -303,9 +303,9 @@ pub const DARK: Palette = Palette {
         a: 1.0,
     },
     bg_float: Rgba {
-        r: 0.102,
-        g: 0.1059,
-        b: 0.1255,
+        r: 0.1569,
+        g: 0.1608,
+        b: 0.1843,
         a: 1.0,
     },
     overlay: Rgba {
@@ -354,6 +354,16 @@ pub const DARK: Palette = Palette {
 
 /// px
 pub const FONT_SIZE: f32 = 14.0;
+/// px
+pub const TEXT_XS: f32 = 11.5;
+/// px
+pub const TEXT_SM: f32 = 12.5;
+/// px
+pub const TEXT_LG: f32 = 15.0;
+/// px
+pub const TEXT_TITLE: f32 = 17.0;
+/// px
+pub const TEXT_DISPLAY: f32 = 26.0;
 /// px
 pub const CONTROL_H: f32 = 36.0;
 /// px

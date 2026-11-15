@@ -167,7 +167,7 @@ pub fn card(
             });
             card.child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(px(crate::theme::tokens::TEXT_LG))
                     .line_height(px(22.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(a.summary.clone()),

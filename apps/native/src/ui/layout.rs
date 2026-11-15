@@ -1,13 +1,14 @@
 // Layout pieces (apps/web/src/ui/layout.tsx): a card is the surface tone with the card radius and a hairline; a row
 // sits inside it with the row radius (card radius − inset, concentric).
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::space;
 
-/// The width of a page's content column (lists, settings, forms): one for every page, so moving between them the
-/// content doesn't jump. Usage (charts) and the chat keep wider columns of their own.
+/// The two content widths. PAGE_W: lists, settings, forms and Home, so moving between them the content doesn't jump.
+/// WIDE_W: what needs room (the conversation, Usage's charts). No screen keeps a width of its own.
 pub const PAGE_W: f32 = 760.;
+pub const WIDE_W: f32 = 920.;
 
 pub fn card(p: &Palette) -> Div {
     div()
@@ -78,6 +79,66 @@ pub fn chosen<S: Styled>(s: S, on: bool, p: &Palette) -> S {
     } else {
         s.border_1().border_color(crate::ui::motion::fade(p.select_line, 0.))
     }
+}
+
+/// A count beside a title, in a pill. `waiting` paints it amber: something there waits on the person (the colour
+/// states keep); otherwise it is the controls' neutral wash.
+pub fn count_pill(p: &Palette, n: usize, waiting: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .h(px(space::X5))
+        .px(px(space::X2))
+        .rounded_full()
+        .text_size(px(tokens::TEXT_SM))
+        .font_weight(FontWeight::MEDIUM)
+        .map(|d| {
+            if waiting {
+                d.bg(p.wait_soft).text_color(p.warning)
+            } else {
+                d.bg(p.bg_control).text_color(p.text_secondary)
+            }
+        })
+        .child(n.to_string())
+}
+
+/// A screen's leading block (Home's Pendências, Working now, Today): the lead-size title in the text tone with its
+/// count in a pill, an action on the right, then the body. Other pages keep `section`'s small muted heading.
+pub fn lead_section(
+    p: &Palette,
+    title: String,
+    count: Option<Div>,
+    action: Option<AnyElement>,
+    body: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X3))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(space::X3))
+                .min_h(px(space::X7))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .child(
+                            div()
+                                .text_size(px(tokens::TEXT_LG))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(p.text)
+                                .child(title),
+                        )
+                        .children(count),
+                )
+                .children(action),
+        )
+        .child(body)
 }
 
 /// The room inside a content card.

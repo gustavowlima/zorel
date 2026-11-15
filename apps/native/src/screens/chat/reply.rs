@@ -308,7 +308,7 @@ pub(super) fn reply_frame(
 ) -> AnyElement {
     let face = who.as_ref().map(|(tone, _, _, _)| {
         AgentFace::new(SharedString::from(format!("face-{key}")), *tone)
-            .size(28.)
+            .size(crate::ui::face::FACE_MD)
             .state(state)
     });
     div()

@@ -4,7 +4,7 @@
 // per group until "Show more"; the open chat always shows. Folded (⌘B) it is a 56px rail of the places. Its folded
 // state, open projects and closed sections are remembered (state/prefs.rs).
 // Row menus and new project: sidebar_actions.rs; the foot (where you work, usage, pause, settings): sidebar_foot.rs.
-// ponytail: Routines and Memory stay disabled until their screens exist.
+// Every place has its screen; a place without a route would show disabled.
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -362,7 +362,7 @@ impl Sidebar {
                     .disabled(route.is_none());
                 match route {
                     Some(route) => row.on_click(cx.listener(move |this, _, _, cx| this.go(route.clone(), cx))),
-                    None => row, // ponytail: Agents, Routines and Memory open once their screens exist
+                    None => row, // a place without a screen stays disabled (none today)
                 }
             };
         let pending = self.pending;
@@ -793,7 +793,7 @@ impl Sidebar {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(15.))
+                                .text_size(px(crate::theme::tokens::TEXT_LG))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text)
                                 .child(t!("app.name").into_owned()),

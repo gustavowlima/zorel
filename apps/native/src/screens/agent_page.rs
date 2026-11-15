@@ -339,7 +339,9 @@ impl AgentPage {
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(AgentFace::new(SharedString::from(format!("page-face-{}", a.id)), tone).size(40.))
+            .child(
+                AgentFace::new(SharedString::from(format!("page-face-{}", a.id)), tone).size(crate::ui::face::FACE_LG),
+            )
             .child(
                 div()
                     .flex()

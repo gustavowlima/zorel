@@ -178,7 +178,7 @@ impl RenderOnce for Faces {
                         .border_color(p.bg_canvas)
                         .child(
                             AgentFace::new(SharedString::from(format!("{key}-{id}")), *tone)
-                                .size(20.)
+                                .size(crate::ui::face::FACE_SM)
                                 .state(if i == 0 { lead } else { FaceState::Idle }),
                         )
                 })))
@@ -344,7 +344,10 @@ fn list(
             .py(px(space::X1_5))
             .rounded(px(tokens::RADIUS_ROW))
             .bg(bg)
-            .child(AgentFace::new(SharedString::from(format!("picker-face-{}", a.id)), *tone).size(20.))
+            .child(
+                AgentFace::new(SharedString::from(format!("picker-face-{}", a.id)), *tone)
+                    .size(crate::ui::face::FACE_SM),
+            )
             .child(
                 div()
                     .flex()
@@ -460,7 +463,7 @@ fn agents_to_add(store: &Entity<Store>, chat_id: &str, window: &mut Window, cx: 
             pick_row(
                 SharedString::from(format!("{key}-add-{}", a.id)),
                 AgentFace::new(SharedString::from(format!("{key}-face-{}", a.id)), *tone)
-                    .size(20.)
+                    .size(crate::ui::face::FACE_SM)
                     .into_any_element(),
                 a.name.clone(),
                 (!a.title.is_empty()).then(|| a.title.clone()),

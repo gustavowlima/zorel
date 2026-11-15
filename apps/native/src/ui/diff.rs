@@ -99,7 +99,7 @@ pub fn render(lines: &[Line], window: &Window) -> AnyElement {
         .py(px(space::X1))
         .bg(p.bg_code)
         .font_family(MONO)
-        .text_size(px(12.))
+        .text_size(px(crate::theme::tokens::TEXT_SM))
         .line_height(px(18.))
         .children(lines.iter().map(|l| {
             match l.kind {

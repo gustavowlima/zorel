@@ -21,6 +21,13 @@ pub enum FaceState {
     Failed,
 }
 
+/// The four face sizes (a size outside them is a one-off to fold into these): a row in a list, a card or a reply, a
+/// page's header, a hero moment (the Builder's intro).
+pub const FACE_SM: f32 = 20.;
+pub const FACE_MD: f32 = 28.;
+pub const FACE_LG: f32 = 40.;
+pub const FACE_XL: f32 = 64.;
+
 /// An agent's face; `tone` picks its hue (one of six, in the agents' order).
 #[derive(IntoElement)]
 pub struct AgentFace {
@@ -37,7 +44,7 @@ impl AgentFace {
         Self {
             id: id.into(),
             tone,
-            size: 20.,
+            size: FACE_SM,
             state: FaceState::Idle,
             solid: None,
         }

@@ -43,7 +43,7 @@ pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) 
         .gap(px(space::X5))
         .pt(px(space::X14))
         .text_center()
-        .child(AgentFace::new("builder-intro-face", tone).size(64.))
+        .child(AgentFace::new("builder-intro-face", tone).size(crate::ui::face::FACE_XL))
         .child(
             div()
                 .flex()
@@ -51,7 +51,12 @@ pub fn intro(builder: Option<&Agent>, tone: usize, pick: Pick, window: &Window) 
                 .items_center()
                 .gap(px(space::X1_5))
                 .max_w(px(420.))
-                .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                .child(
+                    div()
+                        .text_size(px(crate::theme::tokens::TEXT_TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(name),
+                )
                 .child(
                     div()
                         .text_color(p.text_muted)
@@ -224,7 +229,9 @@ pub fn created(agents: &[(Agent, usize)], open: Pick, window: &Window) -> AnyEle
     let rows = agents.iter().map(|(a, tone)| {
         let (id, open) = (a.id.clone(), open.clone());
         crate::ui::nav::NavRow::new(SharedString::from(format!("made-{}", a.id)), a.name.clone())
-            .leading(AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(28.))
+            .leading(
+                AgentFace::new(SharedString::from(format!("made-face-{}", a.id)), *tone).size(crate::ui::face::FACE_MD),
+            )
             .detail(
                 if a.title.is_empty() {
                     a.model.clone()

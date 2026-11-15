@@ -526,7 +526,10 @@ impl ProjectPage {
                 .cursor_pointer()
                 .hover(|d| d.bg(p.bg_control_hover))
                 .text_sm()
-                .child(AgentFace::new(SharedString::from(format!("project-face-{id}")), *tone).size(20.))
+                .child(
+                    AgentFace::new(SharedString::from(format!("project-face-{id}")), *tone)
+                        .size(crate::ui::face::FACE_SM),
+                )
                 .child(name.clone())
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(ProjectEvent::Navigate(Route::Agent { id: open.clone() }))),
@@ -654,7 +657,7 @@ impl ProjectPage {
                         SharedString::from(format!("project-agent-face-{}", a.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(28.),
+                    .size(crate::ui::face::FACE_MD),
                 )
                 .detail(a.title.clone(), None)
                 .emphasis(true)

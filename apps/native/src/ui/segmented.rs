@@ -103,7 +103,7 @@ impl RenderOnce for Segmented {
                 .when(on && !measured, |o| {
                     o.bg(p.select).border_1().border_color(p.select_line)
                 })
-                .text_size(px(12.5))
+                .text_size(px(crate::theme::tokens::TEXT_SM))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(fg)
                 .on_click(move |_, window, cx| on_pick(i, window, cx))

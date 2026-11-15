@@ -72,7 +72,7 @@ impl Drawer {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(17.))
+                                    .text_size(px(crate::theme::tokens::TEXT_TITLE))
                                     .line_height(px(24.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()

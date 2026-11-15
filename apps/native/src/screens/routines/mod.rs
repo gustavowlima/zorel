@@ -317,7 +317,9 @@ impl Routines {
                         .children(at.map(|at| format::clock(at, format::lang()))),
                 )
             })
-            .child(AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(28.))
+            .child(
+                AgentFace::new(SharedString::from(format!("routine-face-{id}")), tone).size(crate::ui::face::FACE_MD),
+            )
             .child(
                 div()
                     .flex()

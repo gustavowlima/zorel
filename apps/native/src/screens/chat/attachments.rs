@@ -113,7 +113,7 @@ impl ChatScreen {
             .bg(p.bg_control)
             .hover(|s| s.bg(p.bg_control_hover))
             .cursor_pointer()
-            .text_size(px(12.5))
+            .text_size(px(crate::theme::tokens::TEXT_SM))
             .text_color(p.text_secondary)
             .child(icon(IconName::File, icon::XS))
             .child(div().max_w(px(200.)).truncate().child(a.name.clone()))

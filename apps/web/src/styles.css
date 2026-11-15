@@ -22,6 +22,10 @@
   --z-base-n2: #131418;
   --z-base-n3: #17181c;
   --z-base-n4: #1a1b20;
+  /* Two lifted steps (the prototype's guide): what sits above a card (the composer, a pressed chip) and what floats
+     over the page (menus, popovers, the palette). */
+  --z-base-n5: #212228;
+  --z-base-n6: #28292f;
   --z-base-ink: #0d0d10;
   --z-base-white: #ffffff;
   /* Text on the canvas: 16.9, 12.0, 6.3 and 4.6:1 (the last still passes for reading, labels and placeholders). */
@@ -48,6 +52,13 @@
   /* ── Component tokens: sizes and shapes, the same in every theme ── */
   /* Friendly density: room to breathe, every target at least 30px. */
   --z-font-size: 14px;
+  /* The other type steps (spec 018): label 11.5, small 12.5, body = --z-font-size, lead 15, title 17, display 26. The
+     web reads them as text-xs…text-display, the native client as TEXT_XS…TEXT_DISPLAY. */
+  --z-text-xs: 11.5px;
+  --z-text-sm: 12.5px;
+  --z-text-lg: 15px;
+  --z-text-title: 17px;
+  --z-text-display: 26px;
   --z-control-h: 36px;
   --z-control-h-sm: 30px;
   --z-control-h-xs: 26px;
@@ -90,9 +101,9 @@
   --z-series-7: #9085e9;
   --z-bg-sidebar: var(--z-base-n0); /* the sidebar sits on the frame; content lives in one card */
   --z-bg-surface: var(--z-base-n4);
-  /* Three tones only: frame, canvas, and one surface for everything set on it (cards, the composer, menus). What
-     lifts or floats is told by its line and shadow, never by one more grey. */
-  --z-bg-raised: var(--z-base-n4);
+  /* Depth by tone, one step per layer: frame, canvas, surface (cards), raised (the composer and what sits on a card),
+     float (menus and popovers). Their line and shadow only confirm it (2026-11-14; it used to be three tones). */
+  --z-bg-raised: var(--z-base-n5);
   /* Controls are a translucent layer, not a grey of their own: they read on the frame, the canvas and a surface
      card alike. */
   --z-bg-control: rgba(210, 214, 240, 0.075);
@@ -132,7 +143,7 @@
   --z-diff-del: color-mix(in srgb, var(--z-base-red) 10%, transparent);
   --z-on-accent: var(--z-base-white);
   /* Floating layers (menus, popovers, the / list, the palette): a see-through raised tone with blur and a shadow. */
-  --z-bg-float: color-mix(in srgb, var(--z-base-n4) 86%, transparent);
+  --z-bg-float: color-mix(in srgb, var(--z-base-n6) 86%, transparent);
   --z-shadow-float: 0 18px 40px -16px rgba(0, 0, 0, 0.7), 0 4px 12px -6px rgba(0, 0, 0, 0.45);
   --z-overlay: rgba(0, 0, 0, 0.6);
   /* Agent identity: faces and things about one agent, never actions or states. Same in both themes. */
@@ -309,18 +320,18 @@
   --radius-xl: var(--z-radius-card);
   --radius-2xl: var(--z-radius-sheet);
   /* Six type steps (spec 018): label 11.5, small 12.5, body 14, lead 15, title 17, display 26; whole-pixel lines. */
-  --text-xs: 11.5px;
+  --text-xs: var(--z-text-xs);
   --text-xs--line-height: 16px;
-  --text-sm: 12.5px;
+  --text-sm: var(--z-text-sm);
   --text-sm--line-height: 18px;
   --text-base: var(--z-font-size);
   --text-base--line-height: 21px;
-  --text-lg: 15px;
+  --text-lg: var(--z-text-lg);
   --text-lg--line-height: 23px;
-  --text-title: 17px;
+  --text-title: var(--z-text-title);
   --text-title--line-height: 24px;
   --text-title--letter-spacing: -0.018em;
-  --text-display: 26px;
+  --text-display: var(--z-text-display);
   --text-display--line-height: 32px;
   --text-display--letter-spacing: -0.03em;
   /* The conversation: a reading column (~75 characters a line) and a size of its own, a step above the UI's 13px. */
