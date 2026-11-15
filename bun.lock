@@ -140,6 +140,7 @@
     "packages/contracts": {
       "name": "@zorel/contracts",
       "dependencies": {
+        "@noble/hashes": "2.4.0",
         "effect": "4.1.2",
       },
     },
