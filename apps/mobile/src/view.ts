@@ -3,7 +3,8 @@
 import { type Agent, type Chat, isTeammate, type Memory, type Message, skillHandle, workSteps } from "@zorel/contracts"
 import { type Approval, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
 import { savedStep, summarize } from "@zorel/contracts/steps"
-import { type MessageKey, t } from "@zorel/i18n"
+import type { Note } from "@zorel/contracts/chat-state"
+import { formatTime, locale, type MessageKey, t } from "@zorel/i18n"
 
 // ---------- Recentes ----------
 
@@ -160,3 +161,47 @@ export function homeFeed(f: { loaded: boolean; pending: number; working: number;
   if (f.pending + f.working + f.recent === 0) return { kind: "start" }
   return { kind: "sections", pending: f.pending > 0, working: f.working > 0, recent: f.recent > 0 }
 }
+
+// ---------- notes between messages (design spec §11.3) ----------
+
+// "Ana and Rex", in the interface's language.
+export function names(items: ReadonlyArray<string>): string {
+  if (typeof Intl.ListFormat === "function") return new Intl.ListFormat(locale(), { type: "conjunction" }).format(items)
+  return items.join(", ")
+}
+
+// A model's name without its provider ("claude-cli/opus" → "opus").
+export const modelName = (id: string) => id.slice(id.lastIndexOf("/") + 1)
+
+// One line for a handoff or a model switch; none for what the phone doesn't show (a worktree) or draws as a card (a
+// kept memory). The faces are who passes and who takes.
+export type NoteLine = { readonly from: string | null; readonly to: ReadonlyArray<string>; readonly text: string; readonly reason: string | undefined; readonly switch: boolean }
+export function noteLine(note: Note, agents: ReadonlyArray<Pick<Agent, "id" | "name">>): NoteLine | undefined {
+  const nameOf = (id: string | null) => agents.find((a) => a.id === id)?.name ?? t("common.assistant")
+  if (note.kind === "handoff") {
+    const to = names(note.to.map(nameOf))
+    const text =
+      note.via === "limit"
+        ? t("chat.chainStopped")
+        : note.via === "reply"
+          ? t("chat.handedBack", { from: nameOf(note.from), to })
+          : note.via === "route"
+            ? note.reason
+              ? t("chat.routedWhy", { to, reason: note.reason })
+              : t("chat.routed", { to })
+            : note.from
+              ? t("chat.handoff", { from: nameOf(note.from), to })
+              : t("mobile.chat.tookOver", { to })
+    const reason = note.via === "route" || note.via === "limit" ? undefined : note.reason || undefined
+    return { from: note.via === "limit" ? null : note.from, to: note.via === "limit" ? [] : note.to, text, reason, switch: false }
+  }
+  if (note.kind === "failover") {
+    const s = note.switch
+    const why = t(`failover.why.${s.reason}` as MessageKey, { time: s.until ? formatTime(s.until) : "" })
+    return { from: null, to: [], text: t("failover.switched", { from: modelName(s.fromModel), why, to: modelName(s.toModel) }), reason: undefined, switch: true }
+  }
+  return undefined
+}
+
+// The agent a kept memory belongs to (its scope "agent:<id>"), else none.
+export const memoryAgent = (scope: string) => (scope.startsWith("agent:") ? scope.slice("agent:".length) : undefined)

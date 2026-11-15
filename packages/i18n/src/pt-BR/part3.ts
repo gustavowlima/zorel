@@ -1030,6 +1030,12 @@ export const part3 = {
       failed: "Falhou · toque para ver"
     },
     chat: {
+      tookOver: "{to} assumiu a conversa",
+      reasonOf: "{text}. Motivo: {reason}",
+      quote: "“{reason}”",
+      seeMore: "Ver mais",
+      undo: "Desfazer",
+      undone: "Desfeito",
       back: "Voltar para {place}",
       placeholder: "Mensagem para {name}",
       placeholderNew: "Peça qualquer coisa…",

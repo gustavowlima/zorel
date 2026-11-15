@@ -3,7 +3,7 @@
 // box says "Message {name}", "Who answers?" picks someone else, and while someone works the button stops their reply
 // (`interrupt`). Coming back to the front reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
-import type { Agent, Chat, Message } from "@zorel/contracts"
+import type { Agent, Chat, Memory, Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
 import type { Approval } from "@zorel/contracts/events"
 import { formatTime, type MessageKey, t } from "@zorel/i18n"
@@ -15,8 +15,10 @@ import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable,
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { placeName } from "../../chats.tsx"
 import { Composer } from "../../composer.tsx"
-import { RequestCard } from "../../decide.tsx"
+import { MemoryCard, RequestCard } from "../../decide.tsx"
 import { Markdown } from "../../markdown.tsx"
+import { KeptCard, NoteLineView } from "../../notes.tsx"
+import { usePending } from "../../pending.tsx"
 import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
@@ -24,7 +26,7 @@ import { listChats, listMessages } from "../../server.ts"
 import { liveRows, savedRows, StepsPill } from "../../steps.tsx"
 import { color, face, margin, radius, size, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows, T, styles as ui } from "../../ui.tsx"
-import { addressed, endingOf, liveLine, membersOf, mergeMessages, type Outgoing, questionOptions, savedLine, unechoed } from "../../view.ts"
+import { addressed, endingOf, liveLine, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, savedLine, unechoed } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
@@ -35,11 +37,15 @@ type Item =
   | { key: string; kind: "outgoing"; out: Outgoing }
   | { key: string; kind: "approval"; approval: Approval }
   | { key: string; kind: "live"; live: LiveTurn }
+  | { key: string; kind: "note"; line: NoteLine }
+  | { key: string; kind: "kept"; memory: { id: string; scope: string; text: string } }
+  | { key: string; kind: "proposed"; memory: Memory }
 
 export default function Conversation() {
   const { id, first, from } = useLocalSearchParams<{ id: string; first?: string; from?: string }>()
   const insets = useSafeAreaInsets()
   const { device, live, agents, state: link, report, chatsChanged } = useLink()
+  const pending = usePending()
   const [chat, setChat] = useState<Chat | undefined>(undefined)
   const [history, setHistory] = useState<ReadonlyArray<Message>>([])
   const [fold, setFold] = useState<ChatState>(emptyChat)
@@ -116,13 +122,23 @@ export default function Conversation() {
     live.interrupt(id, newest?.turnId).catch(() => {})
   }
 
+  // Memories an agent wants to keep from this chat wait at its end, as in Pendências.
+  const proposed = useMemo(() => pending.memories.filter((m) => m.chatId === id), [pending.memories, id])
   const items = useMemo<Item[]>(() => {
-    const out: Item[] = messages.map((m) => ({ key: m.id, kind: "message", message: m }))
+    // Messages and this session's notes (handoffs, model switches, kept memories) in the order they happened.
+    const timeline: Array<{ at: number; item: Item }> = messages.map((m) => ({ at: m.at, item: { key: m.id, kind: "message", message: m } }))
+    fold.notes.forEach((n, i) => {
+      const line = noteLine(n, agents)
+      if (line) timeline.push({ at: n.at, item: { key: `note-${i}`, kind: "note", line } })
+      if (n.kind === "remembered") for (const m of n.memories) timeline.push({ at: n.at, item: { key: `kept-${m.id}`, kind: "kept", memory: m } })
+    })
+    const out = timeline.sort((a, b) => a.at - b.at).map((x) => x.item)
     for (const o of unechoed(outbox, messages)) out.push({ key: o.clientId, kind: "outgoing", out: o })
     for (const a of fold.approvals) out.push({ key: a.id, kind: "approval", approval: a })
+    for (const m of proposed) out.push({ key: `proposed-${m.id}`, kind: "proposed", memory: m })
     for (const l of fold.lives) out.push({ key: l.turnId, kind: "live", live: l })
     return out.reverse() // the list is inverted: newest at the bottom, by the box
-  }, [messages, outbox, fold.approvals, fold.lives])
+  }, [messages, fold.notes, agents, outbox, fold.approvals, proposed, fold.lives])
 
   const title = chat?.title || t("mobile.recent.untitled")
   const people = members.map((a) => a.name).join(", ")
@@ -157,7 +173,7 @@ export default function Conversation() {
             inverted
             data={items}
             keyExtractor={(i) => i.key}
-            renderItem={({ item }) => <Entry item={item} agents={agents} onRetry={send} />}
+            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} />}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
@@ -181,11 +197,23 @@ export default function Conversation() {
 
 const nameOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
 
-function Entry({ item, agents, onRetry }: { item: Item; agents: ReadonlyArray<Agent>; onRetry: (o: Outgoing) => void }) {
-  if (item.kind === "message") return item.message.role === "user" ? <Bubble text={item.message.text} /> : <Reply message={item.message} agents={agents} />
-  if (item.kind === "outgoing") return <Bubble text={item.out.text} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
-  if (item.kind === "approval") return <Request approval={item.approval} />
-  return <LiveReply live={item.live} agents={agents} />
+function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void }) {
+  switch (item.kind) {
+    case "message":
+      return item.message.role === "user" ? <Bubble text={item.message.text} /> : <Reply message={item.message} agents={agents} />
+    case "outgoing":
+      return <Bubble text={item.out.text} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
+    case "approval":
+      return <Request approval={item.approval} />
+    case "note":
+      return <NoteLineView line={item.line} />
+    case "kept":
+      return <KeptCard memory={item.memory} fallbackAgent={lead} />
+    case "proposed":
+      return <MemoryCard memory={item.memory} />
+    case "live":
+      return <LiveReply live={item.live} agents={agents} />
+  }
 }
 
 // The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, byNewest, endingOf, homeFeed, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { addressed, byNewest, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -206,5 +206,29 @@ describe("Home", () => {
     expect(homeFeed({ loaded: false, pending: 3, working: 0, recent: 0 })).toEqual({ kind: "loading" })
     expect(homeFeed({ loaded: true, pending: 0, working: 0, recent: 0 })).toEqual({ kind: "start" })
     expect(homeFeed({ loaded: true, pending: 1, working: 0, recent: 2 })).toEqual({ kind: "sections", pending: true, working: false, recent: true })
+  })
+})
+
+describe("notes between messages", () => {
+  const at = 0
+  test("a handoff names who passes and who takes; the router's and the limit's say so", () => {
+    expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "mention", reason: "precisa de design" }, [ana, leo])).toMatchObject({ from: "a1", to: ["a2"], reason: "precisa de design", switch: false })
+    expect(noteLine({ at, kind: "handoff", from: null, to: ["a2"], via: "send_message" }, [ana, leo])?.text).toContain("Léo Lima")
+    expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "route", reason: "design" }, [ana, leo])).toMatchObject({ reason: undefined })
+    expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "limit" }, [ana, leo])).toMatchObject({ from: null, to: [] })
+  })
+  test("a model switch is a line with both models' names; a worktree isn't shown", () => {
+    const line = noteLine({ at, kind: "failover", turnId: "t", switch: { fromModel: "claude-cli/opus", fromAccountId: null, toModel: "claude-cli/haiku", toAccountId: null, reason: "rate_limit", until: null } }, [ana])
+    expect(line?.switch).toBe(true)
+    expect(line?.text).toContain("opus")
+    expect(line?.text).toContain("haiku")
+    expect(noteLine({ at, kind: "worktree", agentId: "a1", branch: "b" }, [ana])).toBeUndefined()
+    expect(noteLine({ at, kind: "remembered", memories: [] }, [ana])).toBeUndefined()
+  })
+  test("names and scopes", () => {
+    expect(modelName("anthropic/claude-x")).toBe("claude-x")
+    expect(modelName("opus")).toBe("opus")
+    expect(memoryAgent("agent:a1")).toBe("a1")
+    expect(memoryAgent("user")).toBeUndefined()
   })
 })
