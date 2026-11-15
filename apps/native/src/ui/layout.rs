@@ -1,6 +1,6 @@
 // Layout pieces (apps/web/src/ui/layout.tsx): a card is the surface tone with the card radius and a hairline; a row
 // sits inside it with the row radius (card radius − inset, concentric).
-use gpui_kit::{prelude::FluentBuilder, *};
+use gpui_kit::*;
 
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::space;
@@ -81,25 +81,37 @@ pub fn chosen<S: Styled>(s: S, on: bool, p: &Palette) -> S {
     }
 }
 
-/// A count beside a title, in a pill. `waiting` paints it amber: something there waits on the person (the colour
-/// states keep); otherwise it is the controls' neutral wash.
-pub fn count_pill(p: &Palette, n: usize, waiting: bool) -> Div {
+/// A count beside a title, in a neutral pill (the label step on the controls' wash). The state colours stay on dots
+/// and outlines (Home's badges), never on a count.
+pub fn count_pill(p: &Palette, n: usize) -> Div {
     div()
         .flex()
         .items_center()
         .h(px(space::X5))
         .px(px(space::X2))
         .rounded_full()
-        .text_size(px(tokens::TEXT_SMALL))
+        .bg(p.bg_control)
+        .text_size(px(tokens::TEXT_LABEL))
         .font_weight(FontWeight::MEDIUM)
-        .map(|d| {
-            if waiting {
-                d.bg(p.wait_soft).text_color(p.warning)
-            } else {
-                d.bg(p.bg_control).text_color(p.text_secondary)
-            }
-        })
+        .text_color(p.text_secondary)
         .child(n.to_string())
+}
+
+/// A badge: a state's dot and a short label in the label step ("● 2 pendências"). Read as text.
+pub fn badge(p: &Palette, dot: Rgba, label: String) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .h(px(tokens::CONTROL_H_XS))
+        .px(px(space::X2_5))
+        .rounded_full()
+        .bg(p.bg_control)
+        .text_size(px(tokens::TEXT_LABEL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.text_secondary)
+        .child(div().size(px(space::X1_5)).rounded_full().bg(dot))
+        .child(label)
 }
 
 /// A screen's leading block (Home's Pendências, Working now, Today): the lead-size title in the text tone with its

@@ -47,7 +47,7 @@ use crate::{
 const COLUMN: f32 = layout::PAGE_W;
 
 /// The ideas "Start here" offers (pt/en text in packages/i18n under home.start); a click puts one in the box.
-const IDEAS: [&str; 3] = ["home.start.email", "home.start.compare", "home.start.plan"];
+const IDEAS: [&str; 3] = ["home.start.summarize", "home.start.message", "home.start.research"];
 
 pub enum HomeEvent {
     Navigate(Route),
@@ -56,6 +56,8 @@ pub enum HomeEvent {
 impl EventEmitter<HomeEvent> for Home {}
 
 pub struct Home {
+    /// Itself, for the pickers drawn inside the composer's bar (they read and change Home's choice).
+    this: WeakEntity<Self>,
     store: Entity<Store>,
     project_id: Option<String>,
     /// Who answers when the project has no crew (picked here); else the agent used last.
@@ -65,7 +67,7 @@ pub struct Home {
     /// The chat a draft created when sending failed after it: the next try reuses it.
     draft_chat: Option<String>,
     composer: Entity<Composer>,
-    /// The model the new chat runs on (in the composer's tools).
+    /// The model the new chat runs on (at the right of the composer's bar).
     model: Entity<ModelPicker>,
     /// The backdrop behind the top (its agents circle on their own clock).
     orbit: Entity<Orbit>,
@@ -87,7 +89,8 @@ impl Home {
             Composer::new(t!("home.placeholder").into_owned(), true, on_submit, window, cx)
         });
         let subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            // The lists feed Home and the pickers in the composer's bar (projects, agents, crews).
+            cx.observe(&store, |this, _, cx| this.scope_changed(cx)),
             // Who is working comes and goes with statuses; a run that finishes may bring something for Today.
             cx.subscribe(&store, |this, _, _: &StatusChanged, cx| this.refresh(cx)),
         ];
@@ -99,11 +102,24 @@ impl Home {
             });
         });
         let model = cx.new(|cx| ModelPicker::new(store.clone(), false, on_change, window, cx));
-        let tools = model.clone();
+        // Inside the box's bar (the prototype's "+ │ project │ who │ … model │ send"): where the chat lives and who
+        // answers on the left, the model on the right. Read from Home each time the composer draws.
+        let (home, picker) = (cx.entity().downgrade(), model.clone());
         composer.update(cx, |c, _| {
-            // Under the box, on the right, as the chat's model.
-            c.set_tools(Rc::new(move |_, _| {
-                div().flex().justify_end().child(tools.clone()).into_any_element()
+            c.set_bar(Rc::new(move |window, cx| {
+                let p = theme::palette(window);
+                let app: &App = cx;
+                let scope = home.upgrade().map(|h| h.read(app).scope_row(p, app));
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(space::X1))
+                    .w_full()
+                    .min_w_0()
+                    .children(scope)
+                    .child(picker.clone())
+                    .into_any_element()
             }))
         });
         // # and @ call the agents and teams of the chosen project (all of them join the new chat when named).
@@ -121,6 +137,7 @@ impl Home {
         composer.update(cx, |c, _| c.set_sources(sources));
         composer.update(cx, |c, cx| c.focus(window, cx));
         let mut home = Self {
+            this: cx.entity().downgrade(),
             store,
             project_id: None,
             chosen: None,
@@ -145,7 +162,7 @@ impl Home {
         self.set_project(project, cx);
         self.chosen = Some(agent_id);
         self.picked = None;
-        cx.notify();
+        self.scope_changed(cx);
     }
 
     pub fn set_project(&mut self, project_id: Option<String>, cx: &mut Context<Self>) {
@@ -156,7 +173,13 @@ impl Home {
         self.chosen = None;
         self.picked = None;
         self.draft_chat = None;
+        self.scope_changed(cx);
+    }
+
+    /// Home's choice (or the lists under it) changed: redraw Home and the composer, whose bar shows the pickers.
+    fn scope_changed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        self.composer.update(cx, |_, cx| cx.notify());
     }
 
     /// Re-reads Today (on arrival, as runs finish, and from Try again). A failure keeps what was shown; with nothing
@@ -354,8 +377,9 @@ impl Home {
             .clone()
     }
 
-    // Where the chat lives and who answers: the project select, then the crew's faces or the "who answers" select.
-    fn scope_row(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    // Where the chat lives and who answers: the project select, then the crew's faces or the "who answers" select. Drawn
+    // inside the composer's bar, so it only reads Home (its pickers change Home through `this`).
+    fn scope_row(&self, p: &Palette, cx: &App) -> Div {
         let store = self.store.read(cx);
         let projects = std::iter::once(SelectOption {
             id: String::new(),
@@ -368,7 +392,7 @@ impl Home {
             mark: Mark::None,
         }))
         .collect();
-        let view = cx.entity().downgrade();
+        let view = self.this.clone();
         let pick: OnPick = Rc::new(move |id, _, cx| {
             let id = (!id.is_empty()).then(|| id.to_string());
             let _ = view.update(cx, |this, cx| this.set_project(id, cx));
@@ -395,12 +419,12 @@ impl Home {
                         mark: Mark::Face(store.tone(Some(&a.id))),
                     })
                     .collect();
-                let view = cx.entity().downgrade();
+                let view = self.this.clone();
                 let pick: OnPick = Rc::new(move |id, _, cx| {
                     let _ = view.update(cx, |this, cx| {
                         this.chosen = Some(id.to_string());
                         this.picked = None;
-                        cx.notify();
+                        this.scope_changed(cx);
                     });
                 });
                 let single = self.single(store).map(|a| a.id.clone()).unwrap_or_default();
@@ -445,25 +469,31 @@ impl Home {
                     .into_any_element()
             }
         };
-        div().flex().items_center().gap(px(space::X1)).child(project).child(who)
+        div()
+            .flex()
+            .items_center()
+            .gap(px(space::X1))
+            .min_w_0()
+            .child(project)
+            .child(who)
     }
 
-    // The first two approvals and questions, decided here; all of them in Pendências.
-    fn needs_you(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    // The first two approvals and questions, decided here; all of them in Pendências. Nothing waiting: no section.
+    fn needs_you(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let title = t!("home.needsYou").into_owned();
-        // Until the lists arrive, nothing is known: the shape of a row, never "all clear".
+        // Until the lists arrive, nothing is known: the shape of two cards, never "all clear".
         if !self.store.read(cx).loaded {
-            return layout::lead_section(p, title, None, None, skeleton::rows("needs-sk", 1, window, cx));
+            let cards = div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X3))
+                .child(skeleton::card("needs-sk-0", tokens::ROW_H * 2., window, cx))
+                .child(skeleton::card("needs-sk-1", tokens::ROW_H * 2., window, cx));
+            return Some(layout::lead_section(p, title, None, None, cards));
         }
         let approvals = self.store.read(cx).needs_you();
         if approvals.is_empty() {
-            return layout::lead_section(
-                p,
-                title,
-                None,
-                None,
-                quiet(p, "needs-quiet", "home.allClear", "home.allClearHint"),
-            );
+            return None;
         }
         let see_all = (approvals.len() > 2).then(|| {
             Button::new("see-all", t!("home.seeAll").into_owned())
@@ -492,20 +522,26 @@ impl Home {
                 window,
             ));
         }
-        layout::lead_section(
+        Some(layout::lead_section(
             p,
             title,
-            Some(layout::count_pill(p, approvals.len(), true)),
+            Some(layout::count_pill(p, approvals.len())),
             see_all,
             div().flex().flex_col().gap(px(space::X3)).children(cards),
-        )
+        ))
     }
 
-    // Chats an agent works in now, each with its face and what it does.
-    fn working_now(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    // Chats an agent works in now, each with its face and what it does. Nobody working: no section.
+    fn working_now(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let title = t!("home.workingNow").into_owned();
         if !self.store.read(cx).loaded {
-            return layout::lead_section(p, title, None, None, skeleton::rows("working-sk", 1, window, cx));
+            return Some(layout::lead_section(
+                p,
+                title,
+                None,
+                None,
+                skeleton::rows("working-sk", 1, window, cx),
+            ));
         }
         let store = self.store.read(cx);
         let mut live: Vec<_> = store
@@ -521,13 +557,7 @@ impl Home {
                 .total_cmp(&a.1.last_at.unwrap_or(a.1.created_at))
         });
         if live.is_empty() {
-            return layout::lead_section(
-                p,
-                title,
-                None,
-                None,
-                quiet(p, "working-quiet", "home.nobodyWorking", "home.nobodyWorkingHint"),
-            );
+            return None;
         }
         let count = live.len();
         let rows: Vec<AnyElement> = live
@@ -539,11 +569,11 @@ impl Home {
                         SharedString::from(format!("working-{}", chat.id)),
                         store.tone(Some(&a.id)),
                     )
-                    .size(face::FACE_M)
+                    .size(face::FACE_L)
                     .state(FaceState::Working)
                     .into_any_element(),
                     None => WorkingRing::new(SharedString::from(format!("ring-{}", chat.id)))
-                        .size(face::FACE_M)
+                        .size(face::FACE_L)
                         .into_any_element(),
                 };
                 let id = chat.id.clone();
@@ -560,18 +590,19 @@ impl Home {
                 .into_any_element()
             })
             .collect();
-        layout::lead_section(
+        Some(layout::lead_section(
             p,
             title,
-            Some(layout::count_pill(p, count, false)),
+            Some(layout::count_pill(p, count)),
             None,
             layout::rows(p).children(rows),
-        )
+        ))
     }
 
-    // What the routines brought since the day started, the quiet runs counted, and the next run. Before the first
-    // read lands: its skeleton; when that read failed: the reason and Try again.
-    fn today_card(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    // What the routines brought since the last brief, the quiet runs counted, and the next run. Before the first read
+    // lands: two rows' skeleton (its height kept); when that read failed: the reason and Try again; nothing at all: no
+    // section.
+    fn today_card(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let title = t!("home.today").into_owned();
         let Some(today) = self.today.as_ref() else {
             let body = if self.today_failed {
@@ -598,9 +629,9 @@ impl Home {
                     )
                     .into_any_element()
             } else {
-                skeleton::rows("today-sk", 1, window, cx)
+                skeleton::rows("today-sk", 2, window, cx)
             };
-            return layout::lead_section(p, title, None, None, body);
+            return Some(layout::lead_section(p, title, None, None, body));
         };
         let store = self.store.read(cx);
         let l = format::lang();
@@ -667,47 +698,46 @@ impl Home {
                     .into_any_element(),
             );
         }
-        let calm = today.found.is_empty() && today.quiet == 0.;
+        if rows.is_empty() {
+            return None;
+        }
         // Like the other sections: the title (and since when) above, the rows in a card.
         let since = div()
-            .text_sm()
-            .text_color(p.text_dim)
+            .text_size(px(tokens::TEXT_SMALL))
+            .text_color(p.text_muted)
             .child(t!("home.todaySince", time = format::time(today.from, now, l)).into_owned())
             .into_any_element();
-        let body = if calm && rows.is_empty() {
-            quiet(p, "today-quiet-face", "home.todayQuiet", "home.todayQuietHint")
-        } else {
-            layout::rows(p)
-                .when(calm, |c| {
-                    c.child(quiet_body(
-                        p,
-                        "today-quiet-face",
-                        "home.todayQuiet",
-                        "home.todayQuietHint",
-                    ))
-                })
-                .children(rows)
-        };
-        layout::lead_section(p, title, None, Some(since), body)
+        Some(layout::lead_section(
+            p,
+            title,
+            None,
+            Some(since),
+            layout::rows(p).children(rows),
+        ))
     }
 
-    /// Nothing anywhere yet (a new account, a quiet start): nothing waits, nobody works, Today brought nothing and no
-    /// routine is planned. Unknown while the lists or Today still load, so the skeletons show instead.
-    fn all_quiet(&self, cx: &App) -> bool {
+    /// What sits beside the greeting: one badge per kind that has something, its dot in the state's colour (amber =
+    /// Pendências, blue = working). Nothing to say: no badge.
+    fn badges(&self, p: &Palette, cx: &App) -> Vec<Div> {
         let store = self.store.read(cx);
-        let Some(today) = self.today.as_ref() else {
-            return false;
-        };
-        store.loaded
-            && store.needs_you().is_empty()
-            && !store
-                .chats
-                .statuses
-                .values()
-                .any(|s| matches!(s.state, ChatStatusState::Running) && store.chat(&s.chat_id).is_some())
-            && today.found.is_empty()
-            && today.quiet == 0.
-            && !store.routines.iter().any(|r| r.enabled && r.next_run_at.is_some())
+        if !store.loaded {
+            return Vec::new();
+        }
+        let pending = store.needs_you().len();
+        let working = store
+            .chats
+            .statuses
+            .values()
+            .filter(|s| matches!(s.state, ChatStatusState::Running) && store.chat(&s.chat_id).is_some())
+            .count();
+        let mut out = Vec::new();
+        if pending > 0 {
+            out.push(layout::badge(p, p.warning, tn("home.badge.pending", pending as i64)));
+        }
+        if working > 0 {
+            out.push(layout::badge(p, p.accent, tn("home.badge.working", working as i64)));
+        }
+        out
     }
 
     /// One block in place of three empty sections: what Home is for, and ideas that fill the box.
@@ -735,7 +765,7 @@ impl Home {
                         .flex()
                         .items_center()
                         .gap(px(space::X3))
-                        .child(AgentFace::new("start-face", 0).size(face::FACE_M))
+                        .child(AgentFace::new("start-face", 0).size(face::FACE_L))
                         .child(
                             div()
                                 .flex()
@@ -749,7 +779,7 @@ impl Home {
                                 )
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .text_size(px(tokens::TEXT_SMALL))
                                         .text_color(p.text_muted)
                                         .child(t!("home.start.hint").into_owned()),
                                 ),
@@ -779,16 +809,21 @@ impl Home {
         // The model picker shows the chat's model to be: the person's pick, else the lead's.
         let choice = self.choice(self.store.read(cx));
         self.model.update(cx, |m, cx| m.set_value(choice, cx));
-        let scope = self.scope_row(p, cx);
-        // Three empty sections in a row read as "nothing here": one block says where to start instead.
-        let feed: Vec<Div> = if self.all_quiet(cx) {
+        let badges = self.badges(p, cx);
+        // An empty section isn't drawn; with all three empty (a new account, a quiet start), one block says where to
+        // start. While the lists or the brief load, their skeletons hold the place, so this never flashes.
+        let sections: Vec<Div> = [
+            self.needs_you(p, window, cx),
+            self.working_now(p, window, cx),
+            self.today_card(p, window, cx),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let feed = if sections.is_empty() {
             vec![self.start_here(p, cx)]
         } else {
-            vec![
-                self.needs_you(p, window, cx),
-                self.working_now(p, window, cx),
-                self.today_card(p, window, cx),
-            ]
+            sections
         };
         div()
             .id("home")
@@ -822,32 +857,49 @@ impl Home {
                             .max_w(px(COLUMN))
                             .flex()
                             .flex_col()
-                            .gap(px(space::X6))
+                            // The spec's rhythm: 20 from the title to the box, 40 to the first section, 28 between.
+                            .gap(px(space::X5))
                             .child(
-                                // On the column's left edge, like everything under it: one axis for the screen.
+                                // On the column's left edge, like everything under it: one axis for the screen. The
+                                // badges sit on the title's line, at the right.
                                 div()
                                     .flex()
-                                    .flex_col()
-                                    .items_start()
-                                    .gap(px(space::X1))
-                                    .child(div().text_sm().text_color(p.text_muted).child(greeting))
+                                    .items_end()
+                                    .justify_between()
+                                    .gap(px(space::X3))
                                     .child(
                                         div()
-                                            // --text-display (GPUI has no letter-spacing for its -0.03em).
-                                            .text_size(px(tokens::TEXT_DISPLAY))
-                                            .line_height(px(32.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(t!("home.title").into_owned()),
+                                            .flex()
+                                            .flex_col()
+                                            .items_start()
+                                            .gap(px(space::X1))
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .text_size(px(tokens::TEXT_SMALL))
+                                                    .text_color(p.text_muted)
+                                                    .child(greeting),
+                                            )
+                                            .child(
+                                                div()
+                                                    // --text-display (GPUI has no letter-spacing for its -0.03em).
+                                                    .text_size(px(tokens::TEXT_DISPLAY))
+                                                    .line_height(px(32.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .child(t!("home.title").into_owned()),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .gap(px(space::X1_5))
+                                            .children(badges),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(space::X1_5))
-                                    .child(scope)
-                                    .child(self.composer.clone()),
-                            ),
+                            // Where the chat lives and who answers are inside the box's bar now (no loose row).
+                            .child(self.composer.clone()),
                     )
                     .child(
                         // One column on the composer's width, so every edge lines up (as the web): what waits on
@@ -863,29 +915,6 @@ impl Home {
                     ),
             )
     }
-}
-
-/// A section with nothing in it says so kindly: a resting face, the line and its hint.
-fn quiet(p: &Palette, id: &'static str, title: &str, hint: &str) -> Div {
-    layout::card(p).child(quiet_body(p, id, title, hint))
-}
-
-fn quiet_body(p: &Palette, id: &'static str, title: &str, hint: &str) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(space::X4))
-        .px(px(space::X2_5))
-        .py(px(space::X2))
-        .child(AgentFace::new(id, 0).size(face::FACE_M))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .min_w_0()
-                .child(div().font_weight(FontWeight::MEDIUM).child(t!(title).into_owned()))
-                .child(div().text_sm().text_color(p.text_muted).child(t!(hint).into_owned())),
-        )
 }
 
 fn chevron(p: &Palette) -> impl IntoElement {
