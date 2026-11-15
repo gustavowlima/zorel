@@ -5,7 +5,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { sha256 } from "@noble/hashes/sha2.js"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Base64Url } from "effect/encoding"
 import { HttpRouter } from "effect/http"
 import { makeAuth, migrateAuth, type ZorelAuth } from "../../server/src/auth.ts"
 import { type Repository, Store } from "../../server/src/db.ts"
@@ -30,8 +32,10 @@ let fingerprint: string
 let store: Repository
 let dispose = async () => {}
 // What the server's runtime was asked to decide: the route's checks are what's under test, not the runtime.
-const decided: Array<readonly [string, string]> = []
-const FakeRuntime = Layer.succeed(Runtime, { decide: (id: string, outcome: string) => Effect.sync(() => void decided.push([id, outcome])) } as unknown as Runtime["Service"])
+const decided: Array<ReadonlyArray<string>> = []
+const FakeRuntime = Layer.succeed(Runtime, {
+  decide: (id: string, outcome: string, reason?: string) => Effect.sync(() => void decided.push(reason === undefined ? [id, outcome] : [id, outcome, reason]))
+} as unknown as Runtime["Service"])
 
 beforeAll(async () => {
   const dbPath = join(dir, "zorel.db")
@@ -186,6 +190,26 @@ test("an approval signed by the phone after a code-only sign-in: decided once, o
   expect((await send(body("approved", "approved", nonce(), Date.now() - 5 * 60_000))).status).toBe(403) // too old
   expect((await send(body("approved"), {})).status).toBe(403) // a signature without the device's session
   expect(decided).toHaveLength(2)
+
+  // A question answered from the phone: the answer goes with the decision, its hash inside the signed text.
+  decided.length = 0
+  const question = await cardIn(owner)
+  const answer = "Pode usar a conta da loja, não a pessoal. Obrigada! 🙂"
+  expect(await decideApproval(phone, session, question.id, "approved", http, nonce(), Date.now(), answer)).toBe("done")
+  expect(decided).toEqual([[question.id, "approved", answer]])
+  const withReason = (reason: unknown, signedReason: string, n = nonce(), at = Date.now()) => {
+    const hash = Base64Url.encode(sha256(new TextEncoder().encode(signedReason)))
+    const signature = signText(phone.secretKey, `${phone.deviceId}.approve-reason.${mine.id}.approved.${hash}.${at}.${n}`)
+    return JSON.stringify({ approvalId: mine.id, outcome: "approved", reason, timestamp: at, nonce: n, signature })
+  }
+  expect((await send(withReason("Use a conta pessoal", answer))).status).toBe(403) // the answer swapped after signing
+  // The answer dropped: the signature over the text with it doesn't stand for the text without it.
+  const dropped = JSON.parse(withReason(answer, answer)) as Record<string, unknown>
+  delete dropped.reason
+  expect((await send(JSON.stringify(dropped))).status).toBe(403)
+  expect((await send(withReason("x".repeat(2001), "x".repeat(2001)))).status).toBe(400) // past 2,000 characters
+  expect((await send(withReason(42, "42"))).status).toBe(400) // not text
+  expect(decided).toHaveLength(1)
 })
 
 test("the team's name: an admin gives it, the phone reads it before connecting; a member can't change it", async () => {
