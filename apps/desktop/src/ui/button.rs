@@ -431,7 +431,12 @@ mod tests {
                     }
                     found += 1;
                     let args = arguments(&text, open + constructor.len() - 1);
-                    if args.get(*name_at).is_none_or(|name| name.is_empty() || name == "\"\"") {
+                    // A gpui-kit button takes its name on its chain (`.accessibility_label(…)`), not as an argument.
+                    let named_on_chain = text[open..]
+                        .split(';')
+                        .next()
+                        .is_some_and(|stmt| stmt.contains(".accessibility_label("));
+                    if !named_on_chain && args.get(*name_at).is_none_or(|name| name.is_empty() || name == "\"\"") {
                         let line = text[..open].matches('\n').count() + 1;
                         let at = file.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap_or(file);
                         unnamed.push(format!("{}:{line} {constructor}", at.display()));

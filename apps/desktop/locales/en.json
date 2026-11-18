@@ -608,7 +608,6 @@
     "colWhen": "When"
   },
   "project": {
-    "crew": "Who takes part in chats",
     "sharedBrowser": "Agents' browser",
     "sharedBrowserHint": "By default an agent keeps each person's site sign-ins apart. Shared, it signs in once for everyone in this project.",
     "sharedBrowserOn": "Share the agents' sign-ins across the project",
@@ -619,18 +618,6 @@
     "seesAll": "Sees every project",
     "inProject": "In this project",
     "notInProject": "Not in this project",
-    "crewHint": "They join every new chat in this project. Each message goes to whoever it's about; mention someone with @ to call them directly.",
-    "crewTeams": "Teams",
-    "crewNoTeams": "No teams yet. Create one on the Agents screen.",
-    "crewAgents": "Agents",
-    "crewCount": {
-      "one": "New chats start with 1 agent.",
-      "other": "New chats start with %{count} agents."
-    },
-    "crewEmpty": "No one picked: new chats start with the agent you used last.",
-    "crewFailed": "Couldn't save who takes part. Try again.",
-    "crewFull": "8 at most",
-    "onlyHere": "This project only",
     "ownAgents": "This project's agents",
     "ownAgentsHint": "They work only here. Global agents are on the Agents screen.",
     "addTitle": "Add project",

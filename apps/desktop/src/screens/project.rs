@@ -166,136 +166,6 @@ impl ProjectPage {
         .detach();
     }
 
-    /// Saves who takes part (agentIds or teamIds, up to 8 each).
-    fn save_crew(&mut self, field: &'static str, ids: Vec<String>, cx: &mut Context<Self>) {
-        let body = json!({ field: ids });
-        let sent = self.store.update(cx, |s, cx| {
-            s.write(Method::Patch, format!("/api/projects/{}", self.id), body, cx)
-        });
-        cx.spawn(async move |this, cx| {
-            let ok = sent.await.is_some();
-            let _ = this.update(cx, |this, cx| {
-                this.error = (!ok).then(|| t!("project.crewFailed").into_owned());
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Who takes part in the project's chats (the web app project.tsx): teams and agents, each a switch; the router gives
-    /// each message to whoever it fits.
-    fn crew_section(
-        &mut self,
-        pr: &crate::net::types::Project,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let p = theme::palette(window);
-        let store = self.store.read(cx);
-        let agents: Vec<(String, String, String)> = crate::state::crew::callable(&store.agents, Some(&pr.id))
-            .into_iter()
-            .map(|a| {
-                let hint = if !a.title.is_empty() {
-                    a.title.clone()
-                } else if a.project_id.is_some() {
-                    t!("project.onlyHere").into_owned()
-                } else {
-                    t!("agents.global").into_owned()
-                };
-                (a.id.clone(), a.name.clone(), hint)
-            })
-            .collect();
-        let teams: Vec<(String, String, usize)> = crate::state::crew::teams_in(&store.teams, Some(&pr.id))
-            .into_iter()
-            .map(|t| (t.id.clone(), t.name.clone(), t.agent_ids.len()))
-            .collect();
-        let team_members: Vec<(String, Vec<String>)> = store
-            .teams
-            .iter()
-            .map(|t| (t.id.clone(), t.agent_ids.clone()))
-            .collect();
-        let pairs: Vec<(&str, &[String])> = team_members.iter().map(|(id, m)| (id.as_str(), m.as_slice())).collect();
-        let ids: Vec<&str> = agents.iter().map(|a| a.0.as_str()).collect();
-        let crew = crate::state::crew::project_crew(&pr.agent_ids, &pr.team_ids, &pairs, &ids).len();
-        // One switch: on adds the id (while there's room), off takes it out.
-        let mut switch_row = |field: &'static str, current: &[String], id: String, title: String, hint: String| {
-            let on = current.contains(&id);
-            let full = current.len() >= crate::state::crew::CHAT_MEMBERS_MAX;
-            let (view, current) = (cx.entity().downgrade(), current.to_vec());
-            let key = id.clone();
-            let toggle: crate::ui::switch::OnToggle = Rc::new(move |turn_on, _, cx| {
-                let mut next: Vec<String> = current.iter().filter(|x| **x != key).cloned().collect();
-                if turn_on {
-                    next.push(key.clone());
-                }
-                let _ = view.update(cx, |this, cx| this.save_crew(field, next, cx));
-            });
-            let control = if on || !full {
-                crate::ui::switch::bare(format!("crew-{field}-{id}"), title.clone(), on, toggle, window, cx)
-            } else {
-                div()
-                    .type_size(Step::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("project.crewFull").into_owned())
-                    .into_any_element()
-            };
-            crate::screens::settings::row(title, hint, control, p)
-        };
-        let team_rows: Vec<AnyElement> = if teams.is_empty() {
-            vec![crate::screens::settings::note(
-                t!("project.crewNoTeams").into_owned(),
-                p,
-            )]
-        } else {
-            teams
-                .into_iter()
-                .map(|(id, name, n)| {
-                    switch_row(
-                        "teamIds",
-                        &pr.team_ids,
-                        id,
-                        name,
-                        crate::i18n::tn("home.crew", n as i64),
-                    )
-                })
-                .collect()
-        };
-        let agent_rows: Vec<AnyElement> = agents
-            .into_iter()
-            .map(|(id, name, hint)| switch_row("agentIds", &pr.agent_ids, id, name, hint))
-            .collect();
-        let summary = if crew == 0 {
-            t!("project.crewEmpty").into_owned()
-        } else {
-            crate::i18n::tn("project.crewCount", crew as i64)
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(space::X2))
-            .child(crate::ui::layout::heading(p, t!("project.crew").into_owned()))
-            .child(
-                div()
-                    .type_size(Step::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("project.crewHint").into_owned()),
-            )
-            .child(crate::screens::settings::list(
-                t!("project.crewTeams").into_owned(),
-                team_rows,
-                space::X3,
-                p,
-            ))
-            .child(crate::screens::settings::list(
-                t!("project.crewAgents").into_owned(),
-                agent_rows,
-                space::X3,
-                p,
-            ))
-            .child(div().type_size(Step::Body).text_color(p.text_muted).child(summary))
-            .into_any_element()
-    }
-
     /// Who belongs here and the shared browser switch; None locally.
     fn people_section(&mut self, shared: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = theme::palette(window);
@@ -505,30 +375,16 @@ impl ProjectPage {
         let Some(pr) = store.projects.iter().find(|p| p.id == self.id).cloned() else {
             return crate::ui::skeleton::rows("project-sk", 3, window, cx);
         };
-        // Who joins this project's chats: its agents, then its teams' members, once each and in reach (the crew). Not
-        // capped at a chat's 8 here: the chips show the first 8 and "+N more" opens the Agents tab for the rest.
-        let team: Vec<(String, String, usize)> = {
-            let callable = crate::state::crew::callable(&store.agents, Some(&pr.id));
-            let mut ids: Vec<String> = pr.agent_ids.clone();
-            for tid in &pr.team_ids {
-                if let Some(t) = store.teams.iter().find(|t| &t.id == tid) {
-                    ids.extend(t.agent_ids.iter().cloned());
-                }
-            }
-            let mut crew: Vec<String> = Vec::new();
-            for id in ids {
-                if !crew.contains(&id) && callable.iter().any(|a| a.id == id) {
-                    crew.push(id);
-                }
-            }
-            crew.iter()
-                .filter_map(|id| {
-                    store
-                        .agent(id)
-                        .map(|a| (a.id.clone(), a.name.clone(), store.tone(Some(&a.id))))
-                })
-                .collect()
-        };
+        // Who joins this project's chats: the crew the Agents screen assigns. Not capped at a chat's 8 here: the chips show
+        // the first 8 and "+N more" opens the Agents tab for the rest.
+        let team: Vec<(String, String, usize)> = crate::state::crew::project_crew(&pr.id, &store.agents, &store.teams)
+            .iter()
+            .filter_map(|id| {
+                store
+                    .agent(id)
+                    .map(|a| (a.id.clone(), a.name.clone(), store.tone(Some(&a.id))))
+            })
+            .collect();
         let mut chats: Vec<_> = store
             .chats
             .chats
@@ -605,7 +461,6 @@ impl ProjectPage {
             })
             .collect();
         let people = self.people_section(pr.shared_browser, window, cx);
-        let crew = self.crew_section(&pr, window, cx);
         let more = team.len().saturating_sub(TEAM_SHOWN);
         let chips = team.iter().take(TEAM_SHOWN).map(|(id, name, tone)| {
             let open = id.clone();
@@ -698,7 +553,6 @@ impl ProjectPage {
                         p,
                     )),
             )
-            .child(crew)
             .children(people)
             .child(
                 div()
@@ -859,7 +713,15 @@ mod tests {
         let ids: Vec<String> = (1..=9).map(|i| format!("a{i}")).collect();
         let store = store(cx, |s| {
             s.loaded = true;
-            s.agents = ids.iter().map(|id| agent(id)).collect();
+            // The crew is the agents the Agents screen put in this project (projectId), not a list on the project.
+            s.agents = ids
+                .iter()
+                .map(|id| {
+                    let mut a = agent(id);
+                    a.project_id = Some("p1".into());
+                    a
+                })
+                .collect();
             s.projects = vec![
                 serde_json::from_value(json!({
                     "id": "p1", "name": "Atlas", "brief": "", "path": null, "agentIds": ids, "teamIds": [],

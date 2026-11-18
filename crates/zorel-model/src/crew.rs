@@ -11,12 +11,12 @@ pub fn is_zorel(a: &Agent) -> bool {
     matches!(a.builtin, Some(AgentBuiltin::Zorel))
 }
 
-/// Agents that can be called in a project: teammates and Zorel (not the hidden Installer), not archived, global or
-/// this project's.
+/// Agents that can be picked for a chat in a project: teammates only (not Zorel, which is not selectable, and not the
+/// hidden Installer), not archived, global or this project's.
 pub fn callable<'a>(agents: &'a [Agent], project_id: Option<&str>) -> Vec<&'a Agent> {
     agents
         .iter()
-        .filter(|a| (a.builtin.is_none() || is_zorel(a)) && a.archived_at.is_none())
+        .filter(|a| a.builtin.is_none() && a.archived_at.is_none())
         .filter(|a| a.project_id.is_none() || a.project_id.as_deref() == project_id)
         .collect()
 }
@@ -29,24 +29,26 @@ pub fn teams_in<'a>(teams: &'a [AgentTeam], project_id: Option<&str>) -> Vec<&'a
         .collect()
 }
 
-/// A project's crew: its agents, then its teams' members, once each, only those callable, up to what a chat holds.
-pub fn project_crew(
-    agent_ids: &[String],
-    team_ids: &[String],
-    teams: &[(&str, &[String])],
-    callable: &[&str],
-) -> Vec<String> {
-    let from_teams = team_ids
+/// A project's crew, as the Agents screen assigns it: the agents whose project it is, then the members of the teams whose
+/// project it is, once each. Built-in agents (Zorel, the Installer) and archived ones never take part, and a team member
+/// must be global or this project's, as `callable` requires. Not capped: a chat starts with at most CHAT_MEMBERS_MAX.
+pub fn project_crew(project_id: &str, agents: &[Agent], teams: &[AgentTeam]) -> Vec<String> {
+    let takes_part = |a: &Agent| a.builtin.is_none() && a.archived_at.is_none();
+    let mut out: Vec<String> = agents
         .iter()
-        .filter_map(|id| teams.iter().find(|(t, _)| t == id))
-        .flat_map(|(_, members)| members.iter());
-    let mut out: Vec<String> = Vec::new();
-    for id in agent_ids.iter().chain(from_teams) {
-        if callable.contains(&id.as_str()) && !out.contains(id) {
-            out.push(id.clone());
+        .filter(|a| takes_part(a) && a.project_id.as_deref() == Some(project_id))
+        .map(|a| a.id.clone())
+        .collect();
+    for team in teams.iter().filter(|t| t.project_id.as_deref() == Some(project_id)) {
+        for id in &team.agent_ids {
+            let member = agents
+                .iter()
+                .any(|a| &a.id == id && takes_part(a) && a.project_id.as_deref().is_none_or(|p| p == project_id));
+            if member && !out.contains(id) {
+                out.push(id.clone());
+            }
         }
     }
-    out.truncate(CHAT_MEMBERS_MAX);
     out
 }
 
@@ -170,12 +172,34 @@ mod tests {
         );
     }
 
+    fn agent_in(id: &str, project: Option<&str>, builtin: Option<&str>) -> Agent {
+        let mut a = agent(id, builtin);
+        a.project_id = project.map(String::from);
+        a
+    }
+
+    fn team_in(id: &str, project: Option<&str>, members: &[&str]) -> AgentTeam {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "projectId": project, "name": id, "handle": id, "agentIds": members,
+            "createdAt": 0.0, "updatedAt": 0.0
+        }))
+        .expect("a team as the engine sends it")
+    }
+
     #[test]
-    fn a_crew_is_agents_then_team_members_once_and_callable() {
-        let team = ids(&["b", "c", "z"]);
-        let teams = [("t1", team.as_slice())];
-        let crew = project_crew(&ids(&["a", "b"]), &ids(&["t1"]), &teams, &["a", "b", "c"]);
-        assert_eq!(crew, ["a", "b", "c"]);
+    fn a_crew_is_the_projects_agents_then_its_teams_members_once() {
+        let agents = [
+            agent_in("a", Some("p"), None),
+            agent_in("b", Some("p"), None),
+            agent_in("g", None, None),
+            agent_in("z", Some("p"), Some("zorel")),
+            agent_in("c", Some("other"), None),
+        ];
+        let teams = [
+            team_in("t1", Some("p"), &["b", "g", "z", "c"]),
+            team_in("t2", Some("other"), &["a"]),
+        ];
+        assert_eq!(project_crew("p", &agents, &teams), ["a", "b", "g"]);
     }
 
     #[test]
@@ -199,14 +223,14 @@ mod tests {
     }
 
     #[test]
-    fn zorel_is_callable_and_the_installer_is_not() {
+    fn zorel_and_the_installer_are_not_selectable() {
         let agents = [
             agent("ana", None),
             agent("zorel", Some("zorel")),
             agent("installer", Some("installer")),
         ];
         let ids: Vec<&str> = callable(&agents, None).iter().map(|a| a.id.as_str()).collect();
-        assert_eq!(ids, ["ana", "zorel"]);
+        assert_eq!(ids, ["ana"]);
         let mut store = crate::store::StoreData::default();
         store.agents = agents.to_vec();
         assert_eq!(store.tone(Some("zorel")), crate::store::ZOREL_TONE);

@@ -83,23 +83,14 @@ impl HomeScope {
         crew::callable(&store.agents, self.project_id.as_deref())
     }
 
-    /// The project's crew: its agents and its teams' members.
+    /// The project's crew, as the Agents screen assigns it, up to what a chat holds.
     fn crew<'a>(&self, store: &'a Store) -> Vec<&'a Agent> {
-        let Some(project) = self
-            .project_id
-            .as_deref()
-            .and_then(|id| store.projects.iter().find(|p| p.id == id))
-        else {
+        let Some(project_id) = self.project_id.as_deref() else {
             return Vec::new();
         };
-        let callable = self.callable(store);
-        let callable_ids: Vec<&str> = callable.iter().map(|a| a.id.as_str()).collect();
-        let teams: Vec<(&str, &[String])> = crew::teams_in(&store.teams, self.project_id.as_deref())
-            .into_iter()
-            .map(|t| (t.id.as_str(), t.agent_ids.as_slice()))
-            .collect();
-        crew::project_crew(&project.agent_ids, &project.team_ids, &teams, &callable_ids)
+        crew::project_crew(project_id, &store.agents, &store.teams)
             .iter()
+            .take(crew::CHAT_MEMBERS_MAX)
             .filter_map(|id| store.agent(id))
             .collect()
     }

@@ -608,7 +608,6 @@
     "colWhen": "Quando"
   },
   "project": {
-    "crew": "Quem participa das conversas",
     "sharedBrowser": "Navegador dos agentes",
     "sharedBrowserHint": "Por padrão, cada agente guarda os logins de sites de cada pessoa separados. Compartilhado, ele entra uma vez para todos deste projeto.",
     "sharedBrowserOn": "Compartilhar os logins dos agentes no projeto",
@@ -619,18 +618,6 @@
     "seesAll": "Vê todos os projetos",
     "inProject": "Neste projeto",
     "notInProject": "Fora deste projeto",
-    "crewHint": "Entram em toda conversa nova deste projeto. Cada mensagem vai para quem tem a ver com o assunto; mencione alguém com @ para chamar direto.",
-    "crewTeams": "Times",
-    "crewNoTeams": "Nenhum time ainda. Crie um na tela Agentes.",
-    "crewAgents": "Agentes",
-    "crewCount": {
-      "one": "As conversas novas começam com 1 agente.",
-      "other": "As conversas novas começam com %{count} agentes."
-    },
-    "crewEmpty": "Ninguém escolhido: as conversas novas começam com o agente que você usou por último.",
-    "crewFailed": "Não deu para salvar quem participa. Tente de novo.",
-    "crewFull": "No máximo 8",
-    "onlyHere": "Só neste projeto",
     "ownAgents": "Agentes deste projeto",
     "ownAgentsHint": "Eles trabalham só aqui. Os agentes globais ficam na tela Agentes.",
     "addTitle": "Adicionar projeto",
