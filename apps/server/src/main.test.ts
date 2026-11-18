@@ -123,9 +123,14 @@ globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: Request
   return rawFetch(req)
 }, rawFetch)
 const RawWebSocket = globalThis.WebSocket
+// Bun's second argument is the protocols or an options object ({ headers }). Both pass through as given; the owner's
+// session header is added only for this server's port, as for fetch above (other clients' sockets keep their own headers).
+type SocketOptions = { headers?: Record<string, string>; protocols?: string | string[] }
 globalThis.WebSocket = class extends RawWebSocket {
-  constructor(url: string | URL, protocols?: string | string[]) {
-    super(url, { headers: { [SESSION_HEADER]: SESSION }, ...(protocols ? { protocols: typeof protocols === "string" ? [protocols] : protocols } : {}) } as unknown as string[])
+  constructor(url: string | URL, options?: string | string[] | SocketOptions) {
+    const given: SocketOptions = typeof options === "string" || Array.isArray(options) ? { protocols: options } : (options ?? {})
+    const headers = new URL(String(url)).port === String(port) ? { ...given.headers, [SESSION_HEADER]: SESSION } : given.headers
+    super(url, { ...given, ...(headers ? { headers } : {}) } as unknown as string[])
   }
 } as typeof WebSocket
 
