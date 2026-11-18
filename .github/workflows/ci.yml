@@ -142,7 +142,7 @@ jobs:
       - run: bun install --frozen-lockfile
       # GPUI's Linux build needs these (the same set desktop.yml installs).
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y gcc g++ clang libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1
+        run: sudo apt-get update && sudo apt-get install -y gcc g++ clang libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1 libdbus-1-dev # libdbus-1-dev: keyring's Secret Service (libdbus-sys)
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -152,7 +152,11 @@ jobs:
             target
           key: desktop-release-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: desktop-release-${{ matrix.os }}-
-      # Velopack's CLI: a .NET global tool (the runners have the .NET SDK), at the version the app's update client uses.
+      # Velopack's CLI runs on the .NET 10 runtime; the runners' own SDK didn't provide it ("You must install .NET", run 44319436458).
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+      # Velopack's CLI: a .NET global tool, at the version the app's update client uses.
       - run: |
           dotnet tool install --global vpk --version 1.3.39-g8d2844f
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
