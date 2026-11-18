@@ -37,6 +37,7 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
       "mobile.work.pr",
       "mobile.work.prTitle",
       "mobile.work.pushTitle.",
+      "mobile.work.switchBody",
       "mobile.work.uncommitted."
     ],
     terms: ["commit", "pull request"],
