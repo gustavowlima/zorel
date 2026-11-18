@@ -113,13 +113,18 @@ export function savedLine(m: Pick<Message, "steps">): StepsLine | undefined {
 
 // A saved step's line in the open list: its title, else what it ran or read.
 export const savedTitle = (s: Message["steps"][number]) => s.title || s.detail || s.args
+// A live step's title, with the line an edit starts at when the engine gave one ("Edit a.ts · line 42").
+export const liveTitle = (s: Pick<WorkStep, "title" | "detail" | "kind" | "line">) => {
+  const title = s.title || s.detail
+  return s.kind === "edit" && s.line !== undefined ? `${title} · ${t("activity.line", { n: String(s.line) })}` : title
+}
 
 // ---------- Pendências ----------
 
-// What waits on the person (the web's needsYou): every request and question, except the Agent creator's own proposals,
+// What waits on the person (the web's needsYou): every request and question, except Zorel's own agent proposals,
 // which are decided in its conversation, on their card.
 export const needsYou = (approvals: ReadonlyArray<Approval>, agents: ReadonlyArray<Pick<Agent, "id" | "builtin">>) =>
-  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "builder"))
+  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "zorel"))
 
 // The menu button's count: the requests, the questions and the memories waiting on the person.
 export const pendingCount = (approvals: ReadonlyArray<Approval>, memories: ReadonlyArray<Pick<Memory, "state">>) =>

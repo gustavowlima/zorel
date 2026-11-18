@@ -2,6 +2,7 @@
 // file's unified diff as lines and the stretches between its hunks; the project's flat file list as folders; finding a
 // file by name. The screens are work-*.tsx.
 import type { FileChange, Message, WorkspaceFile } from "@zorel/contracts"
+import { pictureTypeOf } from "@zorel/contracts/files"
 
 // ---------- what changed, by reply ----------
 
@@ -97,6 +98,8 @@ export function findFiles(files: ReadonlyArray<WorkspaceFile>, query: string, li
 export const READ_MAX_BYTES = 1024 * 1024
 export const opensHere = (file: { contents: string | null; size: number }) => file.contents !== null && file.size <= READ_MAX_BYTES
 export const isMarkdown = (path: string) => /\.(md|markdown|mdx)$/i.test(path)
+// The pictures the reader shows: the contract's raster types (an SVG is never sent, so it isn't offered either).
+export const isPicture = (path: string) => pictureTypeOf(path) !== undefined
 
 // "Ask for a change in this file", "Ask {agent} to resolve": the box's start, addressed to the agent by its handle.
 export const askAgent = (agent: string, sentence: string) => `@${agent} ${sentence}`

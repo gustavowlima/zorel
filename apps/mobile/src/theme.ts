@@ -76,7 +76,8 @@ export const size = {
   send: 44,
   toolbar: 52, // the browser's bar in control, a diff's pager
   row: 56, // a file's row in Work, a Git action
-  thumb: 96 // a tab's thumbnail
+  thumb: 96, // a tab's thumbnail
+  picture: 360 // a picture in the Work reader, before the zoom
 } as const
 
 export const face = { xl: 44, l: 34, m: 26, s: 20 } as const

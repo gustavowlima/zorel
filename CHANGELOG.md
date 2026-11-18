@@ -4,6 +4,16 @@ What changed in each version of Zorel. The format follows [Keep a Changelog](htt
 and versions follow [Semantic Versioning](https://semver.org) (while in 0.x, a minor version may change things). Each
 section is also the release's notes on GitHub.
 
+## [Unreleased]
+
+### Changed
+
+- The desktop app is the native client (GPUI). The web interface and the Electrobun shell are gone, and the server serves no web page. Features still being brought over from the web app are listed in `specs/022-native-client/parity/web-to-native.md`.
+
+### Removed
+
+- The `/api/login` link and its cookie (the web interface's sign-in), and the memory approval setting, which was always "undo" and had nothing reading it.
+
 ## [0.6.0] - 2026-11-10
 
 ### Added

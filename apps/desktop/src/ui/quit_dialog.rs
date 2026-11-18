@@ -1,0 +1,123 @@
+// "Quit Zorel?" (row 1.11; the web's quit dialog): Quit stops the agents and routines (shell/quit.rs), Cancel keeps
+// everything running, and Don't ask again is kept in the prefs. It is a Zorel sheet (ui/dialog.rs), opened by
+// shell/quit.rs `request` in the main window.
+use std::rc::Rc;
+
+use gpui_kit::{component::WindowExt as _, *};
+use rust_i18n::t;
+
+use crate::{
+    shell::quit::quit_now,
+    state::prefs::Prefs,
+    ui::{
+        button::{Button, Variant},
+        dialog::{Sheet, Width, sheet},
+        switch,
+    },
+};
+
+/// Opens the question in `window`.
+pub fn open(window: &mut Window, cx: &mut App) {
+    let dont_ask = cx.new(|_| DontAsk::default());
+    window.open_dialog(cx, move |dialog, window, _| {
+        let quit_dont_ask = dont_ask.clone();
+        sheet(
+            dialog,
+            window,
+            Width::Sm,
+            Sheet {
+                title: t!("desktop.quit.title").into_owned(),
+                description: Some(t!("desktop.quit.body").into_owned()),
+                body: Some(dont_ask.clone().into_any_element()),
+                actions: vec![
+                    Button::new("quit-cancel", t!("common.cancel").into_owned())
+                        .on_click(|_, window, cx| window.close_dialog(cx))
+                        .into_any_element(),
+                    Button::new("quit-now", t!("desktop.quit.quit").into_owned())
+                        .variant(Variant::Primary)
+                        .on_click(move |_, _, cx| {
+                            if quit_dont_ask.read(cx).on {
+                                Prefs::update(cx, |prefs| prefs.dont_ask_quit = true);
+                            }
+                            quit_now(cx);
+                        })
+                        .into_any_element(),
+                ],
+            },
+        )
+    });
+}
+
+/// The "Don't ask again" switch's state: an entity, so the switch redraws when it is turned.
+#[derive(Default)]
+struct DontAsk {
+    on: bool,
+}
+
+impl Render for DontAsk {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity().downgrade();
+        switch::switch(
+            "quit-dont-ask",
+            t!("desktop.quit.dontAsk").into_owned(),
+            self.on,
+            Rc::new(move |on, _, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.on = on;
+                    cx.notify();
+                });
+            }),
+            window,
+            cx,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AnyWindowHandle, AppContext as _, Empty, TestAppContext, test::TestWindowExt as _};
+
+    use super::open;
+    use crate::{screens::agents::testing::host, state::prefs::Prefs};
+
+    /// A window showing the question (after a frame has drawn it).
+    fn asked(cx: &mut TestAppContext) -> AnyWindowHandle {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::install(cx);
+            cx.set_global(Prefs::default());
+        });
+        let window: AnyWindowHandle = host(cx, |_, cx| cx.new(|_| Empty)).into();
+        cx.update_window(window, |_, window, cx| open(window, cx))
+            .expect("the window is open");
+        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .expect("the window is open");
+        window
+    }
+
+    /// Presses a control of the question on screen.
+    fn press(cx: &mut TestAppContext, window: AnyWindowHandle, id: &str) {
+        let id = id.to_string();
+        cx.update_window(window, move |_, window, cx| window.click(id, cx))
+            .expect("the window is open");
+    }
+
+    fn dont_ask_saved(cx: &mut TestAppContext) -> bool {
+        cx.update(|cx| Prefs::get(cx).dont_ask_quit)
+    }
+
+    #[gpui_kit::test]
+    fn quit_without_the_tick_asks_again_next_time(cx: &mut TestAppContext) {
+        let window = asked(cx);
+        press(cx, window, "quit-now");
+        assert!(!dont_ask_saved(cx), "a quit without Don't ask again keeps the question");
+    }
+
+    #[gpui_kit::test]
+    fn quit_with_don_t_ask_again_ticked_saves_the_choice(cx: &mut TestAppContext) {
+        let window = asked(cx);
+        press(cx, window, "quit-dont-ask");
+        press(cx, window, "quit-now");
+        assert!(dont_ask_saved(cx), "Don't ask again is kept in the prefs");
+    }
+}

@@ -2,10 +2,10 @@ import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
 import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
+import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
 import { ApprovalNotFound, ChatNotFound, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
-import { LOGIN_PATH, SESSION_BYTES, SESSION_COOKIE, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
+import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, Layer, PubSub, Schedule, Schema, Semaphore, Stream } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
@@ -13,7 +13,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join, normalize, resolve, sep } from "node:path"
+import { join } from "node:path"
 import { ask, consolidate, DataDir, DbPath, prepare } from "./chat.ts"
 import * as Git from "./git.ts"
 import { MAX_AFTER, snippet } from "./context.ts"
@@ -28,7 +28,9 @@ import { API_KEYS, fileVault, mcpEnvName, oauthKey, Secrets } from "./secrets.ts
 import { hasOwner, makeAuth, migrateAuth } from "./auth.ts"
 import { type ServerMode, serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
-import { serverIdentity } from "./devices.ts"
+import { SERVER_KEY, serverIdentity } from "./devices.ts"
+import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
+import { startPhoneLink } from "./relay-start.ts"
 import { viewerScope } from "./visibility.ts"
 import { addCliDirsToPath, cliName, cliStates, installCli } from "./cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "./desktop.ts"
@@ -41,28 +43,33 @@ import { Accounts } from "./accounts.ts"
 import { Actor, LOCAL_ACTOR } from "./access.ts"
 import { Actions, Audit, changed } from "./audit.ts"
 import { LoggerLive, redact } from "./observability.ts"
-import { MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, Runtime, type RuntimeService } from "./runtime.ts"
+import { FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning, Runtime, type RuntimeService } from "./runtime.ts"
 import { notices, resolveStep, RoutineScheduler, runRoutine } from "./routines.ts"
 import { optionsOf, savedArgsProblem, testToolStep, testTrigger, toolState } from "./flows.ts"
 import { permissionsOf } from "./permissions.ts"
 import { nextScheduled, plannedRuns, todayOf } from "./routine-runs.ts"
 import { briefFrom, noteActivity, profileOf, saveProfile, toContract } from "./time-profile.ts"
 import { createRoutineFor, newToken, nextRun } from "./schedule.ts"
-import { BUILDER, INSTALLER } from "./team.ts"
+import { INSTALLER, ZOREL, zorelModel } from "./team.ts"
 import { handleClash, holds, invalidMembers, teamHandle } from "./agent-teams.ts"
 import { resultText, Tools } from "./tools.ts"
 import { billingOf, Pricing } from "./pricing.ts"
 import { clean, measure } from "./storage.ts"
-import { Workspace } from "./workspace.ts"
+import { chatFolder, Workspace } from "./workspace.ts"
+import { AttachmentFile, RawFile } from "./file-routes.ts"
 import { projectFor } from "./chat.ts"
 import { createFile, FsError, inside, moveInto, osCommand, readText, renamePath, restore, trash, writeText } from "./fs-ops.ts"
+import { exportBundle, importBundle, parseItems } from "./bundle.ts"
+import { findIn, findPattern, globsOf } from "./find.ts"
 import { applyPendingImport, cancelImport, exportWorkspace, MAX_IMPORT_BYTES, pendingImport, stageImport } from "./transfer.ts"
 import { cpus, totalmem } from "node:os"
 import { listProcs, type Proc, sample, subtree } from "./procs.ts"
 import { closeTerminal, liveTerminals, scriptsOf, serversUnder, TerminalSocket, terminalsOf } from "./terminals.ts"
 import { BrowserPicture, BrowserService, BrowserSocket } from "./browser.ts"
 
-const BUILDER_KEEP_MS = 60 * 60 * 1000 // a Builder conversation younger than this is someone's, not litter
+const BUILDER_KEEP_MS = 60 * 60 * 1000 // a hidden Builder conversation (before Zorel, 2026-11-17) younger than this is someone's
+const ZOREL_PICKED = "zorelModelPicked" // preference: the person chose Zorel's model (the client's pick no longer applies)
+const ZOREL_EDITABLE = new Set(["model", "accountId", "effort"]) // all that changes on Zorel
 const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired
 
 const notFound = () => Effect.fail(new HttpApiError.NotFound())
@@ -196,7 +203,7 @@ const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
   })
 )
 
-const AGENT_FIELDS = ["name", "title", "description", "instructions", "model", "accountId", "effort", "failover", "access", "permissions", "archivedAt", "monthlyTokens", "replyTokens", "memory", "knowledge"] as const
+const AGENT_FIELDS = ["name", "title", "description", "instructions", "model", "accountId", "effort", "failover", "access", "permissions", "archivedAt", "monthlyTokens", "replyTokens", "memory", "knowledge", "color"] as const
 
 const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
   Effect.gen(function* () {
@@ -208,7 +215,9 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
     const agentTeamsOk = (agent: { projectId: string | null; id?: string }, name: string | undefined, teamIds: ReadonlyArray<string> | undefined) =>
       Effect.gen(function* () {
         const teams = yield* store.teams()
-        const clash = name === undefined ? undefined : handleClash(teamHandle(name), agent, { agents: [], teams })
+        // Zorel's @zorel is taken everywhere; other agents may share a name (as before).
+        const zorel = (yield* store.agents()).filter((a) => a.builtin === "zorel")
+        const clash = name === undefined ? undefined : handleClash(teamHandle(name), agent, { agents: zorel, teams })
         if (clash) return yield* new TeamHandleTaken({ message: clash })
         for (const id of teamIds ?? []) {
           const team = teams.find((t) => t.id === id)
@@ -226,6 +235,24 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
         if (invalid) return yield* new TeamInvalid({ message: invalid })
       })
     const teamById = (id: string) => Effect.map(store.teams(), (ts) => ts.find((t) => t.id === id))
+    // Zorel, the built-in teammate: always there (made when the server starts, and again if asked for), wearing Zorel's
+    // current profile (it evolves with Zorel; not a person's edit to keep). model: the client's pick, taken while the
+    // person hasn't chosen Zorel's model.
+    const ensureZorel = (model?: string) =>
+      Effect.gen(function* () {
+        const profile = { name: ZOREL.name, title: ZOREL.title, description: ZOREL.description, instructions: ZOREL.instructions, access: ZOREL.access, permissions: ZOREL.permissions, knowledge: ZOREL.knowledge }
+        const found = (yield* store.agents()).find((a) => a.builtin === "zorel")
+        if (!found) {
+          const made = yield* store.createAgent({ projectId: null, ...profile, model: model ?? zorelModel(), builtin: "zorel" }, "Zorel")
+          yield* audit.record(Actions.agentCreated, { target: made, after: { name: made.name, model: made.model, access: made.access } })
+          return made
+        }
+        const stale = found.instructions !== ZOREL.instructions || found.name !== ZOREL.name || found.description !== ZOREL.description || found.title !== ZOREL.title || found.access !== ZOREL.access || found.archivedAt !== null
+        const newModel = model && model !== found.model && !(yield* store.preference(ZOREL_PICKED)) ? model : undefined
+        if (!stale && !newModel) return found
+        return (yield* store.updateAgent(found.id, { ...(stale && { ...profile, archivedAt: null }), ...(newModel && { model: newModel }) }, "Zorel"))!
+      })
+    yield* ensureZorel()
     return h
       .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.agents(), (all) => all.filter((a) => a.projectId === null || v.project(a.projectId)))))
       .handle("teams", () => store.teams())
@@ -271,6 +298,11 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
       .handle("update", ({ params, payload }) =>
         Effect.gen(function* () {
           const before = yield* store.agent(params.id)
+          // Zorel: only its model, account and effort change; a model chosen here stays Zorel's from then on.
+          if (before?.builtin === "zorel") {
+            if (Object.entries(payload).some(([k, v]) => v !== undefined && !ZOREL_EDITABLE.has(k))) return yield* new HttpApiError.Forbidden()
+            if (payload.model !== undefined) yield* store.setPreference(ZOREL_PICKED, "1")
+          }
           // "archived" is a switch; the row keeps when (null: not archived). Archiving again keeps the first time.
           const { archived, teamIds, ...rest } = payload
           yield* lentOk(payload.permissions?.lent)
@@ -285,24 +317,21 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           return after
         })
       )
+      // Zorel's direct chat with this person, in the project or General: the same one every time (it persists).
       .handle("builder", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* projectOk(store, payload.projectId))) return yield* notFound()
-          // The Builder is Zorel's own agent (builtin): out of the team lists, talked to only on the Build screen.
-          const found = (yield* store.agents()).find((a) => a.builtin === "builder")
-          // Zorel's own prompt evolves with Zorel: an existing Builder gets the current one (not a user edit to keep).
-          const existing = found && found.instructions !== BUILDER.instructions ? yield* store.updateAgent(found.id, { instructions: BUILDER.instructions, description: BUILDER.description }, "Zorel") : found
-          const builder = existing ?? (yield* store.createAgent({ projectId: null, name: BUILDER.name, title: BUILDER.title, description: BUILDER.description, instructions: BUILDER.instructions, model: payload.model, access: BUILDER.access, builtin: "builder" }))
-          if (!existing) yield* audit.record(Actions.agentCreated, { target: builder, after: { name: builder.name, model: builder.model, access: builder.access } })
-          // Each visit starts fresh. Old Builder conversations are tidied away, but never one opened in the last
-          // hour: another tab, window or the desktop app may be in the middle of it (deleting it broke their send).
+          const zorel = yield* ensureZorel(payload.model)
+          const me = (yield* Actor).id
+          // The hidden Builder chats from before Zorel are tidied away (never one opened in the last hour).
           for (const old of yield* store.hiddenChats(payload.projectId, Date.now() - BUILDER_KEEP_MS)) yield* store.removeChat(old.id).pipe(Effect.andThen(runtime.release(old.id)))
-          const chat = yield* store.createChat({ projectId: payload.projectId, agentIds: [builder.id], model: payload.model, hidden: true, ownerId: (yield* Actor).id })
-          return (yield* store.updateChat(chat.id, { title: "Build agents" }))!
+          const owners = new Map((yield* store.chatAccessAll()).map((c) => [c.id, c.ownerId]))
+          const direct = (yield* store.chats()).find((c) => c.projectId === payload.projectId && !c.parentId && c.agentIds.length === 1 && c.agentIds[0] === zorel.id && owners.get(c.id) === me)
+          return direct ?? (yield* store.createChat({ projectId: payload.projectId, agentIds: [zorel.id], model: zorel.model, ownerId: me, title: ZOREL.name }))
         })
       )
-      // Zorel's Installer (spec 017; admins only on a team server, server-routes.ts): a chat of its own with it. Like the
-      // Builder, an existing one gets Zorel's current instructions.
+      // Zorel's Installer (spec 017; admins only on a team server, server-routes.ts): a chat of its own with it. Like
+      // Zorel, an existing one gets Zorel's current instructions.
       .handle("installer", ({ payload }) =>
         Effect.gen(function* () {
           const found = (yield* store.agents()).find((a) => a.builtin === "installer")
@@ -323,6 +352,7 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           const before = yield* store.agent(params.id)
           const v = before && (yield* store.agentVersions(before.id)).find((x) => x.n === params.n)
           if (!before || !v) return yield* notFound()
+          if (before.builtin === "zorel") return yield* new HttpApiError.Forbidden() // its profile is Zorel's
           const after = yield* found(store.updateAgent(before.id, v.profile))
           yield* audit.record(Actions.agentUpdated, { target: after, ...changed(before, after, AGENT_FIELDS), reason: `restored version ${v.n}` })
           return after
@@ -331,6 +361,7 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
       .handle("remove", ({ params }) =>
         Effect.gen(function* () {
           const agent = yield* store.agent(params.id)
+          if (agent?.builtin === "zorel") return yield* new HttpApiError.Forbidden() // always there
           yield* agentGuard.withPermits(1)(Effect.andThen(keepsAnAgent(store, params.id), store.removeAgent(params.id)))
           if (agent) yield* audit.record(Actions.agentDeleted, { target: agent })
         })
@@ -369,12 +400,7 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         return { chat, project, wt, agent }
       })
     // The folder the chat's agents and shells work in.
-    const chatRoot = (id: string) =>
-      Effect.gen(function* () {
-        const chat = yield* store.chat(id)
-        if (!chat) return yield* notFound()
-        return workspace.cwdOf(chat.id, projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined))
-      })
+    const chatRoot = (id: string) => Effect.flatMap(chatFolder(id), (root) => (root === undefined ? notFound() : Effect.succeed(root)))
     // The servers of a chat's folder (terminals.ts), placed also by the chat's own shells and agent sessions.
     const chatServers = (chatId: string, root: string) =>
       Effect.promise(() => serversUnder(ownedBy(runtime, new Map([[chatId, root]])))).pipe(Effect.map((list) => list.map(({ root: _root, ...s }) => s)))
@@ -408,6 +434,9 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
           const chat = yield* store.chat(params.id)
           if (!chat || (payload.agentIds && !(yield* validAgents(store, payload.agentIds, chat.projectId)))) return yield* notFound()
           if (payload.agentIds?.length === 0) return yield* new ChatNeedsAgentError()
+          // Zorel talks to its own chat: it is never added to another chat's crew (out of reach, like any agent not offered).
+          const zorelIds = new Set((yield* store.agents()).filter((a) => a.builtin === "zorel").map((a) => a.id))
+          if (payload.agentIds?.some((id) => zorelIds.has(id) && !chat.agentIds.includes(id))) return yield* notFound()
           const updated = yield* found(store.updateChat(params.id, payload))
           // The level agents work at is a security choice: it leaves a record, like the same choice on an agent.
           if (payload.access !== undefined && payload.access !== chat.access) yield* audit.record(Actions.chatAccessChanged, { target: { id: chat.id, name: chat.title }, ...changed(chat, updated, ["access"] as const) })
@@ -437,6 +466,7 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         )
       )
       .handle("terminals", ({ params }) => Effect.flatMap(store.chat(params.id), (chat) => (chat ? Effect.promise(() => listProcs().then((procs) => terminalsOf(chat.id, procs))) : notFound())))
+      .handle("runs", ({ params }) => Effect.flatMap(store.chat(params.id), (chat) => (chat ? store.runsOf(chat.id) : notFound())))
       .handle("closeTerminal", ({ params }) =>
         Effect.sync(() => {
           if (terminalsOf(params.id).some((s) => s.id === params.terminal)) closeTerminal(params.terminal)
@@ -484,6 +514,24 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
           const root = yield* chatRoot(params.id)
           yield* gitTry(() => Git.switchToNewBranch(root, payload.name))
           yield* gitAudit(params.id, Actions.gitBranched, { branch: payload.name })
+        })
+      )
+      .handle("gitBranches", ({ params }) =>
+        Effect.gen(function* () {
+          const root = yield* chatRoot(params.id)
+          return yield* gitTry(() => Git.branches(root))
+        })
+      )
+      .handle("gitCheckout", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const root = yield* chatRoot(params.id)
+          yield* gitTry(() => Git.checkout(root, payload.name))
+        })
+      )
+      .handle("gitCommitFiles", ({ params }) =>
+        Effect.gen(function* () {
+          const root = yield* chatRoot(params.id)
+          return yield* gitTry(() => Git.commitFiles(root, params.sha))
         })
       )
       // The chat moves to a new worktree of its project, on a new branch from where the project is now. The next turn
@@ -598,6 +646,22 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         Effect.gen(function* () {
           const root = yield* chatRoot(params.id)
           return yield* Effect.try(() => readText(root, query.path)).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
+        })
+      )
+      // Find in files: the files the tree lists (the chat's folder, .gitignore respected), searched as text.
+      .handle("findInFiles", ({ params, query }) =>
+        Effect.gen(function* () {
+          const chat = yield* store.chat(params.id)
+          if (!chat) return yield* notFound()
+          const project = projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined)
+          const pattern = yield* Effect.try(() => findPattern({ text: query.text, caseSensitive: !!query.caseSensitive, wholeWord: !!query.wholeWord, regex: !!query.regex })).pipe(
+            Effect.mapError(() => new HttpApiError.BadRequest())
+          )
+          const listed = project ? yield* workspace.files(project, null) : []
+          const root = workspace.cwdOf(chat.id, project)
+          const paths = listed.filter((f) => f.status !== "deleted").map((f) => f.path)
+          // Interrupted (the client cancelled or went away): the signal stops the walk at the next file.
+          return yield* Effect.promise((signal) => findIn(root, paths, pattern, globsOf(query.include), globsOf(query.exclude), signal))
         })
       )
       // The Files panel's editor: saves a file it opened (inside the chat's folder, text, within the view limit).
@@ -786,7 +850,10 @@ const Memories = HttpApiBuilder.group(Api, "memories", (h) =>
           // Edited or moved into the words of another memory of the scope: refused, not a crash on the unique key.
           if (before && (payload.text !== undefined || payload.scope !== undefined) && (yield* store.textTaken(before.id, payload.scope ?? before.scope, payload.text ?? before.text))) return yield* new HttpApiError.Conflict()
           const { agents: _, ...rest } = payload
-          return yield* found(store.updateMemory(params.id, { ...rest, agents: only }))
+          const after = yield* found(store.updateMemory(params.id, { ...rest, agents: only }))
+          // Undo of a correction (the chat's note, or forgetting it here): the fact it replaced comes back.
+          if (payload.state === "forgotten" && before?.state === "active") yield* store.restoreReplaced(params.id)
+          return after
         })
       )
       .handle("remove", ({ params }) =>
@@ -972,12 +1039,11 @@ const AccountsGroup = HttpApiBuilder.group(Api, "accounts", (h) =>
 
 // The failover terms warning (§6.1) is accepted once and remembered here.
 const FAILOVER_TERMS = "failover_terms_accepted_at"
-const MEMORY_APPROVAL = "memoryApproval" // "review" (default) or "undo": see Preferences
 const MEMORY_MODEL = "memoryModel" // "" (automatic) or a model id: see Preferences
 const preferencesOf = (store: Repository) =>
-  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_APPROVAL), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY)]), ([v, p, n, m, a, mm, time, perChat]) => ({
+  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY), store.preference(FAILOVER_KEY)]), ([v, p, n, m, mm, time, perChat, failover]) => ({
     timeProfile: toContract(time),
-    memoryApproval: a === "undo" ? ("undo" as const) : ("review" as const),
+    failover: parseFailover(failover),
     memoryModel: mm ?? "",
     failoverTermsAcceptedAt: v ? Number(v) : null,
     paused: p === "1",
@@ -1148,7 +1214,6 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("pause", ({ payload }) => runtime.setPaused(payload.paused))
       // The harnesses' own skills on or off (the next session of each chat picks it up).
       .handle("nativeSkills", ({ payload }) => Effect.andThen(store.setPreference("nativeSkills", payload.enabled ? "1" : "0"), preferencesOf(store)))
-      .handle("memoryApproval", ({ payload }) => Effect.andThen(store.setPreference(MEMORY_APPROVAL, payload.approval), preferencesOf(store)))
       .handle("timeProfile", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* saveProfile(store, payload))) return yield* Effect.fail(new HttpApiError.BadRequest())
@@ -1158,6 +1223,7 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("memoryModel", ({ payload }) => Effect.andThen(store.setPreference(MEMORY_MODEL, payload.model), preferencesOf(store)))
       .handle("maxRunning", ({ payload }) => Effect.andThen(runtime.setMaxRunning(payload.value), preferencesOf(store)))
       .handle("maxPerChat", ({ payload }) => Effect.andThen(runtime.setMaxPerChat(payload.value), preferencesOf(store)))
+      .handle("failover", ({ payload }) => Effect.andThen(store.setPreference(FAILOVER_KEY, JSON.stringify(payload.failover)), preferencesOf(store)))
       .handle("acceptFailoverTerms", () =>
         Effect.andThen(
           store.setPreference(FAILOVER_TERMS, String(Date.now())).pipe(Effect.tap(() => audit.record(Actions.failoverTermsAccepted, { target: { id: FAILOVER_TERMS, name: "Failover" } }))),
@@ -1259,6 +1325,20 @@ const RpcHandlers = ZorelRpc.toLayer(
       const v = yield* seen
       return new Set((yield* store.chatAccessAll()).filter((c) => v.chat(c)).map((c) => c.id))
     })
+    // Whether the person sees a chat, for live streams: the ids seen at subscribe time, plus a chat made later that
+    // the viewer can reach (checked once, then remembered). A Set taken once would hide every new chat's events.
+    const sees = Effect.gen(function* () {
+      const v = yield* seen
+      const known = yield* visibleIds
+      return (chatId: string) =>
+        known.has(chatId)
+          ? Effect.succeed(true)
+          : Effect.map(store.chatAccess(chatId), (c) => {
+              const ok = !!c && v.chat(c)
+              if (ok) known.add(chatId)
+              return ok
+            })
+    })
     return {
       send: (p) => reach(p.chatId).pipe(Effect.tap(() => noteActivity(store)), Effect.flatMap((personId) => runtime.send(p, { personId }))), // the person is here (spec 012)
       steer: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.steer(p.chatId, p.text, p.attachmentIds))),
@@ -1272,19 +1352,18 @@ const RpcHandlers = ZorelRpc.toLayer(
           return yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides)
         }),
       subscribeChat: (p) => Stream.unwrap(reach(p.chatId).pipe(Effect.as(runtime.subscribeChat(p.chatId)))),
-      subscribeStatus: () => Stream.unwrap(Effect.map(visibleIds, (ids) => runtime.subscribeStatus.pipe(Stream.filter((s) => ids.has(s.chatId))))),
-      notices: () => Stream.fromPubSub(notices),
+      subscribeStatus: () => Stream.unwrap(Effect.map(sees, (can) => runtime.subscribeStatus.pipe(Stream.filterEffect((s) => can(s.chatId))))),
+      // A routine's notice names its chat: only those who see that chat hear it (on a team server, not everyone).
+      notices: () => Stream.unwrap(Effect.map(sees, (can) => Stream.fromPubSub(notices).pipe(Stream.filterEffect((n) => can(n.chatId))))),
       changes: () => Stream.fromPubSub(changes),
       approvals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.openApprovals(), (all) => all.filter((a) => ids.has(a.chatId)))),
       // The ones that ended unanswered in the last day (the Pendências say "Expired at 14:05, nothing was done").
-      expiredApprovals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.expiredApprovals(Date.now() - EXPIRED_SHOWN_MS), (all) => all.filter((a) => ids.has(a.chatId)))),
-      runs: (p) => reach(p.chatId).pipe(Effect.andThen(store.runsOf(p.chatId)), Effect.orElseSucceed(() => []))
+      expiredApprovals: () => Effect.flatMap(visibleIds, (ids) => Effect.map(store.expiredApprovals(Date.now() - EXPIRED_SHOWN_MS), (all) => all.filter((a) => ids.has(a.chatId))))
     }
   })
 )
 const RpcRoute = RpcServer.layerHttp({ group: ZorelRpc, path: "/rpc", protocol: "websocket" }).pipe(Layer.provide([RpcHandlers, RpcSerialization.layerJson]))
 
-// Web build (apps/web/dist), when present: a single process serves the API and the UI.
 // Attachments (ARCHITECTURE §12): raw body upload, outside HttpApi like the RPC route. The file goes to
 // <dataDir>/attachments/<chat>/<id>; the name travels in x-file-name (URI-encoded).
 const AttachmentUpload = HttpRouter.add(
@@ -1309,34 +1388,6 @@ const AttachmentUpload = HttpRouter.add(
     return HttpServerResponse.jsonUnsafe(yield* store.addAttachment({ id, chatId, name, mime, size: body.length, path: join(dir, id) }))
   }).pipe(Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "bad_request" }, { status: 400 }))), Effect.orDie)
 )
-// No scripts, no requests out: a file is shown, never run.
-const ATTACHMENT_CSP = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
-const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "application/pdf", "text/plain", "audio/mpeg", "audio/wav", "video/mp4", "video/webm"])
-const AttachmentFile = HttpRouter.add(
-  "GET",
-  "/api/attachments/:id",
-  Effect.gen(function* () {
-    const { id } = yield* HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String }))
-    const a = yield* (yield* Store).attachment(id)
-    const root = resolve(yield* DataDir, "attachments") + sep
-    if (!a || !resolve(a.path).startsWith(root) || !existsSync(a.path)) return HttpServerResponse.empty({ status: 404 })
-    // The type is what the uploader declared. Only passive types open as a page; anything else (HTML, SVG…) downloads
-    // when opened, so a file can't run as a page on the API's own address (an <img> still shows an SVG, scripts off).
-    // The CSP sandbox stops scripts even if a browser shows it anyway.
-    const shown = INLINE_TYPES.has(a.mime)
-    return yield* HttpServerResponse.file(a.path).pipe(
-      Effect.map(
-        HttpServerResponse.setHeaders({
-          "content-type": a.mime,
-          "content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.name)}`,
-          "x-content-type-options": "nosniff",
-          "content-security-policy": ATTACHMENT_CSP
-        })
-      )
-    )
-  }).pipe(Effect.orDie)
-)
-
 // Moving the workspace (transfer.ts): export downloads one .tar.gz; import checks an upload and leaves it pending for
 // the next start (GET says whether one is pending; DELETE drops it).
 const WorkspaceExport = HttpRouter.add(
@@ -1402,25 +1453,11 @@ const AppOnly = HttpRouter.add("GET", "/*", (req) =>
   )
 )
 
-const WebRoute = (dir: string) =>
-  HttpRouter.add("GET", "/*", (req) => {
-    // An API path no route answered is missing, not the app's page (the web app reads /api/server to tell modes apart).
-    if (new URL(req.url, "http://x").pathname.startsWith("/api/")) return Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "not_found" }, { status: 404 }))
-    const path = normalize(join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname)))
-    const file = path.startsWith(dir + sep) && existsSync(path) && !path.endsWith("/") && Bun.file(path).size > 0 ? path : join(dir, "index.html")
-    // The app itself only with a session: without one it couldn't load anything, so say how to get one.
-    if (file.endsWith("index.html") && !signedIn(req.headers)) return Effect.succeed(page("Open Zorel from its link", "Use the link Zorel printed when it started (it ends in /api/login?t=…).", 401, false))
-    // index.html always revalidates (it points at the current build); hashed assets never change.
-    const cache = file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable"
-    return HttpServerResponse.file(file).pipe(Effect.map(HttpServerResponse.setHeader("cache-control", cache)), Effect.orDie)
-  })
-
 // The server is local and only its owner's UI may call it. Host must be local (blocks DNS rebinding) and an Origin,
 // when sent, must be this very origin (blocks CSRF from other sites and other localhost ports). Past that, every
 // /api and /rpc request carries the per-launch session secret: other processes on this computer (agents included)
 // reach 127.0.0.1 too, so a local address alone proves nothing. The desktop app adds it as a header from its main
-// process; a browser gets it as a cookie from /api/login?t=<secret>, the link printed at start. The secret never sits
-// in process.env, so nothing the server spawns inherits it.
+// process. The secret never sits in process.env, so nothing the server spawns inherits it.
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]", "::1"])
 const hostname = (value: string | undefined) => {
   if (!value) return undefined
@@ -1436,10 +1473,9 @@ export const SESSION = fromStdin || process.env[SESSION_ENV] || randomBytes(SESS
 delete process.env[SESSION_ENV]
 delete process.env[SESSION_STDIN_ENV]
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
-const cookieOf = (cookie: string | undefined) => (cookie ?? "").split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1) ?? ""
-// Open without the secret: the web app's files, the login link, the OAuth return (state-bound) and routine webhooks (token-bound).
-const open = (path: string) => (!path.startsWith("/api/") && path !== "/rpc") || path === LOGIN_PATH || path === "/api/oauth/callback" || path.startsWith("/api/hooks/")
-const signedIn = (headers: Readonly<Record<string, string | undefined>>, session = SESSION) => same(headers[SESSION_HEADER] ?? "", session) || same(cookieOf(headers.cookie), session)
+// Open without the secret: the OAuth return (state-bound) and routine webhooks (token-bound).
+const open = (path: string) => path === "/api/oauth/callback" || path.startsWith("/api/hooks/")
+const signedIn = (headers: Readonly<Record<string, string | undefined>>, session = SESSION) => same(headers[SESSION_HEADER] ?? "", session)
 export function isLocalRequest(headers: Readonly<Record<string, string | undefined>>, path = "/", session = SESSION): boolean {
   const host = hostname(headers.host)
   if (!host || !LOCAL.has(host)) return false
@@ -1452,14 +1488,6 @@ export function isLocalRequest(headers: Readonly<Record<string, string | undefin
   }
   return open(path) || signedIn(headers, session)
 }
-
-
-// The login link: sets the session cookie (HttpOnly, this site only) and opens the app.
-const Login = HttpRouter.add("GET", LOGIN_PATH, (req) => {
-  const t = new URL(req.url, "http://x").searchParams.get("t") ?? ""
-  if (!same(t, SESSION)) return Effect.succeed(HttpServerResponse.text("This link is out of date: open the one Zorel printed when it started.", { status: 403 }))
-  return Effect.succeed(HttpServerResponse.empty({ status: 302, headers: { location: "/", "set-cookie": `${SESSION_COOKIE}=${SESSION}; Path=/; HttpOnly; SameSite=Strict` } }))
-})
 
 // Lists changed through the API (any person, any device): the `changes` stream tells every client which one, by the
 // path's first part. A team member's project list also changes when an admin adds them (/api/team/projects).
@@ -1519,6 +1547,36 @@ const PagesGroup = HttpApiBuilder.group(Api, "pages", (h) =>
 )
 
 // Routines (phase 7): CRUD, run now, and the local webhook. Creating one opens its chat with its agent.
+// Spec 023: copying items between workspaces (bundle.ts). Exporting is an admin's read on a team server; importing is
+// the owner's alone (locally, the one person; on a team server, its owner).
+const WorkspaceGroup = HttpApiBuilder.group(Api, "workspace", (h) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const audit = yield* Audit
+    return h
+      .handle("bundle", ({ query }) =>
+        Effect.gen(function* () {
+          const items = parseItems(query.items)
+          if (!items) return yield* badRequest()
+          return yield* exportBundle(store, items, (yield* Actor).id)
+        })
+      )
+      .handle("importBundle", ({ payload }) =>
+        Effect.gen(function* () {
+          const actor = yield* Actor
+          if (actor.role !== "owner") return yield* Effect.fail(new HttpApiError.Forbidden())
+          const summary = yield* importBundle(store, payload, actor.id)
+          // The runtime keeps its limits in memory: they follow the saved ones.
+          if (payload.settings) yield* Effect.andThen(runtime.setMaxRunning(payload.settings.maxRunning), runtime.setMaxPerChat(payload.settings.maxPerChat))
+          const { skipped, ...counts } = summary
+          yield* audit.record(Actions.workspaceCopied, { target: { id: "workspace", name: "Workspace copy" }, after: { ...counts, skipped: skipped.length } })
+          return summary
+        })
+      )
+  })
+)
+
 const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -1535,6 +1593,22 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
       })
     const run = (id: string, key: string, payload?: unknown) => runRoutine(id, key, payload).pipe(Effect.provide(services))
     // Spec 012: "look first" needs an outside trigger (a watched connector or the webhook); a page to update must be one the routine's agent can reach.
+    // Where the runs happen (runIn): a picked chat must be one the person sees; the routine's agent joins it if it isn't
+    // there yet (a chat holds 8 agents at most). Own or new: no picked chat kept.
+    const runWhere = (agentId: string, runIn: RoutineRunIn | undefined, runChatId: string | null | undefined) =>
+      Effect.gen(function* () {
+        if (runIn === undefined) return {}
+        if (runIn !== "chat") return { runIn, runChatId: null }
+        if (!runChatId) return yield* Effect.fail(new RoutineInvalid({ message: "Pick the chat the runs happen in." }))
+        const access = yield* store.chatAccess(runChatId)
+        const chat = access && (yield* seen).chat(access) ? yield* store.chat(runChatId) : undefined
+        if (!chat) return yield* Effect.fail(new RoutineInvalid({ message: "That chat isn't one you can pick." }))
+        if (!chat.agentIds.includes(agentId)) {
+          if (chat.agentIds.length >= 8) return yield* Effect.fail(new RoutineInvalid({ message: "That chat already has 8 agents. Pick another one." }))
+          yield* store.updateChat(runChatId, { agentIds: [...chat.agentIds, agentId] })
+        }
+        return { runIn, runChatId }
+      })
     const settingsOk = (agentProjectId: string | null, s: { lookFirst?: boolean | undefined; watch?: unknown; webhook?: unknown; delivery?: RoutineDelivery | undefined }) =>
       Effect.gen(function* () {
         if (s.lookFirst && !s.watch && !s.webhook) return yield* Effect.fail(new RoutineInvalid({ message: "Look first works with a watched connector or the webhook." }))
@@ -1593,7 +1667,8 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           if (!agent) return yield* notFound()
           if (payload.watch && !(yield* store.mcpServer(payload.watch.serverId))) return yield* notFound()
           yield* settingsOk(agent.projectId, payload)
-          return yield* createRoutineFor(store, agent, payload, yield* zone).pipe(Effect.mapError((message) => new CronInvalid({ message })))
+          const where = yield* runWhere(agent.id, payload.runIn, payload.runChatId)
+          return yield* createRoutineFor(store, agent, { ...payload, ...where }, yield* zone).pipe(Effect.mapError((message) => new CronInvalid({ message })))
         })
       )
       .handle("update", ({ params, payload }) =>
@@ -1613,7 +1688,8 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           const agent = yield* store.agent(r.agentId)
           yield* settingsOk(agent?.projectId ?? null, { lookFirst: payload.lookFirst ?? r.lookFirst, watch: r.watch, webhook: token, delivery: payload.delivery ?? r.delivery })
           const { onDayStart, lookFirst, delivery, tell, urgent } = payload
-          return (yield* store.updateRoutine(r.id, { name: payload.name, prompt: payload.prompt, cron, enabled, nextRunAt, token, onDayStart, lookFirst, delivery, tell, urgent }))!
+          const where = yield* runWhere(r.agentId, payload.runIn, payload.runChatId)
+          return (yield* store.updateRoutine(r.id, { name: payload.name, prompt: payload.prompt, cron, enabled, nextRunAt, token, onDayStart, lookFirst, delivery, tell, urgent, ...where }))!
         })
       )
       .handle("remove", ({ params }) => store.removeRoutine(params.id))
@@ -1778,24 +1854,25 @@ const SCHEDULES: Partial<Record<string, (t: { date?: string | undefined; time?: 
 }
 const stepOut = ({ outputFile, mayHaveWritten: _m, ...s }: StepRow) => ({ ...s, full: outputFile !== null })
 
-// `server`: server mode's guard and routes (server-routes.ts) in place of LocalOnly and the local login link.
-export const AppLive = (webDir?: string, server?: ReturnType<typeof serverRoutes>) =>
+// `server`: server mode's guard and routes (server-routes.ts) in place of the local guard (LocalOnly).
+export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
-    server ?? Layer.mergeAll(LocalOnly, Login),
+    server ?? LocalOnly,
     Changes,
-    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, PagesGroup])),
+    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, PagesGroup, WorkspaceGroup])),
     RoutineScheduler,
     TelegramChannel,
     RpcRoute,
     AttachmentUpload,
     AttachmentFile,
+    RawFile,
     WorkspaceExport,
     WorkspaceImport,
     OAuthCallback,
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,
-    ...(server ? [AppOnly] : webDir && existsSync(join(webDir, "index.html")) ? [WebRoute(webDir)] : [])
+    ...(server ? [AppOnly] : [])
   )
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
@@ -1808,15 +1885,20 @@ export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<
   return Layer.mergeAll(Layer.provideMerge(Runtime.layer, withAccounts), Actor.local)
 }
 
-interface StartOptions {
-  readonly port?: number
-  readonly dataDir?: string
-  readonly webDir?: string
+// A phone's request through the relay, run through this server's own app: the local guard admits it with the session
+// secret, which only this process holds (the phone never gets it).
+async function serveLocally(req: Request, port: number): Promise<Response> {
+  const url = new URL(req.url)
+  const headers = new Headers(req.headers)
+  headers.set(SESSION_HEADER, SESSION)
+  const init: RequestInit = { method: req.method, headers }
+  if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer()
+  return fetch(`http://127.0.0.1:${port}${url.pathname}${url.search}`, init)
 }
 
 // Entry point also used by the desktop app.
-export async function start(o: StartOptions = {}) {
-  const dataDir = o.dataDir ?? process.env.ZOREL_HOME ?? defaultDataDir()
+export async function start() {
+  const dataDir = process.env.ZOREL_HOME ?? defaultDataDir()
   mkdirSync(dataDir, { recursive: true }) // don't spawn a shell just to create the folder
   // Server mode (spec 014): by environment only; misconfigured, it refuses to start rather than run open.
   let mode: ServerMode | undefined
@@ -1826,7 +1908,7 @@ export async function start(o: StartOptions = {}) {
     console.error(e instanceof Error ? e.message : e)
     process.exit(1)
   }
-  const port = mode?.port ?? o.port ?? Number(process.env.PORT ?? 4317)
+  const port = mode?.port ?? Number(process.env.PORT ?? 4317)
   if (mode) process.env.ZOREL_ORIGIN = mode.publicUrl.origin // OAuth services send people back to the public URL
   process.env.ZOREL_ORIGIN ??= `http://127.0.0.1:${port}` // where OAuth services send the person back (oauth.ts)
   const dbPath = process.env.ZOREL_DB ?? dbPathIn(dataDir)
@@ -1835,10 +1917,9 @@ export async function start(o: StartOptions = {}) {
     return false
   })
   if (imported) console.info("imported workspace applied")
-  const webDir = o.webDir ?? process.env.ZOREL_WEB_DIR ?? resolve(import.meta.dir, "../../web/dist")
   // A server keeps its secrets in the file vault (no keychain to rely on), the auth secret among them, made once.
   const server = mode && (await serverSetup(mode, dataDir, dbPath))
-  AppLive(resolve(webDir), server?.routes).pipe(
+  AppLive(server?.routes).pipe(
     HttpRouter.serve,
     Layer.provide(services(dbPath, dataDir, mode ? Secrets.file(dataDir) : undefined)),
     Layer.provide(BunHttpServer.layer({ port, hostname: mode?.host ?? "127.0.0.1" })),
@@ -1846,12 +1927,38 @@ export async function start(o: StartOptions = {}) {
     Layer.launch,
     BunRuntime.runMain
   )
+  // A phone reaches this desktop sealed (specs/021-mobile-app/relay.md): on this computer's network, on PHONE_PORT, and
+  // through the relay when its address is set. Desktop mode only. The invite is printed here: open the link on the phone.
+  if (!mode)
+    void startPhoneLink({
+      dbPath,
+      dataDir,
+      serveLocal: (req) => serveLocally(req, port),
+      localBase: `ws://127.0.0.1:${port}`,
+      localHeaders: () => ({ [SESSION_HEADER]: SESSION }),
+      port: PHONE_PORT,
+      relayUrl: RELAY_URL,
+      log: (line) => console.info(line)
+    })
+      .then(async (link) => {
+        // The pairing codes live in the database, which the store migrates as it opens: the invite waits for that (20 s at most).
+        for (let tries = 0; ; tries++) {
+          try {
+            console.info(`Zorel: to pair a phone on this network, open this link on it (the code works once, for 10 minutes):\n${link.invite().link}`)
+            return
+          } catch (e) {
+            if (tries >= 100) throw e
+            await Bun.sleep(200)
+          }
+        }
+      })
+      .catch((e: unknown) => console.error("phone link not started:", e))
   watchParent()
   addCliDirsToPath() // agent CLIs installed in their usual folders are found even when this process's PATH lacks them
   process.on("exit", () => computersFor(dataDir).stopAll()) // the containers this run used don't outlive it
-  // The desktop app brings its own secret; elsewhere this link is how the owner's browser gets in.
+  // The desktop app starts this server and names itself in ZOREL_PARENT_PID (watchParent). The server has no UI (D11).
   if (mode) console.info(server?.needsOwner ? `Zorel needs its first owner: run \`zorel-server pair\` on this machine for their code.` : `Zorel is up at ${mode.publicUrl.origin}`)
-  else if (!process.env.ZOREL_PARENT_PID) console.info(`Open Zorel: ${process.env.ZOREL_WEB_ORIGIN ?? `http://127.0.0.1:${port}`}${LOGIN_PATH}?t=${SESSION}`)
+  else if (!process.env.ZOREL_PARENT_PID) console.info(`Zorel's server is up at http://127.0.0.1:${port}`)
   return `http://127.0.0.1:${port}`
 }
 
@@ -1877,7 +1984,6 @@ async function serverSetup(mode: ServerMode, dataDir: string, dbPath: string) {
   return { routes: serverRoutes(mode, a, identity, onRemoved), needsOwner: !hasOwner(a) }
 }
 const AUTH_SECRET = "auth-secret"
-const SERVER_KEY = "server-identity-key"
 
 // Before the rename to Zorel the data lived in ~/.zero/zero.db. Keep using it where it exists (not moved: the
 // database holds absolute paths of attachments and accounts).

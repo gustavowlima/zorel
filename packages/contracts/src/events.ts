@@ -3,12 +3,9 @@
 // handoff between agents, model switch, learning, receipt and status of each chat.
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Access, AgentPermissions, AgentWorktree, Effort, FileChange, MAX_ATTACHMENTS, Message, ModelId, Switch } from "./index.ts"
+import { Access, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index.ts"
 
-export { FileChange }
-
-const Id = Schema.String
-const Millis = Schema.Number // epoch or duration in ms
+export { WorkStep }
 
 // ---------- turn ----------
 
@@ -22,9 +19,6 @@ export const ErrorCode = {
   monthlyLimit: "monthly_limit" // the agent used its month's tokens: it didn't start
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
-// Old messages stored "interrompido" as text.
-export const isInterruption = (error: string | null) =>
-  !!error && (error === ErrorCode.interrupted || error === ErrorCode.cancelled || error === ErrorCode.serverRestarted || error.startsWith("interrompido"))
 
 const TurnState = Schema.Literals(["queued", "running", "completed", "failed", "interrupted"])
 
@@ -50,27 +44,6 @@ export const Turn = Schema.Struct({
   usage: Usage
 }).annotate({ identifier: "Turn" })
 export type Turn = typeof Turn.Type
-
-// ---------- steps (the activity pill and the expanded detail) ----------
-
-const StepKind = Schema.Literals(["read", "edit", "run", "search", "tool", "delegate"])
-
-
-export const WorkStep = Schema.Struct({
-  id: Id,
-  turnId: Id,
-  kind: StepKind,
-  title: Schema.String, // a short summary: "Check git status", "Read context.ts"
-  detail: Schema.String, // what the summary stands for (the command, the path, the URL); "" when the title says it all
-  tool: Schema.NullOr(Schema.String), // MCP or native tool name
-  files: Schema.Array(Schema.String),
-  status: Schema.Literals(["running", "waiting", "ok", "error", "refused"]), // waiting: approval pending
-  startedAt: Millis,
-  durationMs: Schema.NullOr(Schema.Number),
-  changes: Schema.Array(FileChange), // edits made in this step; the full patch comes from Workspace (phase 3)
-  output: Schema.String // start of the result, truncated
-}).annotate({ identifier: "WorkStep" })
-export type WorkStep = typeof WorkStep.Type
 
 // ---------- approvals (ARCHITECTURE §9.2) ----------
 
@@ -164,12 +137,6 @@ export const ChatStatus = Schema.Struct({
 }).annotate({ identifier: "ChatStatus" })
 export type ChatStatus = typeof ChatStatus.Type
 
-// ---------- turn context (the "18k context" and the inspector) ----------
-
-const ContextLayer = Schema.Struct({ id: Schema.String, label: Schema.String, tokens: Schema.Number })
-export const ContextUsage = Schema.Struct({ layers: Schema.Array(ContextLayer), total: Schema.Number, limit: Schema.Number }).annotate({ identifier: "TurnContext" })
-export type ContextUsage = typeof ContextUsage.Type
-
 // ---------- chat events ----------
 
 const ChatSnapshot = Schema.Struct({
@@ -195,12 +162,9 @@ export const ChatEvent = Schema.TaggedUnion({
   // reply: back to the agent that handed the work over; limit: the chain stopped; route: picked by the router (reason).
   handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String) },
   failover: { turnId: Id, switch: Switch }, // the turn moves to the next alternative; its partial text is dropped
-  "model-switched": { turnId: Id, from: Schema.String, to: Schema.String, resentTokens: Schema.Number, fromCheckpoint: Schema.Boolean },
-  learned: { pageIds: Schema.Array(Id), summary: Schema.String },
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.
   remembered: { memories: Schema.Array(Schema.Struct({ id: Id, scope: Schema.String, text: Schema.String })) },
-  "context-usage": { turnId: Id, usage: ContextUsage },
   "turn-completed": { turn: Turn, message: Message },
   "turn-failed": { turn: Turn, message: Schema.NullOr(Message) },
   interrupted: { turn: Turn, message: Schema.NullOr(Message) }, // partial text preserved
@@ -263,6 +227,5 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
   Rpc.make("changes", { success: ListChanged, stream: true }), // lists changed by anyone: read them again
   Rpc.make("approvals", { success: Schema.Array(Approval) }), // open approvals of every chat ("Needs you")
-  Rpc.make("expiredApprovals", { success: Schema.Array(Approval) }), // the ones that ended unanswered in the last 24 h
-  Rpc.make("runs", { payload: { chatId: Id }, success: Schema.Array(WorkStep) }) // commands the agents ran in this chat (terminal panel)
+  Rpc.make("expiredApprovals", { success: Schema.Array(Approval) }) // the ones that ended unanswered in the last 24 h
 )

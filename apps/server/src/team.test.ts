@@ -8,17 +8,14 @@ const agent = (over: Partial<Agent>): Agent => ({
 })
 const caller = { model: "codex-cli/default", effort: "high" as const, access: "workspace" as const }
 
-test("effectiveAccess: the chat's level for every agent in it when set, else the agent's own; the Builder keeps its own", () => {
-  expect(effectiveAccess({ access: null }, agent({ access: "ask" }))).toBe("ask")
-  expect(effectiveAccess({ access: "full" }, agent({ access: "ask" }))).toBe("full") // the person widened this chat
-  expect(effectiveAccess({ access: "ask" }, agent({ access: "full" }))).toBe("ask") // or narrowed it
-  expect(effectiveAccess({ access: null }, undefined)).toBe("workspace") // a chat with no agent
-  expect(effectiveAccess({ access: "full" }, undefined)).toBe("full")
-  expect(effectiveAccess({ access: "full" }, agent({ access: "workspace", builtin: "builder" }))).toBe("workspace")
-  // "This computer" (no sandbox) is Full access; a chat can still narrow it.
-  const host = { ...agent({ access: "workspace" }), permissions: { computer: "host" } }
-  expect(effectiveAccess({ access: null }, host)).toBe("full")
-  expect(effectiveAccess({ access: "ask" }, host)).toBe("ask")
+test("effectiveAccess: the agent's own level, whatever chat it is in; Zorel keeps its own; \"this computer\" is Full", () => {
+  expect(effectiveAccess(agent({ access: "ask" }))).toBe("ask")
+  expect(effectiveAccess(agent({ access: "full" }))).toBe("full")
+  expect(effectiveAccess(undefined)).toBe("workspace") // a chat with no agent
+  expect(effectiveAccess(agent({ access: "workspace", builtin: "zorel" }))).toBe("workspace")
+  // "This computer" (no sandbox) is Full access, and it stays Full whatever the agent's own level says.
+  const host = { ...agent({ access: "ask" }), permissions: { computer: "host" } }
+  expect(effectiveAccess(host)).toBe("full")
 })
 
 test("narrower keeps the smaller access", () => {

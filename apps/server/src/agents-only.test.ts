@@ -7,12 +7,12 @@ import { channelAgent } from "./telegram.ts"
 
 const run = <A, E>(e: Effect.Effect<A, E, Store>) => Effect.runPromise(e.pipe(Effect.provide(Store.layer(":memory:"))))
 
-test("the last teammate can't be archived or deleted; the Builder and archived agents don't count", () =>
+test("the last teammate can't be archived or deleted; Zorel and archived agents don't count", () =>
   run(
     Effect.gen(function* () {
       const store = yield* Store
       const a = yield* store.createAgent({ projectId: null, name: "Ana", instructions: "", model: "x/y" })
-      yield* store.createAgent({ projectId: null, name: "Builder", instructions: "", model: "x/y", builtin: "builder" })
+      yield* store.createAgent({ projectId: null, name: "Zorel", instructions: "", model: "x/y", builtin: "zorel" })
       const old = yield* store.createAgent({ projectId: null, name: "Old", instructions: "", model: "x/y" })
       yield* store.updateAgent(old.id, { archivedAt: Date.now() })
       expect((yield* keepsAnAgent(store, a.id).pipe(Effect.flip))._tag).toBe("LastAgent")

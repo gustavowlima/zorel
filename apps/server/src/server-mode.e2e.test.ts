@@ -23,7 +23,7 @@ import { Runtime } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
 import { serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
-import { serverIdentity, verifyDevice } from "./devices.ts"
+import { type ServerIdentity, serverIdentity, verifyDevice } from "./devices.ts"
 import { Tools } from "./tools.ts"
 import { Workspace } from "./workspace.ts"
 
@@ -33,19 +33,20 @@ const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_L
 const dir = mkdtempSync(join(tmpdir(), "zorel-server-"))
 const dbPath = join(dir, "zorel.db")
 let a: ZorelAuth
+let identity: ServerIdentity
 let stop = () => Promise.resolve()
 
 const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
 
 beforeAll(async () => {
   a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
-  const identity = await serverIdentity(undefined, async () => {})
+  identity = await serverIdentity(undefined, async () => {})
   await migrateAuth(a)
   const store = Store.layer(dbPath)
   const secrets = Layer.provideMerge(Secrets.memory(), store)
   const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
   const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local) // as start() does; per request in M3
-  const server = AppLive(undefined, serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
+  const server = AppLive(serverRoutes(mode, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
@@ -79,7 +80,8 @@ let owner: Record<string, string>
 let ownerDevice: Awaited<ReturnType<typeof device>>
 
 test("the first owner: `zorel-server pair`'s code and their name, no password; signed out and other origins refused", async () => {
-  expect(await (await fetch(`${base}/api/server`)).json()).toEqual({ mode: "server", needsOwner: true })
+  // The identity key's fingerprint too: an invite's `fp`, checked by the desktop before it spends the code.
+  expect(await (await fetch(`${base}/api/server`)).json()).toEqual({ mode: "server", needsOwner: true, fingerprint: identity.fingerprint })
   expect((await fetch(`${base}/api/projects`)).status).toBe(401)
   // No browser way in: the page says to use the app; Better Auth's own routes aren't served.
   expect(await (await fetch(`${base}/`)).text()).toContain("Zorel app")
@@ -117,6 +119,7 @@ test("team (M2): invite by code once, a member is refused admin routes, the last
   expect((await fetch(`${base}/api/audit`, { headers: ana })).status).toBe(403)
   expect((await post("/api/keys/OPENAI_API_KEY", { value: "x" }, ana, "PUT")).status).toBe(403)
   expect((await post("/api/team/invitations", { role: "member" }, ana)).status).toBe(403)
+  expect((await fetch(`${base}/api/workspace/bundle`, { headers: ana })).status).toBe(403) // spec 023: a copy is admins' to read
   const team = (await (await fetch(`${base}/api/team`, { headers: ana })).json()) as { me: { role: string }; members: Array<{ userId: string; name: string }>; invitations: unknown[] }
   expect(team.me.role).toBe("member")
   expect(team.members).toHaveLength(2)
@@ -367,6 +370,12 @@ test("a changed role or project closes the person's sockets with 4409, and they 
   expect(await second.opened).toBe(true)
   expect((await post(`/api/team/members/${biaId}`, { role: "admin" }, owner, "PATCH")).status).toBe(200)
   expect(await second.within()).toBe(4409)
+  // Spec 023: an admin may export a copy of the workspace, but only the server's owner imports one.
+  const copy = await fetch(`${base}/api/workspace/bundle?items=about,settings`, { headers: bia })
+  expect(copy.status).toBe(200)
+  const bundle = await copy.json()
+  expect((await post("/api/workspace/bundle", bundle, bia)).status).toBe(403)
+  expect((await post("/api/workspace/bundle", bundle, owner)).status).toBe(200)
   expect((await post(`/api/team/members/${biaId}`, { role: "member" }, owner, "PATCH")).status).toBe(200) // as she was
 })
 

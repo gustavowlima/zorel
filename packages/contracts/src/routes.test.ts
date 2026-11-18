@@ -27,7 +27,7 @@ describe("Chat", () => {
   const decode = Schema.decodeUnknownSync(Chat)
   const chat = {
     id: "c1", projectId: null, agentIds: ["a1"], title: "Lançamento", parentId: null, accountId: null, effort: null, access: null, model: "x/y",
-    summary: "", summaryUntil: 0, learnedUntil: 0, failover: null, position: null, worktree: null, agentWorktrees: {}, resumeAt: null,
+    summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null,
     preview: "Pronto, publiquei.", lastAt: 2, createdAt: 1
   }
 

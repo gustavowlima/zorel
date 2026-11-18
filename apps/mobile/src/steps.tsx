@@ -5,11 +5,12 @@ import type { WorkStep } from "@zorel/contracts/events"
 import { locale, type MessageKey, t } from "@zorel/i18n"
 import { useState } from "react"
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native"
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 import { Check, Dot } from "./icons.tsx"
 import { useReducedMotion } from "./motion.ts"
 import { color, radius, size, space } from "./theme.ts"
 import { T, styles as ui } from "./ui.tsx"
-import { type StepsLine, savedTitle } from "./view.ts"
+import { liveTitle, type StepsLine, savedTitle } from "./view.ts"
 
 // "Read 2 files and ran 3 commands", in the interface's language.
 function sentence(parts: ReadonlyArray<{ kind: string; count: number }>) {
@@ -19,7 +20,7 @@ function sentence(parts: ReadonlyArray<{ kind: string; count: number }>) {
 }
 
 type Row = { key: string; title: string; status: string }
-export const liveRows = (steps: ReadonlyArray<WorkStep>): Row[] => steps.map((s) => ({ key: s.id, title: s.title || s.detail, status: s.status }))
+export const liveRows = (steps: ReadonlyArray<WorkStep>): Row[] => steps.map((s) => ({ key: s.id, title: liveTitle(s), status: s.status }))
 export const savedRows = (m: Pick<Message, "steps">): Row[] =>
   m.steps.flatMap((s, i) => (s.tool === "thought" || s.tool === "reply" ? [] : [{ key: String(i), title: savedTitle(s), status: s.status }]))
 
@@ -52,7 +53,8 @@ export function StepsPill({ line, rows }: { line: StepsLine; rows: ReadonlyArray
         )}
       </Pressable>
       {open && (
-        <View style={styles.list}>
+        // The list fades in and out as one block (never each row: the rows are not animated).
+        <Animated.View entering={FadeIn.duration(reduced ? 0 : 160)} exiting={FadeOut.duration(reduced ? 0 : 120)} style={styles.list}>
           {rows.map((r) => (
             <View key={r.key} style={styles.row} accessible accessibilityLabel={`${r.title}${r.status === "error" ? `, ${t("activity.failedStep")}` : ""}`}>
               <Dot size={6} color={r.status === "error" ? color.danger : r.status === "running" || r.status === "waiting" ? color.accentText : color.dim} />
@@ -61,7 +63,7 @@ export function StepsPill({ line, rows }: { line: StepsLine; rows: ReadonlyArray
               </T>
             </View>
           ))}
-        </View>
+        </Animated.View>
       )}
     </View>
   )

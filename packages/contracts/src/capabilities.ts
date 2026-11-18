@@ -18,8 +18,8 @@ type Rule = readonly [method: string, path: string, capability: Capability | ((p
 
 // Fields that make a change apply to everyone (an agent's reach, a project's folder or shared browser, who's in it).
 const has = (body: unknown, keys: ReadonlyArray<string>) => typeof body === "object" && body !== null && keys.some((k) => k in body)
-// A chat's access, account or backups override its agents' own: global, when creating it as when changing it.
-const chatAccess = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId", "failover"]) ? "global" : "work")
+// A chat's access or account override its agents' own: global, when creating it as when changing it.
+const chatAccess = (_: ReadonlyArray<string>, ctx: Context): Capability => (has(ctx.body, ["access", "accountId"]) ? "global" : "work")
 const projectChange = (_: ReadonlyArray<string>, ctx: Context): Capability =>
   has(ctx.body, ["path", "repository", "sharedBrowser", "agentIds", "teamIds"]) ? "global" : "work"
 // Keeping, discarding, forgetting (its state) or rewording a memory is work; moving it to another owner (into a
@@ -80,6 +80,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/chats/:id/open", "decide"], // opens something on the server's computer
   ["POST", "/api/chats/:id/preview", "decide"], // runs the project's dev server
   ["POST", "/api/chats/:id/git/branch", "decide"],
+  ["POST", "/api/chats/:id/git/checkout", "decide"], // the folder moves to another branch: the changes come along
   ["POST", "/api/chats/:id/git/commit", "decide"],
   ["POST", "/api/chats/:id/git/pr", "decide"],
   ["POST", "/api/chats/:id/git/push", "decide"],
@@ -129,9 +130,9 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/channels/telegram/pair", "global"],
   ["DELETE", "/api/channels/telegram/users", "global"],
   ["POST", "/api/preferences/failover-terms", "global"],
+  ["PUT", "/api/preferences/failover", "global"],
   ["PUT", "/api/preferences/max-per-chat", "global"],
   ["PUT", "/api/preferences/max-running", "global"],
-  ["PUT", "/api/preferences/memory-approval", "global"],
   ["PUT", "/api/preferences/memory-model", "global"],
   ["PUT", "/api/preferences/native-skills", "global"],
   ["PUT", "/api/preferences/time", "global"],
@@ -143,6 +144,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/installer", "global"],
   ["POST", "/api/workspace/import", "global"],
   ["DELETE", "/api/workspace/import", "global"],
+  ["POST", "/api/workspace/bundle", "global"], // spec 023: a copy from another workspace (owner only)
   ["PATCH", "/api/team", "global"],
   ["POST", "/api/team/invitations", "global"],
   ["DELETE", "/api/team/invitations/:id", "global"],

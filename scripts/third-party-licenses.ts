@@ -1,12 +1,12 @@
-// THIRD_PARTY_LICENSES.md: the license of every package that ships inside the app (the web bundle, the server
-// binary, the desktop shell) with the packages they pull in, in full, as their licenses ask of copies we distribute.
-// An Apache-2.0 package's NOTICE goes along too. Development tools are left out: nothing of them ships.
-//   bun scripts/third-party-licenses.ts <out.md>      (the desktop build writes it next to the app's resources)
+// THIRD_PARTY_LICENSES.md: the license of every package that ships inside the app (the server binary, with the packages
+// it pulls in) in full, as their licenses ask of copies we distribute. An Apache-2.0 package's NOTICE goes along too.
+// Development tools are left out: nothing of them ships.
+//   bun scripts/third-party-licenses.ts <out.md>      (the desktop package, apps/desktop/scripts/package.ts, writes it next to the engine)
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 const ROOT = join(import.meta.dir, "..")
-const SHIPPED = ["apps/web", "apps/server", "apps/desktop"] // their `dependencies` end up in what people download
+const SHIPPED = ["apps/server"] // its `dependencies` end up in what people download (the desktop app is Rust: no packages of its own)
 const LICENSE_FILE = /^(licen[cs]e|copying)(\.|-|$)/i
 const NOTICE_FILE = /^notice(\.|$)/i
 
@@ -62,6 +62,6 @@ const sections = pkgs.map((p) => {
 const out = process.argv[2] ?? "THIRD_PARTY_LICENSES.md"
 writeFileSync(
   out,
-  `# Third-party licenses\n\nZorel ships the packages below inside the app, under their own licenses. Electron and Chromium bring their\nown license files (LICENSE.electron.txt, LICENSES.chromium.html), and the agents' browser its own\n(browsers/…/LICENSE.headless_shell). Attributions for code Zorel derives from are in NOTICE.\n\n${pkgs.length} packages.\n\n${sections.join("\n")}`
+  `# Third-party licenses\n\nZorel ships the packages below inside the app, under their own licenses. The agents' browser brings its own license\nfile (browsers/…/LICENSE.headless_shell). Attributions for code Zorel derives from are in NOTICE.\n\n${pkgs.length} packages.\n\n${sections.join("\n")}`
 )
 console.log(`${out}: ${pkgs.length} packages${missing.length ? `; no license file in ${missing.length} (their license is named): ${missing.join(", ")}` : ""}`)

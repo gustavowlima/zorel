@@ -8,28 +8,21 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "bun run --filter '*' dev",
-    "test": "bun test apps/server apps/web apps/desktop/src apps/mobile packages scripts",
-    "build": "bun run --cwd apps/web build",
-    "start": "bun run build && bun apps/server/src/main.ts",
-    "desktop": "bun run --cwd apps/desktop start",
-    "desktop:dev": "bun run --cwd apps/desktop dev",
-    "desktop:build": "bun run --cwd apps/desktop build",
-    "typecheck": "tsc -p apps/server && tsc -p apps/web",
+    "dev": "cargo run -p zorel-native",
+    "test": "bun test apps/server apps/mobile apps/relay packages scripts apps/desktop/scripts",
+    "typecheck": "tsc -p apps/server",
     "lint": "biome lint",
-    "check:ui": "bun scripts/check-ui.ts",
     "check:i18n": "bun scripts/check-i18n.ts",
     "check:native-ui": "bun scripts/check-native-ui.ts",
     "schema": "bun packages/contracts/scripts/export-schema.ts",
-    "tokens": "bun scripts/export-tokens.ts",
     "i18n:native": "bun scripts/export-i18n.ts",
-    "native": "cargo run -p zorel-native",
-    "native:dev": "watchexec --restart --watch apps/native/src --watch apps/native/assets --watch apps/native/locales --watch apps/native/themes --exts rs,json,svg -- cargo run -p zorel-native --",
-    "native:check": "bun scripts/check-native-ui.ts && cargo fmt --check && cargo clippy -p zorel-native --locked -- --deny warnings && typos apps/native && cargo machete apps/native && cargo deny --manifest-path apps/native/Cargo.toml check",
-    "native:hot": "dx serve -p zorel-native --bin zorel-native --desktop --hot-patch --features hotreload -i false --open false"
+    "native:dev": "watchexec --restart --watch apps/desktop/src --watch apps/desktop/assets --watch apps/desktop/locales --watch apps/desktop/themes --exts rs,json,svg -- cargo run -p zorel-native --",
+    "native:hot": "dx serve -p zorel-native --bin zorel-native --desktop --hot-patch --features hotreload -i false --open false",
+    "desktop:build": "cargo build --release --locked -p zorel-native",
+    "desktop:check": "bun scripts/check-native-ui.ts && cargo fmt --check && cargo clippy -p zorel-native -p zorel-wire -p zorel-model -p zorel-reactive -p zorel-markdown -p flow-canvas --locked -- --deny warnings && cargo clippy -p flow-canvas --no-default-features --locked -- --deny warnings && typos apps/desktop crates && cargo machete apps/desktop crates/zorel-wire crates/zorel-model crates/zorel-reactive crates/zorel-markdown crates/flow-canvas && cargo deny --manifest-path apps/desktop/Cargo.toml check",
+    "desktop:package": "bun apps/desktop/scripts/package.ts"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.12",
     "@biomejs/biome": "^2.6.4",
     "@types/bun": "^1.4.4",
     "typescript": "^7.0.2"

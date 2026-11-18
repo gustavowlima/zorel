@@ -9,13 +9,13 @@ import { Redirect, router } from "expo-router"
 import { createContext, forwardRef, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { Composer } from "./composer.tsx"
-import { Face, toneOf } from "./face.tsx"
+import { Face, type FaceState, toneOf } from "./face.tsx"
 import { Dot } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { createChat, listChats } from "./server.ts"
 import { color, face, margin, space } from "./theme.ts"
 import { Button, Empty, T, styles as ui, type ViewRef } from "./ui.tsx"
-import { newChatChoices, previewOf, rowAgent, rowState } from "./view.ts"
+import { newChatChoices, previewOf, type RowState, rowAgent, rowState } from "./view.ts"
 import { WhoAnswers } from "./who.tsx"
 
 const RETRY_MS = 5000
@@ -81,7 +81,10 @@ export function PlaceGate({ children }: { children: ReactNode }) {
   return children
 }
 
-// A conversation's row (design spec §5.4): face (ring when working, amber dot when waiting), title, time, a state line
+// A row's face by its state (a lookup, as the desktop's chat rows show it).
+const FACE_OF: Record<RowState | "idle", FaceState> = { running: "working", waiting: "waiting", failed: "failed", idle: "idle" }
+
+// A conversation's row (design spec §5.4): face (ring when working, amber dot when waiting, red dot when failed), title, time, a state line
 // when there's news, the preview with who wrote it, a blue dot when unread.
 export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: ChatStatus | undefined; agents: ReadonlyArray<Agent>; from: From }) {
   const agent = rowAgent(chat, status, agents)
@@ -101,7 +104,7 @@ export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: Ch
       onPress={() => openChat(chat.id, from)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
     >
-      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state={state === "running" ? "working" : state === "waiting" ? "waiting" : "idle"} />
+      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state={FACE_OF[state ?? "idle"]} />
       <View style={[ui.grow, styles.rowBody]}>
         <View style={styles.rowTop}>
           <T kind="lead" strong="semibold" numberOfLines={1} style={ui.grow}>

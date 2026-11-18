@@ -10,7 +10,7 @@ import { listeners, listProcs, subtree } from "./procs.ts"
 export const PREVIEW_TOOL = {
   name: "zorel_preview",
   description:
-    "Run the project's dev server and show it: the page opens in this chat's Browser panel, where the user sees it live, and in your browser tools; its output shows in the Terminal panel. script: a package.json script (\"dev\"), run with the project's package manager. command: for other stacks, any command, with {port} where the port goes (\"python manage.py runserver {port}\", \"rails server -p {port}\"). Zorel picks a free port: it is in the PORT variable and in {port}, and Vite and Astro scripts get --port too. folder: a subfolder of the project (a monorepo app, \"apps/web\"). path: the page to open (\"/login\"). Calling it again for the same server reuses it. Below full access the user approves the command first.",
+    "Run the project's dev server and show it: the page opens in this chat's Browser panel, where the user sees it live, and in your browser tools; its output shows in the Terminal panel. script: a package.json script (\"dev\"), run with the project's package manager. command: for other stacks, any command, with {port} where the port goes (\"python manage.py runserver {port}\", \"rails server -p {port}\"). Zorel picks a free port: it is in the PORT variable and in {port}, and Vite and Astro scripts get --port too. folder: a subfolder of the project (a monorepo app, \"apps/site\"). path: the page to open (\"/login\"). Calling it again for the same server reuses it. Below full access the user approves the command first.",
   inputSchema: {
     properties: { script: { type: "string" }, command: { type: "string" }, folder: { type: "string" }, path: { type: "string" } },
     required: []

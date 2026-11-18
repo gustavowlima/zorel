@@ -22,12 +22,13 @@ test("handleClash: an agent or a team the same chats see already answers to it",
   expect(handleClash("ops", { projectId: "p1", id: "t1" }, reach)).toBeUndefined() // renaming itself
   expect(handleClash("ops", { projectId: "p3" }, reach)).toBeUndefined()
   expect(handleClash("", { projectId: null }, reach)).toBeDefined()
-  // The Builder is never called by handle, so it takes none.
-  expect(handleClash("builder", { projectId: null }, { agents: [agent({ name: "Builder", builtin: "builder" })], teams: [] })).toBeUndefined()
+  // Zorel answers to @zorel everywhere; the hidden Installer is never called by handle, so it takes none.
+  expect(handleClash("zorel", { projectId: "p1" }, { agents: [agent({ name: "Zorel", builtin: "zorel" })], teams: [] })).toContain("agent Zorel")
+  expect(handleClash("installer", { projectId: null }, { agents: [agent({ name: "Installer", builtin: "installer" })], teams: [] })).toBeUndefined()
 })
 
-test("invalidMembers: a global team holds global agents; a project team its own and global ones; never the Builder", () => {
-  const agents = [agent({ id: "g" }), agent({ id: "p1a", projectId: "p1" }), agent({ id: "b", builtin: "builder" })]
+test("invalidMembers: a global team holds global agents; a project team its own and global ones; never Zorel", () => {
+  const agents = [agent({ id: "g" }), agent({ id: "p1a", projectId: "p1" }), agent({ id: "b", builtin: "zorel" })]
   expect(invalidMembers({ projectId: "p1" }, ["g", "p1a"], agents)).toBeUndefined()
   expect(invalidMembers({ projectId: null }, ["p1a"], agents)).toContain("another project")
   expect(invalidMembers({ projectId: "p2" }, ["p1a"], agents)).toContain("another project")

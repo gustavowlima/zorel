@@ -1,10 +1,15 @@
 // The phone's shared pieces, on theme.ts only: text on the one scale, buttons, a field, a notice, a sheet, skeleton
 // rows and an empty state. Every pressable has a role and a name for the screen reader; nothing is smaller than 44.
-import type { ComponentRef, ReactNode } from "react"
+import { type ComponentRef, type ReactNode, useEffect, useState } from "react"
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View } from "react-native"
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated"
+import { scheduleOnRN } from "react-native-worklets"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { t } from "@zorel/i18n"
+import { useReducedMotion } from "./motion.ts"
 import { color, face, margin, radius, size, space, type, weight } from "./theme.ts"
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 
 // Code, paths, addresses and the terminal: the system's monospace.
 export const MONO = Platform.select({ ios: "Menlo", default: "monospace" })
@@ -30,24 +35,34 @@ type ButtonProps = {
 export function Button({ label, onPress, variant = "primary", compact = false, busy = false, disabled = false, hint }: ButtonProps) {
   const off = disabled || busy
   const ink: Tone = variant === "primary" ? "onAccent" : variant === "link" ? "accentText" : "text"
+  const reduced = useReducedMotion()
+  const scale = useSharedValue(1)
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  // A press settles the button to 97% in 100 ms and back in 150 ms; reduced motion keeps it still.
+  const press = (down: boolean) => {
+    if (!reduced) scale.value = withTiming(down ? 0.97 : 1, { duration: down ? 100 : 150 })
+  }
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={() => press(true)}
+      onPressOut={() => press(false)}
+      style={[
         styles.button,
         variant !== "link" && { minHeight: compact ? size.cardButton : size.button, borderRadius: compact ? radius.control : radius.button },
         variant === "primary" && { backgroundColor: color.accent },
         variant === "secondary" && { backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
-        { opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }
+        { opacity: disabled ? 0.45 : 1 },
+        pressStyle
       ]}
     >
       {busy ? <ActivityIndicator color={color[ink]} /> : <T kind="lead" strong="semibold" tone={ink}>{label}</T>}
-    </Pressable>
+    </AnimatedPressable>
   )
 }
 
@@ -77,7 +92,7 @@ type FieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & { lab
 export function Field({ label, error, hint, ...input }: FieldProps) {
   return (
     <View style={styles.field}>
-      <T kind="small" strong="medium" tone="secondary">
+      <T kind="lead" strong="medium" tone={error ? "danger" : "secondary"}>
         {label}
       </T>
       <TextInput
@@ -123,20 +138,48 @@ export function Notice({ text, tone = "warning", action }: { text: string; tone?
 }
 
 // A sheet from the bottom: the screen behind dims, a tap outside or the Android Back closes it, focus stays inside.
+// The sheet's motion: a spring in (it carries the open's momentum), a short timed exit. Reduced motion: a quick fade, no travel.
+const SHEET_IN = { duration: 300, dampingRatio: 0.8 }
+const SHEET_OUT = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) }
+
 export function Sheet({ open, onClose, title, closeLabel, children }: { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode }) {
   const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  // The Modal stays mounted until the exit has finished, so the sheet can leave the way it came.
+  const [mounted, setMounted] = useState(open)
+  const progress = useSharedValue(0) // 0 hidden, 1 shown
+  const height = useSharedValue(800) // the sheet's own height, measured on layout: it leaves the screen whatever its size
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      progress.value = reduced ? withTiming(1, { duration: 120 }) : withSpring(1, SHEET_IN)
+    } else {
+      progress.value = withTiming(0, { duration: reduced ? 120 : SHEET_OUT.duration, easing: SHEET_OUT.easing }, (finished) => {
+        if (finished) scheduleOnRN(setMounted, false)
+      })
+    }
+  }, [open, reduced, progress])
+  const travel = reduced ? 0 : 1
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }))
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * height.value * travel }] }))
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.sheetBack}>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[styles.sheetBack, backdropStyle]}>
         <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + space.l }]}>
+        <Animated.View
+          accessibilityViewIsModal
+          onLayout={(e) => {
+            height.value = e.nativeEvent.layout.height
+          }}
+          style={[styles.sheet, { paddingBottom: insets.bottom + space.l }, sheetStyle]}
+        >
           <View style={styles.grabber} />
           <T kind="title" strong="semibold" accessibilityRole="header">
             {title}
           </T>
           {children}
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   )
 }
@@ -209,7 +252,8 @@ export const styles = StyleSheet.create({
   button: { minHeight: size.touch, paddingHorizontal: space.xl, alignItems: "center", justifyContent: "center" },
   choice: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   field: { gap: space.s },
-  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.raised, color: color.text, borderWidth: 1, borderColor: color.borderStrong },
+  // A fixed height and no vertical padding: the single line sits in the middle of the field, on iOS and Android alike.
+  input: { height: size.field, paddingVertical: 0, textAlignVertical: "center", borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.raised, color: color.text, borderWidth: 1, borderColor: color.borderStrong },
   notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.button, borderWidth: 1, backgroundColor: color.float },
   noticeDot: { width: space.s, height: space.s, borderRadius: space.xs },
   noticeAction: { minHeight: size.touch, justifyContent: "center" },

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <!-- Apple's app icon grid: the shape is 824 of the 1024 canvas, centered; the margin stays transparent. The mark is
-       the original (apps/native/assets/logo.svg, apps/web/src/ui/logo.tsx), white on the app's graphite: the core and
+       the original (apps/desktop/assets/logo.svg, the web app's src/ui/logo.tsx), white on the app's graphite: the core and
        two arcs turning a quarter round it, ending in dots at the top and the bottom. -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="#131416"/>
   <g transform="translate(512 512) scale(6.3) translate(-50 -50)" fill="#fff">

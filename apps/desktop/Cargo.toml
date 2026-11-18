@@ -1,0 +1,64 @@
+[package]
+name = "zorel-native"
+version = "0.0.0"
+description = "Zorel's native desktop client (spec 019)"
+publish = false
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Development only: hot-patch function bodies with `dx serve --hot-patch --features hotreload` (Subsecond).
+hotreload = ["dep:subsecond", "dep:dioxus-devtools"]
+
+[dependencies]
+# The pure core (spec 022, Phase 1): the wire client and the domain model, with no GPUI.
+zorel-wire = { path = "../../crates/zorel-wire" }
+zorel-model = { path = "../../crates/zorel-model" }
+# The signals runtime (spec 022, FR-004): Signal, Memo, Effect, batch and List, with no GPUI (bind/ is the bridge).
+zorel-reactive = { path = "../../crates/zorel-reactive" }
+# The page editor's document and its editing rules (spec 022, row 8.8): Markdown read and written, no GPUI.
+zorel-markdown = { path = "../../crates/zorel-markdown" }
+subsecond = { version = "=0.7.10", optional = true }
+dioxus-devtools = { version = "=0.7.10", optional = true }
+# Only gpui-base (unstyled behaviour) on gpui-fast (spec 022): Zorel draws its own components. Pinned exactly; bump the whole gpui-pre/gpui-fast family
+# together (apps/desktop/AGENTS.md › Release).
+# The code editor's highlighting (Files panel): tree-sitter, as Zed, for the languages most projects hold; others show
+# as plain text. JSON comes with "tree-sitter".
+gpui-kit = { version = "=0.9.1", default-features = false, features = ["gpui-fast", "component", "assets", "tree-sitter", "tree-sitter-rust", "tree-sitter-typescript", "tree-sitter-tsx", "tree-sitter-javascript", "tree-sitter-markdown", "tree-sitter-markdown-inline", "tree-sitter-python", "tree-sitter-go", "tree-sitter-html", "tree-sitter-css", "tree-sitter-bash", "tree-sitter-toml", "tree-sitter-yaml", "tree-sitter-sql", "tree-sitter-java", "tree-sitter-c", "tree-sitter-cpp", "tree-sitter-diff"] }
+flow-canvas = { path = "../../crates/flow-canvas", default-features = false, features = ["gpui"] } # the routine steps' flow view (our own reusable graph canvas)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The engine process (engine/mod.rs) and the integration tests run on tokio; the wire client's runtime is zorel-wire's.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "io-util", "net"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] } # the engine's readiness probe (engine/mod.rs)
+dirs = "7" # the home folder (the server's path, engine/mod.rs) and the config folder
+# Dates on this computer's clock (usage, audit, the date picker). The same pin and features as zorel-model (one copy of jiff): AGENTS.md › Dependencies.
+jiff = { version = "=1.0.0", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform", "tz-fat"] }
+# Text from packages/i18n (locales/<lang>.json), gpui-kit's i18n convention (the crates keep their own copy of the backend).
+rust-i18n = "4.2"
+gpui-tray = { version = "0.3", default-features = false, features = ["gpui-kit"] } # tray / menu-bar icon on GPUI's own loop (no GTK)
+notify-rust = "4" # system notifications for approvals, questions and routine notices
+alacritty_terminal = "0.26.0" # the Terminal tab's emulator (grid, escapes, selection), Apache-2.0 (spec 019 T058)
+base64 = "0.22" # the browser cards' previews come as base64 JPEG (already in the tree via reqwest)
+keepawake = "0.6.1"
+starship-battery = "0.12.0"
+# One Zorel at a time (shell/single_instance.rs): the lock; the wake-up for a second launch is a local socket (tokio).
+single-instance = "0.3.3"
+# The app's updates (shell/updates.rs, row 1.12): Velopack's Rust SDK checks the release feed, downloads the package and
+# applies it when the app exits. Pinned exactly, like gpui-kit. 1.2.161 (the plain release) needs zip 8, which has open
+# advisories (RUSTSEC-2026-0367..0369, 0429; fixed from zip 9): so the 1.3 line, whose zip is 9.0.3. Its only version on
+# the index is a git build (the `-g` suffix); the API the app uses is the same. It brings its own HTTP client (ureq).
+velopack = "=1.3.39-g8d2844f"
+qrcode = { version = "0.14", default-features = false } # Settings › Phone's QR: only the matrix; GPUI draws its squares (no image or SVG features)
+
+# Quitting stops the engine and the agents it started: the engine runs in its own process group (engine/mod.rs `stop`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Opening at login writes the Run key (shell/login_item.rs); winreg is the crate auto-launch already used, in the lock.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[dev-dependencies]
+# Headless windows for UI integration tests (`#[gpui_kit::test]`, `gpui_kit::test`): the same crate, one more feature.
+gpui-kit = { version = "=0.9.1", default-features = false, features = ["gpui-fast", "component", "assets", "test-support"] }

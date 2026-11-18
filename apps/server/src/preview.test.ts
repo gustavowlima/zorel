@@ -31,9 +31,9 @@ test("what can't run is said in words", () => {
 
 test("the folder stays inside the project", () => {
   const root = mkdtempSync(join(tmpdir(), "zorel-preview-"))
-  mkdirSync(join(root, "apps", "web"), { recursive: true })
+  mkdirSync(join(root, "apps", "site"), { recursive: true })
   expect(previewFolder(root, undefined)).toEqual({ dir: root })
-  expect(previewFolder(root, "apps/web")).toEqual({ dir: join(root, "apps", "web") })
+  expect(previewFolder(root, "apps/site")).toEqual({ dir: join(root, "apps", "site") })
   expect(previewFolder(root, "../elsewhere")).toBe("folder: a path inside the project.")
   expect(previewFolder(root, "/etc")).toBe("folder: a path inside the project.")
   expect(previewFolder(root, "apps/missing")).toBe("No folder apps/missing in the project.")
@@ -42,7 +42,7 @@ test("the folder stays inside the project", () => {
 test("the page's URL, the reuse key and the output the agent reads", () => {
   expect(previewUrl(4000, undefined)).toBe("http://localhost:4000/")
   expect(previewUrl(4000, "login")).toBe("http://localhost:4000/login")
-  expect(previewKey("p1", "/r", "/r/apps/web", "dev")).toBe("preview:p1:apps/web:dev")
+  expect(previewKey("p1", "/r", "/r/apps/site", "dev")).toBe("preview:p1:apps/site:dev")
   expect(previewKey("p1", "/r", "/r", "dev")).toBe("preview:p1:.:dev")
   expect(outputTail(new TextEncoder().encode("\x1b[32mready\x1b[0m in 300ms\r\nerror: port in use\r\n"))).toBe("ready in 300ms\nerror: port in use")
 })

@@ -1,0 +1,25 @@
+[package]
+name = "zorel-model"
+version = "0.0.0"
+description = "Zorel's domain model for the native client: the store's data, chat state, crew and routine rules, preferences and labels"
+publish = false
+edition.workspace = true
+license.workspace = true
+
+# Pure core (spec 022, rule 2): no GPUI here, so its tests run without a window. Pins match apps/desktop's, so Cargo builds
+# one copy of each.
+[dependencies]
+zorel-wire = { path = "../zorel-wire" } # the wire types the model is made of, and the link's errors
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] } # objects keep the engine's key order, as the app builds them
+# Dates, times and time zones (format.rs, calendar.rs, routines/week.rs, home/your_day.rs). Pinned like apps/desktop's jiff.
+# `std` for the clock and the computer's zone (`tz-system`); the IANA database is the system's zoneinfo on macOS and Linux
+# (`tzdb-zoneinfo`) and jiff's copy bundled on Windows (`tzdb-bundle-platform`, active only there). `tz-fat` (jiff's default)
+# tabulates each zone's DST transitions to 2038, as zic's fat files do, so the answers don't depend on the system's files.
+jiff = { version = "=1.0.0", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform", "tz-fat"] }
+dirs = "7" # where interface preferences live (prefs.rs)
+# Text from packages/i18n (locales/<lang>.json), gpui-kit's i18n convention; the system language.
+rust-i18n = "4.2"
+# A select's search folds accents (search.rs): NFD splits them off. Already in the build through the kit (idna).
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+sys-locale = "0.3"

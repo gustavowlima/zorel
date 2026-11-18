@@ -7,15 +7,20 @@ import { Deferred, Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import type { Device } from "./pairing.ts"
+import { relayBaseOf, relaySocket } from "./relay.ts"
 
 export type LinkState = "connecting" | "live" | "reconnecting"
 
 // React Native's WebSocket takes handshake headers as a third argument.
 type NativeWebSocket = new (url: string, protocols?: string | string[], options?: { headers?: Record<string, string> | undefined }) => Socket.WebSocketLike
-const NativeWebSocketLayer = Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
-  const o = typeof options === "object" && !Array.isArray(options) ? options : { protocols: options, headers: undefined }
-  return new (globalThis.WebSocket as unknown as NativeWebSocket)(url, o.protocols as string | string[] | undefined, { headers: o.headers as Record<string, string> | undefined })
-})
+// A relay device's socket goes through the relay (relay.ts), on the same path; a computer reached directly takes the native one.
+const socketLayerFor = (d: Device) =>
+  Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
+    const base = relayBaseOf(d.server)
+    if (base) return relaySocket(d, new URL(url.replace(/^ws/, "http")).pathname.slice(`/s/${base.serverId}`.length))
+    const o = typeof options === "object" && !Array.isArray(options) ? options : { protocols: options, headers: undefined }
+    return new (globalThis.WebSocket as unknown as NativeWebSocket)(url, o.protocols as string | string[] | undefined, { headers: o.headers as Record<string, string> | undefined })
+  })
 
 const makeClient = RpcClient.make(ZorelRpc)
 type Client = Effect.Success<typeof makeClient>
@@ -47,7 +52,7 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
   })
   const protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
     Layer.provide(Socket.layerWebSocket(`${d.server.replace(/^http/, "ws")}/rpc`, { headers: { authorization: `Bearer ${token}` } })),
-    Layer.provide(NativeWebSocketLayer),
+    Layer.provide(socketLayerFor(d)),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(hooks)
   )

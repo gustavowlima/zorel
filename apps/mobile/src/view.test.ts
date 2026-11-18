@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow, liveTitle } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -37,7 +37,6 @@ const chat = (id: string, lastAt: number | null, over: Partial<Chat> = {}): Chat
   summary: "",
   summaryUntil: 0,
   learnedUntil: 0,
-  failover: null,
   position: null,
   worktree: null,
   agentWorktrees: {},
@@ -96,7 +95,7 @@ describe("Recentes", () => {
 describe("who answers", () => {
   test("the chat's teammates in its order; archived and Zorel's own agents left out", () => {
     const gone = agent("a3", "Rex", { archivedAt: 5 })
-    const builder = agent("a4", "Builder", { builtin: "builder" })
+    const builder = agent("a4", "Zorel", { builtin: "zorel" })
     expect(membersOf({ agentIds: ["a2", "a3", "a1", "a4", "zz"] }, [ana, leo, gone, builder]).map((a) => a.id)).toEqual(["a2", "a1"])
   })
   test("a new chat offers the agent used last first", () => {
@@ -170,7 +169,7 @@ const request = (id: string, over: Partial<Approval> = {}): Approval => ({
 
 describe("Pendências", () => {
   test("the Agent creator's proposals stay in its conversation; a teammate's proposal waits here", () => {
-    const builder = agent("b", "Criador", { builtin: "builder" })
+    const builder = agent("b", "Zorel", { builtin: "zorel" })
     const list = [request("1"), request("2", { tool: "zorel_create_agent", agentId: "b" }), request("3", { tool: "zorel_create_agent", agentId: "a1" })]
     expect(needsYou(list, [ana, builder]).map((a) => a.id)).toEqual(["1", "3"])
   })
@@ -256,4 +255,10 @@ describe("the box: @ and skills", () => {
     expect(skillsFor(list, { projectId: "p1", agentIds: ["a1"] }).map((m: { id: string }) => m.id)).toEqual(["u", "p", "a"])
     expect(skillToken({ title: "Post de lançamento" })).toBe("$post-de-lancamento")
   })
+})
+
+test("a live step's title: an edit names the line it starts at when the engine gave one", () => {
+  expect(liveTitle({ title: "Edit a.ts", detail: "a.ts", kind: "edit", line: 42 })).toBe("Edit a.ts · line 42")
+  expect(liveTitle({ title: "Edit a.ts", detail: "a.ts", kind: "edit" })).toBe("Edit a.ts")
+  expect(liveTitle({ title: "", detail: "git status", kind: "run", line: 3 })).toBe("git status") // a line is only for edits
 })

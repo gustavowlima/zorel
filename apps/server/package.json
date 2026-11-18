@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun scripts/dev.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
@@ -29,6 +28,7 @@
     "reflect-metadata": "0.2.2"
   },
   "devDependencies": {
+    "@noble/curves": "2.4.0",
     "@types/bun": "^1.4.4",
     "drizzle-kit": "1.0.0-rc.5"
   },

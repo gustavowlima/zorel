@@ -1,4 +1,4 @@
-// The compiled server's entry (apps/desktop/scripts/server.ts): `zorel-server setup` is the server setup wizard, `pair`
+// The compiled server's entry (apps/server/scripts/server.ts): `zorel-server setup` is the server setup wizard, `pair`
 // makes a pairing code for the desktop app;
 // (setup/main.ts), run from the bundle the bootstrap downloaded (curl -fsSL https://zorel.dev/server | sh); anything
 // else is the server. Loaded lazily so the wizard doesn't load the server's modules, nor the server the wizard's.

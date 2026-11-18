@@ -59,6 +59,11 @@ export function opencodeEnv(provider: string, model: string, o: { key?: string |
 
 type Json = Record<string, any>
 const PROTOCOL = 1
+// The line a tool works on, when the agent's locations give one: the first location that has a line (ACP's own field).
+export const lineOfLocations = (locations: ReadonlyArray<Json> | undefined): { line?: number } => {
+  const line = (locations ?? []).map((l) => l.line).find((n): n is number => typeof n === "number")
+  return line === undefined ? {} : { line }
+}
 
 // ACP tool kinds to Zorel's step kinds.
 export const kindOf = (k: unknown): NativeStep["kind"] => (k === "read" ? "read" : k === "edit" || k === "delete" || k === "move" ? "edit" : k === "execute" ? "run" : k === "search" || k === "fetch" ? "search" : "tool")
@@ -211,7 +216,7 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     else if (u.sessionUpdate === "tool_call") {
       const step = labelOf(u)
       steps.set(u.toolCallId, step)
-      push({ type: "step", step: { id: u.toolCallId, ...step, files: (u.locations ?? []).map((l: Json) => String(l.path)), status: "running", output: "" } })
+      push({ type: "step", step: { id: u.toolCallId, ...step, files: (u.locations ?? []).map((l: Json) => String(l.path)), ...lineOfLocations(u.locations), status: "running", output: "" } })
     } else if (u.sessionUpdate === "tool_call_update" && (u.status === "completed" || u.status === "failed")) {
       const step = steps.get(u.toolCallId) ?? labelOf(u)
       const text = (u.content ?? []).map((c: Json) => c?.content?.text ?? "").join("\n")

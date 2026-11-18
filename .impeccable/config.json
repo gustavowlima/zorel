@@ -17,13 +17,10 @@
         "reason": "Agent: initial inside the 16px AgentAvatar tile (ui/avatar.tsx); 11px, the ramp's smallest step, doesn't fit the tile"
       },
       {
-        "rule": "gradient-text",
-        "value": "*",
-        "files": [
-          "apps/web/src/styles.css"
-        ],
-        "createdAt": "2026-11-12T03:02:33.386Z",
-        "reason": "ShimmerText: the documented work-in-progress label (DESIGN.md › Chat), pre-dates spec 018; muted text with a passing band, still under reduced motion"
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.34, 1.3, 0.64, 1)",
+        "createdAt": "2026-11-16T15:05:38.570Z",
+        "reason": "intentional port of the native press spring (apps/desktop/src/ui/motion.rs:206, 'quick, slightly bouncy spring'), used only for a 1px press-back"
       }
     ]
   }

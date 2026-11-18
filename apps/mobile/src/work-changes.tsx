@@ -49,7 +49,7 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
             label: t("mobile.work.askResolve", { name: nameOf(conflict.group.agentId) }),
             onPress: () => {
               const files = conflict.files.join(", ")
-              onAsk(askAgent(skillHandle(nameOf(conflict.group.agentId)), t("mobile.work.askResolveUndo", { time: formatTime(conflict.group.at), files })))
+              onAsk(askAgent(skillHandle(nameOf(conflict.group.agentId)), `undo the changes of the ${formatTime(conflict.group.at)} reply. These files changed since: ${files}.`))
               setConflict(undefined)
             }
           }}

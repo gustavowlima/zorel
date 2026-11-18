@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#131418",
-    "ios": { "bundleIdentifier": "dev.zorel.mobile", "supportsTablet": true },
+    "ios": { "bundleIdentifier": "dev.zorel.mobile", "supportsTablet": true, "infoPlist": { "CADisableMinimumFrameDurationOnPhone": true, "NSLocalNetworkUsageDescription": "Zorel connects to your computer on this network, to show your work.", "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true } } },
     "android": { "package": "dev.zorel.mobile", "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#131418" } },
     "plugins": [
       "expo-router",

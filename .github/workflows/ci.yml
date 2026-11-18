@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"] # a release
-    paths-ignore: [apps/site/**, apps/native/**] # the landing is a static page (wrangler); the native client has native.yml
+    paths-ignore: [apps/site/**, apps/desktop/**] # the landing is a static page (wrangler); the desktop client has desktop.yml
   pull_request:
-    paths-ignore: [apps/site/**, apps/native/**]
+    paths-ignore: [apps/site/**, apps/desktop/**]
 
 permissions:
   contents: read
@@ -21,16 +21,13 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun run lint
-      - run: bun run check:ui
       - run: bun run check:i18n
       - run: bun run schema --check # the JSON Schema other clients generate from (spec 019) matches the contract
-      - run: bun run tokens --check # the native client's tokens match apps/web/src/styles.css
-      - run: bun run i18n:native --check # the native client's catalog matches packages/i18n
+      - run: bun run i18n:native --check # the desktop client's catalog matches packages/i18n
       - run: bun run typecheck
       - run: bun run test
       # Memory invariants on 1,000 memories, no model (apps/server/bench): recall in the needles' words, no leaks.
       - run: bun apps/server/bench/memory-recall.bench.ts 1000 --check
-      - run: bun run build
 
   # What depends on the system (the process table, ports, shells), on the systems not covered above: the full
   # suite runs on Linux; these run on macOS and Windows for real.
@@ -47,37 +44,6 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun test apps/server/src/procs.test.ts apps/server/src/terminals.test.ts apps/server/src/engines/acp.test.ts
-
-  desktop:
-    # The desktop app for each system: .dmg/.zip (macOS), installer (Windows), AppImage (Linux). Signs only when the
-    # secrets exist (see apps/desktop/electron-builder.yml).
-    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
-    needs: [check, systems]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: |
-          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD # an empty secret would be read as a path
-          bun run desktop:build
-        shell: bash
-        env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }} # the Developer ID; Windows signing would take WIN_CSC_LINK
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: zorel-${{ runner.os }}
-          path: apps/desktop/artifacts/
 
   # One release per tag, made before the builds: three jobs that each found none created three (2026-11-04).
   release-create:
@@ -143,26 +109,29 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run build
       - run: bun apps/server/scripts/release-linux.ts
       - run: gh release upload "$TAG" dist/zorel-server-linux-x64.tar.gz dist/zorel-server-linux-arm64.tar.gz dist/SHA256SUMS --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
 
-  release:
-    # A tag v* builds, signs (with the secrets) and publishes the app for each system to one GitHub release, which
-    # the installed apps update from. Without CSC_LINK the macOS build is signed ad hoc: it installs and updates with install.sh.
+  # The desktop packages (apps/desktop, spec 022 Phase 5), one job per system, on a v* tag: the release build, the
+  # engine, Velopack's packages. Signed when the release environment holds the certificates; apps/desktop/scripts/package.ts
+  # says what is missing. The packages go to the update feed (Cloudflare R2, the R2 step) and to the tag's release, with
+  # install.sh (the download links name it). For now macOS and Linux only: the Windows leg waits (package.ts keeps its
+  # signing inputs, ZOREL_WIN_*; its check still runs in desktop.yml).
+  desktop-release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [check, systems, release-create]
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        include:
+          - os: macos-latest # Apple silicon
+          - os: macos-15-intel # Intel
+          - os: ubuntu-24.04
     runs-on: ${{ matrix.os }}
-    # The signing secrets live in this environment: in Settings › Environments › release, require a reviewer and
-    # allow only tags v* to deploy, so a pushed tag alone can't publish a signed build.
-    environment: release
+    environment: release # the signing secrets, as the release job's
     permissions:
       contents: write
     steps:
@@ -171,22 +140,104 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # A missing secret arrives as an empty CSC_LINK, which electron-builder reads as a path: unset it (ad hoc signing).
+      # GPUI's Linux build needs these (the same set desktop.yml installs).
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gcc g++ clang libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: desktop-release-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: desktop-release-${{ matrix.os }}-
+      # Velopack's CLI: a .NET global tool (the runners have the .NET SDK), at the version the app's update client uses.
       - run: |
-          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
-          bun run --cwd apps/desktop release
+          dotnet tool install --global vpk --version 1.3.39-g8d2844f
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+        shell: bash
+      # macOS: the Developer ID certificate goes into a keychain of this job, removed at the end. Without the secret the
+      # package is unsigned, and the package script says so.
+      - if: runner.os == 'macOS'
+        run: |
+          if [ -z "$MAC_CERT_P12" ]; then echo "no Developer ID certificate in the release environment"; exit 0; fi
+          KEYCHAIN="$RUNNER_TEMP/zorel-signing.keychain-db"
+          PASSWORD=$(openssl rand -hex 24)
+          echo -n "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/developer-id.p12" -P "$MAC_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          echo "ZOREL_MAC_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+        shell: bash
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }} # base64 of a .p12 with the Developer ID Application and Installer certificates
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      - run: bun apps/desktop/scripts/package.ts --version "${TAG#v}"
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          # The update feed's public address (the R2 bucket, a repository variable): read at build time by shell/updates.rs,
+          # which looks for releases.<channel>.json under it. Unset, the app checks no feed.
+          ZOREL_UPDATE_URL: ${{ vars.ZOREL_UPDATE_URL }}
+          ZOREL_MAC_SIGN_IDENTITY: ${{ runner.os == 'macOS' && secrets.MAC_SIGN_IDENTITY || '' }}
+          ZOREL_MAC_INSTALLER_IDENTITY: ${{ runner.os == 'macOS' && secrets.MAC_INSTALLER_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+      # install.sh with the feed's address in place of the placeholder: the copy the Linux leg publishes (R2 and the release).
+      - if: runner.os == 'Linux'
+        run: sed "s|__ZOREL_UPDATE_URL__|$ZOREL_UPDATE_URL|" apps/desktop/scripts/install.sh > "$RUNNER_TEMP/install.sh"
+        shell: bash
+        env:
+          ZOREL_UPDATE_URL: ${{ vars.ZOREL_UPDATE_URL }}
+      # The update feed on R2 (a public bucket, through its S3 API). The packages go first and the manifest last, so a client
+      # never reads a releases.<channel>.json that names a package not there yet. Skipped with a message unless the secrets
+      # and variables are set.
+      - name: Publish the update feed to R2
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ] || [ -z "$ZOREL_UPDATE_URL" ]; then
+            echo "R2 publish skipped: set the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, and the variables R2_BUCKET and ZOREL_UPDATE_URL. Without them the app built here checks no feed."
+            exit 0
+          fi
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
+          # R2 rejects the checksum headers that newer AWS CLIs send by default.
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+          EP="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          # The object keys are the feed's path: ZOREL_UPDATE_URL=https://host/releases serves releases/<file> from the bucket.
+          PREFIX=$(printf '%s' "$ZOREL_UPDATE_URL" | sed -E 's#^[a-zA-Z]+://[^/]+##; s#^/+##; s#/+$##')
+          S3="s3://$R2_BUCKET${PREFIX:+/$PREFIX}"
+          OUT=apps/desktop/dist/release
+          # 1. The packages: their names carry the version and the channel, so they are cached as immutable.
+          aws s3 cp "$OUT" "$S3/" --recursive --exclude "*" --include "*.nupkg" --endpoint-url "$EP" --cache-control "public, max-age=31536000, immutable" --only-show-errors
+          # 2. The installers and their checksums: the names the download links use, so they are replaced each release.
+          aws s3 cp "$OUT" "$S3/" --recursive --exclude "*" --include "*.sha256" --include "*.pkg" --include "*.exe" --include "*.zip" --include "*.AppImage" --endpoint-url "$EP" --cache-control "public, max-age=300" --only-show-errors
+          # 3. install.sh (the Linux leg).
+          if [ "$RUNNER_OS" = Linux ]; then aws s3 cp "$RUNNER_TEMP/install.sh" "$S3/install.sh" --endpoint-url "$EP" --cache-control "public, max-age=300" --content-type text/x-shellscript --only-show-errors; fi
+          # 4. The manifest, last.
+          for manifest in "$OUT"/releases.*.json; do
+            aws s3 cp "$manifest" "$S3/$(basename "$manifest")" --endpoint-url "$EP" --cache-control "no-cache" --content-type application/json --only-show-errors
+          done
+          echo "published the update feed to $ZOREL_UPDATE_URL"
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          ZOREL_UPDATE_URL: ${{ vars.ZOREL_UPDATE_URL }}
+      - run: |
+          gh release upload "$TAG" apps/desktop/dist/release/* --clobber
+          if [ "$RUNNER_OS" = Linux ]; then gh release upload "$TAG" "$RUNNER_TEMP/install.sh" --clobber; fi
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }} # the Developer ID; Windows signing would take WIN_CSC_LINK
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      # The installer (macOS and Linux; how a macOS build without a Developer ID updates), next to the builds.
-      - if: runner.os == 'Linux'
-        run: gh release upload "$TAG" apps/desktop/scripts/install.sh --clobber
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
-
+      - if: always() && runner.os == 'macOS'
+        run: security delete-keychain "$ZOREL_MAC_KEYCHAIN" || true
+        shell: bash

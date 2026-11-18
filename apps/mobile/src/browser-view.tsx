@@ -13,8 +13,8 @@ import { getRandomBytes } from "expo-crypto"
 import * as SecureStore from "expo-secure-store"
 import { Base64Url } from "effect/encoding"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Alert, AppState, Image, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native"
-import { type BrowserSocket, type BrowserState, browserPath, doingLine, KEYS, type Mode, MAX_ZOOM, modeOf, NO_ZOOM, openBrowser, pinch, scrollFrame, tapFrame, type Zoom } from "./browser.ts"
+import { ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native"
+import { type BrowserSocket, type BrowserState, browserPath, doingLine, KEYS, leaseLeft, type Mode, MAX_ZOOM, modeOf, NO_ZOOM, openBrowser, pinch, scrollFrame, tapFrame, type Zoom } from "./browser.ts"
 import { Composer } from "./composer.tsx"
 import { ConfirmAct } from "./confirm.tsx"
 import { type Cut, cutOf } from "./cuts.ts"
@@ -33,8 +33,21 @@ const TAP_RING_MS = 400
 const RETRY_MS = 2000
 const RETRY_MAX_MS = 30_000
 const TIP_KEY = "zorel.tour.browser"
+const LEASE_TICK_MS = 1000
 
 type Point = { x: number; y: number }
+
+// The clock for the lease's countdown: it ticks only while the phone is in control, and stops otherwise.
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!on) return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), LEASE_TICK_MS)
+    return () => clearInterval(id)
+  }, [on])
+  return now
+}
 
 export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode }) {
   const { device, agents, live, cut: cutLink, state: link } = useLink()
@@ -64,6 +77,8 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   const held = useRef<"no" | "taking" | "holding">("no")
   const attempts = useRef(0)
   const mode: Mode = modeOf(state, signed !== undefined)
+  const now = useNow(mode === "control")
+  const lease = leaseLeft(state?.leaseEndsAt ?? null, now)
 
   const members = membersOf(chat, agents)
   const lead = members[0]
@@ -96,16 +111,16 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
       (s) => {
         if (gone) return
         setOffline(false)
-        socket.current = openBrowser(device.server, chat.id, { authorization: `Bearer ${s.token}`, ...(signed ?? {}) }, {
+        socket.current = openBrowser(device, chat.id, { authorization: `Bearer ${s.token}`, ...(signed ?? {}) }, {
           state: (st) => {
             setState(st)
             setEnded(undefined)
             attempts.current = 0
             if (!signed) return
             if (st.mayControl && held.current === "no") {
-              // Take over now, not at the first tap: any input makes this phone the holder (a still wheel).
+              // Take over now, not at the first tap: "take" starts the lease (Assumir), as the server's own verb.
               held.current = "taking"
-              socket.current?.send({ t: "wheel", x: 0.5, y: 0.5, dx: 0, dy: 0 })
+              socket.current?.send({ t: "take" })
             } else if (st.userControl && st.yours) held.current = "holding"
             else if (held.current === "holding" && !st.userControl) {
               // Two minutes without a touch: the server handed it back.
@@ -328,6 +343,11 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
               <T kind="small" strong="semibold" tone="onAccent">
                 {t("mobile.browser.inControl", { name: actingName })}
               </T>
+              {lease ? (
+                <T kind="label" tone="onAccent">
+                  {t("mobile.browser.leaseLeft", { time: lease, name: actingName })}
+                </T>
+              ) : null}
             </View>
             <View style={styles.bar}>
               <Tool label={t("mobile.browser.keyboard")} onPress={() => setSheet("keyboard")} />
@@ -402,6 +422,15 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
       />
       <Sheet open={sheet === "more"} onClose={() => setSheet(undefined)} title={t("mobile.browser.more")} closeLabel={t("mobile.cancel")}>
         <Button variant="secondary" label={t("mobile.browser.tabs", { count: tabs.length })} onPress={() => setSheet("tabs")} />
+        {/* The page's size for this phone: a phone's, or the computer's (the agent's). The server returns it when control ends. */}
+        <Button
+          variant="secondary"
+          label={state?.viewport === "phone" ? t("mobile.browser.viewComputer") : t("mobile.browser.viewPhone")}
+          onPress={() => {
+            setSheet(undefined)
+            send({ t: "viewport", size: state?.viewport === "phone" ? "desktop" : "phone" })
+          }}
+        />
         <Button variant="secondary" label={t("mobile.browser.reload")} onPress={() => {
             setSheet(undefined)
             send({ t: "reload" })
@@ -425,14 +454,15 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
 }
 
 // The address under the top: only the address while watching; back, forward and reload around an editable one in
-// control. (The server doesn't say yet whether back or forward can go: both stay on.)
+// control. Back and forward are off when the tab has no page that way (the server's canGoBack/canGoForward); a spinner
+// stands at the end while the page loads.
 function AddressBar({ tab, control, onNav, onBack, onForward, onReload }: { tab: BrowserTab | undefined; control: boolean; onNav: (url: string) => void; onBack: () => void; onForward: () => void; onReload: () => void }) {
   const [typing, setTyping] = useState<string | undefined>(undefined)
   const url = tab?.url ?? ""
   return (
     <View style={styles.address}>
-      {control && <Round label={t("mobile.browser.back")} glyph="‹" onPress={onBack} />}
-      {control && <Round label={t("mobile.browser.forward")} glyph="›" onPress={onForward} />}
+      {control && <Round label={t("mobile.browser.back")} glyph="‹" onPress={onBack} disabled={!tab?.canGoBack} />}
+      {control && <Round label={t("mobile.browser.forward")} glyph="›" onPress={onForward} disabled={!tab?.canGoForward} />}
       {control ? (
         <TextInput
           accessibilityLabel={t("mobile.browser.address")}
@@ -459,13 +489,14 @@ function AddressBar({ tab, control, onNav, onBack, onForward, onReload }: { tab:
         </View>
       )}
       {control && <Round label={t("mobile.browser.reload")} glyph="↻" onPress={onReload} />}
+      {tab?.loading ? <ActivityIndicator size="small" color={color.muted} accessibilityLabel={t("mobile.browser.loading")} /> : null}
     </View>
   )
 }
 
-function Round({ label, glyph, onPress }: { label: string; glyph: string; onPress: () => void }) {
+function Round({ label, glyph, onPress, disabled = false }: { label: string; glyph: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={(size.touch - size.pill) / 2} style={({ pressed }) => [styles.round, { opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={(size.touch - size.pill) / 2} style={({ pressed }) => [styles.round, { opacity: disabled ? 0.35 : pressed ? 0.7 : 1 }]}>
       <T kind="lead" tone="secondary">
         {glyph}
       </T>

@@ -1,0 +1,236 @@
+import { describe, expect, test } from "bun:test"
+import { p256 } from "@noble/curves/nist.js"
+import { decodeResponse, encodeRequest } from "@zorel/contracts/relay-http"
+import { fingerprintOfPoint, startClaim, startHandshake } from "@zorel/contracts/seal"
+import { createRelay, LIMITS } from "../../relay/src/relay.ts"
+import { type BridgeKeys, connectRelay, createBridge, type PairingClaim } from "./relay-bridge.ts"
+
+const enc = new TextEncoder()
+const dec = new TextDecoder()
+
+// The app behind the bridge: it answers with what it was asked, so the tests can see the request arrive.
+const echoApp = async (req: Request) =>
+  new Response(JSON.stringify({ method: req.method, path: new URL(req.url).pathname, query: new URL(req.url).search, body: await req.text() }), {
+    headers: { "content-type": "application/json" }
+  })
+
+// A server (its identity key) and one paired phone (its device key), as the two keys are made in the real app.
+function world(overrides: Partial<BridgeKeys> & { now?: () => number } = {}) {
+  const serverSecret = p256.utils.randomSecretKey()
+  const deviceSecret = p256.utils.randomSecretKey()
+  const serverKey = p256.getPublicKey(serverSecret, false)
+  const serverId = fingerprintOfPoint(serverKey)
+  const keys: BridgeKeys = {
+    serverId,
+    publicPoint: serverKey,
+    publicJwk: { kty: "EC", crv: "P-256" },
+    sign: async (text) => p256.sign(enc.encode(text), serverSecret),
+    deviceKeyOf: (id) => (id === "phone-1" ? p256.getPublicKey(deviceSecret, false) : undefined),
+    claim: () => false,
+    signature: async () => "absent",
+    serve: echoApp,
+    local: { base: "ws://127.0.0.1:1", headers: () => ({}) },
+    ...overrides
+  }
+  const bridge = createBridge(keys, overrides.now)
+  const pair = (deviceId = "phone-1", secret = deviceSecret) => startHandshake({ deviceId, deviceSecret: secret, serverId })
+  return { bridge, pair, deviceSecret, serverId }
+}
+
+// A phone opens a session through the bridge; the channel it gets back is its end of the sealing.
+async function open(w: ReturnType<typeof world>) {
+  const hs = w.pair()
+  const channel = hs.finish(await w.bridge.answer(hs.bytes))
+  if (!channel) throw new Error("the session should have opened")
+  return channel
+}
+
+const get = (path: string) => encodeRequest({ method: "GET", path, headers: {}, body: new Uint8Array() })
+const claimRequest = (body: unknown) => encodeRequest({ method: "POST", path: "/relay/claim", headers: {}, body: enc.encode(JSON.stringify(body)) })
+
+describe("the bridge's answers", () => {
+  test("a known device opens a session, and a sealed request is answered sealed", async () => {
+    const w = world()
+    const channel = await open(w)
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats?x=1"))))!)
+    expect(res?.status).toBe(200)
+    expect(JSON.parse(dec.decode(res!.body))).toEqual({ method: "GET", path: "/api/chats", query: "?x=1", body: "" })
+  })
+
+  test("a request body reaches the app", async () => {
+    const w = world({ signature: async () => "valid" }) // a POST to the app is a decision: it needs the phone's signature
+    const channel = await open(w)
+    const sent = encodeRequest({ method: "POST", path: "/api/notes", headers: { "content-type": "text/plain" }, body: enc.encode("hello body") })
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(sent)))!)
+    expect(JSON.parse(dec.decode(res!.body)).body).toBe("hello body")
+  })
+
+  test("a device the server doesn't know is refused, and gets no session", async () => {
+    const w = world()
+    const hs = w.pair("stranger")
+    const reply = await w.bridge.answer(hs.bytes)
+    expect(reply.length).toBe(0)
+    expect(hs.finish(reply)).toBeUndefined()
+    expect(w.bridge.sessionCount()).toBe(0)
+  })
+
+  test("a sealed request with no session behind it is refused", async () => {
+    const other = world()
+    const w = world()
+    const channel = await open(other)
+    expect((await w.bridge.answer(channel.seal(get("/api/chats")))).length).toBe(0)
+  })
+
+  test("a replayed sealed request is refused the second time", async () => {
+    const w = world()
+    const channel = await open(w)
+    const frame = channel.seal(get("/api/chats"))
+    expect((await w.bridge.answer(frame)).length).toBeGreaterThan(0)
+    expect((await w.bridge.answer(frame)).length).toBe(0)
+  })
+
+  test("a request the app fails on gets a sealed 500", async () => {
+    const w = world({
+      serve: async () => {
+        throw new Error("boom")
+      }
+    })
+    const channel = await open(w)
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)
+    expect(res?.status).toBe(500)
+  })
+
+  test("a session unused for an hour is forgotten, and its requests are refused", async () => {
+    let clock = 0
+    const w = world({ now: () => clock })
+    const channel = await open(w)
+    clock = 2 * 60 * 60_000
+    expect((await w.bridge.answer(channel.seal(get("/api/chats")))).length).toBe(0)
+    expect(w.bridge.sessionCount()).toBe(0)
+  })
+})
+
+describe("the signature of a phone's request", () => {
+  test("a request that decides for everyone is refused without the phone's signature", async () => {
+    const w = world()
+    const channel = await open(w)
+    const decide = encodeRequest({ method: "POST", path: "/api/unlisted-decision", headers: {}, body: enc.encode("{}") })
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(decide)))!)?.status).toBe(403)
+    expect(dec.decode(decodeResponse(channel.open(await w.bridge.answer(channel.seal(decide)))!)!.body)).toContain("signature_required")
+  })
+
+  test("the same request, signed by an active device, goes through", async () => {
+    const w = world({ signature: async () => "valid" })
+    const channel = await open(w)
+    const decide = encodeRequest({ method: "POST", path: "/api/unlisted-decision", headers: {}, body: enc.encode("{}") })
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(decide)))!)?.status).toBe(200)
+  })
+
+  test("a signature that doesn't check out is refused, even on a read", async () => {
+    const w = world({ signature: async () => "invalid" })
+    const channel = await open(w)
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)
+    expect(res?.status).toBe(403)
+    expect(dec.decode(res!.body)).toContain("bad_signature")
+  })
+
+  test("a read needs no signature", async () => {
+    const w = world()
+    const channel = await open(w)
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)?.status).toBe(200)
+  })
+})
+
+describe("a new phone's claim", () => {
+  test("the claim is sealed, reaches the store with the new key, and its session is then spent", async () => {
+    const claims: PairingClaim[] = []
+    const w = world({
+      claim: (c) => {
+        claims.push(c)
+        return true
+      }
+    })
+    const hs = startClaim({ deviceId: "phone-2", deviceSecret: p256.utils.randomSecretKey(), serverId: w.serverId })
+    const channel = hs.finish(await w.bridge.answer(hs.bytes))!
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(claimRequest({ code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone" }))))!)
+    expect(res?.status).toBe(201)
+    expect(claims).toHaveLength(1)
+    expect(claims[0]).toMatchObject({ deviceId: "phone-2", code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone" })
+    expect(claims[0]!.publicKey.length).toBe(65)
+    expect(w.bridge.sessionCount()).toBe(0)
+  })
+
+  test("a claim session answers nothing but the claim", async () => {
+    const w = world()
+    const hs = startClaim({ deviceId: "phone-3", deviceSecret: p256.utils.randomSecretKey(), serverId: w.serverId })
+    const channel = hs.finish(await w.bridge.answer(hs.bytes))!
+    expect((await w.bridge.answer(channel.seal(get("/api/chats")))).length).toBe(0)
+  })
+
+  test("a refused code gets 403 and no device is stored", async () => {
+    const w = world({ claim: () => false })
+    const hs = startClaim({ deviceId: "phone-4", deviceSecret: p256.utils.randomSecretKey(), serverId: w.serverId })
+    const channel = hs.finish(await w.bridge.answer(hs.bytes))!
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(claimRequest({ code: "WRONG", name: "x", kind: "phone" }))))!)
+    expect(res?.status).toBe(403)
+  })
+
+  test("a claim with a malformed body is answered 400, not dropped", async () => {
+    const w = world()
+    const hs = startClaim({ deviceId: "phone-5", deviceSecret: p256.utils.randomSecretKey(), serverId: w.serverId })
+    const channel = hs.finish(await w.bridge.answer(hs.bytes))!
+    const bad = encodeRequest({ method: "POST", path: "/relay/claim", headers: {}, body: enc.encode("not json") })
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(bad)))!)?.status).toBe(400)
+  })
+})
+
+// The whole path, with the real relay in memory: the server connects out, the phone opens a session through the relay
+// and a sealed request comes back answered. Nothing here sees a request in plain text except the two ends.
+describe("through the relay", () => {
+  test("a phone reaches the server through the relay, sealed both ways", async () => {
+    const serverSecret = p256.utils.randomSecretKey()
+    const deviceSecret = p256.utils.randomSecretKey()
+    const serverKey = p256.getPublicKey(serverSecret, false)
+    const jwk = { kty: "EC", crv: "P-256", x: Buffer.from(serverKey.slice(1, 33)).toString("base64url"), y: Buffer.from(serverKey.slice(33, 65)).toString("base64url") }
+    // The server's id is the fingerprint the relay computes from the key: SHA-256 of the SPKI, base64url.
+    const imported = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"])
+    const serverId = Buffer.from(await crypto.subtle.digest("SHA-256", await crypto.subtle.exportKey("spki", imported))).toString("base64url")
+
+    const relay = createRelay(LIMITS, () => {})
+    const srv = Bun.serve({ port: 0, fetch: relay.fetch, websocket: relay.websocket })
+    const bridge = connectRelay(
+      `ws://127.0.0.1:${srv.port}`,
+      {
+        serverId,
+        publicPoint: serverKey,
+        publicJwk: jwk,
+        sign: async (text) => p256.sign(enc.encode(text), serverSecret),
+        deviceKeyOf: (id) => (id === "phone-1" ? p256.getPublicKey(deviceSecret, false) : undefined),
+        claim: () => false,
+        signature: async () => "absent",
+        serve: echoApp,
+        local: { base: "ws://127.0.0.1:1", headers: () => ({}) }
+      },
+      () => {}
+    )
+    try {
+      const phone = `http://127.0.0.1:${srv.port}/s/${serverId}/msg`
+      const hs = startHandshake({ deviceId: "phone-1", deviceSecret, serverId })
+      // The server connects in the background: until it has signed in, the relay answers 503.
+      let reply = new Response(null, { status: 503 })
+      for (let i = 0; i < 60 && reply.status === 503; i++) {
+        reply = await fetch(phone, { method: "POST", body: hs.bytes })
+        if (reply.status === 503) await new Promise((r) => setTimeout(r, 50))
+      }
+      const channel = hs.finish(new Uint8Array(await reply.arrayBuffer()))
+      expect(channel).toBeDefined()
+      const answer = await fetch(phone, { method: "POST", body: new Uint8Array(channel!.seal(get("/api/chats?via=relay"))) })
+      const res = decodeResponse(channel!.open(new Uint8Array(await answer.arrayBuffer()))!)
+      expect(res?.status).toBe(200)
+      expect(JSON.parse(dec.decode(res!.body)).query).toBe("?via=relay")
+    } finally {
+      bridge.stop()
+      srv.stop(true)
+    }
+  })
+})

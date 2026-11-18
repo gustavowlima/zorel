@@ -8,13 +8,12 @@ import { router } from "expo-router"
 import { forwardRef, type ReactNode, useState } from "react"
 import { Alert, Modal, Pressable, StyleSheet, Switch, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Chevron, Dot } from "./icons.tsx"
+import { Chevron, Dot, MenuLines, PanelLeft } from "./icons.tsx"
 import { useLink } from "./link.tsx"
-import { Logo } from "./logo.tsx"
 import { T, styles as ui, type ViewRef } from "./ui.tsx"
 import { usePending } from "./pending.tsx"
 import { useDevTools } from "./prefs.ts"
-import { color, logoSize, margin, radius, size, space } from "./theme.ts"
+import { color, margin, radius, size, space } from "./theme.ts"
 
 export type Place = "home" | "pending" | "recent" | "browser"
 type Href = "/" | "/pending" | "/recent" | "/browser"
@@ -41,27 +40,37 @@ export function PlaceTop({ title, place, count, actions, menuRef }: { title: str
   )
 }
 
+// Two controls, as on the desktop: the menu (lines) and the sidebar (PanelLeft). Both open the same floating menu.
 const MenuButton = forwardRef<ViewRef, { onPress: () => void }>(function MenuButton({ onPress }, ref) {
   const waiting = usePending().count
+  const label = waiting ? t("mobile.menu.button", { count: waiting }) : t("mobile.menu.buttonNone")
   return (
-    <Pressable
-      ref={ref}
-      accessibilityRole="button"
-      accessibilityLabel={waiting ? t("mobile.menu.button", { count: waiting }) : t("mobile.menu.buttonNone")}
-      onPress={onPress}
-      hitSlop={(size.touch - size.pill) / 2}
-      style={({ pressed }) => [styles.menuButton, { opacity: pressed ? 0.8 : 1 }]}
-    >
-      <View>
-        <Logo size={logoSize.menu} />
+    <View style={styles.menuGroup}>
+      <Pressable
+        ref={ref}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        hitSlop={(size.touch - size.pill) / 2}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.8 : 1 }]}
+      >
+        <MenuLines size={18} color={color.text} />
         {waiting > 0 && (
           <View style={styles.menuDot}>
             <Dot size={9} color={color.warning} />
           </View>
         )}
-      </View>
-      <Chevron direction="down" size={12} color={color.secondary} />
-    </Pressable>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        hitSlop={(size.touch - size.pill) / 2}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.8 : 1 }]}
+      >
+        <PanelLeft size={18} color={color.text} />
+      </Pressable>
+    </View>
   )
 })
 
@@ -166,7 +175,8 @@ export function BackButton({ place, onPress }: { place: string; onPress?: () => 
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingHorizontal: margin.list },
-  menuButton: { flexDirection: "row", alignItems: "center", gap: space.xs, height: size.pill, paddingHorizontal: space.m, borderRadius: size.pill / 2, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
+  menuGroup: { flexDirection: "row", alignItems: "center", gap: space.s },
+  iconButton: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   menuDot: { position: "absolute", right: -3, top: -3 },
   menu: { position: "absolute", right: margin.list, width: size.menuWidth, padding: space.s, borderRadius: radius.menu, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
   item: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.menuItem, paddingHorizontal: space.m, borderRadius: radius.button },

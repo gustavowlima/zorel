@@ -48,7 +48,6 @@ describe("setup wizard: what a direct install writes", () => {
     expect(env).toContain("ZOREL_PUBLIC_URL=https://z.example.com\n")
     expect(env).toContain("ZOREL_LISTEN=127.0.0.1:4317\n")
     expect(env).toContain("ZOREL_TRUSTED_PROXIES=127.0.0.1\n")
-    expect(env).toContain("ZOREL_WEB_DIR=/opt/zorel/web\n")
     expect(env).toContain("ZOREL_HOME=/var/lib/zorel/data\n") // apart from the home, where project folders go
     expect(env).toContain("LANG=pt_BR.UTF-8\n")
   })

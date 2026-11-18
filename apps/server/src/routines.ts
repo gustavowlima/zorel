@@ -12,10 +12,10 @@ import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
 import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
 import { ask, type DataDir } from "./chat.ts"
-import { DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows.ts"
+import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows.ts"
 import { type RoutineRow, type RunRow, Store } from "./db.ts"
 import { cheapModel, type Engines } from "./engines.ts"
-import { dayStartDue, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs.ts"
+import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs.ts"
 import { type FinishedTurn, Runtime } from "./runtime.ts"
 import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
 import type { Secrets } from "./secrets.ts"
@@ -64,7 +64,9 @@ export const runRoutine = (id: string, key: string, payload?: unknown, label?: s
       yield* dispatch(r.id)
       return "queued" as Started
     }
-    if (runtime.busy(r.chatId) || (yield* store.runningRun(r.id))) {
+    // A run in a new chat each time never finds it busy; in its own or a picked chat, the person's turn there skips it.
+    const busy = r.runIn === "new" ? false : runtime.busy(r.runIn === "chat" ? (r.runChatId ?? r.chatId) : r.chatId)
+    if (busy || (yield* store.runningRun(r.id))) {
       yield* store.updateRoutine(r.id, { lastRunAt: at, lastStatus: "skipped" })
       return "skipped" as Started
     }
@@ -72,14 +74,33 @@ export const runRoutine = (id: string, key: string, payload?: unknown, label?: s
     return yield* start(r, run)
   })
 
+// The chat a run happens in: its routine's own, the picked one (gone: its own again), or a new one made for it, owned
+// by whoever owns the routine's chat (its runs speak for them, spec 014). Null: its own (nothing to record).
+const runChat = (r: RoutineRow, at: number) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    if (r.runIn === "chat") return r.runChatId && (yield* store.chat(r.runChatId)) ? r.runChatId : null
+    if (r.runIn !== "new") return null
+    const agent = yield* store.agent(r.agentId)
+    const own = yield* store.chatAccess(r.chatId)
+    if (!agent) return null
+    const zone = (yield* profileOf(store)).zone
+    const when = new Date(at).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" })
+    const chat = yield* store.createChat({ projectId: agent.projectId, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: own?.ownerId ?? null })
+    yield* store.updateChat(chat.id, { title: `${r.name} · ${when}` })
+    return chat.id
+  })
+
 // Starts a run: the cheap check first (a watched connector with "look first"), then the message to the agent with
 // the previous run's report.
-const start = (r: RoutineRow, run: RunRow) =>
+const start = (routine: RoutineRow, queued: RunRow) =>
   Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
     const at = Date.now()
-    yield* store.updateRun(run.id, { state: "running", startedAt: at })
+    const chatId = queued.chatId ?? (yield* runChat(routine, at))
+    const run = (yield* store.updateRun(queued.id, { state: "running", startedAt: at, chatId })) ?? queued
+    const r = forRun(routine, run)
     if (r.lookFirst && run.payload != null && !(yield* triage(r, run))) return "started" as Started
     // Spec 013: a routine with a flow runs it, on the version current now (kept on the run).
     if (r.version !== null) {
@@ -91,7 +112,7 @@ const start = (r: RoutineRow, run: RunRow) =>
     const previous = yield* store.lastReport(r.id)
     const zone = (yield* profileOf(store)).zone
     const when = previous ? new Date(previous.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }) : ""
-    const text = runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined)
+    const text = addressed(runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined), run, yield* store.agent(r.agentId))
     const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null }).pipe(
       Effect.map((s) => s.turnId),
       Effect.catchCause((c) => Effect.logWarning("routine run failed to start", { routineId: r.id, cause: String(c) }).pipe(Effect.as(undefined)))
@@ -123,9 +144,10 @@ const triage = (r: RoutineRow, run: RunRow) =>
   })
 
 // Ends a run, tells the person (or not) and starts the next one waiting.
-const finish = (r: RoutineRow, run: RunRow, end: { outcome: RoutineOutcome; summary: string; report: string; messageId?: string | null; cost?: number | null }) =>
+const finish = (routine: RoutineRow, run: RunRow, end: { outcome: RoutineOutcome; summary: string; report: string; messageId?: string | null; cost?: number | null }) =>
   Effect.gen(function* () {
     const store = yield* Store
+    const r = forRun(routine, run)
     const done = yield* store.updateRun(run.id, { state: "done", outcome: end.outcome, summary: end.summary, report: end.report.slice(0, REPORT_MAX), messageId: end.messageId ?? null, cost: end.cost ?? null, endedAt: Date.now() })
     if (done && !done.deliveredAt && !done.held) yield* deliver(r, done)
     yield* dispatch(r.id)
@@ -189,9 +211,10 @@ const CHANNELS: Record<RoutineChannel, (r: RoutineRow, run: RunRow) => Effect.Ef
       return undefined
     })
 }
-const deliver = (r: RoutineRow, run: RunRow) =>
+const deliver = (routine: RoutineRow, run: RunRow) =>
   Effect.gen(function* () {
     const store = yield* Store
+    const r = forRun(routine, run)
     if (!run.outcome) return
     const profile = yield* profileOf(store)
     const telling = shouldTell(run.outcome, r.tell, r.urgent, inQuiet(profile.quiet, Date.now(), profile.zone))
@@ -251,8 +274,10 @@ const onFinished = (t: FinishedTurn) =>
 const onWaiting = (chatId: string, label: string) =>
   Effect.gen(function* () {
     const store = yield* Store
-    const r = (yield* store.routines()).find((x) => x.chatId === chatId)
-    const run = r ? yield* store.runningRun(r.id) : undefined
+    // Its own chat, or the picked or new chat a run is going on in.
+    const own = (yield* store.routines()).find((x) => x.chatId === chatId)
+    const run = own ? yield* store.runningRun(own.id) : yield* store.runningRunInChat(chatId)
+    const r = own ?? (run ? yield* store.routine(run.routineId) : undefined)
     if (!r || !run || run.outcome === "needs") return
     const marked = yield* store.updateRun(run.id, { outcome: "needs", summary: label || "Waiting for you" })
     if (marked) yield* deliver(r, marked)

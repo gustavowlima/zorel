@@ -59,3 +59,25 @@ export function Dots({ size = 18, color = palette.text }: Glyph) {
 export function Dot({ size = 8, color = palette.accent }: Glyph) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 }
+
+// The menu: three lines, the top, the middle and the bottom.
+export function MenuLines({ size = 18, color = palette.text }: Glyph) {
+  const stroke = Math.max(1.6, size / 11)
+  return (
+    <View style={{ width: size, height: size, justifyContent: "space-between", paddingVertical: size * 0.22 }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ width: size, height: stroke, borderRadius: stroke, backgroundColor: color }} />
+      ))}
+    </View>
+  )
+}
+
+// The sidebar, as the desktop draws it (PanelLeft): a rounded frame with a column on the left.
+export function PanelLeft({ size = 18, color = palette.text }: Glyph) {
+  const stroke = Math.max(1.5, size / 12)
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.22, borderWidth: stroke, borderColor: color }}>
+      <View style={{ position: "absolute", left: size * 0.36, top: 0, bottom: 0, width: stroke, backgroundColor: color }} />
+    </View>
+  )
+}

@@ -1,4 +1,4 @@
-// Zorel's mark (apps/native/assets/logo.svg, alive in apps/native/src/ui/mark.rs): a core, two quarter arcs round it
+// Zorel's mark (apps/desktop/assets/logo.svg, alive in apps/desktop/src/ui/mark.rs): a core, two quarter arcs round it
 // and a dot at the end of each, always in the text colour. Drawn with views in the SVG's 100×100 units: an arc is one
 // coloured side of a ring, turned so it runs from the left round to the top (and from the right round to the bottom).
 // It appears with a small pop and, while `busy`, turns half a turn at a time with a short rest; the mark is the same

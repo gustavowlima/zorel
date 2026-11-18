@@ -2,7 +2,7 @@
 // file by name, what the reader opens, and git's conflicts.
 import { expect, test } from "bun:test"
 import type { Message, WorkspaceFile } from "@zorel/contracts"
-import { askAgent, changeGroups, entriesIn, findFiles, isConflict, isMarkdown, opensHere, parsePatch, READ_MAX_BYTES, shortFolder } from "./work.ts"
+import { askAgent, changeGroups, entriesIn, findFiles, isConflict, isMarkdown, isPicture, opensHere, parsePatch, READ_MAX_BYTES, shortFolder } from "./work.ts"
 
 const reply = (over: Partial<Message>): Message =>
   ({ id: "m", chatId: "c", role: "assistant", agentId: "ana", text: "", model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 0, ...over }) as Message
@@ -79,8 +79,13 @@ test("what the reader opens, folders cut at the start, and the agent's ask", () 
   expect(isMarkdown("docs/Guide.MD")).toBe(true)
   expect(isMarkdown("src/app.ts")).toBe(false)
   expect(shortFolder("src/pages")).toBe("src/pages")
-  expect(shortFolder("apps/web/src/features/settings/team/members")).toBe("…/settings/team/members")
+  expect(shortFolder("apps/site/src/features/settings/team/members")).toBe("…/settings/team/members")
   expect(askAgent("Ana", "no arquivo src/app.ts: ")).toBe("@Ana no arquivo src/app.ts: ")
+})
+
+test("the pictures the reader shows: raster types only, whatever the case", () => {
+  expect(["img/logo.png", "a/B.JPG", "x.jpeg", "y.gif", "z.webp"].map(isPicture)).toEqual([true, true, true, true, true])
+  expect(["icon.svg", "page.html", "a.png.txt", "img"].map(isPicture)).toEqual([false, false, false, false])
 })
 
 test("git's conflicts, in its own words", () => {

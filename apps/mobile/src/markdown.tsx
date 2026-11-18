@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: weight.semibold },
   em: { fontStyle: "italic" },
   del: { textDecorationLine: "line-through" },
-  link: { color: color.accentText, textDecorationLine: "underline" },
+  link: { color: color.secondary, textDecorationLine: "underline" },
   inlineCode: { fontFamily: MONO, fontSize: type.body.fontSize, backgroundColor: color.surface, borderRadius: space.xs },
   chip: { alignSelf: "flex-start", paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   code: { gap: space.s, padding: space.m, borderRadius: radius.control, backgroundColor: color.surface },

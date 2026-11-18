@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
-import { childEnv, commandOf, describeTool, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, settingsLayers, steerGate } from "./claude-sdk.ts"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, settingsLayers, steerGate } from "./claude-sdk.ts"
 
 const commands = [{ name: "review", description: "", argumentHint: null }, { name: "plugin:fix", description: "", argumentHint: null }]
 
@@ -241,7 +244,7 @@ describe("childEnv", () => {
     expect(childEnv(undefined, "win32", {}, zsh).CLAUDE_CODE_SHELL).toBeUndefined()
   })
   test("the app's own server settings do not reach the agent (its tests would use the installed app's migrations)", () => {
-    const e = childEnv(undefined, "linux", { ZOREL_MIGRATIONS: "/app/drizzle", ZOREL_DB: "/real.db", ZOREL_HOME: "/real", ZOREL_PARENT_PID: "1", ZOREL_WEB_DIR: "/w", PATH: "/bin" }, zsh)
+    const e = childEnv(undefined, "linux", { ZOREL_MIGRATIONS: "/app/drizzle", ZOREL_DB: "/real.db", ZOREL_HOME: "/real", ZOREL_PARENT_PID: "1", PATH: "/bin" }, zsh)
     expect(Object.keys(e).filter((k) => k.startsWith("ZOREL_"))).toEqual([])
     expect(e.PATH).toBe("/bin")
   })
@@ -251,6 +254,18 @@ describe("childEnv", () => {
     expect(Number(e.MCP_TOOL_TIMEOUT)).toBeGreaterThan(30 * 60_000)
     expect(Number(e.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT)).toBeGreaterThan(30 * 60_000) // an unanswered card is not "idle"
   })
+})
+
+test("an edit's line is where its old text starts in the file as it is before the edit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-edit-line-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "one\ntwo\nconst x = 1\nthree\n")
+  expect(editLine(file, "const x = 1")).toEqual({ line: 3 })
+  expect(editLine(file, "one")).toEqual({ line: 1 })
+  expect(editLine(file, "absent text")).toEqual({}) // the text changed: no line, the file alone
+  expect(editLine(join(dir, "new.ts"), "x")).toEqual({}) // a file that doesn't exist yet
+  expect(editLine(file, "")).toEqual({})
+  expect(editLine(undefined, "one")).toEqual({})
 })
 
 describe("describeTool", () => {

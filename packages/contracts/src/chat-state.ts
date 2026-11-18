@@ -3,6 +3,14 @@
 import type { Approval, ApprovalOutcome, ChatEvent, ChatStatus, WorkStep } from "./events.ts"
 import type { Message, Switch } from "./index.ts"
 
+// What a turn is thinking (the engine's reasoning words, when it shows them): the words so far, whether it thinks now
+// (and since when) and how long it thought over its finished stretches. A stretch ends at the reply's next text or step.
+export interface Thinking {
+  readonly text: string
+  readonly now: boolean
+  readonly since: number
+  readonly took: number
+}
 export interface LiveTurn {
   readonly turnId: string
   readonly agentId: string | null
@@ -13,7 +21,9 @@ export interface LiveTurn {
   // happens. Steps found in a snapshot (a reload mid-turn) have none: they go after the text.
   readonly stepAt: Readonly<Record<string, number>>
   readonly startedAt: number
+  readonly thinking: Thinking
 }
+const quiet: Thinking = { text: "", now: false, since: 0, took: 0 }
 // Things that happen between messages and aren't stored as messages (this session only).
 export type Note =
   | { readonly at: number; readonly kind: "handoff"; readonly from: string | null; readonly to: ReadonlyArray<string>; readonly via: "mention" | "send_message" | "start_task" | "reply" | "limit" | "route"; readonly reason?: string | undefined }
@@ -49,6 +59,9 @@ const withStep = (live: LiveTurn, step: WorkStep): LiveTurn => ({
   steps: [...live.steps.filter((s) => s.id !== step.id), step],
   stepAt: step.id in live.stepAt ? live.stepAt : { ...live.stepAt, [step.id]: live.text.length }
 })
+// The reply's text or a step came: the thinking before it is over (its time goes into `took`).
+const doneThinking = (live: LiveTurn, at: number): LiveTurn =>
+  live.thinking.now ? { ...live, thinking: { ...live.thinking, now: false, took: live.thinking.took + at - live.thinking.since } } : live
 
 export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.now): ChatState {
   switch (e._tag) {
@@ -67,7 +80,8 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
             text: snap.partial.find((p) => p.turnId === running.id)?.text ?? "",
             steps: snap.steps.filter((x) => x.turnId === running.id),
             stepAt: {},
-            startedAt: running.startedAt ?? now()
+            startedAt: running.startedAt ?? now(),
+            thinking: quiet
           })),
         approvals: snap.approvals,
         receipts: [],
@@ -80,12 +94,15 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
     case "queued":
       return { ...s, pending: s.pending + 1 }
     case "turn-started":
-      return { ...s, lives: [...s.lives.filter((l) => l.turnId !== e.turn.id), { turnId: e.turn.id, agentId: e.turn.agentId, model: e.turn.model, text: "", steps: [], stepAt: {}, startedAt: e.turn.startedAt ?? now() }] }
+      return { ...s, lives: [...s.lives.filter((l) => l.turnId !== e.turn.id), { turnId: e.turn.id, agentId: e.turn.agentId, model: e.turn.model, text: "", steps: [], stepAt: {}, startedAt: e.turn.startedAt ?? now(), thinking: quiet }] }
+    case "reasoning":
+      // Words keep the thinking going; the first one since the last text or step starts a new stretch.
+      return onLive(s, e.turnId, (l) => ({ ...l, thinking: { text: l.thinking.text + e.delta, now: true, since: l.thinking.now ? l.thinking.since : now(), took: l.thinking.took } }))
     case "text":
-      return onLive(s, e.turnId, (l) => ({ ...l, text: l.text + e.delta }))
+      return onLive(s, e.turnId, (l) => ({ ...doneThinking(l, now()), text: l.text + e.delta }))
     case "step-started":
     case "step-finished":
-      return onLive(s, e.step.turnId, (l) => withStep(l, e.step))
+      return onLive(s, e.step.turnId, (l) => withStep(doneThinking(l, now()), e.step))
     case "approval":
       return { ...s, approvals: [...s.approvals.filter((a) => a.id !== e.approval.id), e.approval] }
     case "approval-resolved": {

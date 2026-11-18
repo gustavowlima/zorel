@@ -1,8 +1,50 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { addWorktree, branchFor, commit, commitDraftPrompt, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch } from "./git.ts"
+import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch } from "./git.ts"
+
+test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
+  const sh = (...cmd: string[]) => Bun.spawnSync(cmd, { cwd: dir })
+  sh("git", "init", "-q", "-b", "main")
+  sh("git", "config", "user.email", "t@t")
+  sh("git", "config", "user.name", "t")
+  writeFileSync(join(dir, "a.ts"), "export const a = 1\n")
+  writeFileSync(join(dir, "gone.ts"), "export const g = 1\n")
+  sh("git", "add", "-A")
+  sh("git", "commit", "-qm", "feat: first")
+  sh("git", "branch", "feat/y")
+  // The branches, and the one the folder is on.
+  expect(await branches(dir)).toEqual([
+    { name: "feat/y", current: false },
+    { name: "main", current: true }
+  ])
+  await checkout(dir, "feat/y")
+  expect((await branches(dir)).find((b) => b.current)?.name).toBe("feat/y")
+  await expect(checkout(dir, "bad..name")).rejects.toThrow() // not a branch name
+  // A commit that edits, adds and deletes a file: each shows with its own status.
+  writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
+  writeFileSync(join(dir, "new.ts"), "export const n = 1\n")
+  rmSync(join(dir, "gone.ts"))
+  await commit(dir, "feat: edit")
+  const sha = (await status(dir)).commits[0]!.sha
+  expect(await commitFiles(dir, sha)).toEqual([
+    { path: "a.ts", status: "modified" },
+    { path: "gone.ts", status: "deleted" },
+    { path: "new.ts", status: "added" }
+  ])
+  // A merge that edits the same line on both sides leaves that file as a conflict, and a clean tree has none.
+  expect((await status(dir)).conflicts).toEqual([])
+  sh("git", "checkout", "-q", "main")
+  writeFileSync(join(dir, "a.ts"), "export const a = 3\n")
+  await commit(dir, "feat: main edit")
+  sh("git", "checkout", "-q", "feat/y")
+  sh("git", "merge", "-q", "main")
+  expect((await status(dir)).conflicts).toEqual(["a.ts"])
+  sh("git", "merge", "--abort")
+  expect((await status(dir)).conflicts).toEqual([])
+})
 
 test("parsePorcelain reads the branch line and the files", () => {
   expect(parsePorcelain("## main...origin/main [ahead 2, behind 1]\n M a.ts\n?? b.ts\n D c.ts\nR  d.ts -> e.ts\n")).toEqual({

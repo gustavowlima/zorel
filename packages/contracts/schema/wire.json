@@ -277,6 +277,44 @@
             "t": {
               "type": "string",
               "enum": [
+                "take"
+              ]
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "string",
+              "enum": [
+                "viewport"
+              ]
+            },
+            "size": {
+              "type": "string",
+              "enum": [
+                "phone",
+                "desktop"
+              ]
+            }
+          },
+          "required": [
+            "t",
+            "size"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "string",
+              "enum": [
                 "newtab"
               ]
             },
@@ -349,6 +387,15 @@
                   },
                   "owner": {
                     "type": "string"
+                  },
+                  "canGoBack": {
+                    "type": "boolean"
+                  },
+                  "canGoForward": {
+                    "type": "boolean"
+                  },
+                  "loading": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -356,7 +403,10 @@
                   "title",
                   "url",
                   "active",
-                  "owner"
+                  "owner",
+                  "canGoBack",
+                  "canGoForward",
+                  "loading"
                 ],
                 "additionalProperties": true
               }
@@ -372,6 +422,31 @@
             },
             "mayControl": {
               "type": "boolean"
+            },
+            "leaseEndsAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "viewport": {
+              "type": "string",
+              "enum": [
+                "phone",
+                "desktop"
+              ]
             }
           },
           "required": [
@@ -380,7 +455,9 @@
             "userControl",
             "yours",
             "masked",
-            "mayControl"
+            "mayControl",
+            "leaseEndsAt",
+            "viewport"
           ],
           "additionalProperties": true
         },
@@ -707,6 +784,16 @@
             {
               "type": "string",
               "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -1934,6 +2021,24 @@
         },
         "output": {
           "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2399,82 +2504,6 @@
       ],
       "additionalProperties": true
     },
-    "TurnContext": {
-      "type": "object",
-      "properties": {
-        "layers": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "label": {
-                "type": "string"
-              },
-              "tokens": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "string",
-                    "enum": [
-                      "Infinity",
-                      "-Infinity",
-                      "NaN"
-                    ]
-                  }
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "label",
-              "tokens"
-            ],
-            "additionalProperties": true
-          }
-        },
-        "total": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "Infinity",
-                "-Infinity",
-                "NaN"
-              ]
-            }
-          ]
-        },
-        "limit": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "string",
-              "enum": [
-                "Infinity",
-                "-Infinity",
-                "NaN"
-              ]
-            }
-          ]
-        }
-      },
-      "required": [
-        "layers",
-        "total",
-        "limit"
-      ],
-      "additionalProperties": true
-    },
     "AgentWorktree": {
       "type": "object",
       "properties": {
@@ -2866,79 +2895,6 @@
             "_tag": {
               "type": "string",
               "enum": [
-                "model-switched"
-              ]
-            },
-            "turnId": {
-              "type": "string"
-            },
-            "from": {
-              "type": "string"
-            },
-            "to": {
-              "type": "string"
-            },
-            "resentTokens": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
-            },
-            "fromCheckpoint": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "_tag",
-            "turnId",
-            "from",
-            "to",
-            "resentTokens",
-            "fromCheckpoint"
-          ],
-          "additionalProperties": true
-        },
-        {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "learned"
-              ]
-            },
-            "pageIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "summary": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "pageIds",
-            "summary"
-          ],
-          "additionalProperties": true
-        },
-        {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
                 "remembered"
               ]
             },
@@ -2969,29 +2925,6 @@
           "required": [
             "_tag",
             "memories"
-          ],
-          "additionalProperties": true
-        },
-        {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "context-usage"
-              ]
-            },
-            "turnId": {
-              "type": "string"
-            },
-            "usage": {
-              "$ref": "#/$defs/TurnContext"
-            }
-          },
-          "required": [
-            "_tag",
-            "turnId",
-            "usage"
           ],
           "additionalProperties": true
         },
@@ -3242,27 +3175,6 @@
       }
     },
     "ExpiredApprovalsError": {
-      "not": {}
-    },
-    "RunsPayload": {
-      "type": "object",
-      "properties": {
-        "chatId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "chatId"
-      ],
-      "additionalProperties": true
-    },
-    "RunsSuccess": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/WorkStep"
-      }
-    },
-    "RunsError": {
       "not": {}
     },
     "Project": {
@@ -3694,7 +3606,7 @@
             {
               "type": "string",
               "enum": [
-                "builder",
+                "zorel",
                 "installer"
               ]
             },
@@ -3771,6 +3683,16 @@
             "write",
             "read",
             "none"
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "createdAt": {
@@ -3965,6 +3887,19 @@
                 "read",
                 "none"
               ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"
@@ -4193,6 +4128,19 @@
                 "read",
                 "none"
               ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"
@@ -4480,20 +4428,6 @@
             }
           ]
         },
-        "failover": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/FailoverTarget"
-              },
-              "maxItems": 8
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "position": {
           "anyOf": [
             {
@@ -4616,7 +4550,6 @@
         "summary",
         "summaryUntil",
         "learnedUntil",
-        "failover",
         "position",
         "worktree",
         "agentWorktrees",
@@ -5578,6 +5511,34 @@
               "type": "null"
             }
           ]
+        },
+        "runIn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "own",
+                "chat",
+                "new"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runChatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -5708,6 +5669,34 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runIn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "own",
+                "chat",
+                "new"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runChatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"
@@ -5844,6 +5833,34 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runIn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "own",
+                "chat",
+                "new"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runChatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"
@@ -6091,6 +6108,19 @@
                 "-Infinity",
                 "NaN"
               ]
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatId": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -7590,23 +7620,6 @@
             }
           ]
         },
-        "failover": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/FailoverTarget"
-              },
-              "maxItems": 8
-            },
-            {
-              "type": "null"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "agentIds": {
           "anyOf": [
             {
@@ -7882,6 +7895,12 @@
         "additionalProperties": true
       }
     },
+    "ChatsRunsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkStep"
+      }
+    },
     "GitStatus": {
       "type": "object",
       "properties": {
@@ -8060,6 +8079,12 @@
             ],
             "additionalProperties": true
           }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -8073,7 +8098,8 @@
         "remote",
         "gh",
         "pr",
-        "commits"
+        "commits",
+        "conflicts"
       ],
       "additionalProperties": true
     },
@@ -8182,6 +8208,70 @@
         "name"
       ],
       "additionalProperties": true
+    },
+    "GitBranch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "current"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsGitBranchesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GitBranch"
+      }
+    },
+    "ChatsGitCheckoutPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "GitCommitFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "added",
+            "modified",
+            "deleted",
+            "renamed"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsGitCommitFilesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GitCommitFile"
+      }
     },
     "ChatsEnterWorktreePayload": {
       "type": "object",
@@ -8435,6 +8525,104 @@
         "size"
       ],
       "additionalProperties": true
+    },
+    "FindRange": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "end": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": true
+    },
+    "FindLine": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "preview": {
+          "type": "string"
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FindRange"
+          }
+        }
+      },
+      "required": [
+        "line",
+        "offset",
+        "preview",
+        "ranges"
+      ],
+      "additionalProperties": true
+    },
+    "FindFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FindLine"
+          }
+        }
+      },
+      "required": [
+        "path",
+        "lines"
+      ],
+      "additionalProperties": true
+    },
+    "FindResult": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FindFile"
+          }
+        },
+        "matches": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "files",
+        "matches",
+        "truncated"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsFindInFilesSuccess": {
+      "$ref": "#/$defs/FindResult"
     },
     "ChatsWriteFileSuccess": {
       "type": "object",
@@ -11496,6 +11684,13 @@
             }
           ]
         },
+        "failover": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailoverTarget"
+          },
+          "maxItems": 8
+        },
         "paused": {
           "type": "boolean"
         },
@@ -11532,13 +11727,6 @@
             }
           ]
         },
-        "memoryApproval": {
-          "type": "string",
-          "enum": [
-            "review",
-            "undo"
-          ]
-        },
         "memoryModel": {
           "type": "string"
         },
@@ -11548,11 +11736,11 @@
       },
       "required": [
         "failoverTermsAcceptedAt",
+        "failover",
         "paused",
         "nativeSkills",
         "maxRunning",
         "maxPerChat",
-        "memoryApproval",
         "memoryModel",
         "timeProfile"
       ],
@@ -11674,25 +11862,6 @@
       ],
       "additionalProperties": true
     },
-    "SettingsMemoryApprovalSuccess": {
-      "$ref": "#/$defs/Preferences"
-    },
-    "SettingsMemoryApprovalPayload": {
-      "type": "object",
-      "properties": {
-        "approval": {
-          "type": "string",
-          "enum": [
-            "review",
-            "undo"
-          ]
-        }
-      },
-      "required": [
-        "approval"
-      ],
-      "additionalProperties": true
-    },
     "SettingsTimeProfileSuccess": {
       "$ref": "#/$defs/Preferences"
     },
@@ -11791,6 +11960,25 @@
       },
       "required": [
         "value"
+      ],
+      "additionalProperties": true
+    },
+    "SettingsFailoverSuccess": {
+      "$ref": "#/$defs/Preferences"
+    },
+    "SettingsFailoverPayload": {
+      "type": "object",
+      "properties": {
+        "failover": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailoverTarget"
+          },
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "failover"
       ],
       "additionalProperties": true
     },
@@ -12430,6 +12618,725 @@
         "agentId"
       ],
       "additionalProperties": true
+    },
+    "BundleAgent": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failover": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailoverTarget"
+          },
+          "maxItems": 8
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "ask",
+            "full"
+          ]
+        },
+        "permissions": {
+          "$ref": "#/$defs/AgentPermissions"
+        },
+        "memory": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "ask",
+            "read"
+          ]
+        },
+        "knowledge": {
+          "type": "string",
+          "enum": [
+            "write",
+            "read",
+            "none"
+          ]
+        },
+        "monthlyTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "replyTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "teams": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "description",
+        "instructions",
+        "model",
+        "accountId",
+        "effort",
+        "failover",
+        "access",
+        "permissions",
+        "memory",
+        "knowledge",
+        "monthlyTokens",
+        "replyTokens",
+        "teams"
+      ],
+      "additionalProperties": true
+    },
+    "BundleSkill": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "title",
+        "text",
+        "owner",
+        "agents"
+      ],
+      "additionalProperties": true
+    },
+    "BundleConnector": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 30
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "envKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 50
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "read",
+            "approve",
+            "auto"
+          ]
+        },
+        "auth": {
+          "type": "string",
+          "enum": [
+            "none",
+            "oauth"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "command",
+        "args",
+        "url",
+        "envKeys",
+        "mode",
+        "auth"
+      ],
+      "additionalProperties": true
+    },
+    "BundleFact": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "essential": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "essential"
+      ],
+      "additionalProperties": true
+    },
+    "BundleSettings": {
+      "type": "object",
+      "properties": {
+        "memoryModel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "string",
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "maxRunning": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "maxPerChat": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "failover": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailoverTarget"
+          },
+          "maxItems": 8
+        },
+        "timeProfile": {
+          "type": "object",
+          "properties": {
+            "timeZone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "quietHours": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/QuietHours"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dayStartSet": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1439
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "timeZone",
+            "quietHours",
+            "dayStartSet"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "memoryModel",
+        "maxRunning",
+        "maxPerChat",
+        "failover",
+        "timeProfile"
+      ],
+      "additionalProperties": true
+    },
+    "BundleRoutine": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "agent": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "prompt": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 5,
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutineSchedule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "webhook": {
+          "type": "boolean"
+        },
+        "watch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutineWatch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "watchEvery": {
+          "type": "number",
+          "enum": [
+            1,
+            5,
+            15,
+            60
+          ]
+        },
+        "onDayStart": {
+          "type": "boolean"
+        },
+        "lookFirst": {
+          "type": "boolean"
+        },
+        "delivery": {
+          "$ref": "#/$defs/RoutineDelivery"
+        },
+        "tell": {
+          "type": "string",
+          "enum": [
+            "every",
+            "something",
+            "brief"
+          ]
+        },
+        "urgent": {
+          "type": "boolean"
+        },
+        "runIn": {
+          "type": "string",
+          "enum": [
+            "own",
+            "new"
+          ]
+        },
+        "flow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowGraph"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "agent",
+        "prompt",
+        "cron",
+        "schedule",
+        "webhook",
+        "watch",
+        "watchEvery",
+        "onDayStart",
+        "lookFirst",
+        "delivery",
+        "tell",
+        "urgent",
+        "runIn",
+        "flow"
+      ],
+      "additionalProperties": true
+    },
+    "WorkspaceBundle": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "enum": [
+            1
+          ]
+        },
+        "exportedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "agents",
+              "skills",
+              "connectors",
+              "about",
+              "settings",
+              "routines"
+            ]
+          },
+          "maxItems": 6
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleAgent"
+          },
+          "maxItems": 200
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleSkill"
+          },
+          "maxItems": 1000
+        },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleConnector"
+          },
+          "maxItems": 100
+        },
+        "about": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleFact"
+          },
+          "maxItems": 2000
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BundleSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "routines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleRoutine"
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "v",
+        "exportedAt",
+        "items",
+        "agents",
+        "skills",
+        "connectors",
+        "about",
+        "settings",
+        "routines"
+      ],
+      "additionalProperties": true
+    },
+    "WorkspaceBundleSuccess": {
+      "$ref": "#/$defs/WorkspaceBundle"
+    },
+    "BundleSkip": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "agents",
+            "skills",
+            "connectors",
+            "about",
+            "settings",
+            "routines"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "exists",
+            "agent_missing",
+            "connector_missing",
+            "invalid"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "reason"
+      ],
+      "additionalProperties": true
+    },
+    "WorkspaceBundleSummary": {
+      "type": "object",
+      "properties": {
+        "agents": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "skills": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "connectors": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "facts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "routines": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "settings": {
+          "type": "boolean"
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BundleSkip"
+          }
+        }
+      },
+      "required": [
+        "agents",
+        "skills",
+        "connectors",
+        "facts",
+        "routines",
+        "settings",
+        "skipped"
+      ],
+      "additionalProperties": true
+    },
+    "WorkspaceImportBundleSuccess": {
+      "$ref": "#/$defs/WorkspaceBundleSummary"
+    },
+    "WorkspaceImportBundlePayload": {
+      "$ref": "#/$defs/WorkspaceBundle"
     }
   }
 }

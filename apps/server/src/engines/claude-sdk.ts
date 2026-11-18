@@ -9,7 +9,7 @@ import { type CanUseTool, type Query, query, type SDKMessage, type SDKUserMessag
 import type { Access, AccountWindow } from "@zorel/contracts"
 import { Effect, Queue, Stream } from "effect"
 import { spawn } from "node:child_process"
-import { existsSync, mkdirSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead } from "#server/engines/policy.ts"
@@ -28,6 +28,22 @@ const kindOf = (tool: string): NativeStep["kind"] =>
 
 // A path as the step shows it: relative to the folder the agent works in.
 const relTo = (cwd: string, p: unknown) => (typeof p === "string" ? relative(cwd, p) || p : "")
+
+// The line an Edit starts at: where its old text is in the file as it is before the edit. No line when the text isn't
+// there (a file that changed) or the file can't be read; a line is a hint, so that is logged and the step shows the file.
+const EDIT_LINE_MAX_BYTES = 2 * 1024 * 1024
+export function editLine(file: unknown, oldText: unknown): { line?: number } {
+  if (typeof file !== "string" || typeof oldText !== "string" || !oldText) return {}
+  try {
+    if (statSync(file).size > EDIT_LINE_MAX_BYTES) return {}
+    const text = readFileSync(file, "utf8")
+    const at = text.indexOf(oldText)
+    return at < 0 ? {} : { line: text.slice(0, at).split("\n").length }
+  } catch (e) {
+    console.warn(`[claude] no line for an edit of ${file}:`, e instanceof Error ? e.message : e)
+    return {}
+  }
+}
 
 // A URL without its query and fragment (signed links and `?token=` stay out of the saved step); an unparsable one is
 // cut at its first `?` or `#` and at 80 characters.
@@ -71,7 +87,8 @@ export function describeTool(name: string, input: Record<string, any>, cwd: stri
 }
 
 // Native tool calls as steps: `tool_use` in an assistant message starts one, its `tool_result` ends it.
-function stepTracker(cwd: string) {
+// lineOf reads an edit's line from the file (editLine); a test passes its own.
+function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
   const open = new Map<string, NativeStep>()
   const rel = (p: unknown) => relTo(cwd, p)
   return (m: SDKMessage): EngineEvent[] => {
@@ -79,7 +96,7 @@ function stepTracker(cwd: string) {
     const out: EngineEvent[] = []
     for (const block of content) {
       if (block.type === "tool_use" && !String(block.name).startsWith("mcp__")) {
-        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, block.input ?? {}, cwd), files: block.input?.file_path ? [rel(block.input.file_path)] : [], status: "running", output: "" }
+        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, block.input ?? {}, cwd), files: block.input?.file_path ? [rel(block.input.file_path)] : [], ...(block.name === "Edit" ? lineOf(block.input?.file_path, block.input?.old_string) : {}), status: "running", output: "" }
         open.set(block.id, step)
         out.push({ type: "step", step })
       } else if (block.type === "tool_result" && open.has(block.tool_use_id)) {

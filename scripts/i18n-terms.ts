@@ -48,6 +48,7 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
     why: "a product's name (Gemini CLI) and its install command"
   },
   { keys: ["skills.nativeHint"], terms: ["skill"], why: "a file path (~/.claude/skills)" },
+  { keys: ["workspaces."], terms: ["workspace"], why: "the feature's own name (spec 023, owner decision 1: Workspace)" },
   { keys: ["mcp.urlHint"], terms: ["mcp"], why: "inside the custom connector form (dev tools), where the address is an MCP server's" },
   {
     keys: ["channels.paste", "connectors.tokenPlaceholder", "setup.cloudflareSteps"],

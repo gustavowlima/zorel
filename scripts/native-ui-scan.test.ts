@@ -1,5 +1,5 @@
 // The native UI ratchet against the eleven regressions of the review (Shared/zorel/revisao-ui-foundation-home), end to
-// end: a temporary apps/native with a known debt, its baseline written by `--update`, then each regression must fail
+// end: a temporary apps/desktop with a known debt, its baseline written by `--update`, then each regression must fail
 // the check, and things that are not hand-written sizes must not.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -120,6 +120,16 @@ describe("the second review's gaps (M1′) all fail", () => {
     expect(passes()).toBe(false)
     expect(new TextDecoder().decode(run().stderr)).toContain("type_step")
   })
+  test("a raw text size, even on a scale with its line height (type roles); the type steps' own file is exempt", () => {
+    const raw = ".text_size(px(tokens::TEXT_BODY)).line_height(px(tokens::LEADING_BODY))"
+    write("src/screens/home.rs", withLine(raw))
+    expect(passes()).toBe(false)
+    expect(new TextDecoder().decode(run().stderr)).toContain("type_step")
+    write("src/screens/home.rs", HOME)
+    mkdirSync(join(root, "src/ui"), { recursive: true })
+    write("src/ui/type_scale.rs", `fn f(s: Div) -> Div { s${raw} }\n`)
+    expect(passes()).toBe(true)
+  })
   test("a new number posing as a scale (pub const in ui/layout.rs)", () => {
     mkdirSync(join(root, "src/ui"), { recursive: true })
     write("src/ui/layout.rs", "pub const ODD: f32 = 13.;\n")
@@ -147,7 +157,6 @@ describe("what is not a hand-written size passes", () => {
           ".mt(px(-space::X1)).h(px(tokens::ROW_H / 2.)).w(px(space::X3 * 2_f32))",
           ".size(Size::Sm).size(face).size(crate::ui::face::FACE_S).size(px(space::X4))",
           ".border_1().border_l_1().border_0()",
-          ".text_size(px(tokens::TEXT_BODY)).line_height(px(tokens::LEADING_BODY))",
           ".type_size(Step::Small)"
         ].join("\n        ")
       )
@@ -179,8 +188,13 @@ describe("the scanner", () => {
     expect(keys("div().text_size(px(tokens::TEXT_SMALL)).child(x)")).toEqual([
       ".text_size(px(tokens::TEXT_SMALL)) without line_height"
     ])
-    expect(keys("div().line_height(px(tokens::LEADING_SMALL)).text_size(px(tokens::TEXT_SMALL))")).toEqual([])
-    expect(keys(".when(big, |d| d.text_size(px(tokens::TEXT_LEAD)).line_height(px(tokens::LEADING_LEAD)))")).toEqual([])
+    // With its line height it is still raw (outside ui/type_scale.rs), only without the suffix.
+    expect(keys("div().line_height(px(tokens::LEADING_SMALL)).text_size(px(tokens::TEXT_SMALL))")).toEqual([
+      ".text_size(px(tokens::TEXT_SMALL))"
+    ])
+    expect(
+      hits(".when(big, |d| d.text_size(px(tokens::TEXT_LEAD)).line_height(px(tokens::LEADING_LEAD)))", "src/ui/type_scale.rs")
+    ).toEqual([])
     // A line height on a child is another element's.
     expect(keys("div().text_size(px(tokens::TEXT_SMALL)).child(div().line_height(px(tokens::LEADING_SMALL)))")).toEqual([
       ".text_size(px(tokens::TEXT_SMALL)) without line_height"
@@ -205,8 +219,8 @@ describe("the scales' own numbers", () => {
       "  src/ui/icon.rs: XL nova → 20."
     ])
   })
-  test("the app's scale files match the reviewed list (apps/native/ui-scales.json)", () => {
-    const native = new URL("../apps/native/", import.meta.url).pathname
+  test("the app's scale files match the reviewed list (apps/desktop/ui-scales.json)", () => {
+    const native = new URL("../apps/desktop/", import.meta.url).pathname
     const reviewed: Scales = JSON.parse(readFileSync(join(native, "ui-scales.json"), "utf8"))
     const now: Scales = Object.fromEntries(SCALE_FILES.map((f) => [f, scaleConstants(readFileSync(join(native, f), "utf8"))]))
     expect(compareScales(reviewed, now)).toEqual([])

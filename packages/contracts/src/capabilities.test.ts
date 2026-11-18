@@ -51,8 +51,8 @@ describe("capabilities", () => {
   test("a change whose reach depends on what it sets: an agent's access, a project's folder; one's own device", () => {
     expect(capabilityOf("PATCH", "/api/chats/c1", { body: { title: "Lançamento" } })).toBe("work")
     expect(capabilityOf("PATCH", "/api/chats/c1", { body: { access: "full" } })).toBe("global")
-    // Creating a chat with its own access, account or backups overrides its agents', as changing it does.
-    for (const extra of [{ access: "full" }, { accountId: "acc1" }, { accountId: null }, { failover: [] }])
+    // Creating a chat with its own access or account overrides its agents', as changing it does.
+    for (const extra of [{ access: "full" }, { accountId: "acc1" }, { accountId: null }])
       expect(capabilityOf("POST", "/api/chats", { body: { projectId: "p1", agentIds: ["a1"], model: "m", ...extra } })).toBe("global")
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "" } })).toBe("work")
     expect(capabilityOf("POST", "/api/projects", { body: { name: "Loja", brief: "", path: "/srv/loja" } })).toBe("global")

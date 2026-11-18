@@ -15,10 +15,11 @@ import { Deferred, Effect } from "effect"
 import { join } from "node:path"
 import { ask, DataDir } from "./chat.ts"
 import { type RoutineRow, type RunRow, type StepRow, Store } from "./db.ts"
+import { handleOf } from "./context.ts"
 import { cheapModel, type Engines } from "./engines.ts"
 import { redact } from "./observability.ts"
 import { mcpRoute, permissionsOf } from "./permissions.ts"
-import { nextScheduled, outcomeOf } from "./routine-runs.ts"
+import { forRun, nextScheduled, outcomeOf } from "./routine-runs.ts"
 import { profileOf } from "./time-profile.ts"
 import { type FinishedTurn, Runtime } from "./runtime.ts"
 import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
@@ -125,6 +126,11 @@ export interface FlowHooks {
   readonly finish: (end: RunEnd) => Effect.Effect<void, never, Env>
   readonly needs: (summary: string) => Effect.Effect<void, never, Env> // the run waits for the person
 }
+// A run elsewhere than its own chat (a picked chat, one made for it) names its agent first: in a chat with others, the
+// routine's agent is the one who answers, not that chat's lead.
+export const addressed = (text: string, run: Pick<RunRow, "chatId">, agent: { readonly name: string } | undefined) =>
+  run.chatId && agent ? `@${handleOf(agent)} ${text}` : text
+
 interface Ctx {
   readonly r: RoutineRow
   readonly run: RunRow
@@ -185,7 +191,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
           if (!tool) return { kind: "failed", error: `${server.name} no longer has the tool ${c.tool}.` } as const
           const problem = argsProblem(tool.inputSchema, args)
           if (problem) return { kind: "failed", error: `The input doesn't fit ${c.tool}: ${problem}` } as const
-          const route = mcpRoute(permissionsOf(agent), server, tool, ctx.outside || effectiveAccess(chat, agent) === "ask")
+          const route = mcpRoute(permissionsOf(agent), server, tool, ctx.outside || effectiveAccess(agent) === "ask")
           if (!route.expose) return { kind: "failed", error: `${agent.name} can't use ${c.tool} on ${server.name}.` } as const
           const writes = tool.cls !== "read"
           if (route.approve && attempt === step.attempt) {
@@ -238,7 +244,7 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
           : undefined
       if (!sent) {
         const source = ctx.last === undefined || ctx.last === null ? undefined : ctx.last
-        const text = runText(ctx.r.name, node.config.prompt, source, "From the step before", ctx.agentRan ? undefined : ctx.previous)
+        const text = addressed(runText(ctx.r.name, node.config.prompt, source, "From the step before", ctx.agentRan ? undefined : ctx.previous), ctx.run, yield* store.agent(ctx.r.agentId))
         const ok = yield* runtime.send({ chatId: ctx.r.chatId, clientId, text }, { outside: ctx.outside }).pipe(
           Effect.as(true),
           Effect.catchCause((c) => Effect.logWarning("flow agent step failed to start", { routineId: ctx.r.id, cause: String(c) }).pipe(Effect.as(false)))
@@ -334,8 +340,9 @@ const keptValue = (dataDir: string, node: FlowNode | undefined, step: StepRow) =
 
 // Runs the flow from where it stands: the next node after the last done one, or the node a "running" row was on
 // (a restart that rerun is safe for, or "send again"). Stops when a step waits for the person.
-export const runFlow = (r: RoutineRow, run: RunRow, hooks: FlowHooks): Effect.Effect<void, never, Env> =>
+export const runFlow = (routine: RoutineRow, run: RunRow, hooks: FlowHooks): Effect.Effect<void, never, Env> =>
   Effect.gen(function* () {
+    const r = forRun(routine, run) // in the chat this run happens in
     const store = yield* Store
     const dataDir = yield* DataDir
     const graph = run.version !== null ? yield* store.versionOf(r.id, run.version) : undefined
@@ -398,8 +405,9 @@ export const runFlow = (r: RoutineRow, run: RunRow, hooks: FlowHooks): Effect.Ef
 
 // After a restart: the run's last step decides. A read, an agent, a check or a condition runs again; a write that may
 // have gone out waits for the person; nothing else was left halfway.
-export const resumeFlow = (r: RoutineRow, run: RunRow, hooks: FlowHooks) =>
+export const resumeFlow = (routine: RoutineRow, run: RunRow, hooks: FlowHooks) =>
   Effect.gen(function* () {
+    const r = forRun(routine, run) // in the chat this run happens in
     const store = yield* Store
     const last = (yield* store.stepsOfRun(run.id)).at(-1)
     if (last?.state === "uncertain") return
@@ -524,8 +532,9 @@ export const testTrigger = (r: Pick<RoutineRow, "watch" | "watchSeen" | "agentId
 const THREAD_FIELD = /^(thread|parent|reply_?to|in_?reply_?to)([_-]?(id|ts))?$|^thread_?ts$/i
 const THREAD_KEYS = ["thread_id", "thread_ts", "ts", "message_id", "id"]
 export const DELIVER_PREFIX = "deliver:"
-export const deliverToConnector = (r: RoutineRow, run: RunRow, index: number, step?: StepRow) =>
+export const deliverToConnector = (routine: RoutineRow, run: RunRow, index: number, step?: StepRow) =>
   Effect.gen(function* () {
+    const r = forRun(routine, run) // in the chat this run happens in
     const store = yield* Store
     const { hub } = yield* Tools
     const dest = r.delivery.connectors?.[index]

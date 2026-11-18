@@ -43,7 +43,7 @@ const fileOf = (line: string) => {
 
 export async function status(cwd: string): Promise<GitStatus> {
   const inside = (await git(cwd, ["rev-parse", "--is-inside-work-tree"], true)).trim() === "true"
-  if (!inside) return { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [] }
+  if (!inside) return { repo: false, branch: null, base: null, upstream: null, ahead: 0, behind: 0, files: [], remote: false, gh: false, pr: null, commits: [], conflicts: [] }
   const s = parsePorcelain(await git(cwd, ["status", "--porcelain=v1", "-b", "--untracked-files=all"]))
   const remote = (await git(cwd, ["remote"], true)).trim().length > 0
   let pr: GitStatus["pr"] = null
@@ -54,7 +54,8 @@ export async function status(cwd: string): Promise<GitStatus> {
       pr = { number: v.number, url: v.url, state: v.state.toLowerCase(), title: v.title }
     } catch {}
   }
-  return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!ghPath, pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead) }
+  const conflicts = (await git(cwd, ["diff", "--name-only", "--diff-filter=U"], true)).split("\n").filter(Boolean)
+  return { repo: true, ...s, base: await baseBranch(cwd), remote, gh: !!ghPath, pr, commits: parseLog(await git(cwd, ["log", "-15", "--format=%h%x1f%s%x1f%ct"], true), s.ahead), conflicts }
 }
 
 // `git log --format=%h%x1f%s%x1f%ct`: the first `ahead` are not on the upstream yet.
@@ -92,6 +93,31 @@ export async function createPr(cwd: string, title: string, body: string) {
 export async function switchToNewBranch(cwd: string, name: string) {
   await git(cwd, ["check-ref-format", "--branch", name])
   await git(cwd, ["switch", "-c", name])
+}
+
+// The local branches, and which one the folder is on.
+export async function branches(cwd: string) {
+  const out = await git(cwd, ["for-each-ref", "--format=%(HEAD)%09%(refname:short)", "refs/heads"])
+  return out.split("\n").filter(Boolean).map((line) => {
+    const [head = "", name = ""] = line.split("\t")
+    return { name, current: head === "*" }
+  })
+}
+
+// The folder moves to an existing branch; git refuses when the uncommitted changes would be lost.
+export async function checkout(cwd: string, name: string) {
+  await git(cwd, ["check-ref-format", "--branch", name])
+  await git(cwd, ["switch", name])
+}
+
+// The files one commit changed (`--name-status` lines: "M\tpath", or "R100\told\tnew" for a rename).
+export async function commitFiles(cwd: string, sha: string) {
+  const out = await git(cwd, ["show", "--name-status", "--format=", sha])
+  return out.split("\n").filter(Boolean).map((line) => {
+    const [code = "", from = "", to] = line.split("\t")
+    if (code.startsWith("R")) return { path: to ?? from, status: "renamed" as const }
+    return { path: from, status: code === "A" ? ("added" as const) : code === "D" ? ("deleted" as const) : ("modified" as const) }
+  })
 }
 
 // ---------- drafts: what the model reads to write a message ----------

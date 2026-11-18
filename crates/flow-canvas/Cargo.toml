@@ -1,0 +1,19 @@
+[package]
+name = "flow-canvas"
+version = "0.1.0"
+description = "A node graph canvas for GPUI (gpui-kit): pan, zoom, drag, connect and select nodes drawn by the app"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = ["gpui", "gpui-tests"]
+# The GPUI view (FlowState, FlowCanvas) and the MiniMap. Off: the pure core only, with no GPUI in the build graph.
+gpui = ["dep:gpui-kit"]
+# The GPUI test (TestAppContext), which needs gpui-kit's test-support. On by default so `cargo test` runs every test.
+gpui-tests = ["gpui", "gpui-kit/test-support"]
+
+[dependencies]
+# GPUI only behind the `gpui` feature: the app draws its nodes and gives the colours. Same exact pin as apps/desktop so
+# both build on one GPUI (gpui-fast through apps/desktop's feature, unified by Cargo); bump them together.
+gpui-kit = { version = "=0.9.1", default-features = false, optional = true }

@@ -6,17 +6,17 @@
 import { type Chat, skillHandle, type WorkspaceFile } from "@zorel/contracts"
 import { formatBytes, t } from "@zorel/i18n"
 import { useEffect, useMemo, useState } from "react"
-import { FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native"
+import { FlatList, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Chevron } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { Markdown } from "./markdown.tsx"
 import { BackButton } from "./nav.tsx"
-import { projectFiles, readFile } from "./server.ts"
+import { type PictureSource, pictureSource, projectFiles, readFile } from "./server.ts"
 import { color, margin, radius, size, space, type } from "./theme.ts"
 import { Button, Empty, MONO, SkeletonRows, T, styles as ui } from "./ui.tsx"
 import { membersOf } from "./view.ts"
-import { askAgent, baseName, type Entry, entriesIn, findFiles, folderOf, isMarkdown, opensHere } from "./work.ts"
+import { askAgent, baseName, type Entry, entriesIn, findFiles, folderOf, isMarkdown, isPicture, opensHere } from "./work.ts"
 
 export function FilesPane({ chat, projectId, onAsk }: { chat: Chat; projectId: string; onAsk: (text: string) => void }) {
   const { device, report } = useLink()
@@ -131,6 +131,26 @@ function FileRow({ name, hint, folder = false, changed = false, onPress }: { nam
   )
 }
 
+// A picture from the chat's folder, zoomable: its own bytes come from the server (pictureSource carries the bearer).
+function PictureView({ chat, path }: { chat: Chat; path: string }) {
+  const { device, report } = useLink()
+  const [source, setSource] = useState<PictureSource | "failed" | undefined>(undefined)
+  useEffect(() => {
+    if (!device) return
+    pictureSource(device, chat.id, path).then(setSource, (e: unknown) => {
+      report(e)
+      setSource("failed")
+    })
+  }, [device, chat.id, path, report])
+  if (source === undefined) return <SkeletonRows count={2} label={t("mobile.work.loading")} />
+  if (source === "failed") return <Empty title={t("common.loadFailed")} />
+  return (
+    <ScrollView contentContainerStyle={styles.pictureBox} maximumZoomScale={4} minimumZoomScale={1} centerContent>
+      <Image source={source} resizeMode="contain" accessibilityRole="image" accessibilityLabel={baseName(path)} style={styles.picture} />
+    </ScrollView>
+  )
+}
+
 function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onClose: () => void; onAsk: (text: string) => void }) {
   const insets = useSafeAreaInsets()
   const { device, agents, report } = useLink()
@@ -177,6 +197,8 @@ function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onCl
           <SkeletonRows count={4} label={t("mobile.work.loading")} />
         ) : file === "failed" ? (
           <Empty title={t("common.loadFailed")} />
+        ) : isPicture(path) ? (
+          <PictureView chat={chat} path={path} />
         ) : !opensHere(file) ? (
           <Empty title={t("mobile.work.cantShow")} />
         ) : markdown && !asText ? (
@@ -217,6 +239,8 @@ function Reader({ chat, path, onClose, onAsk }: { chat: Chat; path: string; onCl
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
+  pictureBox: { flexGrow: 1, padding: margin.list },
+  picture: { width: "100%", height: size.picture, borderRadius: radius.control },
   top: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.top, paddingHorizontal: margin.list, paddingBottom: space.s },
   search: { paddingHorizontal: margin.list, paddingBottom: space.s },
   searchField: { minHeight: size.pill, borderRadius: radius.control, paddingHorizontal: space.m, backgroundColor: color.surface, color: color.text, ...type.body },

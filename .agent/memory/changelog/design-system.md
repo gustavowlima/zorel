@@ -56,3 +56,4 @@
 2026-11-13 | quoted @handle → mention chip (native + web); native inline code drawn as a pill | user: mentions and code not styled right
 2026-11-13 | syntax tokens + editor highlight theme exported; file icons bundled with a guard test; Files tabs/rows got roles | user: icons missing, editor style bad (light default theme)
 2026-11-13 | ponytail audit cuts applied (see design-system.md) | user ran /ponytail-audit and approved
+2026-11-17 | authority moved to apps/desktop (DESIGN.md, PRODUCT.md); check:ui and the web primitives removed; tokens edited by hand in theme/tokens.rs | cutover (apps/web deleted)

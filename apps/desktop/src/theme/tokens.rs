@@ -1,0 +1,203 @@
+// The theme's source for the native client: the dark colours (dark only for now), sizes and durations the client reads.
+// Edited by hand (spec 022 Phase 6): it was exported from the web app's styles.css until the cutover, and nothing
+// generates it now. The theme's other file, themes/zorel.json, is the gpui-component theme and is kept in step here.
+
+use gpui_kit::Rgba;
+
+pub struct Palette {
+    pub eye: Rgba,
+    pub bg_frame: Rgba,
+    pub bg_glass: Rgba,
+    pub bg_canvas: Rgba,
+    pub series_1: Rgba,
+    pub series_2: Rgba,
+    pub series_3: Rgba,
+    pub series_4: Rgba,
+    pub series_5: Rgba,
+    pub series_6: Rgba,
+    pub series_7: Rgba,
+    pub bg_surface: Rgba,
+    pub bg_raised: Rgba,
+    pub bg_control: Rgba,
+    pub bg_control_hover: Rgba,
+    pub bg_hover: Rgba,
+    pub bg_field: Rgba,
+    pub bg_code: Rgba,
+    pub border: Rgba,
+    pub border_strong: Rgba,
+    pub select: Rgba,
+    pub select_line: Rgba,
+    pub text: Rgba,
+    pub text_secondary: Rgba,
+    pub text_muted: Rgba,
+    pub text_dim: Rgba,
+    pub accent: Rgba,
+    pub accent_hover: Rgba,
+    pub accent_text: Rgba,
+    pub accent_soft: Rgba,
+    pub accent_faint: Rgba,
+    pub accent_line: Rgba,
+    pub success: Rgba,
+    pub success_faint: Rgba,
+    pub warning: Rgba,
+    pub wait_soft: Rgba,
+    pub danger: Rgba,
+    pub danger_soft: Rgba,
+    pub diff_add: Rgba,
+    pub diff_del: Rgba,
+    pub on_accent: Rgba,
+    pub bg_float: Rgba,
+    pub highlight: Rgba,
+    pub overlay: Rgba,
+    pub agent_1: Rgba,
+    pub agent_2: Rgba,
+    pub agent_3: Rgba,
+    pub agent_4: Rgba,
+    pub agent_5: Rgba,
+    pub agent_6: Rgba,
+    pub agent_7: Rgba,
+    pub agent_8: Rgba,
+    pub agent_9: Rgba,
+    pub agent_10: Rgba,
+    pub agent_11: Rgba,
+    pub agent_12: Rgba,
+}
+
+const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Rgba {
+    Rgba { r, g, b, a }
+}
+
+pub const DARK: Palette = Palette {
+    eye: rgba(0.9647, 0.9686, 0.9843, 1.0),
+    bg_frame: rgba(0.051, 0.051, 0.0627, 1.0),
+    bg_glass: rgba(0.0549, 0.0549, 0.0706, 0.84),
+    bg_canvas: rgba(0.0745, 0.0784, 0.0941, 1.0),
+    series_1: rgba(0.2235, 0.5294, 0.898, 1.0),
+    series_2: rgba(0.851, 0.349, 0.149, 1.0),
+    series_3: rgba(0.098, 0.6196, 0.4392, 1.0),
+    series_4: rgba(0.7882, 0.5216, 0.0, 1.0),
+    series_5: rgba(0.8353, 0.3176, 0.5059, 1.0),
+    series_6: rgba(0.0, 0.5137, 0.0, 1.0),
+    series_7: rgba(0.5647, 0.5216, 0.9137, 1.0),
+    bg_surface: rgba(0.102, 0.1059, 0.1255, 1.0),
+    bg_raised: rgba(0.1294, 0.1333, 0.1569, 1.0),
+    bg_control: rgba(0.8235, 0.8392, 0.9412, 0.075),
+    bg_control_hover: rgba(0.8235, 0.8392, 0.9412, 0.1),
+    bg_hover: rgba(0.0902, 0.0941, 0.1098, 1.0),
+    bg_field: rgba(0.8235, 0.8392, 0.9412, 0.035),
+    bg_code: rgba(0.0627, 0.0667, 0.0784, 1.0),
+    border: rgba(0.8431, 0.8549, 0.9412, 0.075),
+    border_strong: rgba(0.8431, 0.8549, 0.9412, 0.11),
+    select: rgba(0.5098, 0.5804, 0.9216, 0.13),
+    select_line: rgba(0.5882, 0.6471, 0.9412, 0.18),
+    text: rgba(0.9608, 0.9608, 0.9686, 1.0),
+    text_secondary: rgba(0.8118, 0.8157, 0.8471, 1.0),
+    text_muted: rgba(0.5843, 0.5882, 0.6235, 1.0),
+    text_dim: rgba(0.4902, 0.4941, 0.5373, 1.0),
+    accent: rgba(0.1647, 0.4157, 0.9412, 1.0),
+    accent_hover: rgba(0.1333, 0.349, 0.8392, 1.0),
+    accent_text: rgba(0.502, 0.6824, 1.0, 1.0),
+    accent_soft: rgba(0.1647, 0.4157, 0.9412, 0.16),
+    accent_faint: rgba(0.1647, 0.4157, 0.9412, 0.08),
+    accent_line: rgba(0.1647, 0.4157, 0.9412, 0.35),
+    success: rgba(0.3843, 0.8118, 0.6078, 1.0),
+    success_faint: rgba(0.3843, 0.8118, 0.6078, 0.07),
+    warning: rgba(0.9412, 0.7216, 0.3529, 1.0),
+    wait_soft: rgba(0.9412, 0.7216, 0.3529, 0.12),
+    danger: rgba(0.949, 0.4902, 0.4902, 1.0),
+    danger_soft: rgba(0.949, 0.4902, 0.4902, 0.16),
+    diff_add: rgba(0.3843, 0.8118, 0.6078, 0.1),
+    diff_del: rgba(0.949, 0.4902, 0.4902, 0.1),
+    on_accent: rgba(1.0, 1.0, 1.0, 1.0),
+    // What floats (menus, selects, popovers, chart tooltips): the surface tone, deeper than the old raised grey, so a
+    // menu reads as its own layer by its strong line and shadow instead of a washed-out grey (owner, 2026-11-17).
+    bg_float: rgba(0.102, 0.1059, 0.1255, 1.0),
+    highlight: rgba(1.0, 1.0, 1.0, 0.05),
+    overlay: rgba(0.0, 0.0, 0.0, 0.6),
+    agent_1: rgba(0.7137, 0.6392, 0.9412, 1.0),
+    agent_2: rgba(0.2784, 0.7804, 0.7804, 1.0),
+    agent_3: rgba(0.9255, 0.5765, 0.6588, 1.0),
+    agent_4: rgba(0.6235, 0.7451, 0.4392, 1.0),
+    agent_5: rgba(0.8667, 0.5882, 0.8039, 1.0),
+    agent_6: rgba(0.9216, 0.6039, 0.4588, 1.0),
+    // Added 2026-11-17 (owner: more colours to choose from): sky, iris, gold at the six's OKLCH lightness 0.76 and
+    // chroma 0.11; sage, sand and slate muted (chroma 0.05, 0.05, 0.025) because the hues between them belong to the
+    // states (success green, the waiting amber, danger red) and the action blue. zorel-model `hue::KEYS` names them.
+    agent_7: rgba(0.3765, 0.7412, 0.9216, 1.0),
+    agent_8: rgba(0.5608, 0.6902, 0.9725, 1.0),
+    agent_9: rgba(0.7686, 0.698, 0.3569, 1.0),
+    agent_10: rgba(0.6, 0.7333, 0.6235, 1.0),
+    agent_11: rgba(0.7765, 0.6745, 0.5608, 1.0),
+    agent_12: rgba(0.6549, 0.698, 0.7569, 1.0),
+};
+
+/// px
+pub const FONT_SIZE: f32 = 14.0;
+/// px
+pub const TEXT_LABEL: f32 = 11.5;
+/// px
+pub const TEXT_SMALL: f32 = 12.5;
+/// px
+pub const TEXT_BODY: f32 = 14.0;
+/// px
+pub const TEXT_LEAD: f32 = 15.0;
+/// px
+pub const TEXT_TITLE: f32 = 17.0;
+/// px
+pub const TEXT_DISPLAY: f32 = 26.0;
+/// px
+pub const LEADING_LABEL: f32 = 16.0;
+/// px
+pub const LEADING_SMALL: f32 = 18.0;
+/// px
+pub const LEADING_BODY: f32 = 21.0;
+/// px
+pub const LEADING_LEAD: f32 = 23.0;
+/// px
+pub const LEADING_TITLE: f32 = 24.0;
+/// px
+pub const LEADING_DISPLAY: f32 = 32.0;
+/// px
+pub const CONTROL_H: f32 = 36.0;
+/// px
+pub const CONTROL_H_SM: f32 = 30.0;
+/// px
+pub const CONTROL_H_XS: f32 = 26.0;
+/// px
+pub const CONTROL_H_LG: f32 = 44.0;
+/// px
+pub const FIELD_H: f32 = 40.0;
+/// px
+pub const NAV_H: f32 = 36.0;
+/// px
+pub const NAV_H_TALL: f32 = 56.0;
+/// px
+pub const ROW_H: f32 = 60.0;
+/// px
+pub const RADIUS_CONTROL: f32 = 11.0;
+/// px
+pub const RADIUS_CONTROL_SM: f32 = 9.0;
+/// px
+pub const RADIUS_ROW: f32 = 10.0;
+/// px
+pub const RADIUS_SEG: f32 = 8.0;
+/// px
+pub const RADIUS_CARD: f32 = 18.0;
+/// px
+pub const INSET_CARD: f32 = 8.0;
+/// px
+pub const RADIUS_SHEET: f32 = 22.0;
+/// px
+pub const RADIUS_TAG: f32 = 6.0;
+/// fraction of the box
+pub const EYE_W: f32 = 0.12;
+/// fraction of the box
+pub const EYE_H: f32 = 0.3;
+/// fraction of the box
+pub const EYE_GAP: f32 = 0.14;
+/// fraction of the box
+pub const EYE_LIFT: f32 = 0.06;
+/// px
+pub const RING_W: f32 = 1.5;
+/// ms
+pub const RING_TURN: f32 = 1600.0;

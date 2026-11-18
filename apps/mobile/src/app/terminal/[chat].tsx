@@ -5,9 +5,9 @@
 // Ctrl held until the next key) and the field that types into the shell as you type. In the background the socket
 // closes and the shell goes on; back in front, or when the secure connection expires (4401), "Tap to continue" asks
 // the lock again. Closing a shell is work, with a plain confirmation.
-import type { Project } from "@zorel/contracts"
+import type { Project, WorkStep } from "@zorel/contracts"
 import { TerminalMessage } from "@zorel/contracts/terminal"
-import { t } from "@zorel/i18n"
+import { formatAge, t } from "@zorel/i18n"
 import * as Clipboard from "expo-clipboard"
 import { getRandomBytes } from "expo-crypto"
 import { useLocalSearchParams } from "expo-router"
@@ -23,7 +23,7 @@ import { type Cut, cutOf } from "../../cuts.ts"
 import { useLink } from "../../link.tsx"
 import { BackButton } from "../../nav.tsx"
 import { useDevTools } from "../../prefs.ts"
-import { closeTerminal, listProjects, listTerminals, session } from "../../server.ts"
+import { closeTerminal, listProjects, listRuns, listTerminals, session } from "../../server.ts"
 import { type Confirmation, signedAction, socketSignature } from "../../signed.ts"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term.ts"
 import { agentHues, color, margin, radius, size, space, type } from "../../theme.ts"
@@ -61,6 +61,7 @@ function Screen() {
   const chat = chats?.find((c) => c.id === id)
   const [project, setProject] = useState<Project | null | undefined>(undefined)
   const [shells, setShells] = useState<ReadonlyArray<{ id: string; n: number; label: string | null; ended: boolean; busy: boolean }>>([])
+  const [runs, setRuns] = useState<ReadonlyArray<WorkStep>>([])
   const [shell, setShell] = useState<Shell | undefined>(undefined) // the one on screen
   const [term, setTerm] = useState<Term>(EMPTY_TERM)
   const [phase, setPhase] = useState<"closed" | "live" | "paused" | "ended">("closed")
@@ -87,6 +88,10 @@ function Screen() {
     if (device && chat) listTerminals(device, chat.id).then((all) => setShells(all.filter((s) => !s.ended)), report)
   }, [device, chat, report])
   useEffect(loadShells, [loadShells])
+  // The commands the chat's agents ran, oldest first: they show under the shells, to see what ran before opening one.
+  useEffect(() => {
+    if (device && chat) listRuns(device, chat.id).then(setRuns, report)
+  }, [device, chat, report])
 
   const disconnect = useCallback(() => {
     const ws = socket.current
@@ -267,6 +272,23 @@ function Screen() {
             </View>
           ))}
           <Button label={t("mobile.terminal.open")} onPress={() => setAsking("new")} />
+          {runs.length ? (
+            <View style={styles.runs}>
+              <T kind="label" strong="semibold" tone="muted" accessibilityRole="header">
+                {t("mobile.terminal.commandsTitle")}
+              </T>
+              {runs.map((r) => (
+                <View key={r.id} style={styles.run} accessible>
+                  <T kind="small" style={styles.runCommand} numberOfLines={2}>
+                    {r.detail || r.title}
+                  </T>
+                  <T kind="label" tone="muted">
+                    {[t(`mobile.terminal.runStatus.${r.status}`), formatAge(r.startedAt)].join(" · ")}
+                  </T>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </ScrollView>
       ) : (
         <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -435,6 +457,9 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingHorizontal: margin.list, paddingBottom: space.s },
   start: { padding: margin.list, gap: space.l },
   shellRow: { flexDirection: "row", alignItems: "center", gap: space.s, padding: space.m, borderRadius: radius.card, backgroundColor: color.surface },
+  runs: { gap: space.s, marginTop: space.m },
+  run: { gap: space.xs / 2, paddingVertical: space.xs },
+  runCommand: { fontFamily: MONO },
   out: { flex: 1, backgroundColor: color.frame },
   outInner: { paddingHorizontal: margin.card, paddingVertical: space.s },
   mono: { fontFamily: MONO },

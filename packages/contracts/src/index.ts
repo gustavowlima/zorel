@@ -5,7 +5,35 @@ import { FlowGraph, RoutineSchedule, Text, TriggerConfig } from "./flow.ts"
 
 export * from "./flow.ts"
 
-const Id = Schema.String
+export const Id = Schema.String
+export const Millis = Schema.Number // epoch or duration in ms
+
+export const FileChange = Schema.Struct({
+  path: Schema.String, // relative to the project folder
+  added: Schema.Number,
+  removed: Schema.Number,
+  status: Schema.Literals(["added", "modified", "deleted"])
+}).annotate({ identifier: "FileChange" })
+export type FileChange = typeof FileChange.Type
+
+const StepKind = Schema.Literals(["read", "edit", "run", "search", "tool", "delegate"])
+export const WorkStep = Schema.Struct({
+  id: Id,
+  turnId: Id,
+  kind: StepKind,
+  title: Schema.String, // a short summary: "Check git status", "Read context.ts"
+  detail: Schema.String, // what the summary stands for (the command, the path, the URL); "" when the title says it all
+  tool: Schema.NullOr(Schema.String), // MCP or native tool name
+  files: Schema.Array(Schema.String),
+  status: Schema.Literals(["running", "waiting", "ok", "error", "refused"]), // waiting: approval pending
+  startedAt: Millis,
+  durationMs: Schema.NullOr(Schema.Number),
+  changes: Schema.Array(FileChange), // edits made in this step; the full patch comes from Workspace (phase 3)
+  output: Schema.String, // start of the result, truncated
+  line: Schema.optional(Schema.Number) // the line an edit starts at, when the engine knows it (ACP, Claude's Edit); absent otherwise
+}).annotate({ identifier: "WorkStep" })
+export type WorkStep = typeof WorkStep.Type
+
 const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(80))
 const Short = (max: number) => Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(max))
 // "<provider>/<model>", e.g.: "claude-cli/sonnet", "anthropic/claude-sonnet-5-5", "ollama/llama3.3"
@@ -48,14 +76,6 @@ const LoginStarted = Schema.Struct({ url: Schema.NullOr(Schema.String), output: 
 // Reasoning effort (ARCHITECTURE §6). null = the model's default. "max" maps to each engine's top level.
 export const Effort = Schema.Literals(["low", "medium", "high", "max"])
 export type Effort = typeof Effort.Type
-
-export const FileChange = Schema.Struct({
-  path: Schema.String, // relative to the project folder
-  added: Schema.Number,
-  removed: Schema.Number,
-  status: Schema.Literals(["added", "modified", "deleted"])
-}).annotate({ identifier: "FileChange" })
-export type FileChange = typeof FileChange.Type
 
 // Access level of an agent (ARCHITECTURE §9.2), chosen only by you. workspace: reads, edits and runs commands
 // inside the project folder, asks for the rest; ask: only reads freely; full: never asks.
@@ -121,6 +141,12 @@ export const AgentPermissions = Schema.Struct({
 export type AgentPermissions = typeof AgentPermissions.Type
 export const DEFAULT_PERMISSIONS: AgentPermissions = { web: true, browser: true, grants: {}, always: [] }
 
+// An agent's colour, chosen by the person: one of the named hues (the desktop's palette, in its order) or a colour of
+// their own as lower-case #rrggbb (the client fits it so the face's eyes keep their contrast). null/absent: the hue
+// its place in the agents' order gives it.
+export const AGENT_HUES = ["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"] as const
+export const AgentColor = Schema.String.check(Schema.isPattern(new RegExp(`^(${AGENT_HUES.join("|")}|#[0-9a-f]{6})$`)))
+
 export const Agent = Schema.Struct({
   id: Id,
   projectId: Schema.NullOr(Id), // null: global agent
@@ -134,7 +160,9 @@ export const Agent = Schema.Struct({
   failover: FailoverList,
   access: Access,
   permissions: AgentPermissions,
-  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["builder", "installer"]))), // Zorel's own agents (the Builder, the Installer of spec 017): kept out of lists and pickers
+  // Zorel's own agents. "zorel": the built-in teammate named Zorel (always there; builds and tunes the team through
+  // approval cards; only its model, account and effort change; can't be deleted). "installer" (spec 017): hidden.
+  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["zorel", "installer"]))),
   // Archived: out of the lists and pickers, answers no one and runs no routine; its history stays. Restorable.
   archivedAt: Schema.NullOr(Schema.Number),
   // Token limits (input + output): a month's (UTC) total, and one reply's. null: none. Over the month's, it doesn't
@@ -142,17 +170,19 @@ export const Agent = Schema.Struct({
   monthlyTokens: Schema.NullOr(Schema.Number),
   replyTokens: Schema.NullOr(Schema.Number),
   // Whether the agent learns from its chats: "read" learns nothing (it only uses what's kept); "ask" (and the older
-  // "auto") learns. Whether what it learns waits for review is one setting for all agents (Preferences.memoryApproval).
+  // "auto") learns. What it learns is kept at once, with Undo.
   memory: Schema.Literals(["auto", "ask", "read"]),
   // Pages: "write" reads them and writes new ones (a change to an existing page waits for you), "read" only
   // consults them, "none": no pinned pages in its context and no page tools.
   knowledge: Schema.Literals(["write", "read", "none"]),
+  color: Schema.optionalKey(Schema.NullOr(AgentColor)), // null/absent: the hue of its place in the agents' order
   createdAt: Schema.Number
 }).annotate({ identifier: "Agent" })
 export type Agent = typeof Agent.Type
 const MemoryMode = Schema.Literals(["auto", "ask", "read"])
 const KnowledgeAccess = Schema.Literals(["write", "read", "none"])
-// The agents that are teammates: not Zorel's own (the Builder), not archived.
+// The agents that are teammates: not Zorel's own (Zorel, the Installer), not archived. Zorel is callable in chats
+// but stays out of teams, delegation, skills' and channels' agents, and workspace copies.
 export const isTeammate = (a: Pick<Agent, "builtin" | "archivedAt">) => !a.builtin && !a.archivedAt
 const TOKEN_LIMIT = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 1_000_000_000 })))
 
@@ -168,7 +198,6 @@ export const AgentVersion = Schema.Struct({
     memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess) // absent in versions saved before they existed
   })
 }).annotate({ identifier: "AgentVersion" })
-export type AgentVersion = typeof AgentVersion.Type
 
 // What a routine watches: a connector's read-only tool, called every few minutes; the routine runs when its result
 // has items it hasn't seen (a new issue, a failing monitor, an email).
@@ -195,7 +224,6 @@ export const ConnectorDestination = Schema.Struct({
   textField: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   inThread: Schema.optional(Schema.Boolean)
 }).annotate({ identifier: "ConnectorDestination" })
-export type ConnectorDestination = typeof ConnectorDestination.Type
 export const RoutineDelivery = Schema.Struct({ channels: Schema.Array(RoutineChannel).check(Schema.isMaxLength(3)), pageId: Schema.optional(Id), connectors: Schema.optional(Schema.Array(ConnectorDestination).check(Schema.isMaxLength(3))) }).annotate({ identifier: "RoutineDelivery" })
 export type RoutineDelivery = typeof RoutineDelivery.Type
 export const RoutineTell = Schema.Literals(["every", "something", "brief"]) // every run, when there's something, only in the brief
@@ -224,9 +252,9 @@ export const RoutineRun = Schema.Struct({
   createdAt: Schema.Number,
   startedAt: Schema.NullOr(Schema.Number),
   endedAt: Schema.NullOr(Schema.Number),
-  version: Schema.optional(Schema.NullOr(Schema.Number)) // spec 013: the flow version it ran on; null: a spec 012 run
+  version: Schema.optional(Schema.NullOr(Schema.Number)), // spec 013: the flow version it ran on; null: a spec 012 run
+  chatId: Schema.optional(Schema.NullOr(Id)) // the chat it ran in; null: its routine's own
 }).annotate({ identifier: "RoutineRun" })
-export type RoutineRun = typeof RoutineRun.Type
 // Spec 013: one step of a flow run. uncertain: a write that may have gone out when the server stopped (the person
 // decides: send again, skip or stop).
 const RunStepState = Schema.Literals(["running", "done", "failed", "skipped", "waiting", "uncertain"])
@@ -244,7 +272,6 @@ export const RunStep = Schema.Struct({
   startedAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number)
 }).annotate({ identifier: "RunStep" })
-export type RunStep = typeof RunStep.Type
 const RunDetail = Schema.Struct({ run: RoutineRun, steps: Schema.Array(RunStep) })
 const RoutineFlow = Schema.Struct({ version: Schema.NullOr(Schema.Number), graph: FlowGraph })
 // A flow the server won't save, naming the step and the field.
@@ -253,7 +280,6 @@ export class FlowInvalid extends Schema.Error<FlowInvalid>("zorel/FlowInvalid")(
 export class FlowConflict extends Schema.Error<FlowConflict>("zorel/FlowConflict")({ _tag: Schema.tag("FlowConflict"), message: Schema.String, version: Schema.NullOr(Schema.Number) }, { httpApiStatus: 409 }) {}
 // A connector's tool for the step picker (spec 013), with whether this routine's agent can use it now.
 export const ToolState = Schema.Literals(["usable", "no-access", "read-only", "off", "signed-out"])
-export type ToolState = typeof ToolState.Type
 export const CatalogTool = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
@@ -262,20 +288,17 @@ export const CatalogTool = Schema.Struct({
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   state: ToolState
 }).annotate({ identifier: "CatalogTool" })
-export type CatalogTool = typeof CatalogTool.Type
 export const TriggerTest = Schema.Struct({
   items: Schema.Array(Schema.Struct({ preview: Schema.String, verdict: Schema.Literals(["runs", "seen", "filtered", "checked-out"]) })),
   times: Schema.Array(Schema.Number), // a schedule's next times
   note: Schema.NullOr(Schema.String), // why the check let nothing through, or why the test couldn't run
   first: Schema.Boolean // a watch never checked yet: what's there now counts as seen
 }).annotate({ identifier: "TriggerTest" })
-export type TriggerTest = typeof TriggerTest.Type
 const StepTest = Schema.Struct({ output: Schema.String, dry: Schema.Boolean, error: Schema.NullOr(Schema.String) })
 // What came in since the last brief (the Today page), built from the runs without a model.
 export const Today = Schema.Struct({ from: Schema.Number, needs: Schema.Array(RoutineRun), found: Schema.Array(RoutineRun), quiet: Schema.Number }).annotate({ identifier: "Today" })
 export type Today = typeof Today.Type
 export const RoutineWeek = Schema.Struct({ runs: Schema.Array(RoutineRun), planned: Schema.Array(Schema.Struct({ routineId: Id, at: Schema.Number })) }).annotate({ identifier: "RoutineWeek" })
-export type RoutineWeek = typeof RoutineWeek.Type
 const HourMinute = Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/))
 export const QuietHours = Schema.Struct({ from: HourMinute, to: HourMinute }).annotate({ identifier: "QuietHours" })
 export type QuietHours = typeof QuietHours.Type
@@ -294,7 +317,10 @@ const TimeProfileInput = Schema.Struct({
   quietHours: Schema.NullOr(QuietHours),
   dayStartSet: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1439 })))
 })
-// A routine (phase 7): an agent's recurring or triggered work, run as a message in its own chat. cron: when it
+// Where a routine's runs happen: its own chat, a chat the person picked (its agent joins it), or a new chat per run.
+export const RoutineRunIn = Schema.Literals(["own", "chat", "new"])
+export type RoutineRunIn = typeof RoutineRunIn.Type
+// A routine (phase 7): an agent's recurring or triggered work, run as a message in its own chat (or where runIn says). cron: when it
 // runs by itself (null: only on demand or by webhook). token: its local webhook (POST /api/hooks/:token).
 // watch: a connector it polls, running on what's new.
 export const Routine = Schema.Struct({
@@ -319,13 +345,16 @@ export const Routine = Schema.Struct({
   urgent: Schema.Boolean,
   version: Schema.optional(Schema.NullOr(Schema.Number)), // spec 013: its flow's current version; null: a spec 012 routine
   schedule: Schema.optional(Schema.NullOr(RoutineSchedule)), // spec 013: once or monthly (cron stays for weekly)
-  watchEvery: Schema.optional(Schema.Number) // minutes between a watch's checks (1, 5, 15 or 60)
+  watchEvery: Schema.optional(Schema.Number), // minutes between a watch's checks (1, 5, 15 or 60)
+  runIn: Schema.optional(RoutineRunIn),
+  runChatId: Schema.optional(Schema.NullOr(Id)) // the picked chat when runIn is "chat"
 }).annotate({ identifier: "Routine" })
 export type Routine = typeof Routine.Type
 const Cron = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(9), Schema.isMaxLength(100))
 const RoutineExtras = {
   onDayStart: Schema.optional(Schema.Boolean), lookFirst: Schema.optional(Schema.Boolean), delivery: Schema.optional(RoutineDelivery),
-  tell: Schema.optional(RoutineTell), urgent: Schema.optional(Schema.Boolean)
+  tell: Schema.optional(RoutineTell), urgent: Schema.optional(Schema.Boolean),
+  runIn: Schema.optional(RoutineRunIn), runChatId: Schema.optional(Schema.NullOr(Id))
 }
 export const NewRoutine = Schema.Struct({ agentId: Id, name: Name, prompt: Short(8000), cron: Schema.NullOr(Cron), webhook: Schema.Boolean, watch: Schema.optional(Schema.NullOr(RoutineWatch)), ...RoutineExtras }).annotate({ identifier: "NewRoutine" })
 const RoutinePatch = Schema.Struct({ name: Schema.optional(Name), prompt: Schema.optional(Short(8000)), cron: Schema.optional(Schema.NullOr(Cron)), webhook: Schema.optional(Schema.Boolean), enabled: Schema.optional(Schema.Boolean), ...RoutineExtras })
@@ -338,7 +367,6 @@ export class CronInvalid extends Schema.Error<CronInvalid>("zorel/CronInvalid")(
 
 // A message that matched a search (Cmd+K): where it is and the words around the match.
 export const SearchHit = Schema.Struct({ chatId: Id, messageId: Id, snippet: Schema.String, at: Schema.Number }).annotate({ identifier: "SearchHit" })
-export type SearchHit = typeof SearchHit.Type
 
 // An agent's own copy of the project in a chat (spec 016): a git worktree on its own branch.
 export const AgentWorktree = Schema.Struct({ path: Schema.String, branch: Schema.String }).annotate({ identifier: "AgentWorktree" })
@@ -357,7 +385,6 @@ export const Chat = Schema.Struct({
   summary: Schema.String, // summary of what left the window (consolidation)
   summaryUntil: Schema.Number, // `at` of the last message covered by the summary
   learnedUntil: Schema.Number, // `at` of the last message memories were learned from (≥ summaryUntil once a quiet chat learned)
-  failover: Schema.NullOr(FailoverList), // null: the lead agent's list
   position: Schema.NullOr(Schema.Number), // manual order inside its group; null: by recent activity, above the placed ones
   worktree: Schema.NullOr(Schema.String), // the git worktree the chat works in (its own branch); null: the project folder
   agentWorktrees: Schema.Record(Schema.String, AgentWorktree), // agents working in a copy of their own (spec 016), by agent id
@@ -426,7 +453,6 @@ export const ContextUsage = Schema.Struct({
   // included): the measured counterpart of the estimate. Null before any reply.
   lastInputTokens: Schema.NullOr(Schema.Number)
 }).annotate({ identifier: "ContextUsage" })
-export type ContextUsage = typeof ContextUsage.Type
 
 // A slash command the chat's engine offers (Claude Code's built-in and custom commands). A message that opens
 // with "/name" runs it in the CLI.
@@ -455,7 +481,6 @@ export const ProcessList = Schema.Struct({
   connections: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, local: Schema.Boolean, ...Use })),
   usage: Schema.Struct({ ...Use, cores: Schema.Number, totalMemory: Schema.Number, parts: Schema.Array(Schema.Struct({ id: UsagePart, ...Use })) })
 }).annotate({ identifier: "ProcessList" })
-export type ProcessList = typeof ProcessList.Type
 // Zorel's use at one moment, kept for the last 24 hours (a sample every 5 minutes) for Settings › Processes' chart;
 // limits: each subscription's limit windows at that moment (percent used), for Usage's lines.
 export const UsageSample = Schema.Struct({
@@ -519,7 +544,6 @@ export const AgentRun = Schema.Struct({
   preview: Schema.String, // its reply's first words
   steps: Schema.Array(Step)
 }).annotate({ identifier: "AgentRun" })
-export type AgentRun = typeof AgentRun.Type
 
 // A file sent with a message (ARCHITECTURE §12). Images go to the engine as images; other files as text
 // (small text files) or by name until the workspace phase gives agents file tools.
@@ -590,11 +614,9 @@ export type FileSkill = typeof FileSkill.Type
 // The memory's map in some scopes: its points (what facts are about; facts: how many living facts mention it,
 // pending: how many of those wait for review) and its links (a relation a fact states, or two points one fact names).
 export const MapPoint = Schema.Struct({ id: Id, scope: Schema.String, name: Schema.String, type: Schema.Literals(["project", "agent", "concept", "subject"]), weight: Schema.Number, facts: Schema.Number, pending: Schema.Number, memoryIds: Schema.Array(Id) }).annotate({ identifier: "MapPoint" })
-export type MapPoint = typeof MapPoint.Type
 // rel "": named together in a fact. bridge: a link the person made between two projects' maps.
 const MapLink = Schema.Struct({ a: Id, b: Id, rel: Schema.String, bridge: Schema.optionalKey(Schema.Boolean) })
 export const MemoryMap = Schema.Struct({ points: Schema.Array(MapPoint), links: Schema.Array(MapLink) }).annotate({ identifier: "MemoryMap" })
-export type MemoryMap = typeof MemoryMap.Type
 const MemoryVersion = Schema.Struct({ id: Id, title: Schema.String, text: Schema.String, by: Schema.String, at: Schema.Number })
 
 // A knowledge page (phase 3b): a longer Markdown note by scope (as memories). pinned: its title goes into every
@@ -710,7 +732,6 @@ export const UsageRow = Schema.Struct({
   cost: Schema.NullOr(Schema.Number), // estimated USD (null: no price known for the model)
   billing: Schema.Literals(["api", "subscription", "local"]) // subscription costs are the API equivalent
 }).annotate({ identifier: "UsageRow" })
-export type UsageRow = typeof UsageRow.Type
 export const USAGE_DAYS = 62 // covers this month and the last 30 days
 
 // The most expensive turns of the range, with where they happened.
@@ -737,8 +758,8 @@ const NewProject = Schema.Struct({ name: Name, brief: Text(8000), path: Schema.o
 const ProjectPatch = Schema.Struct({ name: Schema.optional(Name), brief: Schema.optional(Text(8000)), path: Schema.optional(Schema.NullOr(FolderPath)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))), sharedBrowser: Schema.optional(Schema.Boolean) })
 const AgentTitle = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(60))
 const AgentDescription = Text(300)
-const NewAgent = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Text(8000), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess) , teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
-export const AgentPatch = Schema.Struct({ name: Schema.optional(Name), title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Schema.optional(Text(8000)), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), archived: Schema.optional(Schema.Boolean), monthlyTokens: Schema.optional(TOKEN_LIMIT), replyTokens: Schema.optional(TOKEN_LIMIT), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess) , teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "AgentPatch" })
+const NewAgent = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Text(8000), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
+export const AgentPatch = Schema.Struct({ name: Schema.optional(Name), title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Schema.optional(Text(8000)), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), archived: Schema.optional(Schema.Boolean), monthlyTokens: Schema.optional(TOKEN_LIMIT), replyTokens: Schema.optional(TOKEN_LIMIT), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "AgentPatch" })
 // Teams (spec 010): a named, ordered group of agents. Organisation only: adding a team to a chat copies its members
 // (later changes to the team don't touch the chat); `@handle` routes to the member who fits (router.ts), the first
 // when none clearly does. handle: from the name, as an agent's; unique with the agents' in reach.
@@ -749,7 +770,7 @@ const TeamAgentIds = Schema.Array(Id).check(Schema.isMaxLength(TEAM_MAX))
 const NewAgentTeam = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, agentIds: TeamAgentIds })
 const AgentTeamPatch = Schema.Struct({ name: Schema.optional(Name), agentIds: Schema.optional(TeamAgentIds) }) // agentIds replaces the list
 export const NewChat = Schema.Struct({ projectId: Schema.NullOr(Id), agentIds: Schema.Array(Id).check(Schema.isMaxLength(8)), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)) }).annotate({ identifier: "NewChat" })
-export const ChatPatch = Schema.Struct({ resumeAt: Schema.optional(Schema.Null), title: Schema.optional(Name), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)), failover: Schema.optional(Schema.NullOr(FailoverList)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))) }).annotate({ identifier: "ChatPatch" })
+export const ChatPatch = Schema.Struct({ resumeAt: Schema.optional(Schema.Null), title: Schema.optional(Name), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))) }).annotate({ identifier: "ChatPatch" })
 export const NewMemory = Schema.Struct({ scope: MemoryScope, kind: MemoryKind, title: Text(80), text: Short(4000), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "NewMemory" })
 const MemoryPatch = Schema.Struct({ scope: Schema.optional(MemoryScope), state: Schema.optional(MemoryState), title: Schema.optional(Text(80)), text: Schema.optional(Short(4000)), essential: Schema.optional(Schema.Boolean), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
 // stdio: environment variables; http: headers. Values go to the system keychain.
@@ -767,18 +788,14 @@ const NewMcpServer = Schema.Struct({
 const McpServerPatch = Schema.Struct({ mode: Schema.optional(ToolMode), enabled: Schema.optional(Schema.Boolean), env: Schema.optional(McpEnv) }) // env: new secrets (e.g. a fresh token)
 const KeyInput = Schema.Struct({ value: Text(500) }) // empty deletes
 // One-time choices recorded on the server (the failover terms warning is shown once).
+// failover: the default backup models (§6.1), used by an agent whose own list is empty; empty: no failover.
 // nativeSkills: Claude Code and Codex may use their own skills (the person's ~/.claude/skills, plugins, Codex's).
 // maxRunning: how many agents may be at work at once, across chats (the rest wait for a free slot); 0 = no limit.
 // maxPerChat: how many of one chat's agents may work at once; 0 = no limit (the default).
 export const MAX_RUNNING_DEFAULT = 4
-export const MAX_RUNNING_CHOICES = [0, 1, 2, 3, 4, 6, 8, 12] as const
-// memoryApproval: what a new fact learned from a chat becomes. "review" (the default): it waits for the person;
-// "undo": it's kept at once, with a note in the chat and Undo. Corrections and skills always wait.
-export const MemoryApproval = Schema.Literals(["review", "undo"])
-export type MemoryApproval = typeof MemoryApproval.Type
 // memoryModel: the model that learns from chats (summary, memories, the map); "": automatic, each chat's provider's
 // small model (ZOREL_MEMORY_MODEL overrides the automatic one).
-export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, memoryApproval: MemoryApproval, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
+export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
 
 // Turns (send, events, interrupt, approve): see events.ts (RPC over WebSocket at /rpc).
 const ApprovalDecision = Schema.Struct({ approve: Schema.Boolean })
@@ -833,9 +850,18 @@ export const GitStatus = Schema.Struct({
   remote: Schema.Boolean,
   gh: Schema.Boolean,
   pr: Schema.NullOr(Schema.Struct({ number: Schema.Number, url: Schema.String, state: Schema.String, title: Schema.String })),
-  commits: Schema.Array(Schema.Struct({ sha: Schema.String, subject: Schema.String, at: Schema.Number, pushed: Schema.Boolean })) // the latest on the branch
+  commits: Schema.Array(Schema.Struct({ sha: Schema.String, subject: Schema.String, at: Schema.Number, pushed: Schema.Boolean })), // the latest on the branch
+  conflicts: Schema.Array(Schema.String) // paths git lists as unmerged (a merge or rebase is waiting on them)
 }).annotate({ identifier: "GitStatus" })
 export type GitStatus = typeof GitStatus.Type
+
+// A local branch; `current` is the one the chat's folder is on.
+export const GitBranch = Schema.Struct({ name: Schema.String, current: Schema.Boolean }).annotate({ identifier: "GitBranch" })
+export type GitBranch = typeof GitBranch.Type
+
+// A file one commit changed: its path and what happened to it (a rename carries its new path).
+export const GitCommitFile = Schema.Struct({ path: Schema.String, status: Schema.Literals(["added", "modified", "deleted", "renamed"]) }).annotate({ identifier: "GitCommitFile" })
+export type GitCommitFile = typeof GitCommitFile.Type
 // git or gh refused (its message, shown as is).
 // What the chat's Run starts: a package.json script, or a command for any stack, in the project or a folder of it.
 const PreviewRequest = Schema.Struct({ script: Schema.optional(Text(100)), command: Schema.optional(Text(1000)), folder: Schema.optional(Text(500)) })
@@ -847,6 +873,86 @@ const GitDraft = Schema.Struct({ title: Schema.String, body: Schema.String })
 export const WorkspaceFile = Schema.Struct({ path: Schema.String, status: Schema.NullOr(Schema.Literals(["added", "modified", "deleted"])) }).annotate({ identifier: "WorkspaceFile" })
 export type WorkspaceFile = typeof WorkspaceFile.Type
 export const MAX_WORKSPACE_FILES = 5000
+
+// Find in files (the Files panel's Search): the folder's files the tree lists, searched line by line. Ranges and
+// `offset` are UTF-8 bytes: `ranges` index `preview` (the line, trimmed around its first match), and `offset` is where
+// the preview starts in the line, so a match's column is offset + start. Capped at MAX_FIND_MATCHES and
+// MAX_FIND_FILES (`truncated` says the search stopped there).
+export const MAX_FIND_MATCHES = 2000
+export const MAX_FIND_FILES = 200
+const FindFlag = Schema.optionalKey(Schema.Literals(["1"]))
+const FindGlobs = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))) // comma-separated, as an editor's
+export const FindQuery = { text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)), caseSensitive: FindFlag, wholeWord: FindFlag, regex: FindFlag, include: FindGlobs, exclude: FindGlobs }
+export const FindRange = Schema.Struct({ start: Schema.Int, end: Schema.Int }).annotate({ identifier: "FindRange" })
+export const FindLine = Schema.Struct({ line: Schema.Int, offset: Schema.Int, preview: Schema.String, ranges: Schema.Array(FindRange) }).annotate({ identifier: "FindLine" })
+export const FindFile = Schema.Struct({ path: Schema.String, lines: Schema.Array(FindLine) }).annotate({ identifier: "FindFile" })
+export const FindResult = Schema.Struct({ files: Schema.Array(FindFile), matches: Schema.Int, truncated: Schema.Boolean }).annotate({ identifier: "FindResult" })
+export type FindResult = typeof FindResult.Type
+
+// ---------- workspace copy (spec 023) ----------
+
+// What one workspace hands another (GET /api/workspace/bundle, POST it to the target): the checked items as a
+// snapshot, with names in place of ids so the target can link them again. Never projects, chats, pages,
+// attachments, provider accounts, usage or any secret (connector env values, tokens, OAuth state, webhook tokens).
+// In a bundle every `serverId` (a routine's watch, delivery, flow steps) holds the connector's NAME, and an agent's
+// `permissions.grants` are keyed by connector name; the import maps them to the target's connectors.
+export const BUNDLE_ITEMS = ["agents", "skills", "connectors", "about", "settings", "routines"] as const
+export const BundleItem = Schema.Literals(BUNDLE_ITEMS)
+export type BundleItem = typeof BundleItem.Type
+export const BundleAgent = Schema.Struct({
+  name: Name, title: AgentTitle, description: AgentDescription, instructions: Text(8000), model: ModelId,
+  accountId: Schema.NullOr(Id), // dropped on import when the target has no such account
+  effort: Schema.NullOr(Effort), failover: FailoverList, access: Access, permissions: AgentPermissions,
+  memory: MemoryMode, knowledge: KnowledgeAccess, monthlyTokens: TOKEN_LIMIT, replyTokens: TOKEN_LIMIT,
+  color: Schema.optionalKey(Schema.NullOr(AgentColor)), // absent in bundles made before agents had a colour
+  teams: Schema.Array(Name).check(Schema.isMaxLength(50)) // global teams it belongs to, by name
+}).annotate({ identifier: "BundleAgent" })
+// owner: the agent whose own skill it is (by name); null: a skill for everyone. agents: who sees it (names; empty: all).
+export const BundleSkill = Schema.Struct({ title: Text(80), text: Short(4000), owner: Schema.NullOr(Name), agents: Schema.Array(Name).check(Schema.isMaxLength(50)) }).annotate({ identifier: "BundleSkill" })
+// Configuration only: envKeys are the variable names (the target asks for the values), never the values.
+export const BundleConnector = Schema.Struct({
+  name: Name, command: Text(500), args: Schema.Array(Text(500)).check(Schema.isMaxLength(30)), url: Text(500),
+  envKeys: Schema.Array(Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_-]*$/), Schema.isMaxLength(200))).check(Schema.isMaxLength(50)),
+  mode: ToolMode, auth: Schema.Literals(["none", "oauth"])
+}).annotate({ identifier: "BundleConnector" })
+// A fact about the person ("Sobre você"): the user's own scope only.
+export const BundleFact = Schema.Struct({ text: Short(4000), essential: Schema.Boolean }).annotate({ identifier: "BundleFact" })
+export const BundleSettings = Schema.Struct({
+  memoryModel: Schema.Union([ModelId, Schema.Literal("")]),
+  maxRunning: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 32 })),
+  maxPerChat: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })),
+  failover: FailoverList, // global reserves; unknown accounts dropped on import
+  timeProfile: TimeProfileInput
+}).annotate({ identifier: "BundleSettings" })
+// A routine's definition. agent: by name. webhook: whether it has one (the target makes a new address).
+export const BundleRoutine = Schema.Struct({
+  name: Name, agent: Name, prompt: Short(8000), cron: Schema.NullOr(Cron), schedule: Schema.NullOr(RoutineSchedule),
+  webhook: Schema.Boolean, watch: Schema.NullOr(RoutineWatch), watchEvery: Schema.Literals([1, 5, 15, 60]),
+  onDayStart: Schema.Boolean, lookFirst: Schema.Boolean, delivery: RoutineDelivery, tell: RoutineTell, urgent: Schema.Boolean,
+  runIn: Schema.Literals(["own", "new"]), flow: Schema.NullOr(FlowGraph)
+}).annotate({ identifier: "BundleRoutine" })
+export type BundleRoutine = typeof BundleRoutine.Type
+export const WorkspaceBundle = Schema.Struct({
+  v: Schema.Literal(1),
+  exportedAt: Schema.Number,
+  items: Schema.Array(BundleItem).check(Schema.isMaxLength(BUNDLE_ITEMS.length)),
+  agents: Schema.Array(BundleAgent).check(Schema.isMaxLength(200)),
+  skills: Schema.Array(BundleSkill).check(Schema.isMaxLength(1000)),
+  connectors: Schema.Array(BundleConnector).check(Schema.isMaxLength(100)),
+  about: Schema.Array(BundleFact).check(Schema.isMaxLength(2000)),
+  settings: Schema.NullOr(BundleSettings), // null: not copied
+  routines: Schema.Array(BundleRoutine).check(Schema.isMaxLength(200))
+}).annotate({ identifier: "WorkspaceBundle" })
+export type WorkspaceBundle = typeof WorkspaceBundle.Type
+// What an import created, and what it left out (name as in the bundle). exists: the same skill or fact is already
+// there; agent_missing / connector_missing: what it uses is neither in the bundle nor here; invalid: the target refused it.
+export const BundleSkip = Schema.Struct({ kind: BundleItem, name: Schema.String, reason: Schema.Literals(["exists", "agent_missing", "connector_missing", "invalid"]) }).annotate({ identifier: "BundleSkip" })
+export type BundleSkip = typeof BundleSkip.Type
+export const WorkspaceBundleSummary = Schema.Struct({
+  agents: Schema.Number, skills: Schema.Number, connectors: Schema.Number, facts: Schema.Number, routines: Schema.Number,
+  settings: Schema.Boolean, skipped: Schema.Array(BundleSkip)
+}).annotate({ identifier: "WorkspaceBundleSummary" })
+export type WorkspaceBundleSummary = typeof WorkspaceBundleSummary.Type
 
 // ---------- API ----------
 
@@ -868,20 +974,22 @@ export const Api = HttpApi.make("zorel")
     HttpApiGroup.make("agents")
       .add(HttpApiEndpoint.get("list", "/api/agents", { success: Schema.Array(Agent) }))
       .add(HttpApiEndpoint.post("create", "/api/agents", { payload: NewAgent, success: Agent, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
-      .add(HttpApiEndpoint.patch("update", "/api/agents/:id", { params: idParam, payload: AgentPatch, success: Agent, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid, LastAgent] }))
+      // Zorel (builtin) takes only model, accountId and effort: anything else is Forbidden, as are deleting and restoring it.
+      .add(HttpApiEndpoint.patch("update", "/api/agents/:id", { params: idParam, payload: AgentPatch, success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden, TeamHandleTaken, TeamInvalid, LastAgent] }))
       .add(HttpApiEndpoint.get("teams", "/api/teams", { success: Schema.Array(AgentTeam) }))
       .add(HttpApiEndpoint.post("createTeam", "/api/teams", { payload: NewAgentTeam, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
       .add(HttpApiEndpoint.patch("updateTeam", "/api/teams/:id", { params: idParam, payload: AgentTeamPatch, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
       .add(HttpApiEndpoint.delete("removeTeam", "/api/teams/:id", { params: idParam }))
-      .add(HttpApiEndpoint.delete("remove", "/api/agents/:id", { params: idParam, error: LastAgent }))
-      // A chat with the Builder (created the first time), in a project or General.
+      .add(HttpApiEndpoint.delete("remove", "/api/agents/:id", { params: idParam, error: [LastAgent, HttpApiError.Forbidden] }))
+      // Zorel's direct chat in a project or General (kept: the same one each time; created the first time). model: the
+      // client's pick for Zorel while the person hasn't chosen one.
       .add(HttpApiEndpoint.post("builder", "/api/agents/builder", { payload: Schema.Struct({ projectId: Schema.NullOr(Id), model: ModelId }), success: Chat, error: HttpApiError.NotFound }))
       // A chat with Zorel's Installer (spec 017): Zorel on another computer over SSH, each command approved.
       .add(HttpApiEndpoint.post("installer", "/api/installer", { payload: Schema.Struct({ model: ModelId }), success: Chat }))
       // Its sessions' runs, newest first: each time it worked, in which chat, how long, its steps and tokens.
       .add(HttpApiEndpoint.get("runs", "/api/agents/:id/runs", { params: idParam, success: Schema.Array(AgentRun), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("versions", "/api/agents/:id/versions", { params: idParam, success: Schema.Array(AgentVersion), error: HttpApiError.NotFound }))
-      .add(HttpApiEndpoint.post("restore", "/api/agents/:id/versions/:n/restore", { params: Schema.Struct({ id: Schema.String, n: Schema.NumberFromString }), success: Agent, error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.post("restore", "/api/agents/:id/versions/:n/restore", { params: Schema.Struct({ id: Schema.String, n: Schema.NumberFromString }), success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden] }))
   )
   .add(
     HttpApiGroup.make("pages")
@@ -939,6 +1047,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("context", "/api/chats/:id/context", { params: idParam, success: ContextUsage, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("commands", "/api/chats/:id/commands", { params: idParam, success: Schema.Array(EngineCommand), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("terminals", "/api/chats/:id/terminals", { params: idParam, success: Schema.Array(TerminalSession), error: HttpApiError.NotFound }))
+      // The commands the chat's agents ran (the newest 200, oldest first): what the terminal panel lists.
+      .add(HttpApiEndpoint.get("runs", "/api/chats/:id/runs", { params: idParam, success: Schema.Array(WorkStep), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.delete("closeTerminal", "/api/chats/:id/terminals/:terminal", { params: Schema.Struct({ id: Schema.String, terminal: Schema.String }) }))
       .add(HttpApiEndpoint.get("git", "/api/chats/:id/git", { params: idParam, success: GitStatus, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.post("gitDraft", "/api/chats/:id/git/draft", { params: idParam, payload: Schema.Struct({ kind: Schema.Literals(["commit", "pr"]) }), success: GitDraft, error: [HttpApiError.NotFound, GitFailed] }))
@@ -946,6 +1056,9 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("gitPush", "/api/chats/:id/git/push", { params: idParam, error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("gitPr", "/api/chats/:id/git/pr", { params: idParam, payload: Schema.Struct({ title: GitText.check(Schema.isMaxLength(200)), body: Schema.String.check(Schema.isMaxLength(20_000)) }), success: Schema.Struct({ url: Schema.String }), error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("gitBranch", "/api/chats/:id/git/branch", { params: idParam, payload: Schema.Struct({ name: GitText.check(Schema.isMaxLength(200)) }), error: [HttpApiError.NotFound, GitFailed] }))
+      .add(HttpApiEndpoint.get("gitBranches", "/api/chats/:id/git/branches", { params: idParam, success: Schema.Array(GitBranch), error: [HttpApiError.NotFound, GitFailed] }))
+      .add(HttpApiEndpoint.post("gitCheckout", "/api/chats/:id/git/checkout", { params: idParam, payload: Schema.Struct({ name: GitText.check(Schema.isMaxLength(200)) }), error: [HttpApiError.NotFound, GitFailed] }))
+      .add(HttpApiEndpoint.get("gitCommitFiles", "/api/chats/:id/git/commits/:sha/files", { params: Schema.Struct({ id: Id, sha: Schema.String.check(Schema.isPattern(/^[0-9a-f]{4,40}$/)) }), success: Schema.Array(GitCommitFile), error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.post("enterWorktree", "/api/chats/:id/worktree", { params: idParam, payload: Schema.Struct({ branch: Schema.optionalKey(GitText.check(Schema.isMaxLength(200))) }), error: [HttpApiError.NotFound, GitFailed] }))
       .add(HttpApiEndpoint.delete("leaveWorktree", "/api/chats/:id/worktree", { params: idParam, error: [HttpApiError.NotFound, GitFailed] }))
       // An agent's own worktree in the chat (spec 016): merged into the chat's folder, or thrown away with its branch.
@@ -963,6 +1076,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("openFile", "/api/chats/:id/open", { params: idParam, payload: OpenFile, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       // A file's text for the viewer: contents null when it's binary or over 1 MB.
       .add(HttpApiEndpoint.get("readFile", "/api/chats/:id/file", { params: idParam, query: { path: RelPath }, success: Schema.Struct({ contents: Schema.NullOr(Schema.String), size: Schema.Number }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
+      // Find in files: the chat's folder searched (BadRequest: a regex that doesn't compile).
+      .add(HttpApiEndpoint.get("findInFiles", "/api/chats/:id/find", { params: idParam, query: FindQuery, success: FindResult, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.put("writeFile", "/api/chats/:id/file", { params: idParam, payload: Schema.Struct({ path: RelPath, contents: Schema.String.check(Schema.isMaxLength(1024 * 1024)) }), success: Schema.Struct({ size: Schema.Number }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.post("fs", "/api/chats/:id/fs", { params: idParam, payload: FsOp, success: Schema.Struct({ trashId: Schema.NullOr(Schema.String) }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.post("consolidate", "/api/chats/:id/consolidate", { params: idParam, success: Chat, error: [HttpApiError.NotFound, HttpApiError.Conflict] }))
@@ -1035,12 +1150,13 @@ export const Api = HttpApi.make("zorel")
       // Pause everything: running turns stop, new ones wait queued, routines wait; false resumes.
       .add(HttpApiEndpoint.put("pause", "/api/pause", { payload: Schema.Struct({ paused: Schema.Boolean }) }))
       .add(HttpApiEndpoint.put("nativeSkills", "/api/preferences/native-skills", { payload: Schema.Struct({ enabled: Schema.Boolean }), success: Preferences }))
-      .add(HttpApiEndpoint.put("memoryApproval", "/api/preferences/memory-approval", { payload: Schema.Struct({ approval: MemoryApproval }), success: Preferences }))
       .add(HttpApiEndpoint.put("timeProfile", "/api/preferences/time", { payload: TimeProfileInput, success: Preferences, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.put("memoryModel", "/api/preferences/memory-model", { payload: Schema.Struct({ model: Schema.Union([ModelId, Schema.Literal("")]) }), success: Preferences }))
       .add(HttpApiEndpoint.put("maxRunning", "/api/preferences/max-running", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 32 })) }), success: Preferences }))
       // How many of one chat's agents may work at once; 0 = no limit.
       .add(HttpApiEndpoint.put("maxPerChat", "/api/preferences/max-per-chat", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })) }), success: Preferences }))
+      // The default backup models (§6.1): an agent with an empty list of its own falls back to these.
+      .add(HttpApiEndpoint.put("failover", "/api/preferences/failover", { payload: Schema.Struct({ failover: FailoverList }), success: Preferences }))
       .add(HttpApiEndpoint.post("acceptFailoverTerms", "/api/preferences/failover-terms", { success: Preferences }))
       .add(HttpApiEndpoint.put("setKey", "/api/keys/:name", { params: { name: Schema.String }, payload: KeyInput, error: HttpApiError.NotFound }))
       // An agent's own computer (spec 009): the container engine found, and erasing an agent's computers.
@@ -1067,4 +1183,12 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("telegramPair", "/api/channels/telegram/pair", { success: TelegramStatus }))
       .add(HttpApiEndpoint.delete("telegramUnpair", "/api/channels/telegram/users", { success: TelegramStatus }))
       .add(HttpApiEndpoint.put("telegramAgent", "/api/channels/telegram/agent", { payload: Schema.Struct({ agentId: Id }), success: TelegramStatus, error: HttpApiError.NotFound }))
+  )
+  .add(
+    // Spec 023: copying items between workspaces. items: a comma list of BUNDLE_ITEMS (absent: all). Importing is the
+    // owner's alone (on a team server, the server's owner); everything arrives inert (connectors off and signed out,
+    // routines paused, full access → ask).
+    HttpApiGroup.make("workspace")
+      .add(HttpApiEndpoint.get("bundle", "/api/workspace/bundle", { query: { items: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))) }, success: WorkspaceBundle, error: HttpApiError.BadRequest }))
+      .add(HttpApiEndpoint.post("importBundle", "/api/workspace/bundle", { payload: WorkspaceBundle, success: WorkspaceBundleSummary, error: HttpApiError.Forbidden }))
   )

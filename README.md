@@ -1,6 +1,6 @@
 # Zorel
 
-Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (macOS, Windows, Linux) or as a local web app.
+Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (macOS, Windows, Linux).
 
 ## Why Zorel
 
@@ -72,47 +72,46 @@ Zorel never reads or stores a CLI's OAuth login. CLIs run without saved sessions
 
 ## Install
 
-The desktop app (macOS and Linux):
+The desktop app (macOS and Linux). The releases are served from the update feed, a public address (the `ZOREL_UPDATE_URL` of the release, where the R2 bucket is published):
 
 ```bash
-curl -fsSL https://github.com/gustavowlima/zorel/releases/latest/download/install.sh | sh
+curl -fsSL https://<update feed>/install.sh | sh
 ```
 
-On Windows, use the installer from the latest release. Running the script again updates the app; the app's update button does the same.
+The script installs the release's `.pkg` on macOS (into /Applications, with an administrator password) and the AppImage on Linux (`~/.local/bin/zorel`), after checking the download against its `.sha256`. On Windows, use `Zorel-win-x64-Setup.exe` from the same feed. Running the script again updates the app. The app also updates itself from the feed: a new release downloads in the background, its card under the chats offers Restart, and quitting the app installs it too.
 
 ## Run from source
 
-Requires [Bun](https://bun.sh) 1.4+.
+Requires [Bun](https://bun.sh) 1.4+ and a Rust toolchain (rustup installs the one `rust-toolchain.toml` names on the first `cargo` call). On Linux, GPUI needs the packages `.github/workflows/desktop.yml` installs.
 
 ```bash
 bun install
-bun run dev            # server on :4317 and web on :5173; open the login link the server prints
-bun run start          # builds the web app and serves everything from one process; open the login link it prints
-bun run desktop        # desktop app (Electron) in dev mode
-bun run desktop:build  # packages the desktop app into apps/desktop/artifacts
-bun run lint           # Biome
-bun run test
+bun run dev            # the desktop app from source: it starts the server itself, with your data folder
+bun run desktop:build  # the release binary; `bun run desktop:package -- --version X.Y.Z` makes this system's installers
+bun run desktop:check  # fmt, clippy, typos, cargo deny, and the UI and i18n ratchets
+cargo test -p zorel-native --lib   # the desktop app's unit and UI tests
+bun run test           # the TypeScript suites: server, contracts, scripts, packaging
 bun run typecheck
-bun run check:ui       # design system rules
+bun run lint           # Biome
 bun run check:i18n     # translation catalog
 ```
 
-Data lives in `~/.zorel` (change it with `ZOREL_HOME`). The server only listens on `127.0.0.1`.
+Zorel has no web app: the interface is the desktop app, which starts the server. Run on its own (`bun apps/server/src/main.ts`), the server answers the API only, for the phone, scripts and tests. Data lives in `~/.zorel` (change it with `ZOREL_HOME`). The server only listens on `127.0.0.1`.
 
 ## Structure
 
 ```
-packages/contracts   API and entities (Effect Schema): the single source of types for server and web
-packages/i18n        typed UI message catalog (English is the source)
+packages/contracts   API and entities (Effect Schema): the single source of types for the server and the desktop app
+packages/i18n        typed UI message catalog (English is the source), exported to apps/desktop/locales
 apps/server          Bun + Effect HttpApi/RPC + Drizzle over SQLite
   runtime.ts         per-chat turn queue, recovery, guards
   context.ts         layered turn assembly
   engines/           Claude Agent SDK, Codex App Server, ACP
   tools.ts           MCP hub, policy and per-turn gateway
   secrets.ts         keys and variables in the system keychain
-  main.ts            routes and the web build
-apps/web             Vite + React 19 + Tailwind v4, design system in src/ui
-apps/desktop         Electron window; the server runs as a separate compiled Bun process
+  main.ts            routes (the API, and a team server's page)
+apps/desktop         the desktop app (Rust, GPUI, spec 022): the only interface; it starts the server as a child process
+crates/              the desktop app's pure core: zorel-wire, zorel-model, zorel-reactive, zorel-markdown, flow-canvas
 apps/site            zorel.dev landing page
 ```
 
@@ -120,7 +119,7 @@ Architecture, decisions and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every push and pull request. A `v*` tag builds the desktop app for each system and publishes a GitHub release, which installed apps update from. macOS signing and notarization turn on when `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set; without them the macOS build is signed ad hoc and installs with `install.sh`.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs the desktop app's checks and tests on macOS, Windows and Linux. A `v*` tag builds the desktop app's packages for each system (`desktop-release` in `ci.yml`: Velopack packages for macOS arm64 and x64 and Linux x64, from `apps/desktop/scripts/package.ts`; Windows waits for its own release leg) and the Linux server bundles, and attaches them to a GitHub release. Those go to the GitHub release and to the update feed on Cloudflare R2: the secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and the variables `R2_BUCKET` and `ZOREL_UPDATE_URL` (the bucket's public address), turn the publish on; without them the job says so, and the app it builds checks no feed. Signing runs only when the `release` environment has its secrets (the variables are listed in that script); without them the macOS packages are unsigned. The install command (`curl … | sh`) installs them: curl sets no quarantine flag, so Gatekeeper doesn't check the download (tested 2026-11-18: an unsigned build installed from a copy like that opened and started its engine on macOS 27.0.1). A `.pkg` downloaded in a browser may be blocked as from an unidentified developer, so use the install command.
 
 ## Contributing
 

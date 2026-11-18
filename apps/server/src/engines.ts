@@ -100,6 +100,7 @@ export interface NativeStep {
   readonly files: ReadonlyArray<string> // relative to the workspace
   readonly status: "running" | "ok" | "error" | "refused"
   readonly output: string // start of the result
+  readonly line?: number // where an edit starts, when the engine knows it; absent otherwise
 }
 
 export const STEP_TITLE_MAX = 120

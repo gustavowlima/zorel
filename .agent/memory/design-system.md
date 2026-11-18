@@ -1,9 +1,10 @@
 # design-system
-keywords: ui, tailwind, tokens, theme, button, css, check:ui, avatar, provider icon, detector
+keywords: ui, tailwind, tokens, theme, button, css, check:ui, avatar, provider icon, detector, apps/desktop, theme/tokens, check:native-ui, DESIGN.md, PRODUCT.md
 status: active
-updated: 2026-11-11
+updated: 2026-11-17
 
 ## current
+- authority moved at the cutover (spec 022 Phase 6, 2026-11-17): DESIGN.md and PRODUCT.md are in apps/desktop (the native client's rules, read before any visual change); the web primitives (src/ui), check:ui and ui-baseline.json went with apps/web; the tokens are apps/desktop/src/theme/tokens.rs, edited by hand (no export step); the size ratchet is check:native-ui. The sections below about the web's Tailwind and primitives are the record, not current rules.
 - Pendências (2026-11-12, prototype): subtitle "{n} esperando · o resto segue sozinho"; tabs Tudo/Aprovações/Perguntas/Memórias with counts; each item its own card (face + waiting dot, name, "chat · project · age", kind badge right: Aprovação amber, Pergunta blue, Memória neutral); command as a bash CodeBlock; footer "Abrir o chat" left, quiet choices then the main one rightmost; "Isso é tudo…" line at the end. Name kept "Pendências" (user floated "Notificações"; recommended against: everything there blocks an agent)
 - Home layout (2026-11-12, user: "não está organizado"): greeting, composer and sections in ONE column at the composer width (max-w-2xl); no side column. Section side notes go in Section `action` (right of the title), not `description`. Working now lists only chats in the chat list (the Builder's own chat and other hidden ones never show, like needsYou skips Builder proposals); hint = status label only
 - illustrations (2026-11-12): Scene = neutral raised card with the moment's lucide icon + a card behind + ONE accent-blue agent face on the corner (eyes = mood). User rejected the first version (several pastel agent faces + drawn props) as "muito infantil e cores destonadas"; keep scenes restrained, neutrals + accent only. Wired: inbox, today, routines list, agents (+filter), project, memory/map/skills, pages, mcp, usage, chat, workspace, processes, builder offline, not-found, palette search

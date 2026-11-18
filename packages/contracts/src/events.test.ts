@@ -22,7 +22,7 @@ describe("ChatEvent", () => {
   })
 
   test("the RPC group has the procedures from the architecture", () => {
-    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "changes", "decide", "expiredApprovals", "interrupt", "notices", "retry", "runs", "send", "steer", "subscribeChat", "subscribeStatus"])
+    expect([...ZorelRpc.requests.keys()].sort()).toEqual(["approvals", "changes", "decide", "expiredApprovals", "interrupt", "notices", "retry", "send", "steer", "subscribeChat", "subscribeStatus"])
   })
 })
 

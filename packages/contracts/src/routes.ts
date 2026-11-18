@@ -23,11 +23,14 @@ export type TeamRename = typeof TeamRename.Type
 
 // GET /api/server: only a team server has it (a local one answers the web app instead). It's open (a device reads it
 // before it has a session), so it says only what a pairing screen needs: whether a first owner is still missing and,
-// once an admin named the team, its name ("Loja Aurora" before the address).
+// once an admin named the team, its name ("Loja Aurora" before the address), and the fingerprint of its identity key
+// (the one in every invite link and QR), so a device holding an invite sees it reached that server before it spends
+// the code. The claim's signed answer is still the check that counts: this one is only said, not proven.
 export const ServerInfo = Schema.Struct({
   mode: Schema.Literal("server"),
   needsOwner: Schema.Boolean,
-  name: Schema.optional(Schema.String.check(Schema.isMaxLength(TEAM_NAME_MAX)))
+  name: Schema.optional(Schema.String.check(Schema.isMaxLength(TEAM_NAME_MAX))),
+  fingerprint: Schema.optional(Schema.String)
 })
 export type ServerInfo = typeof ServerInfo.Type
 

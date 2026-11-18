@@ -1,6 +1,14 @@
-# Spell check for the native client (spec 019): `bun run native:check` runs typos on apps/native only.
+# Spell check for the desktop client (spec 019; apps/desktop since spec 022's cutover): `bun run native:check` runs typos on apps/desktop only.
 [files]
-extend-exclude = ["apps/native/locales/*.json"] # generated from packages/i18n (Portuguese, brand names)
+extend-exclude = ["apps/desktop/locales/*.json"] # generated from packages/i18n (Portuguese, brand names)
 
 [default.extend-words]
 canva = "canva" # Canva, the design tool (a connector), not a misspelt "canvas"
+# Portuguese stems and words the first run matches on purpose (the keyword table in crates/zorel-model/src/onboarding.rs)
+# and the Portuguese test inputs that use them: they are the user's words, not misspellings.
+atend = "atend"
+clientes = "clientes"
+fo = "fo"
+numer = "numer"
+schedul = "schedul"
+summar = "summar"

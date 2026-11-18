@@ -22,7 +22,7 @@ const REPLIES = [
   "Here's the plan:\n\n1. Read the **contract** first\n2. Generate the types\n3. Wire the `rpc` client\n\nSee [the spec](https://example.com/spec).",
   "```rust\nfn main() {\n    let engine = Engine::start(launch).await?;\n    println!(\"{}\", engine.url);\n}\n```\n\nThat starts the server and waits until it answers.",
   "| Gate | Target | Measured |\n|---|---|---|\n| Idle memory | ≤ 180 MB | 40 MB |\n| Launch | ≤ 0.5 s | 0.3 s |\n\nBoth pass.",
-  "> A quote from the design doc: tokens before values.\n\nSo every colour comes from `styles.css` and nothing is hard-coded.",
+  "> A quote from the design doc: tokens before values.\n\nSo every colour comes from the theme tokens and nothing is hard-coded.",
   "- one\n- two\n  - nested\n- three\n\nAnd a longer paragraph that wraps over several lines to make the row taller than the others, with *emphasis* and a bit of `inline code` to measure text shaping cost on a long chat."
 ]
 const db = new Database(join(home, "zorel.db"))

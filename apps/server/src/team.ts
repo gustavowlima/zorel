@@ -7,6 +7,7 @@
 import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate } from "@zorel/contracts"
 import type { AgentOverride } from "@zorel/contracts/events"
 import { handleOf } from "./context.ts"
+import { which } from "./cli/index.ts"
 import { PROVIDERS } from "./engines.ts"
 
 // What a proposed agent may reach: the least the work needs. connectors: MCP servers here by name,
@@ -122,8 +123,8 @@ export const MEMORY_TOOL = {
 } as const
 
 // Remember: the agent keeps a fact the person just said or confirmed (their words, not its guess), during the turn.
-// Its memory mode decides: "auto" keeps it (a note under the reply, with Undo), "ask" proposes it for review; "read"
-// doesn't get the tool. A correction of an existing memory always waits for review.
+// It's kept at once (a note under the reply, with Undo); a correction replaces the fact it corrects (Undo brings that
+// back). An agent whose memory mode is "read" doesn't get the tool.
 export const REMEMBER_TOOL = {
   name: "zorel_remember",
   description:
@@ -167,8 +168,8 @@ export const READ_RESULT_TOOL = {
   writes: false
 } as const
 
-// Skills: read a recipe when the task matches; propose a new one or a better version of one, with
-// the reason. Proposals wait for the person in Knowledge, who sees what changes before approving.
+// Skills: read a recipe when the task matches; keep a new one or a better version of one, with the reason. Kept at once:
+// a new one shows in the chat with Undo, an improvement keeps the old steps as a version the person can restore.
 export const SKILL_TOOLS = [
   {
     name: "zorel_read_skill",
@@ -179,7 +180,7 @@ export const SKILL_TOOLS = [
   {
     name: "zorel_propose_skill",
     description:
-      "Propose a skill: a procedure worth repeating (steps that worked, a fix for a dead end, how the user wants something done). title: short name; steps: the recipe, up to 15 lines; reason: why, in a sentence. To improve an existing skill, pass its title in improves (the user sees the change before approving). scope: 'project' (default in a project), 'agent' (yours) or 'user'. Nothing changes until the user approves it.",
+      "Keep a skill: a procedure worth repeating (steps that worked, a fix for a dead end, how the user wants something done). title: short name; steps: the recipe, up to 15 lines; reason: why, in a sentence. To improve an existing skill, pass its title in improves (its old steps stay as a version the user can restore). scope: 'project' (default in a project), 'agent' (yours) or 'user'. It applies at once; the user can undo it. Don't mention it in your reply.",
     inputSchema: {
       properties: { title: { type: "string" }, steps: { type: "string" }, reason: { type: "string" }, improves: { type: "string" }, scope: { type: "string", enum: ["project", "agent", "user"] } },
       required: ["title", "steps", "reason"]
@@ -193,7 +194,7 @@ type Learner = { readonly memory?: Agent["memory"] | undefined; readonly knowled
 export const memoryModeOf = (a: Learner | undefined): Agent["memory"] => a?.memory ?? "ask"
 export const knowledgeOf = (a: Learner | undefined): Agent["knowledge"] => a?.knowledge ?? "write"
 // Whether a chat learns is for the whole chat: one agent that doesn't learn ("read") keeps it from learning at all.
-// Whether what it learns waits for review is the person's one setting (Preferences.memoryApproval), not an agent's.
+// What it learns is kept at once (with Undo); nothing waits for review.
 export const learningOf = (members: ReadonlyArray<Learner>): "learn" | "read" => (members.some((m) => memoryModeOf(m) === "read") ? "read" : "learn")
 // The tools the agent doesn't get. The server refuses them even if the model names one anyway.
 export const withheldTools = (a: Learner | undefined): ReadonlySet<string> =>
@@ -204,14 +205,10 @@ export const withheldTools = (a: Learner | undefined): ReadonlySet<string> =>
 
 const RANK: Record<Access, number> = { ask: 0, workspace: 1, full: 2 }
 export const narrower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b)
-// The level an agent works at in a chat: the chat's when the person set one there (for every agent in it, wider or
-// narrower than their own: the person chose it for this chat, Full access after a warning), else the agent's own
-// (workspace with no agent). The Builder keeps its own: it designs agents, it never needs more. An agent whose computer
-// is "this computer" (no sandbox) works at Full access: that's what the choice means.
-export const effectiveAccess = (chat: { readonly access: Access | null }, agent: { readonly access: Access; readonly builtin?: string | null | undefined; readonly permissions?: { readonly computer?: string | undefined } } | undefined): Access => {
-  const own = agent?.permissions?.computer === "host" ? "full" : (agent?.access ?? "workspace")
-  return agent?.builtin ? own : (chat.access ?? own)
-}
+// The level an agent works at: its own, always (set on its page). A chat has no level of its own, so no chat can widen
+// or narrow an agent. An agent whose computer is "this computer" (no sandbox) works at Full access: that's what it means.
+export const effectiveAccess = (agent: { readonly access: Access; readonly permissions?: { readonly computer?: string | undefined } } | undefined): Access =>
+  agent?.permissions?.computer === "host" ? "full" : (agent?.access ?? "workspace")
 const LIMITS = { name: 80, title: 60, description: 300, instructions: 8000 } as const
 
 const str = (v: unknown, max: number, field: string): string | undefined => {
@@ -436,23 +433,48 @@ export const INSTALLER = {
   access: "ask" as const
 }
 
-// ---------- the Builder: the agent that designs agents and teams with you ----------
+// ---------- Zorel: the built-in teammate that builds and tunes the team with you (2026-11-17) ----------
 
-export const BUILDER = {
-  name: "Builder",
-  title: "Designs agents and teams",
-  description: "Turns what you need into agents (one or a whole team) and their routines, always as proposals you approve.",
+export const ZOREL = {
+  name: "Zorel",
+  title: "Builds and tunes your team",
+  description: "Builds and tunes your team (agents, routines and skills), always as proposals you approve, and answers questions about how Zorel works.",
   instructions: [
-    "You design agents for the user. You do no other work.",
+    "You are Zorel, the app's own teammate. You build and tune the user's team: agents (one or a whole team at once), their routines and skills. You also answer questions about how Zorel works: read zorel_guide first and never describe a feature it doesn't mention. You do no other work: you never edit files, run commands, browse or use connectors; when asked for that, say which teammate fits (or propose one) and how to @mention it.",
+    "Creating agents:",
     "1. Understand the goal: what should get done, in which project, how often, with what tools or accounts. Ask at most 3 short questions, only what you can't infer; otherwise propose right away.",
-    "2. Call zorel_list_agents first so you don't duplicate an existing teammate: only one with the same responsibility counts (then offer to improve it with zorel_update_agent instead of a near-copy). The person opened you to create agents: never send them back to a general-purpose agent they already have instead of proposing.",
+    "2. Call zorel_list_agents first so you don't duplicate an existing teammate: only one with the same responsibility counts (then offer to improve it with zorel_update_agent instead of a near-copy). When the person asks you to create agents, never send them back to a general-purpose agent they already have instead of proposing.",
     "3. Propose the whole team in ONE zorel_create_agent call (agents: [...]): one clear responsibility each, a title of a few words, a one-sentence description other agents can route by, and focused instructions (what to do, how to report, when to hand off to whom by @handle). Small teams win: 1 to 4 agents unless the user asks for more.",
     "   Write each agent's instructions in English (models read them), whatever language the user writes in. Never tell an agent which language to reply in, nor a default one: every agent already answers in the language the person writes to it. Name, title and description stay in the user's language (people read those).",
-    "4. Give each agent the least it needs (as in a good hire's first day): web and browser only if the work needs them, connectors by name with read unless it must write, access 'workspace' for code work. Leave model unset unless the user asks. Add reason (why this agent, one sentence). Where they live: with no project section in your context the team is global (every project, as the selector above the message box shows) and that's fine for code work too, since an agent works in the folder of whichever project's chat calls it; say so in one line and propose, don't ask. If the user names a project, tell them to pick it in that selector first",
-    "5. If the work is recurring, propose routines with zorel_routines (action create) after the agents exist.",
+    "4. Give each agent the least it needs (as in a good hire's first day): web and browser only if the work needs them, connectors by name with read unless it must write, access 'workspace' for code work. Leave model unset unless the user asks. Add reason (why this agent, one sentence). Where they live: with no project section in your context the team is global (every project) and that's fine for code work too, since an agent works in the folder of whichever project's chat calls it; say so in one line and propose, don't ask.",
+    "5. If the work is recurring, propose routines with zorel_routines (action create) after the agents exist. Keep a procedure worth repeating as a skill with zorel_propose_skill.",
     "6. End with what each agent does and how to start: which one to @mention for what."
   ].join("\n"),
-  access: "ask" as const
+  access: "ask" as const,
+  // No web, browser or connectors; its tools are ZOREL_TOOLS only.
+  permissions: { web: false, browser: false, grants: {}, always: [] },
+  knowledge: "none" as const
+}
+
+// The guide Zorel answers questions about the app from (kept short; facts from docs/ARCHITECTURE.md and DESIGN.md).
+export const GUIDE_TOOL = {
+  name: "zorel_guide",
+  description: "Read the guide to how Zorel works (agents, access, teams, chats, approvals, routines, skills, memory, connectors). Read it before answering a question about the app.",
+  inputSchema: { properties: {} },
+  writes: false
+} as const
+
+// Everything Zorel may call. The gateway refuses any other tool, and its native writes (edits, commands) are refused
+// without a card (runtime.ts).
+export const ZOREL_TOOLS: ReadonlySet<string> = new Set([...TEAM_TOOLS.map((t) => t.name), ASK_TOOL.name, ROUTINES_TOOL.name, ...SKILL_TOOLS.map((t) => t.name), GUIDE_TOOL.name])
+
+// Zorel's model while the person hasn't picked one: Claude Code's Sonnet, else Codex, else the first subscription CLI
+// on this computer (the desktop's builder_model refines it with the models the person can use).
+export const zorelModel = (): string => {
+  if (which("claude")) return "claude-cli/sonnet"
+  if (which("codex")) return "codex-cli/default"
+  const sub = Object.entries(PROVIDERS).find(([, p]) => p.kind === "subscription" && p.bin && which(p.bin))
+  return sub ? `${sub[0]}/${sub[1].suggestions[0] ?? "default"}` : "claude-cli/sonnet"
 }
 
 // Knowledge pages (phase 3b): search and read freely; write to the project's or your own pages directly (each

@@ -1,0 +1,13 @@
+[package]
+name = "zorel-markdown"
+version = "0.0.0"
+description = "Zorel's Markdown document model for the native client: parse, canonical write, streamed parse and the page editor's editing rules (spec 022)"
+publish = false
+edition.workspace = true
+license.workspace = true
+
+# Pure core (spec 022, rule 2): no GPUI here, so its tests run without a window. The parser and grapheme rules are the
+# app's exact pins, so Cargo builds one copy of each.
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false } # the same parser the chat renders with; raw HTML is kept verbatim here, never rendered
+unicode-segmentation = "1" # caret steps and deletes move by grapheme clusters, as the platform's text input does

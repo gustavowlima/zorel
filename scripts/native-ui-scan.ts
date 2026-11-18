@@ -9,7 +9,9 @@
 // - `.size(...)` with a number or a constant that isn't a scale's (`.size(16.)`, `.size(ODD)`), a face or an icon sized
 //   by hand. A variable (`.size(face)`) or an enum (`.size(Size::Sm)`) isn't a size written here;
 // - `.text_size(...)` whose element doesn't set `.line_height(...)` too, even on a scale
-//   (`.text_size(px(tokens::TEXT_SMALL))`): a text size comes with its leading, as type_step / type_size do.
+//   (`.text_size(px(tokens::TEXT_SMALL))`): a text size comes with its leading, as type_step / type_size do;
+// - any other `.text_size(...)` outside ui/type_scale.rs, even on a scale with its leading: text takes a type step
+//   (`type_step`, `type_size`, `type_size_zoomed`), so a role can't drift off the six steps by hand (DESIGN.md › Type roles).
 // Each one is kept as its text ("px(13.)", ".p_3()"), so paying one and writing another in the same file still shows.
 // The scales' own numbers (`pub const` in ui/space.rs, layout.rs, face.rs, icon.rs) are a reviewed list of their own:
 // see scaleConstants.
@@ -129,15 +131,19 @@ function callsOnItself(chain: string, method: string): boolean {
 }
 
 /** The key of a text size set without its leading. */
-export const NO_LEADING = " without line_height"
+const NO_LEADING = " without line_height"
+
+/** The one file that sets a text size itself: the type steps. */
+export const TYPE_SCALE_FILE = "src/ui/type_scale.rs"
 
 export interface Hit {
   readonly key: string
   readonly line: number
 }
 
-/** Every size written by hand in one file's (blanked) code. */
-export function hits(src: string): Hit[] {
+/** Every size written by hand in one file's (blanked) code; `file` (relative to apps/desktop) exempts the type steps'
+ * own text sizes. */
+export function hits(src: string, file = ""): Hit[] {
   const text = code(src)
   const lineAt = (at: number) => text.slice(0, at).split("\n").length
   const found: Hit[] = []
@@ -158,11 +164,12 @@ export function hits(src: string): Hit[] {
     const handWritten = /^-?\s*\d/.test(arg) || (CONSTANT.test(arg) && !ON_SCALE.test(arg))
     if (handWritten) found.push({ key: `.size(${arg})`, line: lineAt(m.index!) })
   }
-  // .text_size( without .line_height( on the same element.
+  // .text_size( outside the type steps: without .line_height( on the same element, or raw beside it.
   for (const m of text.matchAll(/\.text_size\(/g)) {
-    if (callsOnItself(chainAround(text, m.index!), ".line_height(")) continue
+    const leading = callsOnItself(chainAround(text, m.index!), ".line_height(")
+    if (leading && file === TYPE_SCALE_FILE) continue
     const arg = argument(text, m.index! + m[0].length)
-    found.push({ key: `.text_size(${arg})${NO_LEADING}`, line: lineAt(m.index!) })
+    found.push({ key: `.text_size(${arg})${leading ? "" : NO_LEADING}`, line: lineAt(m.index!) })
   }
   return found
 }
@@ -172,7 +179,7 @@ export type Counts = Record<string, Record<string, number>> // file → hand-wri
 export function count(files: Record<string, string>): Counts {
   const out: Counts = {}
   for (const [file, src] of Object.entries(files)) {
-    for (const h of hits(src)) {
+    for (const h of hits(src, file)) {
       const f = (out[file] ??= {})
       f[h.key] = (f[h.key] ?? 0) + 1
     }
@@ -212,13 +219,13 @@ export function compare(base: Counts, now: Counts): { worse: Change[]; better: C
 
 // ---------- the scales' own numbers ----------
 
-/** The files that define the scales (theme/tokens.rs is generated from styles.css and checked by `tokens --check`). */
+/** The files that define the scales (theme/tokens.rs holds the token values: the source, not a use). */
 export const SCALE_FILES = ["src/ui/space.rs", "src/ui/layout.rs", "src/ui/face.rs", "src/ui/icon.rs"] as const
 
 export type Scales = Record<string, Record<string, string>> // scale file → constant → its value as written
 
 /** Every `pub const NAME: <type> = <value>;` of a scale file whose value has a number of its own (a new step, not
- * another scale's name like `space::X5`). A new or changed one waits for review in apps/native/ui-scales.json, so a
+ * another scale's name like `space::X5`). A new or changed one waits for review in apps/desktop/ui-scales.json, so a
  * hand-written size can't hide as a "scale" (`pub const ODD: f32 = 13.;` used as `layout::ODD`). */
 export function scaleConstants(src: string): Record<string, string> {
   const out: Record<string, string> = {}

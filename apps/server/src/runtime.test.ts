@@ -13,7 +13,7 @@ import { BrowserService } from "./browser.ts"
 import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat.ts"
 import { type Repository, Store } from "./db.ts"
 import { Engines, type EngineEvent } from "./engines.ts"
-import { quietly, Runtime, replyTiming, runawayGuard } from "./runtime.ts"
+import { backupsOf, parseFailover, quietly, Runtime, replyTiming, runawayGuard } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
@@ -592,7 +592,7 @@ test("failover: a subscription limit holds the account until its reset, then the
   return runWith(":memory:", scripted({ "claude-cli/sonnet": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/sonnet" })
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] }) // the chat's own list
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }])) // the default list (Settings)
 
     yield* sendAndWait(chat.id, "one")
     expect(calls).toEqual(["claude-cli/sonnet", "b/m"])
@@ -619,7 +619,7 @@ test("failover (spec 011): a limit on a route without an account holds until its
     const store = yield* Store
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
     chatId = chat.id
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] })
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     yield* sendAndWait(chat.id, "one")
     expect(calls).toEqual(["a/m", "b/m"])
     expect(JSON.parse((yield* store.preference("setAsideRoutes"))!)).toEqual({ "provider:a": { until, reason: "limit" } })
@@ -638,13 +638,45 @@ test("failover (spec 011): a limit on a route without an account holds until its
   rmSync(dir, { recursive: true, force: true })
 })
 
+test("failover: the agent's own list first, else the default list in Settings, else none", () => {
+  const calls: string[] = []
+  const down = { message: "529", failure: { reason: "unavailable" as const } }
+  return runWith(":memory:", scripted({ "a/m": [down, down] }, calls), Effect.gen(function* () {
+    const store = yield* Store
+    // No list anywhere: failover off.
+    const plain = yield* plainAgent(store)
+    const bare = yield* store.createChat({ projectId: null, agentIds: [plain.id], model: "a/m" })
+    yield* sendAndWait(bare.id, "hi")
+    expect(calls).toEqual(["a/m"])
+
+    // The default list: an agent with an empty list of its own falls back to it.
+    yield* store.setPreference("failover", JSON.stringify([{ model: "g/m", accountId: null }]))
+    expect(backupsOf(plain, parseFailover(yield* store.preference("failover")))).toEqual([{ model: "g/m", accountId: null }])
+    yield* sendAndWait(bare.id, "again")
+    expect(calls).toEqual(["a/m", "a/m", "g/m"])
+
+    // The agent's own list wins over the default one (a/m is set aside by now, so the turn starts on the backup).
+    const own = yield* store.createAgent({ projectId: null, name: "Own", instructions: "", model: "a/m", failover: [{ model: "o/m", accountId: null }] })
+    expect(backupsOf(own, [{ model: "g/m", accountId: null }])).toEqual([{ model: "o/m", accountId: null }])
+    const mine = yield* store.createChat({ projectId: null, agentIds: [own.id], model: "a/m" })
+    yield* sendAndWait(mine.id, "hi")
+    expect(calls.at(-1)).toBe("o/m")
+  }))
+})
+
+test("failover: the default list as stored: unreadable or malformed reads as none", () => {
+  expect(parseFailover(undefined)).toEqual([])
+  expect(parseFailover("not json")).toEqual([])
+  expect(parseFailover(JSON.stringify([{ model: "b/m", accountId: "acc" }, { model: 3 }]))).toEqual([{ model: "b/m", accountId: "acc" }])
+})
+
 test("failover: when every route fails, the turn fails once and lists each attempt", () => {
   const calls: string[] = []
   const down = { message: "fetch failed", failure: { reason: "network" as const } }
   return runWith(":memory:", scripted({ "a/m": [down], "b/m": [down] }, calls), Effect.gen(function* () {
     const store = yield* Store
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] })
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     const events = yield* sendAndWait(chat.id, "hi")
     expect(calls).toEqual(["a/m", "b/m"])
     expect(events.filter((e) => e._tag === "turn-failed")).toHaveLength(1)
@@ -842,7 +874,7 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     // While the task ran, the chat said the lead waits for the helper; once it reported back, nobody waits.
     expect(seen.some((s) => s.waits?.[0]?.agentId === lead.id && s.waits[0].on[0] === helper.id && s.waits[0].taskChatId !== null)).toBe(true)
     expect(seen.at(-1)?.waits).toEqual([])
-    expect((yield* store.chats()).find((c) => c.id !== chat.id)?.access).toBe("workspace") // the chat's level carries over
+    expect((yield* store.chats()).find((c) => c.id !== chat.id)?.access).toBeNull() // no chat level to carry: the teammate works at its own
     expect((yield* store.chats()).find((c) => c.id !== chat.id)?.parentId).toBe(chat.id) // still under the asking chat after it reported back
     const runs = yield* store.agentRuns(lead.id) // its sessions' runs, newest first: the wrap-up, then the delegation
     expect(runs.map((r) => [r.chatId, r.state, r.preview])).toEqual([[chat.id, "completed", "thanks, got it"], [chat.id, "completed", "started"]])
@@ -1110,7 +1142,7 @@ test("quiet learning: a short chat learns on the small model; the summary stays;
         expect(after.summary).toBe("")
         expect(after.summaryUntil).toBe(0)
         expect(after.learnedUntil).toBeGreaterThan(0)
-        expect((yield* store.memories()).map((m) => [m.text, m.state])).toEqual([["Prefers tabs over spaces", "pending"]])
+        expect((yield* store.memories()).map((m) => [m.text, m.state])).toEqual([["Prefers tabs over spaces", "active"]]) // kept at once
         yield* consolidate(chat.id, "quiet") // nothing new since: no call
         expect(learnerModels.length).toBe(1)
         yield* say("assistant", "Anything else?")

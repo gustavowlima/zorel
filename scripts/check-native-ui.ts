@@ -1,23 +1,23 @@
 // Native UI ratchet (the native client's check:ui; scanner and its rules in scripts/native-ui-scan.ts): every size in
-// apps/native/src comes from the scales (space::, tokens::, layout::, face::, icon::), never written by hand. The sizes
-// written by hand today are frozen, one by one, in apps/native/ui-baseline.json. Any difference fails:
+// apps/desktop/src comes from the scales (space::, tokens::, layout::, face::, icon::), never written by hand. The sizes
+// written by hand today are frozen, one by one, in apps/desktop/ui-baseline.json. Any difference fails:
 // - a new one (or one more of the same) is a regression;
 // - one paid off fails too until `--update` locks the lower count in, so its room can't be spent again.
-// The scales' own numbers are frozen too, in apps/native/ui-scales.json: a new, changed or removed `pub const` in
+// The scales' own numbers are frozen too, in apps/desktop/ui-scales.json: a new, changed or removed `pub const` in
 // ui/space.rs, layout.rs, face.rs or icon.rs fails until the Designer reviews it and `--update` records it. GPUI's
-// font utilities (.text_xs(), .text_sm()…) always fail: text takes a type step. A `.text_size(…)` whose element sets no
-// `.line_height(…)` counts like a hand-written size, even on a scale: type_step / type_size set both.
-//   bun scripts/check-native-ui.ts            check (first step of native:check)
+// font utilities (.text_xs(), .text_sm()…) always fail: text takes a type step. A `.text_size(…)` outside
+// ui/type_scale.rs counts like a hand-written size, even on a scale with its line height: type_step / type_size do it.
+//   bun scripts/check-native-ui.ts            check (first step of desktop:check)
 //   bun scripts/check-native-ui.ts --update   rewrite both files after paying debt down or a reviewed scale change
-// NATIVE_UI_ROOT points it at another apps/native (the tests use a temporary one).
+// NATIVE_UI_ROOT points it at another apps/desktop (the tests use a temporary one).
 import { Glob } from "bun"
 import { relative } from "node:path"
-import { type Counts, compare, compareScales, count, hits, NO_LEADING, SCALE_FILES, type Scales, scaleConstants } from "./native-ui-scan.ts"
+import { type Counts, compare, compareScales, count, hits, SCALE_FILES, type Scales, scaleConstants } from "./native-ui-scan.ts"
 
-const ROOT = process.env.NATIVE_UI_ROOT ?? new URL("../apps/native/", import.meta.url).pathname
+const ROOT = process.env.NATIVE_UI_ROOT ?? new URL("../apps/desktop/", import.meta.url).pathname
 const BASELINE = `${ROOT.replace(/\/?$/, "/")}ui-baseline.json`
 const SCALES = `${ROOT.replace(/\/?$/, "/")}ui-scales.json`
-// Generated from styles.css (the scales themselves live there).
+// theme/tokens.rs holds the token values, the source of the scales: not a use of them.
 const SKIP = new Set(["src/theme/tokens.rs"])
 
 const files: Record<string, string> = {}
@@ -32,7 +32,7 @@ if (process.argv.includes("--update")) {
   await Bun.write(BASELINE, `${JSON.stringify(now, null, 2)}\n`)
   await Bun.write(SCALES, `${JSON.stringify(scales, null, 2)}\n`)
   const total = Object.values(now).reduce((n, f) => n + Object.values(f).reduce((a, b) => a + b, 0), 0)
-  console.log(`apps/native/ui-baseline.json atualizado: ${total} medidas à mão em ${Object.keys(now).length} arquivos.`)
+  console.log(`apps/desktop/ui-baseline.json atualizado: ${total} medidas à mão em ${Object.keys(now).length} arquivos.`)
   process.exit(0)
 }
 
@@ -41,10 +41,10 @@ const { worse, better } = compare(base, now)
 if (worse.length) {
   // Where: the lines holding each size that grew.
   const where = worse.map(({ file, key, was, is }) => {
-    const lines = hits(files[file] ?? "")
+    const lines = hits(files[file] ?? "", file)
       .filter((h) => h.key === key)
       .map((h) => h.line)
-    const hint = key.endsWith(NO_LEADING) ? " — use type_step ou type_size com um degrau" : ""
+    const hint = key.startsWith(".text_size(") ? " — use type_step ou type_size com um degrau" : ""
     return `  ${file}: ${key} ${was} → ${is} (linha ${lines.join(", ")})${hint}`
   })
   console.error(

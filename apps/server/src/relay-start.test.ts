@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
+import { p256 } from "@noble/curves/nist.js"
+import { SocketKind, decodeResponse, decodeSocket, encodeRequest, encodeSocket } from "@zorel/contracts/relay-http"
+import { startClaim, startHandshake } from "@zorel/contracts/seal"
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { revokePhone } from "./relay-devices.ts"
+import { startPhoneLink } from "./relay-start.ts"
+
+const enc = new TextEncoder()
+const dec = new TextDecoder()
+
+// A data folder with the real schema, as the app keeps it.
+function dataFolder() {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-phone-"))
+  const dbPath = join(dir, "zorel.db")
+  const db = new Database(dbPath)
+  const migrations = new URL("../drizzle/", import.meta.url)
+  for (const folder of readdirSync(migrations).sort()) db.exec(readFileSync(new URL(`${folder}/migration.sql`, migrations), "utf8"))
+  db.close()
+  return { dir, dbPath }
+}
+
+// The desktop's own app, behind the bridge: it answers with the path it was asked for.
+const echoApp = async (req: Request) => new Response(JSON.stringify({ path: new URL(req.url).pathname, query: new URL(req.url).search }), { headers: { "content-type": "application/json" } })
+
+async function post(url: string, body: Uint8Array) {
+  const res = await fetch(url, { method: "POST", body: new Uint8Array(body) })
+  return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) }
+}
+
+describe("the desktop's phone link, on its network, with a phone on the other side", () => {
+  test("the invite's code pairs a phone over the network, and the phone reads the desktop sealed; a revoked phone is refused", async () => {
+    const { dir, dbPath } = dataFolder()
+    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    const invite = link.invite("127.0.0.1")
+    try {
+      // The invite is a link a phone opens: its address, the one-time code and the fingerprint it checks.
+      expect(invite.link.startsWith("zorel://pair?")).toBe(true)
+      const parsed = new URL(invite.link.replace("zorel://pair", "http://invite.local/pair"))
+      expect(parsed.searchParams.get("url")).toBe(invite.url)
+      expect(parsed.searchParams.get("fp")).toBe(link.serverId)
+      expect(invite.url).toBe(`http://127.0.0.1:${link.port}/s/${link.serverId}`)
+
+      const url = `${invite.url}/msg`
+
+      // The new phone claims with the invite's code, sealed inside its own session.
+      const phoneSecret = p256.utils.randomSecretKey()
+      const claim = startClaim({ deviceId: "phone-1", deviceSecret: phoneSecret, serverId: link.serverId })
+      const claimChannel = claim.finish((await post(url, claim.bytes)).body)
+      expect(claimChannel).toBeDefined()
+      const claimed = await post(
+        url,
+        claimChannel!.seal(encodeRequest({ method: "POST", path: "/relay/claim", headers: {}, body: enc.encode(JSON.stringify({ code: invite.code, name: "Gustavo's iPhone", kind: "phone" })) }))
+      )
+      expect(decodeResponse(claimChannel!.open(claimed.body)!)?.status).toBe(201)
+
+      // Paired: the phone opens a normal session and reads the desktop's app over the network.
+      const hs = startHandshake({ deviceId: "phone-1", deviceSecret: phoneSecret, serverId: link.serverId })
+      const channel = hs.finish((await post(url, hs.bytes)).body)
+      expect(channel).toBeDefined()
+      const answer = await post(url, channel!.seal(encodeRequest({ method: "GET", path: "/api/chats", headers: {}, body: new Uint8Array() })))
+      const res = decodeResponse(channel!.open(answer.body)!)
+      expect(res?.status).toBe(200)
+      expect(JSON.parse(dec.decode(res!.body)).path).toBe("/api/chats")
+
+      // Revoked: the same phone, with the same key, is refused from now on.
+      const db = new Database(dbPath)
+      revokePhone(db, "phone-1")
+      db.close()
+      const again = startHandshake({ deviceId: "phone-1", deviceSecret: phoneSecret, serverId: link.serverId })
+      expect((await post(url, again.bytes)).body.length).toBe(0)
+    } finally {
+      link.stop()
+    }
+  })
+
+  test("a phone's socket on the network reaches the desktop's app, sealed both ways", async () => {
+    const { dir, dbPath } = dataFolder()
+    // The desktop's local app: a WebSocket that echoes what it gets.
+    const echo = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+      websocket: {
+        message(ws, message) {
+          ws.send(`echo:${message}`)
+        }
+      }
+    })
+    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: `ws://127.0.0.1:${echo.port}`, localHeaders: () => ({}), port: 0, log: () => {} })
+    const invite = link.invite("127.0.0.1")
+    try {
+      const url = `${invite.url}/msg`
+      const phoneSecret = p256.utils.randomSecretKey()
+      const claim = startClaim({ deviceId: "phone-2", deviceSecret: phoneSecret, serverId: link.serverId })
+      const claimChannel = claim.finish((await post(url, claim.bytes)).body)!
+      await post(url, claimChannel.seal(encodeRequest({ method: "POST", path: "/relay/claim", headers: {}, body: enc.encode(JSON.stringify({ code: invite.code, name: "Phone", kind: "phone" })) })))
+      const hs = startHandshake({ deviceId: "phone-2", deviceSecret: phoneSecret, serverId: link.serverId })
+      const channel = hs.finish((await post(url, hs.bytes)).body)!
+
+      const ws = new WebSocket(`ws://127.0.0.1:${link.port}/s/${link.serverId}/ws`)
+      ws.binaryType = "arraybuffer"
+      const inbox = new Promise<Uint8Array>((resolve) => ws.addEventListener("message", (e) => resolve(new Uint8Array(e.data as ArrayBuffer))))
+      await new Promise<void>((resolve) => ws.addEventListener("open", () => resolve()))
+      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/echo" }))))))
+      ws.send(new Uint8Array(channel.seal(encodeSocket(SocketKind.TEXT, enc.encode("hi")))))
+      expect(dec.decode(decodeSocket(channel.open(await inbox)!)!.payload)).toBe("echo:hi")
+      ws.close()
+    } finally {
+      link.stop()
+      echo.stop(true)
+    }
+  })
+
+  test("the network port serves the sealed endpoints only: any other path is not found", async () => {
+    const { dir, dbPath } = dataFolder()
+    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    try {
+      expect((await fetch(`http://127.0.0.1:${link.port}/api/chats`)).status).toBe(404)
+      expect((await fetch(`http://127.0.0.1:${link.port}/s/someone-else/msg`, { method: "POST", body: new Uint8Array() })).status).toBe(404)
+    } finally {
+      link.stop()
+    }
+  })
+})

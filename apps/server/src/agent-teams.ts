@@ -11,9 +11,10 @@ const meet = (a: Scoped, b: Scoped) => a.projectId === null || b.projectId === n
 export const teamHandle = (name: string) => handleOf({ name })
 
 // What already answers to `handle` where `self` is seen (undefined: free). selfId: the team or agent being renamed.
+// Zorel answers to @zorel everywhere; the hidden Installer is never called by handle.
 export function handleClash(handle: string, self: Scoped & { id?: string | undefined }, reach: { agents: ReadonlyArray<Agent>; teams: ReadonlyArray<Pick<AgentTeam, "id" | "projectId" | "name">> }): string | undefined {
   if (!handle) return "The name needs a letter or digit to make a handle."
-  const agent = reach.agents.find((a) => a.id !== self.id && !a.builtin && meet(a, self) && handleOf(a) === handle)
+  const agent = reach.agents.find((a) => a.id !== self.id && a.builtin !== "installer" && meet(a, self) && handleOf(a) === handle)
   if (agent) return `@${handle} is already the agent ${agent.name}. Pick another name.`
   const team = reach.teams.find((t) => t.id !== self.id && meet(t, self) && teamHandle(t.name) === handle)
   return team ? `@${handle} is already the team ${team.name}. Pick another name.` : undefined

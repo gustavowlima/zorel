@@ -82,12 +82,11 @@ export const ownedStore = <S extends OwnedMemories>(store: S, owner: string): S 
   ...store,
   memories: () => store.memories(owner),
   activeMemories: (scopes, kind, _o, forAgent) => store.activeMemories(scopes, kind, owner, forAgent),
-  pendingMemories: (scopes) => store.pendingMemories(scopes, owner),
-  pendingCount: (scopes) => store.pendingCount(scopes, owner),
   forgottenMemories: (scopes, limit) => store.forgottenMemories(scopes, limit, owner),
   factsAbout: (ids, scopes) => store.factsAbout(ids, scopes, owner),
   searchMemories: (scopes, query, exclude, limit, kind, _o, forAgent) => store.searchMemories(scopes, query, exclude, limit, kind, owner, forAgent),
-  addMemory: (input) => store.addMemory({ ...input, owner })
+  addMemory: (input) => store.addMemory({ ...input, owner }),
+  keep: (input, by) => store.keep({ ...input, owner }, by)
 })
 import type { Repository } from "./db.ts"
-type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "pendingMemories" | "pendingCount" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory">
+type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory" | "keep">

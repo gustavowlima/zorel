@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <!-- The phone app's icon: full bleed and opaque (iOS and Android draw their own mask), the app's canvas (#131418)
-       with the original mark in white (apps/native/assets/logo.svg): the core and two arcs turning a quarter round it,
+       with the original mark in white (apps/desktop/assets/logo.svg): the core and two arcs turning a quarter round it,
        ending in dots at the top and the bottom. The mark spans about 55% of the side, inside Android's safe zone. -->
   <rect width="1024" height="1024" fill="#131418"/>
   <g transform="translate(512 512) scale(7.67) translate(-50 -50)" fill="#f5f5f7">

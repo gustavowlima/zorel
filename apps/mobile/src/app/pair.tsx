@@ -12,6 +12,7 @@ import { getRandomBytes } from "expo-crypto"
 import { router, useLocalSearchParams } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native"
+import Animated, { FadeIn } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { teamOf, useLink } from "../link.tsx"
 import { Logo } from "../logo.tsx"
@@ -19,6 +20,8 @@ import { BackButton } from "../nav.tsx"
 import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
 import { needsWords, wordsFor } from "../pairing-words.ts"
 import { httpCall } from "../server.ts"
+import { claimThroughRelay, relayBaseOf } from "../relay.ts"
+import { Base64Url } from "effect/encoding"
 import { color, logoSize, margin, radius, space } from "../theme.ts"
 import { Button, Choice, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
 
@@ -76,13 +79,19 @@ export default function Connect() {
     setStep("connecting")
     try {
       // A wrong address says so before any code is spent; a team with no owner yet, or an invite, takes a name.
-      const info = await serverInfo(p.url, httpCall)
+      // A relay address has no open info route: its team is the desktop's own (no owner to make, no name to show).
+      const info = relayBaseOf(p.url) ? { needsOwner: false, name: "" } : await serverInfo(p.url, httpCall)
       if ((info.needsOwner || inviteOnly || from === "invite") && !name?.trim()) {
         setPending({ pairing: p, team: info.name })
         setStep("invite")
         return
       }
-      const claimed = await claim(p, phone.trim() || t("mobile.connect.defaultPhoneName"), newSecretKey(getRandomBytes(48)), httpCall, name)
+      const phoneName = phone.trim() || t("mobile.connect.defaultPhoneName")
+      const secretKey = newSecretKey(getRandomBytes(48))
+      // A relay address pairs through the relay: the phone names its own device id, and the code stays inside the sealed claim.
+      const claimed = relayBaseOf(p.url)
+        ? await claimThroughRelay(p.url, { code: p.code, name: phoneName, deviceId: Base64Url.encode(getRandomBytes(16)), secretKey })
+        : await claim(p, phoneName, secretKey, httpCall, name)
       const device: Device = { ...claimed, team: info.name, person: name?.trim() || undefined }
       // Without the team's fingerprint (an invite without it, a code typed by hand): kept only once the person sees the
       // same words as the computer.
@@ -148,6 +157,11 @@ export default function Connect() {
   const mainLabel = waitLeft > 0 ? t("mobile.connect.wait", { count: waitLeft }) : problem === "unreachable" ? t("mobile.connect.retry") : t("mobile.connect.connect")
   const top = problem && step !== "connecting" ? <Notice tone="danger" text={words(problem)} /> : null
 
+  // What the code step still needs: named above the button, so a dimmed Connect says why it is dim.
+  const missing = [!address.trim() && t("mobile.connect.missingAddress"), !code.trim() && t("mobile.connect.missingCode"), inviteOnly && !person.trim() && t("mobile.connect.missingName")].filter(
+    (x): x is string => Boolean(x)
+  )
+
   if (step === "connecting")
     return (
       <View style={[styles.screen, styles.middle]} accessibilityLiveRegion="polite">
@@ -189,7 +203,7 @@ export default function Connect() {
 
   if (step === "check" && checking)
     return (
-      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
+      <Screen key={step} top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
         <T kind="display" strong="semibold" accessibilityRole="header">
           {t("mobile.connect.checkTitle")}
         </T>
@@ -208,7 +222,7 @@ export default function Connect() {
 
   if (step === "words" && verify)
     return (
-      <Screen top={insets.top} bottom={insets.bottom}>
+      <Screen key={step} top={insets.top} bottom={insets.bottom}>
         <T kind="display" strong="semibold" accessibilityRole="header">
           {t("mobile.connect.wordsTitle")}
         </T>
@@ -254,7 +268,7 @@ export default function Connect() {
 
   if (step === "invite" && pending)
     return (
-      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep(back === "invite" ? "welcome" : back)}>
+      <Screen key={step} top={insets.top} bottom={insets.bottom} onBack={() => setStep(back === "invite" ? "welcome" : back)}>
         {top}
         <Logo size={logoSize.connect} />
         <T kind="display" strong="semibold" accessibilityRole="header">
@@ -273,7 +287,7 @@ export default function Connect() {
 
   if (step === "camera")
     return (
-      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
+      <Screen key={step} top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
         {top}
         <T kind="display" strong="semibold" accessibilityRole="header">
           {t("mobile.connect.cameraTitle")}
@@ -297,45 +311,71 @@ export default function Connect() {
 
   if (step === "manual")
     return (
-      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
-        {top}
+      <Screen
+        key={step}
+        top={insets.top}
+        bottom={insets.bottom}
+        onBack={() => setStep("welcome")}
+        footer={
+          <View style={styles.actions}>
+            {top}
+            {missing.length > 0 && waitLeft === 0 ? <T kind="small" tone="muted">{t("mobile.connect.missing", { fields: missing.join(", ") })}</T> : null}
+            <Button label={inviteOnly && waitLeft === 0 && problem !== "unreachable" ? t("mobile.connect.join") : mainLabel} disabled={missing.length > 0 || waitLeft > 0} onPress={typed} />
+          </View>
+        }
+      >
+        <Logo size={logoSize.connect} />
         <T kind="display" strong="semibold" accessibilityRole="header">
-          {t("mobile.connect.manualTitle")}
+          {inviteOnly ? t("mobile.connect.inviteManualTitle") : t("mobile.connect.manualTitle")}
         </T>
         <T kind="body" tone="secondary">
-          {t("mobile.connect.manualBody")}
+          {inviteOnly ? t("mobile.connect.inviteManualBody") : t("mobile.connect.manualBody")}
         </T>
-        <Field
-          label={t("mobile.connect.address")}
-          placeholder={t("mobile.connect.addressExample")}
-          value={address}
-          onChangeText={setAddress}
-          onBlur={() => setTouched((x) => ({ ...x, address: true }))}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          textContentType="URL"
-          error={addressError}
-        />
-        <Field
-          label={t("mobile.connect.code")}
-          placeholder={t("mobile.connect.codeExample")}
-          value={code}
-          onChangeText={setCode}
-          onBlur={() => setTouched((x) => ({ ...x, code: true }))}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={20}
-          error={codeError}
-        />
-        {inviteOnly && <Field label={t("mobile.connect.person")} value={person} onChangeText={setPerson} maxLength={80} textContentType="name" error={culprit(problem) === "person" ? words(problem!) : undefined} />}
-        <Field label={t("mobile.connect.phoneName")} value={phone} onChangeText={setPhone} maxLength={60} />
-        <Button label={mainLabel} disabled={!address.trim() || !code.trim() || (inviteOnly && !person.trim()) || waitLeft > 0} onPress={typed} />
+        {/* Each field is a box the person types into, one column with even space between them. */}
+        <View style={styles.fields}>
+          <Field
+            label={t("mobile.connect.address")}
+            placeholder={t("mobile.connect.addressExample")}
+            hint={t("mobile.connect.addressHint")}
+            value={address}
+            onChangeText={setAddress}
+            onBlur={() => setTouched((x) => ({ ...x, address: true }))}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            textContentType="URL"
+            error={addressError}
+          />
+          <Field
+            label={t("mobile.connect.code")}
+            placeholder={t("mobile.connect.codeExample")}
+            value={code}
+            onChangeText={setCode}
+            onBlur={() => setTouched((x) => ({ ...x, code: true }))}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={20}
+            error={codeError}
+          />
+          {inviteOnly && (
+            <Field
+              label={t("mobile.connect.inviteName")}
+              placeholder={t("mobile.connect.personExample")}
+              hint={t("mobile.connect.personHint")}
+              value={person}
+              onChangeText={setPerson}
+              maxLength={80}
+              textContentType="name"
+              error={culprit(problem) === "person" ? words(problem!) : undefined}
+            />
+          )}
+          <Field label={t("mobile.connect.phoneName")} value={phone} onChangeText={setPhone} maxLength={60} />
+        </View>
       </Screen>
     )
 
   return (
-    <Screen top={insets.top} bottom={insets.bottom}>
+    <Screen key={step} top={insets.top} bottom={insets.bottom}>
       {top}
       <Logo size={logoSize.connect} />
       <T kind="display" strong="semibold" accessibilityRole="header">
@@ -380,14 +420,19 @@ export default function Connect() {
 
 // A connecting screen: 24 of margin, a back icon when there's somewhere to go back to (the steps aren't routes, so it
 // goes back a step), scrolling above the keyboard.
-function Screen({ top, bottom, onBack, children }: { top: number; bottom: number; onBack?: () => void; children: React.ReactNode }) {
+// A step of the pairing: it fades in when it replaces the last one (the step's key makes React mount it anew).
+// `footer`: the step's main action, pinned at the bottom above the home indicator (it stays in reach while the page scrolls).
+function Screen({ top, bottom, onBack, footer, children }: { top: number; bottom: number; onBack?: () => void; footer?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={[styles.bar, { paddingTop: top + space.s }]}>{onBack ? <BackButton place={t("mobile.connect.welcomeTitle")} onPress={onBack} /> : null}</View>
-      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <Animated.View entering={FadeIn.duration(200)} style={styles.screen}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={[styles.bar, { paddingTop: top + space.s }]}>{onBack ? <BackButton place={t("mobile.connect.welcomeTitle")} onPress={onBack} /> : null}</View>
+        <ScrollView contentContainerStyle={[styles.page, { paddingBottom: bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+        {footer ? <View style={[styles.stickyFooter, { paddingBottom: bottom + space.l }]}>{footer}</View> : null}
+      </KeyboardAvoidingView>
+    </Animated.View>
   )
 }
 
@@ -397,6 +442,9 @@ const styles = StyleSheet.create({
   bar: { minHeight: space.s, paddingHorizontal: margin.connect },
   page: { gap: space.l, paddingHorizontal: margin.connect, paddingTop: space.l },
   choices: { gap: space.m, marginTop: space.s },
+  fields: { gap: space.l },
+  actions: { gap: space.m },
+  stickyFooter: { paddingHorizontal: margin.connect, paddingTop: space.m },
   camera: { height: 300, borderRadius: radius.card, overflow: "hidden" },
   cameraOff: { borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, padding: space.l, gap: space.m, justifyContent: "center" },
   tip: { gap: space.xs, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface },

@@ -48,12 +48,13 @@ export const agents = sqliteTable("agents", {
   failover: text({ mode: "json" }).$type<ReadonlyArray<FailoverTarget>>().notNull().default([]), // alternatives in order (§6.1)
   access: text({ enum: ["workspace", "ask", "full"] }).notNull().default("workspace"), // §9.2, chosen only by you
   permissions: text({ mode: "json" }).$type<AgentPermissions>().notNull().default({ web: true, browser: true, grants: {}, always: [] }),
-  builtin: text({ enum: ["builder", "installer"] }), // Zorel's own agents (the Builder; the Installer, spec 017): not teammates, kept out of pickers
+  builtin: text({ enum: ["zorel", "installer"] }), // Zorel's own agents: Zorel (the built-in teammate) and the Installer (spec 017, hidden)
   archivedAt: integer("archived_at"), // archived: answers no one, out of lists; history kept
   monthlyTokens: integer("monthly_tokens"), // a month's (UTC) token limit; null: none
   replyTokens: integer("reply_tokens"), // one reply's token limit; null: none
   memory: text({ enum: ["auto", "ask", "read"] }).notNull().default("ask"), // what it does with what it learns
   knowledge: text({ enum: ["write", "read", "none"] }).notNull().default("read"), // its access to the pages (new agents: "write", set by createAgent)
+  color: text(), // a named hue or "#rrggbb" (contracts AgentColor); null: the hue of its place in the agents' order
   createdAt: integer("created_at").notNull()
 })
 
@@ -105,7 +106,6 @@ export const chats = sqliteTable("chats", {
   summary: text().notNull().default(""),
   summaryUntil: integer("summary_until").notNull().default(0),
   learnedUntil: integer("learned_until").notNull().default(0), // `at` of the last message learned from (a quiet chat learns before it summarizes)
-  failover: text({ mode: "json" }).$type<ReadonlyArray<FailoverTarget>>(), // null: the lead agent's list
   position: integer(), // manual order inside its group (project or General); null: by recent activity, above the placed ones
   worktree: text(), // a git worktree of the project the chat works in (its own branch); null: the project folder
   // Agents of this chat with a worktree of their own (spec 016: a second writer at work in the same folder at once):
@@ -329,7 +329,8 @@ export const steps = sqliteTable(
     startedAt: integer("started_at").notNull(),
     durationMs: integer("duration_ms"),
     changes: text().notNull().default("[]"), // JSON of FileChange[]
-    output: text().notNull().default("")
+    output: text().notNull().default(""),
+    line: integer(), // the line an edit starts at, when the engine knows it; null otherwise
   },
   (t) => [index("steps_by_turn").on(t.turnId, t.startedAt)]
 )
@@ -437,7 +438,11 @@ export const routines = sqliteTable("routines", {
   urgent: integer({ mode: "boolean" }).notNull().default(false), // a "needs you" pings even in quiet hours
   version: integer(), // spec 013: its flow's current version (routine_versions.n); null: a spec 012 routine
   schedule: text({ mode: "json" }).$type<RoutineSchedule>(), // spec 013: once or monthly; null: cron (or no clock)
-  watchEvery: integer("watch_every").notNull().default(5) // minutes between a watch's checks: 1, 5, 15 or 60
+  watchEvery: integer("watch_every").notNull().default(5), // minutes between a watch's checks: 1, 5, 15 or 60
+  // Where each run happens: its own chat ("own"), a chat the person picked ("chat", run_chat_id; its agent joins it),
+  // or a new chat per run ("new"). A picked chat deleted later falls back to its own.
+  runIn: text("run_in", { enum: ["own", "chat", "new"] }).notNull().default("own"),
+  runChatId: text("run_chat_id").references(() => chats.id, { onDelete: "set null" })
 })
 
 // Spec 013: each saved state of a routine's flow. A run keeps the version it started on.
@@ -477,7 +482,8 @@ export const routineRuns = sqliteTable(
     createdAt: integer("created_at").notNull(),
     startedAt: integer("started_at"),
     endedAt: integer("ended_at"),
-    version: integer() // spec 013: the flow version it runs on; null: the spec 012 path
+    version: integer(), // spec 013: the flow version it runs on; null: the spec 012 path
+    chatId: text("chat_id") // the chat it ran in (its routine's own, a picked one, or one made for it); null: its own
   },
   (t) => [index("routine_runs_queue").on(t.routineId, t.state, t.createdAt), index("routine_runs_by_time").on(t.createdAt)]
 )
