@@ -59,6 +59,8 @@ impl EventEmitter<ProjectEvent> for ProjectPage {}
 pub struct ProjectPage {
     store: Entity<Store>,
     id: String,
+    /// The fields hold this project's data. A page made before the project reached the store loads it once it arrives.
+    loaded: bool,
     /// Overview (0), Agents (1) or Tools (2).
     tab: usize,
     name: Entity<InputState>,
@@ -74,7 +76,13 @@ pub struct ProjectPage {
 
 impl ProjectPage {
     pub fn new(store: Entity<Store>, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            if !this.loaded {
+                this.reset(window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         let name = cx.new(|cx| InputState::new(window, cx));
         let path = cx.new(|cx| InputState::new(window, cx).placeholder(t!("workspace.folderPlaceholder").into_owned()));
         let brief = cx.new(|cx| {
@@ -91,6 +99,7 @@ impl ProjectPage {
         let mut this = Self {
             store,
             id,
+            loaded: false,
             tab: 0,
             name,
             path,
@@ -116,8 +125,10 @@ impl ProjectPage {
     /// The fields back to what the project holds.
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pr) = self.store.read(cx).projects.iter().find(|p| p.id == self.id).cloned() else {
+            self.loaded = false;
             return;
         };
+        self.loaded = true;
         self.name.update(cx, |i, cx| i.set_value(pr.name.clone(), window, cx));
         self.path
             .update(cx, |i, cx| i.set_value(pr.path.clone().unwrap_or_default(), window, cx));
@@ -661,8 +672,8 @@ impl ProjectPage {
                 crate::ui::scene::inset(
                     "project-agents-empty",
                     crate::ui::scene::Moment::Team,
-                    t!("project.ownAgentsHint").into_owned(),
-                    None,
+                    t!("project.ownAgentsEmpty").into_owned(),
+                    Some(t!("project.ownAgentsHint").into_owned().into()),
                     window,
                     cx,
                 )

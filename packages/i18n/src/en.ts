@@ -552,6 +552,7 @@ export const en = {
     inProject: "In this project",
     notInProject: "Not in this project",
     ownAgents: "This project's agents",
+    ownAgentsEmpty: "No agents only for this project yet.",
     ownAgentsHint: "They work only here. Global agents are on the Agents screen.",
     addTitle: "Add project",
     pathLabel: "Folder",

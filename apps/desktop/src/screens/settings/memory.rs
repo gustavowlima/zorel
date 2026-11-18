@@ -102,6 +102,7 @@ impl Settings {
             .w_full()
             .flex()
             .items_center()
+            .justify_start()
             .gap(px(space::X2))
             .min_h(px(crate::theme::tokens::CONTROL_H))
             .px(px(space::X3))

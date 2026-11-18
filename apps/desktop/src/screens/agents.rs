@@ -439,18 +439,16 @@ fn new_agent_items(project: Option<String>, go: Go, style: NewStyle, store: Opti
                 })
                 .icon(IconName::Sparkles);
         }
-        let menu = menu
-            .item(t!("agents.blank").into_owned(), move |window, cx| {
-                go_n(
-                    Route::NewAgent {
-                        project_id: project_n.clone(),
-                        team_id: None,
-                    },
-                    window,
-                    cx,
-                )
-            })
-            .icon(IconName::Pencil);
+        let menu = menu.item(t!("agents.blank").into_owned(), move |window, cx| {
+            go_n(
+                Route::NewAgent {
+                    project_id: project_n.clone(),
+                    team_id: None,
+                },
+                window,
+                cx,
+            )
+        });
         match &store {
             Some(store) => transfer::import_item(menu, store.clone(), project.clone(), go.clone()).build(),
             None => menu.build(),

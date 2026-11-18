@@ -386,7 +386,7 @@ impl Routines {
                 t!("routines.legend.planned").into_owned(),
             ))
             .child(legend(
-                div().w(px(space::X3)).h_0().border_t_1().border_color(p.border_strong),
+                div().w(px(space::X3)).h_0().border_t_1().border_color(p.text_dim),
                 t!("routines.legend.dayStart").into_owned(),
             ))
             .into_any_element()

@@ -651,7 +651,14 @@ impl Onboarding {
         let shown = self.leaving.unwrap_or(self.step);
         let content = self.step_view(shown, p, window, cx);
         let key = SharedString::from(format!("onb-stage-{}", self.visits));
-        let stage = div().absolute().inset_0().child(content);
+        // Below the band: the progress marks and the mark sit in it, never over a step's own title.
+        let stage = div()
+            .absolute()
+            .top(px(BAND_H))
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .child(content);
         let stage = match (self.leaving, &self.settling) {
             (Some(_), _) => motion::slide_out(stage, key, motion::STEP_OUT_MS, px(space::X7) * -self.dir),
             (None, Some(s)) => self.settle(stage, s.since, p, window, cx),
@@ -1030,7 +1037,16 @@ impl Onboarding {
                 div().flex().flex_wrap().gap(px(space::X2)).children(pills),
                 "ask-pills",
                 2,
-            ));
+            ))
+            // The same continue as the other steps: Enter goes on too, but the step shows its move.
+            .child(
+                Button::new("ask-continue", t!("firstRun.continue").into_owned())
+                    .trailing(IconName::ArrowRight)
+                    .variant(Variant::Primary)
+                    .size(Size::Lg)
+                    .disabled(self.template.is_none())
+                    .on_click(cx.listener(|this, _, _, cx| this.advance(cx))),
+            );
         div()
             .size_full()
             .flex()
@@ -1056,6 +1072,7 @@ impl Onboarding {
             return frame
                 .border_color(p.border)
                 .flex()
+                .flex_col()
                 .items_center()
                 .justify_center()
                 .p(px(space::X10))

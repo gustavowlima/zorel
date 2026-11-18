@@ -233,6 +233,8 @@ pub struct AgentPage {
     id: Option<String>,
     project: Option<String>,
     team: Option<String>,
+    /// The fields hold this agent's profile (or its draft). A page made before the agent reached the store takes it once.
+    adopted: bool,
     tab: Tab,
     name: Entity<InputState>,
     title: Entity<InputState>,
@@ -388,7 +390,8 @@ impl AgentPage {
                 this.keep(cx);
                 cx.notify();
             }),
-            cx.observe(&store, |this, _, cx| {
+            cx.observe_in(&store, window, |this, _, window, cx| {
+                this.adopt_when_it_arrives(window, cx);
                 this.keep(cx);
                 cx.notify();
             }),
@@ -402,6 +405,7 @@ impl AgentPage {
             }),
         ];
         let mut page = Self {
+            adopted: agent.is_some() || from_draft,
             store,
             id,
             project,
@@ -542,6 +546,16 @@ impl AgentPage {
         .detach();
     }
 
+    /// The agent of a page made before it reached the store (the page opens right after Create): its fields take what it
+    /// holds, once. A draft kept for this page was already loaded in the constructor.
+    fn adopt_when_it_arrives(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.adopted || self.id.is_none() || self.agent(cx).is_none() {
+            return;
+        }
+        self.adopted = true;
+        self.discard(window, cx);
+    }
+
     /// Back to what's saved.
     fn discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = self.saved(cx);
@@ -660,7 +674,11 @@ impl AgentPage {
         };
         let title = match a {
             Some(a) => a.name.clone(),
-            None => t!("agent.newTitle").into_owned(),
+            // A new agent's header carries the name as it is typed; the placeholder title until there is one.
+            None => match self.name.read(cx).value().trim() {
+                "" => t!("agent.newTitle").into_owned(),
+                typed => typed.to_string(),
+            },
         };
         let last = store
             .agents
@@ -1085,6 +1103,43 @@ mod tests {
     #[gpui_kit::test]
     async fn unsaved_edits_survive_leaving_the_page(cx: &mut TestAppContext) {
         edits_survive_leaving(cx);
+    }
+
+    // A saved agent opens with nothing to save: the form holds exactly what the agent holds.
+    fn a_saved_agent_opens_without_unsaved_changes(cx: &mut TestAppContext) {
+        let store = store(cx, |s| {
+            s.loaded = true;
+            s.agents = vec![agent("a1", "Atlas", json!([]))];
+        });
+        let (window, page) = page_in(cx, store, Some("a1".into()));
+        frame(cx, window);
+        let (draft, saved) = page.read_with(cx, |p, app| (p.draft(app).json(), p.saved(app).json()));
+        assert_eq!(draft, saved, "a saved agent's form differs from what it holds");
+    }
+
+    #[gpui_kit::test]
+    async fn saved_agents_open_clean(cx: &mut TestAppContext) {
+        a_saved_agent_opens_without_unsaved_changes(cx);
+    }
+
+    // The page opens right after Create, before the store holds the agent: when it arrives, the page takes its profile.
+    fn a_page_made_before_its_agent_arrives_takes_the_saved_profile(cx: &mut TestAppContext) {
+        let store = store(cx, |s| s.loaded = true);
+        let (window, page) = page_in(cx, store.clone(), Some("a1".into()));
+        frame(cx, window);
+        store.update(cx, |s, cx| {
+            s.agents = vec![agent("a1", "Atlas", json!([]))];
+            cx.notify();
+        });
+        cx.run_until_parked();
+        frame(cx, window);
+        let (draft, saved) = page.read_with(cx, |p, app| (p.draft(app).json(), p.saved(app).json()));
+        assert_eq!(draft, saved, "an arrived agent's form still differs from what it holds");
+    }
+
+    #[gpui_kit::test]
+    async fn a_page_made_before_its_agent_takes_the_saved_profile(cx: &mut TestAppContext) {
+        a_page_made_before_its_agent_arrives_takes_the_saved_profile(cx);
     }
 
     fn talk_continues_the_chat_or_asks_for_one(cx: &mut TestAppContext) {

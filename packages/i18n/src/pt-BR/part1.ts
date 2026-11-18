@@ -548,6 +548,7 @@ export const part1 = {
     inProject: "Neste projeto",
     notInProject: "Fora deste projeto",
     ownAgents: "Agentes deste projeto",
+    ownAgentsEmpty: "Nenhum agente só deste projeto ainda.",
     ownAgentsHint: "Eles trabalham só aqui. Os agentes globais ficam na tela Agentes.",
     addTitle: "Adicionar projeto",
     pathLabel: "Pasta",
