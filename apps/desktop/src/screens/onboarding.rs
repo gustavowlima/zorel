@@ -62,8 +62,6 @@ const FALLBACK_MODEL: &str = "claude-cli/sonnet";
 const AGY: &str = "agy";
 /// How long "Copied" stays on its button (the web's copy feedback).
 const COPIED_MS: u64 = 1200;
-/// The band over the steps (the mark and name, where you are, Back).
-const BAND_H: f32 = 56.;
 /// Scan: each thing found comes in this long after the one before it.
 const SCAN_EACH_MS: u64 = 500;
 /// How near (pixels, x + y + size) the flying face must come to its orbit point to hand over to the Orbit.
@@ -654,7 +652,7 @@ impl Onboarding {
         // Below the band: the progress marks and the mark sit in it, never over a step's own title.
         let stage = div()
             .absolute()
-            .top(px(BAND_H))
+            .top(px(tokens::BAND_H))
             .left_0()
             .right_0()
             .bottom_0()
@@ -1458,7 +1456,7 @@ impl Onboarding {
             .top_0()
             .left_0()
             .right_0()
-            .h(px(BAND_H))
+            .h(px(tokens::BAND_H))
             .px(px(space::X7))
             .flex()
             .items_center()

@@ -26,11 +26,12 @@ use crate::{
     route::Route,
     runtime,
     state::store::{Method, Store},
-    theme,
+    theme::{self, tokens},
     ui::{
         Action,
         button::{Button, Size},
         face::AgentFace,
+        icon::{self, icon},
         long_list::{CardEnds, LongList, card_row, keyed},
         menu::{self, Menu},
         space,
@@ -64,11 +65,33 @@ pub struct Routines {
     drag: Option<week::Drag>,
     /// One day column's width on the week, as it last drew (a drag's days are read from it).
     col_w: Rc<std::cell::Cell<f32>>,
+    /// The routine whose pause can be taken back (the toast's Undo), until another change or `TOAST_MS`.
+    undo: Option<String>,
+    /// Counts the changes that set `undo`, so an old toast's timer does not close a newer one.
+    undo_seq: u64,
 }
 
 const DAY_MS: f64 = 86_400_000.;
 /// The list's lane for a routine's time of day.
 const TIME_LANE: f32 = 56.;
+/// How long the pause toast stays.
+const TOAST_MS: u64 = 8_000;
+
+/// What a routine's status pill says: on, paused, or on and waiting for the person (one of its runs asks for approval).
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
+pub enum Status {
+    Active,
+    Paused,
+    Waiting,
+}
+
+pub fn status_of(enabled: bool, waiting: bool) -> Status {
+    match (enabled, waiting) {
+        (false, _) => Status::Paused,
+        (true, true) => Status::Waiting,
+        (true, false) => Status::Active,
+    }
+}
 
 /// The agenda's groups that aren't a day, in order, each with what puts a routine there.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -184,6 +207,8 @@ impl Routines {
             agenda: LongList::default(),
             drag: None,
             col_w: Rc::new(std::cell::Cell::new(0.)),
+            undo: None,
+            undo_seq: 0,
         };
         this.load_week(cx);
         this.load_servers(cx);
@@ -220,6 +245,30 @@ impl Routines {
 
     fn patch(&self, id: &str, body: Value, cx: &mut App) {
         patch_routine(&self.store, id, body, cx);
+    }
+
+    /// The switch: on or off. Pausing offers Undo in a toast, which closes by itself after `TOAST_MS`.
+    fn toggled(&mut self, id: &str, on: bool, cx: &mut Context<Self>) {
+        self.patch(id, json!({ "enabled": on }), cx);
+        self.undo_seq += 1;
+        self.undo = (!on).then(|| id.to_string());
+        cx.notify();
+        if on {
+            return;
+        }
+        let seq = self.undo_seq;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(TOAST_MS))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.undo_seq == seq {
+                    this.undo = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn run_now(&mut self, id: String, cx: &mut Context<Self>) {
@@ -287,10 +336,10 @@ impl Routines {
         // the faces and names of every group sit on the same line.
         let lane = groups.iter().any(|(g, _)| matches!(g, Group::Day(_)));
         // The groups and their routines are one long list (ui/long_list): a group's title, then its routines in a card.
-        let mut rows: Vec<(String, AgendaRow)> = Vec::new();
+        let mut rows: Vec<(String, AgendaRow)> = vec![("agenda-intro".into(), AgendaRow::Intro)];
         for (g, slots) in groups {
             let title = group_title(g, now);
-            let before = (!rows.is_empty()).then(|| px(space::X6));
+            let before = Some(px(space::X6));
             rows.push((keyed("agenda-title", &title), AgendaRow::Title { title, before }));
             let count = slots.len();
             for (i, (r, at)) in slots.into_iter().enumerate() {
@@ -303,6 +352,7 @@ impl Routines {
                     .flatten()
                     .collect::<Vec<_>>()
                     .join(" · ");
+                let status = status_of(r.enabled, store.approvals.iter().any(|a| a.chat_id == r.chat_id));
                 let ends = CardEnds {
                     first: i == 0,
                     last: i + 1 == count,
@@ -318,6 +368,7 @@ impl Routines {
                     lane,
                     ends,
                     before.is_some(),
+                    status,
                 );
                 let key = keyed(&format!("routine-{}", r.id), shape);
                 let row = AgendaRow::Routine {
@@ -329,6 +380,7 @@ impl Routines {
                     lane,
                     ends,
                     before,
+                    status,
                 };
                 rows.push((key, row));
             }
@@ -349,7 +401,56 @@ impl Routines {
             .pt(px(space::X6))
             .pb(px(space::X6));
         let page = crate::ui::motion::enter(page, "routines-view-list", crate::ui::motion::PAGE_MS, 6.);
-        div().id("routines").size_full().child(page).into_any_element()
+        let toast = self.undo.clone().map(|id| self.toast(id, window, cx));
+        div()
+            .id("routines")
+            .relative()
+            .size_full()
+            .child(page)
+            .children(toast)
+            .into_any_element()
+    }
+
+    /// The notice after a pause: what it means, and Undo (the one action), centred at the panel's foot.
+    fn toast(&self, id: String, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette(window);
+        let view = cx.entity().downgrade();
+        div()
+            .absolute()
+            .bottom(px(crate::theme::tokens::TOAST_BOTTOM))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
+                    .pl(px(space::X4))
+                    .pr(px(space::X2))
+                    .py(px(space::X2))
+                    .bg(p.bg_raised)
+                    .border_1()
+                    .border_color(p.border_strong)
+                    .rounded(px(tokens::RADIUS_MENU))
+                    .child(icon(IconName::CircleCheck, icon::MD).text_color(p.success))
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text)
+                            .child(t!("routines.toast.paused").into_owned()),
+                    )
+                    .child(
+                        Button::new("routines-undo", t!("routines.toast.undo").into_owned())
+                            .variant(crate::ui::button::Variant::Link)
+                            .size(Size::Sm)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| this.toggled(&id, true, cx));
+                            }),
+                    ),
+            )
+            .into_any_element()
     }
 
     /// What a routine's controls and menu do on the agenda, and on the week (which shares its menu).
@@ -384,7 +485,7 @@ impl Routines {
         let toggle: OnToggle = {
             let (view, id) = (view.clone(), id.clone());
             Rc::new(move |on: bool, _: &mut Window, cx: &mut App| {
-                let _ = view.update(cx, |this, cx| this.patch(&id, json!({ "enabled": on }), cx));
+                let _ = view.update(cx, |this, cx| this.toggled(&id, on, cx));
             })
         };
         RowActs {
@@ -436,6 +537,8 @@ pub(super) struct RowActs {
 /// tone of its face), or the error the page shows at its foot. `before` is the space above a row.
 #[derive(Clone)]
 enum AgendaRow {
+    /// The line under the page's title.
+    Intro,
     Title {
         title: String,
         before: Option<Pixels>,
@@ -450,6 +553,7 @@ enum AgendaRow {
         lane: bool,
         ends: CardEnds,
         before: Option<Pixels>,
+        status: Status,
     },
     Note {
         text: String,
@@ -468,6 +572,14 @@ fn agenda_row(
 ) -> AnyElement {
     let p = theme::palette(window);
     let (before, element): (Option<Pixels>, AnyElement) = match row {
+        AgendaRow::Intro => (
+            None,
+            div()
+                .type_size(Step::Body)
+                .text_color(p.text_muted)
+                .child(t!("routines.intro").into_owned())
+                .into_any_element(),
+        ),
         AgendaRow::Title { title, before } => {
             (*before, crate::ui::layout::heading(p, title.clone()).into_any_element())
         }
@@ -488,6 +600,7 @@ fn agenda_row(
             lane,
             ends,
             before,
+            status,
         } => {
             let lane_w = px(TIME_LANE);
             let mut lead = Vec::new();
@@ -505,6 +618,7 @@ fn agenda_row(
             lead.push(
                 AgentFace::new(SharedString::from(format!("routine-face-{}", routine.id)), *tone)
                     .size(crate::ui::face::FACE_M)
+                    .glow(false)
                     .into_any_element(),
             );
             // The hairline starts past the lane (when there is one) and the 28px face, as the card's rows do.
@@ -515,7 +629,18 @@ fn agenda_row(
             };
             let inset = px(space::X3) + lane_inset + px(space::X7) + px(space::X3);
             let acts = Routines::acts_for(view, routine, agent.clone());
-            let line = routine_row(routine, hint.clone(), lead, acts, store, window, cx);
+            let line = routine_line(
+                routine,
+                hint.clone(),
+                RowLook {
+                    status: Some(*status),
+                    lead,
+                },
+                acts,
+                store,
+                window,
+                cx,
+            );
             (*before, card_row(line, *ends, inset, p))
         }
     };
@@ -525,6 +650,7 @@ fn agenda_row(
         .into_any_element()
 }
 
+/// A routine's row on an agent's page: no status pill, no fixed height.
 pub(super) fn routine_row(
     r: &Routine,
     hint: String,
@@ -534,6 +660,26 @@ pub(super) fn routine_row(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    routine_line(r, hint, RowLook { status: None, lead }, acts, store, window, cx)
+}
+
+/// How a routine row looks: the status its pill shows (the agenda only) and the leading faces.
+struct RowLook {
+    status: Option<Status>,
+    lead: Vec<AnyElement>,
+}
+
+/// The row itself; the agenda passes the status its pill shows, and its row is the prototype's 96px.
+fn routine_line(
+    r: &Routine,
+    hint: String,
+    look: RowLook,
+    acts: RowActs,
+    store: &Entity<Store>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let RowLook { status, lead } = look;
     let p = theme::palette(window);
     let id = r.id.clone();
     let key = ElementId::from(SharedString::from(format!("routine-{id}")));
@@ -546,7 +692,8 @@ pub(super) fn routine_row(
         .items_center()
         .gap(px(space::X3))
         .px(px(space::X3))
-        .py(px(space::X2_5))
+        .when(status.is_some(), |d| d.min_h(px(crate::theme::tokens::ROUTINE_ROW_H)))
+        .when(status.is_none(), |d| d.py(px(space::X2_5)))
         .children(lead)
         .child(
             div()
@@ -569,6 +716,7 @@ pub(super) fn routine_row(
                         .child(hint),
                 ),
         )
+        .children(status.map(|s| status_pill(s, p)))
         .child(
             Button::icon_only(
                 SharedString::from(format!("routine-flow-{id}")),
@@ -608,6 +756,39 @@ pub(super) fn routine_row(
             cx,
         ));
     menu::on_right_click(&key, row, items, None, window, cx)
+}
+
+/// The status as icon plus word: success on a soft wash, paused muted, waiting amber (the only amber: it needs the person).
+fn status_pill(status: Status, p: &tokens::Palette) -> AnyElement {
+    let (name, word, color, wash) = match status {
+        Status::Active => (
+            IconName::CircleCheck,
+            "routines.status.active",
+            p.success,
+            p.success_soft,
+        ),
+        Status::Paused => (IconName::Pause, "routines.status.paused", p.text_muted, p.bg_control),
+        Status::Waiting => (
+            IconName::CircleAlert,
+            "routines.status.waiting",
+            p.warning,
+            crate::ui::motion::fade(p.warning, 0.14),
+        ),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(space::X1_5))
+        .px(px(space::X2_5))
+        .py(px(space::X1))
+        .rounded_full()
+        .bg(wash)
+        .text_color(color)
+        .type_size(Step::Label)
+        .child(icon(name, icon::XS))
+        .child(t!(word).into_owned())
+        .into_any_element()
 }
 
 /// A routine's ⋯ and right-click menu: Run now, its steps, its chat, its history, its agent (when given), its call
@@ -736,6 +917,14 @@ mod tests {
             "{} of 500 routines mounted at the end",
             end.len()
         );
+    }
+
+    #[test]
+    fn a_routine_is_paused_when_off_and_waiting_only_when_on() {
+        use super::{Status, status_of};
+        assert_eq!(status_of(false, true), Status::Paused);
+        assert_eq!(status_of(true, true), Status::Waiting);
+        assert_eq!(status_of(true, false), Status::Active);
     }
 
     #[test]

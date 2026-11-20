@@ -37,6 +37,8 @@ pub struct AgentFace {
     state: FaceState,
     /// A solid colour instead of the hue's tint, and the ring cut out of what's behind it (an illustration).
     solid: Option<(Rgba, Rgba)>,
+    /// A halo of the face's own hue behind it, for the faces that stand out.
+    glow: bool,
 }
 
 impl AgentFace {
@@ -47,12 +49,19 @@ impl AgentFace {
             size: FACE_S,
             state: FaceState::Idle,
             solid: None,
+            glow: false,
         }
     }
 
     /// Filled with `color`, a ring of `cut` (the background behind it) around it.
     pub fn solid(mut self, color: Rgba, cut: Rgba) -> Self {
         self.solid = Some((color, cut));
+        self
+    }
+
+    /// The agent's hue as a halo behind the face: a 4px ring at 14% and a soft glow at 35%.
+    pub fn glow(mut self, on: bool) -> Self {
+        self.glow = on;
         self
     }
 
@@ -281,13 +290,36 @@ impl RenderOnce for AgentFace {
         // Where it was drawn, so it knows where to look next frame.
         div()
             .flex_none()
+            .relative()
             .on_children_prepainted(move |b, _, cx| {
-                if let Some(b) = b.first() {
+                // The face is the last child: the halo, when there is one, comes before it.
+                if let Some(b) = b.last() {
                     cx.default_global::<Gaze>().faces.insert(id.clone(), *b);
                 }
             })
+            .when(self.glow && !zorel, |d| d.child(halo_disc(hue)))
             .child(face)
     }
+}
+
+/// The halo: a disc behind the face, a 4px ring at 14% and a soft glow at 35% in its hue. It is a circle of its own: a
+/// shadow on the face squares off around its spread, because the spread does not follow the corner radius.
+fn halo_disc(hue: Rgba) -> impl IntoElement {
+    div()
+        .absolute()
+        .left(px(-crate::theme::tokens::HALO_RING))
+        .top(px(-crate::theme::tokens::HALO_RING))
+        .right(px(-crate::theme::tokens::HALO_RING))
+        .bottom(px(-crate::theme::tokens::HALO_RING))
+        .rounded_full()
+        .bg(Rgba { a: 0.14, ..hue })
+        .shadow(vec![BoxShadow {
+            color: Rgba { a: 0.35, ..hue }.into(),
+            offset: point(Pixels::ZERO, px(crate::theme::tokens::HALO_GLOW_Y)),
+            blur_radius: px(crate::theme::tokens::HALO_GLOW_BLUR),
+            spread_radius: Pixels::ZERO,
+            inset: false,
+        }])
 }
 
 /// The working ring on its own (a step, a status line).

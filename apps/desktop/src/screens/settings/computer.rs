@@ -16,7 +16,7 @@ use rust_i18n::t;
 use serde_json::json;
 use zorel_model::computer as rules;
 
-use super::row_in;
+use crate::ui::layout::power_row;
 use crate::{
     net::{
         http::Http,
@@ -396,13 +396,14 @@ impl OwnComputer {
         let lead = icon(IconName::Server, icon::MD)
             .text_color(p.text_muted)
             .into_any_element();
-        let mut rows = vec![row_in(
-            Some(lead),
+        // The agent's tools page draws its rows with `power_row` (the same lead column and centring as the other rows).
+        let mut rows = vec![power_row(
+            lead,
             t!("computer.own").into_owned(),
             self.hint(),
             choice.into_any_element(),
-            space::X3,
-            if warn { p.warning } else { p.text_muted },
+            warn,
+            p,
         )];
         if self.own == Own::Container && self.engine_ready() {
             rows.push(self.container_block(window, cx));

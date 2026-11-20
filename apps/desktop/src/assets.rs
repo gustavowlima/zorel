@@ -204,6 +204,16 @@ pub fn connector_mark(id: &str) -> Option<&'static str> {
 }
 
 /// A provider's tile colour (its brand's; a black brand on a dark graphite so it shows on the canvas).
+/// The tile's background and logo colour for a provider mark: the brand tint with a white logo, except a brand whose
+/// original logo sits on a light tile (ChatGPT, the codex mark), which is white with a dark mark.
+pub fn tile_colours(path: &str) -> (u32, u32) {
+    const LIGHT: [(&str, u32, u32); 1] = [("providers/codex.svg", 0xFFFFFF, 0x0B0C10)];
+    LIGHT
+        .iter()
+        .find(|(p, _, _)| *p == path)
+        .map_or((provider_tint(path), 0xFFFFFF), |(_, bg, fg)| (*bg, *fg))
+}
+
 pub fn provider_tint(path: &str) -> u32 {
     const TINTS: [(&str, u32); 8] = [
         ("providers/claude.svg", 0xD97757),
@@ -357,6 +367,19 @@ fn thin(svg: Cow<'static, [u8]>) -> Cow<'static, [u8]> {
 const STROKE_2: &str = "stroke-width=\"2\"";
 const STROKE: &str = "stroke-width=\"1.6\"";
 
+/// Icons the app names that the gpui-kit set does not serve (its loader fails on them, which blanked the icon): the app ships them.
+const ICONS: &[(&str, &[u8])] = &[
+    ("icons/app-window.svg", include_bytes!("../assets/icons/app-window.svg")),
+    ("icons/download.svg", include_bytes!("../assets/icons/download.svg")),
+    ("icons/puzzle.svg", include_bytes!("../assets/icons/puzzle.svg")),
+    (
+        "icons/sliders-horizontal.svg",
+        include_bytes!("../assets/icons/sliders-horizontal.svg"),
+    ),
+    ("icons/sparkles.svg", include_bytes!("../assets/icons/sparkles.svg")),
+    ("icons/upload.svg", include_bytes!("../assets/icons/upload.svg")),
+];
+
 pub struct Assets;
 
 impl AssetSource for Assets {
@@ -373,7 +396,11 @@ impl AssetSource for Assets {
         {
             return Ok(Some(Cow::Borrowed(mark)));
         }
-        let own = DEVICES.iter().find(|(p, _)| *p == path).map(|(_, b)| Cow::Borrowed(*b));
+        let own = DEVICES
+            .iter()
+            .chain(ICONS.iter())
+            .find(|(p, _)| *p == path)
+            .map(|(_, b)| Cow::Borrowed(*b));
         let bytes = match own {
             Some(bytes) => Some(bytes),
             None => match ZorelIcons.load(path)? {
@@ -394,6 +421,141 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use gpui_kit::AssetSource as _;
+
+    #[test]
+    fn every_icon_the_app_names_loads() {
+        use gpui_kit::assets::IconName;
+        let icons = [
+            IconName::AlarmClock,
+            IconName::AppWindow,
+            IconName::ArrowLeft,
+            IconName::ArrowRight,
+            IconName::ArrowUp,
+            IconName::Bell,
+            IconName::Bold,
+            IconName::Box,
+            IconName::Brain,
+            IconName::Calendar,
+            IconName::CaseSensitive,
+            IconName::ChartColumn,
+            IconName::Check,
+            IconName::ChevronDown,
+            IconName::ChevronLeft,
+            IconName::ChevronRight,
+            IconName::ChevronUp,
+            IconName::CircleAlert,
+            IconName::CircleCheck,
+            IconName::CircleStop,
+            IconName::CircleX,
+            IconName::Clock,
+            IconName::Close,
+            IconName::Code,
+            IconName::Compass,
+            IconName::Copy,
+            IconName::CornerDownRight,
+            IconName::Diff,
+            IconName::Download,
+            IconName::Ellipsis,
+            IconName::ExternalLink,
+            IconName::Eye,
+            IconName::File,
+            IconName::FileArchive,
+            IconName::FileBadge,
+            IconName::FileBox,
+            IconName::FileBraces,
+            IconName::FileCode,
+            IconName::FileCog,
+            IconName::FileDiff,
+            IconName::FileImage,
+            IconName::FileKey,
+            IconName::FileLock,
+            IconName::FileMusic,
+            IconName::FileSpreadsheet,
+            IconName::FileTerminal,
+            IconName::FileText,
+            IconName::FileVideoCamera,
+            IconName::Folder,
+            IconName::FolderOpen,
+            IconName::Funnel,
+            IconName::Gauge,
+            IconName::GitBranch,
+            IconName::GitPullRequest,
+            IconName::Globe,
+            IconName::GripVertical,
+            IconName::Heading1,
+            IconName::Heading2,
+            IconName::Heading3,
+            IconName::House,
+            IconName::Inbox,
+            IconName::Info,
+            IconName::Italic,
+            IconName::KeyRound,
+            IconName::Layers,
+            IconName::LayoutGrid,
+            IconName::Link,
+            IconName::List,
+            IconName::ListFilter,
+            IconName::ListOrdered,
+            IconName::LogIn,
+            IconName::Maximize2,
+            IconName::MessageCircle,
+            IconName::Minimize2,
+            IconName::Minus,
+            IconName::Monitor,
+            IconName::Moon,
+            IconName::MousePointerClick,
+            IconName::NotebookPen,
+            IconName::Orbit,
+            IconName::PanelBottom,
+            IconName::PanelLeftClose,
+            IconName::PanelLeftOpen,
+            IconName::PanelRight,
+            IconName::Pause,
+            IconName::Pencil,
+            IconName::Pin,
+            IconName::PinOff,
+            IconName::Play,
+            IconName::Plug,
+            IconName::Plus,
+            IconName::Puzzle,
+            IconName::Quote,
+            IconName::RefreshCw,
+            IconName::Regex,
+            IconName::Save,
+            IconName::Search,
+            IconName::Send,
+            IconName::Server,
+            IconName::Settings,
+            IconName::Shield,
+            IconName::ShieldAlert,
+            IconName::ShieldCheck,
+            IconName::SlidersHorizontal,
+            IconName::Sparkles,
+            IconName::Split,
+            IconName::SquareCode,
+            IconName::SquarePen,
+            IconName::SquareTerminal,
+            IconName::Sun,
+            IconName::Timer,
+            IconName::Trash,
+            IconName::TriangleAlert,
+            IconName::Undo2,
+            IconName::Unlink,
+            IconName::Unplug,
+            IconName::Upload,
+            IconName::Users,
+            IconName::WholeWord,
+            IconName::Workflow,
+            IconName::Wrench,
+            IconName::Zap,
+        ];
+        let missing: Vec<String> = icons
+            .into_iter()
+            .map(|icon| icon.path().to_string())
+            .filter(|path| !matches!(super::Assets.load(path), Ok(Some(_))))
+            .collect();
+        assert!(missing.is_empty(), "icons that do not load: {missing:?}");
+    }
 
     #[test]
     fn every_file_icon_is_bundled() {

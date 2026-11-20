@@ -344,6 +344,36 @@ impl FolderBrowser {
     }
 }
 
+/// The folder button beside a path field: opens the system's picker and writes the chosen folder into `target`
+/// (typing the path stays possible). This computer's folders only: on a team server the field's folder is the
+/// server's, which the system's picker can't see.
+pub fn browse_button(id: &'static str, target: &Entity<InputState>) -> Button {
+    let target = target.clone();
+    Button::icon_only(id, IconName::FolderOpen, t!("paths.browse").into_owned())
+        .variant(Variant::Secondary)
+        .size(Size::Sm)
+        .on_click(move |_, window, cx| {
+            let picked = cx.prompt_for_paths(PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: None,
+            });
+            let target = target.clone();
+            window
+                .spawn(cx, async move |cx| {
+                    let Ok(Ok(Some(paths))) = picked.await else { return };
+                    let Some(dir) = paths.first() else { return };
+                    let dir = dir.to_string_lossy().to_string();
+                    let _ = cx.update(|window, cx| {
+                        target.update(cx, |input, cx| input.set_value(dir, window, cx));
+                        window.refresh();
+                    });
+                })
+                .detach();
+        })
+}
+
 /// "/Users/me/dev" → "~/dev".
 fn tilde(path: &str, home: &str) -> String {
     match path.strip_prefix(home) {

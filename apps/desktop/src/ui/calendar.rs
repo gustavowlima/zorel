@@ -66,7 +66,9 @@ impl RenderOnce for DatePicker {
         let trigger = DateTrigger {
             id: SharedString::from(format!("{}-trigger", self.id)).into(),
             name: self.name,
-            value: self.chosen.map(|day| format::weekday_date(calendar::at_noon(day), lang)),
+            value: self
+                .chosen
+                .map(|day| format::weekday_date(calendar::at_noon(day), lang)),
             open: false,
         };
         let key = self.id.to_string();

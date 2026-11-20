@@ -182,6 +182,31 @@ pub(crate) fn tag(id: String, text: String, hint: String, p: &Palette) -> AnyEle
         .into_any_element()
 }
 
+/// Zorel's tile: its mark on a control fill, as wide as a face (the frame's "Zorel" row).
+fn zorel_tile(p: &Palette) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(crate::ui::face::FACE_M))
+        .rounded(px(crate::theme::tokens::RADIUS_SEG))
+        .bg(p.bg_control)
+        .text_color(p.text)
+        .child(
+            svg()
+                .path(crate::assets::LOGO)
+                .size(px(crate::ui::face::FACE_M) - px(space::X3))
+                .text_color(p.text),
+        )
+        .into_any_element()
+}
+
+/// A group's or a section's hint: small, muted (the frame's 12.5px line under a heading).
+pub(crate) fn hint(text: String, p: &Palette) -> Div {
+    div().type_size(Step::Small).text_color(p.text_muted).child(text)
+}
+
 /// One agent as a row of a group (the Agents screen, a project's Agents tab). `last`: the only teammate, which has no ⋯.
 pub(crate) fn agent_row(
     store: &Entity<Store>,
@@ -221,9 +246,16 @@ pub(crate) fn agent_row(
         .or_else(|| (!agent.title.is_empty()).then(|| agent.title.clone()))
         .or_else(|| (!agent.description.is_empty()).then(|| agent.description.clone()))
         .unwrap_or_else(|| agent.instructions.lines().next().unwrap_or_default().to_string());
-    let face = AgentFace::new(SharedString::from(format!("agents-face-{}", agent.id)), tone)
-        .size(crate::ui::face::FACE_M)
-        .state(state);
+    // Zorel is the logo tile (the frame's), never a face; every other agent is a face, with no glow in a list.
+    let face: AnyElement = if zorel {
+        zorel_tile(p)
+    } else {
+        AgentFace::new(SharedString::from(format!("agents-face-{}", agent.id)), tone)
+            .size(crate::ui::face::FACE_M)
+            .state(state)
+            .glow(false)
+            .into_any_element()
+    };
     let id = agent.id.clone();
     let mut tags: Vec<AnyElement> = Vec::new();
     if backups > 0 && !zorel {
@@ -323,7 +355,15 @@ pub(crate) fn agent_row(
         .gap(px(space::X1))
         .children(watch)
         .child(gear)
-        .when(!last, |d| d.child(more));
+        // A row with no menu (Zorel) keeps the menu's slot, so the gear sits in the same column as on every other row.
+        .child(if last {
+            div()
+                .flex_none()
+                .size(px(crate::theme::tokens::CONTROL_H_XS))
+                .into_any_element()
+        } else {
+            more.into_any_element()
+        });
     let row = NavRow::new(SharedString::from(format!("agent-nav-{id}")), agent.name.clone())
         .leading(face)
         .detail(line, (state == FaceState::Waiting).then_some(p.warning))
@@ -364,10 +404,10 @@ pub(crate) fn group(
                 .child(crate::ui::layout::heading(p, title).flex_1())
                 .children(action),
         )
-        .when_some(hint, |d, h| d.child(crate::ui::field::hint(h, p)))
+        .when_some(hint, |d, h| d.child(self::hint(h, p)))
         .when(!rows.is_empty(), |d| {
-            // The hairline starts where a row's words do (past its 28px face).
-            d.child(crate::screens::settings::list(String::new(), rows, 52., p))
+            // The hairline starts at the face's left edge, as the frame draws it.
+            d.child(crate::screens::settings::list(String::new(), rows, space::X4, p))
         })
         .into_any_element()
 }
@@ -439,16 +479,18 @@ fn new_agent_items(project: Option<String>, go: Go, style: NewStyle, store: Opti
                 })
                 .icon(IconName::Sparkles);
         }
-        let menu = menu.item(t!("agents.blank").into_owned(), move |window, cx| {
-            go_n(
-                Route::NewAgent {
-                    project_id: project_n.clone(),
-                    team_id: None,
-                },
-                window,
-                cx,
-            )
-        });
+        let menu = menu
+            .item(t!("agents.blank").into_owned(), move |window, cx| {
+                go_n(
+                    Route::NewAgent {
+                        project_id: project_n.clone(),
+                        team_id: None,
+                    },
+                    window,
+                    cx,
+                )
+            })
+            .icon(IconName::Plus);
         match &store {
             Some(store) => transfer::import_item(menu, store.clone(), project.clone(), go.clone()).build(),
             None => menu.build(),
@@ -572,6 +614,7 @@ impl Agents {
         .chain(projects.into_iter().map(|(id, name)| (id, name, None)))
         .collect();
         let mut rows: Vec<(String, Row)> = Vec::new();
+        rows.push((keyed("agents-intro", 0), Row::Intro));
         // Zorel, pinned on top (its own card, no group): always there, it builds and tunes the team.
         if let Some(zorel) = store
             .agents
@@ -648,41 +691,38 @@ impl Agents {
         let list = self.list.list(rows, move |row, window, cx| {
             agents_row(row, &store_rows, &go_rows, &view, window, cx)
         });
-        let header = div()
-            .w_full()
-            .max_w(px(crate::ui::layout::PAGE_W))
-            .mx_auto()
-            .px(px(space::X6))
-            .pt(px(space::X6))
-            .pb(px(space::X6))
-            .flex()
-            .flex_col()
-            .gap(px(space::X6))
-            .child(
-                div()
-                    .type_size(Step::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("agents.subtitle").into_owned()),
-            )
-            .children(search_field)
-            .when(empty, |c| {
-                c.child(crate::ui::scene::empty(
-                    "agents-empty",
-                    crate::ui::scene::Moment::Team,
-                    t!("agents.empty").into_owned(),
-                    Some(t!("agents.emptyHint").into_owned().into()),
-                    window,
-                    cx,
-                ))
-            })
-            .when(none_shown, |c| {
-                c.child(
-                    div()
-                        .py(px(space::X6))
-                        .text_color(p.text_muted)
-                        .child(t!("agents.noMatch").into_owned()),
-                )
-            });
+        // The header keeps only what stays in view (the search, the empty states); the description scrolls as the list's first row.
+        let header = (search_field.is_some() || empty || none_shown).then(|| {
+            div()
+                .w_full()
+                .max_w(px(crate::ui::layout::PAGE_W))
+                .mx_auto()
+                .px(px(space::X6))
+                .pt(px(space::X6))
+                .pb(px(space::X4))
+                .flex()
+                .flex_col()
+                .gap(px(space::X4))
+                .children(search_field)
+                .when(empty, |c| {
+                    c.child(crate::ui::scene::empty(
+                        "agents-empty",
+                        crate::ui::scene::Moment::Team,
+                        t!("agents.empty").into_owned(),
+                        Some(t!("agents.emptyHint").into_owned().into()),
+                        window,
+                        cx,
+                    ))
+                })
+                .when(none_shown, |c| {
+                    c.child(
+                        div()
+                            .py(px(space::X6))
+                            .text_color(p.text_muted)
+                            .child(t!("agents.noMatch").into_owned()),
+                    )
+                })
+        });
         let body = if loaded {
             div()
                 .flex_1()
@@ -708,7 +748,7 @@ impl Agents {
             .size_full()
             .flex()
             .flex_col()
-            .child(header)
+            .children(header)
             .child(body)
     }
 }
@@ -717,6 +757,7 @@ impl Agents {
 /// `before` is the space above the row: the groups are spaced, and a card's first row follows its title and hint.
 #[derive(Clone)]
 enum Row {
+    Intro,
     Teams,
     Title {
         title: String,
@@ -743,7 +784,7 @@ enum GroupAction {
 }
 
 /// A group as the list's rows: its title (with its action on the right), its hint under it, then its agents as one card.
-/// The spacing is the group block's: a title sits 24px below what comes before it, a hint and the card 8px below.
+/// The spacing is the group block's: a title sits 20px below what comes before it, a hint and the card 8px below.
 fn group_rows(
     rows: &mut Vec<(String, Row)>,
     id: &str,
@@ -754,7 +795,7 @@ fn group_rows(
     only_teammate: bool,
 ) {
     let has_rows = !agents.is_empty();
-    let before_title = (!rows.is_empty()).then(|| px(space::X6));
+    let before_title = (!rows.is_empty()).then(|| px(space::X5));
     let title_key = keyed(
         &format!("title-{id}"),
         (&title, &action, has_rows || hint.is_some(), before_title.is_some()),
@@ -818,7 +859,17 @@ fn agents_row(
 ) -> AnyElement {
     let p = theme::palette(window);
     let (before, element): (Option<Pixels>, AnyElement) = match row {
-        Row::Teams => (Some(px(space::X6)), teams::section(store, go, window, cx)), // below Zorel's card
+        Row::Intro => (
+            None,
+            div()
+                .pt(px(space::X6))
+                .pb(px(space::X4))
+                .type_size(Step::Body)
+                .text_color(p.text_muted)
+                .child(t!("agents.subtitle").into_owned())
+                .into_any_element(),
+        ),
+        Row::Teams => (Some(px(space::X5)), teams::section(store, go, window, cx)), // below Zorel's card
         Row::Title { title, action, before } => {
             let action = action.as_ref().map(|action| match action {
                 GroupAction::New { project, name } => NewAgentMenu::new(
@@ -857,22 +908,15 @@ fn agents_row(
                 .children(action);
             (*before, head.into_any_element())
         }
-        Row::Hint { text, before } => (
-            Some(*before),
-            div()
-                .type_size(Step::Body)
-                .text_color(p.text_dim)
-                .child(text.clone())
-                .into_any_element(),
-        ),
+        Row::Hint { text, before } => (Some(*before), hint(text.clone(), p).into_any_element()),
         Row::Agent {
             agent,
             ends,
             only_teammate,
             before,
         } => {
-            // The hairline starts where a row's words do (past its 28px face): the card's inset is the face and its gaps.
-            let inset = px(space::X3) + px(space::X7) + px(space::X3);
+            // The hairline starts at the face's left edge and runs under the model, as the frame draws it.
+            let inset = px(space::X4);
             let line = agent_row(store, agent, *only_teammate, go, window, cx);
             (*before, card_row(line, *ends, inset, p))
         }
@@ -1027,8 +1071,8 @@ mod tests {
         });
         let (window, agents, _) = screen(cx, store);
         frame(cx, window);
+        // The first frame mounts the rows in view: the description now leads the list, so the ninth agent is below it.
         assert!(window_has(cx, window, "agent-nav-a0"));
-        assert!(window_has(cx, window, "agent-nav-a8"));
         cx.update_window(window.into(), |_, window, cx| {
             agents.update(cx, |this, cx| {
                 let search = this
@@ -1124,5 +1168,23 @@ mod tests {
     #[gpui_kit::test]
     async fn a_team_member_joins_at_the_end_and_leaves_when_unticked(cx: &mut TestAppContext) {
         member_joins_and_leaves(cx);
+    }
+
+    fn no_team_says_what_a_team_is(cx: &mut TestAppContext) {
+        let store = store(cx, |s| {
+            s.loaded = true;
+            s.agents = vec![agent("a1", "Atlas", None)];
+        });
+        let (window, _, _) = screen(cx, store);
+        frame(cx, window);
+        assert!(
+            window_has(cx, window, "teams-empty"),
+            "with no team, the Teams section says what a team is instead of a header with nothing under it"
+        );
+    }
+
+    #[gpui_kit::test]
+    async fn an_empty_teams_section_says_what_a_team_is(cx: &mut TestAppContext) {
+        no_team_says_what_a_team_is(cx);
     }
 }

@@ -73,21 +73,30 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 11] = [
+    // The prototype's order. Appearance and Channels are not in it (the app is dark only for now, and the frame has no
+    // Channels tab): their code stays, with no way in. Team is a team server's only.
+    pub const ALL: [Section; 9] = [
         Section::General,
         Section::Team,
         Section::Phone,
         Section::Providers,
         Section::Connectors,
         Section::Skills,
-        Section::Appearance,
-        Section::Channels,
         Section::Processes,
         Section::Storage,
         Section::Audit,
     ];
 
     /// Its i18n key under settings.*.
+    /// The section's name in the sub-nav and search: General and Phone are catalogue groups, so their name is `.title`.
+    fn label(self) -> String {
+        match self {
+            Section::General => t!("settings.general.title").into_owned(),
+            Section::Phone => t!("settings.phone.title").into_owned(),
+            other => t!(format!("settings.{}", other.key())).into_owned(),
+        }
+    }
+
     fn key(self) -> &'static str {
         match self {
             Section::General => "general",
@@ -107,11 +116,11 @@ impl Section {
     fn icon(self) -> gpui_kit::component::Icon {
         let name = match self {
             Section::Phone => return icon::device(crate::net::link::DeviceKind::Phone, icon::MD),
-            Section::General => IconName::Settings,
+            Section::General => IconName::SlidersHorizontal,
             Section::Team => IconName::Users,
             Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
-            Section::Skills => IconName::Layers, // not the Memory's brain: the sidebar already has it
+            Section::Skills => IconName::Puzzle, // not the Memory's brain: the sidebar already has it
             Section::Appearance => IconName::Sun,
             Section::Processes => IconName::Gauge,
             Section::Channels => IconName::Send,
@@ -122,7 +131,9 @@ impl Section {
     }
 }
 
-const MAX_RUNNING: [u32; 8] = [0, 1, 2, 3, 4, 6, 8, 12];
+/// Agents at once: no limit (0), then 1 to 12 (the prototype's list).
+const MAX_RUNNING: [u32; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
 const PER_CHAT: [u32; 7] = [0, 1, 2, 3, 4, 6, 8];
 
 /// About's update check: not asked yet, asking, or what the feed answered (shell/updates.rs `Answer`).
@@ -139,11 +150,42 @@ fn about_hint(about: About) -> String {
     match about {
         About::Idle => t!("appearance.versionHint").into_owned(),
         About::Checking => t!("appearance.checking").into_owned(),
-        About::Answered(Answer::Latest) => t!("appearance.upToDate").into_owned(),
+        About::Answered(Answer::Latest) => t!("settings.general.updates.latest").into_owned(),
         About::Answered(Answer::Found) => t!("appearance.updateFound").into_owned(),
         About::Answered(Answer::Failed) => t!("appearance.checkFailed").into_owned(),
         About::Answered(Answer::Unsupported) => t!("appearance.checkUnsupported").into_owned(),
     }
+}
+
+/// The interface language: the system's, or one chosen (each in its own words, so it can be found whatever the
+/// current one is). Applied at once, kept in this computer's preferences.
+fn language_select(current: &str) -> Select {
+    let option = |id: &str, label: String| SelectOption {
+        id: id.into(),
+        label: label.into(),
+        mark: select::Mark::None,
+        ..Default::default()
+    };
+    Select::new(
+        "settings-language",
+        t!("appearance.language").into_owned(),
+        vec![
+            option("system", t!("appearance.languageSystem").into_owned()),
+            option("en", "English".into()),
+            option("pt-BR", "Português (Brasil)".into()),
+        ],
+        if current.is_empty() {
+            "system".to_string()
+        } else {
+            current.to_string()
+        },
+        Rc::new(|v, _, cx| {
+            Prefs::update(cx, |p| p.language = v.to_string());
+            crate::i18n::set(v);
+            cx.refresh_windows();
+        }),
+    )
+    .filled()
 }
 
 pub struct Settings {
@@ -214,8 +256,12 @@ pub(crate) fn confirm_window(
 ) {
     use gpui_kit::component::WindowExt as _;
     let then = Rc::new(then);
+    // The confirm action takes the focus when the dialog opens: Enter confirms, Escape cancels.
+    let focus = cx.focus_handle();
+    let confirm_focus = focus.clone();
     window.open_dialog(cx, move |dialog, window, _| {
         let then = then.clone();
+        let focus = confirm_focus.clone();
         crate::ui::dialog::sheet(
             dialog,
             window,
@@ -229,6 +275,7 @@ pub(crate) fn confirm_window(
                         .on_click(|_, window, cx| window.close_dialog(cx))
                         .into_any_element(),
                     crate::ui::button::Button::new("confirm", action.clone())
+                        .focus_handle(&focus)
                         .variant(crate::ui::button::Variant::Destructive)
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
@@ -239,6 +286,7 @@ pub(crate) fn confirm_window(
             },
         )
     });
+    focus.focus(window, cx);
 }
 
 impl Settings {
@@ -352,42 +400,7 @@ impl Settings {
     fn appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let local = Prefs::get(cx).clone();
-        let language = Select::new(
-            "settings-language",
-            t!("appearance.language").into_owned(),
-            vec![
-                SelectOption {
-                    id: "system".into(),
-                    label: t!("appearance.languageSystem").into_owned().into(),
-                    mark: select::Mark::None,
-                    ..Default::default()
-                },
-                // Each language in its own words, so it can be found whatever the current one is.
-                SelectOption {
-                    id: "en".into(),
-                    label: "English".into(),
-                    mark: select::Mark::None,
-                    ..Default::default()
-                },
-                SelectOption {
-                    id: "pt-BR".into(),
-                    label: "Português (Brasil)".into(),
-                    mark: select::Mark::None,
-                    ..Default::default()
-                },
-            ],
-            if local.language.is_empty() {
-                "system".to_string()
-            } else {
-                local.language.clone()
-            },
-            Rc::new(|v, _, cx| {
-                Prefs::update(cx, |p| p.language = v.to_string());
-                crate::i18n::set(v);
-                cx.refresh_windows();
-            }),
-        )
-        .filled();
+        let language = language_select(&local.language);
         let steps = bare(
             "settings-live-steps",
             t!("appearance.liveSteps").into_owned(),
@@ -456,7 +469,7 @@ impl Settings {
         let view = cx.entity().downgrade();
         let login_switch = bare(
             "settings-open-at-login",
-            t!("appearance.openAtLogin").into_owned(),
+            t!("settings.general.startup.login").into_owned(),
             login,
             Rc::new(move |on, _, cx| {
                 let done = crate::shell::system::set_open_at_login(on);
@@ -470,7 +483,7 @@ impl Settings {
         );
         let awake = bare(
             "settings-keep-awake",
-            t!("appearance.keepAwake").into_owned(),
+            t!("settings.general.startup.awake").into_owned(),
             Prefs::get(cx).keep_awake,
             Rc::new(|on, _, cx| {
                 Prefs::update(cx, |p| p.keep_awake = on);
@@ -481,39 +494,53 @@ impl Settings {
         );
         vec![
             row(
-                t!("appearance.openAtLogin").into_owned(),
+                t!("settings.general.startup.login").into_owned(),
                 t!("appearance.openAtLoginHint").into_owned(),
                 login_switch,
                 p,
             ),
             row(
-                t!("appearance.keepAwake").into_owned(),
-                t!("appearance.keepAwakeHint").into_owned(),
+                t!("settings.general.startup.awake").into_owned(),
+                t!("settings.general.startup.awakeHint").into_owned(),
                 awake,
                 p,
             ),
         ]
     }
 
-    /// About: the version, what the last check said, and Check for updates (the app's update model, shell/updates.rs).
+    /// Updates: the version, what the last check said (the status when it is the latest: icon and word), and Check now
+    /// (the app's update model, shell/updates.rs).
     fn about_group(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let checking = self.about == About::Checking;
         let view = cx.entity().downgrade();
-        let check = Button::new("settings-check-updates", t!("appearance.checkUpdates").into_owned())
-            .variant(Variant::Secondary)
-            .size(Size::Sm)
-            .disabled(checking)
-            .on_click(move |_, _, cx| {
-                let _ = view.update(cx, |this, cx| this.check_updates(cx));
+        let check = Button::new(
+            "settings-check-updates",
+            t!("settings.general.updates.check").into_owned(),
+        )
+        .variant(Variant::Secondary)
+        .size(Size::Sm)
+        .disabled(checking)
+        .on_click(move |_, _, cx| {
+            let _ = view.update(cx, |this, cx| this.check_updates(cx));
+        })
+        .into_any_element();
+        let latest = self.about == About::Answered(Answer::Latest);
+        let control = div()
+            .flex()
+            .items_center()
+            .gap(px(space::X2))
+            .when(latest, |d| {
+                d.child(status(IconName::Check, t!("appearance.upToDate").into_owned(), p))
             })
+            .child(check)
             .into_any_element();
         group(
-            t!("appearance.about").into_owned(),
+            t!("settings.general.updates.group").into_owned(),
             vec![row(
-                t!("appearance.version", version = env!("CARGO_PKG_VERSION")).into_owned(),
+                t!("settings.general.updates.version", version = env!("CARGO_PKG_VERSION")).into_owned(),
                 about_hint(self.about),
-                check,
+                control,
                 p,
             )],
             p,
@@ -545,6 +572,18 @@ impl Settings {
 
     /// Your day (parity 2.3): the zone, the day start and the quiet hours the engine keeps. The view draws its own
     /// group (title, hint and card), so it is mounted as is once the preferences arrive.
+    /// The time-zone select for the language group, from the Your day entity this page shows (made once, from the profile).
+    fn zone_select(&mut self, cx: &mut Context<Self>) -> Option<Select> {
+        let prefs = self.prefs.as_ref()?;
+        let profile = &prefs.time_profile;
+        let store = self.store.clone();
+        let day = self
+            .your_day
+            .get_or_insert_with(|| cx.new(|_| crate::screens::home::your_day::YourDay::new(store, Some(profile))))
+            .clone();
+        day.update(cx, |day, cx| day.zone_select(cx))
+    }
+
     fn your_day_group(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(prefs) = self.prefs.as_ref() else {
             return div().into_any_element();
@@ -603,16 +642,47 @@ impl Settings {
             prefs.as_ref().map_or(0, |p| p.max_per_chat as u32),
             cx,
         );
+        let local = Prefs::get(cx).clone();
+        let mut language_rows = vec![row(
+            t!("settings.general.language.title").into_owned(),
+            t!("settings.general.language.hint").into_owned(),
+            language_select(&local.language).into_any_element(),
+            p,
+        )];
+        // The time zone sits under the language: the same control as the Your day card (one entity, one save path).
+        if let Some(zone) = self.zone_select(cx) {
+            language_rows.push(row(
+                t!("day.zone").into_owned(),
+                String::new(),
+                zone.into_any_element(),
+                p,
+            ));
+        }
+        let language = group(t!("settings.general.language.group").into_owned(), language_rows, p);
+        // The prototype's groups first, in its order; what the code has beyond them (backup models, memory, your
+        // day, servers) sits between Agents and Updates.
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X10))
+            .gap(px(space::X3))
+            .child(
+                div()
+                    .type_step(Step::Title)
+                    .child(t!("settings.general.title").into_owned()),
+            )
+            .child(language)
+            .child(group(
+                t!("settings.general.startup.group").into_owned(),
+                self.startup_rows(window, cx),
+                p,
+            ))
+            .child(self.notify_group(window, cx))
             .child(group(
                 t!("agentsLimit.title").into_owned(),
                 vec![
                     row(
                         t!("agentsLimit.atOnce").into_owned(),
-                        t!("agentsLimit.atOnceHint").into_owned(),
+                        t!("settings.general.agents.atOnceHint").into_owned(),
                         at_once.into_any_element(),
                         p,
                     ),
@@ -627,17 +697,34 @@ impl Settings {
             ))
             .child(self.backups_group(window, cx))
             .child(self.memory_group(window, cx))
-            .child(self.notify_group(window, cx))
             .child(self.your_day_group(cx))
             .child(self.places_group(window, cx))
-            .child(group(
-                t!("appearance.startup").into_owned(),
-                self.startup_rows(window, cx),
-                p,
-            ))
             .child(self.about_group(window, cx))
+            // The last card ends well above the panel's bottom edge.
+            .pb(px(space::X5))
             .into_any_element()
     }
+}
+
+/// A status: a pill with its tone's soft wash, always icon and word (never colour alone).
+pub(crate) fn status_tone(mark: IconName, label: String, fg: Rgba, wash: Rgba) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .h(px(space::X6))
+        .px(px(space::X2_5))
+        .rounded_full()
+        .bg(wash)
+        .text_color(fg)
+        .type_step(Step::Label)
+        .child(icon(mark, icon::XS))
+        .child(label)
+}
+
+/// A success status (connected, up to date).
+pub(crate) fn status(mark: IconName, label: String, p: &theme::tokens::Palette) -> Div {
+    status_tone(mark, label, p.success, p.success_soft)
 }
 
 /// The hairline between setting rows: quieter than a border (it groups a control with its row, nothing more).
@@ -679,13 +766,13 @@ fn titled(
     div()
         .flex()
         .flex_col()
-        .gap(px(space::X3))
+        .gap(px(space::X2))
         .children(head(title, hint, action, p).map(|h| search::mark(&anchor, h.into_any_element())))
         .child(body)
 }
 
 /// The card of a group: the rows on the surface, a hairline between them that starts `inset` px in.
-fn card(rows: Vec<AnyElement>, inset: f32, p: &theme::tokens::Palette) -> Div {
+pub(crate) fn card(rows: Vec<AnyElement>, inset: f32, p: &theme::tokens::Palette) -> Div {
     let last = rows.len().saturating_sub(1);
     div()
         .flex()
@@ -695,6 +782,7 @@ fn card(rows: Vec<AnyElement>, inset: f32, p: &theme::tokens::Palette) -> Div {
         .bg(p.bg_surface)
         .border_1()
         .border_color(p.border)
+        .shadow(vec![crate::ui::layout::lit_top(p)])
         .children(rows.into_iter().enumerate().map(|(i, r)| {
             div().child(r).when(i < last, |d| {
                 d.child(div().h(px(1.)).ml(px(inset)).mr(px(space::X2)).bg(divider(p)))
@@ -739,11 +827,6 @@ pub(crate) fn note(text: String, p: &theme::tokens::Palette) -> AnyElement {
         .text_color(p.text_muted)
         .child(text)
         .into_any_element()
-}
-
-/// A titled block that isn't a list (a form's fields): the heading, then the body.
-pub(crate) fn block(title: String, body: impl IntoElement, p: &theme::tokens::Palette) -> Div {
-    titled(title, None, None, body, p)
 }
 
 /// Setting rows (a control on the right of each): the same card as `list`, a hairline between rows.
@@ -826,9 +909,9 @@ pub(crate) fn row_in(
     setting_row(lead, title, hint, hint_tone, control, Vec::new(), side)
 }
 
-/// The SettingRow (DESIGN.md › Pages). The control sits on the title's line: its box is one body line high and centres
-/// it, so a switch, a small button and a select all share the title's centre (a taller control spills evenly into the
-/// row's padding, never into the text). A title alone stays centred in the row. On a column too narrow for the text
+/// The SettingRow (DESIGN.md › Pages). Every row has the same padding (X3 above and below) and the control is centred
+/// against the whole text block (title, hint, actions), so a switch, a small button and a select share the text's
+/// centre whether it has one line or three, and never touch the hairline above or below. On a column too narrow for the text
 /// (`layout::LIST_W`) and the control side by side, the control wraps under the text.
 fn setting_row(
     lead: Option<AnyElement>,
@@ -839,16 +922,15 @@ fn setting_row(
     actions: Vec<AnyElement>,
     side: f32,
 ) -> AnyElement {
-    let lone = hint.is_empty() && actions.is_empty();
     let anchor = title.clone();
     let row = div()
         .flex()
         .flex_wrap()
-        .map(|d| if lone { d.items_center() } else { d.items_start() })
+        .items_center()
         .gap_x(px(space::X6))
         .gap_y(px(space::X2))
         .min_h(px(theme::tokens::ROW_H))
-        .py(px(space::X2_5))
+        .py(px(space::X3))
         .px(px(side))
         .child(
             div()
@@ -886,14 +968,7 @@ fn setting_row(
                         }),
                 ),
         )
-        .child(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .h(px(crate::theme::tokens::LEADING_BODY))
-                .child(control),
-        )
+        .child(div().flex_none().flex().items_center().child(control))
         .into_any_element();
     search::mark(&anchor, row)
 }
@@ -950,7 +1025,7 @@ impl Settings {
                 div()
                     .id(SharedString::from(format!("settings-nav-{}", s.key())))
                     .role(Role::Tab)
-                    .aria_label(t!(format!("settings.{}", s.key())).into_owned())
+                    .aria_label(s.label())
                     .aria_selected(active)
                     .flex()
                     .items_center()
@@ -958,12 +1033,19 @@ impl Settings {
                     .h(px(crate::theme::tokens::NAV_H))
                     .px(px(space::X2_5))
                     .rounded(px(crate::theme::tokens::RADIUS_ROW))
-                    .map(|d| crate::ui::layout::chosen(d, active, p))
+                    // The selected item: the active wash and a 1px line; the others keep a clear line of the same width.
+                    .border_1()
+                    .border_color(if active {
+                        p.border_strong
+                    } else {
+                        crate::ui::motion::fade(p.border_strong, 0.)
+                    })
+                    .when(active, |d| d.bg(p.control_active))
                     .text_color(if active { p.text } else { p.text_secondary })
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
                     .child(s.icon().text_color(if active { p.text } else { p.text_muted }))
-                    .child(div().flex_1().child(t!(format!("settings.{}", s.key())).into_owned()))
+                    .child(div().flex_1().child(s.label()))
                     .children(
                         counts
                             .iter()
@@ -1005,9 +1087,12 @@ impl Settings {
                     .flex()
                     .flex_col()
                     .flex_none()
-                    .w(px(224.))
+                    // 24 + the 220 column + 12: the divider sits 256 in, the search field 16 from the top.
+                    .w(px(crate::theme::tokens::SETTINGS_NAV_W) + px(space::X6) + px(space::X3))
                     .gap(px(space::X0_5))
-                    .p(px(space::X3))
+                    .pt(px(space::X4))
+                    .pl(px(space::X6))
+                    .pr(px(space::X3))
                     .border_r_1()
                     .border_color(p.border)
                     .child(find)
@@ -1023,10 +1108,11 @@ impl Settings {
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(crate::ui::layout::PAGE_W))
+                            .max_w(px(crate::theme::tokens::SETTINGS_CONTENT_W) + px(space::X6) * 2.)
                             .mx_auto()
-                            .px(px(space::X8))
-                            .py(px(space::X6))
+                            .px(px(space::X6))
+                            .pt(px(space::X10))
+                            .pb(px(space::X6))
                             .flex()
                             .flex_col()
                             .gap(px(space::X6))

@@ -20,6 +20,7 @@ pub struct Palette {
     pub bg_raised: Rgba,
     pub bg_control: Rgba,
     pub bg_control_hover: Rgba,
+    pub control_active: Rgba,
     pub bg_hover: Rgba,
     pub bg_field: Rgba,
     pub bg_code: Rgba,
@@ -43,12 +44,17 @@ pub struct Palette {
     pub wait_soft: Rgba,
     pub danger: Rgba,
     pub danger_soft: Rgba,
+    pub success_soft: Rgba,
     pub diff_add: Rgba,
     pub diff_del: Rgba,
     pub on_accent: Rgba,
     pub bg_float: Rgba,
     pub highlight: Rgba,
+    /// The light on a card's top edge (the 1px inset line of `layout::lit_top`); stronger than `highlight` so it reads.
+    pub top_light: Rgba,
     pub overlay: Rgba,
+    pub provider_anthropic: Rgba,
+    pub focus: Rgba,
     pub agent_1: Rgba,
     pub agent_2: Rgba,
     pub agent_3: Rgba,
@@ -68,10 +74,10 @@ const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Rgba {
 }
 
 pub const DARK: Palette = Palette {
-    eye: rgba(0.9647, 0.9686, 0.9843, 1.0),
-    bg_frame: rgba(0.051, 0.051, 0.0627, 1.0),
+    eye: rgba(0.0431, 0.0471, 0.0627, 1.0),
+    bg_frame: rgba(0.0431, 0.0471, 0.0627, 1.0),
     bg_glass: rgba(0.0549, 0.0549, 0.0706, 0.84),
-    bg_canvas: rgba(0.0745, 0.0784, 0.0941, 1.0),
+    bg_canvas: rgba(0.0706, 0.0784, 0.098, 1.0),
     series_1: rgba(0.2235, 0.5294, 0.898, 1.0),
     series_2: rgba(0.851, 0.349, 0.149, 1.0),
     series_3: rgba(0.098, 0.6196, 0.4392, 1.0),
@@ -79,41 +85,47 @@ pub const DARK: Palette = Palette {
     series_5: rgba(0.8353, 0.3176, 0.5059, 1.0),
     series_6: rgba(0.0, 0.5137, 0.0, 1.0),
     series_7: rgba(0.5647, 0.5216, 0.9137, 1.0),
-    bg_surface: rgba(0.102, 0.1059, 0.1255, 1.0),
+    bg_surface: rgba(0.098, 0.1059, 0.1294, 1.0),
     bg_raised: rgba(0.1294, 0.1333, 0.1569, 1.0),
-    bg_control: rgba(0.8235, 0.8392, 0.9412, 0.075),
-    bg_control_hover: rgba(0.8235, 0.8392, 0.9412, 0.1),
+    bg_control: rgba(0.9098, 0.9333, 1.0, 0.07),
+    bg_control_hover: rgba(0.9098, 0.9333, 1.0, 0.09),
+    control_active: rgba(0.9098, 0.9333, 1.0, 0.12),
     bg_hover: rgba(0.0902, 0.0941, 0.1098, 1.0),
     bg_field: rgba(0.8235, 0.8392, 0.9412, 0.035),
-    bg_code: rgba(0.0627, 0.0667, 0.0784, 1.0),
-    border: rgba(0.8431, 0.8549, 0.9412, 0.075),
-    border_strong: rgba(0.8431, 0.8549, 0.9412, 0.11),
+    bg_code: rgba(0.0549, 0.0627, 0.0784, 1.0),
+    border: rgba(0.9098, 0.9333, 1.0, 0.07),
+    border_strong: rgba(0.9098, 0.9333, 1.0, 0.11),
     select: rgba(0.5098, 0.5804, 0.9216, 0.13),
     select_line: rgba(0.5882, 0.6471, 0.9412, 0.18),
-    text: rgba(0.9608, 0.9608, 0.9686, 1.0),
-    text_secondary: rgba(0.8118, 0.8157, 0.8471, 1.0),
-    text_muted: rgba(0.5843, 0.5882, 0.6235, 1.0),
-    text_dim: rgba(0.4902, 0.4941, 0.5373, 1.0),
+    text: rgba(0.9529, 0.9529, 0.9647, 1.0),
+    text_secondary: rgba(0.7686, 0.7686, 0.8078, 1.0),
+    text_muted: rgba(0.5569, 0.5608, 0.6078, 1.0),
+    text_dim: rgba(0.5412, 0.5451, 0.5922, 1.0),
     accent: rgba(0.1647, 0.4157, 0.9412, 1.0),
     accent_hover: rgba(0.1333, 0.349, 0.8392, 1.0),
-    accent_text: rgba(0.502, 0.6824, 1.0, 1.0),
+    accent_text: rgba(0.4784, 0.6627, 1.0, 1.0),
     accent_soft: rgba(0.1647, 0.4157, 0.9412, 0.16),
     accent_faint: rgba(0.1647, 0.4157, 0.9412, 0.08),
     accent_line: rgba(0.1647, 0.4157, 0.9412, 0.35),
     success: rgba(0.3843, 0.8118, 0.6078, 1.0),
     success_faint: rgba(0.3843, 0.8118, 0.6078, 0.07),
-    warning: rgba(0.9412, 0.7216, 0.3529, 1.0),
+    warning: rgba(0.9333, 0.6627, 0.3686, 1.0),
     wait_soft: rgba(0.9412, 0.7216, 0.3529, 0.12),
     danger: rgba(0.949, 0.4902, 0.4902, 1.0),
-    danger_soft: rgba(0.949, 0.4902, 0.4902, 0.16),
+    danger_soft: rgba(0.949, 0.4902, 0.4902, 0.14),
+    success_soft: rgba(0.3843, 0.8118, 0.6078, 0.14),
     diff_add: rgba(0.3843, 0.8118, 0.6078, 0.1),
     diff_del: rgba(0.949, 0.4902, 0.4902, 0.1),
     on_accent: rgba(1.0, 1.0, 1.0, 1.0),
     // What floats (menus, selects, popovers, chart tooltips): the surface tone, deeper than the old raised grey, so a
     // menu reads as its own layer by its strong line and shadow instead of a washed-out grey (owner, 2026-11-17).
-    bg_float: rgba(0.102, 0.1059, 0.1255, 1.0),
-    highlight: rgba(1.0, 1.0, 1.0, 0.05),
+    bg_float: rgba(0.098, 0.1059, 0.1294, 1.0),
+    highlight: rgba(1.0, 1.0, 1.0, 0.04),
+    top_light: rgba(1.0, 1.0, 1.0, 0.16),
     overlay: rgba(0.0, 0.0, 0.0, 0.6),
+    // The model glyph's colour (the prototype's provider Anthropic) and the keyboard focus ring.
+    provider_anthropic: rgba(0.851, 0.4667, 0.3412, 1.0),
+    focus: rgba(0.4784, 0.6627, 1.0, 0.72),
     agent_1: rgba(0.7137, 0.6392, 0.9412, 1.0),
     agent_2: rgba(0.2784, 0.7804, 0.7804, 1.0),
     agent_3: rgba(0.9255, 0.5765, 0.6588, 1.0),
@@ -165,6 +177,12 @@ pub const CONTROL_H_SM: f32 = 30.0;
 pub const CONTROL_H_XS: f32 = 26.0;
 /// px
 pub const CONTROL_H_LG: f32 = 44.0;
+/// px: how far a small button's 44px hit box reaches past its drawn box, each side (the layout keeps the drawn size).
+pub const HIT_REACH_XS: f32 = (CONTROL_H_LG - CONTROL_H_XS) / 2.0;
+/// px
+pub const HIT_REACH_SM: f32 = (CONTROL_H_LG - CONTROL_H_SM) / 2.0;
+/// px
+pub const HIT_REACH_MD: f32 = (CONTROL_H_LG - CONTROL_H) / 2.0;
 /// px
 pub const FIELD_H: f32 = 40.0;
 /// px
@@ -187,6 +205,16 @@ pub const RADIUS_CARD: f32 = 18.0;
 pub const INSET_CARD: f32 = 8.0;
 /// px
 pub const RADIUS_SHEET: f32 = 22.0;
+/// The dialog sheet's corner (the prototype's dialog); bottom sheets keep RADIUS_SHEET.
+/// px
+pub const RADIUS_DIALOG: f32 = 16.0;
+/// The menu, toast and floating panel corner.
+/// px
+pub const RADIUS_MENU: f32 = 14.0;
+/// px: a floating list's most visible height before it scrolls (a long @ list).
+pub const MENU_MAX_H: f32 = 280.0;
+/// px: the 1px rule of borders, hairlines and a card's top light.
+pub const HAIRLINE: f32 = 1.0;
 /// px
 pub const RADIUS_TAG: f32 = 6.0;
 /// fraction of the box
@@ -201,3 +229,37 @@ pub const EYE_LIFT: f32 = 0.06;
 pub const RING_W: f32 = 1.5;
 /// ms
 pub const RING_TURN: f32 = 1600.0;
+/// px: the chat's user bubble max width
+pub const CHAT_BUBBLE_MAX_W: f32 = 520.0;
+/// px: Home's reading column (the prototype's: left 374, width 712)
+pub const HOME_COLUMN_W: f32 = 712.0;
+/// px: a routine's row in the list card (the prototype's 96px rows)
+pub const ROUTINE_ROW_H: f32 = 96.0;
+/// px: the routines toast's gap to the panel's bottom
+pub const TOAST_BOTTOM: f32 = 22.0;
+/// px: the band over the onboarding steps (the mark and name, where you are, Back)
+pub const BAND_H: f32 = 56.0;
+/// px: the settings page's sub-nav column
+pub const SETTINGS_NAV_W: f32 = 220.0;
+/// px: the settings page's content column, centred in the space right of the sub-nav (wider than the prototype's 620 by owner request).
+pub const SETTINGS_CONTENT_W: f32 = 760.0;
+/// px: Settings > Phone's QR white tile (the prototype's 176; the code keeps its quiet zone inside it)
+pub const PHONE_QR_SIZE: f32 = 176.0;
+/// px: the numbered chip of a Phone step
+pub const PHONE_CHIP: f32 = 22.0;
+/// px: the device's icon tile on Phone
+pub const PHONE_TILE: f32 = 36.0;
+/// px: the dialog's float shadow (0 24px 48px -12px): vertical offset
+pub const DIALOG_SHADOW_Y: f32 = 24.0;
+/// px: the dialog's float shadow: blur radius
+pub const DIALOG_SHADOW_BLUR: f32 = 48.0;
+/// px: the dialog's float shadow: spread, applied negated (-12)
+pub const DIALOG_SHADOW_SPREAD: f32 = 12.0;
+/// px: the face halo's ring spread
+pub const HALO_RING: f32 = 4.0;
+/// px: the face halo's glow vertical offset
+pub const HALO_GLOW_Y: f32 = 8.0;
+/// px: the face halo's glow blur radius
+pub const HALO_GLOW_BLUR: f32 = 28.0;
+/// px: the face halo's glow spread, applied negated (-4)
+pub const HALO_GLOW_SPREAD: f32 = 4.0;

@@ -39,18 +39,6 @@ impl AgentPage {
             now.sort_by_key(|(st, _, _)| !matches!(st.state, ChatStatusState::Waiting));
             now
         };
-        let view = cx.entity().downgrade();
-        let talk = {
-            let view = view.clone();
-            Button::new("agent-work-talk", t!("agent.work.talk", name = a.name).into_owned())
-                .icon(IconName::MessageCircle)
-                .variant(Variant::Secondary)
-                .size(Size::Sm)
-                .on_click(move |_, _, cx| {
-                    let _ = view.update(cx, |this, cx| this.talk(cx));
-                })
-                .into_any_element()
-        };
         let now_rows: Vec<AnyElement> = now
             .iter()
             .map(|(st, chat, place)| {
@@ -94,7 +82,8 @@ impl AgentPage {
         let now_list = layout::section(
             p,
             t!("agent.work.now").into_owned(),
-            Some(talk),
+            // The page header holds the one primary "talk": this section does not repeat it.
+            None,
             list(String::new(), now_body, space::X3, p),
         );
         // Sessions: the runs the engine keeps (the newest 200), each opening its chat.

@@ -49,6 +49,7 @@ mod send;
 pub mod side;
 mod task;
 mod transcript;
+mod tray;
 mod work;
 
 use self::{
@@ -97,9 +98,6 @@ use crate::{
     },
 };
 
-/// The timeline's column (prototype: a comfortable reading width).
-/// The conversation's column: wide enough to use a big window, still a comfortable line; narrower windows wrap.
-const COLUMN: f32 = crate::ui::layout::PANEL_W;
 /// A reply continues the previous one (no face, no name) when the same agent answers within this.
 const CONTINUES_MS: f64 = 5. * 60. * 1000.;
 /// Frames a revealed delta takes to show (the web's ~6).
@@ -152,7 +150,7 @@ impl RowView {
 fn frame_row(body: AnyElement, key: &str, fresh: bool) -> AnyElement {
     let row = div()
         .w_full()
-        .max_w(px(COLUMN))
+        .max_w(px(crate::ui::layout::PAGE_W))
         .mx_auto()
         .px(px(space::X6))
         .py(px(space::X2_5))
@@ -199,6 +197,8 @@ pub struct ChatScreen {
     pending_reveal: Option<String>,
     /// The request whose answer did not land (the store's `DecisionMissed`): the tray says it is gone (parity 2.8).
     approval_gone: Option<String>,
+    /// Which decision the pending tray shows (tray.rs).
+    tray_at: usize,
     composer: Entity<Composer>,
     /// The chat's background processes, counted in its header (parity 6.30).
     pub processes: Entity<processes::ChatProcesses>,
@@ -325,23 +325,42 @@ impl ChatScreen {
         // The context is a signal the tools row reads, so the composer depends on it and not on the chat (the chat
         // keeps it current, see `context`). A chat has no access level: each agent works at its own (on its page).
         let usage: Signal<Option<crate::net::types::ContextUsage>> = Signal::new(None);
-        let (tools, chat) = (model.clone(), cx.entity().downgrade());
+        let (tools, chat, access_store, access_chat) =
+            (model.clone(), cx.entity().downgrade(), store.clone(), chat_id.clone());
         let usage_read = usage.clone();
         composer.update(cx, |c, _| {
             c.set_tools(Rc::new(move |window, cx| {
                 let context = usage_read.with(|u| u.clone());
                 let dev = crate::state::prefs::Prefs::get(cx).advanced;
                 let meter = context::meter(chat.clone(), context, dev, window);
-                // Under the box: who may do what and how full the context is on the left, the model on the right.
+                // The chat's access chip opens the lead's page, where its access is set.
+                let lead = {
+                    let s = access_store.read(cx);
+                    s.chat(&access_chat).and_then(|c| c.agent_ids.first().cloned())
+                };
+                let to = chat.clone();
+                let access = Button::new("chat-access", t!("chat.access").into_owned())
+                    .icon(IconName::Shield)
+                    .size(Size::Sm)
+                    .disabled(lead.is_none())
+                    .on_click(move |_, _, cx| {
+                        if let Some(id) = lead.clone() {
+                            let _ = to.update(cx, |_, cx| {
+                                cx.emit(ChatEvent::Navigate(crate::route::Route::Agent { id }))
+                            });
+                        }
+                    });
+                // Under the box (prototype): the model, the chat's access, and at the far right the context ring.
                 div()
                     .w_full()
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(space::X1))
-                    .child(meter)
-                    .child(div().flex_1())
+                    .gap(px(space::X2))
                     .child(tools.clone())
+                    .child(access)
+                    .child(div().flex_1())
+                    .child(meter)
                     .into_any_element()
             }))
         });
@@ -451,6 +470,7 @@ impl ChatScreen {
             scrolled_up: false,
             pending_reveal: None,
             approval_gone: None,
+            tray_at: 0,
             composer,
             placeholder_for: None,
             model,
@@ -757,7 +777,9 @@ impl ChatScreen {
         agents
             .iter()
             .skip(1)
-            .find(|a| answered.as_deref() == Some(a.id.as_str()) && named.contains(&crate::state::crew::handle_of(&a.name)))
+            .find(|a| {
+                answered.as_deref() == Some(a.id.as_str()) && named.contains(&crate::state::crew::handle_of(&a.name))
+            })
             .map(|a| a.name.clone())
     }
 
@@ -860,6 +882,79 @@ impl ChatScreen {
             .collect()
     }
 
+    /// The conversation's header (prototype): the lead's face with its glow, its name, its role and when it joined, and
+    /// "Waiting for you" (icon and word) while a decision is open. None for a chat with nobody.
+    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = theme::palette(window);
+        let store = self.store.read(cx);
+        let chat = store.chat(&self.chat_id)?;
+        let agent = store.agent(chat.agent_ids.first()?)?;
+        let since = format::time(chat.created_at, format::now_ms(), format::lang());
+        let line = if agent.title.is_empty() {
+            t!("chat.header.since", time = since).into_owned()
+        } else {
+            t!("chat.header.role", role = agent.title, time = since).into_owned()
+        };
+        let waiting = !self.feed.log.borrow().approvals.is_empty();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X2))
+                .w_full()
+                .max_w(px(crate::ui::layout::PAGE_W))
+                .mx_auto()
+                .px(px(space::X6))
+                .pt(px(space::X10))
+                .child(
+                    AgentFace::new(
+                        SharedString::from(format!("chat-head-face-{}", agent.id)),
+                        store.tone(Some(&agent.id)),
+                    )
+                    .size(face::FACE_M)
+                    .glow(true),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(space::X0_5))
+                        .child(
+                            div()
+                                .truncate()
+                                .type_size(TypeScale::Body)
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(p.text)
+                                .child(agent.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .type_size(TypeScale::Small)
+                                .text_color(p.text_muted)
+                                .child(line),
+                        ),
+                )
+                .when(waiting, |r| {
+                    r.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(space::X1_5))
+                            .type_size(TypeScale::Small)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(p.warning)
+                            .child(icon(IconName::CircleAlert, icon::XS))
+                            .child(t!("approval.waiting").into_owned()),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+
     /// What waits above the box: approvals and questions of this chat and the queue (Stop is in the reply and the box).
     fn bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(window);
@@ -874,7 +969,10 @@ impl ChatScreen {
             .cloned()
             .collect();
         let mut cards: Vec<AnyElement> = Vec::new();
-        for a in &approvals {
+        // A question keeps its card with the answer box; the yes-or-no decisions go to the tray, one at a time.
+        let (questions, decisions): (Vec<_>, Vec<_>) = approvals.iter().cloned().partition(approval::is_question);
+        let tray = self.tray(&decisions, window, cx);
+        for a in &questions {
             let answer =
                 approval::is_question(a).then(|| approval::answer_box(&mut self.answers, &a.id, 1, window, cx));
             let store = self.store.clone();
@@ -1042,7 +1140,7 @@ impl ChatScreen {
             .flex_col()
             .gap(px(space::X2))
             .w_full()
-            .max_w(px(COLUMN))
+            .max_w(px(crate::ui::layout::PAGE_W))
             .mx_auto()
             .px(px(space::X6))
             // The composer keeps the window card's inset from its bottom edge (its corners are concentric with the card's).
@@ -1054,6 +1152,7 @@ impl ChatScreen {
             .children(sent)
             .children(queue)
             .children(self.who_continues(window, cx))
+            .children(tray)
             .child(self.composer.clone())
     }
 }
@@ -1081,7 +1180,7 @@ impl ChatScreen {
             t!("builder.changePlaceholder").into_owned()
         } else {
             match self.follow_up_name(cx).or_else(|| lead.clone()) {
-                Some(name) => t!("composer.placeholderFor", name = name).into_owned(),
+                Some(name) => t!("chat.replyTo", name = name).into_owned(),
                 None => t!("composer.placeholder").into_owned(),
             }
         };
@@ -1090,6 +1189,7 @@ impl ChatScreen {
             self.composer.update(cx, |c, cx| c.set_placeholder(hint, window, cx));
         }
         let bottom = self.bottom(window, cx);
+        let header = self.header(window, cx);
         let editor = self.editor(window, cx);
         let crew = self.crew_drawer(window, cx);
         let viewer = self.viewer(window, cx);
@@ -1130,6 +1230,7 @@ impl ChatScreen {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .children(header)
                     .child(self.transcript.clone().cached(transcript::place()))
                     .child(bottom),
             )

@@ -57,6 +57,72 @@ pub(super) fn glyph_of(tool: &str) -> IconName {
     }
 }
 
+/// A step as the prototype's activity row: its glyph, its label and a status pill (icon and word, never colour alone).
+fn step_row(s: &Step, waits: bool, p: &Palette) -> AnyElement {
+    let label = s.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| {
+        if s.args.is_empty() {
+            s.tool.clone()
+        } else {
+            s.args.clone()
+        }
+    });
+    // (glyph, word, text, fill): amber only for "waiting for you".
+    let (glyph, word, ink, fill) = match (&s.status, waits && s.tool == "run") {
+        (_, true) => (
+            IconName::CircleAlert,
+            t!("approval.waiting").into_owned(),
+            p.warning,
+            p.wait_soft,
+        ),
+        (StepStatus::Error, _) => (
+            IconName::CircleX,
+            t!("activity.failedStep").into_owned(),
+            p.danger,
+            p.danger_soft,
+        ),
+        (StepStatus::Refused, _) => (
+            IconName::CircleAlert,
+            t!("activity.refusedStep").into_owned(),
+            p.warning,
+            p.wait_soft,
+        ),
+        (StepStatus::Ok, _) => (
+            IconName::Check,
+            t!("chat.step.done").into_owned(),
+            p.success,
+            p.success_soft,
+        ),
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X2))
+        .min_h(px(tokens::CONTROL_H_SM))
+        .px(px(space::X2_5))
+        .rounded(px(tokens::RADIUS_ROW))
+        .bg(p.bg_control)
+        .type_size(TypeScale::Small)
+        .text_color(p.text_secondary)
+        .child(icon(glyph_of(&s.tool), icon::XS).text_color(p.text_muted))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(space::X1_5))
+                .h(px(space::X6))
+                .px(px(space::X2_5))
+                .rounded_full()
+                .bg(fill)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(ink)
+                .child(icon(glyph, icon::XS))
+                .child(word),
+        )
+        .into_any_element()
+}
+
 pub(super) fn status_of(s: &StepStatus) -> &'static str {
     match s {
         StepStatus::Error => "error",
@@ -73,10 +139,17 @@ impl Feed {
         key: &str,
         all: &[Step],
         took: Option<f64>,
+        waits: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let p = theme::palette(window);
+        // One step on its own (prototype): its row, with the status as a pill. A longer run stays a fold.
+        if let [one] = all
+            && one.tool != "thought"
+        {
+            return step_row(one, waits, p);
+        }
         let summed: Vec<Summed> = all
             .iter()
             .map(|s| Summed {

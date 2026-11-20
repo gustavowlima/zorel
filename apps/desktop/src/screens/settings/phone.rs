@@ -1,5 +1,6 @@
 // Settings › Phone (design spec phase 3 §3): connect the person's phone with a QR this computer makes (POST
-// /api/devices/:id/pair, signed by its key, as Team's "Connect another computer"; the server's answer carries the QR's
+// /api/devices/:id/pair, signed by its key, as Team's "Connect another computer", or without a team server this computer's
+// own phone link (POST /api/phone/pairing, on its network address); the answer carries the QR's
 // text with its key fingerprint), the code typed by hand as the fallback, and the person's devices with Disconnect.
 // The QR is drawn here (crate qrcode, only its matrix): dark squares on a white tile, so it reads on the dark theme.
 // While it shows, the devices are read every 3 s; a new one means the phone got in. Without a team server (no device
@@ -15,21 +16,32 @@ use qrcode::{Color, QrCode};
 use rust_i18n::t;
 use serde_json::Value;
 
-use super::{Section, Settings, confirm_text, group, lead_row, note};
+use super::{Section, Settings, confirm_text, group, note, search, status, titled};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
-    net::link::{DeviceList, DeviceSummary, Pairing},
+    net::{
+        http::HttpError,
+        link::{DeviceList, DeviceSummary, Pairing},
+    },
     runtime,
     state::{remote::Remote, store::Method},
     theme::{self, tokens},
     ui::{
         button::{Button, Size, Variant},
-        layout, space,
+        space,
     },
 };
 
 const POLL: Duration = Duration::from_secs(3);
+
+const QR_SIZE: f32 = crate::theme::tokens::PHONE_QR_SIZE;
+
+/// Why a code could not be made: this computer has no address a phone reaches, or anything else went wrong.
+enum PairFailure {
+    NoAddress,
+    Failed,
+}
 
 #[derive(Default)]
 pub struct Phone {
@@ -47,6 +59,9 @@ pub struct Phone {
     /// The typed code shown instead of only the QR.
     typing: bool,
     polling: bool,
+    /// This computer has no address a phone on its network reaches (the desktop's phone link answered 409): the page
+    /// says what is missing instead of a QR.
+    no_address: bool,
 }
 
 impl Phone {
@@ -59,20 +74,48 @@ impl Phone {
     /// The devices read again: a device of this computer's person (`here` is this computer's id) that wasn't there
     /// when the QR was made is the phone that read it. An admin's list holds everyone's: someone else's new device is
     /// theirs, and the QR keeps waiting. Without this computer's row nobody can tell whose a device is, so none counts.
-    fn seen(&mut self, devices: DeviceList, here: Option<&str>) {
+    /// `local`: the phones of this computer's own phone link, which are all this person's, so any new one counts.
+    fn seen(&mut self, devices: DeviceList, here: Option<&str>, local: bool) {
         if let Some(known) = &self.known
             && self.connected.is_none()
-            && let Some(owner) = devices.owner(here)
-            && let Some(new) = devices
-                .devices
-                .iter()
-                .find(|d| d.person_id == owner && !known.contains(&d.id))
         {
-            self.connected = Some(new.clone());
-            self.announce = true;
+            let new = if local {
+                devices.devices.iter().find(|d| !known.contains(&d.id))
+            } else {
+                devices.owner(here).and_then(|owner| {
+                    devices
+                        .devices
+                        .iter()
+                        .find(|d| d.person_id == owner && !known.contains(&d.id))
+                })
+            };
+            if let Some(new) = new {
+                self.connected = Some(new.clone());
+                self.announce = true;
+            }
         }
         self.devices = Some(Remote::Ready(devices));
     }
+}
+
+/// The phones of a team server's person, or of this computer's own phone link (desktop mode, no team server).
+fn devices_path(local: bool) -> &'static str {
+    if local { "/api/phone/devices" } else { "/api/devices" }
+}
+
+/// The origin (scheme, host, port) of a URL: what the page shows as where the phone reaches this computer.
+fn origin_of(url: &str) -> &str {
+    let start = url.find("://").map_or(0, |i| i + 3);
+    match url[start..].find('/') {
+        Some(i) => &url[..start + i],
+        None => url,
+    }
+}
+
+/// The address a phone reaches this computer at, from the QR's text (`{v, url, code, fp}`), when the pairing has one.
+fn phone_address(pairing: &Pairing) -> Option<String> {
+    let qr: Value = serde_json::from_str(pairing.qr.as_deref()?).ok()?;
+    qr["url"].as_str().map(|url| origin_of(url).to_string())
 }
 
 fn ids(devices: &DeviceList) -> HashSet<String> {
@@ -80,11 +123,12 @@ fn ids(devices: &DeviceList) -> HashSet<String> {
 }
 
 /// The QR's quiet zone: 4 modules of white on each side, as readers expect (ISO/IEC 18004).
-const QUIET: usize = 4;
+/// The white margin around the code, in modules per side: the prototype's tile is about two, so the code fills it.
+const QUIET: usize = 2;
 
-/// The QR as dark squares on a white tile of QR_SIZE: the module is QR_SIZE / (n + 8) rounded down, so the quiet zone
-/// fits around the code; whole-pixel squares, so no seam shows between rows, each row's dark run drawn as one block.
-fn qr_tile(text: &str, faded: bool) -> Option<Div> {
+/// The QR as dark squares on a white tile of QR_SIZE: the module is QR_SIZE / (n + 2 * QUIET), so the quiet zone fits
+/// around the code. Each row's dark run is one block, a pixel taller than its module, so no seam shows between rows.
+fn qr_tile(text: &str, faded: bool, p: &theme::tokens::Palette) -> Option<Div> {
     let code = QrCode::new(text.as_bytes()).ok()?;
     let n = code.width();
     let colors = code.to_colors();
@@ -105,26 +149,33 @@ fn qr_tile(text: &str, faded: bool) -> Option<Div> {
             }
         }
     }
-    let squares = runs
-        .into_iter()
-        .map(|(x, y, len)| div().absolute().left(at(x)).top(at(y)).w(at(len)).h(at(1)).bg(black()));
+    let squares = runs.into_iter().map(|(x, y, len)| {
+        div()
+            .absolute()
+            .left(at(x))
+            .top(at(y))
+            .w(at(len))
+            .h(at(1) + px(crate::theme::tokens::HAIRLINE))
+            .bg(p.bg_frame)
+    });
     Some(
         div()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(layout::QR_SIZE))
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .bg(white())
+            .size(px(crate::theme::tokens::PHONE_QR_SIZE))
+            .rounded(px(space::X3))
+            .bg(p.on_accent)
             .when(faded, |d| d.opacity(0.15))
             .child(div().relative().size(at(n)).children(squares)),
     )
 }
 
-/// A module's side for a code `n` modules wide (the Designer's rule: QR_SIZE / (n + 8), rounded down, at least 1).
+/// A module's side for a code `n` modules wide: the tile split into the code and its margin, not rounded, so the code
+/// fills the tile as the prototype's does.
 fn qr_module(n: usize) -> f32 {
-    (layout::QR_SIZE / (n + 2 * QUIET) as f32).floor().max(1.)
+    QR_SIZE / (n + 2 * QUIET) as f32
 }
 
 impl Settings {
@@ -148,18 +199,28 @@ impl Settings {
 
     /// A new QR (and the devices as they are now, to tell the phone that reads it).
     fn phone_pair(&mut self, cx: &mut Context<Self>) {
-        let Some((device, bearer)) = self.phone_bearer(cx) else {
-            return;
-        };
+        // A team server's device makes the code (signed by it); without one, this computer's own phone link does, on
+        // its network address (POST /api/phone/pairing).
+        let team = self.phone_bearer(cx);
+        let local = team.is_none();
         self.phone.pairing = Some(Remote::Loading);
         self.phone.connected = None;
         self.phone.announce = false;
         self.phone.known = None;
+        self.phone.no_address = false;
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move {
-                let devices = http.get::<DeviceList>("/api/devices").await.ok();
-                (device.pairing(bearer).await, devices)
+                let devices = http.get::<DeviceList>(devices_path(local)).await.ok();
+                let pairing = match team {
+                    Some((device, bearer)) => device.pairing(bearer).await.map_err(|_| PairFailure::Failed),
+                    None => match http.post::<Value, Value>("/api/phone/pairing", &Value::Null).await {
+                        Ok(answer) => Pairing::from_answer(&answer).ok_or(PairFailure::Failed),
+                        Err(HttpError::Status(status, _)) if status.as_u16() == 409 => Err(PairFailure::NoAddress),
+                        Err(_) => Err(PairFailure::Failed),
+                    },
+                };
+                (pairing, devices)
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -172,6 +233,10 @@ impl Settings {
                         this.phone.pairing = Some(Remote::Ready(pairing));
                         this.phone_poll(cx);
                     }
+                    Ok((Err(PairFailure::NoAddress), _)) => {
+                        this.phone.no_address = true;
+                        this.phone.pairing = Some(Remote::Failed);
+                    }
                     _ => this.phone.pairing = Some(Remote::Failed),
                 }
                 cx.notify();
@@ -181,9 +246,10 @@ impl Settings {
     }
 
     fn phone_devices(&mut self, cx: &mut Context<Self>) {
+        let local = self.phone_bearer(cx).is_none();
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
-            let got = runtime::spawn(async move { http.get::<DeviceList>("/api/devices").await }).await;
+            let got = runtime::spawn(async move { http.get::<DeviceList>(devices_path(local)).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.phone.devices = Some(match got {
                     Ok(Ok(v)) => Remote::Ready(v),
@@ -201,6 +267,7 @@ impl Settings {
             return;
         }
         self.phone.polling = true;
+        let local = self.phone_bearer(cx).is_none();
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
             loop {
@@ -215,12 +282,12 @@ impl Settings {
                     break;
                 }
                 let http = http.clone();
-                let got = runtime::spawn(async move { http.get::<DeviceList>("/api/devices").await }).await;
+                let got = runtime::spawn(async move { http.get::<DeviceList>(devices_path(local)).await }).await;
                 let done = this
                     .update(cx, |this, cx| {
                         if let Ok(Ok(list)) = got {
                             let here = this.phone_here(cx);
-                            this.phone.seen(list, here.as_deref());
+                            this.phone.seen(list, here.as_deref(), local);
                         }
                         cx.notify();
                         !this.phone.waiting()
@@ -237,12 +304,18 @@ impl Settings {
 
     pub(super) fn phone_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        // No team server: no device key here, so no address a phone can reach.
-        if self.phone_bearer(cx).is_none() {
+        let page_title = || {
+            div()
+                .type_step(Step::Title)
+                .child(t!("settings.phone.title").into_owned())
+        };
+        // This computer has no address a phone on its network reaches: say what's missing, no QR.
+        if self.phone.no_address {
             return div()
                 .flex()
                 .flex_col()
-                .gap(px(space::X4))
+                .gap(px(space::X3))
+                .child(page_title())
                 .child(group(
                     t!("phone.connect").into_owned(),
                     vec![note(t!("phone.noAddress").into_owned(), p)],
@@ -265,30 +338,31 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X6))
+            .gap(px(space::X3))
+            .pb(px(space::X5))
+            .child(page_title())
             .child(card)
             .child(devices)
             .into_any_element()
     }
 
     /// Connect your phone: the QR and its three steps, when it ends, the typed code; or "Done!" once it's in.
+    /// The group's title is outside the card (the prototype's muted label), the link to the typed code under it.
     fn phone_card(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let origin = self.store.read(cx).http.base().to_string();
-        let title = || div().type_step(Step::Lead).child(t!("phone.connect").into_owned());
         let card = |body: AnyElement| {
-            div()
+            let body = div()
                 .flex()
                 .flex_col()
                 .gap(px(space::X4))
-                .p(px(space::X5))
+                .p(px(space::X6))
                 .rounded(px(tokens::RADIUS_CARD))
                 .bg(p.bg_surface)
                 .border_1()
                 .border_color(p.border)
-                .child(title())
-                .child(body)
-                .into_any_element()
+                .child(body);
+            titled(t!("phone.connect").into_owned(), None, None, body, p).into_any_element()
         };
         if let Some(name) = self.phone.connected.as_ref().map(|d| d.name.clone()) {
             let done = t!("phone.connected", name = name).into_owned();
@@ -356,15 +430,15 @@ impl Settings {
                         .id("phone-qr-loading")
                         .role(Role::Status)
                         .aria_label(t!("phone.loading").into_owned())
-                        .size(px(layout::QR_SIZE))
-                        .rounded(px(tokens::RADIUS_CONTROL))
+                        .size(px(crate::theme::tokens::PHONE_QR_SIZE))
+                        .rounded(px(space::X3))
                         .bg(p.bg_control)
                         .into_any_element(),
                 );
             }
         };
         let expired = pairing.expires_at > 0. && pairing.expires_at <= format::now_ms();
-        let tile = pairing.qr.as_deref().and_then(|q| qr_tile(q, expired)).map(|t| {
+        let tile = pairing.qr.as_deref().and_then(|q| qr_tile(q, expired, p)).map(|t| {
             div()
                 .id("phone-qr")
                 .relative()
@@ -388,24 +462,26 @@ impl Settings {
             div()
                 .flex()
                 .items_center()
-                .gap(px(space::X2_5))
+                .gap(px(space::X3))
                 .child(
                     div()
                         .flex()
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .size(px(crate::ui::face::FACE_S))
+                        .size(px(crate::theme::tokens::PHONE_CHIP))
                         .rounded_full()
                         .bg(p.bg_control)
-                        .type_step(Step::Label)
+                        .type_step(Step::Small)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .tabular_nums()
                         .child(n.to_string()),
                 )
-                .child(div().type_size(Step::Body).child(text))
+                .child(div().type_size(Step::Body).text_color(p.text_secondary).child(text))
         };
-        let valid = (pairing.expires_at > 0.).then(|| {
+        let valid = (pairing.expires_at > 0. && !expired).then(|| {
             t!(
-                "phone.validUntil",
+                "settings.phone.valid",
                 time = format::clock(pairing.expires_at, format::lang())
             )
             .into_owned()
@@ -427,12 +503,11 @@ impl Settings {
                 .pt(px(space::X3))
                 .border_t_1()
                 .border_color(p.border)
-                .child(
-                    div()
-                        .type_size(Step::Small)
-                        .text_color(p.text_muted)
-                        .child(format!("{} · {origin}", t!("phone.address"))),
-                )
+                .child(div().type_size(Step::Small).text_color(p.text_muted).child(format!(
+                    "{} · {}",
+                    t!("phone.address"),
+                    phone_address(&pairing).unwrap_or_else(|| origin.clone())
+                )))
                 .child(
                     div()
                         .flex()
@@ -455,58 +530,82 @@ impl Settings {
                         .children(invite),
                 )
         });
-        card(
+        // The link to the typed code: blue text outside the card, 6 px of wash around it (its text lines up with the
+        // title above).
+        let link = (!self.phone.typing).then(|| {
             div()
+                .id("phone-type")
+                .role(Role::Button)
+                .aria_label(t!("phone.typeInstead").into_owned())
+                .tab_stop(true)
+                .cursor_pointer()
                 .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .child(
-                    div().flex().items_center().gap(px(space::X5)).children(tile).child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(space::X3))
-                            .child(step(1, t!("phone.step1").into_owned()))
-                            .child(step(2, t!("phone.step2").into_owned()))
-                            .child(step(3, t!("phone.step3").into_owned()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(space::X3))
-                                    .children(
-                                        valid
-                                            .filter(|_| !expired)
-                                            .map(|v| div().type_size(Step::Small).text_color(p.text_muted).child(v)),
-                                    )
-                                    .child(
-                                        Button::new("phone-new-qr", t!("phone.newQr").into_owned())
-                                            .variant(if expired { Variant::Primary } else { Variant::Ghost })
-                                            .size(Size::Sm)
-                                            .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx))),
-                                    ),
-                            ),
-                    ),
-                )
-                .when(!self.phone.typing, |d| {
-                    d.child(
-                        div().child(
-                            Button::new("phone-type", t!("phone.typeInstead").into_owned())
-                                .variant(Variant::Ghost)
-                                .size(Size::Sm)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.phone.typing = true;
-                                    cx.notify();
-                                })),
+                .items_center()
+                .self_start()
+                .h(px(tokens::CONTROL_H_XS))
+                .px(px(space::X1_5))
+                .ml(px(-space::X1_5))
+                .rounded(px(tokens::RADIUS_SEG))
+                .type_step(Step::Small)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.accent_text)
+                .hover(|d| d.bg(p.accent_faint))
+                .child(t!("phone.typeInstead").into_owned())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.phone.typing = true;
+                    cx.notify();
+                }))
+        });
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(space::X4))
+            .child(
+                div().flex().items_center().gap(px(space::X6)).children(tile).child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(space::X5))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::X3))
+                                .child(step(1, t!("phone.step1").into_owned()))
+                                .child(step(2, t!("settings.phone.step2").into_owned()))
+                                .child(step(3, t!("phone.step3").into_owned())),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(space::X3))
+                                .child(div().type_size(Step::Small).text_color(p.text_muted).children(valid))
+                                .child(
+                                    Button::new("phone-new-qr", t!("phone.newQr").into_owned())
+                                        .variant(if expired { Variant::Primary } else { Variant::Ghost })
+                                        .size(Size::Sm)
+                                        .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx))),
+                                ),
                         ),
-                    )
-                })
-                .children(typed)
-                .into_any_element(),
-        )
+                ),
+            )
+            .children(typed)
+            .into_any_element();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::X2))
+            .child(card(body))
+            .children(link)
+            .into_any_element()
     }
 
-    /// Your devices: name, when it was last used (or connected), "this computer" or Disconnect.
+    /// Your devices: icon tile, name, when it connected and was last used, its status and Disconnect ("this computer"
+    /// for this computer's own row). Disconnect asks first, in the dialog.
     fn phone_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let devices = match self.phone.devices.clone() {
@@ -522,6 +621,7 @@ impl Settings {
             _ => return crate::ui::skeleton::rows("phone-devices-sk", 2, window, cx),
         };
         let here = self.phone_here(cx);
+        let local = self.phone_bearer(cx).is_none();
         // Only this person's (an admin's answer lists everyone's): the ones of this computer's person.
         let mine = devices.mine(here.as_deref());
         let now = format::now_ms();
@@ -530,16 +630,30 @@ impl Settings {
             .map(|d| {
                 let (id, name) = (d.id.clone(), d.name.clone());
                 let new = self.phone.connected.as_ref().is_some_and(|c| c.id == id);
-                let mark = crate::ui::icon::device(d.kind, crate::ui::icon::MD).text_color(if new {
-                    p.accent
-                } else {
-                    p.text_muted
-                });
-                let hint = match (d.used_at, d.created_at) {
-                    (Some(used), _) => t!("phone.used", when = format::time(used, now, format::lang())).into_owned(),
-                    (None, Some(made)) => {
-                        t!("phone.since", date = format::day_month(made, format::lang())).into_owned()
+                let tile = div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(crate::theme::tokens::PHONE_TILE))
+                    .rounded(px(tokens::RADIUS_ROW))
+                    .bg(p.bg_control)
+                    .child(crate::ui::icon::device(d.kind, crate::ui::icon::MD).text_color(if new {
+                        p.accent
+                    } else {
+                        p.text_secondary
+                    }));
+                let hint = match (d.created_at, d.used_at) {
+                    (Some(made), Some(used)) => t!(
+                        "settings.phone.meta",
+                        date = format::day_month(made, format::lang()),
+                        when = format::age(used, now, format::lang())
+                    )
+                    .into_owned(),
+                    (Some(made), None) => {
+                        t!("settings.phone.since", date = format::day_month(made, format::lang())).into_owned()
                     }
+                    (None, Some(used)) => t!("phone.used", when = format::time(used, now, format::lang())).into_owned(),
                     _ => String::new(),
                 };
                 let control = if here.as_deref() == Some(id.as_str()) {
@@ -553,36 +667,54 @@ impl Settings {
                         .into_any_element()
                 } else {
                     let label = name.clone();
-                    Button::new(format!("phone-disconnect-{id}"), t!("phone.disconnect").into_owned())
-                        .name(t!("phone.disconnectName", name = name).into_owned())
-                        .variant(Variant::Ghost)
-                        .size(Size::Sm)
-                        .on_click(cx.listener(move |_, _, window, cx| {
-                            let (view, path) = (cx.entity().downgrade(), format!("/api/devices/{id}"));
-                            confirm_text(
-                                window,
-                                cx,
-                                t!("phone.disconnectTitle", name = label).into_owned(),
-                                t!("phone.disconnectBody").into_owned(),
-                                t!("phone.disconnect").into_owned(),
-                                move |cx| {
-                                    let path = path.clone();
-                                    let _ = view.update(cx, |this, cx| {
-                                        let sent = this
-                                            .store
-                                            .update(cx, |s, cx| s.write(Method::Delete, path, Value::Null, cx));
-                                        cx.spawn(async move |this, cx| {
-                                            sent.await;
-                                            let _ = this.update(cx, |this, cx| this.phone_devices(cx));
-                                        })
-                                        .detach();
-                                    });
-                                },
-                            );
-                        }))
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X3))
+                        .child(status(
+                            gpui_kit::assets::IconName::Check,
+                            t!("settings.phone.status").into_owned(),
+                            p,
+                        ))
+                        .child(
+                            Button::new(format!("phone-disconnect-{id}"), t!("phone.disconnect").into_owned())
+                                .name(t!("phone.disconnectName", name = name).into_owned())
+                                .variant(Variant::DangerGhost)
+                                .size(Size::Sm)
+                                .on_click(cx.listener(move |_, _, window, cx| {
+                                    let (view, path) = (
+                                        cx.entity().downgrade(),
+                                        if local {
+                                            format!("/api/phone/devices/{id}")
+                                        } else {
+                                            format!("/api/devices/{id}")
+                                        },
+                                    );
+                                    confirm_text(
+                                        window,
+                                        cx,
+                                        t!("settings.phone.disconnectTitle", name = label).into_owned(),
+                                        t!("settings.phone.disconnectBody").into_owned(),
+                                        t!("phone.disconnect").into_owned(),
+                                        move |cx| {
+                                            let path = path.clone();
+                                            let _ = view.update(cx, |this, cx| {
+                                                let sent = this
+                                                    .store
+                                                    .update(cx, |s, cx| s.write(Method::Delete, path, Value::Null, cx));
+                                                cx.spawn(async move |this, cx| {
+                                                    sent.await;
+                                                    let _ = this.update(cx, |this, cx| this.phone_devices(cx));
+                                                })
+                                                .detach();
+                                            });
+                                        },
+                                    );
+                                })),
+                        )
                         .into_any_element()
                 };
-                lead_row(mark.into_any_element(), name, hint, control, p)
+                device_row(tile, name, hint, control, p)
             })
             .collect();
         if mine.iter().all(|d| Some(d.id.as_str()) == here.as_deref()) {
@@ -592,11 +724,38 @@ impl Settings {
     }
 }
 
+/// A device's row: the icon tile, its name (500) and a muted line, its status and action at the right.
+fn device_row(tile: Div, name: String, hint: String, control: AnyElement, p: &theme::tokens::Palette) -> AnyElement {
+    let anchor = name.clone();
+    let row = div()
+        .flex()
+        .items_center()
+        .gap(px(space::X3))
+        .min_h(px(tokens::ROW_H))
+        .py(px(space::X2))
+        .px(px(space::X3))
+        .child(tile)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(div().type_size(Step::Body).font_weight(FontWeight::MEDIUM).child(name))
+                .when(!hint.is_empty(), |d| {
+                    d.child(div().type_size(Step::Small).text_color(p.text_muted).child(hint))
+                }),
+        )
+        .child(div().flex_none().child(control))
+        .into_any_element();
+    search::mark(&anchor, row)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{Phone, ids, qr_module, qr_tile};
+    use super::{Phone, ids, origin_of, qr_module, qr_tile};
     use crate::{
         format,
         net::link::{DeviceKind, DeviceList, Pairing},
@@ -625,11 +784,37 @@ mod tests {
     }
 
     #[test]
+    fn this_computers_own_phone_link_counts_a_new_phone_without_a_row_for_the_computer() {
+        // Desktop mode: every phone on this link is this person's, and there is no computer row to tell whose they are.
+        let before = list(json!({ "devices": [] }));
+        let mut phone = waiting_since(&before);
+        phone.seen(before, None, true);
+        assert_eq!(phone.connected, None);
+        phone.seen(
+            list(json!({ "devices": [{ "id": "ip", "personId": "bia", "name": "iPhone", "kind": "phone" }] })),
+            None,
+            true,
+        );
+        assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone"));
+        assert!(phone.announce);
+    }
+
+    #[test]
+    fn the_address_shown_is_the_origin_the_qr_names() {
+        assert_eq!(origin_of("http://192.168.0.3:4318/s/abc"), "http://192.168.0.3:4318");
+        assert_eq!(
+            origin_of("https://team.example.com/s/abc?x=1"),
+            "https://team.example.com"
+        );
+        assert_eq!(origin_of("http://10.0.0.2:4318"), "http://10.0.0.2:4318");
+    }
+
+    #[test]
     fn a_device_that_was_not_there_is_the_phone_that_read_the_qr() {
         let before = list(json!({ "devices": [{ "id": "mac", "personId": "bia", "name": "MacBook" }] }));
         let mut phone = waiting_since(&before);
         assert!(phone.waiting());
-        phone.seen(before, Some("mac"));
+        phone.seen(before, Some("mac"), false);
         assert_eq!(phone.connected, None);
         phone.seen(
             list(json!({ "devices": [
@@ -637,6 +822,7 @@ mod tests {
                 { "id": "ip", "personId": "bia", "name": "iPhone de Bia", "kind": "phone" }
             ] })),
             Some("mac"),
+            false,
         );
         assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone de Bia"));
         assert!(phone.announce, "\"Done!\" takes the focus once, for screen readers");
@@ -658,6 +844,7 @@ mod tests {
                 { "id": "ip-ana", "personId": "ana", "name": "iPhone de Ana", "kind": "phone" }
             ] })),
             Some("mac"),
+            false,
         );
         assert_eq!(phone.connected, None);
         assert!(!phone.announce);
@@ -666,6 +853,7 @@ mod tests {
         phone.seen(
             list(json!({ "devices": [{ "id": "ip-bia", "personId": "bia", "name": "iPhone de Bia" }] })),
             Some("mac"),
+            false,
         );
         assert_eq!(phone.connected, None);
     }
@@ -711,19 +899,26 @@ mod tests {
 
     #[test]
     fn the_qr_keeps_its_quiet_zone_inside_the_tile() {
-        // Version 4 (33 modules), the size of the server's QR text: 200 / 41 → 4 px, 132 px of code, 34 px of white each side.
-        assert_eq!(qr_module(33), 4.);
-        assert_eq!(qr_module(21), 6.);
+        // Version 4 (33 modules), the size of the server's QR text: 176 / 37 → about 4.76 px, 157 px of code, 9.6 px of
+        // white each side (two modules, as the prototype).
+        assert!((qr_module(33) - 176. / 37.).abs() < 1e-4);
         for n in [21, 25, 33, 41, 57] {
-            let white = crate::ui::layout::QR_SIZE - qr_module(n) * n as f32;
-            assert!(white >= qr_module(n) * 8., "{n} modules: {white} px of white");
+            let code = qr_module(n) * n as f32;
+            let white = super::QR_SIZE - code;
+            assert!(white >= qr_module(n) * 4. - 1e-3, "{n} modules: {white} px of white");
+            assert!(
+                code >= super::QR_SIZE * 0.8,
+                "{n} modules: the code is only {code} px of {}",
+                super::QR_SIZE
+            );
         }
     }
 
     #[test]
     fn the_servers_qr_text_draws() {
         let text = r#"{"v":1,"url":"https://zorel.example.com","code":"K7Q4-M2XB-9TRD","fp":"q0X3m2S9a8b7c6d5e4f3g2h1i0j9k8l7m6n5o4p3q2r"}"#;
-        assert!(qr_tile(text, false).is_some());
-        assert!(qr_tile(text, true).is_some());
+        let p = crate::theme::tokens::DARK;
+        assert!(qr_tile(text, false, &p).is_some());
+        assert!(qr_tile(text, true, &p).is_some());
     }
 }

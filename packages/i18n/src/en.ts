@@ -116,6 +116,7 @@ export const en = {
     openTask: "Open the task"
   },
   home: {
+    access: "Agent access",
     allClear: "All clear here",
     allClearHint: "No agent is waiting for you.",
     nobodyWorking: "Nobody working right now",
@@ -156,6 +157,24 @@ export const en = {
     }
   },
   chat: {
+    step: {
+      done: "Done",
+    },
+    tray: {
+      asks: "{agent} asks for your approval",
+      seeWhere: "See where it asked",
+      approve: "Approve",
+      count: "{at} of {total}",
+      prev: "Previous request",
+      next: "Next request",
+      seeInPending: "See the request in Pending",
+    },
+    header: {
+      role: "{role} · in the chat since {time}",
+      since: "In the chat since {time}",
+    },
+    access: "Agent access",
+    replyTo: "Reply to {name}…",
     editFromHere: "Edit from here",
     replyLimit: "Stopped at its reply limit",
     monthlyLimit: "Over its monthly usage limit: it didn't start",
@@ -416,6 +435,14 @@ export const en = {
     }
   },
   inbox: {
+    card: {
+      inChat: "in chat {title}",
+    },
+    intro: {
+      one: "One request is waiting for you. Agents only stop at actions that change something.",
+      many: "{count} requests are waiting for you. Agents only stop at actions that change something.",
+    },
+    emptyDesc: "Approvals and questions from agents show up here as soon as they appear.",
     title: "Pending",
     subtitle: "Agents wait here instead of guessing",
     all: "All",
@@ -608,6 +635,10 @@ export const en = {
     unsaved: "Unsaved changes"
   },
   agent: {
+    identity: "Identity",
+    saved: "All saved",
+    role: "Role",
+    rolePlaceholder: "E.g. team lead",
     color: "Colour",
     colorHint: "Its face, its chips and its mentions wear it.",
     archive: "Archive",
@@ -663,6 +694,10 @@ export const en = {
       talk: "Chat with {name}"
     },
     perm: {
+      granted: "{n} of {total} granted",
+      guardCard: "Deleting, sending, publishing and paying always wait for your approval.",
+      openSettings: "Open Settings",
+      noConnectorsHint: "No connectors yet. Add a connector for the agent to use other apps.",
       files: "Files and commands",
       filesHint: {
         read: "Reads the project; every edit and command waits for you.",
@@ -810,6 +845,48 @@ export const en = {
     saveFailed: "Couldn't save your day."
   },
   settings: {
+    computer: {
+      notInstalled: "Not installed",
+    },
+    general: {
+      language: {
+        group: "Language and region",
+        title: "Language",
+        hint: "The language of the app's buttons and texts.",
+      },
+      startup: {
+        group: "Startup",
+        login: "Open at login",
+        awake: "Keep the computer awake",
+        awakeHint: "While an agent is working, the computer does not go to sleep.",
+      },
+      notify: {
+        attention: "Notify me when an agent needs me",
+        attentionHint: "Approvals and questions show up as a system notification.",
+        sound: "Play a sound",
+        soundHint: "A short chime, at the same moments as the notification.",
+      },
+      agents: {
+        atOnceHint: "How many agents can work at the same time.",
+      },
+      updates: {
+        group: "Updates",
+        version: "Version {version}",
+        latest: "You are on the latest version.",
+        check: "Check now",
+      },
+      title: "General",
+    },
+    phone: {
+      step2: "Open the app and tap Scan the computer's QR.",
+      valid: "Valid until {time} · one use only",
+      meta: "Connected on {date} · last seen {when}",
+      since: "Connected on {date}",
+      status: "Connected",
+      disconnectTitle: "Disconnect {name}?",
+      disconnectBody: "The phone stops receiving notices and approvals. To use it again, pair it again with a QR.",
+      title: "Phone",
+    },
     title: "Settings",
     find: {
       placeholder: "Search settings",
@@ -823,9 +900,7 @@ export const en = {
     storage: "Storage",
     audit: "Audit log",
     team: "Team",
-    phone: "Phone",
     processes: "Processes",
-    general: "General",
     accounts: "Accounts",
     servers: "Custom connectors",
     appearance: "Appearance",
@@ -1466,6 +1541,9 @@ export const en = {
     light: "Light"
   },
   failover: {
+    addModel: "Add model",
+    manage: "Manage",
+    usesDefaultShort: "None of its own: uses the default list in Settings.",
     title: "Backup models",
     intro: "If the model fails before it starts, the next one here takes over the reply, in order. The chat comes along.",
     globalIntro: "Every agent without backup models of its own uses these, in order, when its model fails before it starts.",
@@ -1687,6 +1765,21 @@ export const en = {
     turnBy: "{agent} · {time}"
   },
   memory: {
+    intro: "What the agents have learned from you and from the work. You can review or forget any item.",
+    visibleToAll: "visible to all agents",
+    workNotes: "{name}'s work notes",
+    onlyAgentSees: "only {name} sees",
+    saidOn: "You said on {date}",
+    learnedOn: "Learned on {date}",
+    tab: {
+      all: "All",
+      personal: "Personal",
+      projects: "Projects",
+    },
+    forgotten: {
+      link: "Forgotten ({count})",
+      title: "Forgotten",
+    },
     title: "Memory",
     list: "Facts",
     map: "Map",
@@ -1710,7 +1803,6 @@ export const en = {
     subtitle: { one: "1 memory · what the agents know about you and your work", other: "{count} memories · what the agents know about you and your work" },
     search: "Search memories",
     all: "All",
-    forgotten: "Forgotten",
     notesOf: "{name}'s notes",
     waiting: { one: "1 waiting for you.", other: "{count} waiting for you." },
     review: "Review",
@@ -1784,6 +1876,9 @@ export const en = {
     deleteBody: "The page and its versions go. Agents won't find it anymore.",
     linkApply: "Apply",
     linkRemove: "Remove link"
+  },
+  paths: {
+    browse: "Choose folder…"
   },
   palette: {
     label: "Go to or search",
@@ -1906,11 +2001,11 @@ export const en = {
   },
   // Spec 013: a routine's steps (the editor), one run step by step, and the step picker.
   flows: {
+    settings: "Routine settings",
     canvas: {
       view: "Show steps as",
       list: "List",
       flow: "Flow",
-      pick: "Pick a step to edit it here.",
       refused: "That connection would leave the steps incomplete.",
       arrange: "Tidy up",
       fit: "Fit",
@@ -2129,6 +2224,16 @@ export const en = {
     }
   },
   routines: {
+    intro: "Tasks your agents do on their own, at the time you choose.",
+    status: {
+      active: "Active",
+      paused: "Paused",
+      waiting: "Waiting for you",
+    },
+    toast: {
+      paused: "Routine paused. Nothing will be sent until you resume.",
+      undo: "Undo",
+    },
     title: "Routines",
     hint: "Work it does by itself: on a schedule, on demand, when a connector has something new, or when another app calls. Each runs in its own chat.",
     pageHint: "What your agents do by themselves: on a schedule, when called, or when something new arrives.",
@@ -2280,9 +2385,12 @@ export const en = {
     createdHint: "Open one to set its tools and access."
   },
   teams: {
+    emptyTitle: "No teams yet",
+    emptyHint: "Group agents into a team to call them together with @.",
     title: "Teams",
     hint: "Groups of agents. Add a whole team to a chat, or call it with @ and the one who fits answers.",
     new: "New team",
+    empty: "No teams yet. Group agents into a team to call them together with @.",
     edit: "Edit {name}",
     actions: "Actions for {name}",
     name: "Name",
@@ -2800,6 +2908,64 @@ export const en = {
       composerBody: "Ask anything. The team decides who does it.",
       gotIt: "Got it"
     },
+    routines: {
+      title: "Routines",
+      emptyTitle: "No routines yet",
+      emptyBody: "Routines run on a schedule or when something arrives. Create them on the computer.",
+      on: "On",
+      paused: "Paused",
+      toggle: "Turn {name} on or off",
+      run: "Run now",
+      started: "{name} started. It shows in its chat.",
+      runFailed: "Couldn't start the routine. Try again.",
+      onTitle: "Turn on {name}?",
+      offTitle: "Turn off {name}?",
+      onBody: "it runs again on its schedule",
+      offBody: "it stops running until you turn it on again",
+      onVerb: "Turn on",
+      offVerb: "Turn off",
+      failed: "Couldn't load the routines. Try again later.",
+      loading: "Loading routines"
+    },
+    settings: {
+      title: "Settings",
+      phone: "Phone",
+      thisPhone: "This phone",
+      thisPhoneOf: "This phone · {team}",
+      devices: "Devices",
+      kindPhone: "Phone",
+      kindComputer: "Computer",
+      active: "Active",
+      revoked: "Revoked",
+      thisDevice: "this phone",
+      failed: "Couldn't load the devices. Try again later.",
+      loading: "Loading devices"
+    },
+    agents: {
+      title: "Agents",
+      emptyTitle: "No agents yet",
+      emptyBody: "Agents join the team from the computer. They show up here once they do.",
+      talk: "Talk",
+      starting: "Starting…",
+      talkWith: "Talk with {name}",
+      failed: "Couldn't start the conversation. Try again."
+    },
+    memory: {
+      kept: "Kept",
+      forgotten: "Forgotten",
+      forget: "Forget",
+      keep: "Keep",
+      scopeAll: "Every agent sees it",
+      scopeAgent: "Only {name} sees it",
+      scopeProject: "{name}'s agents see it",
+      emptyTitle: "Nothing kept yet",
+      emptyBody: "What the agents learn from you and the work shows up here.",
+      loading: "Loading memory",
+      failed: "Couldn't load memory",
+      retry: "Try again",
+      refused: "This phone can't change memories. Decide on the computer.",
+      offline: "No connection. Try again in a moment."
+    },
     menu: {
       button: { one: "Menu, {count} pending", other: "Menu, {count} pending" },
       buttonNone: "Menu",
@@ -2808,6 +2974,10 @@ export const en = {
       pending: "Pending",
       recent: "Recent",
       browser: "Browser",
+      agents: "Agents",
+      routines: "Routines",
+      memory: "Memory",
+      settings: "Settings",
       devTools: "Dev tools",
       devToolsHint: "Shows the terminal in conversations",
       connected: "Connected",

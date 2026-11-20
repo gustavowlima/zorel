@@ -14,11 +14,8 @@ use crate::net::types::{Approval, RoutinesUncertainSuccessItem};
 use crate::screens::approval::{self, is_question};
 use crate::ui::button::{Button, Size, Variant};
 use crate::ui::long_list::LongList;
+use crate::ui::space;
 use crate::ui::type_scale::{Step, TypeStep};
-use crate::ui::{
-    scene::{self, Moment},
-    space,
-};
 use crate::{
     state::store::{StatusChanged, Store},
     theme::{self},
@@ -59,7 +56,10 @@ pub struct Inbox {
 /// What the list shows: a card (with its answer box, for a question), a Check card, then the line that closes the list.
 /// The approval and the step are boxed so the closing line doesn't carry their size (clippy's large_enum_variant).
 enum Row {
-    Card(Box<Approval>, Option<Entity<TextareaState>>),
+    /// The line above the cards: how many wait.
+    Intro(usize),
+    /// The card, its answer box, and whether it is the one in focus (the first: only it carries the blue Approve).
+    Card(Box<Approval>, Option<Entity<TextareaState>>, bool),
     Check(Box<RoutinesUncertainSuccessItem>),
     End,
 }
@@ -120,7 +120,7 @@ impl Inbox {
             .into_iter()
             .map(|(_, key, count)| {
                 if count > 0 {
-                    format!("{} {count}", t!(key)).into()
+                    format!("{} · {count}", t!(key)).into()
                 } else {
                     t!(key).into_owned().into()
                 }
@@ -153,7 +153,7 @@ impl Inbox {
                 continue;
             }
             let answer = question.then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
-            shown.push((a.created_at, a.id.clone(), Row::Card(Box::new(a), answer)));
+            shown.push((a.created_at, a.id.clone(), Row::Card(Box::new(a), answer, false)));
         }
         if show(Filter::Approvals, filter) {
             for step in checks {
@@ -162,6 +162,10 @@ impl Inbox {
             }
         }
         shown.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // The first card in the list is the one in focus.
+        if let Some((_, _, Row::Card(_, _, focus))) = shown.iter_mut().find(|(_, _, r)| matches!(r, Row::Card(..))) {
+            *focus = true;
+        }
 
         // The title and the filter sit in the window's strip (app.rs › strip, Inbox::tabs).
         let body = if shown.is_empty() {
@@ -175,27 +179,19 @@ impl Inbox {
                         .max_w(px(crate::ui::layout::PAGE_W))
                         .mx_auto()
                         .px(px(space::X6))
-                        .py(px(space::X6))
+                        .py(px(space::X10))
                         .flex()
                         .flex_col()
                         .gap(px(space::X5))
                         .when(!loaded, |c| {
                             c.child(crate::ui::skeleton::rows("inbox-sk", 3, window, cx))
                         })
-                        .when(loaded, |c| {
-                            c.child(scene::empty(
-                                "inbox-empty",
-                                Moment::AllClear,
-                                t!("inbox.empty").into_owned(),
-                                Some(t!("inbox.emptyHint").into_owned().into()),
-                                window,
-                                cx,
-                            ))
-                        }),
+                        .when(loaded, |c| c.child(empty_state(window))),
                 )
                 .into_any_element()
         } else {
             let mut rows: Vec<(String, Row)> = shown.into_iter().map(|(_, key, row)| (key, row)).collect();
+            rows.insert(0, ("inbox-intro".to_string(), Row::Intro(rows.len())));
             rows.push(("inbox-end".to_string(), Row::End));
             let (store, view) = (self.store.clone(), cx.entity().downgrade());
             let list = self.cards.list(rows, move |row, window, cx| match row {
@@ -206,7 +202,17 @@ impl Inbox {
                     .text_color(theme::palette(window).text_muted)
                     .child(t!("inbox.thatsAll").into_owned())
                     .into_any_element(),
-                Row::Card(a, answer) => {
+                Row::Intro(count) => div()
+                    .pb(px(space::X4))
+                    .type_size(Step::Body)
+                    .text_color(theme::palette(window).text_muted)
+                    .child(if *count == 1 {
+                        t!("inbox.intro.one").into_owned()
+                    } else {
+                        t!("inbox.intro.many", count = count).into_owned()
+                    })
+                    .into_any_element(),
+                Row::Card(a, answer, focus) => {
                     let decide: approval::Decide = {
                         let view = view.clone();
                         Rc::new(move |id, outcome, reason, _, cx| {
@@ -224,7 +230,7 @@ impl Inbox {
                     } else {
                         let name = store.read(cx).agent_name(a.agent_id.as_deref());
                         let details = approval::details(a, &name, window, cx);
-                        approval::card(
+                        approval::card_focus(
                             a,
                             store.read(cx),
                             answer.as_ref(),
@@ -234,13 +240,14 @@ impl Inbox {
                                 face: approval::CardFace::Large,
                             },
                             &details,
+                            *focus,
                             window,
                         )
                     };
                     div()
                         .id(SharedString::from(format!("inbox-row-{}", a.id)))
                         .test_support()
-                        .pb(px(space::X5))
+                        .pb(px(space::X4))
                         .child(card)
                         .into_any_element()
                 }
@@ -263,7 +270,7 @@ impl Inbox {
                             step.run_id, step.step_id
                         )))
                         .test_support()
-                        .pb(px(space::X5))
+                        .pb(px(space::X4))
                         .child(check_card(step, routine, open, window))
                         .into_any_element()
                 }
@@ -276,12 +283,50 @@ impl Inbox {
                         .max_w(px(crate::ui::layout::PAGE_W))
                         .mx_auto()
                         .px(px(space::X6))
-                        .pt(px(space::X6)),
+                        .pt(px(space::X10)),
                 )
                 .into_any_element()
         };
         div().flex().flex_col().size_full().child(body)
     }
+}
+
+/// The empty list (the prototype's "Nenhuma pendência"): a 40 px tile with the check-circle, the title and a hint.
+fn empty_state(window: &Window) -> Div {
+    let p = theme::palette(window);
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(space::X2))
+        .py(px(space::X12))
+        .text_center()
+        .child(
+            div()
+                .mb(px(space::X2))
+                .size(px(space::X10))
+                .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
+                .bg(p.bg_control)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(p.text_secondary)
+                .child(crate::ui::icon::icon(IconName::CircleCheck, crate::ui::icon::MD)),
+        )
+        .child(
+            div()
+                .id("inbox-empty")
+                .type_step(Step::Lead)
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t!("inbox.empty").into_owned()),
+        )
+        .child(
+            div()
+                .max_w(px(crate::ui::layout::LIST_W))
+                .type_size(Step::Body)
+                .text_color(p.text_muted)
+                .child(t!("inbox.emptyDesc").into_owned()),
+        )
 }
 
 /// A Check card (the web's UncertainItem): a warning shield, the routine's name, what happened, and "Open the run",
@@ -305,8 +350,6 @@ fn check_card(
     .on_click(move |_, window, cx| open(routine_id.clone(), run_id.clone(), window, cx));
     approval::item(
         p,
-        "check",
-        (p.wait_soft, p.warning),
         Some(shield.into_any_element()),
         who,
         Some(t!("flows.uncertain.context").into_owned()),

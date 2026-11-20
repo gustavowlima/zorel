@@ -75,6 +75,27 @@ impl YourDay {
         this
     }
 
+    /// The time-zone select, drawn by Settings › General in its language group: the same control and save path as the card.
+    pub(crate) fn zone_select(&self, cx: &mut Context<Self>) -> Option<Select> {
+        let profile = self.profile.as_ref()?;
+        let view = cx.entity().downgrade();
+        let on_zone: select::OnPick = Rc::new(move |zone, _, cx| {
+            let zone = zone.to_string();
+            let _ = view.update(cx, |this, cx| this.save(Change::Zone(&zone), cx));
+        });
+        Some(
+            Select::new(
+                "day-zone",
+                t!("day.zone").into_owned(),
+                self.zones.clone(),
+                profile.time_zone.clone(),
+                on_zone,
+            )
+            .search(t!("day.zoneSearch").into_owned())
+            .filled(),
+        )
+    }
+
     pub(crate) fn set_profile(&mut self, profile: TimeProfile) {
         // Each zone by its city, with its full name under it and its offset now on the right; found by its region and
         // offset too ("america", "utc-03").
@@ -232,23 +253,6 @@ impl YourDay {
         let time =
             |input: &Entity<InputState>| field::frame_sm(Input::new(input).appearance(false), p).w(px(space::X14));
 
-        let on_zone: select::OnPick = Rc::new({
-            let view = view.clone();
-            move |zone, _, cx| {
-                let zone = zone.to_string();
-                let _ = view.update(cx, |this, cx| this.save(Change::Zone(&zone), cx));
-            }
-        });
-        let zone = Select::new(
-            "day-zone",
-            t!("day.zone").into_owned(),
-            self.zones.clone(),
-            profile.time_zone.clone(),
-            on_zone,
-        )
-        .search(t!("day.zoneSearch").into_owned())
-        .filled();
-
         // The day start: learned, or fixed by hand (its time field on the row's action line).
         let learned = profile.day_start_set.is_none();
         let by_hand = profile.day_start_minutes as u32;
@@ -328,7 +332,6 @@ impl YourDay {
         };
 
         let rows = vec![
-            settings::row(t!("day.zone").into_owned(), String::new(), zone.into_any_element(), p),
             settings::row_actions(
                 t!("day.start").into_owned(),
                 start_hint,
@@ -392,16 +395,14 @@ mod tests {
             .expect("the window opens");
             (window.downcast::<gpui_kit::base::Root>().expect("the root"), view)
         });
-        assert!(!harness::frame(cx, window, |w| w
-            .try_find("day-zone-trigger".to_string())
-            .is_some()));
+        // The time zone is drawn by Settings › General (its language group), so the card's test is the zone select
+        // the page asks for: none until the profile is read, then there.
+        assert!(view.update(cx, |v, cx| v.zone_select(cx).is_none()));
         view.update(cx, |v, cx| {
             v.set_profile(profile());
             cx.notify();
         });
-        assert!(harness::frame(cx, window, |w| w
-            .try_find("day-zone-trigger".to_string())
-            .is_some()));
+        assert!(view.update(cx, |v, cx| v.zone_select(cx).is_some()));
     }
 
     /// The person is pinged on the first focus and not again for ten minutes (the engine learns the day from it).

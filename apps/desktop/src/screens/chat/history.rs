@@ -220,16 +220,15 @@ impl Feed {
             .gap(px(space::X1_5))
             .child(
                 div()
-                    .max_w(px(500.))
-                    .px(px(space::X3))
+                    .max_w(px(tokens::CHAT_BUBBLE_MAX_W))
+                    .px(px(space::X3) + px(space::X0_5))
                     .py(px(space::X2_5))
-                    .rounded_tl(px(tokens::RADIUS_CARD))
-                    .rounded_tr(px(tokens::RADIUS_CARD))
-                    .rounded_bl(px(tokens::RADIUS_CARD))
-                    .rounded_br(px(space::X1_5))
+                    // The prototype's bubble: 16 on three corners, 4 at the tail.
+                    .rounded_tl(px(tokens::RADIUS_DIALOG))
+                    .rounded_tr(px(tokens::RADIUS_DIALOG))
+                    .rounded_bl(px(tokens::RADIUS_DIALOG))
+                    .rounded_br(px(space::X1))
                     .bg(p.bg_raised)
-                    .border_1()
-                    .border_color(p.border)
                     .child(text),
             )
             .when(!m.attachments.is_empty(), |c| {

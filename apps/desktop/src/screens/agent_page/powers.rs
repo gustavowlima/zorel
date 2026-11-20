@@ -10,6 +10,7 @@ use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::{Value, json};
 
+use super::rows_card;
 use crate::net::{
     http::Http,
     types::{AgentAccess, AgentPermissionsComputer as Own, DesktopApp, McpServer, McpServerMode},
@@ -21,11 +22,15 @@ use crate::screens::settings::{
     computer_apps::{AppsEvent, ComputerApps},
 };
 use crate::theme;
-use crate::ui::button::{Button, Size};
+use crate::ui::button::{Button, Size, Variant};
 use crate::ui::icon::{self, icon};
+use crate::ui::layout::{self, power_row};
 use crate::ui::segmented::{OnPick, Segmented};
 use crate::ui::space;
 use crate::ui::type_scale::{Step, TypeStep};
+
+/// What the connectors' link runs: it opens Settings › Connectors.
+type OpenSettings = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The three levels of files and commands, in the order the control shows them.
 pub const ACCESS: [(AgentAccess, &str); 3] = [
@@ -65,6 +70,10 @@ pub struct Powers {
     /// The agent's own computer (its row after the browser) and its computer apps (the block after the connectors).
     pub(super) computer: Entity<OwnComputer>,
     pub(super) apps: Entity<ComputerApps>,
+    /// The agent's tone (its hue, for the access meter); None where there is no agent page (the Builder's proposal).
+    pub(super) tone: Option<usize>,
+    /// Opens Settings âº Connectors (the connectors' link); None where the owner can't navigate.
+    pub(super) open_settings: Option<OpenSettings>,
     _subs: Vec<Subscription>,
 }
 
@@ -111,6 +120,8 @@ impl Powers {
             show_always,
             computer,
             apps,
+            tone: None,
+            open_settings: None,
             _subs: subs,
         }
     }
@@ -189,48 +200,6 @@ impl Powers {
     }
 }
 
-/// One power's row: what it reaches (an icon or a connector's tile), its title and hint, its level on the right.
-fn power(
-    lead: AnyElement,
-    title: String,
-    hint: String,
-    control: AnyElement,
-    warn: bool,
-    p: &theme::tokens::Palette,
-) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(space::X3))
-        .px(px(space::X3))
-        .py(px(space::X3))
-        .child(
-            div()
-                .flex_none()
-                .w(px(crate::ui::face::FACE_S))
-                .flex()
-                .justify_center()
-                .child(lead),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(space::X0_5))
-                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                .child(
-                    div()
-                        .type_size(Step::Body)
-                        .text_color(if warn { p.warning } else { p.text_muted })
-                        .child(hint),
-                ),
-        )
-        .child(div().flex_none().child(control))
-        .into_any_element()
-}
-
 /// The leading column: a 16px icon or a connector's tile, one width so the titles line up.
 const LEAD: f32 = crate::ui::face::FACE_S;
 
@@ -242,6 +211,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
     let permissions = state.permissions.clone();
     let servers = state.in_reach();
     let (computer, apps) = (state.computer.clone(), state.apps.clone());
+    let (tone, open_settings) = (state.tone, state.open_settings.clone());
     let weak = powers.downgrade();
     let level = |key: &str| SharedString::from(t!(format!("agent.perm.level.{key}")).into_owned());
     let at = ACCESS.iter().position(|(x, _)| *x == access).unwrap_or(1);
@@ -273,7 +243,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
         .into_any_element()
     };
     let mut access_rows = vec![
-        power(
+        power_row(
             icon(IconName::SquareTerminal, icon::MD)
                 .text_color(if access == AgentAccess::Full {
                     p.warning
@@ -287,7 +257,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
             access == AgentAccess::Full,
             p,
         ),
-        power(
+        power_row(
             icon(IconName::Globe, icon::MD)
                 .text_color(p.text_muted)
                 .into_any_element(),
@@ -297,7 +267,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
             false,
             p,
         ),
-        power(
+        power_row(
             icon(IconName::Compass, icon::MD)
                 .text_color(p.text_muted)
                 .into_any_element(),
@@ -308,7 +278,8 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
             p,
         ),
     ];
-    access_rows.push(computer.into_any_element());
+    // power_row carries its own 20px side padding; the computer view is not a power_row, so it takes the inset.
+    access_rows.push(inset_row(computer.into_any_element()));
     let connectors: Vec<AnyElement> = servers
         .iter()
         .map(|s| {
@@ -334,7 +305,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
                 let (id, value) = (id.clone(), opts[i].clone());
                 let _ = weak.update(cx, |this, cx| this.set_grant(id, value, cx));
             });
-            power(
+            power_row(
                 settings::connectors::server_mark(s, LEAD),
                 s.name.clone(),
                 if s.enabled {
@@ -373,19 +344,26 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
                             .iter()
                             .find(|s| s.id == sid)
                             .map_or(sid.to_string(), |s| s.name.clone());
-                        format!("{name} · {tool}")
+                        format!("{name} Â· {tool}")
                     }
                     None => key.clone(),
                 }
             };
             let (weak, k) = (weak.clone(), key.clone());
+            // A chip: the grant's name, with a Ã to take it back (the button's hit area is the 44px target).
             div()
                 .flex()
                 .items_center()
-                .gap(px(space::X2))
-                .px(px(space::X3))
-                .py(px(space::X2))
-                .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+                .gap(px(space::X1))
+                .h(px(space::X7))
+                .pl(px(space::X3))
+                .pr(px(space::X0_5))
+                .rounded(px(crate::theme::tokens::RADIUS_SEG))
+                .bg(p.bg_control)
+                .text_color(p.text_secondary)
+                .type_size(Step::Small)
+                .font_weight(FontWeight::MEDIUM)
+                .child(div().min_w_0().truncate().child(label.clone()))
                 .child(
                     Button::icon_only(
                         SharedString::from(format!("always-{key}")),
@@ -401,45 +379,122 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
                 .into_any_element()
         })
         .collect();
-    let inset = space::X3 + LEAD + space::X3;
+    // Access: how many of the four powers are on (files and commands always has a level; the others can be off).
+    let granted = 1
+        + usize::from(permissions["web"].as_bool().unwrap_or(true))
+        + usize::from(permissions["browser"].as_bool().unwrap_or(true))
+        + usize::from(!matches!(computer_of(&permissions).0, Own::None));
+    let access_head = access_meter(
+        granted,
+        POWERS,
+        tone.map(|t| crate::ui::face::hue(p, t)).unwrap_or(p.accent),
+        p,
+    );
+    let rule = || {
+        div()
+            .flex_none()
+            .type_size(Step::Small)
+            .text_color(p.text_muted)
+            .child(t!("agent.perm.guardCard").into_owned())
+    };
+    let always = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(px(space::X3))
+        .px(px(space::X5))
+        .py(px(space::X3))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(space::X2))
+                .children(always_rows),
+        )
+        .child(rule())
+        .into_any_element();
+    let connectors_link = open_settings.map(|open| {
+        Button::new("perm-open-settings", t!("agent.perm.openSettings").into_owned())
+            .variant(Variant::Link)
+            .size(Size::Xs)
+            .on_click(move |_, window, cx| open(window, cx))
+            .into_any_element()
+    });
+    let connectors = if connectors.is_empty() {
+        vec![
+            div()
+                .px(px(space::X5))
+                .py(px(space::X3))
+                .type_size(Step::Body)
+                .text_color(p.text_muted)
+                .child(t!("agent.perm.noConnectorsHint").into_owned())
+                .into_any_element(),
+        ]
+    } else {
+        connectors
+    };
     div()
         .flex()
         .flex_col()
         .gap(px(space::X6))
-        .child(settings::list(
+        .child(layout::section(
+            p,
             t!("agent.perm.accessTitle").into_owned(),
-            access_rows,
-            inset,
-            p,
+            Some(access_head),
+            rows_card(access_rows, p),
         ))
-        .child(settings::list(
-            t!("agent.perm.connectorsTitle").into_owned(),
-            if connectors.is_empty() {
-                vec![settings::note(t!("agent.perm.noConnectors").into_owned(), p)]
-            } else {
-                connectors
-            },
-            inset,
-            p,
-        ))
-        .when(show_always && !always_rows.is_empty(), |d| {
-            d.child(settings::list(
-                t!("agent.perm.always").into_owned(),
-                always_rows,
-                space::X3,
+        .when(show_always, |d| {
+            d.child(layout::section(
                 p,
+                t!("agent.perm.always").into_owned(),
+                None,
+                rows_card(vec![always], p),
             ))
         })
+        .child(layout::section(
+            p,
+            t!("agent.perm.connectorsTitle").into_owned(),
+            connectors_link,
+            rows_card(connectors, p),
+        ))
         .child(apps)
         .into_any_element()
 }
 
-/// The guard line under the tools (what waits for the person whatever is set here).
-pub fn guard(window: &Window) -> AnyElement {
-    let p = theme::palette(window);
+/// How many powers the access meter counts: files and commands, the web, its browser, its own computer.
+const POWERS: usize = 4;
+
+/// A row of the access card, its content 20px in from the card's padding.
+fn inset_row(row: AnyElement) -> AnyElement {
+    div().px(px(space::X2)).child(row).into_any_element()
+}
+
+/// The meter beside "Access": one short bar per power, the granted ones in the agent's hue, then "3 of 4 granted".
+fn access_meter(granted: usize, total: usize, hue: Rgba, p: &theme::tokens::Palette) -> AnyElement {
     div()
-        .type_size(Step::Body)
-        .text_color(p.text_dim)
-        .child(t!("agent.perm.guard").into_owned())
+        .flex()
+        .items_center()
+        .gap(px(space::X2))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X0_5))
+                .children((0..total).map(|i| {
+                    div()
+                        .w(px(space::X7 / 2.))
+                        .h(px(space::X1))
+                        .rounded(px(space::X0_5))
+                        .bg(if i < granted { hue } else { p.control_active })
+                })),
+        )
+        .child(
+            div()
+                .type_size(Step::Small)
+                .text_color(p.text_muted)
+                .child(t!("agent.perm.granted", n = granted, total = total).into_owned()),
+        )
         .into_any_element()
 }

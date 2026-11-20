@@ -163,9 +163,17 @@ pub struct Sortable {
     shown: Rc<RefCell<Vec<String>>>,
     /// When an order was last committed: the rows slide to it for a moment.
     moved: Option<Instant>,
+    /// Whether every grip stays shown (a list made to be reordered); off, a grip shows on hover or focus.
+    always_grip: bool,
 }
 
 impl Sortable {
+    /// Keeps every row's grip visible and active, not only on hover or focus.
+    pub fn always_grip(mut self, on: bool) -> Self {
+        self.always_grip = on;
+        self
+    }
+
     /// Draws `rows` (in their order now) as a sortable list. `this` finds the owner's `Sortable`; `commit` gets the
     /// ids in their new order after a drop or a key.
     #[allow(clippy::too_many_arguments)]
@@ -225,7 +233,7 @@ impl Sortable {
                 let lifted = dragged.as_deref() == Some(id.as_str());
                 let shown = gpui_kit::base::transition(
                     ElementId::from(SharedString::from(format!("{base}-grip-shown-{id}"))),
-                    if pointer.read(cx).hovered || lifted || focus.is_focused(window) {
+                    if self.always_grip || pointer.read(cx).hovered || lifted || focus.is_focused(window) {
                         1.
                     } else {
                         0.

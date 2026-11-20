@@ -99,6 +99,11 @@ pub struct FlowEditor {
     version: Option<f64>,
     /// The step open in place.
     pub(super) open: Option<String>,
+    /// The canvas's menu while it is open, and how many have been opened (a new one takes focus).
+    pub(super) menu: Option<super::canvas::StepMenu>,
+    pub(super) menu_seq: u64,
+    /// The canvas area's origin in the window, measured every frame: a placed menu is positioned in window coordinates.
+    pub(super) area_origin: std::rc::Rc<std::cell::Cell<Point<Pixels>>>,
     saving: bool,
     /// What the server refused on the last Save (and on which step), or a newer version saved elsewhere.
     pub(super) failure: Option<(String, Option<String>, bool)>,
@@ -175,6 +180,9 @@ impl FlowEditor {
             saved: None,
             version: None,
             open: None,
+            menu: None,
+            menu_seq: 0,
+            area_origin: Default::default(),
             saving: false,
             failure: None,
             inputs: HashMap::new(),
@@ -640,7 +648,7 @@ impl FlowEditor {
                 .flex()
                 .items_center()
                 .gap(px(space::X2))
-                .child(back(page))
+                .child(settings_button(page))
                 .child(
                     Button::new("flow-cancel", t!("common.cancel").into_owned())
                         .variant(Variant::Ghost)
@@ -678,7 +686,7 @@ impl FlowEditor {
             .flex()
             .items_center()
             .gap(px(space::X2))
-            .child(back(page))
+            .child(settings_button(page))
             .child(div().type_size(Step::Body).text_color(p.text_muted).child(status))
             .when(dirty, |d| {
                 d.child(
@@ -1138,6 +1146,7 @@ impl FlowEditor {
                 .py(px(space::X4))
                 .rounded(px(tokens::RADIUS_CARD))
                 .bg(p.bg_surface)
+                .shadow(vec![crate::ui::layout::lit_top(p)])
                 .child(crate::ui::drawer::field(
                     t!("routines.name").into_owned(),
                     None,
@@ -1258,6 +1267,7 @@ impl FlowEditor {
             .border_1()
             .border_color(border)
             .bg(p.bg_surface) // open or not, one tone: the accent border alone marks the open card
+            .shadow(vec![crate::ui::layout::lit_top(p)])
             .hover(|d| d.border_color(if open { border } else { p.border_strong }))
             .child(head)
             .children(body);
@@ -1547,14 +1557,16 @@ fn notice_bar(message: String, action: Option<AnyElement>, warn: bool, p: &Palet
         .into_any_element()
 }
 
-/// The Back arrow: to Routines. What was typed stays kept, so it comes back on the next visit.
-fn back(page: &Entity<FlowEditor>) -> Button {
+/// The routine's settings: a dialog over the page, with its name and agent (while it is a draft) and where its results go.
+fn settings_button(page: &Entity<FlowEditor>) -> Button {
     let page = page.downgrade();
-    Button::icon_only("flow-back", IconName::ArrowLeft, t!("flows.back").into_owned())
+    Button::icon_only("flow-settings", IconName::Settings, t!("flows.settings").into_owned())
         .variant(Variant::Ghost)
         .size(Size::Sm)
-        .on_click(move |_, _, cx| {
-            let _ = page.update(cx, |_, cx| cx.emit(FlowEvent::Navigate(Route::Routines)));
+        .on_click(move |_, window, cx| {
+            if let Some(page) = page.upgrade() {
+                super::canvas::open_flow_dialog(&page, super::canvas::FlowPart::Settings, window, cx);
+            }
         })
 }
 

@@ -134,7 +134,10 @@ mod tests {
     #[test]
     fn every_preset_is_allowed_and_reads_white_text_at_the_minimum_contrast() {
         for colour in PRESETS {
-            assert!(check_accent(colour).is_ok(), "{colour} is offered, so it must be allowed");
+            assert!(
+                check_accent(colour).is_ok(),
+                "{colour} is offered, so it must be allowed"
+            );
             let rgb = accent_rgb(&hex(palette_for(colour).expect("a colour").accent)).expect("a colour");
             assert!(zorel_model::prefs::contrast_with_white(rgb) >= zorel_model::prefs::MIN_ACCENT_CONTRAST);
         }

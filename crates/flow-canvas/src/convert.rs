@@ -13,6 +13,12 @@ impl From<Point> for gpui_kit::Point<f32> {
     }
 }
 
+impl From<Point> for gpui_kit::Point<gpui_kit::Pixels> {
+    fn from(p: Point) -> Self {
+        gpui_kit::point(gpui_kit::px(p.x), gpui_kit::px(p.y))
+    }
+}
+
 impl From<gpui_kit::Point<f32>> for Point {
     fn from(p: gpui_kit::Point<f32>) -> Self {
         Self { x: p.x, y: p.y }

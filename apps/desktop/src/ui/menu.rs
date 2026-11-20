@@ -242,6 +242,8 @@ impl Menu {
 /// Where a right-click opened the menu (None: closed), the focus that takes Escape, and the entry the keys point at.
 struct Open {
     at: Option<Point<Pixels>>,
+    /// The openings of a placed menu so far: a new one takes focus (see `placed`).
+    seq: u64,
     focus: FocusHandle,
     /// Where focus was when it opened: a close that finds focus still in the menu gives it back.
     back: Option<FocusHandle>,
@@ -301,13 +303,14 @@ where
 {
     let state = window.use_keyed_state(ElementId::from(format!("{key}-menu")), cx, |_, cx| Open {
         at: None,
+        seq: 0,
         focus: cx.focus_handle(),
         back: None,
         highlight: None,
     });
-    let (at, focus, highlight) = {
+    let (at, focus) = {
         let s = state.read(cx);
-        (s.at, s.focus.clone(), s.highlight)
+        (s.at, s.focus.clone())
     };
     let opener = state.clone();
     let element = element.on_mouse_down(MouseButton::Right, move |event, window, cx| {
@@ -347,24 +350,88 @@ where
             })
         })
     };
+    let list = menu_list(key, items, close, state, &focus, window, cx);
+    element
+        .child(
+            deferred(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(space::X2))
+                    .child(list),
+            )
+            .with_priority(1),
+        )
+        .into_any_element()
+}
+
+/// The menu's list: its entries, its keys, and a press outside, which runs `close`. The right-click menu and a placed
+/// menu share it.
+fn menu_list(
+    key: &ElementId,
+    items: Items,
+    close: Action,
+    state: Entity<Open>,
+    focus: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let highlight = state.read(cx).highlight;
     let outside = close.clone();
-    // The menu hangs from its element, so its keys and clicks would reach the element's own: they stop here (a tree's
-    // arrows, a row's click), and only the menu's own keys act.
     let list = surface(key, items(), close.clone(), highlight, window, cx)
         .test_support()
-        .track_focus(&focus)
+        .track_focus(focus)
         .on_mouse_down_out(move |_, window, cx| outside(window, cx))
-        .on_key_down(menu_keys(items, state, |s| s.highlight, |s, i| s.highlight = Some(i), close))
+        .on_key_down(menu_keys(
+            items,
+            state,
+            |s| s.highlight,
+            |s, i| s.highlight = Some(i),
+            close,
+        ))
         .on_click(|_, _, cx| cx.stop_propagation());
-    let list = motion::enter(
+    motion::enter(
         list,
         ElementId::from(format!("{key}-enter")),
         motion::MENU_IN_MS,
         space::X1,
-    );
-    element
-        .child(deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(list)).with_priority(1))
-        .into_any_element()
+    )
+    .into_any_element()
+}
+
+/// A menu at a point of the window (its owner's, from its own events), kept inside the window as the right-click one is.
+/// The owner decides when it is open, and `close` closes it. A new opening (a new `seq`) takes focus, so Escape and the
+/// arrows reach it.
+pub fn placed(
+    key: &ElementId,
+    point: Point<Pixels>,
+    seq: u64,
+    items: Items,
+    close: Action,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let state = window.use_keyed_state(ElementId::from(format!("{key}-menu")), cx, |_, cx| Open {
+        at: None,
+        seq: 0,
+        focus: cx.focus_handle(),
+        back: None,
+        highlight: None,
+    });
+    let focus = state.read(cx).focus.clone();
+    if state.read(cx).seq != seq {
+        // Drawing, not a change anyone else reads: the opening is recorded without a redraw, then focused.
+        state.update(cx, |s, _| s.seq = seq);
+        focus.focus(window, cx);
+    }
+    let list = menu_list(key, items, close, state, &focus, window, cx);
+    deferred(
+        anchored()
+            .position(point)
+            .snap_to_window_with_margin(px(space::X2))
+            .child(list),
+    )
+    .with_priority(1)
+    .into_any_element()
 }
 
 /// A ⋯ button (or any `Button`) that opens the menu under it. Opening is the button's own click, so it is what
@@ -584,7 +651,7 @@ fn surface(
                                             .absolute()
                                             .right(px(-2.))
                                             .bottom(px(-2.))
-                                            .size(px(8.))
+                                            .size(px(space::X2))
                                             .rounded_full()
                                             .border_2()
                                             .border_color(p.bg_surface)

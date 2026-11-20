@@ -34,7 +34,6 @@ use crate::{
     theme::{self, tokens, tokens::Palette},
     ui::{
         button::{Button, Size, Variant},
-        face,
         icon::{self, icon},
         layout,
         long_list::{CardEnds, card_row, keyed},
@@ -48,7 +47,7 @@ use crate::{
 /// How many facts an owner's group shows on All before "See all".
 const GROUP_LIMIT: usize = 3;
 /// The tabs, in order: All (and its owner filter), About you, Forgotten.
-const TABS: [&str; 3] = ["all", "user", "forgotten"];
+const TABS: [&str; 4] = ["all", "user", "projects", "forgotten"];
 
 /// Whose a scope is, in words: about you, an agent's notes, a project.
 pub(crate) fn owner_name(scope: &str, store: &Store) -> String {
@@ -90,6 +89,23 @@ fn who_sees(scope: &str, store: &Store) -> String {
         _ if scope == "user" => t!("memory.seenByAll").into_owned(),
         Some(id) => t!("memory.seenByAgent", name = store.agent_name(Some(id))).into_owned(),
         None => t!("memory.seenByProject", name = owner_name(scope, store)).into_owned(),
+    }
+}
+
+/// A group's title on All: "About you", a project's name, or an agent's work notes.
+fn group_title(scope: &str, store: &Store) -> String {
+    match scope.strip_prefix("agent:") {
+        Some(id) => t!("memory.workNotes", name = store.agent_name(Some(id))).into_owned(),
+        None => owner_name(scope, store),
+    }
+}
+
+/// The rule beside a group's title (who sees it).
+fn group_rule(scope: &str, store: &Store) -> String {
+    match scope.strip_prefix("agent:") {
+        _ if scope == "user" => t!("memory.visibleToAll").into_owned(),
+        Some(id) => t!("memory.onlyAgentSees", name = store.agent_name(Some(id))).into_owned(),
+        None => who_sees(scope, store),
     }
 }
 
@@ -135,6 +151,11 @@ enum FactsRow {
     },
     Note {
         text: String,
+        before: Option<Pixels>,
+    },
+    /// The quiet link at the list's foot that opens the forgotten facts.
+    Forgotten {
+        count: usize,
         before: Option<Pixels>,
     },
 }
@@ -264,32 +285,27 @@ impl MemoryScreen {
         let p = theme::palette(window);
         let tab = self.tab.clone();
         let on_forgotten = tab == "forgotten";
-        let active = |m: &&Memory| matches!(m.state, MemoryState::Active);
-        let counts = [
-            facts.iter().filter(active).count(),
-            facts.iter().filter(active).filter(|m| m.scope == "user").count(),
-            facts
-                .iter()
-                .filter(|m| matches!(m.state, MemoryState::Forgotten))
-                .count(),
-        ];
-        let selected = TABS.iter().position(|t| *t == tab).unwrap_or(0);
+        // The forgotten view has no tab: it is the link at the list's foot, so no pill is raised there.
+        let selected = if on_forgotten {
+            usize::MAX
+        } else {
+            TABS.iter().position(|t| *t == tab).unwrap_or(0)
+        };
         let view = cx.entity().downgrade();
         let tabs = Segmented::new(
             "memory-owners",
             t!("memory.title").into_owned(),
             vec![
-                t!("memory.all").into_owned().into(),
-                t!("memory.aboutYou").into_owned().into(),
-                t!("memory.forgotten").into_owned().into(),
+                t!("memory.tab.all").into_owned().into(),
+                t!("memory.tab.personal").into_owned().into(),
+                t!("memory.tab.projects").into_owned().into(),
             ],
             selected,
             Rc::new(move |ix, _, cx| {
                 let _ = view.update(cx, |this, cx| this.open_tab(TABS[ix].to_string(), cx));
             }),
         )
-        .quiet()
-        .counts(counts.iter().map(|n| n.to_string().into()).collect());
+        .quiet();
         let filter = (selected == 0).then(|| self.owner_menu(facts, cx));
         let search = div().w(px(220.)).child(crate::ui::field::search_sm(
             Input::new(&self.query).appearance(false),
@@ -305,7 +321,7 @@ impl MemoryScreen {
         let audience = {
             let store = self.store.read(cx);
             match tab.as_str() {
-                "all" => t!("memory.allSub").into_owned(),
+                "all" | "projects" => t!("memory.intro").into_owned(),
                 "forgotten" => t!("memory.forgottenSub").into_owned(),
                 scope => who_sees(scope, store),
             }
@@ -615,7 +631,9 @@ impl MemoryScreen {
                     more: None,
                 }]
             }
-            "all" => std::iter::once("user".to_string())
+            "all" | "projects" => (self.tab == "all")
+                .then(|| "user".to_string())
+                .into_iter()
                 .chain(owners_of(facts.iter()))
                 .filter_map(|scope| {
                     let mut mine: Vec<Memory> = active.iter().filter(|m| m.scope == scope).cloned().collect();
@@ -627,8 +645,8 @@ impl MemoryScreen {
                     mine.truncate(GROUP_LIMIT);
                     Some(Group {
                         key: scope.clone(),
-                        title: owner_name(&scope, store),
-                        hint: who_sees(&scope, store),
+                        title: group_title(&scope, store),
+                        hint: group_rule(&scope, store),
                         facts: mine,
                         more: (total > GROUP_LIMIT).then_some((scope, total)),
                     })
@@ -703,7 +721,7 @@ impl MemoryScreen {
         }
         let mut rows: Vec<(String, FactsRow)> = Vec::new();
         for g in groups {
-            let before = (!rows.is_empty()).then(|| px(space::X8));
+            let before = (!rows.is_empty()).then(|| px(space::X6));
             rows.push((
                 keyed(&format!("group-{}", g.key), (&g.title, &g.hint, &g.more)),
                 FactsRow::Title {
@@ -720,8 +738,8 @@ impl MemoryScreen {
                     first: i == 0,
                     last: i + 1 == count,
                 };
-                // The card sits a section title's gap under its title.
-                let before = (i == 0).then(|| px(space::X3));
+                // The card sits close under its title (the frame: 4px).
+                let before = (i == 0).then(|| px(space::X1));
                 rows.push(self.fact_entry(m, on_forgotten, now, ends, before));
             }
         }
@@ -731,6 +749,19 @@ impl MemoryScreen {
                 FactsRow::Note {
                     text: t!("memory.forgottenHint").into_owned(),
                     before: Some(px(space::X3)),
+                },
+            ));
+        }
+        let gone = facts
+            .iter()
+            .filter(|m| matches!(m.state, MemoryState::Forgotten))
+            .count();
+        if !on_forgotten && gone > 0 {
+            rows.push((
+                keyed("forgotten-link", gone),
+                FactsRow::Forgotten {
+                    count: gone,
+                    before: Some(px(space::X4)),
                 },
             ));
         }
@@ -919,18 +950,27 @@ fn facts_row(
                 .test_support()
                 .flex()
                 .items_center()
-                .gap(px(space::X2_5))
-                .min_h(px(space::X6))
+                .gap(px(space::X2))
                 .px(px(space::X1))
-                .child(layout::heading(p, title.clone()))
+                .child(
+                    div()
+                        .type_size(Step::Small)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text)
+                        .child(title.clone()),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .type_size(Step::Small)
-                        .text_color(p.text_dim)
-                        .child(hint.clone()),
+                        .text_color(p.text_muted)
+                        .child(if hint.is_empty() {
+                            String::new()
+                        } else {
+                            format!("· {hint}")
+                        }),
                 )
                 .children(see_all);
             (*before, line.into_any_element())
@@ -938,6 +978,18 @@ fn facts_row(
         FactsRow::Fact { fact, ends, before } => {
             let line = fact_row(fact, view, store, window, cx);
             (*before, card_row(line, *ends, px(space::X3), p))
+        }
+        FactsRow::Forgotten { count, before } => {
+            let view = view.clone();
+            let link = Button::new(
+                "memory-forgotten-link",
+                t!("memory.forgotten.link", count = count).into_owned(),
+            )
+            .variant(Variant::Link)
+            .on_click(move |_, _, cx| {
+                let _ = view.update(cx, |this, cx| this.open_tab("forgotten".into(), cx));
+            });
+            (*before, div().px(px(space::X1)).child(link).into_any_element())
         }
         FactsRow::Note { text, before } => {
             let line = div()
@@ -973,43 +1025,24 @@ fn origin_line(
             .into_any_element();
     }
     let store_ref = store.read(cx);
-    let ring = |tone: Rgba| {
-        div()
-            .flex_none()
-            .size(px(space::X2))
-            .rounded_full()
-            .border(px(tokens::RING_W))
-            .border_color(tone)
-    };
     let replaces = m
         .replaces
         .as_ref()
         .is_some_and(|r| store_ref.memories.iter().any(|x| &x.id == r));
-    let agent = m.agent_id.as_deref().and_then(|id| store_ref.agent(id));
     let chat = m
         .chat_id
         .as_ref()
         .and_then(|id| store_ref.chat(id))
         .map(|c| (c.id.clone(), crate::labels::chat_title(c)));
-    let (mark, who, link) = match (&m.origin, agent) {
-        (MemoryOrigin::Manual, _) => (ring(p.accent_text), t!("memory.youWrote").into_owned(), None),
-        (_, Some(a)) => (
-            div()
-                .flex_none()
-                .size(px(space::X2))
-                .rounded_full()
-                .bg(face::hue(p, store_ref.tone(Some(&a.id)))),
-            t!("memory.kept", name = a.name).into_owned(),
-            None,
-        ),
-        (_, None) if chat.is_some() => (ring(p.text_muted), t!("memory.learnedIn").into_owned(), chat),
-        _ => (ring(p.text_muted), t!("memory.learned").into_owned(), None),
+    // The frame's meta line: "You said on 12 nov", "Learned on 15 nov"; a chat it was learned in is a link before its date.
+    let date = format::day_month(m.created_at, format::lang());
+    let (who, link) = match (&m.origin, chat) {
+        _ if replaces => (t!("knowledge.updatesFact").into_owned(), None),
+        (MemoryOrigin::Manual, _) => (t!("memory.saidOn", date = date).into_owned(), None),
+        (_, Some(chat)) => (t!("memory.learnedIn").into_owned(), Some(chat)),
+        _ => (t!("memory.learnedOn", date = date).into_owned(), None),
     };
-    let who = if replaces {
-        t!("knowledge.updatesFact").into_owned()
-    } else {
-        who
-    };
+    let trailing = (replaces || link.is_some()).then(|| format!("· {date}"));
     // The chat it came from is a link (secondary, underlined on hover), not more of the line's words.
     let open_chat = link.map(|(id, title)| {
         let view = view.clone();
@@ -1041,10 +1074,9 @@ fn origin_line(
         .gap_x(px(space::X1_5))
         .type_size(Step::Small)
         .text_color(p.text_muted)
-        .child(mark)
         .child(who)
         .children(open_chat)
-        .child(format!("· {}", format::age(m.created_at, fact.now, format::lang())))
+        .children(trailing)
         .children(owner)
         .into_any_element()
 }
@@ -1080,6 +1112,7 @@ fn fact_row(
         // A forgotten fact stays readable: its tone says it is set aside (the tab already names the state).
         (None, None) => div()
             .type_size(Step::Body)
+            .font_weight(FontWeight::MEDIUM)
             .text_color(if forgotten { p.text_muted } else { p.text })
             .child(m.text.clone())
             .into_any_element(),
@@ -1096,7 +1129,7 @@ fn fact_row(
         .flex_col()
         .gap(px(space::X1_5))
         .px(px(space::X3))
-        .py(px(space::X3))
+        .py(px(space::X1_5))
         .child(
             div()
                 .flex()
@@ -1108,7 +1141,7 @@ fn fact_row(
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(space::X1))
+                        .gap(px(space::X0_5))
                         .child(text)
                         .child(meta),
                 )
@@ -1205,7 +1238,18 @@ fn fact_actions(
         .size(Size::Sm)
         .on_click(forget())
     });
-    row.children(undo)
+    // The frame's visible action: a quiet "Forget" (a fact learned today has Undo, which does the same).
+    let forget_btn = undo.is_none().then(|| {
+        Button::new(
+            SharedString::from(format!("fact-forget-{}", m.id)),
+            t!("knowledge.forget").into_owned(),
+        )
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .on_click(forget())
+    });
+    row.children(forget_btn)
+        .children(undo)
         .child(
             pin.size(Size::Sm)
                 .on_click(change(json!({ "essential": !pinned }), None)),

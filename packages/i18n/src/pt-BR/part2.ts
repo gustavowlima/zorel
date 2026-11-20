@@ -1,6 +1,48 @@
 // pt-BR catalog, part 2 (settings … workspace). Same keys as en.ts; merged in pt-BR.ts.
 export const part2 = {
   settings: {
+    computer: {
+      notInstalled: "Não instalado",
+    },
+    general: {
+      language: {
+        group: "Idioma e região",
+        title: "Idioma",
+        hint: "O idioma dos botões e dos textos do app.",
+      },
+      startup: {
+        group: "Inicialização",
+        login: "Abrir ao iniciar sessão",
+        awake: "Manter o computador acordado",
+        awakeHint: "Enquanto um agente trabalha, o computador não entra em repouso.",
+      },
+      notify: {
+        attention: "Avisar quando um agente precisar de você",
+        attentionHint: "Aprovações e perguntas aparecem como aviso no sistema.",
+        sound: "Tocar um som",
+        soundHint: "Um toque curto, nos mesmos momentos do aviso.",
+      },
+      agents: {
+        atOnceHint: "Quantos agentes podem trabalhar ao mesmo tempo.",
+      },
+      updates: {
+        group: "Atualizações",
+        version: "Versão {version}",
+        latest: "Você está na versão mais recente.",
+        check: "Verificar agora",
+      },
+      title: "Geral",
+    },
+    phone: {
+      step2: "Abra o app e toque em Ler o QR do computador.",
+      valid: "Vale até {time} · uma vez só",
+      meta: "Conectado em {date} · última vez {when}",
+      since: "Conectado em {date}",
+      status: "Conectado",
+      disconnectTitle: "Desconectar {name}?",
+      disconnectBody: "O celular deixa de receber avisos e aprovações. Para voltar a usá-lo, pareie de novo com um QR.",
+      title: "Celular",
+    },
     title: "Ajustes",
     find: {
       placeholder: "Buscar nos ajustes",
@@ -14,9 +56,7 @@ export const part2 = {
     storage: "Armazenamento",
     audit: "Registro de auditoria",
     team: "Equipe",
-    phone: "Celular",
     processes: "Processos",
-    general: "Geral",
     accounts: "Contas",
     servers: "Conectores personalizados",
     appearance: "Aparência",
@@ -656,6 +696,9 @@ export const part2 = {
     light: "Claro"
   },
   failover: {
+    addModel: "Adicionar modelo",
+    manage: "Gerenciar",
+    usesDefaultShort: "Nenhum próprio: usa a lista padrão dos Ajustes.",
     title: "Modelos reserva",
     intro: "Se o modelo falhar antes de começar, o próximo desta lista assume a resposta, na ordem. A conversa vai junto.",
     globalIntro: "Todo agente sem modelos reserva próprios usa estes, na ordem, quando o modelo dele falha antes de começar.",

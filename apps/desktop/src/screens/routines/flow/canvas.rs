@@ -1,10 +1,10 @@
 // A routine's steps as a flow (crates/flow-canvas): each step a card where the engine keeps it (its x and y), joined by
-// its paths (a split's yes and no labelled), with the picked step's fields in a panel beside. Drag a step to place it,
-// drag from a step's handle to another to send that path there, Delete removes the picked steps (the trigger stays),
-// double-click or Enter opens one. The list and the flow edit the same graph; positions are saved with it.
+// its paths (a split's yes and no labelled). Drag a step to place it, drag from a step's handle to another to send that
+// path there, Delete removes the picked steps (the trigger stays), double-click or Enter opens one in a dialog with its
+// fields. The list and the flow edit the same graph; positions are saved with it.
 
 use flow_canvas::{self as fc, EdgeKind, FlowCanvas, FlowEvent, FlowState, FlowStyle, MiniMap, NodeView};
-use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
+use gpui_kit::{assets::IconName, component::WindowExt as _, *};
 use rust_i18n::t;
 
 use super::{
@@ -20,8 +20,9 @@ use crate::{
         tokens::{self, Palette},
     },
     ui::{
+        Action,
         button::{Button, Size, Variant},
-        space,
+        dialog, menu, space,
     },
 };
 
@@ -46,11 +47,7 @@ fn handle_of(branch: Option<Branch>) -> &'static str {
 }
 
 /// The routine's steps as the canvas's graph.
-fn to_canvas(
-    g: &Graph,
-    servers: &[crate::net::types::McpServer],
-    issue: Option<&(String, String)>,
-) -> fc::Graph<Card> {
+fn to_canvas(g: &Graph, servers: &[crate::net::types::McpServer], issue: Option<&(String, String)>) -> fc::Graph<Card> {
     let nodes = g
         .nodes
         .iter()
@@ -119,7 +116,7 @@ fn card(node: &fc::Node<Card>, view: NodeView, p: &'static Palette, base: f32) -
         .bg(p.bg_surface)
         .border_1()
         .border_color(border)
-        .when(view.dragging, |d| d.shadow_lg())
+        .shadow(node_shadows(view.dragging, p))
         .child(kinds::tile(c.node.kind, theme::tokens::CONTROL_H * view.zoom, p))
         .child(
             div()
@@ -217,7 +214,18 @@ impl FlowEditor {
                 cx.notify();
             }
             FlowEvent::NodeActivated(id) => {
-                self.open = Some(id.as_str().to_string());
+                let id = id.as_str().to_string();
+                self.open = Some(id.clone());
+                self.open_step(id, cx);
+                cx.notify();
+            }
+            FlowEvent::ContextRequested { node, at } => {
+                self.menu_seq += 1;
+                self.menu = Some(StepMenu {
+                    node: node.as_ref().map(|id| id.as_str().to_string()),
+                    at: (*at).into(),
+                    seq: self.menu_seq,
+                });
                 cx.notify();
             }
             FlowEvent::DeleteRequested { nodes, .. } => {
@@ -246,7 +254,93 @@ impl FlowEditor {
         }
     }
 
-    /// The flow view: the canvas, with the picked step's fields (or, with none, the routine's own settings) beside it.
+    /// Opens the step `id` in a dialog over the active window (double-click or Enter). Deferred: the canvas is still
+    /// handling the event that asked for it.
+    fn open_step(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(handle) = cx.active_window() else {
+            return;
+        };
+        let page = cx.entity();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                open_flow_dialog(&page, FlowPart::Step(id), window, cx)
+            });
+        });
+    }
+
+    /// The routine's settings: its name and agent (while it is a draft), and where its results go.
+    fn settings_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Remote::Ready(g) = &self.graph else {
+            return div().into_any_element();
+        };
+        let g = g.clone();
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .child(t!("flows.settings").into_owned());
+        let cards = [self.draft_card(window, cx), self.delivery_card(&g, window, cx)];
+        Self::dialog_body([title.into_any_element()], window, cards.into_iter().flatten())
+    }
+
+    /// A step's dialog content: its head (kind and title) and its fields, read from the graph as it is now. Empty once
+    /// the step is gone.
+    pub(super) fn step_body(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette(window);
+        let Remote::Ready(g) = &self.graph else {
+            return div().into_any_element();
+        };
+        let g = g.clone();
+        let Some(n) = g.node(id).cloned() else {
+            return div().into_any_element();
+        };
+        let head = [
+            kinds::tile(n.kind, 32., p).into_any_element(),
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .child(kinds::title(&n))
+                .into_any_element(),
+        ];
+        let fields = self.fields(&g, &n, window, cx);
+        Self::dialog_body(head, window, [fields])
+    }
+
+    /// A flow dialog's frame: its head (the title, then the close button) over its content, scrolling past 72% of the
+    /// window.
+    fn dialog_body(
+        head: impl IntoIterator<Item = AnyElement>,
+        window: &Window,
+        content: impl IntoIterator<Item = AnyElement>,
+    ) -> AnyElement {
+        let close = Button::icon_only("flow-dialog-close", IconName::X, t!("common.close").into_owned())
+            .variant(Variant::Ghost)
+            .size(Size::Sm)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        div()
+            .id("flow-dialog-body")
+            .flex()
+            .flex_col()
+            .gap(px(space::X4))
+            .max_h(window.viewport_size().height * 0.72)
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
+                    .children(head)
+                    .child(close),
+            )
+            .children(content)
+            .into_any_element()
+    }
+
+    /// The flow view: the canvas, full width. A step opens in its own dialog (`open_step`); the routine's settings are
+    /// in the list view.
     pub(super) fn flow_view(
         &mut self,
         g: &Graph,
@@ -261,43 +355,6 @@ impl FlowEditor {
             card(node, view, p, f32::from(window.rem_size()))
         })
         .style(style(p));
-        let open = self.open.clone().and_then(|id| g.node(&id).cloned());
-        let panel = match open {
-            Some(n) => div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X3))
-                        .child(kinds::tile(n.kind, 32., p))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(kinds::title(&n)),
-                        ),
-                )
-                .child(self.fields(g, &n, window, cx))
-                .into_any_element(),
-            None => div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .children(self.draft_card(window, cx))
-                .child(
-                    div()
-                        .type_size(TypeStep::Body)
-                        .text_color(p.text_muted)
-                        .child(t!("flows.canvas.pick").into_owned()),
-                )
-                .children(self.delivery_card(g, window, cx))
-                .into_any_element(),
-        };
         let controls = {
             let (fit, zin, zout, tidy) = (canvas.clone(), canvas.clone(), canvas.clone(), canvas.clone());
             div()
@@ -337,47 +394,145 @@ impl FlowEditor {
                     .on_click(move |_, _, cx| tidy.update(cx, |c, cx| c.arrange(fc::Spacing::default(), cx))),
                 )
         };
-        div()
-            .size_full()
-            .flex()
+        let origin = self.area_origin.clone();
+        let area = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(
+                gpui_kit::canvas(move |b, _, _| origin.set(b.origin), |_, _, _, _| {})
+                    .absolute()
+                    .size_full()
+                    .top_0()
+                    .left_0(),
+            )
+            .child(surface)
             .child(
                 div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(surface)
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(space::X4))
-                            .bottom(px(space::X4))
-                            .child(controls),
-                    )
-                    .child(div().absolute().right(px(space::X4)).bottom(px(space::X4)).child(
-                        MiniMap::new("steps-map", &canvas).colors(
-                            p.bg_float.into(),
-                            p.border_strong.into(),
-                            p.accent.into(),
-                            p.accent_line.into(),
-                        ),
-                    )),
+                    .absolute()
+                    .left(px(space::X4))
+                    .bottom(px(space::X4))
+                    .child(controls),
             )
-            .child(
-                div()
-                    .id("steps-panel")
-                    .flex_none()
-                    .w(px(crate::ui::layout::INSPECTOR_W))
-                    .h_full()
-                    .overflow_y_scroll()
-                    .border_l_1()
-                    .border_color(p.border)
-                    .px(px(space::X5))
-                    .py(px(space::X5))
-                    .child(panel),
-            )
-            .into_any_element()
+            .child(div().absolute().right(px(space::X4)).bottom(px(space::X4)).child(
+                MiniMap::new("steps-map", &canvas).colors(
+                    p.bg_float.into(),
+                    p.border_strong.into(),
+                    p.accent.into(),
+                    p.accent_line.into(),
+                ),
+            ));
+        let area = match self.menu.as_ref() {
+            Some(menu) if menu.node.as_ref().is_none_or(|id| g.node(id).is_some()) => {
+                let at = self.area_origin.get() + menu.at;
+                area.child(canvas_menu(menu, at, g, &canvas, window, cx))
+            }
+            _ => area,
+        };
+        div().size_full().flex().child(area).into_any_element()
     }
+}
+
+/// What a flow dialog shows: one step's fields, or the routine's own settings.
+pub(super) enum FlowPart {
+    Step(String),
+    Settings,
+}
+
+/// Opens a flow dialog over the window, drawn from the editor on each frame.
+pub(super) fn open_flow_dialog(page: &Entity<FlowEditor>, part: FlowPart, window: &mut Window, cx: &mut App) {
+    dialog::open_live(
+        page,
+        move |this, window, cx| match &part {
+            FlowPart::Step(id) => this.step_body(id, window, cx),
+            FlowPart::Settings => this.settings_body(window, cx),
+        },
+        window,
+        cx,
+    );
+}
+
+/// A menu on the canvas, where it was opened: the node under the press (none on the background), and the press's point.
+/// `seq` tells one opening from the next.
+pub(super) struct StepMenu {
+    pub(super) node: Option<String>,
+    pub(super) at: Point<Pixels>,
+    pub(super) seq: u64,
+}
+
+/// The canvas's menu, read as it draws: on a step, its edit and (unless it is the trigger) its removal; on the
+/// background, the layout's two (arrange and fit).
+fn canvas_menu(
+    menu: &StepMenu,
+    at: Point<Pixels>,
+    g: &Graph,
+    canvas: &Canvas,
+    window: &mut Window,
+    cx: &mut Context<FlowEditor>,
+) -> AnyElement {
+    let page = cx.entity().downgrade();
+    let removable: Vec<String> = g
+        .nodes
+        .iter()
+        .filter(|n| n.kind != Kind::Trigger)
+        .map(|n| n.id.clone())
+        .collect();
+    let (node, canvas) = (menu.node.clone(), canvas.clone());
+    let items: menu::Items = std::rc::Rc::new(move || canvas_entries(node.as_deref(), &removable, &page, &canvas));
+    let close_page = cx.entity().downgrade();
+    let close: Action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+        if let Some(page) = close_page.upgrade() {
+            page.update(cx, |this, cx| {
+                this.menu = None;
+                cx.notify();
+            });
+        }
+    });
+    menu::placed(&ElementId::from("steps-menu"), at, menu.seq, items, close, window, cx)
+}
+
+/// The menu's entries for what it was opened on: a step's, or the background's.
+fn canvas_entries(
+    node: Option<&str>,
+    removable: &[String],
+    page: &WeakEntity<FlowEditor>,
+    canvas: &Canvas,
+) -> Vec<menu::Entry> {
+    let Some(id) = node else {
+        let (arrange, fit) = (canvas.clone(), canvas.clone());
+        return menu::Menu::default()
+            .item(t!("flows.canvas.arrange").into_owned(), move |_, cx| {
+                arrange.update(cx, |c, cx| c.arrange(fc::Spacing::default(), cx));
+            })
+            .item(t!("flows.canvas.fit").into_owned(), move |_, cx| {
+                fit.update(cx, |c, cx| c.fit_view(cx));
+            })
+            .build();
+    };
+    let (edit_page, edit_id) = (page.clone(), id.to_string());
+    let edit = menu::Menu::default().item(t!("common.edit").into_owned(), move |window, cx| {
+        if let Some(page) = edit_page.upgrade() {
+            open_flow_dialog(&page, FlowPart::Step(edit_id.clone()), window, cx);
+        }
+    });
+    if !removable.iter().any(|r| r == id) {
+        return edit.build();
+    }
+    let (remove_page, remove_id) = (page.clone(), id.to_string());
+    edit.separator()
+        .danger(t!("common.delete").into_owned(), move |_, cx| {
+            if let Some(page) = remove_page.upgrade() {
+                let id = remove_id.clone();
+                page.update(cx, |this, cx| {
+                    if this.open.as_deref() == Some(id.as_str()) {
+                        this.open = None;
+                    }
+                    this.edit(move |g| g.remove(&id), cx);
+                });
+            }
+        })
+        .build()
 }
 
 /// Whether a rewired graph still has a sound shape: one trigger, every step reached, every path ending (a step that
@@ -407,6 +562,15 @@ pub fn view_switch(page: &Entity<FlowEditor>, cx: &App) -> crate::ui::segmented:
         }),
     )
     .quiet()
+}
+
+/// The card's shadows: the top light, plus the kit's large shadow while dragged (`shadow_lg` alone would replace the light).
+fn node_shadows(dragging: bool, p: &theme::tokens::Palette) -> Vec<BoxShadow> {
+    let mut shadows = vec![crate::ui::layout::lit_top(p)];
+    if dragging {
+        shadows.extend(div().shadow_lg().style().box_shadow.take().unwrap_or_default());
+    }
+    shadows
 }
 
 #[cfg(test)]

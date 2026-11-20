@@ -147,7 +147,47 @@ pub(super) fn section(store: &Entity<Store>, go: &Go, window: &mut Window, cx: &
         .size(Size::Sm)
         .on_click(move |_, window, cx| open_editor(&store_new, None, window, cx))
         .into_any_element();
+    // No team yet: say what a team is for, instead of a header with nothing under it.
+    let rows = if rows.is_empty() { vec![empty(p)] } else { rows };
     group(p, title, Some(t!("teams.hint").into_owned()), Some(new), rows)
+}
+
+/// No team yet (the frame's empty card): an icon tile, what a team is for, centred in the card.
+fn empty(p: &theme::tokens::Palette) -> AnyElement {
+    div()
+        .id("teams-empty")
+        .test_support()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(space::X2))
+        .p(px(space::X6))
+        .text_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(space::X10))
+                .mb(px(space::X2))
+                .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
+                .bg(p.bg_control)
+                .child(icon(IconName::Users, crate::ui::icon::MD).text_color(p.text_secondary)),
+        )
+        .child(
+            div()
+                .type_size(Step::Body)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.text)
+                .child(t!("teams.emptyTitle").into_owned()),
+        )
+        .child(
+            div()
+                .type_size(Step::Body)
+                .text_color(p.text_muted)
+                .child(t!("teams.emptyHint").into_owned()),
+        )
+        .into_any_element()
 }
 
 /// The create or edit dialog: the editor's form in the sheet, Cancel and Save (disabled until it can save).

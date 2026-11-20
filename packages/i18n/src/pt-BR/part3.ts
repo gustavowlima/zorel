@@ -1,6 +1,21 @@
 // pt-BR catalog, part 3 (memory … notFound). Same keys as en.ts; merged in pt-BR.ts.
 export const part3 = {
   memory: {
+    intro: "O que os agentes aprenderam com você e com o trabalho. Você revisa ou esquece qualquer item.",
+    visibleToAll: "visível para todos os agentes",
+    workNotes: "Notas de trabalho de {name}",
+    onlyAgentSees: "só a {name} vê",
+    saidOn: "Você disse em {date}",
+    learnedOn: "Aprendido em {date}",
+    tab: {
+      all: "Tudo",
+      personal: "Pessoal",
+      projects: "Projetos",
+    },
+    forgotten: {
+      link: "Esquecidos ({count})",
+      title: "Esquecidas",
+    },
     title: "Memória",
     list: "Fatos",
     map: "Mapa",
@@ -24,7 +39,6 @@ export const part3 = {
     subtitle: { one: "1 memória · o que os agentes sabem sobre você e seu trabalho", other: "{count} memórias · o que os agentes sabem sobre você e seu trabalho" },
     search: "Buscar memórias",
     all: "Todas",
-    forgotten: "Esquecidas",
     notesOf: "Notas de {name}",
     waiting: { one: "1 esperando por você.", other: "{count} esperando por você." },
     review: "Revisar",
@@ -98,6 +112,9 @@ export const part3 = {
     deleteBody: "A página e suas versões serão excluídas. Os agentes não vão mais encontrá-la.",
     linkApply: "Aplicar",
     linkRemove: "Remover link"
+  },
+  paths: {
+    browse: "Escolher pasta…"
   },
   palette: {
     label: "Ir para ou buscar",
@@ -220,11 +237,11 @@ export const part3 = {
   },
   // Spec 013: a routine's steps (the editor), one run step by step, and the step picker.
   flows: {
+    settings: "Configurações da rotina",
     canvas: {
       view: "Mostrar etapas como",
       list: "Lista",
       flow: "Fluxo",
-      pick: "Escolha uma etapa para editá-la aqui.",
       refused: "Essa ligação deixaria as etapas incompletas.",
       arrange: "Organizar",
       fit: "Enquadrar",
@@ -443,6 +460,16 @@ export const part3 = {
     }
   },
   routines: {
+    intro: "Tarefas que os agentes fazem sozinhos, no horário que você escolhe.",
+    status: {
+      active: "Ativa",
+      paused: "Pausada",
+      waiting: "Aguardando você",
+    },
+    toast: {
+      paused: "Rotina pausada. Nada será enviado até você retomar.",
+      undo: "Desfazer",
+    },
     title: "Rotinas",
     hint: "O que ele faz sozinho: em um horário, sob demanda, quando um conector tem algo novo ou quando outro sistema avisa. Cada rotina executa na própria conversa.",
     pageHint: "O que seus agentes fazem sozinhos: em um horário, quando chamados ou quando aparece algo novo.",
@@ -594,9 +621,12 @@ export const part3 = {
     createdHint: "Abra um para definir as ferramentas e o acesso."
   },
   teams: {
+    emptyTitle: "Nenhum time ainda",
+    emptyHint: "Reúna agentes num time para chamá-los juntos com @.",
     title: "Times",
     hint: "Grupos de agentes. Adicione um time inteiro a uma conversa, ou chame com @ e quem se encaixar responde.",
     new: "Novo time",
+    empty: "Nenhum time ainda. Reúna agentes num time para chamá-los juntos com @.",
     edit: "Editar {name}",
     actions: "Ações de {name}",
     name: "Nome",
@@ -1108,6 +1138,64 @@ export const part3 = {
       composerBody: "Peça qualquer coisa. O time decide quem faz.",
       gotIt: "Entendi"
     },
+    routines: {
+      title: "Rotinas",
+      emptyTitle: "Nenhuma rotina ainda",
+      emptyBody: "As rotinas rodam em um horário ou quando algo chega. Crie-as no computador.",
+      on: "Ligada",
+      paused: "Pausada",
+      toggle: "Ligar ou desligar {name}",
+      run: "Executar agora",
+      started: "{name} começou. Aparece na conversa dela.",
+      runFailed: "Não deu para iniciar a rotina. Tente de novo.",
+      onTitle: "Ligar {name}?",
+      offTitle: "Desligar {name}?",
+      onBody: "ela volta a rodar no horário dela",
+      offBody: "ela para de rodar até você ligar de novo",
+      onVerb: "Ligar",
+      offVerb: "Desligar",
+      failed: "Não deu para carregar as rotinas. Tente de novo mais tarde.",
+      loading: "Carregando as rotinas"
+    },
+    settings: {
+      title: "Ajustes",
+      phone: "Celular",
+      thisPhone: "Este celular",
+      thisPhoneOf: "Este celular · {team}",
+      devices: "Aparelhos",
+      kindPhone: "Celular",
+      kindComputer: "Computador",
+      active: "Ativo",
+      revoked: "Revogado",
+      thisDevice: "este celular",
+      failed: "Não deu para carregar os aparelhos. Tente de novo mais tarde.",
+      loading: "Carregando os aparelhos"
+    },
+    agents: {
+      title: "Agentes",
+      emptyTitle: "Nenhum agente ainda",
+      emptyBody: "Os agentes entram no time pelo computador e aparecem aqui.",
+      talk: "Conversar",
+      starting: "Iniciando…",
+      talkWith: "Conversar com {name}",
+      failed: "Não deu para começar a conversa. Tente de novo."
+    },
+    memory: {
+      kept: "Mantidas",
+      forgotten: "Esquecidas",
+      forget: "Esquecer",
+      keep: "Manter",
+      scopeAll: "Todos os agentes veem",
+      scopeAgent: "Só {name} vê",
+      scopeProject: "Os agentes de {name} veem",
+      emptyTitle: "Nada guardado ainda",
+      emptyBody: "O que os agentes aprendem com você e com o trabalho aparece aqui.",
+      loading: "Carregando a memória",
+      failed: "Não deu para carregar a memória",
+      retry: "Tentar de novo",
+      refused: "Este celular não pode mudar memórias. Decida no computador.",
+      offline: "Sem conexão. Tente de novo daqui a pouco."
+    },
     menu: {
       button: { one: "Menu, {count} pendência", other: "Menu, {count} pendências" },
       buttonNone: "Menu",
@@ -1116,6 +1204,10 @@ export const part3 = {
       pending: "Pendências",
       recent: "Recentes",
       browser: "Navegador",
+      agents: "Agentes",
+      routines: "Rotinas",
+      memory: "Memória",
+      settings: "Ajustes",
       devTools: "Ferramentas de dev",
       devToolsHint: "Mostra o terminal nas conversas",
       connected: "Conectado",

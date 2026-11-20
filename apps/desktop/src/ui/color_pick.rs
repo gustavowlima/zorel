@@ -187,7 +187,7 @@ impl RenderOnce for ColorPick {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(space::X1_5))
+            .gap(px(space::X2))
             .rounded(px(tokens::RADIUS_ROW))
             .children(swatches)
     }
@@ -201,8 +201,8 @@ fn swatch(id: SharedString, chosen: bool, ringed: bool, p: &Palette) -> Stateful
         .items_center()
         .justify_center()
         .flex_none()
-        // A small face (20) inside its 2px ring.
-        .size(px(space::X6))
+        // A small face (18) inside its 2px ring: 22 across.
+        .size(px(space::X6) - px(space::X0_5))
         .p(px(space::X0_5))
         .rounded_full()
         .border_1()

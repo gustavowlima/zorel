@@ -166,6 +166,57 @@ pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
     }
 }
 
+/// A card: the layout card with the connectors' inset (X5) and the stronger border.
+fn conn_card(p: &theme::tokens::Palette) -> Div {
+    crate::ui::layout::card(p)
+        .p(px(space::X5))
+        .border_color(p.border_strong)
+        .flex()
+        .flex_col()
+        .gap(px(space::X3))
+}
+
+/// A card's head: the mark, the name as a row title (Body 500) and its description (Small muted), then `end`.
+fn conn_head(c: &Connector, end: Option<AnyElement>, p: &theme::tokens::Palette) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X3))
+        .child(mark(c))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(c.name),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_muted)
+                        .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
+                ),
+        )
+        .children(end)
+}
+
+/// A status: its icon, then its word (never colour alone).
+fn conn_status(mark: IconName, tone: Rgba, text: String) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .text_color(tone)
+        .child(icon(mark, icon::XS))
+        .child(text)
+}
+
 impl Settings {
     /// Connects one from the catalog: create it, then sign in (OAuth) or test it (token, none).
     fn connect(&mut self, c: &'static Connector, token: Option<String>, cx: &mut Context<Self>) {
@@ -329,14 +380,22 @@ impl Settings {
                 let waiting = self.connectors.waiting.as_deref() == Some(s.id.as_str());
                 let mode_at = servers::MODES.iter().position(|(m, _)| *m == s.mode).unwrap_or(1);
                 let mode_key = servers::MODES[mode_at].1;
-                let (dot, state) = if waiting {
-                    (p.text_dim, t!("connectors.waiting").into_owned())
+                let (mark_icon, tone, state) = if waiting {
+                    (IconName::Clock, p.text_muted, t!("connectors.waiting").into_owned())
                 } else if refused {
-                    (p.warning, t!("connectors.attention").into_owned())
+                    (
+                        IconName::TriangleAlert,
+                        p.warning,
+                        t!("connectors.attention").into_owned(),
+                    )
                 } else if unsigned {
-                    (p.warning, t!("connectors.notSignedIn").into_owned())
+                    (
+                        IconName::TriangleAlert,
+                        p.warning,
+                        t!("connectors.notSignedIn").into_owned(),
+                    )
                 } else {
-                    (p.success, t!("connectors.connected").into_owned())
+                    (IconName::Check, p.success, t!("connectors.connected").into_owned())
                 };
                 let tested = self.connectors.tested.get(&s.id).cloned();
                 let read_only = matches!(s.mode, McpServerMode::Read);
@@ -389,39 +448,8 @@ impl Settings {
                     .size(Size::Xs),
                     items,
                 );
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X3))
-                    .px(px(space::X4))
-                    .py(px(space::X3))
-                    .rounded(px(crate::theme::tokens::RADIUS_CARD))
-                    .bg(p.bg_surface)
-                    .border_1()
-                    .border_color(p.border)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X3))
-                            .child(mark(c))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(div().font_weight(FontWeight::MEDIUM).child(c.name))
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .type_size(TypeScale::Small)
-                                            .text_color(p.text_muted)
-                                            .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
-                                    ),
-                            )
-                            .child(gear),
-                    )
+                conn_card(p)
+                    .child(conn_head(c, Some(gear.into_any_element()), p))
                     // Below: its state (a link to finish signing in when it needs one) and what it may do, as an icon.
                     .child(
                         div()
@@ -432,17 +460,14 @@ impl Settings {
                             .border_t_1()
                             .border_color(super::divider(p))
                             .type_size(TypeScale::Small)
-                            .child(div().size(px(6.)).rounded_full().bg(dot))
                             .map(|d| {
                                 if attention && !waiting {
                                     let id = s.id.clone();
                                     d.child(
-                                        div()
+                                        conn_status(mark_icon, tone, state)
                                             .id(SharedString::from(format!("conn-finish-{}", s.id)))
-                                            .text_color(p.warning)
                                             .cursor_pointer()
                                             .hover(|t| t.underline())
-                                            .child(state)
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 // The provider's page opens; the card waits until the sign-in lands.
                                                 this.sign_in_connector(id.clone(), cx);
@@ -452,7 +477,7 @@ impl Settings {
                                             })),
                                     )
                                 } else {
-                                    d.child(div().text_color(p.text_secondary).child(state))
+                                    d.child(conn_status(mark_icon, tone, state))
                                 }
                             })
                             .child(div().flex_1())
@@ -525,32 +550,8 @@ impl Settings {
                                 ),
                         )
                 });
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X3))
-                    .px(px(space::X4))
-                    .py(px(space::X3))
-                    .rounded(px(crate::theme::tokens::RADIUS_CARD))
-                    .border_1()
-                    .border_color(p.border)
-                    .child(
-                        div().flex().items_center().gap(px(space::X3)).child(mark(c)).child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().font_weight(FontWeight::MEDIUM).child(c.name))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .type_size(TypeScale::Small)
-                                        .text_color(p.text_muted)
-                                        .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
-                                ),
-                        ),
-                    )
+                conn_card(p)
+                    .child(conn_head(c, None, p))
                     // The same footer as a connected card's (every card one height): not connected, and Connect.
                     .child(
                         div()
@@ -561,12 +562,11 @@ impl Settings {
                             .border_t_1()
                             .border_color(super::divider(p))
                             .type_size(TypeScale::Small)
-                            .child(div().size(px(6.)).rounded_full().bg(p.text_dim))
-                            .child(
-                                div()
-                                    .text_color(p.text_muted)
-                                    .child(t!("providers.notConnected").into_owned()),
-                            )
+                            .child(conn_status(
+                                IconName::Circle,
+                                p.text_muted,
+                                t!("providers.notConnected").into_owned(),
+                            ))
                             .child(div().flex_1())
                             .when(!asking, |d| {
                                 d.child(
@@ -575,7 +575,7 @@ impl Settings {
                                         t!("connectors.connect").into_owned(),
                                     )
                                     .variant(Variant::Secondary)
-                                    .size(Size::Xs)
+                                    .size(Size::Sm)
                                     .on_click(cx.listener(
                                         move |this, _, _, cx| {
                                             if c.auth == Auth::Token {
@@ -597,15 +597,32 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X8))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X1))
+                    .child(
+                        div()
+                            .type_step(TypeScale::Title)
+                            .child(t!("connectors.title").into_owned()),
+                    )
+                    .child(
+                        div()
+                            .type_size(TypeScale::Body)
+                            .text_color(p.text_muted)
+                            .child(t!("connectors.intro").into_owned()),
+                    ),
+            )
             .when_some(self.connectors.error.clone(), |d, e| {
                 d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
             .child(
-                div().flex().flex_col().gap(px(space::X2_5)).child(
+                div().flex().flex_col().gap(px(space::X3)).child(
                     div()
                         .grid()
                         .grid_cols(2)
-                        .gap(px(space::X2_5))
+                        .gap(px(space::X3))
                         .children(connected_cards)
                         .children(cards),
                 ),

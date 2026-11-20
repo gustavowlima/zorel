@@ -2,43 +2,46 @@
 use super::*;
 use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
+/// A reply's frame (prototype): the head is the face (26), the name (500) and the time (muted) on one line, and the
+/// column sits under it, inset by the face and its gap. `time` is the head's; a reply that continues has no head.
 pub(super) fn reply_frame(
     key: &str,
     who: Option<(usize, String, Rgba, Option<String>)>,
+    time: Option<String>,
     state: FaceState,
     column: Vec<AnyElement>,
     p: &Palette,
 ) -> AnyElement {
-    let face = who.as_ref().map(|(tone, _, _, _)| {
-        AgentFace::new(SharedString::from(format!("face-{key}")), *tone)
-            .size(crate::ui::face::FACE_M)
-            .state(state)
+    let head = who.map(|(tone, name, _, model)| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(space::X2))
+            .child(
+                AgentFace::new(SharedString::from(format!("face-{key}")), tone)
+                    .size(crate::ui::face::FACE_M)
+                    .state(state),
+            )
+            .child(div().font_weight(FontWeight::MEDIUM).text_color(p.text).child(name))
+            .when_some(time, |r, t| {
+                r.child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(t))
+            })
+            .when_some(model, |r, m| {
+                r.child(div().type_size(TypeScale::Small).text_color(p.text_dim).child(m))
+            })
     });
     div()
         .flex()
-        .gap(px(space::X3))
-        .child(div().flex_none().w(px(28.)).children(face))
+        .flex_col()
+        .gap(px(space::X2))
+        .children(head)
         .child(
             div()
                 .flex()
                 .flex_col()
-                .flex_1()
                 .min_w_0()
                 .gap(px(space::X2))
-                .when_some(who, |c, (_, name, hue, model)| {
-                    c.child(
-                        // As tall as the face, its words centred on it.
-                        div()
-                            .flex()
-                            .items_center()
-                            .h(px(28.))
-                            .gap(px(space::X2))
-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(hue).child(name))
-                            .when_some(model, |r, m| {
-                                r.child(div().type_size(TypeScale::Small).text_color(p.text_dim).child(m))
-                            }),
-                    )
-                })
+                .pl(px(crate::ui::face::FACE_M) + px(space::X2))
                 .children(column),
         )
         .into_any_element()
@@ -153,6 +156,8 @@ impl Feed {
         let pieces = steps::interleave(&text, &work, |s| s.at.map(|a| a.max(0.) as usize));
         let groups = pieces.iter().filter(|p| matches!(p, Piece::Steps(_))).count();
         let mut first = true;
+        // The turn waits on a decision (the tray): its command row says so.
+        let waits = self.waits_on_you(m.turn_id.as_deref());
         for (n, piece) in pieces.into_iter().enumerate() {
             match piece {
                 Piece::Text(text) => {
@@ -170,7 +175,7 @@ impl Feed {
                     } else {
                         Some(all.iter().filter_map(|s| s.ms).sum())
                     };
-                    column.push(self.activity(&format!("{}-g{n}", m.id), &all, took, window, cx));
+                    column.push(self.activity(&format!("{}-g{n}", m.id), &all, took, waits, window, cx));
                 }
             }
         }
@@ -312,6 +317,7 @@ impl Feed {
         .flatten()
         .collect();
         let group = SharedString::from(format!("reply-{}", m.id));
+        let time = format::time(m.at, format::now_ms(), format::lang());
         let copied = self.copied.borrow().as_deref() == Some(&m.id);
         let (id, body) = (m.id.clone(), m.text.clone());
         let actions = div()
@@ -344,15 +350,19 @@ impl Feed {
                     .tooltip(details.join("\n")),
                 )
             })
-            .child(
-                div()
-                    .px(px(space::X1_5))
-                    .type_size(TypeScale::Small)
-                    .text_color(p.text_dim)
-                    .child(format::time(m.at, format::now_ms(), format::lang())),
-            )
+            .when(continued, |r| {
+                r.child(
+                    div()
+                        .px(px(space::X1_5))
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_dim)
+                        .child(time.clone()),
+                )
+            })
             .into_any_element();
         column.push(actions);
+        // A decision this reply waits on is in the tray above the box; the link opens it in Pending.
+        column.extend(self.pending_link(m.turn_id.as_deref(), window));
         // Each failover move of this reply first, as a line of its own.
         let switches: Vec<AnyElement> = m
             .switches
@@ -368,11 +378,41 @@ impl Feed {
             .child(reply_frame(
                 &m.id,
                 (!continued).then_some((tone, name, hue, model)),
+                Some(time),
                 FaceState::Idle,
                 column,
                 p,
             ))
             .into_any_element()
+    }
+    /// Whether a yes-or-no decision of this turn is open.
+    pub(super) fn waits_on_you(&self, turn: Option<&str>) -> bool {
+        turn.is_some_and(|turn| {
+            self.log
+                .borrow()
+                .approvals
+                .iter()
+                .any(|a| a.turn_id.as_deref() == Some(turn) && !approval::is_question(a))
+        })
+    }
+    /// "See the request in Pending" under the reply whose turn waits on a decision (prototype): blue text, small.
+    pub(super) fn pending_link(&self, turn: Option<&str>, _window: &Window) -> Option<AnyElement> {
+        let turn = turn?;
+        self.waits_on_you(Some(turn)).then(|| {
+            div()
+                .flex()
+                .child(test_slot(
+                    &format!("pending-link-{turn}"),
+                    Button::new(
+                        SharedString::from(format!("pending-link-{turn}")),
+                        t!("chat.tray.seeInPending").into_owned(),
+                    )
+                    .variant(Variant::Link)
+                    .size(Size::Xs)
+                    .on_click(self.intent(|_, _, _, cx| cx.emit(ChatEvent::Navigate(crate::route::Route::Inbox)))),
+                ))
+                .into_any_element()
+        })
     }
     /// Every reply shows who answers (face and name, as the prototype); it continues the previous one (no face again)
     /// when the same agent answers within 5 minutes.

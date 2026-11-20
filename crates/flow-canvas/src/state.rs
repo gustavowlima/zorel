@@ -144,6 +144,10 @@ impl<N: Clone + 'static> FlowState<N> {
         self.apply(cx, |m| m.pointer_down(p));
     }
 
+    pub(crate) fn context_press(&mut self, position: Point, cx: &mut Context<Self>) {
+        self.apply(cx, |m| m.context_press(position));
+    }
+
     pub(crate) fn pointer_move(&mut self, position: Point, cx: &mut Context<Self>) {
         self.apply(cx, |m| m.pointer_move(position));
     }

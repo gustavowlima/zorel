@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
-use crate::ui::button::{Button, Variant};
+use crate::ui::button::{Button, Size, Variant};
 use crate::ui::dialog::{Sheet, Width, field, sheet};
 use serde_json::json;
 
@@ -280,7 +280,10 @@ impl Sidebar {
             let browse = |id: &'static str| {
                 let form = form.clone();
                 Some(
-                    Button::new(id, t!("project.browse").into_owned()).on_click(move |_, window, _| {
+                    Button::icon_only(id, gpui_kit::assets::IconName::FolderOpen, t!("project.browse").into_owned())
+                        .variant(Variant::Secondary)
+                        .size(Size::Sm)
+                        .on_click(move |_, window, _| {
                         let mut f = form.borrow_mut();
                         f.browsing = !f.browsing;
                         window.refresh();

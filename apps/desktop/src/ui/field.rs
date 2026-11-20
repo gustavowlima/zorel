@@ -34,6 +34,7 @@ pub fn frame(content: impl IntoElement, p: &Palette) -> Div {
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)
+        .shadow(vec![crate::ui::layout::lit_top(p)])
         .type_size(Step::Body)
         .child(div().flex_1().min_w_0().child(content))
 }
@@ -48,6 +49,7 @@ pub fn area(content: impl IntoElement, p: &Palette) -> Div {
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)
+        .shadow(vec![crate::ui::layout::lit_top(p)])
         .type_size(Step::Body)
         .child(content)
 }

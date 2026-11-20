@@ -18,7 +18,7 @@ use rust_i18n::t;
 use serde_json::json;
 use zorel_model::{computer as rules, i18n::tn};
 
-use super::{list, note, row_in};
+use super::{list, note, row_in, status_tone};
 use crate::{
     net::{
         http::{Http, HttpError},
@@ -39,6 +39,8 @@ use crate::{
 };
 
 /// The two levels in the order the control shows them.
+/// A row's side padding: 16 + the card's 8 = the prototype's 24 inset.
+const ROW_SIDE: f32 = space::X4;
 const LEVELS: [DesktopAppLevel; 2] = [DesktopAppLevel::Read, DesktopAppLevel::Use];
 
 /// The events the owner of the agent's permissions hears.
@@ -297,18 +299,31 @@ impl ComputerApps {
                 t!("computer.unsupported").into_owned(),
                 String::new(),
                 div().into_any_element(),
-                space::X3,
+                ROW_SIDE,
                 p.text_muted,
             )];
         }
         if !status.installed {
             let install = Button::new("computer-install", t!("computer.install").into_owned())
                 .variant(Variant::Secondary)
-                .size(Size::Sm)
+                .size(Size::Xs)
                 .disabled(self.busy)
                 .on_click(move |_, _, cx| {
                     view.update(cx, |this, cx| this.install(cx));
                 });
+            // Not installed: its status (warning icon and word) and Install, at the row's right.
+            let control = div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .child(status_tone(
+                    IconName::TriangleAlert,
+                    t!("settings.computer.notInstalled").into_owned(),
+                    p.warning,
+                    crate::ui::motion::fade(p.warning, 0.14),
+                ))
+                .child(install)
+                .into_any_element();
             return vec![
                 div()
                     .id("computer-needs")
@@ -317,8 +332,8 @@ impl ComputerApps {
                         Some(lead(window)),
                         t!("computer.needs").into_owned(),
                         t!("computer.needsHint", version = status.version.clone()).into_owned(),
-                        install.into_any_element(),
-                        space::X3,
+                        control,
+                        ROW_SIDE,
                         p.text_muted,
                     ))
                     .into_any_element(),
@@ -343,7 +358,7 @@ impl ComputerApps {
                         t!("computer.noPermission").into_owned(),
                         status.suggestion.clone().unwrap_or_default(),
                         open_guide.into_any_element(),
-                        space::X3,
+                        ROW_SIDE,
                         p.warning,
                     ))
                     .into_any_element(),
@@ -407,7 +422,7 @@ impl ComputerApps {
                 name.clone(),
                 String::new(),
                 control,
-                space::X3,
+                ROW_SIDE,
                 p.text_muted,
             ))
             .into_any_element()
@@ -602,7 +617,7 @@ impl ComputerApps {
                     .into_any_element(),
             );
         }
-        list(t!("computer.title").into_owned(), rows, space::X3, p)
+        list(t!("computer.title").into_owned(), rows, ROW_SIDE, p)
     }
 }
 

@@ -268,13 +268,21 @@ mod tests {
     #[gpui_kit::test]
     async fn the_default_backups_are_edited_in_settings_and_saved_in_order(cx: &mut TestAppContext) {
         let (window, _, sent) = open(cx, three_backups);
-        assert!(arrives(cx, window, "failover-remove-2"), "the saved list is shown");
-        assert!(!shows(cx, window, "failover-remove-3"), "three backups are listed");
-        press(cx, window, "failover-add");
-        assert!(shows(cx, window, "failover-remove-3"), "Add starts a fourth row");
-        press(cx, window, "failover-remove-2");
-        press(cx, window, "failover-remove-3");
-        assert!(!shows(cx, window, "failover-remove-2"), "Remove takes a row out");
+        assert!(arrives(cx, window, "failover-manage"));
+        press(cx, window, "failover-manage");
+        assert!(
+            arrives(cx, window, "failover-manage-remove-2"),
+            "the saved list is shown"
+        );
+        assert!(
+            !shows(cx, window, "failover-manage-remove-3"),
+            "three backups are listed"
+        );
+        press(cx, window, "failover-manage-add");
+        assert!(shows(cx, window, "failover-manage-remove-3"), "Add starts a fourth row");
+        press(cx, window, "failover-manage-remove-2");
+        press(cx, window, "failover-manage-remove-3");
+        assert!(!shows(cx, window, "failover-manage-remove-2"), "Remove takes a row out");
         // Each change saves the rows in their order, without the removed ones.
         saved(
             cx,
@@ -290,14 +298,16 @@ mod tests {
     #[gpui_kit::test]
     async fn alt_up_on_a_focused_row_moves_it_and_saves_the_order(cx: &mut TestAppContext) {
         let (window, _, sent) = open(cx, three_backups);
-        assert!(arrives(cx, window, "failover-row-1-grip"), "each row has a grip");
+        assert!(arrives(cx, window, "failover-manage"));
+        press(cx, window, "failover-manage");
+        assert!(arrives(cx, window, "failover-manage-row-1-grip"), "each row has a grip");
         // The grip shows on hover; a press on it focuses the row.
         cx.update_window(window.into(), |_, window, cx| {
-            window.hover("failover-row-1".to_string(), cx)
+            window.hover("failover-manage-row-1".to_string(), cx)
         })
         .expect("the window is open");
         frame(cx, window);
-        press(cx, window, "failover-row-1-grip");
+        press(cx, window, "failover-manage-row-1-grip");
         cx.update_window(window.into(), |_, window, cx| window.press("alt-up", cx))
             .expect("the window is open");
         // The second row is now the first.
@@ -316,9 +326,11 @@ mod tests {
     #[gpui_kit::test]
     async fn dragging_a_grip_moves_the_row_and_the_drop_saves_the_order(cx: &mut TestAppContext) {
         let (window, _, sent) = open(cx, three_backups);
-        assert!(arrives(cx, window, "failover-row-0-grip"));
-        let from = bounds(cx, window, "failover-row-0-grip").center();
-        let last = bounds(cx, window, "failover-row-2");
+        assert!(arrives(cx, window, "failover-manage"));
+        press(cx, window, "failover-manage");
+        assert!(arrives(cx, window, "failover-manage-row-0-grip"));
+        let from = bounds(cx, window, "failover-manage-row-0-grip").center();
+        let last = bounds(cx, window, "failover-manage-row-2");
         // Into the lower half of the last row: past its middle in the direction of travel.
         let to = gpui_kit::point(last.center().x, last.bottom() - gpui_kit::px(crate::ui::space::X0_5));
         cx.update_window(window.into(), move |_, window, cx| window.drag(from, to, cx))
@@ -338,24 +350,33 @@ mod tests {
     #[gpui_kit::test]
     async fn the_default_list_holds_eight_backups_at_most(cx: &mut TestAppContext) {
         let (window, _, _) = open(cx, one_api_backup);
-        assert!(arrives(cx, window, "failover-remove-0"));
+        assert!(arrives(cx, window, "failover-manage"));
+        press(cx, window, "failover-manage");
+        assert!(arrives(cx, window, "failover-manage-remove-0"));
         for _ in 0..7 {
-            press(cx, window, "failover-add");
+            press(cx, window, "failover-manage-add");
         }
-        assert!(shows(cx, window, "failover-remove-7"), "the eighth backup is listed");
+        assert!(
+            shows(cx, window, "failover-manage-remove-7"),
+            "the eighth backup is listed"
+        );
         frame(cx, window);
         let off = cx
             .update_window(window.into(), |_, window, _| {
-                window.try_find("failover-add".to_string()).and_then(|e| e.disabled())
+                window
+                    .try_find("failover-manage-add".to_string())
+                    .and_then(|e| e.disabled())
             })
             .expect("the window is open");
         assert_eq!(off, Some(true), "at eight, Add is off");
     }
 
-    /// A backup on an API model is charged by usage, and its row says so.
+    /// A backup on an API model is charged by usage, and its row in the Manage dialog says so.
     #[gpui_kit::test]
     async fn a_default_backup_on_an_api_model_is_charged_by_usage(cx: &mut TestAppContext) {
         let (window, _, _) = open(cx, one_api_backup);
+        assert!(arrives(cx, window, "failover-manage"));
+        press(cx, window, "failover-manage");
         assert!(
             arrives(cx, window, "failover-per-token-0"),
             "a backup on an API model says it is charged by usage"
@@ -370,13 +391,16 @@ mod tests {
             arrives(cx, window, "failover-terms-accept"),
             "the terms of two subscriptions are asked"
         );
-        press(cx, window, "failover-add");
+        press(cx, window, "failover-manage");
+        assert!(arrives(cx, window, "failover-manage-add"));
+        press(cx, window, "failover-manage-add");
         cx.run_until_parked();
         assert_eq!(
             requests_to(&sent, "PUT", "/api/preferences/failover"),
             0,
             "a change waits for the terms"
         );
+        press(cx, window, "failover-manage-done");
         press(cx, window, "failover-terms-accept");
         let accepted = last_to(cx, &sent, "POST", "/api/preferences/failover-terms");
         assert_eq!(accepted.body, json!({}), "I understand sends the acceptance");

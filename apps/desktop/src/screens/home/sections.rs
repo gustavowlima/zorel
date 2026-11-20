@@ -184,7 +184,8 @@ impl Home {
         });
         let mut cards: Vec<AnyElement> = Vec::new();
         for a in approvals.iter().take(2) {
-            let answer = approval::is_question(a).then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
+            let answer =
+                approval::is_question(a).then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
             let store = self.store.clone();
             let decide: approval::Decide = Rc::new(move |id, outcome, reason, _, cx| {
                 store.update(cx, |s, cx| s.decide(id, outcome, reason, cx));
@@ -437,47 +438,51 @@ impl Home {
                 Button::new(SharedString::from(format!("idea-{key}")), t!(key).into_owned())
                     .variant(Variant::Secondary)
                     .size(Size::Sm)
-                    .round()
                     .on_click(cx.listener(move |this, _, window, cx| this.use_idea(key, window, cx)))
                     .into_any_element()
             })
             .collect();
-        layout::card(p).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .px(px(space::X3))
-                .py(px(space::X3))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X3))
-                        .child(AgentFace::new("start-face", 0).size(face::FACE_L))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .min_w_0()
-                                .child(div().type_step(Step::Lead).child(t!("home.start.title").into_owned()))
-                                .child(
-                                    div()
-                                        .type_step(Step::Small)
-                                        .text_color(p.text_muted)
-                                        .child(t!("home.start.hint").into_owned()),
-                                ),
-                        ),
-                )
-                .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas))
-                // Zorel (the built-in Builder) makes the rest of the team when asked.
-                .child(
-                    div()
-                        .type_step(Step::Small)
-                        .text_color(p.text_muted)
-                        .child(t!("home.start.team").into_owned()),
-                ),
-        )
+        // The prototype's starter: radius 16, the one halo on the screen on its face, the chips, the muted line.
+        div()
+            .rounded(px(tokens::RADIUS_DIALOG))
+            .bg(p.bg_surface)
+            .border_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X4))
+                    .p(px(space::X5))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X3))
+                            .child(AgentFace::new("start-face", 0).size(face::FACE_L).glow(true))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .min_w_0()
+                                    .child(div().type_step(Step::Lead).child(t!("home.start.title").into_owned()))
+                                    .child(
+                                        div()
+                                            .type_step(Step::Small)
+                                            .text_color(p.text_muted)
+                                            .child(t!("home.start.hint").into_owned()),
+                                    ),
+                            ),
+                    )
+                    .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas))
+                    // Zorel (the built-in Builder) makes the rest of the team when asked.
+                    .child(
+                        div()
+                            .type_step(Step::Small)
+                            .text_color(p.text_muted)
+                            .child(t!("home.start.team").into_owned()),
+                    ),
+            )
     }
 }
 

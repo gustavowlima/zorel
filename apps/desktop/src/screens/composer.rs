@@ -8,7 +8,7 @@
 // changed…). # and $ are plain text again; / at a line's start opens the commands only in Advanced mode (Settings).
 // ↑/↓ move, Enter or Tab pick, Esc closes; the list enters with motion. Files can be attached by the + menu, Ctrl+U
 // (⌘U on macOS), a drop from the desktop, or a paste of files or an image.
-use std::{path::PathBuf, rc::Rc};
+use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 use gpui_kit::{
     assets::IconName,
@@ -209,6 +209,8 @@ pub struct Composer {
     _enter: Subscription,
     /// Draws the composer again when what its tools read changes (see `watch`).
     _watch: Option<Binding>,
+    /// The box's top in window coordinates, measured in the last paint: the list opens above it only if it fits there.
+    box_top: Rc<Cell<f32>>,
 }
 
 impl Composer {
@@ -278,6 +280,8 @@ impl Composer {
             _enter: enter,
             pending_append: None,
             _watch: None,
+            // Unknown until the first paint: the list opens above, as it always did.
+            box_top: Rc::new(Cell::new(f32::MAX)),
         }
     }
 
@@ -702,26 +706,39 @@ impl Composer {
         // enters with motion (motion::enter sets its own position, so it never goes on the absolute box).
         let panel = layout::panel("composer-menu", p)
             .w_full()
+            .max_h(px(tokens::MENU_MAX_H))
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .role(role)
             .children(rows);
+        // Above the box when the capped list fits over it (its top, from the last paint), else below.
+        let above = self.box_top.get() >= tokens::MENU_MAX_H + space::X1_5;
+        // Deferred: the list paints over what comes after the composer (a home card, the transcript), not under it.
         Some(
-            div()
-                .absolute()
-                .bottom_full()
-                .left_0()
-                .mb(px(space::X1_5))
-                .map(|d| {
-                    if menu.trigger == Trigger::More {
-                        d.w(px(layout::MENU_W))
-                    } else {
-                        d.w(px(layout::LIST_W))
-                    }
-                })
-                .max_w_full()
-                .child(motion::enter(panel, SharedString::from(key), motion::MENU_IN_MS, -4.))
-                .into_any_element(),
+            deferred(
+                div()
+                    .absolute()
+                    .left_0()
+                    .map(|d| {
+                        if above {
+                            d.bottom_full().mb(px(space::X1_5))
+                        } else {
+                            d.top_full().mt(px(space::X1_5))
+                        }
+                    })
+                    .map(|d| {
+                        if menu.trigger == Trigger::More {
+                            d.w(px(layout::MENU_W))
+                        } else {
+                            d.w(px(layout::LIST_W))
+                        }
+                    })
+                    .max_w_full()
+                    .child(motion::enter(panel, SharedString::from(key), motion::MENU_IN_MS, -4.)),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 }
@@ -862,7 +879,7 @@ impl Composer {
             .relative()
             .flex()
             .flex_col()
-            .gap(px(space::X1_5))
+            .gap(px(space::X2))
             // With a menu open, the arrows, Tab and Esc are the menu's (Enter: see `new`).
             .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if !open {
@@ -904,14 +921,31 @@ impl Composer {
                     .id("composer-box")
                     .test_support()
                     .relative()
-                    // Concentric with the window card (18 less its 8 inset is the control radius, 11).
-                    .rounded(px(tokens::RADIUS_CONTROL))
-                    .bg(p.bg_raised)
+                    // The box's top, every frame: the open list picks above or below by it.
+                    .child(
+                        canvas(
+                            {
+                                let top = self.box_top.clone();
+                                move |b, _, _| top.set(f32::from(b.origin.y))
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full()
+                        .top_0()
+                        .left_0(),
+                    )
+                    // The prototype's box: a card (18) on the surface, 14 above the text and 12 under the bar, 16 at the sides.
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .bg(p.bg_surface)
                     .border_1()
                     .border_color(p.border_strong)
-                    .shadow_lg()
+                    .px(px(space::X4))
+                    .pt(px(space::X3) + px(space::X0_5))
+                    .pb(px(space::X3))
                     .flex()
                     .flex_col()
+                    .gap(px(space::X3))
                     // Files dropped from the desktop attach; while they are over the box, its edge and tone show the drop
                     // (the web's dragging state) and the hint says what dropping does.
                     .drag_over::<ExternalPaths>({
@@ -945,15 +979,12 @@ impl Composer {
                                 .flex()
                                 .flex_wrap()
                                 .gap(px(space::X1_5))
-                                .px(px(space::X3))
-                                .pt(px(space::X2_5))
+                                .pb(px(space::X2))
                                 .children(chips),
                         )
                     })
                     .child(
                         div()
-                            .px(px(if self.large { space::X4 } else { space::X3 }))
-                            .pt(px(if self.large { space::X3 } else { space::X2_5 }))
                             .type_size(if self.large { Step::Lead } else { Step::Body })
                             .text_color(p.text)
                             .child(Textarea::new(&self.text).token(chip)),
@@ -964,7 +995,6 @@ impl Composer {
                             .flex_wrap()
                             .items_center()
                             .gap(px(space::X1))
-                            .p(px(space::X1_5))
                             .child(
                                 Button::icon_only("more", IconName::Plus, t!("composer.more.label").into_owned())
                                     .menu(self.menu.as_ref().is_some_and(|m| m.trigger == Trigger::More))
@@ -981,8 +1011,8 @@ impl Composer {
                                         t!("composer.send").into_owned()
                                     },
                                 )
-                                .variant(Variant::Primary)
-                                .round()
+                                // Muted (the control fill, a dim arrow) while there is nothing to send, blue once there is.
+                                .variant(if can_send { Variant::Primary } else { Variant::Secondary })
                                 .disabled(!can_send)
                                 .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                             ),

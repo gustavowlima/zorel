@@ -1216,7 +1216,9 @@ impl Root {
             Route::Home { .. } => Header::new(t!("nav.homeScreen").into_owned()),
             // A page's tabs sit in the strip, beside its title.
             Route::Usage { .. } => Header::new(t!("usage.title").into_owned())
-                .when_some(self.usage.as_ref(), |h, u| h.tabs(crate::screens::usage::Usage::tabs(u, cx))),
+                .when_some(self.usage.as_ref(), |h, u| {
+                    h.tabs(crate::screens::usage::Usage::tabs(u, cx))
+                }),
             Route::Inbox => Header::new(t!("inbox.title").into_owned())
                 .when_some(self.inbox.as_ref(), |h, i| h.tabs(Inbox::tabs(i, cx))),
             Route::Agents => unreachable!("drawn above"),

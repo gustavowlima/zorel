@@ -88,11 +88,7 @@ impl Connectors {
             .unwrap_or_default()
     }
 
-    pub(crate) fn load<V: 'static>(
-        http: crate::net::http::Http,
-        slot: fn(&mut V) -> &mut Self,
-        cx: &mut Context<V>,
-    ) {
+    pub(crate) fn load<V: 'static>(http: crate::net::http::Http, slot: fn(&mut V) -> &mut Self, cx: &mut Context<V>) {
         cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move { http.get::<Vec<McpServer>>("/api/mcp").await }).await;
             let _ = this.update(cx, |this, cx| {
@@ -264,8 +260,9 @@ impl Connectors {
                         s.enabled,
                         Rc::new(move |on, _, cx| {
                             let (id, http) = (on_id.clone(), http_on.clone());
-                            let _ = view
-                                .update(cx, |this, cx| slot(this).patch(http, id, json!({ "enabled": on }), slot, cx));
+                            let _ = view.update(cx, |this, cx| {
+                                slot(this).patch(http, id, json!({ "enabled": on }), slot, cx)
+                            });
                         }),
                         window,
                         cx,
@@ -408,9 +405,16 @@ impl Settings {
                     .on_click(cx.listener(move |this, _, _, cx| this.sign_in_connector(sign_id.clone(), cx)))
                     .into_any_element()
                 });
-                let mark = icon(IconName::Plug, icon::MD).text_color(p.text_muted).into_any_element();
-                self.connectors
-                    .row(s, ("mcp", mark, sign_in), (&http, |t: &mut Self| &mut t.connectors), window, cx)
+                let mark = icon(IconName::Plug, icon::MD)
+                    .text_color(p.text_muted)
+                    .into_any_element();
+                self.connectors.row(
+                    s,
+                    ("mcp", mark, sign_in),
+                    (&http, |t: &mut Self| &mut t.connectors),
+                    window,
+                    cx,
+                )
             })
             .collect();
         div()

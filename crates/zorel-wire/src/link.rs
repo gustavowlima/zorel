@@ -177,20 +177,12 @@ impl Device {
             Some(bearer),
         )
         .await?;
-        let code = answer["code"]
-            .as_str()
-            .map(String::from)
-            .ok_or_else(|| LinkError::Refused("no code".into()))?;
-        Ok(Pairing {
-            code,
-            expires_at: answer["expiresAt"].as_f64().unwrap_or_default(),
-            qr: answer["qr"].as_str().map(String::from),
-            link: answer["link"].as_str().map(String::from),
-        })
+        Pairing::from_answer(&answer).ok_or_else(|| LinkError::Refused("no code".into()))
     }
 }
 
-/// A code for another device of the person, as the server made it (POST /api/devices/:id/pair).
+/// A code for another device of the person, as the server made it (POST /api/devices/:id/pair, or the desktop's own
+/// phone link at POST /api/phone/pairing: the same answer).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pairing {
     pub code: String,
@@ -200,6 +192,18 @@ pub struct Pairing {
     pub qr: Option<String>,
     /// The same as an invite link (`zorel://pair?url=…&code=…&fp=…`), to copy and send; absent from older servers.
     pub link: Option<String>,
+}
+
+impl Pairing {
+    /// The code and its QR from a pairing answer; None when the answer has no code.
+    pub fn from_answer(answer: &Value) -> Option<Self> {
+        Some(Pairing {
+            code: answer["code"].as_str().map(String::from)?,
+            expires_at: answer["expiresAt"].as_f64().unwrap_or_default(),
+            qr: answer["qr"].as_str().map(String::from),
+            link: answer["link"].as_str().map(String::from),
+        })
+    }
 }
 
 /// What a device is (the contract's DeviceKind): what it said when it claimed its code. Servers before `kind`, and any

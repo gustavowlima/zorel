@@ -35,6 +35,8 @@ pub enum Variant {
     Chosen,
     /// A quiet destructive action beside others (Review's Forget): the danger text, its soft wash only on hover.
     DangerGhost,
+    /// A picker's pill (the model trigger): the control fill at rest, the secondary tone, the control radius.
+    Pill,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -85,6 +87,8 @@ pub struct Button {
     /// the row's menu, and by the pointer).
     tab_stop: bool,
     on_click: Option<OnClick>,
+    /// The focus handle the button tracks (a dialog's confirm action, focused when it opens).
+    focus: Option<FocusHandle>,
 }
 
 impl Button {
@@ -144,6 +148,7 @@ impl Button {
             disabled: false,
             tab_stop: true,
             on_click: None,
+            focus: None,
         }
     }
 
@@ -216,6 +221,12 @@ impl Button {
         self
     }
 
+    /// The button tracks this focus handle, so a caller can focus it (a dialog's confirm action when it opens).
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Box::new(handler));
         self
@@ -246,18 +257,24 @@ impl RenderOnce for Button {
                 p.bg_control_hover,
                 p.text,
             ),
-            Variant::Destructive => (p.danger_soft, p.danger, p.danger, p.on_accent),
+            Variant::Destructive => (Rgba { a: 0., ..p.danger_soft }, p.danger, p.danger_soft, p.danger),
             Variant::Link => (
                 Rgba { a: 0., ..p.bg_control },
                 p.text_secondary,
                 Rgba { a: 0., ..p.bg_control },
                 p.text,
             ),
+            Variant::Pill => (p.bg_control, p.text_secondary, p.bg_control_hover, p.text),
             Variant::Chosen => (p.accent_soft, p.accent_text, p.accent_soft, p.text),
             Variant::DangerGhost => (Rgba { a: 0., ..p.danger_soft }, p.danger, p.danger_soft, p.danger),
         };
         let link = self.variant == Variant::Link;
         let (height, pad, radius, icon_size) = self.size.metrics();
+        let radius = if self.variant == Variant::Pill {
+            tokens::RADIUS_CONTROL
+        } else {
+            radius
+        };
         let icon_only = self.label.is_none();
         // Hover and press ease the colours; a press sinks the button a pixel on a spring.
         let pointer = motion::pointer(&self.id, window, cx);
@@ -280,13 +297,18 @@ impl RenderOnce for Button {
             };
             (self.open, says.into_owned())
         });
-        let button = BaseButton::new(self.id)
-            .tab_stop(self.tab_stop)
-            .disabled(self.disabled)
-            .accessibility_label(name)
-            .when_some(menu, |b, (open, says)| b.aria_expanded(open).aria_description(says))
-            .relative()
-            .top(sink)
+        // A small ghost button and an icon-only one keep their drawn size but reach 44px: the button itself is the
+        // 44px box (so the click, focus and keys stay on it), pulled back by a negative margin so the layout is
+        // unchanged, and the visible box is a child inside it.
+        let reach = match self.size {
+            Size::Xs => px(tokens::HIT_REACH_XS),
+            Size::Sm => px(tokens::HIT_REACH_SM),
+            Size::Md => px(tokens::HIT_REACH_MD),
+            Size::Lg => Pixels::ZERO,
+        };
+        let extended =
+            !link && f32::from(reach) > 0. && (icon_only || (self.variant == Variant::Ghost && self.size == Size::Xs));
+        let visual = div()
             .flex()
             .flex_none()
             .items_center()
@@ -307,13 +329,6 @@ impl RenderOnce for Button {
             .when(link && live && state.hovered, |b| b.underline())
             .font_weight(FontWeight::MEDIUM)
             .when(self.disabled, |b| b.opacity(0.5))
-            // A button's press is its own: the row or card around it doesn't act too.
-            .when_some(self.on_click, |b, handler| {
-                b.on_click(move |e, window, cx| {
-                    cx.stop_propagation();
-                    handler(e, window, cx)
-                })
-            })
             .when_some(self.icon, |b, name| {
                 let size = if link { icon::XS } else { icon_size };
                 b.child(icon(name, size).text_color(fg_now))
@@ -326,6 +341,27 @@ impl RenderOnce for Button {
             .when_some(self.trailing, |b, name| {
                 b.child(icon(name, icon::SM).flex_none().text_color(p.text_muted))
             });
+        let button = BaseButton::new(self.id)
+            .tab_stop(self.tab_stop)
+            .disabled(self.disabled)
+            .accessibility_label(name)
+            .when_some(self.focus, |b, handle| b.track_focus(&handle))
+            .when_some(menu, |b, (open, says)| b.aria_expanded(open).aria_description(says))
+            .relative()
+            .top(sink)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .when(extended, |b| b.p(reach).m(-reach))
+            // A button's press is its own: the row or card around it doesn't act too.
+            .when_some(self.on_click, |b, handler| {
+                b.on_click(move |e, window, cx| {
+                    cx.stop_propagation();
+                    handler(e, window, cx)
+                })
+            })
+            .child(visual);
         let button = motion::track(button, &pointer);
         match self.tooltip {
             // An open one (its menu or popover is showing) has no tooltip: it would sit over what it opened.

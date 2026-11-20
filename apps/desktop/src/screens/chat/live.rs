@@ -344,6 +344,7 @@ impl Feed {
         reply_frame(
             turn_id,
             Some((tone, name, face::hue(p, tone), None)),
+            None,
             // A question or a proposal waits on you: the face says so, not "working".
             if waiting || proposal_out {
                 FaceState::Waiting

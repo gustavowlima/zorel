@@ -538,12 +538,7 @@ impl MemoryScreen {
                                             let _ = view.update(cx, |this, cx| {
                                                 this.pages.open = Open::None;
                                                 this.pages.editing = false;
-                                                this.send(
-                                                    Method::Delete,
-                                                    format!("/api/pages/{id}"),
-                                                    Value::Null,
-                                                    cx,
-                                                );
+                                                this.send(Method::Delete, format!("/api/pages/{id}"), Value::Null, cx);
                                             });
                                         },
                                     );

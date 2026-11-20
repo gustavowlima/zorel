@@ -11,13 +11,8 @@ impl AgentPage {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X1_5))
-            .child(
-                div()
-                    .type_size(TypeScale::Body)
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(label),
-            )
+            .gap(px(space::X0_5))
+            .child(crate::ui::field::label(label, p))
             .child(control)
             .when_some(hint, |d, h| {
                 d.child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(h))
@@ -59,7 +54,8 @@ impl AgentPage {
         .filled()
     }
 
-    /// A saved agent's colour (ui/color_pick), saved at once: its face, chips, mentions and series follow it.
+    /// A saved agent's colour (ui/color_pick), saved at once: its face, chips, mentions and series follow it. The
+    /// prototype's row: its title and hint on the left, the swatches on the right.
     fn color_field(&self, a: &Agent, p: &tokens::Palette, cx: &App) -> AnyElement {
         let chosen = zorel_model::hue::Hue::of_tone(self.store.read(cx).tone(Some(&a.id)));
         let (store, id) = (self.store.clone(), a.id.clone());
@@ -70,19 +66,36 @@ impl AgentPage {
             });
         });
         let name = t!("agent.color").into_owned();
-        Self::field(
-            name.clone(),
-            Some(t!("agent.colorHint").into_owned()),
-            crate::ui::color_pick::ColorPick::new(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(space::X4))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .type_size(TypeScale::Body)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(name.clone()),
+                    )
+                    .child(
+                        div()
+                            .type_size(TypeScale::Small)
+                            .text_color(p.text_muted)
+                            .child(t!("agent.colorHint").into_owned()),
+                    ),
+            )
+            .child(div().flex_none().child(crate::ui::color_pick::ColorPick::new(
                 SharedString::from(format!("agent-color-{}", a.id)),
                 name,
                 chosen,
                 pick,
-            )
-            .into_any_element(),
-            p,
-        )
-        .into_any_element()
+            )))
+            .into_any_element()
     }
 
     /// The teams an agent can belong to: a global agent any team, a project's agent that project's teams.
@@ -144,10 +157,25 @@ impl AgentPage {
                 row(team.name.clone(), format!("@{}", team.handle), control, p)
             })
             .collect();
+        let saved = (a.is_some() && !self.changed(cx)).then(|| {
+            super::status_pill(
+                IconName::Check,
+                t!("agent.saved").into_owned(),
+                p.success,
+                p.success_soft,
+            )
+            .into_any_element()
+        });
         let who = div()
             .flex()
             .flex_col()
-            .gap(px(space::X4))
+            .gap(px(space::X3))
+            .px(px(space::X6))
+            .py(px(space::X5))
+            .rounded(px(tokens::RADIUS_CARD))
+            .bg(p.bg_surface)
+            .border_1()
+            .border_color(p.border)
             .child(
                 div()
                     .grid()
@@ -160,7 +188,7 @@ impl AgentPage {
                         p,
                     ))
                     .child(Self::field(
-                        t!("agent.titleField").into_owned(),
+                        t!("agent.role").into_owned(),
                         Some(t!("agent.titleHint").into_owned()),
                         crate::ui::field::frame(Input::new(&self.title).appearance(false), p).into_any_element(),
                         p,
@@ -169,10 +197,15 @@ impl AgentPage {
             .child(Self::field(
                 t!("agent.description").into_owned(),
                 Some(t!("agent.descriptionHint").into_owned()),
-                crate::ui::field::area(Textarea::new(&self.description), p).into_any_element(),
+                crate::ui::field::area(Textarea::new(&self.description), p)
+                    .min_h(px(space::X14))
+                    .into_any_element(),
                 p,
             ))
-            .when_some(a, |d, a| d.child(self.color_field(a, p, cx)))
+            .when_some(a, |d, a| {
+                d.child(div().h(px(layout::HAIRLINE)).bg(crate::screens::settings::divider(p)))
+                    .child(self.color_field(a, p, cx))
+            })
             .when(!team_rows.is_empty(), |d| {
                 d.child(
                     div()
@@ -194,19 +227,22 @@ impl AgentPage {
                         ),
                 )
             });
-        // The model, its backup models (in order), and the token limits of a saved agent.
+        // The model, its backup models (in order), and the token limits of a saved agent: rows of one card, each a
+        // setting with its control on the right, the text 24px in as the prototype has it.
+        let setting = |title: String, hint: String, control: AnyElement| {
+            crate::screens::settings::row_in(None, title, hint, control, space::X5, p.text_muted)
+        };
         let mut brain = vec![
-            row(
+            setting(
                 t!("agent.model").into_owned(),
                 t!("agent.modelHint").into_owned(),
                 self.model.clone().into_any_element(),
-                p,
             ),
             div()
                 .flex()
                 .flex_col()
                 .gap(px(space::X3))
-                .px(px(space::X3))
+                .px(px(space::X5))
                 .py(px(space::X3))
                 .child(
                     div()
@@ -221,7 +257,7 @@ impl AgentPage {
                         .child(
                             div()
                                 .max_w(px(crate::ui::layout::PAGE_W))
-                                .type_size(TypeScale::Body)
+                                .type_size(TypeScale::Small)
                                 .text_color(p.text_muted)
                                 .child(t!("failover.intro").into_owned()),
                         ),
@@ -230,19 +266,17 @@ impl AgentPage {
                 .into_any_element(),
         ];
         if let Some(a) = a {
-            brain.push(row(
+            brain.push(setting(
                 t!("agent.monthlyLimit").into_owned(),
                 t!("agent.monthlyLimitHint").into_owned(),
                 self.limit_select(a, "monthlyTokens", &MONTHLY, a.monthly_tokens)
                     .into_any_element(),
-                p,
             ));
-            brain.push(row(
+            brain.push(setting(
                 t!("agent.replyLimit").into_owned(),
                 t!("agent.replyLimitHint").into_owned(),
                 self.limit_select(a, "replyTokens", &PER_REPLY, a.reply_tokens)
                     .into_any_element(),
-                p,
             ));
         }
         let instructions = div()
@@ -261,8 +295,13 @@ impl AgentPage {
             .flex()
             .flex_col()
             .gap(px(space::X6))
-            .child(block(t!("agent.who").into_owned(), who, p))
-            .child(list(t!("agent.brain").into_owned(), brain, space::X3, p))
+            .child(layout::section(p, t!("agent.identity").into_owned(), saved, who))
+            .child(layout::section(
+                p,
+                t!("agent.brain").into_owned(),
+                None,
+                super::rows_card(brain, p),
+            ))
             .child(instructions)
             .into_any_element()
     }

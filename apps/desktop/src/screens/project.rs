@@ -381,6 +381,7 @@ impl ProjectPage {
     }
 
     fn overview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let local = crate::shell::workspaces::is_local(&crate::app::current_place(cx));
         let p = theme::palette(window);
         let store = self.store.read(cx);
         let Some(pr) = store.projects.iter().find(|p| p.id == self.id).cloned() else {
@@ -580,13 +581,27 @@ impl ProjectPage {
                     .child(crate::ui::drawer::field(
                         t!("workspace.folder").into_owned(),
                         Some(t!("workspace.folderHint").into_owned()),
-                        crate::ui::field::frame(
-                            div()
-                                .font_family(crate::ui::code::MONO)
-                                .child(Input::new(&self.path).appearance(false)),
-                            p,
-                        )
-                        .into_any_element(),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X2))
+                            .child(
+                                crate::ui::field::frame(
+                                    div()
+                                        .font_family(crate::ui::code::MONO)
+                                        .child(Input::new(&self.path).appearance(false)),
+                                    p,
+                                )
+                                .flex_1(),
+                            )
+                            // This computer's picker sees only this computer's folders.
+                            .when(local, |row| {
+                                row.child(crate::ui::folder_browser::browse_button(
+                                    "project-path-browse",
+                                    &self.path,
+                                ))
+                            })
+                            .into_any_element(),
                         window,
                     ))
                     .child(crate::ui::drawer::field(

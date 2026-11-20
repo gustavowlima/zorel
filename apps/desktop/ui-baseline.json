@@ -24,9 +24,6 @@
   "src/screens/builder.rs": {
     "px(380.)": 1
   },
-  "src/screens/chat.rs": {
-    "px(COLUMN)": 2
-  },
   "src/screens/chat/attachments.rs": {
     ".size(16.)": 1,
     "px(200.)": 1,
@@ -63,15 +60,11 @@
     "px(8.)": 1,
     "px(if last { 0. } else { space::X4 })": 1
   },
-  "src/screens/chat/history.rs": {
-    "px(500.)": 1
-  },
   "src/screens/chat/receipt.rs": {
     "px(520.)": 1
   },
   "src/screens/chat/reply.rs": {
     "px(1.)": 2,
-    "px(28.)": 2,
     "px(576.)": 1
   },
   "src/screens/chat/side.rs": {
@@ -86,9 +79,7 @@
   },
   "src/screens/composer.rs": {
     "px(180.)": 1,
-    "px(220.)": 1,
-    "px(if self.large { space::X3 } else { space::X2_5 })": 1,
-    "px(if self.large { space::X4 } else { space::X3 })": 1
+    "px(220.)": 1
   },
   "src/screens/home.rs": {
     "px(384.)": 1
@@ -157,7 +148,6 @@
     "px(16.)": 1,
     "px(520.)": 1,
     "px(64.)": 1,
-    "px(BAND_H)": 1,
     "px(side)": 1,
     "px(SIZE * crate::ui::mark::pop(t).max(0.))": 1,
     "px(SIZE)": 2,
@@ -261,12 +251,8 @@
     "px(220.)": 1,
     "px(560.)": 1
   },
-  "src/screens/settings/connectors.rs": {
-    "px(6.)": 2
-  },
   "src/screens/settings/mod.rs": {
     "px(1.)": 2,
-    "px(224.)": 1,
     "px(inset)": 2,
     "px(side)": 1,
     "px(theme::tokens::INSET_CARD)": 1,
@@ -367,15 +353,12 @@
   },
   "src/ui/chart.rs": {
     ".border_2()": 1,
-    "px(1.75)": 1,
-    "px(2. + (1. - y.clamp(0., 1.)) * (h - 4.))": 1,
     "px(AXIS_H)": 1,
     "px(axis_w)": 3,
     "px(label_w)": 1,
     "px(left)": 2,
     "px(r * 2.)": 1,
     "px(x - r)": 1,
-    "px(x * w)": 1,
     "px(x)": 1,
     "px(y - r)": 1,
     "px(y)": 1
@@ -462,9 +445,7 @@
     "px(4.)": 1,
     "px(40.)": 1,
     "px(480.)": 1,
-    "px(640.)": 1,
-    "px(8.)": 2,
-    "px(space::X1 * (1. - t))": 1
+    "px(640.)": 1
   },
   "src/ui/motion.rs": {
     "px(from * (1. - t))": 1,

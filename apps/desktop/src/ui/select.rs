@@ -478,6 +478,7 @@ impl RenderOnce for Select {
                 let r = if field_tone {
                     r.border_1()
                         .border_color(if lit { p.text_dim } else { p.border_strong })
+                        .shadow(vec![layout::lit_top(p)])
                 } else {
                     r
                 };

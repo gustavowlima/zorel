@@ -115,6 +115,7 @@ export const part1 = {
     openTask: "Abrir a tarefa"
   },
   home: {
+    access: "Acesso do agente",
     allClear: "Tudo certo por aqui",
     allClearHint: "Nenhum agente espera por você.",
     nobodyWorking: "Ninguém trabalhando agora",
@@ -155,6 +156,24 @@ export const part1 = {
     }
   },
   chat: {
+    step: {
+      done: "Feito",
+    },
+    tray: {
+      asks: "{agent} pede sua aprovação",
+      seeWhere: "Ver onde pediu",
+      approve: "Aprovar",
+      count: "{at} de {total}",
+      prev: "Pedido anterior",
+      next: "Próximo pedido",
+      seeInPending: "Ver pedido em Pendências",
+    },
+    header: {
+      role: "{role} · na conversa desde {time}",
+      since: "Na conversa desde {time}",
+    },
+    access: "Acesso do agente",
+    replyTo: "Responda {name}…",
     editFromHere: "Editar a partir daqui",
     replyLimit: "Parou no limite da resposta",
     monthlyLimit: "Limite de uso do mês atingido: não foi iniciado",
@@ -412,6 +431,14 @@ export const part1 = {
     }
   },
   inbox: {
+    card: {
+      inChat: "na conversa {title}",
+    },
+    intro: {
+      one: "Um pedido espera você. Os agentes param só nas ações que mudam algo.",
+      many: "{count} pedidos esperam você. Os agentes param só nas ações que mudam algo.",
+    },
+    emptyDesc: "Aprovações e perguntas dos agentes aparecem aqui assim que surgirem.",
     title: "Pendências",
     subtitle: "Os agentes esperam aqui em vez de adivinhar",
     all: "Tudo",
@@ -604,6 +631,10 @@ export const part1 = {
     unsaved: "Alterações não salvas"
   },
   agent: {
+    identity: "Identidade",
+    saved: "Tudo salvo",
+    role: "Papel",
+    rolePlaceholder: "Ex.: líder da equipe",
     color: "Cor",
     colorHint: "O rosto, os chips e as menções dele usam essa cor.",
     archive: "Arquivar",
@@ -659,6 +690,10 @@ export const part1 = {
       talk: "Conversar com {name}"
     },
     perm: {
+      granted: "{n} de {total} liberados",
+      guardCard: "Apagar, enviar, publicar e pagar sempre esperam sua aprovação.",
+      openSettings: "Abrir Ajustes",
+      noConnectorsHint: "Nenhum conector ainda. Adicione um conector para o agente usar outros apps.",
       files: "Arquivos e comandos",
       filesHint: {
         read: "Lê o projeto; toda edição e todo comando aguardam você.",

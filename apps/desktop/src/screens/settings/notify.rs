@@ -92,7 +92,7 @@ impl Settings {
         });
         let switch = bare(
             "settings-notify",
-            t!("notify.title").into_owned(),
+            t!("settings.general.notify.attention").into_owned(),
             on,
             Rc::new(move |next, _, cx| {
                 let _ = view.update(cx, |this, cx| {
@@ -104,16 +104,11 @@ impl Settings {
             window,
             cx,
         );
-        // Where the system has a page, its hint says the system decides too (the web's second line).
-        let hint = if system.is_some() {
-            format!("{} {}", t!("notify.hint"), t!("notify.systemHint"))
-        } else {
-            t!("notify.hint").into_owned()
-        };
+        let hint = t!("settings.general.notify.attentionHint").into_owned();
         let sound_on = self.notify_sound;
         let sound_switch = bare(
             "settings-notify-sound",
-            t!("notify.sound").into_owned(),
+            t!("settings.general.notify.sound").into_owned(),
             sound_on,
             Rc::new(move |next, _, cx| {
                 let _ = view_sound.update(cx, |this, cx| {
@@ -134,15 +129,15 @@ impl Settings {
             t!("notify.group").into_owned(),
             vec![
                 row_actions(
-                    t!("notify.title").into_owned(),
+                    t!("settings.general.notify.attention").into_owned(),
                     hint,
                     switch,
                     test.into_iter().chain(open).collect(),
                     p,
                 ),
                 row_actions(
-                    t!("notify.sound").into_owned(),
-                    t!("notify.soundHint").into_owned(),
+                    t!("settings.general.notify.sound").into_owned(),
+                    t!("settings.general.notify.soundHint").into_owned(),
                     sound_switch,
                     vec![listen],
                     p,

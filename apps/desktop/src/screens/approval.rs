@@ -62,65 +62,41 @@ pub fn answer_box(
         .clone()
 }
 
-/// One card: the face and who asks (where, outside its chat), the kind as a quiet pill on the right, then the body
-/// and actions the caller adds. Soft and roomy: the surface tone, a hairline, comfortable padding.
-pub fn item(
-    p: &Palette,
-    kind: &str,
-    kind_colors: (Rgba, Rgba),
-    face: Option<AnyElement>,
-    who: String,
-    context: Option<String>,
-) -> Div {
+/// One card (the prototype's approval card): a lead row with the face (glowing, it is waiting for you), the title and
+/// the quiet meta line under it, then the body and actions the caller adds. Surface tone, strong border, 20 px inset.
+pub fn item(p: &Palette, face: Option<AnyElement>, title: String, meta: Option<String>) -> Div {
     layout::card(p)
+        .border_color(p.border_strong)
+        .p(px(space::X5))
         .flex()
         .flex_col()
         .gap(px(space::X3))
-        .px(px(space::X4))
-        .py(px(space::X3))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X2_5))
-                .children(face)
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(space::X2))
-                        .flex_1()
-                        .min_w_0()
-                        .child(
+            div().flex().items_center().gap(px(space::X3)).children(face).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .type_size(Step::Body)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(title),
+                    )
+                    .when_some(meta, |d, m| {
+                        d.child(
                             div()
-                                .flex_none()
-                                .type_size(Step::Body)
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(who),
+                                .min_w_0()
+                                .truncate()
+                                .type_size(Step::Small)
+                                .text_color(p.text_muted)
+                                .child(m),
                         )
-                        .when_some(context, |d, c| {
-                            d.child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .type_size(Step::Body)
-                                    .text_color(p.text_muted)
-                                    .child(c),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .rounded_full()
-                        .px(px(space::X2))
-                        .py(px(space::X0_5))
-                        .type_size(Step::Label)
-                        .font_weight(FontWeight::MEDIUM)
-                        .bg(kind_colors.0)
-                        .text_color(kind_colors.1)
-                        .child(t!(format!("inbox.kind.{kind}")).into_owned()),
-                ),
+                    }),
+            ),
         )
 }
 
@@ -143,18 +119,24 @@ fn context_line(store: &Store, a: &Approval) -> String {
         .and_then(|c| c.project_id.as_deref())
         .and_then(|id| store.projects.iter().find(|p| p.id == id))
         .map(|p| p.name.clone());
-    rules::context(
-        chat.map(crate::labels::chat_title).as_deref(),
-        project.as_deref(),
-        &format::age(a.created_at, format::now_ms(), format::lang()),
-    )
+    let place = chat
+        .map(crate::labels::chat_title)
+        .map(|title| t!("inbox.card.inChat", title = title).into_owned());
+    let age = format::age(a.created_at, format::now_ms(), format::lang());
+    [place, project, Some(age)]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// The asking agent's face, large on Home and in Pending.
 fn face_of(a: &Approval, tone: usize, face: CardFace) -> Option<AnyElement> {
     (face == CardFace::Large).then(|| {
         AgentFace::new(SharedString::from(format!("approval-face-{}", a.id)), tone)
-            .size(crate::ui::face::FACE_L)
+            .size(crate::ui::face::FACE_M)
+            .glow(true)
             .state(FaceState::Waiting)
             .into_any_element()
     })
@@ -196,7 +178,7 @@ fn decision(
         })
 }
 
-fn with_decisions(row: Div, a: &Approval, decide: &Decide) -> Div {
+fn with_decisions(row: Div, a: &Approval, decide: &Decide, focus: bool) -> Div {
     row
         // Only when the action can be allowed for good (an MCP tool, the browser): it saves a rule on the agent.
         .when(a.always_key.is_some(), |row| {
@@ -227,7 +209,7 @@ fn with_decisions(row: Div, a: &Approval, decide: &Decide) -> Div {
             decide,
             "allow",
             t!("approval.allow").into_owned(),
-            Variant::Primary,
+            if focus { Variant::Primary } else { Variant::Secondary },
             "approved",
             None,
         ))
@@ -346,6 +328,21 @@ pub fn card(
     details: &Entity<Details>,
     window: &Window,
 ) -> Div {
+    card_focus(a, store, answer, decide, place, details, true, window)
+}
+
+/// `card`, where only the card in focus (`focus`) carries the blue Approve; the others use the secondary tone.
+#[allow(clippy::too_many_arguments)]
+pub fn card_focus(
+    a: &Approval,
+    store: &Store,
+    answer: Option<&Entity<TextareaState>>,
+    decide: Decide,
+    place: Place,
+    details: &Entity<Details>,
+    focus: bool,
+    window: &Window,
+) -> Div {
     let Place { open, face } = place;
     let p = theme::palette(window);
     let question = is_question(a);
@@ -357,12 +354,7 @@ pub fn card(
         name
     };
     let context = open.as_ref().map(|_| context_line(store, a));
-    let (kind, colors) = if question {
-        ("question", (p.accent_soft, p.accent_text))
-    } else {
-        ("approval", (p.wait_soft, p.warning))
-    };
-    let card = item(p, kind, colors, face_of(a, tone, face), who, context);
+    let card = item(p, face_of(a, tone, face), who, context);
     let open_chat = open.map(|open| open_button(a, open));
     match (question, answer) {
         (true, Some(answer)) => {
@@ -425,7 +417,7 @@ pub fn card(
                 .map(|c| t!("approval.folder", path = c).into_owned());
             card.child(details.clone())
                 .when_some(folder, |c, folder| {
-                    c.child(div().type_size(Step::Body).text_color(p.text_muted).child(folder))
+                    c.child(div().type_size(Step::Small).text_color(p.text_muted).child(folder))
                 })
                 .child(with_decisions(
                     div()
@@ -436,6 +428,7 @@ pub fn card(
                         .child(div().flex_1()),
                     a,
                     &decide,
+                    focus,
                 ))
         }
     }
@@ -471,14 +464,7 @@ pub fn ask_card(
     let p = theme::palette(window);
     let is_editing = *editing.read(cx);
     let args: String = a.args.chars().take(2000).collect();
-    let card = item(
-        p,
-        "approval",
-        (p.wait_soft, p.warning),
-        face_of(a, tone, face),
-        name,
-        context,
-    );
+    let card = item(p, face_of(a, tone, face), name, context);
     let body = if is_editing {
         div().flex().flex_col().child(
             div()
@@ -552,6 +538,7 @@ pub fn ask_card(
                 .child(slot("ask-slot-edit", &a.id, edit)),
             a,
             &decide,
+            true,
         )
     };
     card.child(body).child(actions)

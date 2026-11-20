@@ -202,24 +202,13 @@ impl RenderOnce for NavRow {
         let p = theme::palette(window);
         let pointer = motion::pointer(&self.id, window, cx);
         let hovered = pointer.read(cx).hovered && !self.disabled;
-        // Open is the selection (the action's blue, soft, with a line); hover is the control wash. Each eases.
+        // Open is the selection (the active control fill, no line); hover is the control wash. Each eases.
         let wash = match (self.active, hovered) {
-            (true, _) => p.select,
+            (true, _) => p.control_active,
             (false, true) => motion::fade(p.bg_control, 0.75),
             (false, false) => motion::fade(p.bg_control, 0.),
         };
         let bg = motion::color(&self.id, "wash", wash, window, cx);
-        let line = motion::color(
-            &self.id,
-            "line",
-            if self.active {
-                p.select_line
-            } else {
-                motion::fade(p.select_line, 0.)
-            },
-            window,
-            cx,
-        );
         let lit = self.active || hovered;
         let fg = motion::color(
             &self.id,
@@ -316,8 +305,9 @@ impl RenderOnce for NavRow {
             .relative()
             .rounded(px(tokens::RADIUS_ROW))
             .bg(bg)
+            // No line; the transparent border keeps the row's inner metrics.
             .border_1()
-            .border_color(line)
+            .border_color(gpui_kit::transparent_black())
             // Its ghost follows the pointer: the row's own place stays open (it keeps its size).
             .when(self.lifted, |r| r.opacity(0.))
             .text_color(fg)
@@ -401,13 +391,13 @@ impl RenderOnce for NavRow {
     }
 }
 
-/// The keyboard focus ring: an inset 2px ring in the accent, drawn as a shadow so no layout moves. Applied by
-/// `focus_visible`, so it shows for keyboard focus only.
+/// The keyboard focus ring: an inset 2px ring in the focus tone (the prototype's `--color-zd-focus`), drawn as a shadow
+/// so no layout moves. Applied by `focus_visible`, so it shows for keyboard focus only.
 pub fn focus_ring(p: &Palette) -> impl FnOnce(StyleRefinement) -> StyleRefinement + use<> {
-    let accent = p.accent;
+    let focus = p.focus;
     move |style| {
         style.shadow(vec![BoxShadow {
-            color: accent.into(),
+            color: focus.into(),
             offset: Point::default(),
             blur_radius: Pixels::ZERO,
             spread_radius: px(tokens::RING_W),

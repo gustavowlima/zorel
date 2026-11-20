@@ -36,12 +36,12 @@ pub enum FlowEvent {
     /// The person drew a connection that fits (source to target, not there yet): the owner adds the edge (or not).
     Connect(Connection),
     /// Delete pressed on a selection: the owner removes what it agrees to (with [`FlowModel::remove`]).
-    DeleteRequested {
-        nodes: Vec<NodeId>,
-        edges: Vec<EdgeId>,
-    },
+    DeleteRequested { nodes: Vec<NodeId>, edges: Vec<EdgeId> },
     /// A node was double-clicked or Enter pressed on it: open it.
     NodeActivated(NodeId),
+    /// The secondary button was pressed: the node under it, if any (none on the background), and the press's point in the
+    /// canvas's own pixels. The owner shows its menu there.
+    ContextRequested { node: Option<NodeId>, at: Point },
 }
 
 /// What a change asks of its owner, in the order it happened: an event to hear, or a redraw.
@@ -390,6 +390,15 @@ impl<N: Clone + 'static> FlowModel<N> {
             self.moving = None;
         }
         self.moving.is_some()
+    }
+
+    /// The secondary button pressed: the owner hears which node is under it, and shows its menu for that node.
+    pub fn context_press(&mut self, position: Point) {
+        let node = self
+            .graph
+            .node_at(self.viewport().to_canvas(position))
+            .map(|n| n.id().clone());
+        self.emit(FlowEvent::ContextRequested { node, at: position });
     }
 
     pub fn pointer_down(&mut self, p: Pointer) {
@@ -815,6 +824,21 @@ mod tests {
         assert_eq!(m.graph().node(&"a".into()).unwrap().position(), point(50., 80.));
         assert_eq!(m.selected_nodes(), &["a".into()]);
         assert!(events(&mut m).contains(&FlowEvent::NodesMoved(vec![("a".into(), point(50., 80.))])));
+    }
+
+    #[test]
+    fn a_secondary_press_names_the_node_under_it_or_none() {
+        let mut m = flow();
+        m.context_press(point(10., 10.));
+        assert!(events(&mut m).contains(&FlowEvent::ContextRequested {
+            node: Some("a".into()),
+            at: point(10., 10.)
+        }));
+        m.context_press(point(400., 400.));
+        assert!(events(&mut m).contains(&FlowEvent::ContextRequested {
+            node: None,
+            at: point(400., 400.)
+        }));
     }
 
     #[test]

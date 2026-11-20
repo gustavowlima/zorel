@@ -12,6 +12,8 @@ colors:
   control-hover: "rgba(232, 238, 255, 0.09)"
   control-active: "rgba(232, 238, 255, 0.12)"
   code: "#0e1014"
+  provider-anthropic: "#d97757"
+  focus: "rgba(122, 169, 255, 0.72)"
   border-subtle: "rgba(232, 238, 255, 0.07)"
   border-strong: "rgba(232, 238, 255, 0.11)"
   text: "#f3f3f6"
@@ -29,9 +31,10 @@ colors:
   success-line: "rgba(98, 207, 155, 0.3)"
   warning: "#eea95e"
   danger: "#f27d7d"
-  danger-soft: "rgba(242, 125, 125, 0.16)"
+  danger-soft: "rgba(242, 125, 125, 0.14)"
+  success-soft: "rgba(98, 207, 155, 0.14)"
   on-accent: "#ffffff"
-  overlay: "rgba(0, 0, 0, 0.5)"
+  overlay: "rgba(0, 0, 0, 0.6)"
   diff-add: "rgba(49, 207, 118, 0.1)"
   diff-del: "rgba(255, 107, 115, 0.1)"
   agent-lavender: "#b6a3f0"
@@ -41,6 +44,7 @@ colors:
   agent-orchid: "#dd96cd"
   agent-coral: "#eb9a75"
   on-agent: "#0b0c10"
+  eye: "#0b0c10"
 typography:
   display:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
@@ -230,6 +234,8 @@ Normative for everything below; where an older section disagrees, this one wins 
   full-width 50px buttons, Routines as an agenda (Today / Tomorrow / When something happens), and sign-in by QR pairing
   exactly as the server does it (Settings › Phones › Pair a phone, 5 minutes; "confirm on the computer" by name; Face ID
   to approve).
+- **Decision (2026-11-19):** the Doop prototype (canvas QCZDK_vZug) is the source of truth for the look, overriding "native wins". Tokens changed: frame, canvas, surface, code, control, control-hover, border, text, text-secondary, text-muted, text-dim, signal-blue-text, warning, danger-soft, highlight and `eye` (now dark, `#0b0c10`), with `control-active`, `success-soft`, `provider-anthropic` and `focus` added; the dialog corner is 16px (`RADIUS_DIALOG`), the destructive button is a transparent danger text with a danger-soft wash on hover, and `AgentFace::glow` adds the hue halo.
+- **Design system source (2026-11-19):** `apps/desktop/src/theme/tokens.rs`; the Doop guide (canvas QCZDK_vZug) mirrors it. The sync record is `design-sync.json` at the repo root.
 
 ## Overview
 

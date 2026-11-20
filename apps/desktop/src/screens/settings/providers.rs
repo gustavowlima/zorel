@@ -739,6 +739,7 @@ impl Settings {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .gap(px(space::X0_5))

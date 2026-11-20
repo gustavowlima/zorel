@@ -80,7 +80,7 @@ pub(super) fn meter(
     };
     let trigger = Button::mark(
         "context-meter",
-        crate::ui::ring::ring(ratio.unwrap_or(0.) as f32, 18., 2.5, tone, p.border_strong),
+        crate::ui::ring::ring(ratio.unwrap_or(0.) as f32, 20., 2.5, tone, p.control_active),
         // "Context · 42% used"; only "Context" when the label is that already.
         if label == t!("context.title") {
             label

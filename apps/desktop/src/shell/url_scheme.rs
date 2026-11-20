@@ -49,7 +49,10 @@ pub fn windows_register() {
     };
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     for (subkey, name, data) in windows_values(&exe.to_string_lossy()) {
-        if let Err(e) = hkcu.create_subkey(subkey).and_then(|(key, _)| key.set_value(name, &data)) {
+        if let Err(e) = hkcu
+            .create_subkey(subkey)
+            .and_then(|(key, _)| key.set_value(name, &data))
+        {
             eprintln!("url scheme: {subkey}: {e}");
         }
     }

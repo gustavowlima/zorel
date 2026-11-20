@@ -305,9 +305,7 @@ impl RangePanel {
                 return;
             }
             None => (None, Some(t!("dateRange.invalid").into_owned())),
-            Some(day) if !calendar::within(day, None, self.max) => {
-                (None, Some(t!("dateRange.outside").into_owned()))
-            }
+            Some(day) if !calendar::within(day, None, self.max) => (None, Some(t!("dateRange.outside").into_owned())),
             Some(day) => (Some(day), None),
         };
         self.errors[end] = error.clone();

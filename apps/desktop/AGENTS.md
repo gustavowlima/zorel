@@ -5,8 +5,7 @@ Zorel's only interface (spec 022; started in spec 019): a GPUI window on gpui-ki
 logic is the engine's, and this client's domain halves live in `crates/` (zorel-wire, zorel-model, flow-canvas core).
 There is no web app and no Electron/Electrobun shell: the cutover (spec 022 Phase 6, 2026-11-17) deleted `apps/web` and
 the Electrobun shell, and this folder, formerly `apps/native`, is the desktop app. The engine serves no UI. Spec and plan:
-`specs/022-native-client/` (history: `specs/019-native-desktop/`). Where the web app's design and native's differ, native
-wins. Dark only for now.
+`specs/022-native-client/` (history: `specs/019-native-desktop/`). The Doop prototype (canvas QCZDK_vZug) is the source of truth for the look: where the code or DESIGN.md differ from it, the prototype wins (owner decision, 2026-11-19). Dark only for now.
 
 Naming (decided at the cutover): the folder is `apps/desktop`; the crate and the binary stay `zorel-native`. The binary's
 name is part of the shipped app (`CFBundleExecutable`, Velopack's `--mainExe`, `install.sh`'s `pgrep`), so renaming the
@@ -188,8 +187,8 @@ Tests:
    "Architecture at a glance" and "Rules for coding agents" always, then the section for the change.
 2. For anything visible, load **`gpui-kit-design-guides`** for desktop conventions (keyboard, overlays, states,
    copy), and `DESIGN.md` + `PRODUCT.md` in this folder (moved from the web app at the cutover) for Zorel's identity.
-   **Zorel's files win** on colour, faces,
-   scenes and tone; the kit's guides win on desktop conventions.
+   **The Doop prototype wins** on colour, faces,
+   scenes and tone (it overrides these files where they differ); the kit's guides win on desktop conventions.
 3. Search the pinned source for signatures (`~/.cargo/registry/src/*/gpui-pre-0.3.12`, `gpui-base-0.9.1`) instead of
    translating React, CSS or old GPUI examples by analogy.
 

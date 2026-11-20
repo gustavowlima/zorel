@@ -16,7 +16,7 @@ pub mod your_day;
 
 use std::{collections::HashMap, rc::Rc};
 
-use gpui_kit::{base::input::TextareaState, *};
+use gpui_kit::{assets::IconName, base::input::TextareaState, *};
 use rust_i18n::t;
 use serde_json::json;
 
@@ -37,15 +37,48 @@ use crate::{
         crew::{self, CHAT_MEMBERS_MAX},
         store::{StatusChanged, Store},
     },
-    theme,
+    theme::{
+        self,
+        tokens::{self, Palette},
+    },
     ui::{
-        layout,
+        icon::{self, icon},
         long_list::LongList,
         orbit::Orbit,
+        ring::ring,
         space,
         type_scale::{Step, TypeStep},
     },
 };
+
+/// The context ring under the box.
+const RING_SIZE: f32 = 20.;
+const RING_STROKE: f32 = 2.5;
+
+/// The chat access chip under the box: the shield and its name, on the control fill (not pressable: a chat has no
+/// access level of its own, each agent works at its own).
+fn access_chip(p: &Palette) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(space::X1_5))
+        .h(px(tokens::CONTROL_H_SM))
+        .px(px(space::X2_5))
+        .rounded(px(tokens::RADIUS_CONTROL))
+        .bg(p.bg_control)
+        .text_color(p.text_secondary)
+        .type_step(Step::Body)
+        .child(icon(IconName::Shield, icon::XS).text_color(p.text_secondary))
+        .child(t!("home.access").into_owned())
+}
+
+/// The empty context ring at the far right of the controls: a new chat has used none of it.
+fn context_ring(p: &Palette) -> Div {
+    div()
+        .flex_none()
+        .child(ring(0., RING_SIZE, RING_STROKE, p.text_muted, p.control_active))
+}
 
 pub enum HomeEvent {
     Navigate(Route),
@@ -125,20 +158,24 @@ impl Home {
                 });
             }))
         });
-        // Inside the box's bar (the prototype's "+ │ project │ who │ … model │ send"): the picker on the left, the model
-        // on the right. Both are views of their own: each redraws itself.
+        // Under the box (the prototype's controls row): project, who answers, the model, the access chip, and at the far
+        // right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
         let (bar_scope, picker) = (scope.clone(), model.clone());
         composer.update(cx, |c, _| {
-            c.set_bar(Rc::new(move |_, _| {
+            c.set_tools(Rc::new(move |window, _| {
+                let p = theme::palette(window);
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_between()
-                    .gap(px(space::X1))
+                    .gap(px(space::X2))
                     .w_full()
                     .min_w_0()
                     .child(bar_scope.clone())
                     .child(picker.clone())
+                    .child(access_chip(p))
+                    .child(div().flex_1())
+                    .child(context_ring(p))
                     .into_any_element()
             }))
         });
@@ -380,7 +417,14 @@ impl Home {
         });
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
-        let blocks: Vec<Div> = match feed(facts) {
+        let decided = feed(facts);
+        // The starter card sits 22 under the controls row; sections keep their 40.
+        let gap = if matches!(decided, HomeFeed::StartHere) {
+            px(space::X5)
+        } else {
+            px(space::X10)
+        };
+        let blocks: Vec<Div> = match decided {
             HomeFeed::StartHere => vec![self.start_here(p, cx)],
             HomeFeed::Sections(shown) => shown
                 .into_iter()
@@ -415,16 +459,16 @@ impl Home {
                     .flex_col()
                     .items_center()
                     .px(px(space::X7))
-                    .pt(px(space::X14))
+                    .pt(px(space::X10))
                     .pb(px(space::X10))
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(layout::PAGE_W))
+                            .max_w(px(tokens::HOME_COLUMN_W))
                             .flex()
                             .flex_col()
-                            // The spec's rhythm: 20 from the title to the box, 40 to the first section, 28 between.
-                            .gap(px(space::X5))
+                            // The prototype's rhythm: 32 from the title to the box, 28 between sections.
+                            .gap(px(space::X8))
                             .child(
                                 // On the column's left edge, like everything under it: one axis for the screen. The
                                 // badges sit on the title's line, at the right.
@@ -440,9 +484,7 @@ impl Home {
                                             .items_start()
                                             .gap(px(space::X1))
                                             .min_w_0()
-                                            .child(
-                                                div().type_step(Step::Small).text_color(p.text_muted).child(greeting),
-                                            )
+                                            .child(div().type_step(Step::Body).text_color(p.text_muted).child(greeting))
                                             // --text-display (GPUI has no letter-spacing for its -0.03em).
                                             .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
                                     )
@@ -460,8 +502,8 @@ impl Home {
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(layout::PAGE_W))
-                            .mt(px(space::X10))
+                            .max_w(px(tokens::HOME_COLUMN_W))
+                            .mt(gap)
                             .flex()
                             .flex_col()
                             .gap(px(space::X7))

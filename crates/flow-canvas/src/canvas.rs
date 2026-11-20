@@ -431,6 +431,15 @@ impl<N: Clone + 'static> Surface<N> {
             cx.notify(view);
         });
 
+        let (state, hit) = (self.state.clone(), hitbox.clone());
+        window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble || e.button != MouseButton::Right || !hit.is_hovered(window) {
+                return;
+            }
+            state.update(cx, |s, cx| s.context_press(local(e.position), cx));
+            cx.notify(view);
+        });
+
         let state = self.state.clone();
         window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
             if phase != DispatchPhase::Bubble || state.read(cx).gesture() == &Gesture::Idle {

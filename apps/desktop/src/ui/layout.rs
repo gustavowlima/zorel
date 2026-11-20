@@ -34,6 +34,50 @@ pub const DIFF_MARK_W: f32 = 14.;
 pub const PILL_W: f32 = 240.;
 pub const PILL_NARROW_W: f32 = 224.;
 
+/// A power row (an agent's permissions): what it reaches on the left in a fixed-width lead, so the titles line up
+/// across the rows; its title and hint; its control on the right, centred on the row. The control is not on the
+/// title's line (that is the settings' SettingRow), so every row of a page centres the same way.
+pub fn power_row(
+    lead: AnyElement,
+    title: String,
+    hint: String,
+    control: AnyElement,
+    warn: bool,
+    p: &Palette,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X3))
+        .px(px(space::X5))
+        .py(px(space::X3))
+        .child(
+            div()
+                .flex_none()
+                .w(px(crate::ui::face::FACE_S))
+                .flex()
+                .justify_center()
+                .child(lead),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(space::X0_5))
+                .child(div().font_weight(FontWeight::MEDIUM).child(title))
+                .child(
+                    div()
+                        .type_size(Step::Small)
+                        .text_color(if warn { p.warning } else { p.text_muted })
+                        .child(hint),
+                ),
+        )
+        .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
 pub fn card(p: &Palette) -> Div {
     div()
         .rounded(px(tokens::RADIUS_CARD))
@@ -41,6 +85,19 @@ pub fn card(p: &Palette) -> Div {
         .border_1()
         .border_color(p.border)
         .p(px(tokens::INSET_CARD))
+        .shadow(vec![lit_top(p)])
+}
+
+/// A card's top edge catches the light: a 1px inset line in the highlight tone (the prototype's `inset 0 1px 0`
+/// hairline), so a card reads lifted from the canvas by its top edge, not by a shadow. Every card uses it.
+pub fn lit_top(p: &Palette) -> BoxShadow {
+    BoxShadow {
+        color: p.top_light.into(),
+        offset: Point::new(Pixels::ZERO, px(tokens::HAIRLINE)),
+        blur_radius: Pixels::ZERO,
+        spread_radius: Pixels::ZERO,
+        inset: true,
+    }
 }
 
 /// The one floating panel every menu, select, dropdown and popover draws (the context menu's look): `float` on a
@@ -54,13 +111,17 @@ pub fn panel(id: impl Into<ElementId>, p: &Palette) -> Stateful<Div> {
 /// radius with the card inset, so the rows inside (row radius) are concentric with it. The kit's popover keeps its
 /// shadow and motion; this only sets Zorel's geometry and colours.
 pub fn float<S: Styled>(surface: S, p: &Palette) -> S {
+    // The kit's large shadow stays; the top light goes in front of it.
+    let mut probe = div().shadow_lg();
+    let mut shadows = probe.style().box_shadow.take().unwrap_or_default();
+    shadows.insert(0, lit_top(p));
     surface
         .rounded(px(tokens::RADIUS_CARD))
         .p(px(tokens::INSET_CARD))
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_float) // the surface tone, opaque (no backdrop blur here): it floats by its line and shadow
-        .shadow_lg()
+        .shadow(shadows)
         // One type size for everything that floats, whatever row opened it (a menu must not inherit its opener's font).
         .type_size(Step::Body)
         .text_color(p.text)

@@ -1,12 +1,12 @@
 // Backup models (ARCHITECTURE §6.1): the models a turn falls back to, in order, when the one before fails before it
 // acts. One editor for both lists there are (owner, 2026-11-17): an agent's own (its page) and the default one in
-// Settings › General, used by every agent whose own list is empty. Each row: a grip (drag it, or Alt+↑/↓, ui/reorder
-// `Sortable`), its place, a model picker, "Charged by usage" for an API model, remove. Add starts a fresh row on the
-// first model no row uses yet; the list holds 8 at most. Two subscriptions of one provider in the chain show the terms
+// Settings › General, used by every agent whose own list is empty. The list on the page is a read-only summary (place, model chip,
+// "Charged by usage"); the "Manage" dialog edits it: a grip (drag, or Alt+↑/↓, ui/reorder `Sortable`), a model picker,
+// remove, and Add, which starts a fresh row on the first model no row uses yet; the list holds 8 at most. Two subscriptions of one provider in the chain show the terms
 // notice, and the owner's save waits until it is accepted.
 use std::rc::Rc;
 
-use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
+use gpui_kit::{assets::IconName, component::WindowExt as _, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use zorel_model::agents::{MAX_BACKUPS, Target, fresh_target, is_per_token, terms_pending};
 
@@ -17,6 +17,7 @@ use crate::screens::model_picker::{ModelChoice, ModelPicker, OnChange};
 use crate::state::store::{Method, Store};
 use crate::theme;
 use crate::ui::button::{Button, Size, Variant};
+use crate::ui::dialog;
 use crate::ui::icon::{self, icon};
 use crate::ui::reorder::{DragMark, SortRow, Sortable};
 use crate::ui::type_scale::{Step, TypeStep};
@@ -51,7 +52,8 @@ pub struct FailoverEditor {
     pub(crate) accepted: Option<bool>,
     /// An agent's own list: empty, it says the default list in Settings is used, with a link there.
     falls_back: bool,
-    sort: Sortable,
+    /// The Manage dialog's list: its grips always shown (owner, 2026-11-19).
+    manage_sort: Sortable,
     _subs: Vec<Subscription>,
 }
 
@@ -79,7 +81,7 @@ impl FailoverEditor {
             next: 0,
             accepted: None,
             falls_back: false,
-            sort: Sortable::default(),
+            manage_sort: Sortable::default().always_grip(true),
             _subs: subs,
         };
         for target in initial {
@@ -235,8 +237,9 @@ impl Render for FailoverEditor {
 }
 
 impl FailoverEditor {
-    // The render body, behind Subsecond's reload point (crate::hot).
-    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The Manage dialog's content, drawn from the editor's rows: its title and intro, each backup (a grip, its number,
+    /// its model picker, Remove), Add, and Close.
+    fn manage_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let view = cx.entity().downgrade();
         let (per_token, names): (Vec<bool>, Vec<String>) = {
@@ -251,8 +254,6 @@ impl FailoverEditor {
                 })
                 .unzip()
         };
-        let pending = self.terms_pending(cx);
-        let full = self.rows.len() >= MAX_BACKUPS;
         let rows: Vec<SortRow> = self
             .rows
             .iter()
@@ -281,14 +282,14 @@ impl FailoverEditor {
                                 .id(SharedString::from(format!("failover-per-token-{key}")))
                                 .test_support()
                                 .flex_none()
-                                .type_size(Step::Body)
-                                .text_color(p.text_dim)
+                                .type_size(Step::Small)
+                                .text_color(p.text_muted)
                                 .child(t!("failover.perToken").into_owned()),
                         )
                     })
                     .child(
                         Button::icon_only(
-                            SharedString::from(format!("failover-remove-{key}")),
+                            SharedString::from(format!("failover-manage-remove-{key}")),
                             IconName::X,
                             t!("failover.remove").into_owned(),
                         )
@@ -306,16 +307,67 @@ impl FailoverEditor {
                 }
             })
             .collect();
-        let list = self.sort.list(
-            "failover",
+        let list = self.manage_sort.list(
+            "failover-manage",
             rows,
             0.,
-            |this: &mut Self| &mut this.sort,
+            |this: &mut Self| &mut this.manage_sort,
             Self::reorder,
             window,
             cx,
         );
-        let add_view = view.clone();
+        let add_view = view;
+        let full = self.rows.len() >= MAX_BACKUPS;
+        let add = Button::new("failover-manage-add", t!("failover.addModel").into_owned())
+            .icon(IconName::Plus)
+            .variant(Variant::Secondary)
+            .size(Size::Sm)
+            .disabled(full)
+            .on_click(move |_, window, cx| {
+                let _ = add_view.update(cx, |this, cx| this.add(window, cx));
+            });
+        let close = Button::new("failover-manage-done", t!("common.close").into_owned())
+            .variant(Variant::Secondary)
+            .size(Size::Sm)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::X4))
+            .text_color(p.text)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X1))
+                    .child(div().type_step(Step::Lead).child(t!("failover.title").into_owned()))
+                    .child(
+                        div()
+                            .type_step(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(t!("failover.intro").into_owned()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X2))
+                    .children((!self.rows.is_empty()).then_some(list))
+                    .child(div().flex().child(add)),
+            )
+            .child(div().flex().items_center().justify_end().child(close))
+            .into_any_element()
+    }
+
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = theme::palette(window);
+        let view = cx.entity().downgrade();
+        let pending = self.terms_pending(cx);
+        let full = self.rows.len() >= MAX_BACKUPS;
+        // The models are not listed here: the Manage button opens them, in order, in its dialog.
+        let manage_view = view.clone();
         div()
             .flex()
             .flex_col()
@@ -328,42 +380,53 @@ impl FailoverEditor {
                         .flex_wrap()
                         .items_center()
                         .gap(px(space::X2))
-                        .type_size(Step::Body)
+                        .type_size(Step::Small)
                         .text_color(p.text_muted)
                         .child(
                             t!(if self.falls_back {
-                                "failover.usesDefault"
+                                "failover.usesDefaultShort"
                             } else {
                                 "failover.emptyDefault"
                             })
                             .into_owned(),
                         )
                         .when(self.falls_back, |d| {
+                            // An inline text link: the accent text at the small step, underlined on hover.
                             d.child(
-                                Button::new("failover-open-defaults", t!("failover.openDefaults").into_owned())
-                                    .variant(Variant::Link)
-                                    .size(Size::Sm)
+                                div()
+                                    .id("failover-open-defaults")
+                                    .test_support()
+                                    .type_size(Step::Small)
+                                    .text_color(p.accent_text)
+                                    .cursor_pointer()
+                                    .hover(|s| s.underline())
+                                    .role(Role::Link)
                                     .on_click(move |_, _, cx| {
                                         let _ = open_view.update(cx, |_, cx| cx.emit(FailoverEvent::OpenDefaults));
-                                    }),
+                                    })
+                                    .child(t!("failover.openDefaults").into_owned()),
                             )
                         }),
                 )
             })
-            .when(!self.rows.is_empty(), |d| d.child(list))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(space::X3))
                     .child(
-                        Button::new("failover-add", t!("failover.add").into_owned())
-                            .icon(IconName::Plus)
+                        Button::new("failover-manage", t!("failover.manage").into_owned())
                             .variant(Variant::Secondary)
                             .size(Size::Sm)
-                            .disabled(full)
                             .on_click(move |_, window, cx| {
-                                let _ = add_view.update(cx, |this, cx| this.add(window, cx));
+                                if let Some(editor) = manage_view.upgrade() {
+                                    dialog::open_live(
+                                        &editor,
+                                        |this, window, cx| this.manage_body(window, cx),
+                                        window,
+                                        cx,
+                                    );
+                                }
                             }),
                     )
                     .when(full, |d| {

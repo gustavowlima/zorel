@@ -386,9 +386,12 @@ impl ModelPicker {
                     if selected {
                         p.select
                     } else if lit {
-                        p.bg_hover
+                        p.bg_control_hover
                     } else {
-                        Rgba { a: 0., ..p.bg_hover }
+                        Rgba {
+                            a: 0.,
+                            ..p.bg_control_hover
+                        }
                     },
                     window,
                     cx,
@@ -809,9 +812,11 @@ impl ModelPicker {
         let (provider, _) = split_model(&self.value.model);
         let label = self.label(cx);
         let trigger = Button::new("model-trigger", label)
-            .variant(Variant::Ghost)
+            // The prototype's pill: the control fill, 30 high, the provider's glyph in its own colour.
+            .variant(Variant::Pill)
             .size(Size::Sm)
-            .leading(mark(provider, icon::SM, p.text_secondary))
+            .trailing(IconName::ChevronDown)
+            .leading(glyph(provider, p))
             .name(t!("model.choose").into_owned());
         let picker = cx.entity();
         let popover = Popover::new("model-picker")
@@ -834,8 +839,28 @@ impl ModelPicker {
 /// A provider's tile (ui/brand: its colour, its logo in white), or a neutral box for one without a mark.
 pub(crate) fn mark(provider: &str, size: f32, color: Rgba) -> AnyElement {
     match provider_mark(provider) {
-        Some(path) => crate::ui::brand::tile(Some(path), provider, crate::assets::provider_tint(path), size),
+        Some(path) => {
+            let (bg, fg) = crate::assets::tile_colours(path);
+            crate::ui::brand::tile_on(Some(path), provider, bg, fg, size)
+        }
         None => icon(IconName::Box, size).text_color(color).into_any_element(),
+    }
+}
+
+/// A provider's logo alone, in the provider's colour (Anthropic's from the theme), for the model pill.
+fn glyph(provider: &str, p: &crate::theme::tokens::Palette) -> AnyElement {
+    match provider_mark(provider) {
+        Some(path) => {
+            let color = if path == "providers/claude.svg" {
+                p.provider_anthropic
+            } else {
+                rgb(crate::assets::provider_tint(path))
+            };
+            svg().path(path).size(px(icon::XS)).text_color(color).into_any_element()
+        }
+        None => icon(IconName::Box, icon::XS)
+            .text_color(p.text_secondary)
+            .into_any_element(),
     }
 }
 

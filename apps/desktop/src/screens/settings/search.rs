@@ -71,7 +71,12 @@ use Section::*;
 const SPOTS: &[Spot] = &[
     // General
     own(General, "agentsLimit.title", "", true),
-    own(General, "agentsLimit.atOnce", "agentsLimit.atOnceHint", true),
+    own(
+        General,
+        "agentsLimit.atOnce",
+        "settings.general.agents.atOnceHint",
+        true,
+    ),
     own(General, "agentsLimit.perChat", "agentsLimit.perChatHint", true),
     own(General, "failover.title", "failover.globalIntro", true),
     own(General, "settings.modelsTitle", "settings.memoryHint", true),
@@ -81,32 +86,53 @@ const SPOTS: &[Spot] = &[
         "settings.memoryModelAuto",
         "settings.modelsTitle",
     ),
+    own(General, "settings.general.language.group", "", true),
+    own(
+        General,
+        "settings.general.language.title",
+        "settings.general.language.hint",
+        true,
+    ),
     own(General, "notify.group", "", true),
-    own(General, "notify.title", "notify.hint", true),
-    own(General, "notify.sound", "notify.soundHint", true),
+    own(
+        General,
+        "settings.general.notify.attention",
+        "settings.general.notify.attentionHint",
+        true,
+    ),
+    own(
+        General,
+        "settings.general.notify.sound",
+        "settings.general.notify.soundHint",
+        true,
+    ),
     own(General, "day.title", "day.hint", false),
     own(General, "day.zone", "", false),
     own(General, "day.start", "", false),
     own(General, "day.quiet", "day.quietHint", false),
     own(General, "servers.title", "", true),
     own(General, "servers.install", "servers.installHint", true),
-    own(General, "appearance.startup", "", true),
-    own(General, "appearance.openAtLogin", "appearance.openAtLoginHint", true),
-    own(General, "appearance.keepAwake", "appearance.keepAwakeHint", true),
-    own(General, "appearance.about", "appearance.versionHint", true),
+    own(General, "settings.general.startup.group", "", true),
+    own(
+        General,
+        "settings.general.startup.login",
+        "appearance.openAtLoginHint",
+        true,
+    ),
+    own(
+        General,
+        "settings.general.startup.awake",
+        "settings.general.startup.awakeHint",
+        true,
+    ),
+    own(General, "settings.general.updates.group", "", true),
     Spot {
         section: General,
-        title: "appearance.checkUpdates",
+        title: "settings.general.updates.check",
         hint: "appearance.versionHint",
-        anchor: "appearance.about",
+        anchor: "settings.general.updates.group",
         always: true,
     },
-    // Appearance
-    own(Appearance, "appearance.title", "", true),
-    own(Appearance, "appearance.accent", "appearance.accentHint", true),
-    own(Appearance, "appearance.language", "appearance.languageHint", true),
-    own(Appearance, "appearance.liveSteps", "appearance.liveStepsHint", true),
-    own(Appearance, "appearance.mode", "appearance.modeHint", true),
     // Team (a team server's only)
     own(Team, "people.members", "", false),
     under(Team, "people.invite", "people.inviteHint", "people.invites"),
@@ -122,10 +148,6 @@ const SPOTS: &[Spot] = &[
     own(Skills, "skills.native", "skills.nativeHint", true),
     own(Skills, "settings.zorelSkills", "", false),
     own(Skills, "settings.fileSkills", "", false),
-    // Channels
-    own(Channels, "channels.telegram", "channels.telegramIntro", false),
-    under(Channels, "channels.token", "channels.tokenHint", "channels.telegram"),
-    under(Channels, "channels.agent", "channels.agentHint", "channels.telegram"),
     // Processes
     own(Processes, "workspaces.engines", "workspaces.enginesHint", false),
     // Storage
@@ -167,7 +189,7 @@ pub struct Found {
 
 /// A section's name, as the nav shows it.
 pub(crate) fn section_name(section: Section) -> String {
-    t!(format!("settings.{}", section.key())).into_owned()
+    section.label()
 }
 
 /// What `query` finds (nothing when nothing is typed): grouped by section, the section with the best match first, the
@@ -416,7 +438,7 @@ impl Settings {
         let field = self.find_field(window, cx);
         div()
             .id("settings-find")
-            .mb(px(space::X2))
+            .mb(px(space::X5))
             .capture_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
                 let down = match e.keystroke.key.as_str() {
                     "down" => true,
@@ -434,7 +456,7 @@ impl Settings {
                 }
                 cx.stop_propagation();
             }))
-            .child(crate::ui::field::search_sm(Input::new(&field).appearance(false), p))
+            .child(crate::ui::field::search(Input::new(&field).appearance(false), p))
             .into_any_element()
     }
 
@@ -558,10 +580,10 @@ mod tests {
 
     #[test]
     fn a_description_finds_its_setting_below_the_titles_that_match() {
-        // "Plugged" is only in the description ("While it's plugged in…"); pt-BR's "tomada" is the same line.
-        let found = find("plugged", false);
+        // "Sleep" is only in the description ("…does not go to sleep"); pt-BR's "repouso" is the same line.
+        let found = find("sleep", false);
         let awake = found.first().expect("one setting says it");
-        assert_eq!(awake.title, t!("appearance.keepAwake"));
+        assert_eq!(awake.title, t!("settings.general.startup.awake"));
         assert_eq!(awake.section, Section::General);
         assert!(
             awake.in_title.is_none() && awake.in_hint.is_some(),
@@ -614,10 +636,10 @@ mod tests {
             })
             .expect("the window is open");
         };
-        typed("plugged", cx);
+        typed("awake", cx);
         open.draw(cx);
         let found = open.settings.read_with(cx, |s, cx| s.found(cx));
-        assert_eq!(found[0].title, t!("appearance.keepAwake"));
+        assert_eq!(found[0].title, t!("settings.general.startup.awake"));
         assert_eq!(super::count(&found, Section::General), found.len());
         cx.update_window(window.into(), |_, window, cx| {
             settings.update(cx, |s, cx| s.open_found(0, window, cx))

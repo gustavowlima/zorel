@@ -100,11 +100,12 @@ pub fn card_row(row: AnyElement, ends: CardEnds, inset: Pixels, p: &Palette) -> 
         .bg(p.bg_surface)
         .border_l_1()
         .border_r_1()
-        .border_color(p.border)
+        .border_color(p.border_strong)
         .when(ends.first, |d| {
             d.pt(px(tokens::INSET_CARD))
                 .rounded_t(px(tokens::RADIUS_CARD))
                 .border_t_1()
+                .shadow(vec![crate::ui::layout::lit_top(p)])
         })
         .when(ends.last, |d| {
             d.pb(px(tokens::INSET_CARD))

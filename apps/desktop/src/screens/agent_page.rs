@@ -32,7 +32,7 @@ use crate::net::types::{Agent, AgentAccess, AgentRun, AgentVersion, Chat, FileSk
 use crate::screens::agents::{Agents, request, transfer};
 use crate::screens::model_picker::{ModelChoice, ModelPicker, OnChange};
 use crate::screens::routines::{self, Routines, RoutinesEvent, RowActs};
-use crate::screens::settings::{block, list, note, row};
+use crate::screens::settings::{list, note, row};
 use crate::state::remote::Remote;
 use crate::ui::segmented::{OnPick, Segmented};
 use crate::ui::select::{self, Select, SelectOption};
@@ -731,11 +731,33 @@ impl AgentPage {
             });
             items
         });
+        // The status line: the success dot with its 3px ring, then where the agent is available (Zorel's is its description).
+        let status = div()
+            .flex()
+            .items_center()
+            .gap(px(space::X2))
+            .type_size(Step::Body)
+            .text_color(p.text_muted)
+            .when(!zorel, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(space::X3))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(crate::ui::motion::fade(p.success, 0.18))
+                        .child(div().size(px(space::X1_5)).rounded_full().bg(p.success)),
+                )
+            })
+            .child(div().min_w_0().truncate().child(subtitle));
+        // The header's face is the one that glows (the prototype's glow="yes"): the agent's hue as a halo.
         let head = div()
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(AgentFace::new(face_id, tone).size(crate::ui::face::FACE_XL))
+            .child(AgentFace::new(face_id, tone).size(crate::ui::face::FACE_XL).glow(true))
             .child(
                 div()
                     .flex()
@@ -743,7 +765,7 @@ impl AgentPage {
                     .flex_1()
                     .min_w_0()
                     .child(div().type_step(Step::Title).truncate().child(title))
-                    .child(div().type_size(Step::Body).text_color(p.text_muted).child(subtitle)),
+                    .child(status),
             );
         let head = head.when(dirty && a.is_some(), |d| {
             d.child(
@@ -768,6 +790,7 @@ impl AgentPage {
                         IconName::Ellipsis,
                         t!("common.more").into_owned(),
                     )
+                    .variant(Variant::Secondary)
                     .size(Size::Sm),
                     items,
                 ))
@@ -776,7 +799,8 @@ impl AgentPage {
             .when_some(a.as_ref().map(|a| a.id.clone()), |d, id| {
                 d.child(
                     Button::new("agent-usage", t!("usage.title").into_owned())
-                        .variant(Variant::Ghost)
+                        .icon(IconName::ChartColumn)
+                        .variant(Variant::Secondary)
                         .size(Size::Sm)
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(AgentPageEvent::Navigate(crate::route::Route::Usage {
@@ -915,61 +939,159 @@ impl AgentPage {
             (Tab::Tools, _) => self.tools(window, cx),
             _ => self.profile(agent.as_ref(), window, cx),
         };
-        div()
-            .id("agent-page")
-            .test_support()
-            .size_full()
-            .overflow_y_scroll()
-            .child(
-                div()
-                    .w_full()
-                    .max_w(px(crate::ui::layout::PAGE_W))
-                    .mx_auto()
-                    .px(px(space::X6))
-                    .py(px(space::X6))
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X6))
-                    .child(head)
-                    .when(agent.as_ref().is_some_and(|a| a.archived_at.is_some()), |d| {
-                        let restore = self.id.clone();
-                        d.child(
-                            layout::card(p)
-                                .p(px(space::X4))
-                                .flex()
-                                .flex_col()
-                                .gap(px(space::X1))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(t!("agent.archivedTitle").into_owned()),
-                                )
-                                .child(
-                                    div()
-                                        .type_size(Step::Body)
-                                        .text_color(p.text_muted)
-                                        .child(t!("agent.archivedBody").into_owned()),
-                                )
-                                .when_some(restore, |c, id| {
-                                    c.child(
-                                        div().pt(px(space::X1)).child(
-                                            Button::new("agent-restore", t!("agent.restoreArchived").into_owned())
-                                                .variant(Variant::Secondary)
-                                                .size(Size::Sm)
-                                                .on_click(
-                                                    cx.listener(move |this, _, _, cx| {
-                                                        this.set_archived(&id, false, cx)
-                                                    }),
-                                                ),
-                                        ),
+        // One scroll position per tab: a tab opens at its top, not where the last one was scrolled to.
+        let scroll =
+            div()
+                .id(format!("agent-page-{tab:?}"))
+                .test_support()
+                .size_full()
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(crate::ui::layout::PAGE_W))
+                        .mx_auto()
+                        .px(px(space::X6))
+                        .py(px(space::X6))
+                        .flex()
+                        .flex_col()
+                        .gap(px(space::X6))
+                        .child(head)
+                        .when(agent.as_ref().is_some_and(|a| a.archived_at.is_some()), |d| {
+                            let restore = self.id.clone();
+                            d.child(
+                                layout::card(p)
+                                    .p(px(space::X4))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(space::X1))
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(t!("agent.archivedTitle").into_owned()),
                                     )
-                                }),
-                        )
-                    })
-                    .child(body),
+                                    .child(
+                                        div()
+                                            .type_size(Step::Body)
+                                            .text_color(p.text_muted)
+                                            .child(t!("agent.archivedBody").into_owned()),
+                                    )
+                                    .when_some(restore, |c, id| {
+                                        c.child(
+                                            div().pt(px(space::X1)).child(
+                                                Button::new("agent-restore", t!("agent.restoreArchived").into_owned())
+                                                    .variant(Variant::Secondary)
+                                                    .size(Size::Sm)
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.set_archived(&id, false, cx)
+                                                    })),
+                                            ),
+                                        )
+                                    }),
+                            )
+                        })
+                        .child(body),
+                );
+        // The panel is lit from above in the agent's own hue (teal for Duda) and, faintly, in the accent.
+        let hue = {
+            let store = self.store.read(cx);
+            crate::ui::face::hue(
+                p,
+                agent.as_ref().map_or(store.agents.len(), |a| store.tone(Some(&a.id))),
             )
+        };
+        div()
+            .relative()
+            .size_full()
+            .child(lit_from_above(hue, p.accent))
+            .child(scroll)
             .into_any_element()
     }
+}
+
+/// The ellipses a glow is built from.
+const GLOW_LAYERS: usize = 10;
+
+/// One soft glow: `layers` stacked ellipses from the full radius in, each a slice of `alpha`, so the light is
+/// strongest at its centre and gone at its edge. `at` is the centre and `radii` the reach, both as shares of the box.
+fn glow(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, alpha: f32, at: (f32, f32), radii: (f32, f32)) {
+    let centre = point(
+        bounds.origin.x + bounds.size.width * at.0,
+        bounds.origin.y + bounds.size.height * at.1,
+    );
+    let step = alpha / GLOW_LAYERS as f32;
+    for i in 0..GLOW_LAYERS {
+        let k = 1. - i as f32 / GLOW_LAYERS as f32;
+        let (rx, ry) = (bounds.size.width * radii.0 * k, bounds.size.height * radii.1 * k);
+        window.paint_quad(
+            fill(
+                Bounds::centered_at(centre, size(rx * 2., ry * 2.)),
+                crate::ui::motion::fade(color, step),
+            )
+            .corner_radii(ry),
+        );
+    }
+}
+
+// ponytail: gpui has no radial gradient, so each glow is a few stacked ellipses (a pill whose end is the ellipse's
+// height); a real radial fill replaces this when the kit gains one.
+/// The content panel's light (prototype: a teal glow, 11% at 18% across and -6% down, and a blue one, 7% at 92% and
+/// -10%), drawn behind the page and clipped to it.
+fn lit_from_above(hue: Rgba, accent: Rgba) -> impl IntoElement {
+    div().absolute().size_full().overflow_hidden().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                glow(window, bounds, hue, 0.11, (0.18, -0.06), (0.4, 0.25));
+                glow(window, bounds, accent, 0.07, (0.92, -0.1), (0.32, 0.22));
+            },
+        )
+        .absolute()
+        .size_full(),
+    )
+}
+
+/// A card of rows on the surface (the prototype's card: the card radius, a hairline, the rows' text 24px in), a hairline
+/// between rows that starts 20 px in. The same card as settings' own, which keeps it private.
+pub(crate) fn rows_card(rows: Vec<AnyElement>, p: &tokens::Palette) -> Div {
+    let last = rows.len().saturating_sub(1);
+    div()
+        .flex()
+        .flex_col()
+        .p(px(tokens::INSET_CARD))
+        .rounded(px(tokens::RADIUS_CARD))
+        .bg(p.bg_surface)
+        .border_1()
+        .border_color(p.border)
+        .shadow(vec![crate::ui::layout::lit_top(p)])
+        .children(rows.into_iter().enumerate().map(|(i, r)| {
+            div().child(r).when(i < last, |d| {
+                d.child(
+                    div()
+                        .h(px(layout::HAIRLINE))
+                        .ml(px(space::X5))
+                        .mr(px(space::X5))
+                        .bg(crate::screens::settings::divider(p)),
+                )
+            })
+        }))
+}
+
+/// A status as the prototype's DeskStatus: its icon, then the word, on a soft wash of the tone.
+pub(crate) fn status_pill(icon_name: IconName, label: String, tone: Rgba, wash: Rgba) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .h(px(space::X6))
+        .px(px(space::X2_5))
+        .rounded_full()
+        .bg(wash)
+        .text_color(tone)
+        .type_size(Step::Small)
+        .font_weight(FontWeight::MEDIUM)
+        .child(icon(icon_name, icon::XS))
+        .child(label)
 }
 
 #[cfg(test)]
@@ -1401,7 +1523,7 @@ mod tests {
         // An agent's only skill is edited in Settings › Skills, on that skill (parity 6.17). The skills are at the foot
         // of the page: it scrolls down to them first.
         cx.update_window(window.into(), |_, window, cx| {
-            window.scroll("agent-page", ScrollDelta::Lines(point(0., -200.)), cx);
+            window.scroll("agent-page-Memory", ScrollDelta::Lines(point(0., -200.)), cx);
         })
         .expect("the window is open");
         frame(cx, window);
