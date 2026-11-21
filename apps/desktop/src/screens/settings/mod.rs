@@ -538,7 +538,7 @@ impl Settings {
         group(
             t!("settings.general.updates.group").into_owned(),
             vec![row(
-                t!("settings.general.updates.version", version = env!("CARGO_PKG_VERSION")).into_owned(),
+                t!("settings.general.updates.version", version = env!("ZOREL_VERSION")).into_owned(),
                 about_hint(self.about),
                 control,
                 p,
