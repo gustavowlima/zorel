@@ -349,7 +349,7 @@ markdown never renders raw HTML. See `specs/019-native-desktop/research.md` R4.
 
 ## Platforms
 
-macOS (arm64, x64), Windows x64, Linux x64 (Wayland + X11). CI: `.github/workflows/desktop.yml` on all three. State
+macOS (arm64; Intel is not released, see ci.yml's desktop-release), Windows x64, Linux x64 (Wayland + X11). CI: `.github/workflows/desktop.yml` on all three. State
 plainly what could not be exercised live.
 
 ## Testing
