@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { TARGETS, channelName, icoFrom, infoPlist, macSigning, quote, renameFeed, vpkArgs, windowsSigning } from "./package.ts";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NO_FEED, TARGETS, buildEnv, channelName, diskImage, icoFrom, infoPlist, macSigning, quote, renameFeed, stageDiskImage, vpkArgs, windowsSigning } from "./package.ts";
 
 describe("the bundle and the icon", () => {
   test("Info.plist names the identifier the app reads its bundle by, and the version", () => {
@@ -96,4 +99,71 @@ describe("vpk's arguments", () => {
     expect(win[win.indexOf("--mainExe") + 1]).toBe("zorel-native.exe");
     expect(win[win.indexOf("--icon") + 1]).toBe("/s/zorel.ico");
   });
+});
+
+describe("the release build's environment", () => {
+  test("cargo gets the version the app shows and the feed it checks, the feed trimmed", () => {
+    const env = buildEnv({ PATH: "/bin", ZOREL_UPDATE_URL: " https://feed.example/releases " }, "0.7.7");
+    expect(env.ZOREL_VERSION).toBe("0.7.7");
+    expect(env.ZOREL_UPDATE_URL).toBe("https://feed.example/releases");
+    expect(env.PATH).toBe("/bin");
+  });
+
+  test("without a feed the build's feed is empty, which the packager refuses", () => {
+    expect(buildEnv({}, "0.7.7").ZOREL_UPDATE_URL).toBe("");
+    expect(buildEnv({ ZOREL_UPDATE_URL: "   " }, "0.7.7").ZOREL_UPDATE_URL).toBe("");
+    expect(NO_FEED).toContain("ZOREL_UPDATE_URL");
+  });
+});
+
+describe("the macOS disk image", () => {
+  test("each Mac system has one, named for its architecture; the others have none", () => {
+    expect(TARGETS["darwin-arm64"]?.dmg).toBe("Zorel-mac-arm64.dmg");
+    expect(TARGETS["darwin-x64"]?.dmg).toBe("Zorel-mac-x64.dmg");
+    expect(TARGETS["win32-x64"]?.dmg).toBeUndefined();
+    expect(TARGETS["linux-x64"]?.dmg).toBeUndefined();
+  });
+
+  test.skipIf(process.platform !== "darwin")("the app unpacked from vpk's portable zip keeps its updater and runs; the image links Applications", () => {
+    const work = mkdtempSync(join(tmpdir(), "zorel-dmg-test-"));
+    try {
+      // The same layout vpk's portable zip has: the app, its updater and version file, and an executable.
+      const app = join(work, "src", "Zorel.app", "Contents");
+      mkdirSync(join(app, "MacOS"), { recursive: true });
+      writeFileSync(join(app, "MacOS", "zorel-native"), "#!/bin/sh\n");
+      chmodSync(join(app, "MacOS", "zorel-native"), 0o755);
+      writeFileSync(join(app, "MacOS", "sq.version"), "0.0.1\n");
+      writeFileSync(join(app, "MacOS", "UpdateMac"), "");
+      const zip = join(work, "portable.zip");
+      const z = Bun.spawnSync(["ditto", "-c", "-k", "--keepParent", join(work, "src", "Zorel.app"), zip]);
+      expect(z.exitCode).toBe(0);
+
+      const folder = stageDiskImage(zip, join(work, "Zorel"));
+      expect(existsSync(join(folder, "Zorel.app", "Contents", "MacOS", "sq.version"))).toBe(true);
+      expect(existsSync(join(folder, "Zorel.app", "Contents", "MacOS", "UpdateMac"))).toBe(true);
+      expect(statSync(join(folder, "Zorel.app", "Contents", "MacOS", "zorel-native")).mode & 0o111).not.toBe(0);
+      expect(existsSync(join(folder, "__MACOSX"))).toBe(false);
+      expect(lstatSync(join(folder, "Applications")).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(join(folder, "Applications"))).toBe("/Applications");
+
+      const dmg = join(work, "Zorel-mac-test.dmg");
+      diskImage(folder, dmg, "Zorel");
+      expect(statSync(dmg).size).toBeGreaterThan(0);
+
+      // Mount the image read-only and check what a user would drag: the app with its updater, and the link.
+      const mount = join(work, "mounted");
+      mkdirSync(mount);
+      const attach = Bun.spawnSync(["hdiutil", "attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint", mount, dmg]);
+      expect(attach.exitCode).toBe(0);
+      try {
+        expect(existsSync(join(mount, "Zorel.app", "Contents", "MacOS", "UpdateMac"))).toBe(true);
+        expect(existsSync(join(mount, "Zorel.app", "Contents", "MacOS", "sq.version"))).toBe(true);
+        expect(readlinkSync(join(mount, "Applications"))).toBe("/Applications");
+      } finally {
+        Bun.spawnSync(["hdiutil", "detach", mount, "-force"]);
+      }
+    } finally {
+      Bun.spawnSync(["rm", "-rf", work]);
+    }
+  }, 60_000);
 });

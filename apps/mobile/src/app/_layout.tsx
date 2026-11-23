@@ -1,3 +1,5 @@
+// The random source first: the crypto libraries read it when they load (crypto-polyfill.ts).
+import "../crypto-polyfill.ts"
 import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"

@@ -221,7 +221,7 @@ jobs:
           # 1. The packages: their names carry the version and the channel, so they are cached as immutable.
           aws s3 cp "$OUT" "$S3/" --recursive --exclude "*" --include "*.nupkg" --endpoint-url "$EP" --cache-control "public, max-age=31536000, immutable" --only-show-errors
           # 2. The installers and their checksums: the names the download links use, so they are replaced each release.
-          aws s3 cp "$OUT" "$S3/" --recursive --exclude "*" --include "*.sha256" --include "*.pkg" --include "*.exe" --include "*.zip" --include "*.AppImage" --endpoint-url "$EP" --cache-control "public, max-age=300" --only-show-errors
+          aws s3 cp "$OUT" "$S3/" --recursive --exclude "*" --include "*.sha256" --include "*.pkg" --include "*.dmg" --include "*.exe" --include "*.zip" --include "*.AppImage" --endpoint-url "$EP" --cache-control "public, max-age=300" --only-show-errors
           # 3. install.sh (the Linux leg).
           if [ "$RUNNER_OS" = Linux ]; then aws s3 cp "$RUNNER_TEMP/install.sh" "$S3/install.sh" --endpoint-url "$EP" --cache-control "public, max-age=300" --content-type text/x-shellscript --only-show-errors; fi
           # 4. The manifest, last.

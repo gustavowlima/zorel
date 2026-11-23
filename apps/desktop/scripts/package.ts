@@ -16,9 +16,13 @@
 // 5. apps/desktop/dist/release: the installer under a stable name (install.sh and the download links use it) with its
 //    .sha256, the update packages and the feed. The update packages carry their channel (dev.zorel.app-<version>-osx-arm64-full.nupkg,
 //    vpk's name when given --channel), so the systems' packages never collide in one feed; the feed follows them.
+//    macOS also gets a disk image (.dmg) to drag Zorel into Applications, made from vpk's portable zip (the same app, with its updater).
+// The release build gets the version the app shows (ZOREL_VERSION) and the feed it checks (ZOREL_UPDATE_URL) from this
+// script's environment, and a release without a feed is refused: an app built without one never checks for updates.
 // --dry-run prints the plan and checks the inputs; it builds, signs and writes nothing.
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -44,12 +48,13 @@ type Target = {
   installer: RegExp; // what vpk names the installer
   stable: string; // the release's name for it
   portable?: string; // Windows' portable zip, with its release name
+  dmg?: string; // macOS' drag-to-Applications disk image, with its release name
 };
 
 // Keyed by process.platform-process.arch: a table, not a chain of ifs.
 export const TARGETS: Record<string, Target> = {
-  "darwin-arm64": { channel: "osx-arm64", mac: true, exe: "zorel-native", installer: /\.pkg$/, stable: "Zorel-mac-arm64.pkg" },
-  "darwin-x64": { channel: "osx-x64", mac: true, exe: "zorel-native", installer: /\.pkg$/, stable: "Zorel-mac-x64.pkg" },
+  "darwin-arm64": { channel: "osx-arm64", mac: true, exe: "zorel-native", installer: /\.pkg$/, stable: "Zorel-mac-arm64.pkg", dmg: "Zorel-mac-arm64.dmg" },
+  "darwin-x64": { channel: "osx-x64", mac: true, exe: "zorel-native", installer: /\.pkg$/, stable: "Zorel-mac-x64.pkg", dmg: "Zorel-mac-x64.dmg" },
   "win32-x64": { channel: "win-x64", mac: false, exe: "zorel-native.exe", installer: /-Setup\.exe$/, stable: "Zorel-win-x64-Setup.exe", portable: "Zorel-win-x64-Portable.zip" },
   "linux-x64": { channel: "linux-x64", mac: false, exe: "zorel-native", installer: /\.AppImage$/, stable: "Zorel-linux-x64.AppImage" },
 };
@@ -69,6 +74,42 @@ async function must(cmd: string[], cwd: string, what: string, env?: Env) {
 
 // A value for a command line that runs without a shell: spaces need the quotes vpk reads.
 export const quote = (s: string) => (/\s/.test(s) ? `"${s}"` : s);
+
+export const NO_FEED = "ZOREL_UPDATE_URL is empty: a release built without the update feed never checks for updates (set the repository variable, as CI does)";
+
+// The release build's environment. cargo reads both values at compile time: build.rs embeds the version the app shows,
+// and shell/updates.rs the feed it checks. The feed is trimmed, as the value the app gets.
+export function buildEnv(env: Env, version: string): Env {
+  return { ...env, ZOREL_VERSION: version, ZOREL_UPDATE_URL: (env.ZOREL_UPDATE_URL ?? "").trim() };
+}
+
+// Velopack's portable zip holds the same Zorel.app as the installer, with the updater inside (Contents/MacOS/UpdateMac and
+// sq.version). ditto unpacks it: it keeps the executable bits and leaves out the __MACOSX folders the zip carries. The folder
+// is what the image shows: the app and a link to Applications, for dragging the app there.
+export function stageDiskImage(zip: string, folder: string): string {
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  const r = Bun.spawnSync(["ditto", "-x", "-k", zip, folder], { stdout: "inherit", stderr: "inherit" });
+  if (r.exitCode !== 0) throw new Error(`ditto didn't unpack ${zip}`);
+  symlinkSync("/Applications", join(folder, "Applications"));
+  return folder;
+}
+
+// The compressed disk image of a folder, with the volume named after the app (macOS only: hdiutil).
+export function diskImage(folder: string, out: string, volume: string) {
+  rmSync(out, { force: true });
+  const r = Bun.spawnSync(["hdiutil", "create", "-volname", volume, "-srcfolder", folder, "-ov", "-format", "UDZO", out], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (r.exitCode !== 0) throw new Error(`hdiutil didn't make ${out}`);
+}
+
+// The SHA-256 next to a release file, in the `sha256sum` form.
+function checksum(releaseDir: string, name: string) {
+  const sum = createHash("sha256").update(readFileSync(join(releaseDir, name))).digest("hex");
+  writeFileSync(join(releaseDir, `${name}.sha256`), `${sum}  ${name}\n`);
+}
 
 // The .app's Info.plist. The identifier is the one the app reads its own bundle by (notifications, shell/notify.rs).
 // CFBundleURLTypes: zorel:// links (invites, shell/url_scheme.rs) open this app.
@@ -209,9 +250,18 @@ function publish(outDir: string, releaseDir: string, target: Target) {
   for (const [from, to] of names) copyFileSync(join(outDir, from), join(releaseDir, to));
   const installer = one(target.installer, "installer");
   copyFileSync(join(outDir, installer), join(releaseDir, target.stable));
-  const sum = createHash("sha256").update(readFileSync(join(releaseDir, target.stable))).digest("hex");
-  writeFileSync(join(releaseDir, `${target.stable}.sha256`), `${sum}  ${target.stable}\n`);
+  checksum(releaseDir, target.stable);
   if (target.portable) copyFileSync(join(outDir, one(/-Portable\.zip$/, "portable zip")), join(releaseDir, target.portable));
+  if (target.dmg) {
+    const work = mkdtempSync(join(tmpdir(), "zorel-dmg-"));
+    try {
+      const folder = stageDiskImage(join(outDir, one(/-Portable\.zip$/, "portable zip")), join(work, TITLE));
+      diskImage(folder, join(releaseDir, target.dmg), TITLE);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+    checksum(releaseDir, target.dmg);
+  }
   const json = renameFeed(JSON.parse(readFileSync(join(outDir, feed), "utf8")), names);
   writeFileSync(join(releaseDir, feed), `${JSON.stringify(json, null, 2)}\n`);
   return { full, installer };
@@ -254,6 +304,8 @@ async function main() {
   const icon = target.mac ? undefined : join(stage, target.exe.endsWith(".exe") ? "zorel.ico" : "zorel.png");
   const keychain = process.env.ZOREL_MAC_KEYCHAIN || undefined;
   const pfx = join(stage, "codesign.pfx");
+  const build = buildEnv(process.env, version);
+  if (!build.ZOREL_UPDATE_URL && !dry) fail(NO_FEED);
 
   if (dry) {
     for (const p of [ICONSET, SERVER, ENTITLEMENTS]) if (!existsSync(p)) fail(`missing ${p}`);
@@ -262,6 +314,8 @@ async function main() {
       : windowsSigning(process.env, () => pfx);
     console.info(`plan for ${key} (${target.channel}), version ${version}`);
     console.info(`  binary: ${binary}${values.binary ? "" : " (cargo build --release --locked -p zorel-native)"}`);
+    console.info(`  update feed: ${build.ZOREL_UPDATE_URL || "none: a release would stop here (ZOREL_UPDATE_URL)"}`);
+    if (target.dmg) console.info(`  disk image: ${join(releaseDir, target.dmg)} (from vpk's portable zip, with Applications linked)`);
     console.info(`  app: ${packDir}`);
     console.info(`  vpk ${VPK_VERSION}: ${Bun.which("vpk") ?? "not on PATH (dotnet tool install -g vpk --version " + VPK_VERSION + ")"}`);
     console.info(`  vpk ${vpkArgs({ target, version, packDir, outDir, icon, signing }).join(" ")}`);
@@ -272,7 +326,7 @@ async function main() {
     return;
   }
 
-  if (!values.binary) await must(["cargo", "build", "--release", "--locked", "-p", "zorel-native"], REPO, "the release build");
+  if (!values.binary) await must(["cargo", "build", "--release", "--locked", "-p", "zorel-native"], REPO, "the release build", build);
   if (!existsSync(binary)) fail(`no executable at ${binary}`);
   rmSync(stage, { recursive: true, force: true });
   rmSync(outDir, { recursive: true, force: true });
