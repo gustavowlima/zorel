@@ -810,7 +810,18 @@ const NewMcpServer = Schema.Struct({
   mode: ToolMode,
   auth: Schema.optional(Schema.Literals(["none", "oauth"]))
 })
-const McpServerPatch = Schema.Struct({ mode: Schema.optional(ToolMode), enabled: Schema.optional(Schema.Boolean), env: Schema.optional(McpEnv) }) // env: new secrets (e.g. a fresh token)
+// The connector's own settings can be edited: name, address or command, arguments and sign-in. Secrets only through env.
+// The server checks what the result needs (oauth requires url), since it depends on the stored values too.
+const McpServerPatch = Schema.Struct({
+  name: Schema.optional(Name),
+  command: Schema.optional(Text(500)),
+  args: Schema.optional(Schema.Array(Text(500)).check(Schema.isMaxLength(30))),
+  url: Schema.optional(Text(500)),
+  auth: Schema.optional(Schema.Literals(["none", "oauth"])),
+  mode: Schema.optional(ToolMode),
+  enabled: Schema.optional(Schema.Boolean),
+  env: Schema.optional(McpEnv) // new secrets (e.g. a fresh token); replaces the whole set, empty clears it
+})
 const KeyInput = Schema.Struct({ value: Text(500) }) // empty deletes
 // One-time choices recorded on the server (the failover terms warning is shown once).
 // failover: the default backup models (§6.1), used by an agent whose own list is empty; empty: no failover.
@@ -983,6 +994,36 @@ export type WorkspaceBundleSummary = typeof WorkspaceBundleSummary.Type
 
 const idParam = { id: Id }
 
+// A task (spec 027): one piece of work one agent is given, with a start and an end. What is stored is open or closed and
+// the last report's outcome; the live state (needs you, working, queued…) is derived by the clients from ChatStatus and
+// the open approvals, so it never goes stale. `projectId` and `chatTitle` come from the origin chat.
+export const TaskClosed = Schema.Literals(["done", "dropped"])
+export const TaskOutcome = Schema.Literals(["done", "partial", "blocked"])
+export const Task = Schema.Struct({
+  id: Id,
+  chatId: Id, // the chat the task came from
+  taskChatId: Schema.NullOr(Id), // the hand-off's own chat; null for a task with no chat of its own
+  agentId: Id, // the assignee
+  byAgentId: Schema.NullOr(Id), // who handed it over; null: the person
+  title: Schema.String.check(Schema.isMaxLength(200)),
+  closed: Schema.NullOr(TaskClosed), // null: open
+  outcome: Schema.NullOr(TaskOutcome), // the last report's "Status:" line
+  projectId: Schema.NullOr(Id),
+  chatTitle: Schema.String,
+  createdAt: Millis,
+  updatedAt: Millis,
+  closedAt: Schema.NullOr(Millis)
+}).annotate({ identifier: "Task" })
+export type Task = typeof Task.Type
+export const TasksQuery = {
+  open: Schema.optionalKey(Schema.Literals(["1", "0"])), // "1": open tasks; "0": closed ones, newest first
+  project: Schema.optionalKey(Id),
+  chat: Schema.optionalKey(Id),
+  before: Schema.optionalKey(Schema.NumberFromString), // closed ones only: closed before this time (paging)
+  limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
+}
+export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
+
 export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("projects")
@@ -1015,6 +1056,12 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("runs", "/api/agents/:id/runs", { params: idParam, success: Schema.Array(AgentRun), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("versions", "/api/agents/:id/versions", { params: idParam, success: Schema.Array(AgentVersion), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.post("restore", "/api/agents/:id/versions/:n/restore", { params: Schema.Struct({ id: Schema.String, n: Schema.NumberFromString }), success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden] }))
+  )
+  .add(
+    HttpApiGroup.make("tasks")
+      .add(HttpApiEndpoint.get("list", "/api/tasks", { query: TasksQuery, success: Schema.Array(Task), error: HttpApiError.BadRequest }))
+      // Closing or reopening (the person's own choice): the agent's turn is not stopped.
+      .add(HttpApiEndpoint.patch("update", "/api/tasks/:id", { params: idParam, payload: TaskPatch, success: Task, error: HttpApiError.NotFound }))
   )
   .add(
     HttpApiGroup.make("pages")
@@ -1128,7 +1175,7 @@ export const Api = HttpApi.make("zorel")
     HttpApiGroup.make("tools")
       .add(HttpApiEndpoint.get("list", "/api/mcp", { success: Schema.Array(McpServer) }))
       .add(HttpApiEndpoint.post("create", "/api/mcp", { payload: NewMcpServer, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
-      .add(HttpApiEndpoint.patch("update", "/api/mcp/:id", { params: idParam, payload: McpServerPatch, success: McpServer, error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.patch("update", "/api/mcp/:id", { params: idParam, payload: McpServerPatch, success: McpServer, error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       .add(HttpApiEndpoint.delete("remove", "/api/mcp/:id", { params: idParam }))
       // Sign in (oauth connectors): the URL to open in the browser, or null when already signed in.
       .add(HttpApiEndpoint.post("signIn", "/api/mcp/:id/sign-in", { params: idParam, success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))

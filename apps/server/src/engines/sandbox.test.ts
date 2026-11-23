@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
-import { sandboxNotice, SANDBOX_FLAG, sandboxPolicy, settingsLayers } from "./claude-sdk.ts"
+import { sandboxHook, sandboxNotice, SANDBOX_FLAG, sandboxPolicy, settingsLayers } from "./claude-sdk.ts"
 import { sandboxBlock, sandboxNoticeText } from "./policy.ts"
 
 // Real outputs. The network line is the Bash sandbox's own message in Zorel's environment (a curl to a host off the
@@ -57,4 +57,16 @@ test("the SDK's own resolver keeps the granted sites in the effective sandbox", 
   const hosts = ["registry.npmjs.org", "api.cloudflare.com"]
   const r = await resolveSettings({ settingSources: [], managedSettings: settingsLayers(true, hosts).managedSettings } as never)
   expect(r.effective.sandbox?.network).toMatchObject({ allowedDomains: hosts, strictAllowlist: true })
+})
+
+// A command that exits with an error comes as PostToolUseFailure: its text is `error`. The note reaches the model from
+// either event, and only when the sandbox stopped it.
+test("the sandbox note reaches the model after a failed command (PostToolUseFailure) as well as a finished one", async () => {
+  const base = { session_id: "s", transcript_path: "", cwd: "/tmp", tool_name: "Bash", tool_input: {}, tool_use_id: "t" } as const
+  const failed = await sandboxHook({ ...base, hook_event_name: "PostToolUseFailure", error: "deny network-outbound api.a.com:443 (host is not on the allow list)" } as never)
+  expect(JSON.stringify(failed)).toContain("api.a.com")
+  expect(JSON.stringify(failed)).toContain('"PostToolUseFailure"')
+  const done = await sandboxHook({ ...base, hook_event_name: "PostToolUse", tool_response: { stdout: "", stderr: "Operation not permitted" } } as never)
+  expect(JSON.stringify(done)).toContain("outside the folder")
+  expect(await sandboxHook({ ...base, hook_event_name: "PostToolUseFailure", error: "exit 1: no such file" } as never)).toEqual({})
 })

@@ -39,9 +39,9 @@ test("risky clicks always ask; the rest asks only when the agent asks first", ()
 test("an access request names what changes, or why it can't", () => {
   const servers = [{ id: "s1", name: "GitHub", mode: "approve" as const }]
   const agent = (over = {}, access: "workspace" | "ask" | "full" = "workspace") => ({ access, permissions: p(over) })
-  expect(accessChange(agent({ web: false }), { what: "web" }, servers)).toEqual({ label: "use the web", next: p({ web: true }), access: "workspace" })
+  expect(accessChange(agent({ web: false }), { what: "web" }, servers)).toEqual({ label: "use the web", phrase: { key: "approval.titles.accessWeb" }, next: p({ web: true }), access: "workspace" })
   expect(accessChange(agent(), { what: "web" }, servers)).toBe("You already have web access.")
-  expect(accessChange(agent({ grants: { s1: "none" } }), { what: "github", level: "read" }, servers)).toEqual({ label: "read GitHub", next: p({ grants: { s1: "read" } }), access: "workspace" })
+  expect(accessChange(agent({ grants: { s1: "none" } }), { what: "github", level: "read" }, servers)).toEqual({ label: "read GitHub", phrase: { key: "approval.titles.accessRead", params: { connector: "GitHub" } }, next: p({ grants: { s1: "read" } }), access: "workspace" })
   expect(typeof accessChange(agent(), { what: "linear", level: "read" }, servers)).toBe("string")
 })
 
@@ -53,7 +53,7 @@ test("full access: the agent's level goes up to full, and says so when it alread
 
 test("hosts: sites are added to the agent's list, normalized, without repeats, and the list is capped", () => {
   const change = accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["Registry.npmjs.org", "*.cloudflare.com:443", "registry.npmjs.org"] }, [])
-  expect(change).toEqual({ label: "reach registry.npmjs.org, *.cloudflare.com:443", next: p({ hosts: ["registry.npmjs.org", "*.cloudflare.com:443"] }), access: "workspace", sites: ["registry.npmjs.org", "*.cloudflare.com:443"] })
+  expect(change).toEqual({ label: "reach registry.npmjs.org, *.cloudflare.com:443", phrase: { key: "approval.titles.accessHosts", params: { sites: "registry.npmjs.org, *.cloudflare.com:443" } }, next: p({ hosts: ["registry.npmjs.org", "*.cloudflare.com:443"] }), access: "workspace", sites: ["registry.npmjs.org", "*.cloudflare.com:443"] })
   // Already on the list: nothing new to grant. Added to what's there: the old ones stay.
   expect(accessChange({ access: "workspace", permissions: p({ hosts: ["api.x.com"] }) }, { what: "hosts", hosts: ["api.x.com"] }, [])).toBe("You can already reach those sites.")
   expect(accessChange({ access: "workspace", permissions: p({ hosts: ["api.x.com"] }) }, { what: "hosts", hosts: ["b.y.com"] }, [])).toMatchObject({ next: p({ hosts: ["api.x.com", "b.y.com"] }) })
@@ -75,7 +75,7 @@ test("sites change nothing where there is no sandbox: full access, another engin
 })
 
 test("a local-network page asks before an agent opens it; its own servers and the web don't", () => {
-  for (const u of ["http://192.168.0.1", "10.0.0.5:8080", "http://169.254.169.254/latest/meta-data", "http://nas.local", "http://router", "http://[fe80::1]"]) expect(privateHost(u)).toBe(true)
+  for (const u of ["http://192.168.0.1", "10.0.0.5:8080", "http://169.254.169.254/latest/meta-data", "http://nas.local", "http://printer.lan", "http://box.internal", "https://nas.home.arpa", "http://router", "http://[fe80::1]"]) expect(privateHost(u)).toBe(true)
   for (const u of ["http://localhost:5173", "http://127.0.0.1:3000", "https://example.com", "example.com/path", undefined, ""]) expect(privateHost(u)).toBe(false)
   expect(browserRoute(p(), { url: "http://192.168.0.1" }, true, false)).toEqual({ approve: true, alwaysKey: null })
   expect(browserRoute(p(), { ref: "e3" }, true, false).approve).toBe(false)

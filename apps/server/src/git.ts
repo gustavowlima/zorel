@@ -222,6 +222,19 @@ export async function discardWorktree(repo: string, dir: string, branch: string)
   await git(repo, ["branch", "-D", branch], true)
 }
 
+// True when the copy holds nothing the project lacks: no uncommitted, untracked or git-ignored file (--ignored: a local
+// .env or installed packages are the agent's work too), and no commit on its branch that the project's HEAD doesn't
+// have. Any git error counts as "holds work", so nothing is thrown away unless it's sure.
+export async function copyHoldsWork(repo: string, dir: string, branch: string): Promise<boolean> {
+  try {
+    if ((await git(dir, ["status", "--porcelain", "--ignored"])).trim()) return true
+    const ahead = (await git(repo, ["rev-list", "--count", `HEAD..refs/heads/${branch}`])).trim()
+    return Number(ahead) !== 0
+  } catch {
+    return true
+  }
+}
+
 // A branch name from a chat title: "Add min() to sum.ts" → "zorel/add-min-to-sum-ts".
 export const branchFor = (title: string, id: string) =>
   `zorel/${

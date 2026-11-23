@@ -1,9 +1,10 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
-import { finishSignIn, isSignedIn, startSignIn } from "./oauth.ts"
+import { finishSignIn, forgetsTokens, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
 import { ApprovalNotFound, ChatNotFound, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
+import { changes } from "./changes.ts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, Layer, PubSub, Schedule, Schema, Semaphore, Stream } from "effect"
@@ -25,7 +26,7 @@ import { PAGES_DIR } from "./page-files.ts"
 import { PageSync } from "./page-sync.ts"
 import { Engines, listModels, splitModel } from "./engines.ts"
 import { claudeCommands } from "./engines/claude-sdk.ts"
-import { API_KEYS, fileVault, mcpEnvName, oauthKey, Secrets } from "./secrets.ts"
+import { API_KEYS, fileVault, mcpEnv, mcpEnvName, mergeMcpEnv, oauthKey, Secrets } from "./secrets.ts"
 import { hasOwner, makeAuth, migrateAuth } from "./auth.ts"
 import { type ServerMode, serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
@@ -918,12 +919,17 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
         Effect.gen(function* () {
           const before = yield* store.mcpServer(params.id)
           if (!before) return yield* notFound()
+          const next = { ...before, name: payload.name ?? before.name, command: payload.command ?? before.command, args: payload.args ?? before.args, url: payload.url ?? before.url, auth: payload.auth ?? before.auth }
+          // Checked on the result: the address may come from what's stored, not from this request.
+          if (next.auth === "oauth" && !next.url) return yield* new HttpApiError.BadRequest()
+          const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
           yield* Effect.promise(async () => {
-            if (env) await secrets.set(mcpEnvName(params.id), Object.keys(env).length ? JSON.stringify(env) : "")
-            await hub.close(params.id)
+            await hub.close(params.id) // the open client may still use the old address or command; the next call connects again
+            if (forgetsTokens(before, next)) await secrets.set(oauthKey(params.id), "")
+            if (merged) await secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
           })
-          const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(env && { envKeys: Object.keys(env) }) }))
-          yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(env ? ["envKeys"] : [])]) })
+          const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
+          yield* audit.record(Actions.mcpUpdated, { target: after, ...changed(before, after, [...Object.keys(payload), ...(merged ? ["envKeys"] : [])]) })
           return after
         })
       )
@@ -1500,8 +1506,7 @@ export function isLocalRequest(headers: Readonly<Record<string, string | undefin
 // Lists changed through the API (any person, any device): the `changes` stream tells every client which one, by the
 // path's first part. A team member's project list also changes when an admin adds them (/api/team/projects).
 // ponytail: one process, so one module-level hub.
-export const changes = Effect.runSync(PubSub.sliding<ListChanged>(64))
-const LIST_OF: Record<string, ListChanged["list"]> = { projects: "projects", chats: "chats", agents: "agents", teams: "teams", routines: "routines", memories: "memories", team: "projects" }
+const LIST_OF: Record<string, ListChanged["list"]> = { projects: "projects", chats: "chats", agents: "agents", teams: "teams", routines: "routines", memories: "memories", tasks: "tasks", team: "projects" }
 const Changes = HttpRouter.middleware(
   (app) =>
     Effect.gen(function* () {
@@ -1585,6 +1590,30 @@ const WorkspaceGroup = HttpApiBuilder.group(Api, "workspace", (h) =>
   })
 )
 
+// Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
+const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    return h
+      .handle("list", ({ query }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const hidden = (yield* store.chatAccessAll()).filter((c) => !v.chat(c)).map((c) => c.id)
+          return yield* store.tasks({ open: query.open !== "0", projectId: query.project, chatId: query.chat, before: query.before, limit: query.limit ?? 50, hidden })
+        })
+      )
+      .handle("update", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const task = yield* store.task(params.id)
+          const access = task ? yield* store.chatAccess(task.chatId) : undefined
+          if (!task || !access || !v.chat(access)) return yield* notFound()
+          yield* store.setTaskClosed(task.id, payload.closed)
+          return (yield* store.task(task.id))!
+        })
+      )
+  })
+)
 const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -1867,7 +1896,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
-    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, PagesGroup, WorkspaceGroup])),
+    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, PagesGroup, WorkspaceGroup])),
     RoutineScheduler,
     TelegramChannel,
     RpcRoute,

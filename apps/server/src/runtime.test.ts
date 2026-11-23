@@ -4,7 +4,7 @@ import { expect, test } from "bun:test"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Accounts } from "./accounts.ts"
@@ -931,6 +931,110 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     expect(runs.map((r) => [r.chatId, r.state, r.preview])).toEqual([[chat.id, "completed", "thanks, got it"], [chat.id, "completed", "started"]])
   })))
 
+// Spec 027: a hand-off is a task. Its report's "Status:" line sets the outcome; "done" closes it, "blocked" keeps it open.
+const Reporting = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const last = t.messages.at(-1)!.text
+        let text = "thanks, got it"
+        if (last.startsWith("Task from")) {
+          await new Promise((r) => setTimeout(r, 50))
+          text = last.includes("blocked please") ? "Status: blocked\nResult: waiting on the API key" : "Status: done\nResult: the answer is 42"
+        } else if (last.startsWith("delegate")) {
+          const r = await t.tools!.call("zorel_start_task", { agent: "@helper", task: last.includes("blocked") ? "blocked please" : "work out the answer" })
+          text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "started"
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("start_task keeps a task: 'Status: done' closes it, 'Status: blocked' keeps it open with the outcome", () =>
+  runWith(":memory:", Reporting, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    yield* runtime.send({ chatId: chat.id, clientId: "task-done", text: "delegate" })
+    yield* waitFor(() => Effect.map(store.tasks({ open: false, limit: 50 }), (ts) => ts.length === 1))
+    const [done] = yield* store.tasks({ open: false, limit: 50 })
+    expect(done).toMatchObject({ chatId: chat.id, agentId: helper.id, byAgentId: lead.id, title: "work out the answer", closed: "done", outcome: "done" })
+    expect(done!.taskChatId).not.toBeNull()
+
+    yield* runtime.send({ chatId: chat.id, clientId: "task-blocked", text: "delegate blocked" })
+    yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.title === "blocked please" && t.outcome === "blocked")))
+    const [blocked] = (yield* store.tasks({ open: true, limit: 50 })).filter((t) => t.title === "blocked please")
+    expect(blocked).toMatchObject({ closed: null, outcome: "blocked" })
+    expect((yield* store.tasks({ open: false, limit: 50 })).map((t) => t.id)).toEqual([done!.id])
+  })))
+
+// Spec 027, zorel_task: an agent keeps its plan on its chat's board: it creates, retitles and closes tasks of this chat,
+// and is refused for a task of another chat.
+let foreignTask = ""
+const Planning = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        let text = "noted"
+        if (t.messages.at(-1)!.text === "plan") {
+          const made = await t.tools!.call("zorel_task", { action: "create", title: "Write the spec" })
+          const id = JSON.parse((made.content[0] as { text: string }).text).id as string
+          const up = await t.tools!.call("zorel_task", { action: "update", task: id, title: "Write the spec for 027" })
+          const close = await t.tools!.call("zorel_task", { action: "close", task: id })
+          const other = await t.tools!.call("zorel_task", { action: "close", task: foreignTask })
+          text = `${up.isError ? "failed" : "retitled"} ${close.isError ? "failed" : "closed"} ${other.isError ? "refused" : "closed"}`
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("zorel_task: the agent keeps its plan in its own chat, and is refused for another chat's task", () =>
+  runWith(":memory:", Planning, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const elsewhere = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    foreignTask = (yield* store.createTask({ chatId: elsewhere.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Not here" })).id
+    yield* runtime.send({ chatId: chat.id, clientId: "plan-1", text: "plan" })
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (ms) => ms.some((m) => m.text === "retitled closed refused")))
+    const [mine] = yield* store.tasks({ open: false, chatId: chat.id, limit: 50 })
+    expect(mine).toMatchObject({ chatId: chat.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Write the spec for 027", closed: "done" })
+    expect(yield* store.task(foreignTask)).toMatchObject({ closed: null, title: "Not here" })
+  })))
+
+// Spec 027: a hand-off's task closes by its report, so the agent's own close is refused while it stays open.
+let handOffTask = ""
+const HandOffClose = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        let text = "noted"
+        if (t.messages.at(-1)!.text === "close hand-off") {
+          const close = await t.tools!.call("zorel_task", { action: "close", task: handOffTask })
+          text = close.isError ? "refused" : "closed"
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("zorel_task: a hand-off's task is not closed by the agent's close (its report closes it)", () =>
+  runWith(":memory:", HandOffClose, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const hand = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    handOffTask = (yield* store.createTask({ chatId: chat.id, taskChatId: hand.id, agentId: lead.id, byAgentId: null, title: "Hand-off" })).id
+    yield* runtime.send({ chatId: chat.id, clientId: "hand-off-close-1", text: "close hand-off" })
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (ms) => ms.some((m) => m.text === "refused")))
+    expect(yield* store.task(handOffTask)).toMatchObject({ taskChatId: hand.id, closed: null })
+  })))
+
 // zorel_ask_user: the agent waits on a question card; the person's answer comes back as the tool's result.
 const Asking = Layer.succeed(Engines, {
   run: (t) =>
@@ -1483,3 +1587,74 @@ test("ssh: a declined command never runs; an agent that isn't the Installer can'
       expect((yield* store.messages(plain.id)).at(-1)!.text).toBe("Not available here.")
     }))
   ))
+
+// An agent's own copy (spec 016) that ends its turn with nothing in it goes away with its branch, so the next turn
+// works in the project folder; a copy with a new file stays until the person decides.
+test("a copy left empty when its turn ends is removed; a copy with a new file stays", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-reclaim-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const [, wt] = Object.entries((yield* store.chat(chat.id))!.agentWorktrees)[0]!
+    // Nothing written: the copy goes when the turns stop.
+    yield* runtime.interrupt(chat.id)
+    yield* waitFor(() => Effect.map(store.chat(chat.id), (c) => Object.keys(c!.agentWorktrees).length === 0))
+    expect(existsSync(wt.path)).toBe(false)
+    expect(Bun.spawnSync(["git", "branch", "--list", wt.branch], { cwd: repo }).stdout.toString().trim()).toBe("")
+  }))
+})
+
+test("a copy with an untracked file when its turn ends is kept", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-reclaim-keep-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const [, wt] = Object.entries((yield* store.chat(chat.id))!.agentWorktrees)[0]!
+    writeFileSync(join(wt.path, "spec.md"), "# kept\n")
+    yield* runtime.interrupt(chat.id)
+    yield* Effect.sleep("100 millis")
+    expect(Object.keys((yield* store.chat(chat.id))!.agentWorktrees)).toHaveLength(1)
+    expect(existsSync(join(wt.path, "spec.md"))).toBe(true)
+  }))
+})
+
+// R6: the agent's next turn is queued behind its ending turn. It must not start while the old copy is being removed:
+// once it runs, whatever copy the agent has on record is a folder that exists and works (a fresh copy, or none).
+test("an agent's next turn never starts in a copy that is being removed", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-r6-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat, bee } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const beeTurn = (yield* store.activeTurns(chat.id)).find((t) => t.agentId === bee.id && t.state === "running")!
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "@bee next" })
+    yield* runtime.interrupt(chat.id, beeTurn.id)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.some((t) => t.agentId === bee.id && t.id !== beeTurn.id && t.state === "running")))
+    const now = (yield* store.chat(chat.id))!.agentWorktrees[bee.id]
+    if (now) {
+      expect(existsSync(now.path)).toBe(true)
+      expect(Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], { cwd: now.path }).exitCode).toBe(0)
+    }
+  }))
+})
+
+// R13: at the end of a turn, a copy that can't be checked is logged and the turn still ends: it leaves runs, clears its
+// status and chains its hand-offs (quietly keeps the failure from stopping the steps after it).
+test("a copy check that dies at the end of a turn is logged, and the turn still ends", async () => {
+  const steps: string[] = []
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* Effect.die("copy check broke").pipe(quietly("copy check"), Effect.ensuring(Effect.sync(() => steps.push("left runs"))))
+      steps.push("cleared status")
+    })
+  )
+  expect(steps).toEqual(["left runs", "cleared status"])
+})

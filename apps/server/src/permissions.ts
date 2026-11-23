@@ -2,6 +2,7 @@
 // wait for the person, whether it may use the browser, and the "always allow" rules it was given. `access`
 // (files and shell) stays the engine's sandbox; this covers everything that reaches past the folder.
 import { type Access, type AgentPermissions, DEFAULT_PERMISSIONS, type Grant, MAX_ACCESS_HOSTS, normalizeAccessHost, type McpServer, type ToolInfo } from "@zorel/contracts"
+import type { MessageKey } from "@zorel/i18n"
 
 export const permissionsOf = (agent: { permissions?: AgentPermissions } | undefined): AgentPermissions => agent?.permissions ?? DEFAULT_PERMISSIONS
 
@@ -35,6 +36,8 @@ export function mcpRoute(p: AgentPermissions, server: Pick<McpServer, "id" | "mo
 export const RISKY = /\b(buy|pay|purchase|checkout|order|place order|publish|post|send|submit|confirm|delete|remove|transfer|donate|subscribe|book|sign up|comprar|pagar|publicar|enviar|confirmar|apagar|excluir|remover|transferir|assinar)\b/i
 
 // `names`: what the action commits to as the page names it (browser.ts actionNames), not the agent's own label.
+// Names that only resolve on the local network: mDNS (.local), home and office zones (.lan, .internal, .home.arpa).
+const LOCAL_NAMES = [".local", ".lan", ".internal", ".home.arpa"]
 // A host on the local network (not this computer): a router's page, a NAS, a cloud's metadata service. An agent's own
 // servers stay on 127.0.0.1/localhost and don't ask.
 export function privateHost(url: unknown): boolean {
@@ -46,7 +49,7 @@ export function privateHost(url: unknown): boolean {
     return false
   }
   if (host === "localhost" || /^127\./.test(host) || host === "::1") return false
-  return /^(10\.|192\.168\.|169\.254\.|0\.0\.0\.0$|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || /^(fc|fd|fe80)/.test(host) || host.endsWith(".local") || host.endsWith(".internal") || !host.includes(".")
+  return /^(10\.|192\.168\.|169\.254\.|0\.0\.0\.0$|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || /^(fc|fd|fe80)/.test(host) || LOCAL_NAMES.some((suffix) => host.endsWith(suffix)) || !host.includes(".")
 }
 
 export function browserRoute(p: AgentPermissions, args: Record<string, unknown>, writes: boolean, askFirst: boolean, names = ""): { approve: boolean; alwaysKey: string | null } {
@@ -80,9 +83,15 @@ export interface AccessAsk {
   readonly level?: string | undefined
   readonly hosts?: unknown
 }
+// What the card says the change is: a catalog key and its values, worded in each person's language (approval-words).
+export interface AccessPhrase {
+  readonly key: MessageKey
+  readonly params?: Readonly<Record<string, string>> | undefined
+}
 // The change a request asks for: the agent's new permissions and access level, and what the card says it does.
 export interface AccessChange {
-  readonly label: string
+  readonly label: string // the English summary the model and the logs read
+  readonly phrase: AccessPhrase
   readonly next: AgentPermissions
   readonly access: Access
   readonly sites?: ReadonlyArray<string> | undefined // "hosts" only: the sites the card lists
@@ -93,16 +102,17 @@ export function accessChange(agent: { readonly access: Access; readonly permissi
   const p = permissionsOf(agent)
   const keep = { next: p, access: agent.access }
   const w = ask.what.trim().toLowerCase()
-  if (w === "web") return p.web ? "You already have web access." : { ...keep, label: "use the web", next: { ...p, web: true } }
-  if (w === "browser") return p.browser ? "You already have a browser." : { ...keep, label: "use its own browser", next: { ...p, browser: true } }
-  if (w === "full") return agent.access === "full" ? "You already have full access." : { ...keep, label: "use full access (the whole computer, without the sandbox)", access: "full" }
+  if (w === "web") return p.web ? "You already have web access." : { ...keep, label: "use the web", phrase: { key: "approval.titles.accessWeb" }, next: { ...p, web: true } }
+  if (w === "browser") return p.browser ? "You already have a browser." : { ...keep, label: "use its own browser", phrase: { key: "approval.titles.accessBrowser" }, next: { ...p, browser: true } }
+  if (w === "full") return agent.access === "full" ? "You already have full access." : { ...keep, label: "use full access (the whole computer, without the sandbox)", phrase: { key: "approval.titles.accessFull" }, access: "full" }
   if (w === "hosts") return hostsChange(p, keep.access, ask.hosts)
   const s = servers.find((x) => x.name.toLowerCase() === w)
   if (!s) return `No connector "${ask.what}" here. Ask for web, browser, full, hosts or one of: ${servers.map((x) => x.name).join(", ") || "(none)"}.`
   const want: Grant = ask.level === "write" ? "write" : "read"
   const have = grantFor(p, s)
   if (have === want || have === "write") return `You already have ${have} access to ${s.name}.`
-  return { ...keep, label: `${want === "write" ? "read and write" : "read"} ${s.name}`, next: { ...p, grants: { ...p.grants, [s.id]: want } } }
+  const phrase: AccessPhrase = { key: want === "write" ? "approval.titles.accessWrite" : "approval.titles.accessRead", params: { connector: s.name } }
+  return { ...keep, label: `${want === "write" ? "read and write" : "read"} ${s.name}`, phrase, next: { ...p, grants: { ...p.grants, [s.id]: want } } }
 }
 
 // The sites to add to the agent's list: each one a site, the list capped, and nothing already on it asked again.
@@ -116,7 +126,7 @@ function hostsChange(p: AgentPermissions, access: Access, hosts: unknown): Acces
   const added = asked.filter((h) => !have.includes(h))
   if (added.length === 0) return "You can already reach those sites."
   if (have.length + added.length > MAX_ACCESS_HOSTS) return `The list holds ${MAX_ACCESS_HOSTS} sites at most (it has ${have.length}). Ask for fewer.`
-  return { label: `reach ${added.join(", ")}`, next: { ...p, hosts: [...have, ...added] }, access, sites: added }
+  return { label: `reach ${added.join(", ")}`, phrase: { key: "approval.titles.accessHosts", params: { sites: added.join(", ") } }, next: { ...p, hosts: [...have, ...added] }, access, sites: added }
 }
 
 // What the sites change for this agent, when they change nothing: at full access there is no sandbox; only a Claude Code

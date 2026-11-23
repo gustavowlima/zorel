@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns } from "./schema.ts"
+import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns, tasks } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -131,6 +131,9 @@ const defined = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(
 const makeDb = Drizzle.makeWithDefaults()
 type Db = Effect.Success<typeof makeDb>
 
+// A task row as the API returns it: its project and the title of the chat it came from.
+const taskView = (r: { task: typeof tasks.$inferSelect; projectId: string | null; chatTitle: string }) => ({ ...r.task, projectId: r.projectId, chatTitle: r.chatTitle })
+
 export const repository = (db: Db, pagesDir?: string) => {
   const orDie = <A, E>(e: Effect.Effect<A, E>) => Effect.orDie(e)
   const first = <A>(rows: ReadonlyArray<A>) => rows[0]
@@ -140,7 +143,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     routines: (id) => db.select({ chatId: routines.chatId }).from(routines).where(eq(routines.id, id)),
     memories: (id) => db.select({ scope: memories.scope, owner: memories.owner }).from(memories).where(eq(memories.id, id)),
     pages: (id) => db.select({ scope: pages.scope }).from(pages).where(eq(pages.id, id)),
-    agents: (id) => db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, id))
+    agents: (id) => db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, id)),
+    tasks: (id) => db.select({ chatId: tasks.chatId }).from(tasks).where(eq(tasks.id, id))
   }
 
   // ---------- knowledge pages as files (page-files.ts) ----------
@@ -495,6 +499,9 @@ export const repository = (db: Db, pagesDir?: string) => {
                 yield* tx.delete(memories).where(eq(memories.scope, `agent:${id}`))
                 yield* tx.delete(pages).where(eq(pages.scope, `agent:${id}`))
                 yield* tx.delete(agents).where(eq(agents.id, id))
+                // A projects' list of agents keeps no id of a deleted agent (the app would count it and the API would 404).
+                const inProjects = (yield* tx.select({ id: projects.id, agentIds: projects.agentIds }).from(projects)).filter((p) => p.agentIds.includes(id))
+                for (const p of inProjects) yield* tx.update(projects).set({ agentIds: p.agentIds.filter((a) => a !== id) }).where(eq(projects.id, p.id))
                 return files
               })
             )
@@ -745,6 +752,62 @@ export const repository = (db: Db, pagesDir?: string) => {
     // Tasks still owing a result (zorel_start_task), and closing one once its result went back.
     openTasks: () => orDie(db.select({ id: chats.id, taskOf: chats.taskOf, taskBy: chats.taskBy }).from(chats).where(sql`${chats.taskOf} is not null`)),
     closeTask: (id: string) => orDie(db.update(chats).set({ taskOf: null }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
+    // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
+    createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string }) =>
+      Effect.gen(function* () {
+        const at = now()
+        const row = { id: crypto.randomUUID(), ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
+        yield* db.insert(tasks).values(row)
+        return row
+      }).pipe(orDie),
+    // Open tasks (newest first), or closed ones (newest closed first, `before` pages them). Filters: a project, a chat.
+    // hidden: chats the person doesn't see, left out in the query (before the limit), so a page is full of what they see.
+    tasks: (q: { open: boolean; projectId?: string | undefined; chatId?: string | undefined; before?: number | undefined; limit: number; hidden?: ReadonlyArray<string> | undefined }) =>
+      orDie(
+        db
+          .select({ task: tasks, projectId: chats.projectId, chatTitle: chats.title })
+          .from(tasks)
+          .innerJoin(chats, eq(chats.id, tasks.chatId))
+          .where(
+            and(
+              q.open ? isNull(tasks.closed) : isNotNull(tasks.closed),
+              q.open || q.before === undefined ? undefined : lt(tasks.closedAt, q.before),
+              q.projectId === undefined ? undefined : eq(chats.projectId, q.projectId),
+              q.chatId === undefined ? undefined : eq(tasks.chatId, q.chatId),
+              q.hidden?.length ? notInArray(tasks.chatId, [...q.hidden]) : undefined
+            )
+          )
+          .orderBy(...(q.open ? [desc(tasks.createdAt)] : [desc(tasks.closedAt)]))
+          .limit(q.limit)
+          .pipe(Effect.map((rows) => rows.map(taskView)))
+      ),
+    task: (id: string) =>
+      orDie(
+        db
+          .select({ task: tasks, projectId: chats.projectId, chatTitle: chats.title })
+          .from(tasks)
+          .innerJoin(chats, eq(chats.id, tasks.chatId))
+          .where(eq(tasks.id, id))
+          .pipe(Effect.map((rows) => (rows[0] ? taskView(rows[0]) : undefined)))
+      ),
+    // A hand-off's report came back: its outcome on the open task. "done" closes it; partial and blocked keep it open.
+    reportTask: (taskChatId: string, outcome: "done" | "partial" | "blocked") =>
+      orDie(
+        Effect.gen(function* () {
+          const at = now()
+          const set = outcome === "done" ? { outcome, closed: "done" as const, closedAt: at, updatedAt: at } : { outcome, updatedAt: at }
+          yield* db.update(tasks).set(set).where(and(eq(tasks.taskChatId, taskChatId), isNull(tasks.closed)))
+        })
+      ),
+    setTaskTitle: (id: string, title: string) => orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
+    // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
+    setTaskClosed: (id: string, closed: "done" | "dropped" | null) =>
+      orDie(
+        Effect.gen(function* () {
+          const at = now()
+          yield* db.update(tasks).set({ closed, closedAt: closed === null ? null : at, updatedAt: at }).where(eq(tasks.id, id))
+        })
+      ),
     updateChat: (id: string, input: { resumeAt?: null | undefined; title?: string | undefined; model?: string | undefined; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; agentIds?: ReadonlyArray<string> | undefined }) =>
       Effect.gen(function* () {
         yield* db.transaction((tx) =>
@@ -1161,10 +1224,22 @@ export const repository = (db: Db, pagesDir?: string) => {
         yield* db.insert(mcpServers).values({ ...s, args: JSON.stringify(s.args), envKeys: JSON.stringify(s.envKeys) })
         return s
       }).pipe(orDie),
-    updateMcpServer: (id: string, input: { mode?: McpServer["mode"] | undefined; enabled?: boolean | undefined; envKeys?: ReadonlyArray<string> | undefined }) =>
+    updateMcpServer: (
+      id: string,
+      input: {
+        name?: string | undefined
+        command?: string | undefined
+        args?: ReadonlyArray<string> | undefined
+        url?: string | undefined
+        auth?: McpServer["auth"] | undefined
+        mode?: McpServer["mode"] | undefined
+        enabled?: boolean | undefined
+        envKeys?: ReadonlyArray<string> | undefined
+      }
+    ) =>
       Effect.gen(function* () {
-        const { envKeys, ...rest } = defined(input)
-        const set = { ...rest, ...(envKeys && { envKeys: JSON.stringify(envKeys) }) }
+        const { envKeys, args, ...rest } = defined(input)
+        const set = { ...rest, ...(args && { args: JSON.stringify(args) }), ...(envKeys && { envKeys: JSON.stringify(envKeys) }) }
         if (Object.keys(set).length) yield* db.update(mcpServers).set(set).where(eq(mcpServers.id, id))
         return yield* mcpServer(id)
       }).pipe(orDie),
@@ -1380,7 +1455,7 @@ export const repository = (db: Db, pagesDir?: string) => {
   }
 }
 
-export type RefKind = "turns" | "approvals" | "routines" | "memories" | "pages" | "agents"
+export type RefKind = "turns" | "approvals" | "routines" | "memories" | "pages" | "agents" | "tasks"
 export type Ref = { chatId?: string | null; scope?: string; owner?: string; projectId?: string | null }
 export type Repository = ReturnType<typeof repository>
 

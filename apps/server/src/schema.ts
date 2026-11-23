@@ -576,3 +576,23 @@ export const pairingCodes = sqliteTable("pairing_codes", {
   used: integer({ mode: "boolean" }).notNull().default(false)
 })
 
+// Tasks (spec 027): a piece of work one agent is given, with a start and an end. Stored: open or closed, and the
+// outcome of the last report. The live state (needs you, working, queued…) is derived at read time, never stored.
+// The project comes from the origin chat. A hand-off's row lives while its task chat does (set null when it goes).
+export const tasks = sqliteTable(
+  "tasks",
+  {
+    id: text().primaryKey(),
+    chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }), // the chat the task came from
+    taskChatId: text("task_chat_id").references(() => chats.id, { onDelete: "set null" }), // the hand-off's own chat, if any
+    agentId: text("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }), // the assignee
+    byAgentId: text("by_agent_id").references(() => agents.id, { onDelete: "set null" }), // who handed it over (null: the person)
+    title: text().notNull(),
+    closed: text({ enum: ["done", "dropped"] }), // null: open
+    outcome: text({ enum: ["done", "partial", "blocked"] }), // the last report's "Status:" line
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    closedAt: integer("closed_at")
+  },
+  (t) => [index("tasks_by_chat").on(t.chatId, t.closed, t.createdAt), index("tasks_by_task_chat").on(t.taskChatId)]
+)

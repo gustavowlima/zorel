@@ -170,7 +170,10 @@ export const ChatEvent = Schema.TaggedUnion({
   interrupted: { turn: Turn, message: Schema.NullOr(Message) }, // partial text preserved
   status: { status: ChatStatus },
   // An agent moved to a worktree of its own in this chat (spec 016): another turn was editing its folder.
-  worktree: { agentId: Id, worktree: AgentWorktree }
+  worktree: { agentId: Id, worktree: AgentWorktree },
+  // An agent's own worktree in this chat was dropped because its turn ended with nothing in it (spec 016): the folder is
+  // the project's again for its next turn, and the card for it goes.
+  "worktree-removed": { agentId: Id }
 })
 export type ChatEvent = typeof ChatEvent.Type
 
@@ -204,7 +207,7 @@ export type Notice = typeof Notice.Type
 
 // A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
 // itself comes filtered by what the reader may see.
-export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories"]) }).annotate({ identifier: "ListChanged" })
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks"]) }).annotate({ identifier: "ListChanged" })
 export type ListChanged = typeof ListChanged.Type
 
 export const ZorelRpc = RpcGroup.make(

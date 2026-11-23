@@ -149,8 +149,8 @@ export const part3 = {
     atOnce: "Agentes trabalhando ao mesmo tempo",
     atOnceHint: "Quando mais agentes querem trabalhar, eles esperam na fila e começam assim que um termina. Cada agente é um processo neste computador e consome sua assinatura.",
     noLimit: "Sem limite",
-    perChat: "Agentes ao mesmo tempo num chat",
-    perChatHint: "Agentes chamados juntos num chat trabalham ao mesmo tempo. Defina um número para os outros esperarem a vez."
+    perChat: "Agentes ao mesmo tempo numa conversa",
+    perChatHint: "Agentes chamados juntos numa conversa trabalham ao mesmo tempo. Defina um número para os outros esperarem a vez."
   },
   // Spec 013: the New routine dialog.
   newRoutine: {
@@ -842,7 +842,7 @@ export const part3 = {
     roles: { owner: "Dono", admin: "Admin", member: "Membro" },
     remove: "Remover",
     removeTitle: "Remover {name}?",
-    removeBody: "Os aparelhos dessa pessoa saem agora e não entram mais. Os chats privados ficam no servidor, mas ninguém mais os vê.",
+    removeBody: "Os aparelhos dessa pessoa saem agora e não entram mais. As conversas privadas ficam no servidor, mas ninguém mais as vê.",
     newCode: "Novo código",
     codeFor: "Para um novo computador de {name}. Mande o convite: vale uma vez, por 10 minutos. No app Zorel: Adicionar servidor…",
     invites: "Convites",
@@ -875,7 +875,7 @@ export const part3 = {
     readyLede: "Já sabe onde trabalha e aprende com cada conversa, sempre com sua aprovação.",
     readyStart: "Começar a conversar",
     readyMore: "Chamar mais alguém",
-    readyTipMention: "Chame com @{handle} em qualquer chat",
+    readyTipMention: "Chame com @{handle} em qualquer conversa",
     readyTipApprovals: "Pedidos de aprovação chegam em Pendências",
     readyTipSearch: "leva a qualquer lugar",
     agentTitle: "Seu primeiro agente",

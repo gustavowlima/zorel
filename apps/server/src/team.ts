@@ -101,6 +101,23 @@ export const TASK_TOOL = {
   inputSchema: { properties: { agent: { type: "string" }, task: { type: "string" }, reply: { type: "boolean" } }, required: ["agent", "task"] },
   writes: false
 } as const
+// The agent's plan on the board of its chat (spec 027): the items it names are tasks, created, retitled or closed here.
+// Only tasks of this chat; a hand-off's task closes by its report, not by this tool.
+export const TASK_BOARD_TOOL = {
+  name: "zorel_task",
+  description:
+    "Keep your plan on this chat's task board (instead of a status table in your reply). action 'create': a task with a title, for you or for an agent (agent: an id or @handle). action 'update': a new title for a task of this chat (task: its id). action 'close': the task is done (task: its id). A hand-off you started with zorel_start_task is a task already: its report closes it.",
+  inputSchema: {
+    properties: {
+      action: { type: "string", enum: ["create", "update", "close"] },
+      title: { type: "string" },
+      agent: { type: "string" },
+      task: { type: "string" }
+    },
+    required: ["action"]
+  },
+  writes: false
+} as const
 // The agent asks the person and waits for the answer (a card in the chat and in Needs you; 30 min, then it goes on).
 export const ASK_TOOL = {
   name: "zorel_ask_user",

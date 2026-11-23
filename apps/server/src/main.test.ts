@@ -171,7 +171,7 @@ const rpc = <A, E>(f: (c: Rpc) => Effect.Effect<A, E>) =>
   Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(ZorelRpc), (c) => f(c as Rpc))).pipe(Effect.provide(rpcLayer())))
 
 // Subscribes to the chat, sends and waits for the chat to go idle again. `onApproval` decides requests while the turn waits.
-async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[] }, onApproval?: (a: Approval) => boolean | "always") {
+async function send(chatId: string, body: { text: string; model?: string; attachmentIds?: string[] }, onApproval?: (a: Approval) => boolean | "always" | Promise<boolean | "always">) {
   return rpc((c) =>
     Effect.gen(function* () {
       const events: ChatEvent[] = []
@@ -186,7 +186,7 @@ async function send(chatId: string, body: { text: string; model?: string; attach
             events.push(e)
             if (e._tag === "approval") openWhileWaiting = yield* c.approvals()
             if (e._tag === "approval" && onApproval) {
-              const o = onApproval(e.approval)
+              const o = yield* Effect.promise(async () => onApproval(e.approval)) // a decider may wait (a test changes the state meanwhile)
               yield* c.decide({ approvalId: e.approval.id, outcome: o === "always" ? "always" : o ? "approved" : "denied" })
             }
             if (e._tag === "turn-completed" || e._tag === "turn-failed" || e._tag === "interrupted") ended++
@@ -366,6 +366,36 @@ test("MCP tools: read mode hides writes; approve mode asks and respects the deci
   const other = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   await send(other.id, { text: "hi" })
   expect(turns.at(-1)!.tools?.defs.map((d) => d.name).every(zorelOwn)).toBe(true)
+})
+
+test("connector edit: every setting changes, oauth needs an address, a new address reconnects, secrets stay out of the audit", async () => {
+  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "edit-me", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: { Authorization: "Bearer edit-secret" }, mode: "read" } }))
+  expect((await api((c) => c.tools.inspect({ params: { id: server.id } }))).error).toBeNull() // connected: a client is open on the address
+
+  const renamed = await api((c) => c.tools.update({ params: { id: server.id }, payload: { name: "Renamed" } }))
+  expect(renamed).toMatchObject({ name: "Renamed", url: server.url, auth: "none", envKeys: ["Authorization"] }) // the list shows the names, never the values
+
+  // The result is checked: switching to OAuth is fine while the address stays, clearing the address then is refused.
+  await api((c) => c.tools.update({ params: { id: server.id }, payload: { auth: "oauth" } }))
+  expect(await api((c) => c.tools.update({ params: { id: server.id }, payload: { url: "" } })).catch((e: { _tag?: string }) => e._tag)).toBe("BadRequest")
+  expect(await api((c) => c.tools.update({ params: { id: server.id }, payload: { auth: "none", url: "" } })).then((s) => s.auth)).toBe("none") // leaving OAuth with the address cleared is fine
+
+  // A new address: the open client is closed, so the next call goes to the new address (here one nothing listens on).
+  const moved = await api((c) => c.tools.update({ params: { id: server.id }, payload: { url: "http://127.0.0.1:9/mcp", auth: "oauth", command: "", args: [] } }))
+  expect(moved).toMatchObject({ url: "http://127.0.0.1:9/mcp", auth: "oauth" })
+  const after = await api((c) => c.tools.inspect({ params: { id: server.id } }))
+  expect(after.tools).toEqual([])
+  expect(after.error).not.toBeNull()
+
+  // New secrets replace the set; the audit names the fields that changed and never the values.
+  await api((c) => c.tools.update({ params: { id: server.id }, payload: { env: { Authorization: "Bearer rotated-secret" } } }))
+  const log = (await api((c) => c.settings.audit({ query: {} }))).entries.filter((e) => e.action === "mcp_server.updated" && e.target.id === server.id)
+  const fields = log.flatMap((e) => e.changes.map((c) => c.field))
+  expect(fields).toEqual(expect.arrayContaining(["name", "auth", "url"]))
+  expect(fields).not.toContain("envKeys") // the same names with a new value: nothing a person can see changed
+  expect(JSON.stringify(log)).not.toContain("rotated-secret")
+  expect(JSON.stringify(log)).not.toContain("edit-secret")
+  expect((await api((c) => c.tools.list())).find((s) => s.id === server.id)!.envKeys).toEqual(["Authorization"])
 })
 
 test("API keys: saved through the interface, never returned; unknown name 404", async () => {
@@ -808,6 +838,26 @@ test("access: sites and full access are asked on a card and applied to the agent
   r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"full","reason":"again"}' }, () => true)
   expect(r.events.some((e) => e._tag === "approval")).toBe(false)
   expect(dones(r.events)[0]!.text).toContain("You already have full access.")
+})
+
+// R15 (B6): the card asks for two sites; while it waits the agent's list gains one of them. What is applied is then not
+// what the card showed, so nothing lands under the old words and the agent is told it's not changed.
+test("access: a card whose change moved on while it waited applies nothing", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "AccessMoved", brief: "" } }))
+  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+  const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
+
+  let card = ""
+  const r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["registry.npmjs.org","pypi.org"],"reason":"install packages"}' }, async (a) => {
+    card = JSON.stringify(a)
+    await api((c) => c.agents.update({ params: { id: agent.id }, payload: { permissions: { web: false, browser: false, grants: {}, always: [], hosts: ["registry.npmjs.org"] } } }))
+    return true
+  })
+  expect(card).toContain("Sites: registry.npmjs.org, pypi.org")
+  expect(dones(r.events)[0]!.text).toContain("Not changed")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"]) // only what the agent got meanwhile; the card's change didn't land
+  expect(dones(r.events)).toHaveLength(1) // no next turn queued for a change that didn't happen
 })
 
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
@@ -1504,4 +1554,15 @@ test("model choice: a new chat is automatic; picking a model pins it, Automatic 
 
   const made = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet", modelPinned: true } }))
   expect(made.modelPinned).toBe(true)
+})
+
+// Spec 027: the tasks API. Nothing is open at the start; an unknown task answers as missing; a close that isn't
+// "done", "dropped" or null is refused.
+test("tasks API: the list is empty to start, a task that isn't there is missing, and only the two closings and null are accepted", async () => {
+  expect(await api((c) => c.tasks.list({ query: { open: "1" } }))).toEqual([])
+  expect(await api((c) => c.tasks.list({ query: { open: "0", limit: 5 } }))).toEqual([])
+  const missing = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "done" }) })
+  expect(missing.status).toBe(404)
+  const bad = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "partial" }) })
+  expect(bad.status).toBe(400)
 })

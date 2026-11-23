@@ -200,8 +200,9 @@ export const settingsLayers = (confined: boolean, hosts: ReadonlyArray<string> =
   ...(confined && { sandbox: SANDBOX_FLAG })
 })
 
-// Shell output the sandbox stopped (policy.ts sandboxBlock) gets a PostToolUse note for the model: the output itself is
-// left as it is. Only a sandboxed session can be stopped by it.
+// Shell output the sandbox stopped (policy.ts sandboxBlock) gets a note for the model: the output itself is left as it
+// is. A command that exits with an error comes as PostToolUseFailure (its text is `error`, not `tool_response`), so both
+// events are read. Only a sandboxed session can be stopped by it.
 // A Bash result is { stdout, stderr }; anything else is read as the text it is, or as JSON.
 const outputText = (response: unknown): string => {
   if (typeof response === "string") return response
@@ -213,9 +214,16 @@ export const sandboxNotice = (response: unknown): string | undefined => {
   const block = sandboxBlock(outputText(response))
   return block ? sandboxNoticeText(block) : undefined
 }
-const sandboxHook = async (input: HookInput): Promise<HookJSONOutput> => {
-  const notice = input.hook_event_name === "PostToolUse" ? sandboxNotice(input.tool_response) : undefined
-  return notice ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: notice } } : {}
+export const sandboxHook = async (input: HookInput): Promise<HookJSONOutput> => {
+  if (input.hook_event_name === "PostToolUse") {
+    const notice = sandboxNotice(input.tool_response)
+    return notice ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: notice } } : {}
+  }
+  if (input.hook_event_name === "PostToolUseFailure") {
+    const notice = sandboxNotice(input.error)
+    return notice ? { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: notice } } : {}
+  }
+  return {}
 }
 
 // If a steered turn stays silent this long after a `result` that was held back, it is closed with what it has. The
@@ -435,7 +443,7 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
       // Policy tier (the user's own settings can't loosen it) plus the flag layer for what the tier would drop.
       ...settingsLayers(confined, o.hosts ?? []),
       // Only a sandboxed shell can be stopped by the sandbox, so only then is its refusal noted for the model.
-      ...(confined && { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }] } }),
+      ...(confined && { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [sandboxHook] }] } }),
       mcpServers: { [GATEWAY]: { type: "http", url: o.gatewayUrl, timeout: GATEWAY_TOOL_TIMEOUT_MS } }, // also the idle-abort floor
       strictMcpConfig: true,
       persistSession: false, // Zorel's context is the source of truth; resuming uses the checkpoint

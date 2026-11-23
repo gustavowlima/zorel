@@ -3067,6 +3067,25 @@
             "worktree"
           ],
           "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "worktree-removed"
+              ]
+            },
+            "agentId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "agentId"
+          ],
+          "additionalProperties": true
         }
       ]
     },
@@ -3153,7 +3172,8 @@
             "agents",
             "teams",
             "routines",
-            "memories"
+            "memories",
+            "tasks"
           ]
         }
       },
@@ -4928,6 +4948,182 @@
     },
     "AgentsRestoreSuccess": {
       "$ref": "#/$defs/Agent"
+    },
+    "Task": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "taskChatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "byAgentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "done",
+                "dropped"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "done",
+                "partial",
+                "blocked"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatTitle": {
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "closedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "chatId",
+        "taskChatId",
+        "agentId",
+        "byAgentId",
+        "title",
+        "closed",
+        "outcome",
+        "projectId",
+        "chatTitle",
+        "createdAt",
+        "updatedAt",
+        "closedAt"
+      ],
+      "additionalProperties": true
+    },
+    "TasksListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Task"
+      }
+    },
+    "TasksUpdateSuccess": {
+      "$ref": "#/$defs/Task"
+    },
+    "TasksUpdatePayload": {
+      "type": "object",
+      "properties": {
+        "closed": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "done",
+                "dropped"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "closed"
+      ],
+      "additionalProperties": true
     },
     "Page": {
       "type": "object",
@@ -9597,6 +9793,70 @@
     "ToolsUpdatePayload": {
       "type": "object",
       "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "args": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "maxItems": 30
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "auth": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "none",
+                "oauth"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mode": {
           "anyOf": [
             {

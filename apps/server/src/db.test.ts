@@ -688,3 +688,75 @@ test("steps: an edit's line is kept and read back; a step with no line has none"
       expect("line" in found.find((x) => x.title === "Edit b.ts")!).toBe(false) // absent, not null: the contract's optional field
     })
   ))
+
+test("deleting an agent takes its id out of the agent lists of projects", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const gone = yield* r.createAgent({ projectId: null, name: "Gone", instructions: "x", model: "x/y" })
+      const kept = yield* r.createAgent({ projectId: null, name: "Kept", instructions: "y", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      yield* r.updateProject(p.id, { agentIds: [gone.id, kept.id] })
+      yield* r.removeAgent(gone.id)
+      expect((yield* r.project(p.id))!.agentIds).toEqual([kept.id])
+    })
+  ))
+
+// Spec 027: a task is stored open or closed with the last report's outcome; "done" closes it, the person can close,
+// drop or reopen it, and the lists filter by project and by chat.
+test("tasks: open, reported, closed and reopened; lists filter by chat and project, closed ones page", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const lead = yield* r.createAgent({ projectId: null, name: "Lead", instructions: "x", model: "x/y" })
+      const dev = yield* r.createAgent({ projectId: null, name: "Dev", instructions: "y", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      const other = yield* r.createProject({ name: "other", brief: "", path: null })
+      const origin = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const elsewhere = yield* r.createChat({ projectId: other.id, agentIds: [lead.id], model: "x/y" })
+      const hand = yield* r.createChat({ projectId: p.id, agentIds: [dev.id], model: "x/y", taskOf: origin.id, parentId: origin.id })
+      const t = yield* r.createTask({ chatId: origin.id, taskChatId: hand.id, agentId: dev.id, byAgentId: lead.id, title: "Do it" })
+      const planned = yield* r.createTask({ chatId: elsewhere.id, taskChatId: null, agentId: dev.id, byAgentId: null, title: "Elsewhere" })
+
+      const open = yield* r.tasks({ open: true, limit: 50 })
+      expect(open.map((x) => x.id).sort()).toEqual([t.id, planned.id].sort())
+      expect(open.find((x) => x.id === t.id)).toMatchObject({ projectId: p.id, chatTitle: origin.title, closed: null, outcome: null })
+
+      // "partial" keeps it open; "done" closes it.
+      yield* r.reportTask(hand.id, "partial")
+      expect((yield* r.task(t.id))).toMatchObject({ closed: null, outcome: "partial" })
+      yield* r.reportTask(hand.id, "done")
+      const done = (yield* r.task(t.id))!
+      expect(done).toMatchObject({ closed: "done", outcome: "done" })
+      expect(done.closedAt).not.toBeNull()
+      expect((yield* r.tasks({ open: true, limit: 50 })).map((x) => x.id)).toEqual([planned.id])
+      expect((yield* r.tasks({ open: false, limit: 50 })).map((x) => x.id)).toEqual([t.id])
+
+      // Reopen keeps the last outcome; a drop closes the task and keeps its outcome too.
+      yield* r.setTaskClosed(t.id, null)
+      expect(yield* r.task(t.id)).toMatchObject({ closed: null, closedAt: null, outcome: "done" })
+      yield* r.setTaskClosed(planned.id, "dropped")
+      expect(yield* r.task(planned.id)).toMatchObject({ closed: "dropped" })
+
+      // Filters: by chat, by project; closed ones page by the time they closed.
+      expect((yield* r.tasks({ open: true, chatId: origin.id, limit: 50 })).map((x) => x.id)).toEqual([t.id])
+      expect((yield* r.tasks({ open: true, projectId: other.id, limit: 50 })).map((x) => x.id)).toEqual([])
+      expect((yield* r.tasks({ open: false, limit: 50, before: Number.MAX_SAFE_INTEGER })).map((x) => x.id).sort()).toEqual([planned.id].sort())
+      expect(yield* r.tasks({ open: false, limit: 50, before: 0 })).toEqual([])
+    })
+  ))
+
+// Spec 027, team servers: the chats a person doesn't see are left out in the query, before the limit, so a page is
+// still full of what they see (not short, or empty, because the newest rows were someone else's).
+test("tasks: hidden chats are left out before the limit", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const lead = yield* r.createAgent({ projectId: null, name: "Lead", instructions: "x", model: "x/y" })
+      const p = yield* r.createProject({ name: "app", brief: "", path: null })
+      const mine = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const theirs = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
+      const older = yield* r.createTask({ chatId: mine.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "mine, older" })
+      yield* r.createTask({ chatId: theirs.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "theirs, first" })
+      yield* r.createTask({ chatId: theirs.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "theirs, newest" })
+      expect((yield* r.tasks({ open: true, limit: 1, hidden: [theirs.id] })).map((x) => x.id)).toEqual([older.id])
+      expect((yield* r.tasks({ open: true, limit: 1, hidden: [] })).length).toBe(1)
+    })
+  ))

@@ -38,6 +38,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/activity", "work"],
   ["POST", "/api/today/read", "work"],
   ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
+  ["PATCH", "/api/tasks/:id", "work"], // closing or reopening a task is the person's own choice; no turn stops (spec 027)
   ["PATCH", "/api/chats/:id", chatAccess], // title, model, members; its agents' access, account or backups: global
   ["PUT", "/api/chats/order", "work"],
   ["PUT", "/api/projects/order", "work"],

@@ -16,6 +16,8 @@ import { LOCAL_ACTOR } from "./access.ts"
 import { ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
 import { type ApprovalAbout, describe } from "./approval-words.ts"
+import { tasksChanged } from "./changes.ts"
+import { reportOutcome, taskTitle } from "./tasks.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
@@ -23,7 +25,7 @@ import { Actions, Audit, changed } from "./audit.ts"
 import { BrowserService, profileOf } from "./browser.ts"
 import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "./browser-tools.ts"
 import { cardText, TOO_LARGE } from "./engines/policy.ts"
-import { ASK_TOOL, createInputs, findAgent, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
+import { ASK_TOOL, createInputs, findAgent, TASK_BOARD_TOOL, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
 import ZOREL_GUIDE from "./zorel-guide.md" with { type: "text" }
 import { createRoutineFor, nextRun } from "./schedule.ts"
 import { canSandbox, claudeCommands, commandOf } from "./engines/claude-sdk.ts"
@@ -579,7 +581,7 @@ const makeRuntime = Effect.gen(function* () {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
       if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
@@ -884,6 +886,36 @@ const makeRuntime = Effect.gen(function* () {
         : textResult("The same skill is already there.")
     }
 
+    // zorel_task (spec 027): the plan of this chat. Create for anyone in it; retitle or close only the tasks of this chat.
+    const boardTaskCall = async (args: Record<string, unknown>) => {
+      const all = visibleTo(await run(store.agents()), chat.projectId)
+      const title = typeof args.title === "string" ? taskTitle(args.title) : ""
+      if (args.action === "create") {
+        if (!title) return textResult("Give the task a title.", true)
+        const who = args.agent === undefined ? agent : findAgent(all, args.agent)
+        if (!who) return textResult(args.agent === undefined ? "Name the agent (id or @handle)." : `No agent "${String(args.agent)}" here. Find one with zorel_list_agents.`, true)
+        const made = await run(store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent && who.id !== agent.id ? agent.id : null, title }))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: made.id, title: made.title, agent: nameOf(who) }))
+      }
+      const task = typeof args.task === "string" ? await run(store.task(args.task)) : undefined
+      if (!task || task.chatId !== chat.id) return textResult("No task with that id in this chat. Make one with action create.", true)
+      if (args.action === "update") {
+        if (!title) return textResult("Give the new title.", true)
+        await run(store.setTaskTitle(task.id, title))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: task.id, title }))
+      }
+      if (args.action === "close") {
+        // A hand-off's task closes by its report (its agent's "Status:" line), not while its agent still works on it.
+        if (task.taskChatId) return textResult("This task is a hand-off: its report closes it. Retitle it or leave it open.", true)
+        await run(store.setTaskClosed(task.id, "done"))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: task.id, closed: "done" }))
+      }
+      return textResult("Use action create, update or close.", true)
+    }
+
     // zorel_routines: list freely; create or cancel only on the person's OK (an approval card with the routine).
     const routinesCall = async (args: Record<string, unknown>) => {
       const all = visibleTo(await run(store.agents()), chat.projectId)
@@ -999,6 +1031,7 @@ const makeRuntime = Effect.gen(function* () {
       }
       if (KNOWLEDGE_TOOLS.some((t) => t.name === name)) return knowledgeCall(name, args)
       if (name === ROUTINES_TOOL.name) return routinesCall(args)
+      if (name === TASK_BOARD_TOOL.name) return boardTaskCall(args)
       if (SKILL_TOOLS.some((t) => t.name === name)) return skillCall(name, args)
       if (name === REQUEST_ACCESS_TOOL.name && agent) {
         const servers = await run(store.mcpServersFor(chat.projectId))
@@ -1009,14 +1042,19 @@ const makeRuntime = Effect.gen(function* () {
         const s = await step(title, name)
         // The card's preview is the text it shows: the reason, and for sites the list the person would be allowing.
         const card = [String(args.reason ?? "").slice(0, 2000), change.sites && `Sites: ${change.sites.join(", ")}`].filter(Boolean).join("\n\n")
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, about: { what: "zorel", tool: "access" } }))
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, about: { what: "zorel", tool: "access", change: change.phrase } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
           return textResult("The user declined. Work with what you have, or ask them.", true)
         }
-        // Applied to the agent as it is now (its permissions may have changed while the card waited).
+        // Applied to the agent as it is now, but only if that is still the change the card showed (its access or its list
+        // of sites may have moved while the card waited): a different change must not land under the old words.
         const fresh = accessChange((await run(store.agent(agent.id))) ?? agent, ask, servers)
-        if (typeof fresh !== "string") await run(store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access }))
+        if (typeof fresh === "string" || fresh.label !== change.label) {
+          await finish(s, "refused")
+          return textResult(typeof fresh === "string" ? `Not changed: ${fresh}` : "Not changed: the agent's access moved on while the card waited. Ask again with what you need now.", true)
+        }
+        await run(store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access }))
         await finish(s, "ok", change.label)
         // A turn's tools are fixed when it starts (the engine lists them once), so the access lands in a turn of its
         // own: queued now, it starts as soon as this one ends, without the person writing again.
@@ -1555,6 +1593,9 @@ const makeRuntime = Effect.gen(function* () {
         title: `${target.name}: ${task.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
         ownerId: (yield* store.chatAccess(origin.id))?.ownerId ?? null // a task is seen by whoever sees the chat it came from
       })
+      // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
+      yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(task) })
+      yield* tasksChanged
       const back = reply
         ? `Your final answer goes back to ${nameOf(by)}. Answer in this shape, short: Status: done | partial | blocked. Result: the result itself. Evidence: what you ran or read.`
         : "Nobody waits on the answer; just do the work."
@@ -1567,6 +1608,12 @@ const makeRuntime = Effect.gen(function* () {
   // the asking agent takes the next turn there (or the chat's lead, if it left). Once per task.
   const reportTask = (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) =>
     Effect.gen(function* () {
+      // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
+      const outcome = reportOutcome(done?.text ?? "")
+      if (outcome) {
+        yield* store.reportTask(chatId, outcome)
+        yield* tasksChanged
+      }
       const task = (yield* store.openTasks()).find((t) => t.id === chatId)
       if (!task?.taskOf) return
       yield* store.closeTask(chatId)
@@ -1638,10 +1685,12 @@ const makeRuntime = Effect.gen(function* () {
           yield* Effect.forkDetach(
             Effect.gen(function* () {
               const done = yield* Fiber.join(fiber).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
-              runs.delete(row.id)
               writers.delete(row.id)
               last = done
               failed = (yield* store.turnRow(row.id))?.state === "failed" ? (row.agentId ?? null) : undefined
+              // Still in runs while the copy is checked and removed: the agent's next turn waits for that, so it never
+              // starts in a copy that is being deleted.
+              yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
               yield* clearStatus(chatId, row.agentId)
               yield* chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
             }).pipe(Effect.ensuring(Effect.suspend(() => Effect.andThen(wake(self), freeSlots))))
@@ -1729,6 +1778,29 @@ const makeRuntime = Effect.gen(function* () {
       }
       yield* setStatus(chat.id, "running", row.agentId, `${nameOf(agent)} waits for ${other} to finish editing`)
       return false
+    })
+  // A turn ended in its own copy (spec 016) with nothing in it: the copy and its branch go, so the agent's next turn
+  // works in the project folder again and the card for the copy clears. A copy holding a file or a commit stays until
+  // the person merges or discards it. Not while another of this agent's turns in the chat still runs (the ending turn,
+  // still in runs, is not counted).
+  const reclaimCopy = (chatId: string, agentId: string | null, turnId: string, runs: ReadonlyMap<string, { agentId: string | null }>) =>
+    Effect.gen(function* () {
+      if (!agentId || [...runs].some(([id, r]) => id !== turnId && r.agentId === agentId)) return
+      const chat = yield* store.chat(chatId)
+      const wt = chat?.agentWorktrees[agentId]
+      const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+      if (!chat || !wt || !project?.path) return
+      const repo = project.path
+      const holds = yield* Effect.promise(() => Git.copyHoldsWork(repo, wt.path, wt.branch))
+      if (holds) return
+      const removed = yield* Effect.tryPromise(() => Git.discardWorktree(repo, wt.path, wt.branch)).pipe(
+        Effect.as(true),
+        Effect.tapError((e) => Effect.logWarning("empty agent worktree not removed", { chatId, agentId, error: String(e) })),
+        Effect.orElseSucceed(() => false)
+      )
+      if (!removed) return // still on the record: the card stays and the next turn keeps working there
+      yield* store.setAgentWorktree(chat.id, agentId, null)
+      yield* publish(chatId, ev("worktree-removed", { agentId }))
     })
   const wake = (w: { kicked: boolean; signal: Deferred.Deferred<void> }) =>
     Effect.suspend(() => {

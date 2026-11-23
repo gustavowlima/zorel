@@ -24,7 +24,7 @@ export const viewerScope = (v: Viewer) =>
 
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.
 // Routes named by another kind of id: the guard looks up what it belongs to (Store.refOf).
-const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents"]
+const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents", "tasks"]
 export function namedIn(path: string, query: URLSearchParams): { chat?: string; project?: string; attachment?: string; ref?: { kind: RefKind; id: string } } {
   const ref = /^\/api\/([a-z]+)\/([^/]+)/.exec(path)
   if (ref && REF_KINDS.includes(ref[1] as RefKind) && !RESERVED.has(ref[2]!)) return { ref: { kind: ref[1] as RefKind, id: ref[2]! } }
