@@ -154,6 +154,7 @@ fn about_hint(about: About) -> String {
         About::Answered(Answer::Found) => t!("appearance.updateFound").into_owned(),
         About::Answered(Answer::Failed) => t!("appearance.checkFailed").into_owned(),
         About::Answered(Answer::Unsupported) => t!("appearance.checkUnsupported").into_owned(),
+        About::Answered(Answer::NoFeed) => t!("appearance.checkNoFeed").into_owned(),
     }
 }
 
@@ -513,10 +514,14 @@ impl Settings {
             })
             .child(check)
             .into_any_element();
+        // The installed version (Velopack's manifest) when this is an installed release; the build's own otherwise (dev).
+        let version = crate::shell::updates::model(cx)
+            .and_then(|model| model.read(cx).current_version())
+            .unwrap_or_else(|| env!("ZOREL_VERSION").to_string());
         group(
             t!("settings.general.updates.group").into_owned(),
             vec![row(
-                t!("settings.general.updates.version", version = env!("ZOREL_VERSION")).into_owned(),
+                t!("settings.general.updates.version", version = version).into_owned(),
                 about_hint(self.about),
                 control,
                 p,
@@ -1128,6 +1133,11 @@ mod tests {
             super::about_hint(About::Answered(Answer::Unsupported)),
             t!("appearance.checkUnsupported").into_owned(),
             "a dev build has no feed to ask"
+        );
+        assert_eq!(
+            super::about_hint(About::Answered(Answer::NoFeed)),
+            t!("appearance.checkNoFeed").into_owned(),
+            "an installed build without a feed tells the person to download the new version"
         );
         assert_eq!(
             super::about_hint(About::Idle),

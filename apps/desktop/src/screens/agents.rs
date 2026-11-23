@@ -208,11 +208,14 @@ pub(crate) fn hint(text: String, p: &Palette) -> Div {
 }
 
 /// One agent as a row of a group (the Agents screen, a project's Agents tab). `last`: the only teammate, which has no ⋯.
+/// One agent's row. `remove`: the project's Agents tab gives an agent it only adds (not its own) an "Remove from project" in
+/// its ⋯ menu; the agent stays on the Agents screen.
 pub(crate) fn agent_row(
     store: &Entity<Store>,
     agent: &Agent,
     last: bool,
     go: &Go,
+    remove: Option<Action>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -277,12 +280,26 @@ pub(crate) fn agent_row(
     }
     // ⋯ and right-click: archive or restore, delete. The only agent has neither: every chat needs one.
     let archived = agent.archived_at.is_some();
+    // A row with no menu is the only teammate, which can't be archived or deleted; a removable one keeps its menu.
+    let menu_shown = !last || remove.is_some();
     let menu_items: menu::Items = {
         let (store_a, store_d, a2, id2) = (store.clone(), store.clone(), agent.clone(), id.clone());
+        let remove = remove.clone();
         Rc::new(move || {
             let (store_a, store_d, a2, id2) = (store_a.clone(), store_d.clone(), a2.clone(), id2.clone());
-            transfer::export_item(Menu::default(), &a2)
-                .separator()
+            let mut menu = transfer::export_item(Menu::default(), &a2);
+            if let Some(remove) = remove.clone() {
+                menu = menu
+                    .separator()
+                    .item(t!("project.removeAgent").into_owned(), move |window, cx| {
+                        remove(window, cx)
+                    })
+                    .icon(IconName::Minus);
+            }
+            if last {
+                return menu.build();
+            }
+            menu.separator()
                 .item(
                     if archived {
                         t!("agent.restoreArchived")
@@ -356,7 +373,7 @@ pub(crate) fn agent_row(
         .children(watch)
         .child(gear)
         // A row with no menu (Zorel) keeps the menu's slot, so the gear sits in the same column as on every other row.
-        .child(if last {
+        .child(if !menu_shown {
             div()
                 .flex_none()
                 .size(px(crate::theme::tokens::CONTROL_H_XS))
@@ -368,7 +385,7 @@ pub(crate) fn agent_row(
         .leading(face)
         .detail(line, (state == FaceState::Waiting).then_some(p.warning))
         .emphasis(true)
-        .when(!last, |r| r.menu(menu_items))
+        .when(menu_shown, |r| r.menu(menu_items))
         .hover_beside()
         .on_hover_trailing(hover)
         .trailing(
@@ -917,7 +934,7 @@ fn agents_row(
         } => {
             // The hairline starts at the face's left edge and runs under the model, as the frame draws it.
             let inset = px(space::X4);
-            let line = agent_row(store, agent, *only_teammate, go, window, cx);
+            let line = agent_row(store, agent, *only_teammate, go, None, window, cx);
             (*before, card_row(line, *ends, inset, p))
         }
     };

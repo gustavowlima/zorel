@@ -125,6 +125,7 @@ impl Home {
     /// What the feed is decided from (feed.rs): the store's lists, what waits, who works, the brief.
     pub(super) fn facts(&self, cx: &App) -> Facts {
         let store = self.store.read(cx);
+        let project = self.scope.read(cx).project_id();
         let brief = match (&self.today, self.today_failed) {
             (Some(today), _) => Brief::Rows(brief_rows(
                 today.needs.len(),
@@ -137,8 +138,8 @@ impl Home {
         };
         Facts {
             lists_loaded: store.loaded,
-            waiting: store.needs_you().len(),
-            working: store.working_chats().len(),
+            waiting: store.needs_you_in(project).len(),
+            working: store.working_chats_in(project).len(),
             brief,
         }
     }
@@ -174,8 +175,10 @@ impl Home {
                 .child(skeleton::card("needs-sk-1", tokens::ROW_H * 2., window, cx));
             return layout::lead_section(p, title, None, None, cards);
         }
-        let approvals = self.store.read(cx).needs_you();
-        let see_all = (approvals.len() > 2).then(|| {
+        let project = self.scope.read(cx).project_id();
+        let approvals = self.store.read(cx).needs_you_in(project);
+        let (count, all_link) = needs_you_plan(approvals.len(), project.is_some());
+        let see_all = all_link.then(|| {
             Button::new("see-all", t!("home.seeAll", count = approvals.len()).into_owned())
                 .variant(Variant::Ghost)
                 .size(Size::Sm)
@@ -183,7 +186,7 @@ impl Home {
                 .into_any_element()
         });
         let mut cards: Vec<AnyElement> = Vec::new();
-        for a in approvals.iter().take(2) {
+        for a in approvals.iter().take(count) {
             let answer =
                 approval::is_question(a).then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
             let store = self.store.clone();
@@ -244,10 +247,11 @@ impl Home {
         if shown != Shown::Rows {
             return layout::lead_section(p, title, None, None, skeleton::rows("working-sk", 1, window, cx));
         }
+        let project = self.scope.read(cx).project_id();
         let live: Vec<(ChatStatus, Chat)> = self
             .store
             .read(cx)
-            .working_chats()
+            .working_chats_in(project)
             .into_iter()
             .map(|(status, chat)| (status.clone(), chat.clone()))
             .collect();
@@ -493,6 +497,16 @@ impl Home {
     }
 }
 
+/// How many approval cards "Needs you" builds, and whether it links to the inbox. Inside a project it shows every one:
+/// the inbox is not filtered by project, so a link there would not match the count. Outside it, two cards and a link past two.
+fn needs_you_plan(total: usize, in_project: bool) -> (usize, bool) {
+    if in_project {
+        (total, false)
+    } else {
+        (total.min(2), total > 2)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, rc::Rc};
@@ -687,5 +701,20 @@ mod tests {
         cx.update_window(window.into(), |_, window, cx| window.click("home-start-build", cx))
             .expect("the window is open");
         assert_eq!(routes.borrow().as_slice(), [Route::Builder { project_id: None }]);
+    }
+
+    /// Inside a project every approval of it is on screen and there is no link to the inbox, which lists them all.
+    #[test]
+    fn a_project_needs_you_shows_every_approval_and_no_link() {
+        assert_eq!(super::needs_you_plan(5, true), (5, false));
+        assert_eq!(super::needs_you_plan(0, true), (0, false));
+    }
+
+    /// Outside a project it keeps the first two and links to the inbox only past two.
+    #[test]
+    fn outside_a_project_needs_you_keeps_two_and_links_past_two() {
+        assert_eq!(super::needs_you_plan(5, false), (2, true));
+        assert_eq!(super::needs_you_plan(2, false), (2, false));
+        assert_eq!(super::needs_you_plan(0, false), (0, false));
     }
 }

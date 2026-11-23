@@ -107,6 +107,12 @@ impl StoreData {
         self.approvals.retain(|a| a.id != id);
     }
 
+    /// Whether the engine still lists this approval as open. A chat can keep the card of a decision whose event it
+    /// missed (decided elsewhere, or while its screen was closed); the chat shows only the cards that are open.
+    pub fn is_open(&self, id: &str) -> bool {
+        self.approvals.iter().any(|a| a.id == id)
+    }
+
     /// Shows a memory as kept ("active") or forgotten ("forgotten") at once; the engine's list comes after.
     pub fn set_memory_state(&mut self, id: &str, state: &str) {
         if let Some(m) = self.memories.iter_mut().find(|m| m.id == id) {
@@ -169,6 +175,25 @@ impl StoreData {
         self.chats.chats.iter().find(|c| c.id == id)
     }
 
+    /// The approvals that wait on the person, in a project's scope (`None`: every project's).
+    pub fn needs_you_in(&self, project: Option<&str>) -> Vec<Approval> {
+        self.needs_you()
+            .into_iter()
+            .filter(|a| {
+                let chat_project = self.chat(&a.chat_id).and_then(|c| c.project_id.as_deref());
+                in_project(chat_project, project)
+            })
+            .collect()
+    }
+
+    /// The chats an agent works in now, in a project's scope (`None`: every project's).
+    pub fn working_chats_in(&self, project: Option<&str>) -> Vec<(&ChatStatus, &Chat)> {
+        self.working_chats()
+            .into_iter()
+            .filter(|(_, c)| in_project(c.project_id.as_deref(), project))
+            .collect()
+    }
+
     pub fn status(&self, chat_id: &str) -> Option<&ChatStatus> {
         self.chats.statuses.get(chat_id)
     }
@@ -189,5 +214,98 @@ impl StoreData {
                 .total_cmp(&a.1.last_at.unwrap_or(a.1.created_at))
         });
         live
+    }
+}
+
+/// Whether a chat (its project, if any) belongs to the scope: every chat when the scope names no project, else only
+/// that project's chats.
+fn in_project(chat_project: Option<&str>, project: Option<&str>) -> bool {
+    match project {
+        None => true,
+        Some(p) => chat_project == Some(p),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::StoreData;
+    use crate::types::{Approval, Chat, ChatStatus};
+
+    fn chat(id: &str, project: Option<&str>) -> Chat {
+        serde_json::from_value(json!({
+            "access": null, "accountId": null, "agentIds": [], "agentWorktrees": {}, "createdAt": 1.0,
+            "effort": null, "id": id, "lastAt": null, "learnedUntil": 0.0, "model": "m", "modelPinned": false,
+            "parentId": null, "position": null, "preview": null, "previewAgentId": null, "projectId": project,
+            "resumeAt": null, "summary": "", "summaryUntil": 0.0, "title": "", "worktree": null
+        }))
+        .expect("a chat as the engine sends it")
+    }
+
+    fn running(chat_id: &str) -> ChatStatus {
+        serde_json::from_value(json!({
+            "agentId": null, "agentIds": [], "chatId": chat_id, "label": "", "state": "running",
+            "unread": false, "updatedAt": 1.0, "waits": []
+        }))
+        .expect("a status as the engine sends it")
+    }
+
+    #[test]
+    fn a_project_scope_counts_only_its_own_working_chats() {
+        let mut store = StoreData::default();
+        store.chats.chats = vec![
+            chat("mine", Some("p1")),
+            chat("theirs", Some("p2")),
+            chat("loose", None),
+        ];
+        store.chats.statuses = ["mine", "theirs", "loose"]
+            .into_iter()
+            .map(|id| (id.to_string(), running(id)))
+            .collect();
+        let ids = |project| {
+            let mut ids: Vec<String> = store
+                .working_chats_in(project)
+                .into_iter()
+                .map(|(_, c)| c.id.clone())
+                .collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(ids(Some("p1")), vec!["mine"]);
+        assert_eq!(ids(None), vec!["loose", "mine", "theirs"]);
+    }
+
+    fn approval(id: &str) -> Approval {
+        serde_json::from_value(json!({
+            "actionLabel": null, "agentId": "agent-1", "alwaysKey": null, "args": "{}",
+            "chatId": "chat-1", "consequence": null, "createdAt": 1.0, "cwd": null, "decidedAt": null,
+            "expiresAt": 2.0, "id": id, "kind": "tool", "outcome": null, "preview": null,
+            "proposal": null, "runStepId": null, "stepId": null, "summary": "Frontend asks to use full access",
+            "title": null, "tool": "zorel_request_access", "turnId": null
+        }))
+        .expect("an approval as the engine sends it")
+    }
+
+    #[test]
+    fn a_card_is_open_only_while_the_engine_lists_it() {
+        let mut store = StoreData::default();
+        store.approvals = vec![approval("a1")];
+        assert!(store.is_open("a1"));
+        // Decided: the refresh (or the drop at once) takes it off the list, so the chat stops showing its buttons.
+        store.drop_approval("a1");
+        assert!(!store.is_open("a1"));
+        assert!(!store.is_open("never-seen"));
+    }
+
+    #[test]
+    fn a_project_scope_lists_only_the_approvals_of_its_chats() {
+        let mut store = StoreData::default();
+        store.approvals = vec![approval("a1")];
+        store.chats.chats = vec![chat("chat-1", Some("p1"))];
+        let ids = |project| -> Vec<String> { store.needs_you_in(project).into_iter().map(|a| a.id).collect() };
+        assert_eq!(ids(Some("p1")), vec!["a1"]);
+        assert!(ids(Some("p2")).is_empty());
+        assert_eq!(ids(None), vec!["a1"]);
     }
 }

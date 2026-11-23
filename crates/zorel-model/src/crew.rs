@@ -6,6 +6,9 @@ use crate::types::{Agent, AgentBuiltin, AgentTeam, Chat};
 /// A chat holds 8 agents (NewChat/ChatPatch agentIds).
 pub const CHAT_MEMBERS_MAX: usize = 8;
 
+/// A project holds 8 agents it adds from the global list (ProjectPatch agentIds).
+pub const PROJECT_AGENTS_MAX: usize = 8;
+
 /// Zorel, the built-in teammate (always there; builds and tunes the team).
 pub fn is_zorel(a: &Agent) -> bool {
     matches!(a.builtin, Some(AgentBuiltin::Zorel))
@@ -29,27 +32,63 @@ pub fn teams_in<'a>(teams: &'a [AgentTeam], project_id: Option<&str>) -> Vec<&'a
         .collect()
 }
 
-/// A project's crew, as the Agents screen assigns it: the agents whose project it is, then the members of the teams whose
-/// project it is, once each. Built-in agents (Zorel, the Installer) and archived ones never take part, and a team member
-/// must be global or this project's, as `callable` requires. Not capped: a chat starts with at most CHAT_MEMBERS_MAX.
-pub fn project_crew(project_id: &str, agents: &[Agent], teams: &[AgentTeam]) -> Vec<String> {
+/// A project's crew: the agents whose project it is, then the agents the project adds (its `agentIds`, in their order),
+/// then the members of the teams whose project it is, once each. Built-in agents (Zorel, the Installer) and archived ones
+/// never take part, and an added or team member must be global or this project's, as `callable` requires. Not capped:
+/// a chat starts with at most CHAT_MEMBERS_MAX.
+pub fn project_crew(
+    project_id: &str,
+    project_agent_ids: &[String],
+    agents: &[Agent],
+    teams: &[AgentTeam],
+) -> Vec<String> {
     let takes_part = |a: &Agent| a.builtin.is_none() && a.archived_at.is_none();
+    let reachable = |id: &str| {
+        agents
+            .iter()
+            .any(|a| a.id == id && takes_part(a) && a.project_id.as_deref().is_none_or(|p| p == project_id))
+    };
     let mut out: Vec<String> = agents
         .iter()
         .filter(|a| takes_part(a) && a.project_id.as_deref() == Some(project_id))
         .map(|a| a.id.clone())
         .collect();
+    for id in project_agent_ids {
+        if reachable(id) && !out.contains(id) {
+            out.push(id.clone());
+        }
+    }
     for team in teams.iter().filter(|t| t.project_id.as_deref() == Some(project_id)) {
         for id in &team.agent_ids {
-            let member = agents
-                .iter()
-                .any(|a| &a.id == id && takes_part(a) && a.project_id.as_deref().is_none_or(|p| p == project_id));
-            if member && !out.contains(id) {
+            if reachable(id) && !out.contains(id) {
                 out.push(id.clone());
             }
         }
     }
     out
+}
+
+/// The project's agentIds with one more agent added, or None when it is there already or the list is full (8, the
+/// engine's limit on a project's agents).
+pub fn with_project_agent(current: &[String], id: &str) -> Option<Vec<String>> {
+    if current.iter().any(|c| c == id) || current.len() >= PROJECT_AGENTS_MAX {
+        return None;
+    }
+    Some(current.iter().cloned().chain(std::iter::once(id.to_string())).collect())
+}
+
+/// The project's agentIds without this agent.
+pub fn without_project_agent(current: &[String], id: &str) -> Vec<String> {
+    current.iter().filter(|c| c.as_str() != id).cloned().collect()
+}
+
+/// Who answers a new chat when nobody was picked and no crew is set: the agent used last outside a project. Inside a
+/// project nobody is picked for it: a project's chat starts with its crew, or with an agent someone chose here.
+pub fn default_answer(project_id: Option<&str>, chats: &[&Chat], callable: &[&str]) -> Option<String> {
+    if project_id.is_some() {
+        return None;
+    }
+    last_used(chats, callable)
 }
 
 /// The agent used last: the first callable agent of the most recent chat that has one, else the first callable.
@@ -199,7 +238,48 @@ mod tests {
             team_in("t1", Some("p"), &["b", "g", "z", "c"]),
             team_in("t2", Some("other"), &["a"]),
         ];
-        assert_eq!(project_crew("p", &agents, &teams), ["a", "b", "g"]);
+        assert_eq!(project_crew("p", &[], &agents, &teams), ["a", "b", "g"]);
+    }
+
+    #[test]
+    fn a_crew_takes_the_agents_the_project_adds_after_its_own_and_before_the_teams() {
+        let agents = [
+            agent_in("a", Some("p"), None),
+            agent_in("g", None, None),
+            agent_in("o", Some("other"), None),
+            agent_in("t", None, None),
+            agent_in("z", None, Some("zorel")),
+        ];
+        let teams = [team_in("t1", Some("p"), &["t", "a"])];
+        let added = ids(&["z", "o", "missing", "g", "g"]);
+        // Zorel, another project's agent and an unknown id never join; a global one joins once.
+        assert_eq!(project_crew("p", &added, &agents, &teams), ["a", "g", "t"]);
+    }
+
+    #[test]
+    fn an_added_agent_is_listed_once_and_the_list_holds_eight() {
+        let current = ids(&["a", "b"]);
+        assert_eq!(with_project_agent(&current, "c"), Some(ids(&["a", "b", "c"])));
+        assert_eq!(with_project_agent(&current, "a"), None, "already there");
+        let full: Vec<String> = (0..PROJECT_AGENTS_MAX).map(|i| format!("x{i}")).collect();
+        assert_eq!(with_project_agent(&full, "new"), None, "a ninth does not fit");
+        assert_eq!(without_project_agent(&current, "a"), ids(&["b"]));
+    }
+
+    #[test]
+    fn a_project_without_a_crew_starts_with_nobody_but_outside_one_the_last_agent_used() {
+        let callable = ["a1", "n1"];
+        assert_eq!(
+            default_answer(Some("p"), &[], &callable),
+            None,
+            "no pick inside a project"
+        );
+        assert_eq!(
+            default_answer(None, &[], &callable),
+            Some("a1".into()),
+            "the first callable when none was used"
+        );
+        assert_eq!(default_answer(None, &[], &[]), None, "no agents at all");
     }
 
     #[test]

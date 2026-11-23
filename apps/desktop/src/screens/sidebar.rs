@@ -1059,7 +1059,7 @@ impl Sidebar {
             };
             NavTree::new(
                 "sidebar-lists",
-                t!("nav.label").into_owned(),
+                t!("nav.listsLabel").into_owned(),
                 list_items,
                 stop_lists,
                 Self::cursor_of(cx, true),

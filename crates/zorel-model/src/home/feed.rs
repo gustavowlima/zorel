@@ -49,17 +49,31 @@ pub struct Facts {
     pub brief: Brief,
 }
 
+/// Whose work Home shows: the whole workspace's (Home proper), or one project's new chat, which is its own screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    Project,
+}
+
 pub fn feed(f: Facts) -> HomeFeed {
+    feed_in(Scope::All, f)
+}
+
+/// The feed for a scope. A project's new chat has no brief (the brief is the whole workspace's day) and no "Start here"
+/// ideas: with nothing of the project to show, only the box is left. Its counts are the project's (the store counts).
+pub fn feed_in(scope: Scope, f: Facts) -> HomeFeed {
     let list = |n: usize| match (f.lists_loaded, n) {
         (false, _) => Some(Shown::Loading),
         (true, 0) => None,
         (true, _) => Some(Shown::Rows),
     };
-    let brief = match f.brief {
-        Brief::Loading => Some(Shown::Loading),
-        Brief::Failed => Some(Shown::Failed),
-        Brief::Rows(0) => None,
-        Brief::Rows(_) => Some(Shown::Rows),
+    let brief = match (scope, f.brief) {
+        (Scope::Project, _) => None,
+        (Scope::All, Brief::Loading) => Some(Shown::Loading),
+        (Scope::All, Brief::Failed) => Some(Shown::Failed),
+        (Scope::All, Brief::Rows(0)) => None,
+        (Scope::All, Brief::Rows(_)) => Some(Shown::Rows),
     };
     let shown: Vec<(Section, Shown)> = [
         (Section::NeedsYou, list(f.waiting)),
@@ -69,10 +83,9 @@ pub fn feed(f: Facts) -> HomeFeed {
     .into_iter()
     .filter_map(|(section, shown)| shown.map(|s| (section, s)))
     .collect();
-    if shown.is_empty() {
-        HomeFeed::StartHere
-    } else {
-        HomeFeed::Sections(shown)
+    match (scope, shown.is_empty()) {
+        (Scope::All, true) => HomeFeed::StartHere,
+        _ => HomeFeed::Sections(shown),
     }
 }
 
@@ -163,5 +176,39 @@ mod tests {
         assert_eq!(brief_rows(0, 2, 0., true), 3);
         assert_eq!(brief_rows(0, 2, 1., true), 4);
         assert_eq!(brief_rows(1, 2, 1., true), 5);
+    }
+
+    #[test]
+    fn a_project_scope_never_shows_the_brief() {
+        use super::{Scope, feed_in};
+        assert_eq!(
+            feed_in(Scope::Project, facts(true, 1, 1, Brief::Rows(3))),
+            HomeFeed::Sections(vec![(Section::NeedsYou, Shown::Rows), (Section::Working, Shown::Rows)])
+        );
+        assert_eq!(
+            feed_in(Scope::Project, facts(true, 0, 0, Brief::Failed)),
+            HomeFeed::Sections(vec![])
+        );
+        assert_eq!(
+            feed_in(Scope::Project, facts(true, 0, 0, Brief::Loading)),
+            HomeFeed::Sections(vec![])
+        );
+    }
+
+    #[test]
+    fn a_project_scope_with_nothing_shows_no_start_here() {
+        use super::{Scope, feed_in};
+        assert_eq!(
+            feed_in(Scope::Project, facts(true, 0, 0, Brief::Rows(0))),
+            HomeFeed::Sections(vec![])
+        );
+        assert_eq!(feed(facts(true, 0, 0, Brief::Rows(0))), HomeFeed::StartHere);
+        assert_eq!(
+            feed_in(Scope::Project, facts(false, 0, 0, Brief::Rows(0))),
+            HomeFeed::Sections(vec![
+                (Section::NeedsYou, Shown::Loading),
+                (Section::Working, Shown::Loading),
+            ])
+        );
     }
 }

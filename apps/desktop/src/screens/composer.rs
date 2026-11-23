@@ -134,6 +134,9 @@ pub type Sources = Rc<dyn Fn(Trigger, &App) -> Vec<MenuOption> + 'static>;
 /// What the screen adds to the + menu (each option runs its action).
 pub type More = Rc<dyn Fn(&App) -> Vec<MenuOption> + 'static>;
 
+/// Why the box can't send what is typed (nobody is in the chat yet, say), or None when it can. Read on every frame.
+pub type Blocked = Rc<dyn Fn(&str, &App) -> Option<String> + 'static>;
+
 /// The menu open now: its trigger, where it began in the text (bytes), the options and the selected one.
 struct Menu {
     trigger: Trigger,
@@ -196,6 +199,8 @@ pub struct Composer {
     text: Entity<TextareaState>,
     files: Vec<PathBuf>,
     error: Option<String>,
+    /// What stops the box from sending (set by a screen that knows who answers); None: nothing does.
+    blocked: Option<Blocked>,
     on_submit: OnSubmit,
     /// Under the box (the chat's access, context and model).
     tools: Option<Tools>,
@@ -277,6 +282,7 @@ impl Composer {
             text,
             files: Vec::new(),
             error: None,
+            blocked: None,
             on_submit,
             tools: None,
             bar: None,
@@ -323,6 +329,16 @@ impl Composer {
             t.set_accessibility(accessibility(&text));
             t.set_placeholder(text, window, cx);
         });
+    }
+
+    /// What stops the box from sending: its reason is shown under the box, and Send and Enter wait for it to clear.
+    pub fn set_blocked(&mut self, blocked: Blocked) {
+        self.blocked = Some(blocked);
+    }
+
+    /// The reason the box can't send what is typed, if any.
+    fn blocked_by(&self, typed: &str, cx: &App) -> Option<String> {
+        self.blocked.as_ref().and_then(|b| b(typed, cx))
     }
 
     /// What the menus offer here.
@@ -565,6 +581,9 @@ impl Composer {
         }
         let typed = self.text.read(cx).value().trim().to_string();
         if typed.is_empty() && self.files.is_empty() {
+            return;
+        }
+        if self.blocked_by(&typed, cx).is_some() {
             return;
         }
         // Files alone still say something.
@@ -1021,7 +1040,9 @@ impl Composer {
         }
         let tools = self.tools.clone().map(|f| f(window, cx));
         let bar = self.bar.clone().map(|f| f(window, cx));
-        let can_send = self.attaching == 0 && (!self.text.read(cx).value().trim().is_empty() || !self.files.is_empty());
+        let typed = self.text.read(cx).value().trim().to_string();
+        let blocked = self.blocked_by(&typed, cx);
+        let can_send = self.attaching == 0 && (!typed.is_empty() || !self.files.is_empty()) && blocked.is_none();
         // Over the box, with a file dragged in the window (a drag that left it, or ended, shows nothing).
         let dropping = self.dropping && cx.has_active_drag();
         let menu = self.menu_view(window, cx);
@@ -1173,6 +1194,15 @@ impl Composer {
             // The tools (access, context, model) sit under the box, so the box holds only the text, + and send; on a
             // narrow screen they wrap.
             .when_some(tools, |c, t| c.child(div().w_full().px(px(space::X1)).child(t)))
+            .when_some(blocked, |c, why| {
+                c.child(
+                    div()
+                        .px(px(space::X1))
+                        .type_size(Step::Body)
+                        .text_color(p.text_muted)
+                        .child(why),
+                )
+            })
             .when_some(self.error.clone(), |c, e| {
                 c.child(
                     div()

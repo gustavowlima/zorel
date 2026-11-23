@@ -104,7 +104,8 @@ pub fn scene(id: impl Into<SharedString>, kind: Moment, large: bool, window: &Wi
                 .border_color(p.border_strong)
                 .child(icon(glyph, glyph_size).text_color(p.text_secondary)),
         )
-        .child(face)
+        // The face only on the large scene (a whole empty screen), where it reads as a face. On a small card it reads as "paused".
+        .children(large.then_some(face))
         .into_any_element()
 }
 

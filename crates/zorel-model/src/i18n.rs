@@ -23,6 +23,15 @@ pub fn set(pref: &str) {
     rust_i18n::set_locale(&lang);
 }
 
+/// A phrase the server sent (its catalog key and values): the text in the current language, with each `%{name}` filled.
+pub fn phrase(key: &str, params: &[(String, String)]) -> String {
+    let mut text = rust_i18n::t!(key).into_owned();
+    for (name, value) in params {
+        text = text.replace(&format!("%{{{name}}}"), value);
+    }
+    text
+}
+
 /// A plural message: `{one, other}` in the catalog, picked by the current language's rules, `%{count}` filled.
 pub fn tn(key: &str, count: i64) -> String {
     let locale = rust_i18n::locale();

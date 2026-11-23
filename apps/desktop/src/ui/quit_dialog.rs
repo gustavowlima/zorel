@@ -16,9 +16,24 @@ use crate::{
     },
 };
 
-/// Opens the question in `window`.
+/// The question on screen, as a weak handle: its sheet holds the only strong one, so the handle is empty once the sheet
+/// is gone. Holding ⌘Q repeats the action; without this each repeat would stack another question.
+#[derive(Default)]
+struct Asked(Option<WeakEntity<DontAsk>>);
+
+impl Global for Asked {}
+
+/// Opens the question in `window`, unless it is already on screen.
 pub fn open(window: &mut Window, cx: &mut App) {
+    if cx
+        .try_global::<Asked>()
+        .and_then(|asked| asked.0.as_ref())
+        .is_some_and(|dont_ask| dont_ask.upgrade().is_some())
+    {
+        return;
+    }
     let dont_ask = cx.new(|_| DontAsk::default());
+    cx.set_global(Asked(Some(dont_ask.downgrade())));
     window.open_dialog(cx, move |dialog, window, _| {
         let quit_dont_ask = dont_ask.clone();
         sheet(
@@ -75,7 +90,9 @@ impl Render for DontAsk {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{AnyWindowHandle, AppContext as _, Empty, TestAppContext, test::TestWindowExt as _};
+    use gpui_kit::{
+        AnyWindowHandle, AppContext as _, Empty, TestAppContext, component::WindowExt as _, test::TestWindowExt as _,
+    };
 
     use super::open;
     use crate::{screens::agents::testing::host, state::prefs::Prefs};
@@ -111,6 +128,40 @@ mod tests {
         let window = asked(cx);
         press(cx, window, "quit-now");
         assert!(!dont_ask_saved(cx), "a quit without Don't ask again keeps the question");
+    }
+
+    #[gpui_kit::test]
+    fn a_repeated_quit_while_the_question_is_open_stacks_no_second_one(cx: &mut TestAppContext) {
+        // Holding ⌘Q repeats the action: the second and third asks must not open more sheets.
+        let window = asked(cx);
+        cx.update_window(window, |_, window, cx| open(window, cx))
+            .expect("the window is open");
+        cx.update_window(window, |_, window, cx| open(window, cx))
+            .expect("the window is open");
+        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .expect("the window is open");
+        press(cx, window, "quit-cancel");
+        let still_open = cx
+            .update_window(window, |_, window, cx| window.has_active_dialog(cx))
+            .expect("the window is open");
+        assert!(
+            !still_open,
+            "one question: Cancel closes it and no other is left under it"
+        );
+    }
+
+    #[gpui_kit::test]
+    fn after_cancel_the_question_opens_again(cx: &mut TestAppContext) {
+        let window = asked(cx);
+        press(cx, window, "quit-cancel");
+        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .expect("the window is open");
+        cx.update_window(window, |_, window, cx| open(window, cx))
+            .expect("the window is open");
+        let open_again = cx
+            .update_window(window, |_, window, cx| window.has_active_dialog(cx))
+            .expect("the window is open");
+        assert!(open_again, "a closed question is not kept by the guard");
     }
 
     #[gpui_kit::test]

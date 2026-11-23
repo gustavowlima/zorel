@@ -16,12 +16,12 @@ pub mod your_day;
 
 use std::{collections::HashMap, rc::Rc};
 
-use gpui_kit::{base::input::TextareaState, *};
+use gpui_kit::{base::input::TextareaState, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::json;
 
 use self::{
-    feed::{HomeFeed, Section, feed},
+    feed::{HomeFeed, Scope, Section, feed_in},
     scope::{HomeScope, ScopeEvent},
 };
 use crate::{
@@ -49,6 +49,23 @@ use crate::{
         type_scale::{Step, TypeStep},
     },
 };
+
+/// The title strip's words for Home: "Início", or a project's new chat as the project's name with "Nova conversa"
+/// beside it (its context line).
+pub fn strip_words(project_name: Option<&str>) -> (String, Option<String>) {
+    match project_name {
+        None => (t!("nav.homeScreen").into_owned(), None),
+        Some(name) => (name.to_string(), Some(t!("nav.newChat").into_owned())),
+    }
+}
+
+/// Which feed Home shows: a project's new chat shows only that project, a new chat without one shows everything.
+fn feed_scope(project: Option<&str>) -> Scope {
+    match project {
+        None => Scope::All,
+        Some(_) => Scope::Project,
+    }
+}
 
 /// The context ring under the box.
 const RING_SIZE: f32 = 20.;
@@ -92,6 +109,27 @@ pub struct Home {
     _subscriptions: Vec<Subscription>,
 }
 
+/// Who a message starts its chat with: the scope's crew or single answer (`members`), then the agents it names with "@"
+/// that are in reach and not there yet (`named`), capped at what a chat holds.
+fn joining(scope: &HomeScope, store: &Store, text: &str) -> (Vec<String>, Vec<String>) {
+    let members: Vec<String> = scope.members(store).iter().map(|a| a.id.clone()).collect();
+    let callable = scope.callable(store);
+    let pairs: Vec<(&str, &str)> = callable.iter().map(|a| (a.id.as_str(), a.name.as_str())).collect();
+    let teams: Vec<(&str, &[String])> = crew::teams_in(&store.teams, scope.project_id())
+        .into_iter()
+        .map(|t| (t.name.as_str(), t.agent_ids.as_slice()))
+        .collect();
+    let mut named = crew::to_join(text, &members, &pairs, &teams);
+    named.truncate(CHAT_MEMBERS_MAX.saturating_sub(members.len()));
+    (members, named)
+}
+
+/// Why the box can't send yet: nobody is in the new chat and the message names nobody to answer. None when it can go.
+fn nobody_reason(scope: &HomeScope, store: &Store, text: &str) -> Option<String> {
+    let (members, named) = joining(scope, store, text);
+    (members.is_empty() && named.is_empty()).then(|| t!("home.nobody").into_owned())
+}
+
 impl Home {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let view = cx.entity().downgrade();
@@ -107,10 +145,18 @@ impl Home {
             // Who is working comes and goes with statuses; a run that finishes may bring something for the brief.
             cx.subscribe(&store, |this, _, _: &StatusChanged, cx| this.refresh(cx)),
             // Another project or person answering: forget the model picked for the last one and the draft chat.
-            cx.subscribe(&scope, |this, _, _: &ScopeEvent, cx| {
-                this.picked = None;
-                this.draft_chat = None;
-                cx.notify();
+            // A project with nobody yet goes to its page, where agents are added.
+            cx.subscribe(&scope, |this, scope, event: &ScopeEvent, cx| match event {
+                ScopeEvent::Changed => {
+                    this.picked = None;
+                    this.draft_chat = None;
+                    cx.notify();
+                }
+                ScopeEvent::AddAgents => {
+                    if let Some(id) = scope.read(cx).project_id().map(str::to_string) {
+                        cx.emit(HomeEvent::Navigate(Route::Project { id }));
+                    }
+                }
             }),
             // The person is here when the window gains focus (the engine learns their day from it).
             cx.observe_window_activation(window, |this, window, cx| {
@@ -144,7 +190,12 @@ impl Home {
         // Under the box (the prototype's controls row): project, who answers, the model, and at the far
         // right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
         let (bar_scope, picker) = (scope.clone(), model.clone());
+        // Nobody in the chat and nobody named: the box says so and Send waits.
+        let (nobody_scope, nobody_store) = (scope.clone(), store.clone());
         composer.update(cx, |c, _| {
+            let blocked: crate::screens::composer::Blocked =
+                Rc::new(move |text: &str, cx: &App| nobody_reason(nobody_scope.read(cx), nobody_store.read(cx), text));
+            c.set_blocked(blocked);
             c.set_tools(Rc::new(move |window, _| {
                 let p = theme::palette(window);
                 div()
@@ -285,15 +336,14 @@ impl Home {
         let store = self.store.read(cx);
         let scope = self.scope.read(cx);
         let project_id = scope.project_id().map(str::to_string);
-        let members: Vec<String> = scope.members(store).iter().map(|a| a.id.clone()).collect();
-        let callable = scope.callable(store);
-        let pairs: Vec<(&str, &str)> = callable.iter().map(|a| (a.id.as_str(), a.name.as_str())).collect();
-        let teams: Vec<(&str, &[String])> = crew::teams_in(&store.teams, project_id.as_deref())
-            .into_iter()
-            .map(|t| (t.name.as_str(), t.agent_ids.as_slice()))
-            .collect();
-        let mut named = crew::to_join(&draft.text, &members, &pairs, &teams);
-        named.truncate(CHAT_MEMBERS_MAX.saturating_sub(members.len()));
+        let (members, named) = joining(scope, store, &draft.text);
+        // The engine refuses a chat with no agent: the box keeps the text and says why (it also blocks Send).
+        if members.is_empty() && named.is_empty() {
+            let reason = t!("home.nobody").into_owned();
+            self.composer
+                .update(cx, |c, cx| c.restore(draft.text.clone(), reason, window, cx));
+            return;
+        }
         let mut choice = self.choice(cx);
         // Nobody yet: the first one named leads, and the chat takes its model.
         if members.is_empty()
@@ -361,6 +411,16 @@ impl Home {
     fn go(&self, route: Route, cx: &mut Context<Self>) {
         cx.emit(HomeEvent::Navigate(route));
     }
+
+    /// The project the box is set to (its new chat's project), for the title strip.
+    pub fn project_id(&self, cx: &App) -> Option<String> {
+        self.scope.read(cx).project_id().map(str::to_string)
+    }
+
+    /// The box's scope, observed by the root so the title strip redraws when the project changes.
+    pub fn scope(&self) -> &Entity<HomeScope> {
+        &self.scope
+    }
 }
 
 impl Render for Home {
@@ -386,12 +446,14 @@ impl Home {
             t!("home.greetingNamed", greeting = t!(part), name = name).into_owned()
         };
         let greeting = format!("{hello} · {}", format::weekday_date(now, format::lang()));
+        // A project's new chat drops the greeting, the date and the brief: only its own work shows.
+        let scope = feed_scope(self.scope.read(cx).project_id());
         // The model picker shows the new chat's choice: the person's pick, else "Automatic".
         let choice = self.choice(cx);
         self.model.update(cx, |m, cx| m.set_value(choice, cx));
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
-        let decided = feed(facts);
+        let decided = feed_in(scope, facts);
         // The starter card sits 22 under the controls row; sections keep their 40.
         let gap = if matches!(decided, HomeFeed::StartHere) {
             px(space::X5)
@@ -458,7 +520,14 @@ impl Home {
                                             .items_start()
                                             .gap(px(space::X1))
                                             .min_w_0()
-                                            .child(div().type_step(Step::Body).text_color(p.text_muted).child(greeting))
+                                            .when(scope == Scope::All, |d| {
+                                                d.child(
+                                                    div()
+                                                        .type_step(Step::Body)
+                                                        .text_color(p.text_muted)
+                                                        .child(greeting),
+                                                )
+                                            })
                                             // --text-display (GPUI has no letter-spacing for its -0.03em).
                                             .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
                                     )
@@ -529,5 +598,27 @@ mod draws {
         eprintln!("HOME two seconds: home {home}, orbit {orbit}");
         assert!(orbit >= 20, "the backdrop moves: {orbit}");
         assert_eq!(home, 0, "Home does not draw for the backdrop's frames");
+    }
+}
+
+#[cfg(test)]
+mod project_scope {
+    use rust_i18n::t;
+
+    use super::{Scope, feed_scope, strip_words};
+
+    #[test]
+    fn a_project_new_chat_is_titled_by_its_project_and_home_otherwise() {
+        assert_eq!(
+            strip_words(Some("apotek")),
+            ("apotek".to_string(), Some(t!("nav.newChat").into_owned()))
+        );
+        assert_eq!(strip_words(None), (t!("nav.homeScreen").into_owned(), None));
+    }
+
+    #[test]
+    fn only_a_project_new_chat_has_the_project_scope() {
+        assert_eq!(feed_scope(Some("p1")), Scope::Project);
+        assert_eq!(feed_scope(None), Scope::All);
     }
 }

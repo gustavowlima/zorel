@@ -1,7 +1,8 @@
 // A project's page (the web app's src/features/project.tsx): its tabs in the window strip (Overview, Agents, Tools) beside
 // "New chat". Overview: who works here (faces, each opens its agent), the project's chats (each opens), and what the
 // project is (name, folder, brief: the context every turn here receives), saved when changed. Agents: the agents that
-// live only in this project, and building one with AI for it. Tools: the connectors only this project's chats get
+// live only in this project, the global ones it adds (up to 8; removing one leaves it on the Agents screen), and building
+// one with AI for it. Tools: the connectors only this project's chats get
 // (tools.rs). On a team server, Overview also has who belongs (admins switch each member; owners and admins see every
 // project) and whether the agents' browser sign-ins are shared.
 mod tools;
@@ -19,12 +20,15 @@ use rust_i18n::t;
 use serde_json::{Value, json};
 
 use crate::screens::agents::{Go, NewAgentMenu, NewStyle, agent_row, request};
+use crate::ui::Action;
+use crate::ui::select::{Mark, OnPick, Select, SelectOption};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
     i18n::tn,
-    net::types::ChatStatus,
+    net::types::{Agent, ChatStatus},
     route::Route,
+    state::crew,
     state::store::{Method, Store},
     theme::{self, tokens},
     ui::{
@@ -387,16 +391,17 @@ impl ProjectPage {
         let Some(pr) = store.projects.iter().find(|p| p.id == self.id).cloned() else {
             return crate::ui::skeleton::rows("project-sk", 3, window, cx);
         };
-        // Who joins this project's chats: the crew the Agents screen assigns. Not capped at a chat's 8 here: the chips show
-        // the first 8 and "+N more" opens the Agents tab for the rest.
-        let team: Vec<(String, String, usize)> = crate::state::crew::project_crew(&pr.id, &store.agents, &store.teams)
-            .iter()
-            .filter_map(|id| {
-                store
-                    .agent(id)
-                    .map(|a| (a.id.clone(), a.name.clone(), store.tone(Some(&a.id))))
-            })
-            .collect();
+        // Who joins this project's chats: the crew (its own agents, the ones it adds, its teams'). Not capped at a chat's 8
+        // here: the chips show the first 8 and "+N more" opens the Agents tab for the rest.
+        let team: Vec<(String, String, usize)> =
+            crate::state::crew::project_crew(&pr.id, &pr.agent_ids, &store.agents, &store.teams)
+                .iter()
+                .filter_map(|id| {
+                    store
+                        .agent(id)
+                        .map(|a| (a.id.clone(), a.name.clone(), store.tone(Some(&a.id))))
+                })
+                .collect();
         let mut chats: Vec<_> = store
             .chats
             .chats
@@ -646,30 +651,80 @@ impl ProjectPage {
             .into_any_element()
     }
 
-    /// The agents that work only here: each row as on the Agents screen (Watch, its gear, its ⋯), and "New agent" for this
-    /// project (Build with AI, or a blank agent).
+    /// The Agents tab: the project's own agents (each row as on the Agents screen, and "New agent" for this project),
+    /// then the global ones it adds (remove takes one out, the agent stays).
     fn agents(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let go = Self::go(cx);
-        let (mine, last): (Vec<crate::net::types::Agent>, bool) = {
+        let (own, added, options, added_ids, teammates) = {
             let s = self.store.read(cx);
-            let mine = s
+            // Only global teammates can be added; the project's own agents are already here.
+            let in_reach = |a: &Agent| a.builtin.is_none() && a.archived_at.is_none() && a.project_id.is_none();
+            // Only ids that still name a global agent: a deleted agent's id must not take a place (or make the PATCH 404).
+            let added_ids: Vec<String> = s
+                .projects
+                .iter()
+                .find(|p| p.id == self.id)
+                .map(|p| p.agent_ids.clone())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|id| s.agent(id).is_some_and(in_reach))
+                .collect();
+            let own: Vec<Agent> = s
                 .agents
                 .iter()
                 .filter(|a| a.archived_at.is_none() && a.project_id.as_deref() == Some(self.id.as_str()))
                 .cloned()
+                .collect();
+            let added: Vec<Agent> = added_ids
+                .iter()
+                .filter_map(|id| s.agent(id))
+                .filter(|a| in_reach(a))
+                .cloned()
+                .collect();
+            let options: Vec<SelectOption> = s
+                .agents
+                .iter()
+                .filter(|a| in_reach(a) && !added_ids.contains(&a.id))
+                .map(|a| SelectOption {
+                    id: a.id.clone(),
+                    label: a.name.clone().into(),
+                    mark: Mark::Face(s.tone(Some(&a.id))),
+                    keys: crate::labels::model_keys(&a.model, &s.models),
+                    ..Default::default()
+                })
                 .collect();
             let teammates = s
                 .agents
                 .iter()
                 .filter(|a| a.builtin.is_none() && a.archived_at.is_none())
                 .count();
-            (mine, teammates == 1)
+            (own, added, options, added_ids, teammates)
         };
-        let rows: Vec<AnyElement> = mine
+        let last = teammates == 1;
+        let mut rows: Vec<AnyElement> = own
             .iter()
-            .map(|a| agent_row(&self.store, a, last, &go, window, cx))
+            .map(|a| agent_row(&self.store, a, last, &go, None, window, cx))
             .collect();
+        rows.extend(added.iter().map(|a| {
+            let remove = self.remove_from_project(a.id.clone(), &added_ids);
+            agent_row(&self.store, a, last, &go, Some(remove), window, cx)
+        }));
+        let full = added_ids.len() >= crew::PROJECT_AGENTS_MAX;
+        let add: Option<AnyElement> = if full {
+            Some(
+                div()
+                    .id("project-add-full")
+                    .type_size(Step::Body)
+                    .text_color(p.text_muted)
+                    .child(t!("project.addFull", max = crew::PROJECT_AGENTS_MAX).into_owned())
+                    .into_any_element(),
+            )
+        } else if options.is_empty() {
+            None
+        } else {
+            Some(self.add_agent_select(options, added_ids))
+        };
         let new_agent = NewAgentMenu::new("project-new-agent", Some(self.id.clone()), NewStyle::Full, go.clone())
             .importing(self.store.clone());
         div()
@@ -680,7 +735,9 @@ impl ProjectPage {
                 div()
                     .flex()
                     .items_center()
+                    .gap(px(space::X2))
                     .child(crate::ui::layout::heading(p, t!("project.ownAgents").into_owned()).flex_1())
+                    .children(add)
                     .child(new_agent),
             )
             .child(if rows.is_empty() {
@@ -697,6 +754,52 @@ impl ProjectPage {
                 crate::screens::settings::list(String::new(), rows, 52., p).into_any_element()
             })
             .into_any_element()
+    }
+
+    /// "Add agent": the global agents not here yet, picked from a search; the pick saves the project's list (8 at most).
+    fn add_agent_select(&self, options: Vec<SelectOption>, current: Vec<String>) -> AnyElement {
+        let (store, project) = (self.store.clone(), self.id.clone());
+        let pick: OnPick = Rc::new(move |agent_id: &str, _, cx: &mut App| {
+            if let Some(ids) = crew::with_project_agent(&current, agent_id) {
+                store
+                    .update(cx, |s, cx| {
+                        s.write(
+                            Method::Patch,
+                            format!("/api/projects/{project}"),
+                            json!({ "agentIds": ids }),
+                            cx,
+                        )
+                    })
+                    .detach();
+            }
+        });
+        Select::new(
+            "project-add-agent",
+            t!("project.addAgent").into_owned(),
+            options,
+            String::new(),
+            pick,
+        )
+        .search(t!("project.addAgent").into_owned())
+        .into_any_element()
+    }
+
+    /// Takes an agent the project adds out of its list (the agent itself stays on the Agents screen).
+    fn remove_from_project(&self, agent_id: String, current: &[String]) -> Action {
+        let (store, project) = (self.store.clone(), self.id.clone());
+        let ids = crew::without_project_agent(current, &agent_id);
+        Rc::new(move |_: &mut Window, cx: &mut App| {
+            store
+                .update(cx, |s, cx| {
+                    s.write(
+                        Method::Patch,
+                        format!("/api/projects/{project}"),
+                        json!({ "agentIds": ids }),
+                        cx,
+                    )
+                })
+                .detach();
+        })
     }
 }
 
@@ -739,7 +842,7 @@ mod tests {
         let ids: Vec<String> = (1..=9).map(|i| format!("a{i}")).collect();
         let store = store(cx, |s| {
             s.loaded = true;
-            // The crew is the agents the Agents screen put in this project (projectId), not a list on the project.
+            // The crew is the agents this project owns (projectId) plus the ones it adds (agentIds), as the Agents tab shows.
             s.agents = ids
                 .iter()
                 .map(|id| {
@@ -782,5 +885,78 @@ mod tests {
     #[gpui_kit::test]
     async fn the_team_shows_eight_faces_and_more_opens_the_agents_tab(cx: &mut TestAppContext) {
         team_shows_eight_then_more_opens_the_agents_tab(cx);
+    }
+
+    /// A global agent the project adds is listed on its Agents tab, with a ⋯ menu to take it out (the agent stays).
+    #[gpui_kit::test]
+    async fn an_added_agent_is_listed_on_the_agents_tab(cx: &mut TestAppContext) {
+        let store = store(cx, |s| {
+            s.loaded = true;
+            s.agents = vec![agent("g1")];
+            s.projects = vec![
+                serde_json::from_value(json!({
+                    "id": "p1", "name": "Atlas", "brief": "", "path": null, "agentIds": ["g1"], "teamIds": [],
+                    "sharedBrowser": false, "createdAt": 0
+                }))
+                .expect("a project"),
+            ];
+        });
+        let slot: Rc<RefCell<Option<Entity<ProjectPage>>>> = Rc::new(RefCell::new(None));
+        let keep = slot.clone();
+        let window = host(cx, move |window, cx| {
+            let page = cx.new(|cx| ProjectPage::new(store.clone(), "p1".into(), window, cx));
+            *keep.borrow_mut() = Some(page.clone());
+            page
+        });
+        let page = slot.borrow().clone().expect("the page is made");
+        page.update(cx, |p, cx| {
+            p.tab = 1;
+            cx.notify();
+        });
+        frame(cx, window);
+        assert!(
+            window_has(cx, window, "agent-nav-g1"),
+            "the added agent is on the Agents tab"
+        );
+        assert!(
+            window_has(cx, window, "agent-more-btn-g1"),
+            "and its ⋯ menu offers Remove from project"
+        );
+    }
+
+    #[gpui_kit::test]
+    async fn a_deleted_agent_does_not_fill_the_project_list(cx: &mut TestAppContext) {
+        // Seven ids name agents that were deleted; with the one live agent the list holds one, so it is not full.
+        let mut ids: Vec<String> = (1..=7).map(|i| format!("gone{i}")).collect();
+        ids.push("g1".into());
+        let store = store(cx, |s| {
+            s.loaded = true;
+            s.agents = vec![agent("g1")];
+            s.projects = vec![
+                serde_json::from_value(json!({
+                    "id": "p1", "name": "Atlas", "brief": "", "path": null, "agentIds": ids, "teamIds": [],
+                    "sharedBrowser": false, "createdAt": 0
+                }))
+                .expect("a project"),
+            ];
+        });
+        let slot: Rc<RefCell<Option<Entity<ProjectPage>>>> = Rc::new(RefCell::new(None));
+        let keep = slot.clone();
+        let window = host(cx, move |window, cx| {
+            let page = cx.new(|cx| ProjectPage::new(store.clone(), "p1".into(), window, cx));
+            *keep.borrow_mut() = Some(page.clone());
+            page
+        });
+        let page = slot.borrow().clone().expect("the page is made");
+        page.update(cx, |p, cx| {
+            p.tab = 1;
+            cx.notify();
+        });
+        frame(cx, window);
+        assert!(
+            !window_has(cx, window, "project-add-full"),
+            "deleted ids do not count toward the eight"
+        );
+        assert!(window_has(cx, window, "agent-nav-g1"), "the live agent is still listed");
     }
 }

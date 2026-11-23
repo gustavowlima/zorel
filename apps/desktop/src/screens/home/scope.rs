@@ -13,6 +13,7 @@ use crate::{
     state::{crew, store::Store},
     theme::{self, tokens},
     ui::{
+        button::{Button, Size, Variant},
         face::{self, AgentFace},
         select::{Mark, OnPick, Select, SelectOption},
         space,
@@ -23,6 +24,8 @@ use crate::{
 pub enum ScopeEvent {
     /// The project or who answers changed.
     Changed,
+    /// The project has nobody in its chats yet: go to its page to add agents.
+    AddAgents,
 }
 
 impl EventEmitter<ScopeEvent> for HomeScope {}
@@ -83,19 +86,25 @@ impl HomeScope {
         crew::callable(&store.agents, self.project_id.as_deref())
     }
 
-    /// The project's crew, as the Agents screen assigns it, up to what a chat holds.
+    /// The project's crew (its own agents, the ones it adds, its teams'), up to what a chat holds.
     fn crew<'a>(&self, store: &'a Store) -> Vec<&'a Agent> {
         let Some(project_id) = self.project_id.as_deref() else {
             return Vec::new();
         };
-        crew::project_crew(project_id, &store.agents, &store.teams)
+        let added = store
+            .projects
+            .iter()
+            .find(|p| p.id == project_id)
+            .map(|p| p.agent_ids.clone())
+            .unwrap_or_default();
+        crew::project_crew(project_id, &added, &store.agents, &store.teams)
             .iter()
             .take(crew::CHAT_MEMBERS_MAX)
             .filter_map(|id| store.agent(id))
             .collect()
     }
 
-    /// Who answers outside a crew: the one picked here, else the one used last.
+    /// Who answers outside a crew: the one picked here, else the one used last (outside a project; inside one, nobody).
     fn single<'a>(&self, store: &'a Store) -> Option<&'a Agent> {
         let callable = self.callable(store);
         if let Some(chosen) = self
@@ -107,7 +116,7 @@ impl HomeScope {
         }
         let ids: Vec<&str> = callable.iter().map(|a| a.id.as_str()).collect();
         let chats: Vec<&Chat> = store.chats.chats.iter().collect();
-        crew::last_used(&chats, &ids).and_then(|id| store.agent(&id))
+        crew::default_answer(self.project_id.as_deref(), &chats, &ids).and_then(|id| store.agent(&id))
     }
 
     /// Who the chat starts with: the crew, else the single agent.
@@ -160,9 +169,9 @@ impl HomeScope {
         .search(t!("home.searchProjects").into_owned());
         let crew = self.crew(store);
         let who: AnyElement = match crew.as_slice() {
-            [] if self.single(store).is_none() => div().into_any_element(),
+            // Nobody in the chat: who answers is picked here (none is chosen for a project), and a project offers to add agents.
             [] => {
-                let options = self
+                let options: Vec<SelectOption> = self
                     .callable(store)
                     .iter()
                     .map(|a| SelectOption {
@@ -173,14 +182,35 @@ impl HomeScope {
                         ..Default::default()
                     })
                     .collect();
-                let view = cx.entity().downgrade();
-                let pick: OnPick = Rc::new(move |id, _, cx| {
-                    let _ = view.update(cx, |this, cx| this.pick_agent(id.to_string(), cx));
-                });
-                let single = self.single(store).map(|a| a.id.clone()).unwrap_or_default();
-                Select::new("who-answers", t!("home.whoAnswers").into_owned(), options, single, pick)
-                    .search(t!("home.searchAgents").into_owned())
-                    .into_any_element()
+                let in_project = self.project_id.is_some();
+                if options.is_empty() && !in_project {
+                    div().into_any_element()
+                } else {
+                    let mut row = div().flex().items_center().gap(px(space::X1)).min_w_0();
+                    if !options.is_empty() {
+                        let view = cx.entity().downgrade();
+                        let pick: OnPick = Rc::new(move |id, _, cx| {
+                            let _ = view.update(cx, |this, cx| this.pick_agent(id.to_string(), cx));
+                        });
+                        let single = self.single(store).map(|a| a.id.clone()).unwrap_or_default();
+                        row = row.child(
+                            Select::new("who-answers", t!("home.whoAnswers").into_owned(), options, single, pick)
+                                .search(t!("home.searchAgents").into_owned()),
+                        );
+                    }
+                    if in_project {
+                        let view = cx.entity().downgrade();
+                        row = row.child(
+                            Button::new("home-add-agents", t!("home.addAgents").into_owned())
+                                .variant(Variant::Secondary)
+                                .size(Size::Sm)
+                                .on_click(move |_, _, cx| {
+                                    let _ = view.update(cx, |_, cx| cx.emit(ScopeEvent::AddAgents));
+                                }),
+                        );
+                    }
+                    row.into_any_element()
+                }
             }
             crew => {
                 let one = crew.len() == 1;

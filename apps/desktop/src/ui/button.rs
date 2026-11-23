@@ -184,6 +184,12 @@ impl Button {
         self
     }
 
+    /// No tooltip, still named for screen readers (the name is its accessibility label).
+    pub fn without_tooltip(mut self) -> Self {
+        self.tooltip = None;
+        self
+    }
+
     pub fn variant(mut self, variant: Variant) -> Self {
         self.variant = variant;
         self

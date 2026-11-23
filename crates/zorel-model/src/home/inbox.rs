@@ -21,7 +21,8 @@ fn names(agents: &[ProposedAgent]) -> String {
     agents.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", ")
 }
 
-/// A card's title: a proposal worded from its data, else the engine's summary, else "<agent> wants to use <tool>".
+/// A card's title: a proposal worded from its data, else the server's own words for the request (`title`, in the
+/// interface language), else the engine's summary, else "<agent> wants to use <tool>".
 pub fn title(a: &Approval, by: &str) -> String {
     match &a.proposal {
         Some(ProposalOf::Create { agents }) if agents.len() == 1 => {
@@ -35,6 +36,17 @@ pub fn title(a: &Approval, by: &str) -> String {
         )
         .into_owned(),
         Some(ProposalOf::Update { name }) => t!("approval.proposesChanges", agent = by, name = name).into_owned(),
+        None if a.title.is_some() => {
+            let phrase = a.title.as_ref().expect("checked by the guard");
+            let params: Vec<(String, String)> = phrase
+                .params
+                .iter()
+                .flatten()
+                .map(|(name, value)| (name.clone(), value.as_str().to_string()))
+                .collect();
+            let action = crate::i18n::phrase(phrase.key.as_str(), &params);
+            t!("approval.wantsAction", agent = by, title = action).into_owned()
+        }
         None if !a.summary.is_empty() => a.summary.clone(),
         None => t!("approval.wantsTo", agent = by, tool = a.tool).into_owned(),
     }
@@ -220,5 +232,31 @@ mod tests {
                 questions: 0
             }
         );
+    }
+
+    #[test]
+    fn a_request_card_is_worded_by_the_server_in_the_interface_language() {
+        // The engine's summary is English; the server's own title for the request is translated here.
+        let mut access = approval(
+            "tool",
+            None,
+            json!(null),
+            "Frontend asks to use full access",
+            "zorel_request_access",
+        );
+        access.title = serde_json::from_value(json!({
+            "key": "approval.titles.accessHosts",
+            "params": { "sites": "registry.npmjs.org" }
+        }))
+        .expect("a phrase");
+        // The card is the whole sentence with the agent's name, in the current language (no global switch here).
+        let action = rust_i18n::t!("approval.titles.accessHosts", sites = "registry.npmjs.org").into_owned();
+        let expected = rust_i18n::t!("approval.wantsAction", agent = "Frontend", title = action).into_owned();
+        assert_eq!(title(&access, "Frontend"), expected);
+        assert!(
+            expected.starts_with("Frontend "),
+            "the agent's name leads the card: {expected}"
+        );
+        assert!(expected.contains("registry.npmjs.org"));
     }
 }

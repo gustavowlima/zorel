@@ -29,13 +29,30 @@ pub enum Phase {
 }
 
 /// What a check the person asked for said (About › Check for updates): the feed has no newer release, it has one, the
-/// check failed, or there is no feed to ask (a dev build, or no update model).
+/// check failed, there is no feed to ask (a dev build, or no update model), or the app is installed but its build has
+/// no feed, so it can never update itself (the person gets the new version from the site).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
     Latest,
     Found,
     Failed,
     Unsupported,
+    NoFeed,
+}
+
+/// The answer when there is no manager: an installed Zorel built without a feed gets `NoFeed`; a dev build (not
+/// installed), or an installed one whose feed is set, gets `Unsupported`.
+fn answer_without_manager(installed: bool, has_feed: bool) -> Answer {
+    if installed && !has_feed {
+        Answer::NoFeed
+    } else {
+        Answer::Unsupported
+    }
+}
+
+/// Whether this process runs from an installed Velopack release (its manifest is where Velopack puts it).
+fn installed() -> bool {
+    velopack::locator::auto_locate_app_manifest(velopack::locator::LocationContext::FromCurrentExe).is_ok()
 }
 
 /// What a check's result says (`Updates::checked` acts on the same result).
@@ -319,7 +336,8 @@ impl Updates {
     /// (a dev build) nothing is asked.
     pub fn check(&mut self, cx: &mut Context<Self>) -> Task<Answer> {
         let Some(manager) = self.manager.clone() else {
-            return Task::ready(Answer::Unsupported);
+            let has_feed = FEED.is_some_and(|feed| !feed.trim().is_empty());
+            return Task::ready(answer_without_manager(installed(), has_feed));
         };
         cx.spawn(async move |this, cx| {
             let checked = cx
@@ -485,6 +503,17 @@ mod tests {
         let model = cx.update(|cx| cx.new(|cx| super::Updates::new(None, cx)));
         let check = cx.update(|cx| model.update(cx, |updates, cx| updates.check(cx)));
         assert_eq!(check.await, Answer::Unsupported);
+    }
+
+    #[test]
+    fn an_installed_build_without_a_feed_says_so_and_a_dev_build_says_unsupported() {
+        // Installed, no feed built in: it can never update itself, so the person is told to download the new version.
+        assert_eq!(super::answer_without_manager(true, false), Answer::NoFeed);
+        // A dev build (not installed) has nothing to ask, feed or not.
+        assert_eq!(super::answer_without_manager(false, false), Answer::Unsupported);
+        assert_eq!(super::answer_without_manager(false, true), Answer::Unsupported);
+        // Installed with a feed but no manager (the manager failed): not a missing feed.
+        assert_eq!(super::answer_without_manager(true, true), Answer::Unsupported);
     }
 
     #[gpui_kit::test]

@@ -205,6 +205,9 @@ impl Root {
         .detach();
         let home = cx.new(|cx| Home::new(store.clone(), window, cx));
         self.wire(&home, false, |HomeEvent::Navigate(r)| r, window, cx);
+        // The strip follows the box's project: it redraws when the scope changes, not on every store change.
+        let scope = home.read(cx).scope().clone();
+        cx.observe(&scope, |_, _, cx| cx.notify()).detach();
         let sidebar = cx.new(|cx| Sidebar::new(store.clone(), cx));
         cx.subscribe_in(
             &sidebar,
@@ -943,6 +946,7 @@ impl Root {
         let step = |forward: bool, id: &'static str, icon: IconName, name: String, enabled: bool| {
             let root = root.clone();
             Button::icon_only(id, icon, name)
+                .without_tooltip()
                 .variant(Variant::Ghost)
                 .size(btn::Size::Sm)
                 .disabled(!enabled)
@@ -1219,7 +1223,13 @@ impl Root {
                 .unwrap_or_default()
         };
         match &self.route {
-            Route::Home { .. } => Header::new(t!("nav.homeScreen").into_owned()),
+            // A project's new chat is titled by the project, the box's project (it can change there, so Home is read).
+            Route::Home { .. } => {
+                let project = self.home.as_ref().and_then(|h| h.read(cx).project_id(cx));
+                let name = project.and_then(|id| store.projects.iter().find(|p| p.id == id).map(|p| p.name.clone()));
+                let (title, context) = crate::screens::home::strip_words(name.as_deref());
+                Header::new(title).when_some(context, |h, c| h.context(c))
+            }
             // A page's tabs sit in the strip, beside its title.
             Route::Usage { .. } => Header::new(t!("usage.title").into_owned())
                 .when_some(self.usage.as_ref(), |h, u| {
