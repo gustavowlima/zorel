@@ -28,8 +28,16 @@ impl Render for Transcript {
                 None => feed.render_row(ix, window, cx),
             }
         })
+        .with_list_style(first_row_top())
         .flex_1()
     }
+}
+
+/// The space above the first message: X6 (24 px) in all, the row's own X2_5 included, so the conversation starts at the
+/// top with the column's side gutter and no strip above it (spec 026, R2). The list adds this to row 0 only.
+fn first_row_top() -> StyleRefinement {
+    let mut top = div().pt(px(space::X3_5));
+    top.style().clone()
 }
 
 /// The transcript's place in the chat's column: the room the bottom leaves. A cached view is laid out from this style

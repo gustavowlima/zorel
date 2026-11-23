@@ -90,6 +90,14 @@ fn doing_key(tool: &str) -> &'static str {
     }
 }
 
+/// Frees a frame from GPUI's image cache and sprite atlas (it was decoded into both once it showed).
+fn free_image(old: Arc<Image>, window: &mut Window, cx: &mut App) {
+    if let Some(rendered) = old.clone().get_render_image(window, cx) {
+        cx.drop_image(rendered, Some(window));
+    }
+    old.remove_asset(cx);
+}
+
 /// A key as Playwright names it ("Control+A", "Enter"); printable text without modifiers goes as text.
 fn key_frame(k: &Keystroke) -> Option<Value> {
     let m = &k.modifiers;
@@ -140,7 +148,12 @@ pub struct Browser {
     yours: bool,
     masked: bool,
     may_control: bool,
+    /// The newest frame received; it may still be decoding.
     frame: Option<Arc<Image>>,
+    /// The frame on screen. It stays until `frame` is decoded, so the page never goes blank between frames.
+    shown: Option<Arc<Image>>,
+    /// Frames replaced before they were shown or released; freed from GPUI's cache on the next render.
+    retired: Vec<Arc<Image>>,
     previews: HashMap<String, Arc<Image>>,
     /// The agent at work now, until a while after its last action.
     act: Option<Act>,
@@ -161,6 +174,8 @@ pub struct Browser {
     _reader: Task<()>,
     _previews: Task<()>,
     _subscription: Subscription,
+    /// Frees the frames on screen when the panel is released (kept: dropping it cancels the callback).
+    _released: Subscription,
 }
 
 impl Browser {
@@ -197,6 +212,7 @@ impl Browser {
                 }
             }
         });
+        let released = cx.on_release_in(window, |this, window, cx| this.release_frames(window, cx));
         Self {
             store,
             up,
@@ -206,6 +222,8 @@ impl Browser {
             masked: false,
             may_control: true,
             frame: None,
+            shown: None,
+            retired: Vec::new(),
             previews: HashMap::new(),
             act: None,
             error: None,
@@ -220,6 +238,7 @@ impl Browser {
             _reader: reader,
             _previews: previews,
             _subscription: sub,
+            _released: released,
         }
     }
 
@@ -269,9 +288,50 @@ impl Browser {
             .unwrap_or_else(|| YOU.into())
     }
 
+    fn is_shown(&self, frame: &Arc<Image>) -> bool {
+        self.shown.as_ref().is_some_and(|s| Arc::ptr_eq(s, frame))
+    }
+
+    /// Swaps in the newest frame once it has decoded, and frees the frames it replaced from GPUI's image
+    /// cache and sprite atlas. Needs the window, so it runs on render, not when the frame arrives.
+    fn settle_frames(&mut self, window: &mut Window, cx: &mut App) {
+        if let Some(next) = self.frame.clone()
+            && !self.is_shown(&next)
+            && next.clone().get_render_image(window, cx).is_some()
+            && let Some(old) = self.shown.replace(next)
+        {
+            self.retired.push(old);
+        }
+        for old in self.retired.drain(..) {
+            free_image(old, window, cx);
+        }
+    }
+
+    /// The panel closed: the frames on screen and the newest one leave GPUI's caches too.
+    fn release_frames(&mut self, window: &mut Window, cx: &mut App) {
+        // The shown and retired frames were painted, so they also leave the atlas: `free_image` does that while they
+        // are still cached (the frame on screen may be the same image as `frame`).
+        let painted = self.shown.take().into_iter().chain(self.retired.drain(..));
+        for old in painted {
+            free_image(old, window, cx);
+        }
+        // The newest frame may never have decoded or shown. Nothing was painted from it, so dropping its cache entry
+        // is enough; decoding it just to free it would be wasted work.
+        if let Some(newest) = self.frame.take() {
+            newest.remove_asset(cx);
+        }
+    }
+
     fn take(&mut self, event: Down, cx: &mut Context<Self>) {
         match event {
-            Down::Frame(bytes) => self.frame = Some(Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes))),
+            Down::Frame(bytes) => {
+                let next = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                if let Some(old) = self.frame.replace(next)
+                    && !self.is_shown(&old)
+                {
+                    self.retired.push(old);
+                }
+            }
             Down::Closed => self.error = Some(t!("browser.empty").into_owned()),
             Down::Message(m) => match m["t"].as_str() {
                 Some("state") => {
@@ -795,7 +855,13 @@ impl Browser {
                 )
                 .into_any_element()
         } else {
+            self.settle_frames(window, cx);
             let frame = self.frame.clone();
+            // The frame on screen shows under the newest one only while the newest is still decoding.
+            let shown = self
+                .shown
+                .clone()
+                .filter(|s| !frame.as_ref().is_some_and(|f| Arc::ptr_eq(f, s)));
             let pointer = self.pointer(p, cx);
             div()
                 .id("browser-page")
@@ -810,6 +876,9 @@ impl Browser {
                 .bg(p.bg_code)
                 .cursor_pointer()
                 .child(canvas(move |b, _, _| page_bounds.set(b), |_, _, _, _| {}).absolute().size_full())
+                .when_some(shown, |d, f| {
+                    d.child(img(f).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))
+                })
                 .when_some(frame, |d, f| d.child(img(f).size_full().object_fit(ObjectFit::Contain)))
                 .when(self.masked, |d| {
                     d.child(
@@ -874,17 +943,20 @@ impl Browser {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .text_color(p.text_secondary)
                             .child(t!("browser.youHold").into_owned()),
                     )
                     .child(
-                        Button::new("browser-release", t!("browser.handBack").into_owned())
-                            .variant(Variant::Secondary)
-                            .size(Size::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.send(json!({ "t": "release" }));
-                                cx.notify();
-                            })),
+                        div().flex_shrink_0().child(
+                            Button::new("browser-release", t!("browser.handBack").into_owned())
+                                .variant(Variant::Secondary)
+                                .size(Size::Sm)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.send(json!({ "t": "release" }));
+                                    cx.notify();
+                                })),
+                        ),
                     )
                     .into_any_element(),
             )

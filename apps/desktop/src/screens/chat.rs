@@ -535,6 +535,11 @@ impl ChatScreen {
         if matches!(event, SubscribeChatItem::Remembered { .. }) {
             self.store.update(cx, |s, cx| s.reload_memories(cx));
         }
+        // An agent's own copy in this chat was dropped (its turn ended with nothing in it): read the chats again, so
+        // its card goes without reopening the chat.
+        if matches!(event, SubscribeChatItem::WorktreeRemoved { .. }) {
+            self.store.update(cx, |s, cx| s.reload_chats(cx));
+        }
         let known: HashSet<String> = self.feed.log.borrow().messages.iter().map(|m| m.id.clone()).collect();
         self.feed.log.borrow_mut().apply(event);
         if ended {
@@ -858,83 +863,12 @@ impl ChatScreen {
             .collect()
     }
 
-    /// The conversation's header (prototype): the lead's face with its glow, its name, its role and when it joined, and
-    /// "Waiting for you" (icon and word) while a decision is open. None for a chat with nobody.
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let p = theme::palette(window);
-        let store = self.store.read(cx);
-        let chat = store.chat(&self.chat_id)?;
-        let agent = store.agent(chat.agent_ids.first()?)?;
-        let since = format::time(chat.created_at, format::now_ms(), format::lang());
-        let line = if agent.title.is_empty() {
-            t!("chat.header.since", time = since).into_owned()
-        } else {
-            t!("chat.header.role", role = agent.title, time = since).into_owned()
-        };
-        let waiting = !self.feed.log.borrow().approvals.is_empty();
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X2))
-                .w_full()
-                .max_w(px(crate::ui::layout::PAGE_W))
-                .mx_auto()
-                .px(px(space::X6))
-                .pt(px(space::X10))
-                .child(
-                    AgentFace::new(
-                        SharedString::from(format!("chat-head-face-{}", agent.id)),
-                        store.tone(Some(&agent.id)),
-                    )
-                    .size(face::FACE_M)
-                    .glow(true),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(space::X0_5))
-                        .child(
-                            div()
-                                .truncate()
-                                .type_size(TypeScale::Body)
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(p.text)
-                                .child(agent.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .type_size(TypeScale::Small)
-                                .text_color(p.text_muted)
-                                .child(line),
-                        ),
-                )
-                .when(waiting, |r| {
-                    r.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(space::X1_5))
-                            .type_size(TypeScale::Small)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(p.warning)
-                            .child(icon(IconName::CircleAlert, icon::XS))
-                            .child(t!("approval.waiting").into_owned()),
-                    )
-                })
-                .into_any_element(),
-        )
-    }
-
     /// What waits above the box: approvals and questions of this chat and the queue (Stop is in the reply and the box).
     fn bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(window);
-        // The Builder's proposal is its card in the timeline, not a second card here.
+        // The Builder's proposal is its card in the timeline, not a second card here. A card whose decision this log
+        // missed is not open any more: the store (refreshed with every status) is the list of what still waits.
+        let store = self.store.read(cx);
         let approvals: Vec<_> = self
             .feed
             .log
@@ -942,6 +876,7 @@ impl ChatScreen {
             .approvals
             .iter()
             .filter(|a| self.feed.builder.borrow().is_none() || a.tool != "zorel_create_agent")
+            .filter(|a| store.is_open(&a.id))
             .cloned()
             .collect();
         let mut cards: Vec<AnyElement> = Vec::new();
@@ -1163,7 +1098,6 @@ impl ChatScreen {
             self.composer.update(cx, |c, cx| c.set_placeholder(hint, window, cx));
         }
         let bottom = self.bottom(window, cx);
-        let header = self.header(window, cx);
         let editor = self.editor(window, cx);
         let crew = self.crew_drawer(window, cx);
         let viewer = self.viewer(window, cx);
@@ -1204,7 +1138,6 @@ impl ChatScreen {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .children(header)
                     .child(self.transcript.clone().cached(transcript::place()))
                     .child(bottom),
             )
@@ -1248,6 +1181,17 @@ mod tests {
         assert_eq!(changed_span(&[1, 2, 3], &[1, 3]), (1..2, 0)); // removed
         assert_eq!(changed_span(&[1, 1], &[1, 1, 1]), (2..2, 1)); // repeats never overlap
         assert_eq!(changed_span::<i32>(&[], &[1, 2]), (0..0, 2)); // first snapshot
+    }
+
+    #[test]
+    fn a_dropped_copy_event_carries_its_agent() {
+        use crate::net::types::SubscribeChatItem;
+        let item: SubscribeChatItem = serde_json::from_value(serde_json::json!({
+            "_tag": "worktree-removed",
+            "agentId": "agent-1"
+        }))
+        .expect("a worktree-removed event");
+        assert!(matches!(item, SubscribeChatItem::WorktreeRemoved { ref agent_id } if agent_id == "agent-1"));
     }
 }
 
