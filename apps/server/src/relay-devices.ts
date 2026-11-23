@@ -51,5 +51,7 @@ export function deviceKeys(db: Database) {
 
 export const revokePhone = (db: Database, id: string) => db.query("UPDATE devices SET state = 'revoked' WHERE id = ? AND person_id = ?").run(id, LOCAL_ACTOR.id)
 
+export type PhoneRow = { id: string; name: string; kind: string; state: string; createdAt: number }
+
 export const listPhones = (db: Database) =>
-  db.query("SELECT id, name, kind, state, created_at AS createdAt FROM devices WHERE person_id = ? ORDER BY created_at").all(LOCAL_ACTOR.id)
+  db.query("SELECT id, name, kind, state, created_at AS createdAt FROM devices WHERE person_id = ? ORDER BY created_at").all(LOCAL_ACTOR.id) as PhoneRow[]

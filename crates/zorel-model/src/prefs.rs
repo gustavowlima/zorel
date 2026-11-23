@@ -36,16 +36,15 @@ pub struct Prefs {
     pub opening_seen: bool,
     /// The first agent is being made from the first run: once it exists, its ready screen shows.
     pub first_agent_pending: bool,
+    /// The first run was skipped ("Skip" on any of its steps): it is not shown again, even with no agent of the
+    /// person's own (app.rs `first_run`).
+    pub first_run_skipped: bool,
     /// What the person asked to be called on the first run (Home's greeting uses it); empty: no name.
     pub person_name: String,
     /// Keep the computer awake while plugged in (shell/system.rs).
     pub keep_awake: bool,
     /// Quit does not ask "Quit Zorel?" any more: the person ticked Don't ask again (shell/quit.rs, row 1.11).
     pub dont_ask_quit: bool,
-    /// Advanced mode (Settings › Appearance, parity owner decision 3): what Simple hides, the message box's / commands,
-    /// the technical details, the tokens metric and the context counts. Off (Simple) keeps everything in plain words.
-    /// Renamed from `dev_tools` with no migration: Zorel is in development, so an old prefs file just reads it as off.
-    pub advanced: bool,
     /// The action colour as `#rrggbb` (Settings › Appearance, parity 6.3); empty: the theme's blue. Checked by `check_accent`.
     pub accent: String,
     /// The messages written while a reply runs, per chat, waiting to be sent (parity 3.15: kept across chat switches,

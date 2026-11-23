@@ -547,6 +547,7 @@ interface OpenSession {
   readonly access: Access // §9.2: what the agent may do in `cwd` without asking
   readonly web: boolean // the agent's web permission: the engine's own search/fetch tools on or off
   readonly nativeSkills: boolean // the harness may use its own skills (the person's, its plugins'), not only Zorel's
+  readonly hosts?: ReadonlyArray<string> | undefined // sites the sandbox lets the shell reach, besides the default (Claude Code only)
   readonly approve: Approver // asks the person (the approval card) for a native call
 }
 

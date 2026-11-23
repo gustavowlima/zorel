@@ -5,14 +5,21 @@
 // Only two symbols (design spec phase 3 §2): @ opens what the screen offers (`set_sources`), an agent or a team (a
 // chip in its hue, "@handle" in the text); + opens a menu with everything else: attach files (⌘U), call someone, use
 // a skill (its list, searched as you type), and what the screen adds (`set_more`: summarize, a new chat, what
-// changed…). # and $ are plain text again; / at a line's start opens the commands only in Advanced mode (Settings).
+// changed…). # and $ are plain text again; / at a line's start opens the commands.
 // ↑/↓ move, Enter or Tab pick, Esc closes; the list enters with motion. Files can be attached by the + menu, Ctrl+U
 // (⌘U on macOS), a drop from the desktop, or a paste of files or an image.
-use std::{cell::Cell, path::PathBuf, rc::Rc};
+use std::{
+    cell::Cell,
+    ops::Range,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gpui_kit::{
     assets::IconName,
-    base::input::{InlineToken, InlineTokenContext, InputAccessibility, InputEvent, Textarea, TextareaState},
+    base::input::{
+        InlineToken, InlineTokenContext, InputAccessibility, InputContent, InputEvent, Paste, Textarea, TextareaState,
+    },
     prelude::FluentBuilder,
     *,
 };
@@ -81,20 +88,25 @@ pub enum Trigger {
     Mention,
     /// + › Use a skill: a skill (no symbol; the chip carries "$handle", as the server reads it).
     Skill,
-    /// `/` at a line's start, in Advanced mode: a command.
+    /// `/` at a line's start: a command.
     Command,
     /// The + button: what the box can do here.
     More,
 }
 
 impl Trigger {
-    /// The symbol that opens a menu as it's typed: @ always, / only in Advanced mode.
-    fn of(c: char, advanced: bool) -> Option<Self> {
+    /// The symbol that opens a menu as it's typed: @ names someone, / runs a command.
+    fn of(c: char) -> Option<Self> {
         match c {
             '@' => Some(Self::Mention),
-            '/' if advanced => Some(Self::Command),
+            '/' => Some(Self::Command),
             _ => None,
         }
+    }
+
+    /// The symbol a chip carries for this trigger: "$" for a skill, "@" for an agent or a team.
+    fn sigil(self) -> char {
+        if self == Self::Skill { '$' } else { '@' }
     }
 }
 
@@ -131,8 +143,8 @@ struct Menu {
 }
 
 /// The trigger the cursor is in: the run of non-space characters before it starts with @ (after a space or at the
-/// start), or with / at the start of a line when `dev`. Returns the trigger, where it starts and what's typed after it.
-fn trigger_at(text: &str, cursor: usize, dev: bool) -> Option<(Trigger, usize, &str)> {
+/// start), or with / at the start of a line. Returns the trigger, where it starts and what's typed after it.
+fn trigger_at(text: &str, cursor: usize) -> Option<(Trigger, usize, &str)> {
     let before = text.get(..cursor)?;
     let start = before
         .char_indices()
@@ -141,7 +153,7 @@ fn trigger_at(text: &str, cursor: usize, dev: bool) -> Option<(Trigger, usize, &
         .map_or(0, |(i, c)| i + c.len_utf8());
     let word = &before[start..];
     let first = word.chars().next()?;
-    let trigger = Trigger::of(first, dev)?;
+    let trigger = Trigger::of(first)?;
     if trigger == Trigger::Command && start > 0 && !before[..start].ends_with('\n') {
         return None;
     }
@@ -337,21 +349,62 @@ impl Composer {
 
     /// Puts text in the box (a rewound message) and focuses it.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.text.update(cx, |t, cx| t.set_value(text, window, cx));
+        let content = self.content_with_chips(&text, cx);
+        self.text.update(cx, |t, cx| t.set_value(content, window, cx));
         self.error = None;
         self.focus(window, cx);
         cx.notify();
     }
 
+    /// Puts a queued message back in the box, its text and its files, and focuses it. The files replace the box's
+    /// (as the text does), so a message edited from the queue comes back whole.
+    pub fn set_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
+        for path in &self.files {
+            release_picture(path, cx);
+        }
+        self.files = draft.files;
+        self.set_text(draft.text, window, cx);
+    }
+
+    /// What the box holds now: its text and its files (read by the tests).
+    #[cfg(test)]
+    pub fn draft(&self, cx: &App) -> Draft {
+        Draft {
+            text: self.text.read(cx).value().to_string(),
+            files: self.files.clone(),
+        }
+    }
+
     pub fn restore(&mut self, text: String, error: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.text.update(cx, |t, cx| t.set_value(text, window, cx));
+        let content = self.content_with_chips(&text, cx);
+        self.text.update(cx, |t, cx| t.set_value(content, window, cx));
         self.error = Some(error);
         cx.notify();
     }
 
+    /// The text as a typed message holds it: each `@handle` or `$handle` that the screen offers becomes its chip again.
+    /// A queued, edited or returned message keeps only its text, so its chips come back from what the screen offers now.
+    fn content_with_chips(&self, text: &str, cx: &App) -> InputContent {
+        let mut content = InputContent::new(text.to_string());
+        let Some(sources) = self.sources.as_ref() else {
+            return content;
+        };
+        for trigger in [Trigger::Mention, Trigger::Skill] {
+            let sigil = trigger.sigil();
+            for option in sources(trigger, cx) {
+                for range in handle_spans(text, sigil, &option.id) {
+                    // A span that overlaps a chip already placed stays plain text.
+                    if let Ok(next) = content.clone().with_token(range, mention_token(trigger, &option)) {
+                        content = next;
+                    }
+                }
+            }
+        }
+        content
+    }
+
     /// The text changed: open, narrow or close the menu for the trigger under the cursor.
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let dev = crate::state::prefs::Prefs::get(cx).advanced;
         let state = self.text.read(cx);
         let (value, cursor) = (state.value().to_string(), state.cursor());
         // A list opened from + keeps following what's typed after it opened, until a space ends it.
@@ -365,7 +418,7 @@ impl Composer {
         let found = self
             .sources
             .clone()
-            .zip(forced.or_else(|| trigger_at(&value, cursor, dev).map(|(t, s, q)| (t, s, q.to_string()))));
+            .zip(forced.or_else(|| trigger_at(&value, cursor).map(|(t, s, q)| (t, s, q.to_string()))));
         self.menu = found.and_then(|(sources, (trigger, start, query))| {
             let options = rank(sources(trigger, cx), &query);
             let selected = self
@@ -419,20 +472,9 @@ impl Composer {
                     t.set_value(next, window, cx);
                 }
                 (None, trigger) => {
-                    let sigil = if trigger == Trigger::Skill { '$' } else { '@' };
-                    let mark = match option.mark {
-                        Mark::Face(tone) => format!("face:{tone}"),
-                        Mark::Icon(_) => "plain".to_string(),
-                    };
-                    // A skill's chip says what it is ("Skill: Post de lançamento"); the text keeps "$handle".
-                    let label = if trigger == Trigger::Skill {
-                        t!("composer.skillChip", name = option.label).into_owned()
-                    } else {
-                        option.label.clone()
-                    };
-                    let token = InlineToken::new(format!("{mark}|{}", option.id), format!("{sigil}{}", option.id))
-                        .with_label(label);
-                    if t.replace_range_with_token(range, token, window, cx).is_ok() {
+                    if t.replace_range_with_token(range, mention_token(trigger, &option), window, cx)
+                        .is_ok()
+                    {
                         t.insert(" ", window, cx);
                     }
                 }
@@ -532,6 +574,9 @@ impl Composer {
             typed
         };
         let files = std::mem::take(&mut self.files);
+        for path in &files {
+            release_picture(path, cx);
+        }
         self.error = None;
         self.menu = None;
         self.text.update(cx, |t, cx| t.set_value("", window, cx));
@@ -590,17 +635,13 @@ impl Composer {
         cx.notify();
     }
 
-    /// A paste of files, or of a copied image, attaches them and returns true (the text paste is then left out). A
-    /// clipboard with text, or with nothing to attach, returns false and the paste goes on as text.
+    /// A paste of files or of a copied image attaches them. It returns true when the text paste must be left out: only
+    /// for files, whose names come as text too. A picture keeps its text (a copy from a page or an office app may carry
+    /// both, and the text must not be lost). A clipboard with nothing to attach returns false and the paste is text.
     fn paste_files(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(item) = cx.read_from_clipboard() else {
             return false;
         };
-        let has_paths = item
-            .entries()
-            .iter()
-            .any(|e| matches!(e, ClipboardEntry::ExternalPaths(_)));
-        let has_text = item.entries().iter().any(|e| matches!(e, ClipboardEntry::String(_)));
         let mut incoming = Vec::new();
         for entry in item.entries {
             match entry {
@@ -613,6 +654,8 @@ impl Composer {
                         ImageFormat::Jpeg => "jpg",
                         ImageFormat::Webp => "webp",
                         ImageFormat::Gif => "gif",
+                        ImageFormat::Tiff => "tiff",
+                        ImageFormat::Bmp => "bmp",
                         _ => "img",
                     };
                     let path = std::env::temp_dir().join(format!("zorel-paste-{}.{extension}", image.id));
@@ -621,12 +664,13 @@ impl Composer {
                 ClipboardEntry::String(_) => {}
             }
         }
-        // Files win over the text that comes with them (a copied file's name is text too).
-        if incoming.is_empty() || (has_text && !has_paths) {
+        // A clipboard with only text is left to the box.
+        if incoming.is_empty() {
             return false;
         }
+        let has_paths = incoming.iter().any(|item| matches!(item, Incoming::Path(_)));
         self.attach_incoming(incoming, cx);
-        true
+        has_paths
     }
 
     /// The open menu, floating above the box.
@@ -761,6 +805,54 @@ fn drop_hint(p: &tokens::Palette) -> AnyElement {
         .into_any_element()
 }
 
+/// Whether a file is a picture, by its extension: the box previews it. A picture that will not load shows the file icon.
+fn is_picture(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff")
+    )
+}
+
+/// Drops a picture the box no longer holds from the asset cache, so its decoded pixels do not stay in memory.
+fn release_picture(path: &Path, cx: &mut App) {
+    if is_picture(path) {
+        ImageSource::from(path.to_path_buf()).remove_asset(cx);
+    }
+}
+
+/// The preview of a picture the box holds, drawn from its file. Any other file has none and is a chip.
+fn picture_preview(i: usize, path: &Path, p: &tokens::Palette) -> Option<AnyElement> {
+    is_picture(path).then(|| {
+        div()
+            .id(SharedString::from(format!("file-preview-{i}")))
+            .test_support()
+            .size(px(space::X14))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .overflow_hidden()
+            .border_1()
+            .border_color(p.border)
+            .bg(p.bg_control)
+            .child(
+                img(path.to_path_buf())
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .with_fallback(|| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size_full()
+                            .child(icon(IconName::File, icon::MD))
+                            .into_any_element()
+                    }),
+            )
+            .into_any_element()
+    })
+}
+
 /// The chip shown while files are being read into the box: a spinning mark and the word (the web's Attaching…).
 fn attaching_chip(p: &tokens::Palette) -> AnyElement {
     div()
@@ -782,6 +874,50 @@ fn attaching_chip(p: &tokens::Palette) -> AnyElement {
         )
         .child(t!("composer.attaching").into_owned())
         .into_any_element()
+}
+
+/// The chip a pick makes of an option: its id carries the hue (`face:<tone>|handle`, or `plain|handle`), its text is the
+/// sigil and the handle, and a skill's label says what it is.
+fn mention_token(trigger: Trigger, option: &MenuOption) -> InlineToken {
+    let sigil = trigger.sigil();
+    let mark = match option.mark {
+        Mark::Face(tone) => format!("face:{tone}"),
+        Mark::Icon(_) => "plain".to_string(),
+    };
+    // A skill's chip says what it is ("Skill: Post de lançamento"); the text keeps "$handle".
+    let label = if trigger == Trigger::Skill {
+        t!("composer.skillChip", name = option.label).into_owned()
+    } else {
+        option.label.clone()
+    };
+    InlineToken::new(format!("{mark}|{}", option.id), format!("{sigil}{}", option.id)).with_label(label)
+}
+
+/// Where `sigil` + `handle` stands in `text` as a word of its own: after a space or at the start, and not run on by the
+/// rest of a handle (so `@at` is not inside `@atlas` or `@tech-leader`, and `@tech.` at a sentence's end still is one).
+fn handle_spans(text: &str, sigil: char, handle: &str) -> Vec<Range<usize>> {
+    if handle.is_empty() {
+        return Vec::new();
+    }
+    let needle = format!("{sigil}{handle}");
+    text.match_indices(&needle)
+        .map(|(start, _)| start)
+        .filter(|&start| {
+            let before = text[..start].chars().next_back();
+            before.is_none_or(char::is_whitespace) && !continues_handle(&text[start + needle.len()..])
+        })
+        .map(|start| start..start + needle.len())
+        .collect()
+}
+
+/// Whether the text after a handle goes on with it: a letter, a digit, `-` or `_`, or a `.` that a word follows.
+fn continues_handle(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(c) if c.is_alphanumeric() || c == '-' || c == '_' => true,
+        Some('.') => chars.next().is_some_and(char::is_alphanumeric),
+        _ => false,
+    }
 }
 
 /// A mention or skill chip inside the text: the agent's hue (or a neutral wash), its name.
@@ -837,32 +973,47 @@ impl Composer {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X1_5))
-                    .h(px(tokens::CONTROL_H_SM))
-                    .pl(px(space::X2_5))
-                    .pr(px(space::X1))
-                    .rounded_full()
-                    .bg(p.bg_control)
-                    .type_size(Step::Small)
-                    .text_color(p.text_secondary)
-                    .child(icon(IconName::File, icon::XS))
-                    .child(div().max_w(px(180.)).truncate().child(name.clone()))
-                    .child(
-                        Button::icon_only(
-                            SharedString::from(format!("remove-file-{i}")),
-                            IconName::Close,
-                            t!("composer.removeFile", name = name).into_owned(),
+                let remove = Button::icon_only(
+                    SharedString::from(format!("remove-file-{i}")),
+                    IconName::Close,
+                    t!("composer.removeFile", name = name.clone()).into_owned(),
+                )
+                .size(Size::Xs)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let removed = this.files.remove(i);
+                    release_picture(&removed, cx);
+                    cx.notify();
+                }));
+                match picture_preview(i, path, p) {
+                    // A picture is shown as itself, its remove control over the corner, on an opaque control fill so it
+                    // stays visible over a light screenshot.
+                    Some(preview) => div()
+                        .relative()
+                        .child(preview)
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(space::X1))
+                                .right(px(space::X1))
+                                .child(remove.variant(Variant::Secondary)),
                         )
-                        .size(Size::Xs)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.files.remove(i);
-                            cx.notify();
-                        })),
-                    )
-                    .into_any_element()
+                        .into_any_element(),
+                    None => div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X1_5))
+                        .h(px(tokens::CONTROL_H_SM))
+                        .pl(px(space::X2_5))
+                        .pr(px(space::X1))
+                        .rounded_full()
+                        .bg(p.bg_control)
+                        .type_size(Step::Small)
+                        .text_color(p.text_secondary)
+                        .child(icon(IconName::File, icon::XS))
+                        .child(div().max_w(px(180.)).truncate().child(name))
+                        .child(remove)
+                        .into_any_element(),
+                }
             })
             .collect();
         if self.attaching > 0 {
@@ -899,11 +1050,10 @@ impl Composer {
                 }
                 cx.stop_propagation();
             }))
-            // A paste of files or an image attaches it before the box pastes text (capture, so the box never sees it).
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let k = &event.keystroke;
-                let paste = k.key == "v" && (k.modifiers.platform || k.modifiers.control) && !k.modifiers.shift;
-                if paste && this.paste_files(cx) {
+            // A paste of files or a picture attaches it before the box pastes text. It is the Paste action, so ⌘V, Ctrl+V,
+            // Edit › Paste and the right-click menu all reach it (a key listener missed the last two).
+            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                if this.paste_files(cx) {
                     cx.stop_propagation();
                 }
             }))
@@ -1042,31 +1192,46 @@ mod tests {
 
     use std::path::PathBuf;
 
-    use super::{Composer, Mark, MenuOption, Sources, Trigger, rank, trigger_at};
+    use super::{Composer, Mark, MenuOption, Sources, Trigger, handle_spans, rank, trigger_at};
     use crate::screens::agents::testing::{frame, host};
     use crate::state::prefs::Prefs;
     use crate::ui::space;
     use gpui_kit::assets::IconName;
     use gpui_kit::{
-        AppContext as _, ClipboardEntry, ClipboardItem, Entity, ExternalPaths, FileDropEvent, PlatformInput,
-        TestAppContext, WindowHandle, base::Root, point, px, test::TestWindowExt as _,
+        AppContext as _, ClipboardEntry, ClipboardItem, ClipboardString, Entity, ExternalPaths, FileDropEvent, Image,
+        ImageFormat, PlatformInput, TestAppContext, WindowHandle, base::Root, base::input::Paste, point, px,
+        test::TestWindowExt as _,
     };
 
     #[test]
     fn triggers_open_where_the_cursor_is() {
         assert_eq!(
-            trigger_at("hi @at", 6, false).map(|t| (t.0, t.1, t.2)),
+            trigger_at("hi @at", 6).map(|t| (t.0, t.1, t.2)),
             Some((Trigger::Mention, 3, "at"))
         );
-        assert_eq!(trigger_at("mail me@x", 9, false), None); // not after a space
+        assert_eq!(trigger_at("mail me@x", 9), None); // not after a space
         // # and $ are text: "post com #promoção", "R$ 50".
-        assert_eq!(trigger_at("post com #promo", 15, false), None);
-        assert_eq!(trigger_at("R$ 50 ok $sk", 12, true), None);
-        // / opens the commands only for developers, and only at a line's start.
-        assert_eq!(trigger_at("/comp", 5, false), None);
-        assert_eq!(trigger_at("/comp", 5, true).map(|t| t.2), Some("comp"));
-        assert_eq!(trigger_at("a /comp", 7, true), None);
-        assert_eq!(trigger_at("a\n/new", 6, true).map(|t| t.0), Some(Trigger::Command));
+        assert_eq!(trigger_at("post com #promo", 15), None);
+        assert_eq!(trigger_at("R$ 50 ok $sk", 12), None);
+        // / opens the commands only at a line's start.
+        assert_eq!(trigger_at("/comp", 5).map(|t| t.2), Some("comp"));
+        assert_eq!(trigger_at("a /comp", 7), None);
+        assert_eq!(trigger_at("a\n/new", 6).map(|t| t.0), Some(Trigger::Command));
+    }
+
+    #[test]
+    fn a_handle_is_a_mention_only_as_a_word_of_its_own() {
+        // "@at" is not inside "@atlas"; a handle after a letter ("mail@atlas") and a skill's "$" are not a mention.
+        assert_eq!(handle_spans("oi @atlas, e @at", '@', "atlas"), vec![3..9]);
+        assert!(handle_spans("mail@atlas", '@', "atlas").is_empty());
+        assert!(handle_spans("$atlas", '@', "atlas").is_empty());
+        assert!(handle_spans("@atlas", '@', "").is_empty());
+        // A handle that goes on with "-", "_" or a word after a "." is another handle; a "." that ends a sentence is not.
+        assert!(handle_spans("@tech-leader", '@', "tech").is_empty());
+        assert!(handle_spans("@tech_x", '@', "tech").is_empty());
+        assert!(handle_spans("@tech.leader", '@', "tech").is_empty());
+        assert_eq!(handle_spans("@tech-leader", '@', "tech-leader"), vec![0..12]);
+        assert_eq!(handle_spans("fale com @tech.", '@', "tech"), vec![9..14]);
     }
 
     #[test]
@@ -1135,25 +1300,12 @@ mod tests {
         .expect("the window is open")
     }
 
-    // "/" opens the commands only in Advanced mode (owner decision 3): Simple types it as text.
-    fn a_slash_opens_the_commands_only_in_advanced_mode_checks(cx: &mut TestAppContext) {
+    // "/" at the start opens the commands.
+    #[gpui_kit::test]
+    async fn a_slash_opens_the_commands(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Prefs::default()));
         let (window, composer) = composer_in(cx);
-        assert!(
-            !typing_a_slash_opens_the_commands(cx, window, &composer),
-            "Simple: a slash is text and no commands open"
-        );
-        cx.update(|cx| Prefs::update(cx, |p| p.advanced = true));
-        let (window, composer) = composer_in(cx);
-        assert!(
-            typing_a_slash_opens_the_commands(cx, window, &composer),
-            "Advanced: a slash at the start opens the commands"
-        );
-    }
-
-    #[gpui_kit::test]
-    async fn a_slash_opens_the_commands_only_in_advanced_mode(cx: &mut TestAppContext) {
-        a_slash_opens_the_commands_only_in_advanced_mode_checks(cx);
+        assert!(typing_a_slash_opens_the_commands(cx, window, &composer));
     }
 
     /// Draws the window now, without the background work a frame would run (what the box shows while files are read).
@@ -1249,8 +1401,9 @@ mod tests {
     #[gpui_kit::test]
     async fn pasted_files_attach_and_a_paste_of_text_is_left_to_the_box(cx: &mut TestAppContext) {
         let (window, composer) = composer_in(cx);
+        let focused = composer.clone();
         cx.update_window(window.into(), move |_, window, cx| {
-            composer.update(cx, |c, cx| c.focus(window, cx))
+            focused.update(cx, |c, cx| c.focus(window, cx))
         })
         .expect("the window is open");
         cx.update(|cx| {
@@ -1260,7 +1413,7 @@ mod tests {
                 ))],
             })
         });
-        cx.update_window(window.into(), |_, window, cx| window.press("ctrl-v", cx))
+        cx.update_window(window.into(), |_, window, cx| window.press(PASTE_KEY, cx))
             .expect("the window is open");
         cx.run_until_parked();
         draw_now(cx, window);
@@ -1268,11 +1421,200 @@ mod tests {
 
         // Text is not a file: the paste goes on as text, and nothing is attached.
         cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("texto".to_string())));
-        cx.update_window(window.into(), |_, window, cx| window.press("ctrl-v", cx))
+        cx.update_window(window.into(), |_, window, cx| window.press(PASTE_KEY, cx))
             .expect("the window is open");
         cx.run_until_parked();
         draw_now(cx, window);
         assert!(!shows(cx, window, "remove-file-1"), "a paste of text attaches nothing");
         assert!(!shows(cx, window, "composer-attaching"));
+        let (_, text) = files_and_text(cx, &composer);
+        assert_eq!(text, "texto", "the text lands in the box");
+    }
+
+    // A picture in the box is drawn as itself; another file stays a chip. Both keep their remove control.
+    #[gpui_kit::test]
+    async fn a_picture_in_the_box_is_previewed_and_another_file_is_a_chip(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Prefs::default()));
+        let (window, composer) = composer_in(cx);
+        cx.update(|cx| {
+            composer.update(cx, |c, cx| {
+                c.files.push(PathBuf::from("/nonexistent/zorel-test/shot.png"));
+                c.files.push(PathBuf::from("/nonexistent/zorel-test/notes.txt"));
+                cx.notify();
+            })
+        });
+        draw_now(cx, window);
+        assert!(shows(cx, window, "file-preview-0"), "a picture is previewed");
+        assert!(
+            !shows(cx, window, "file-preview-1"),
+            "a file that is not a picture is a chip"
+        );
+        assert!(shows(cx, window, "remove-file-0"), "a previewed picture can be removed");
+        assert!(shows(cx, window, "remove-file-1"), "a chip can be removed");
+    }
+
+    /// The key gpui binds to Paste on this platform (⌘V on macOS, where Ctrl+V is not a paste).
+    const PASTE_KEY: &str = if cfg!(target_os = "macos") { "cmd-v" } else { "ctrl-v" };
+
+    /// A picture's bytes. The paste names its file by the bytes, so each test uses its own `tag` (tests run in parallel).
+    fn picture_bytes(tag: &str) -> Vec<u8> {
+        [b"\x89PNG\r\n\x1a\n".as_slice(), tag.as_bytes()].concat()
+    }
+
+    /// The picture as gpui reads it from the clipboard.
+    fn picture(tag: &str) -> Image {
+        Image::from_bytes(ImageFormat::Png, picture_bytes(tag))
+    }
+
+    /// Focuses the box, so a paste goes to it.
+    fn focus_box(cx: &mut TestAppContext, window: WindowHandle<Root>, composer: &Entity<Composer>) {
+        let composer = composer.clone();
+        cx.update_window(window.into(), move |_, window, cx| {
+            composer.update(cx, |c, cx| c.focus(window, cx));
+        })
+        .expect("the window is open");
+    }
+
+    /// The files the box holds and its text, read from the app (not from the last frame).
+    fn files_and_text(cx: &mut TestAppContext, composer: &Entity<Composer>) -> (Vec<PathBuf>, String) {
+        cx.update(|cx| {
+            let composer = composer.read(cx);
+            (composer.files.clone(), composer.text.read(cx).value().to_string())
+        })
+    }
+
+    /// A picture pressed in with ⌘V/Ctrl+V attaches as a PNG file; the file holds the picture's bytes.
+    #[gpui_kit::test]
+    async fn a_pasted_picture_attaches_as_a_png_file(cx: &mut TestAppContext) {
+        let (window, composer) = composer_in(cx);
+        focus_box(cx, window, &composer);
+        cx.update(|cx| {
+            cx.write_to_clipboard(ClipboardItem {
+                entries: vec![ClipboardEntry::Image(picture("key"))],
+            })
+        });
+        cx.update_window(window.into(), |_, window, cx| window.press(PASTE_KEY, cx))
+            .expect("the window is open");
+        cx.run_until_parked();
+        draw_now(cx, window);
+        assert!(
+            shows(cx, window, "remove-file-0"),
+            "a pasted picture is a file of the message"
+        );
+        let (files, text) = files_and_text(cx, &composer);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].extension().and_then(|e| e.to_str()), Some("png"));
+        assert_eq!(
+            std::fs::read(&files[0]).expect("the picture is written"),
+            picture_bytes("key")
+        );
+        assert!(text.is_empty(), "a picture is not pasted as text");
+        let _ = std::fs::remove_file(&files[0]);
+    }
+
+    /// A copied picture that also carries text (its link from a browser, or the cells of an office app) attaches, and
+    /// the text is pasted too: neither is lost.
+    #[gpui_kit::test]
+    async fn a_picture_with_text_on_the_clipboard_attaches_and_the_text_comes_too(cx: &mut TestAppContext) {
+        let (window, composer) = composer_in(cx);
+        focus_box(cx, window, &composer);
+        cx.update(|cx| {
+            cx.write_to_clipboard(ClipboardItem {
+                entries: vec![
+                    ClipboardEntry::String(ClipboardString::new("https://example.com/cat.png".to_string())),
+                    ClipboardEntry::Image(picture("text")),
+                ],
+            })
+        });
+        cx.update_window(window.into(), |_, window, cx| window.press(PASTE_KEY, cx))
+            .expect("the window is open");
+        cx.run_until_parked();
+        draw_now(cx, window);
+        let (files, text) = files_and_text(cx, &composer);
+        assert_eq!(
+            files.len(),
+            1,
+            "the picture attaches although the clipboard has text too"
+        );
+        assert_eq!(
+            text, "https://example.com/cat.png",
+            "the text that came with the picture is pasted too"
+        );
+        let _ = std::fs::remove_file(&files[0]);
+    }
+
+    /// A composer whose @ offers one agent, Atlas, in hue 2.
+    fn composer_with_an_agent(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Composer>) {
+        let (window, composer) = composer_in(cx);
+        let sources: Sources = Rc::new(|trigger, _| {
+            if trigger != Trigger::Mention {
+                return Vec::new();
+            }
+            vec![MenuOption {
+                id: "atlas".into(),
+                label: "Atlas".into(),
+                hint: None,
+                mark: Mark::Face(2),
+                run: None,
+            }]
+        });
+        composer.update(cx, |c, _| c.set_sources(sources));
+        (window, composer)
+    }
+
+    /// A message that goes back to the box (a queued one, edited) keeps its @agent as the chip a typed one has; a handle
+    /// the screen does not offer stays plain text.
+    #[gpui_kit::test]
+    async fn an_edited_message_brings_its_mention_back_as_a_chip(cx: &mut TestAppContext) {
+        let (window, composer) = composer_with_an_agent(cx);
+        cx.update_window(window.into(), |_, window, cx| {
+            composer.update(cx, |c, cx| {
+                c.set_text("ola @atlas bom dia @nobody".to_string(), window, cx)
+            });
+        })
+        .expect("the window is open");
+        let (text, chips) = cx.update(|cx| {
+            let state = composer.read(cx).text.read(cx);
+            let chips: Vec<(std::ops::Range<usize>, String, String)> = state
+                .tokens()
+                .iter()
+                .map(|span| {
+                    (
+                        span.range(),
+                        span.token().id().to_string(),
+                        span.token().text().to_string(),
+                    )
+                })
+                .collect();
+            (state.value().to_string(), chips)
+        });
+        assert_eq!(text, "ola @atlas bom dia @nobody", "the words are the same");
+        assert_eq!(
+            chips,
+            vec![(4..10, "face:2|atlas".to_string(), "@atlas".to_string())],
+            "@atlas is a chip again, @nobody is not"
+        );
+    }
+
+    /// Edit › Paste and the right-click menu run the Paste action, not a key press: a picture still attaches.
+    #[gpui_kit::test]
+    async fn a_paste_from_the_menu_attaches_a_picture(cx: &mut TestAppContext) {
+        let (window, composer) = composer_in(cx);
+        focus_box(cx, window, &composer);
+        cx.update(|cx| {
+            cx.write_to_clipboard(ClipboardItem {
+                entries: vec![ClipboardEntry::Image(picture("menu"))],
+            })
+        });
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_action(Box::new(Paste), cx)
+        })
+        .expect("the window is open");
+        cx.run_until_parked();
+        draw_now(cx, window);
+        let (files, text) = files_and_text(cx, &composer);
+        assert_eq!(files.len(), 1, "a paste from the menu attaches the picture");
+        assert!(text.is_empty());
+        let _ = std::fs::remove_file(&files[0]);
     }
 }

@@ -104,6 +104,8 @@ pub enum OnboardingEvent {
     Navigate(Route),
     /// The first agent exists: Home, with it chosen and the composer focused.
     Finished(String),
+    /// "Skip" on any step: Home, with no agent made (the preference keeps the first run from coming back).
+    Skipped,
 }
 
 impl EventEmitter<OnboardingEvent> for Onboarding {}
@@ -304,6 +306,20 @@ impl Onboarding {
         if let Some(prev) = self.step.prev() {
             self.go(prev, cx);
         }
+    }
+
+    /// "Skip" on any step: no agent is made, and the first run is not shown again. A name typed so far is kept (Home
+    /// greets by it); an empty field keeps the name already saved.
+    fn skip(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let name = self.name(cx);
+        if !name.is_empty() {
+            Prefs::update(cx, |p| p.person_name = name);
+        }
+        Prefs::update(cx, |p| p.first_run_skipped = true);
+        cx.emit(OnboardingEvent::Skipped);
     }
 
     /// Leaves this step (it slides out to the side it was left by) and, once it is gone, arrives at `to`.
@@ -1485,16 +1501,31 @@ impl Onboarding {
                     .gap(px(space::X1_5))
                     .children(pills),
             )
-            .child(div().flex_1().flex().justify_end().when(at > 0, |d| {
-                d.child(
-                    Button::new("onboarding-back", t!("firstRun.back").into_owned())
-                        .icon(IconName::ChevronLeft)
-                        .variant(Variant::Ghost)
-                        .size(Size::Sm)
-                        .disabled(self.busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.back(cx))),
-                )
-            }));
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_end()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .when(at > 0, |d| {
+                        d.child(
+                            Button::new("onboarding-back", t!("firstRun.back").into_owned())
+                                .icon(IconName::ChevronLeft)
+                                .variant(Variant::Ghost)
+                                .size(Size::Sm)
+                                .disabled(self.busy)
+                                .on_click(cx.listener(|this, _, _, cx| this.back(cx))),
+                        )
+                    })
+                    .child(
+                        Button::new("onboarding-skip", t!("firstRun.skip").into_owned())
+                            .variant(Variant::Ghost)
+                            .size(Size::Sm)
+                            .disabled(self.busy)
+                            .on_click(cx.listener(|this, _, _, cx| this.skip(cx))),
+                    ),
+            );
         // On the way into Home, the band goes with the stage.
         match &self.settling {
             Some(_) => band
@@ -2223,6 +2254,50 @@ mod tests {
         );
         assert_eq!(cx.update(|cx| Workspaces::get(cx).workspaces[0].name.clone()), "Casa");
         assert_eq!(cx.update(|cx| Prefs::get(cx).person_name.clone()), "Ana");
+    }
+
+    /// Skip works on any step: it makes no agent (nothing is sent to the engine), keeps the name typed so far, and
+    /// leaves the preference the app reads to keep the first run away.
+    #[gpui_kit::test]
+    async fn skipping_makes_no_agent_and_keeps_the_name(cx: &mut TestAppContext) {
+        let (url, sent) = testing::recording_engine();
+        let store = testing::store_at(cx, &url, ready);
+        let open = open_with(cx, store);
+        let skipped: Rc<RefCell<usize>> = Default::default();
+        let sink = skipped.clone();
+        cx.update(|cx| {
+            cx.subscribe(&open.view, move |_, event: &OnboardingEvent, _| {
+                if let OnboardingEvent::Skipped = event {
+                    *sink.borrow_mut() += 1
+                }
+            })
+            .detach();
+        });
+        type_in(cx, &open, |v| v.person.clone(), "Ana");
+        open.view.update(cx, |v, cx| {
+            v.step = Step::Ask;
+            cx.notify();
+        });
+        frame(cx, open.window, |_| ());
+        cx.update_window(open.window.into(), |_, window, cx| window.click("onboarding-skip", cx))
+            .expect("the test window is open");
+        assert_eq!(*skipped.borrow(), 1, "Skip is announced once");
+        assert!(
+            sent.lock()
+                .expect("the request log")
+                .iter()
+                .all(|s| !(s.method == "POST" && s.path == "/api/agents")),
+            "no agent is made"
+        );
+        assert_eq!(
+            cx.update(|cx| Prefs::get(cx).person_name.clone()),
+            "Ana",
+            "the name is kept"
+        );
+        assert!(
+            cx.update(|cx| Prefs::get(cx).first_run_skipped),
+            "the first run is not shown again"
+        );
     }
 
     /// Left empty, the first workspace is called Local.

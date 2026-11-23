@@ -475,6 +475,13 @@ impl Home {
                             ),
                     )
                     .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas))
+                    // With no agent yet, the way to the first one: the Builder, as Agents' "Build with AI" opens it.
+                    .child(
+                        Button::new("home-start-build", t!("agents.withAi").into_owned())
+                            .variant(Variant::Primary)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| this.go(Route::Builder { project_id: None }, cx))),
+                    )
                     // Zorel (the built-in Builder) makes the rest of the team when asked.
                     .child(
                         div()
@@ -579,7 +586,7 @@ mod tests {
             "id": format!("chat-{i}"), "title": format!("Chat {i}"), "createdAt": 1000.0 - i as f64, "position": null,
             "lastAt": null, "parentId": null, "projectId": null, "agentIds": [], "model": "a/b", "accountId": null,
             "effort": null, "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
         }))
     }
 
@@ -638,5 +645,47 @@ mod tests {
             "{} of 500 running chats mounted at the end",
             end.len()
         );
+    }
+
+    /// With the lists read and nothing to show, Home is the start card; its "Build with AI" opens the Builder, the way
+    /// to the first agent (the first run's Skip leaves the person here with no agent).
+    #[gpui_kit::test]
+    async fn the_start_card_opens_the_builder_for_the_first_agent(cx: &mut TestAppContext) {
+        harness::globals(cx);
+        let store = harness::store(cx);
+        store.update(cx, |s, cx| {
+            s.loaded = true;
+            cx.notify();
+        });
+        let (window, home) = cx.update(|cx| {
+            let for_view = store.clone();
+            let (window, home) = gpui_kit::open_window(harness::options(), cx, move |window, cx| {
+                cx.new(|cx| Home::new(for_view, window, cx))
+            })
+            .expect("the window opens");
+            (window.downcast::<gpui_kit::base::Root>().expect("the root"), home)
+        });
+        home.update(cx, |h, cx| {
+            h.today = Some(harness::wire::<Today>(json!({
+                "from": 0.0, "needs": [], "found": [], "quiet": 0.0
+            })));
+            cx.notify();
+        });
+        assert!(
+            harness::frame(cx, window, |w| w.try_find("home-start-build".to_string()).is_some()),
+            "the start card is on Home, with its button"
+        );
+        let routes = Rc::new(RefCell::new(Vec::new()));
+        let sink = routes.clone();
+        cx.update(|cx| {
+            cx.subscribe(&home, move |_, event: &HomeEvent, _| {
+                let HomeEvent::Navigate(route) = event;
+                sink.borrow_mut().push(route.clone());
+            })
+            .detach();
+        });
+        cx.update_window(window.into(), |_, window, cx| window.click("home-start-build", cx))
+            .expect("the window is open");
+        assert_eq!(routes.borrow().as_slice(), [Route::Builder { project_id: None }]);
     }
 }

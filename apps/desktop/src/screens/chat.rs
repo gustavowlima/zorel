@@ -310,47 +310,30 @@ impl ChatScreen {
         });
         // Set up opens the provider's page as a route (parity 6.17).
         let model = cx.new(|cx| {
-            ModelPicker::new(store.clone(), true, on_change, window, cx).on_set_up(Rc::new(move |page, _, cx| {
-                let _ = set_up_view.update(cx, |_, cx| {
-                    cx.emit(ChatEvent::Navigate(crate::route::Route::Settings {
-                        section: crate::screens::settings::Section::Providers,
-                        provider: Some(page.to_string()),
-                        skill: None,
-                    }))
-                });
-            }))
+            ModelPicker::new(store.clone(), true, on_change, window, cx)
+                .with_automatic()
+                .on_set_up(Rc::new(move |page, _, cx| {
+                    let _ = set_up_view.update(cx, |_, cx| {
+                        cx.emit(ChatEvent::Navigate(crate::route::Route::Settings {
+                            section: crate::screens::settings::Section::Providers,
+                            provider: Some(page.to_string()),
+                            skill: None,
+                        }))
+                    });
+                }))
         });
         Self::sync_model(&store, &chat_id, &model, cx);
         // Under the box: context and the model (Stop lives on the running reply).
         // The context is a signal the tools row reads, so the composer depends on it and not on the chat (the chat
         // keeps it current, see `context`). A chat has no access level: each agent works at its own (on its page).
         let usage: Signal<Option<crate::net::types::ContextUsage>> = Signal::new(None);
-        let (tools, chat, access_store, access_chat) =
-            (model.clone(), cx.entity().downgrade(), store.clone(), chat_id.clone());
+        let (tools, chat) = (model.clone(), cx.entity().downgrade());
         let usage_read = usage.clone();
         composer.update(cx, |c, _| {
-            c.set_tools(Rc::new(move |window, cx| {
+            c.set_tools(Rc::new(move |window, _| {
                 let context = usage_read.with(|u| u.clone());
-                let dev = crate::state::prefs::Prefs::get(cx).advanced;
-                let meter = context::meter(chat.clone(), context, dev, window);
-                // The chat's access chip opens the lead's page, where its access is set.
-                let lead = {
-                    let s = access_store.read(cx);
-                    s.chat(&access_chat).and_then(|c| c.agent_ids.first().cloned())
-                };
-                let to = chat.clone();
-                let access = Button::new("chat-access", t!("chat.access").into_owned())
-                    .icon(IconName::Shield)
-                    .size(Size::Sm)
-                    .disabled(lead.is_none())
-                    .on_click(move |_, _, cx| {
-                        if let Some(id) = lead.clone() {
-                            let _ = to.update(cx, |_, cx| {
-                                cx.emit(ChatEvent::Navigate(crate::route::Route::Agent { id }))
-                            });
-                        }
-                    });
-                // Under the box (prototype): the model, the chat's access, and at the far right the context ring.
+                let meter = context::meter(chat.clone(), context, window);
+                // Under the box (prototype): the model, and at the far right the context ring.
                 div()
                     .w_full()
                     .flex()
@@ -358,7 +341,6 @@ impl ChatScreen {
                     .items_center()
                     .gap(px(space::X2))
                     .child(tools.clone())
-                    .child(access)
                     .child(div().flex_1())
                     .child(meter)
                     .into_any_element()
@@ -499,31 +481,25 @@ impl ChatScreen {
         }
     }
 
-    /// The picker shows the chat's own model, and offers the lead's back when they differ. Run when the store changes and at construction,
-    /// not on each draw: an update during a draw makes the next draw of the chat build it again.
+    /// The picker shows the chat's model. Run when the store changes and at construction, not on each draw: an update
+    /// during a draw makes the next draw of the chat build it again.
     fn sync_model(store: &Entity<Store>, chat_id: &str, model: &Entity<ModelPicker>, cx: &mut App) {
-        let (choice, agent) = {
+        let mut choice = {
             let store = store.read(cx);
             let Some(chat) = store.chat(chat_id) else {
                 return;
             };
-            let choice = ModelChoice {
+            ModelChoice {
                 model: chat.model.clone(),
                 account_id: chat.account_id.clone(),
                 effort: chat.effort.map(|e| e.to_string()),
-            };
-            // The default: the lead's own model.
-            let agent = chat
-                .agent_ids
-                .first()
-                .and_then(|id| store.agent(id))
-                .map(|a| (ModelChoice::of(a), a.name.clone()));
-            (choice, agent)
+                pinned: true,
+            }
         };
-        model.update(cx, |m, cx| {
-            m.set_value(choice, cx);
-            m.set_agent(agent, cx);
-        });
+        // The engine does not report a chat's pin yet (`modelPinned`, from the backend): the person's choice stands
+        // until it does, so "Automatic" is not undone by the store's reload.
+        choice.pinned = model.read(cx).pinned();
+        model.update(cx, |m, cx| m.set_value(choice, cx));
     }
 
     /// The header's signals (app.rs reads them instead of the chat, so a chat notify does not redraw the whole app).
@@ -1022,7 +998,6 @@ impl ChatScreen {
             .enumerate()
             .map(|(n, d)| {
                 let joins = self.joins_turn(d, cx);
-                let text = d.text.clone();
                 div()
                     .flex()
                     .items_center()
@@ -1068,10 +1043,9 @@ impl ChatScreen {
                         .size(Size::Xs)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if n < this.queue.len() {
-                                this.queue.remove(n);
+                                let draft = this.queue.remove(n);
                                 this.save_queue(cx);
-                                let text = text.clone();
-                                this.composer.update(cx, |c, cx| c.set_text(text, window, cx));
+                                this.composer.update(cx, |c, cx| c.set_draft(draft, window, cx));
                                 cx.notify();
                             }
                         })),
@@ -1415,7 +1389,7 @@ mod draws {
             "id": id, "title": title, "createdAt": 0, "position": null, "lastAt": null, "parentId": null,
             "projectId": null, "agentIds": [], "model": "a/b", "accountId": null, "effort": null, "access": null,
             "agentWorktrees": {}, "learnedUntil": 0, "preview": null, "resumeAt": null,
-            "summary": summary, "summaryUntil": until, "worktree": null
+            "summary": summary, "modelPinned": false, "summaryUntil": until, "worktree": null
         }))
         .expect("a chat");
         let store = chat.read_with(cx, |c, _| c.store.clone());
@@ -1613,14 +1587,16 @@ mod draws {
 /// of `draws` so the render-count test's skip does not take these with it.
 #[cfg(test)]
 mod controls {
+    use std::path::PathBuf;
+
     use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext, test::TestWindowExt};
     use serde_json::{Value, json};
 
     use super::{
         ChatScreen,
-        draws::{Host, feed, frame, message, store, turn},
+        draws::{Host, feed, frame, full_frame, message, settled_chat, store, turn},
     };
-    use crate::state::prefs::Prefs;
+    use crate::{screens::composer::Draft, state::prefs::Prefs};
 
     /// A reply that ended early (its Continue control shows on the last row).
     fn failed_reply(id: &str, text: &str, error: &str) -> Value {
@@ -1699,6 +1675,34 @@ mod controls {
                 .expect("the chat window is open"),
             "the new message draws its copy control"
         );
+    }
+
+    /// Edit on a queued message puts its text and its files back in the box, and takes it off the queue.
+    #[gpui_kit::test]
+    async fn editing_a_queued_message_brings_its_files_back(cx: &mut TestAppContext) {
+        let (window, chat) = settled_chat(cx, 0);
+        cx.update(|cx| {
+            chat.update(cx, |c, _| {
+                c.queue.push(Draft {
+                    text: "revise o plano".to_string(),
+                    files: vec![PathBuf::from("/tmp/plano.png")],
+                })
+            })
+        });
+        full_frame(cx, window);
+        press(cx, window, "queue-edit-0");
+        full_frame(cx, window);
+
+        let shown = |cx: &mut TestAppContext, id: &str| {
+            let id = id.to_string();
+            cx.update_window(window, move |_, window, _| window.try_find(id).is_some())
+                .expect("the chat window is open")
+        };
+        assert!(!shown(cx, "queue-edit-0"), "the message left the queue");
+        assert!(shown(cx, "remove-file-0"), "its file is back in the box");
+        let draft = cx.update(|cx| chat.read(cx).composer.read(cx).draft(cx));
+        assert_eq!(draft.text, "revise o plano");
+        assert_eq!(draft.files, [PathBuf::from("/tmp/plano.png")]);
     }
 }
 
@@ -1820,7 +1824,7 @@ mod sign_in {
         serde_json::from_value(json!({
             "id": "chat-1", "projectId": null, "agentIds": ["a1"], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-            "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
+            "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
             "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))
         .expect("a chat")

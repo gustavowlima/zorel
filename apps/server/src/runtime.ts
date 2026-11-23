@@ -11,6 +11,7 @@ import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "./router
 import { activeMembers, teamsIn } from "./agent-teams.ts"
 import { grounded, handleOf, mappedOf, MAX_DEPTH, memoryNote, mentioned, mentionedTeams, pinned, readPage, scopesOf, sectionOf, similar, snippet } from "./context.ts"
 import { type AccountRow, normalize, Store, type Repository, type TurnRow } from "./db.ts"
+import { answerSetting } from "./chat-model.ts"
 import { LOCAL_ACTOR } from "./access.ts"
 import { ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
@@ -25,7 +26,7 @@ import { cardText, TOO_LARGE } from "./engines/policy.ts"
 import { ASK_TOOL, createInputs, findAgent, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
 import ZOREL_GUIDE from "./zorel-guide.md" with { type: "text" }
 import { createRoutineFor, nextRun } from "./schedule.ts"
-import { claudeCommands, commandOf } from "./engines/claude-sdk.ts"
+import { canSandbox, claudeCommands, commandOf } from "./engines/claude-sdk.ts"
 import { Workspace } from "./workspace.ts"
 import { projectFor } from "./chat.ts"
 import * as Git from "./git.ts"
@@ -40,7 +41,7 @@ import { freePort, outputTail, PREVIEW_TOOL, previewFolder, previewKey, previewL
 import { managerOf, scriptsOf, shellAlive, startShell } from "./terminals.ts"
 import { compact, exposedName, guarded, type GatewayHandle, NO_TOOLS, readResult, resultText, textResult, Tools, type Session, type ToolDef } from "./tools.ts"
 import { asMemory, picked, readSkill } from "./file-skills.ts"
-import { accessChange, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, withAlways } from "./permissions.ts"
+import { type AccessAsk, accessChange, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, sitesNote, withAlways } from "./permissions.ts"
 
 const MAX_MENTIONS = 3
 export const MAX_RUNNING_KEY = "maxRunning"
@@ -388,15 +389,15 @@ const makeRuntime = Effect.gen(function* () {
 
   // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
   const approvers = new Map<string, Approver>()
-  const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, onSeen: (set: (at: number) => void) => void) =>
+  const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void) =>
     Effect.gen(function* () {
       const key = sessionKey(row)
       const provider = splitModel(row.model).provider
       // Tool names are part of the stable context: a session lists tools once, so a new set means a new session.
       // The account too: switching accounts opens a new session with the checkpoint (§6.1, no shared native session).
-      // So are the folder and the access level: the engine's sandbox is set when the session opens.
+      // So are the folder, the access level and the sites: the engine's sandbox is set when the session opens.
       // The memories aren't part of it (turn.frame): they reach a live session as a note (memoryNote).
-      const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}`
+      const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}\n#hosts:${hosts.join(",")}`
       let live = sessions.get(key)
       const note = live && turn.memories ? memoryNote(live.memories, turn.memories, turn.activeMemoryIds ?? []) : undefined
       // Starting over beats going on when: the prompt cache expired (idle past SESSION_IDLE: resuming costs what a
@@ -410,7 +411,7 @@ const makeRuntime = Effect.gen(function* () {
       if (!live) {
         const opened = engines.open?.({
           model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
-          access, web, nativeSkills, approve: (req) => (approvers.get(key) ?? (async () => false))(req)
+          access, web, nativeSkills, hosts: [...hosts], approve: (req) => (approvers.get(key) ?? (async () => false))(req)
         })
         if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve: (req) => (approvers.get(key) ?? (async () => false))(req) })
         if (typeof opened === "string") return Stream.make<EngineEvent[]>({ type: "error", message: opened })
@@ -673,7 +674,8 @@ const makeRuntime = Effect.gen(function* () {
       const visible = visibleTo(all, chat.projectId)
       // The Builder (Zorel's own) does no work itself: what it proposes is capped at workspace, not at its own "ask";
       // and never above its own: a chat set wider lets it work there, not hand that level to the agents it creates.
-      const caller = { model: agent?.model ?? chat.model, effort: agent?.effort ?? chat.effort, access: agent?.builtin === "zorel" ? ("workspace" as const) : narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
+      const callerSetting = answerSetting(chat, agent ?? chat)
+      const caller = { model: callerSetting.model, effort: callerSetting.effort, access: agent?.builtin === "zorel" ? ("workspace" as const) : narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
       const working = (id: string) => [...statuses.values()].some((st) => st.agentId === id && (st.state === "running" || st.state === "waiting"))
       if (name === "zorel_list_agents") return textResult(listText(visible, working))
       const target = name === "zorel_create_agent" ? undefined : findAgent(visible, args.agent)
@@ -1000,25 +1002,30 @@ const makeRuntime = Effect.gen(function* () {
       if (SKILL_TOOLS.some((t) => t.name === name)) return skillCall(name, args)
       if (name === REQUEST_ACCESS_TOOL.name && agent) {
         const servers = await run(store.mcpServersFor(chat.projectId))
-        const change = accessChange(permissionsOf(agent), String(args.what ?? ""), typeof args.level === "string" ? args.level : undefined, servers)
+        const ask: AccessAsk = { what: String(args.what ?? ""), level: typeof args.level === "string" ? args.level : undefined, hosts: args.hosts }
+        const change = accessChange(agent, ask, servers)
         if (typeof change === "string") return textResult(change, true)
         const title = `${nameOf(agent)} asks to ${change.label}`
         const s = await step(title, name)
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: String(args.reason ?? "").slice(0, 2000), cwd: null, about: { what: "zorel", tool: "access" } }))
+        // The card's preview is the text it shows: the reason, and for sites the list the person would be allowing.
+        const card = [String(args.reason ?? "").slice(0, 2000), change.sites && `Sites: ${change.sites.join(", ")}`].filter(Boolean).join("\n\n")
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, about: { what: "zorel", tool: "access" } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
           return textResult("The user declined. Work with what you have, or ask them.", true)
         }
         // Applied to the agent as it is now (its permissions may have changed while the card waited).
-        const fresh = accessChange(permissionsOf((await run(store.agent(agent.id))) ?? agent), String(args.what ?? ""), typeof args.level === "string" ? args.level : undefined, servers)
-        if (typeof fresh !== "string") await run(store.updateAgent(agent.id, { permissions: fresh.next }))
+        const fresh = accessChange((await run(store.agent(agent.id))) ?? agent, ask, servers)
+        if (typeof fresh !== "string") await run(store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access }))
         await finish(s, "ok", change.label)
         // A turn's tools are fixed when it starts (the engine lists them once), so the access lands in a turn of its
         // own: queued now, it starts as soon as this one ends, without the person writing again.
         const next = await run(enqueue({ chatId: chat.id, agentId: agent.id, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth }))
         await run(publish(chat.id, ev("queued", { turn: store.toTurn(next) })))
         await run(ensureWorker(chat.id))
-        return textResult(`Granted: ${change.label}. Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
+        // The sites reach a Claude Code session's sandbox; where there is none they change nothing, and the agent is told so.
+        const note = change.sites && sitesNote(change.access, splitModel(row.model).provider, canSandbox())
+        return textResult(`Granted: ${change.label}. ${note ? `${note} ` : ""}Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
       }
       if (name === READ_RESULT_TOOL.name) return readResult(chat.id, args)
       if (name === MEMORY_TOOL.name) return memoryCall(args)
@@ -1204,9 +1211,8 @@ const makeRuntime = Effect.gen(function* () {
       if (!chat) return yield* store.finishTurn(row.id, { state: "failed", error: ErrorCode.chatRemoved, messageId: null }).pipe(Effect.as(undefined))
       const team = yield* members(store, chat)
       const agent = team.find((a) => a.id === row.agentId)
-      const lead = !agent || agent.id === team[0]?.id
-      // The lead follows the chat's effort; other members, their own.
-      const effort = lead ? chat.effort : (agent?.effort ?? null)
+      // Pinned: the chat's effort; automatic: this agent's own.
+      const effort = answerSetting(chat, agent ?? chat).effort
       const acc = { text: "", error: undefined as string | undefined, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, steps: [] as Step[], saved: false }
       const route = { model: row.model, accountId: row.accountId }
       const switches: Switch[] = []
@@ -1339,7 +1345,7 @@ const makeRuntime = Effect.gen(function* () {
           const turn = yield* prepare(ownedStore(store, yield* personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
           const zorel = agent?.builtin === "zorel" // no web search or fetch, no harness skills
           const nativeSkills = !zorel && (yield* store.preference("nativeSkills")) === "1"
-          const stream = yield* engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, (set) => {
+          const stream = yield* engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, zorel ? [] : (permissionsOf(agent).hosts ?? []), (set) => {
             markSeen = set
           })
           yield* stream.pipe(
@@ -1485,10 +1491,10 @@ const makeRuntime = Effect.gen(function* () {
   // unless one of them already called it back. Past the limit the chain stops and the chat says so.
   // routeTeamId: an @team call; the router picks among the team's members in the chat when it starts (a = the first).
   // outside: the turn handing off started with outside text (spec 011); what it hands off runs at "ask" too.
-  const enqueueAgent = (chat: Chat, team: ReadonlyArray<Agent>, a: Agent, depth: number, routeTeamId?: string, outside = false) =>
+  const enqueueAgent = (chat: Chat, a: Agent, depth: number, routeTeamId?: string, outside = false) =>
     Effect.gen(function* () {
-      const isLead = a.id === team[0]?.id // the lead follows the chat's model; other members, their own
-      const t = yield* enqueue({ chatId: chat.id, agentId: a.id, model: isLead ? chat.model : a.model, accountId: isLead ? chat.accountId : a.accountId, clientId: null, depth, outside, ...(routeTeamId && { route: true, routeTeamId }) })
+      const setting = answerSetting(chat, a) // pinned: the chat's model; automatic: this agent's
+      const t = yield* enqueue({ chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, clientId: null, depth, outside, ...(routeTeamId && { route: true, routeTeamId }) })
       yield* publish(chat.id, ev("queued", { turn: store.toTurn(t) }))
     })
   // The teams a text calls (spec 010), each as the first of its active members in the chat (none there: no call).
@@ -1519,13 +1525,13 @@ const makeRuntime = Effect.gen(function* () {
       const calls = done ? (yield* teamCalls(chat, team, done.text, done.agent?.id)).slice(0, MAX_MENTIONS - next.length) : []
       if (answering && next.some((a) => a.id === wrap!.askerId)) wrap!.covered = true
       if (calls.length && row.depth + 1 >= MAX_DEPTH) yield* Effect.logInfo("team call stopped at the limit", { chatId: row.chatId, depth: row.depth })
-      else for (const c of calls) yield* enqueueAgent(chat, team, c.first, row.depth + 1, c.teamId, row.outside)
+      else for (const c of calls) yield* enqueueAgent(chat, c.first, row.depth + 1, c.teamId, row.outside)
       if (next.length && row.depth + 1 >= MAX_DEPTH) {
         yield* Effect.logInfo("chaining stopped at the limit", { chatId: row.chatId, depth: row.depth })
         yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [], via: "limit" }))
       } else if (next.length) {
         yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: next.map((a) => a.id), via: "mention" }))
-        for (const a of next) yield* enqueueAgent(chat, team, a, row.depth + 1, undefined, row.outside)
+        for (const a of next) yield* enqueueAgent(chat, a, row.depth + 1, undefined, row.outside)
         // A first hand-off (not one made while answering another) waits for its answers to come back.
         if (!answering && done?.agent && !wraps.has(row.chatId)) wraps.set(row.chatId, { askerId: done.agent.id, waiting: new Set(next.map((a) => a.id)), covered: false, depth: row.depth + 1 })
       }
@@ -1534,7 +1540,7 @@ const makeRuntime = Effect.gen(function* () {
         const asker = team.find((a) => a.id === wrap.askerId)
         if (asker && !wrap.covered && wrap.depth + 1 < MAX_DEPTH + 1) {
           yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [asker.id], via: "reply" }))
-          yield* enqueueAgent(chat, team, asker, wrap.depth + 1, undefined, row.outside)
+          yield* enqueueAgent(chat, asker, wrap.depth + 1, undefined, row.outside)
         }
       }
     })
@@ -1604,8 +1610,8 @@ const makeRuntime = Effect.gen(function* () {
       const picked = parseRoute(answer, team)
       const agent = picked?.agent ?? team[0]
       if (!agent) return { ...row, route: false }
-      const isLead = agent.id === members_[0]?.id // the chat's lead follows the chat's model
-      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: isLead ? chat.model : agent.model, accountId: isLead ? chat.accountId : agent.accountId })
+      const setting = answerSetting(chat, agent)
+      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: setting.model, accountId: setting.accountId })
       const reason = called ? [called.name, picked?.reason].filter(Boolean).join(" · ") : picked?.reason
       yield* publish(chat.id, ev("handoff", { turnId: row.id, from: null, to: [agent.id], via: "route", ...(reason && { reason }) }))
       return next
@@ -1833,10 +1839,10 @@ const makeRuntime = Effect.gen(function* () {
       let first: string | undefined
       for (const a of plan.targets) {
         if (joined?.includes(a?.id ?? null)) continue
-        // The leader uses the chat model (the one you picked); other members use their own.
-        const isLead = !a || a.id === plan.lead?.id
+        // Pinned: the chat's model; automatic: the agent's own.
+        const setting = answerSetting(chat, a ?? chat)
         const t = yield* enqueue({
-          chatId: chat.id, agentId: a?.id ?? null, model: isLead ? chat.model : a.model, accountId: isLead ? chat.accountId : a.accountId,
+          chatId: chat.id, agentId: a?.id ?? null, model: setting.model, accountId: setting.accountId,
           clientId: first === undefined ? clientId : null, depth: 0, route: plan.route, outside
         })
         first ??= t.id
@@ -1844,9 +1850,9 @@ const makeRuntime = Effect.gen(function* () {
       }
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       for (const c of plan.calls) {
-        const isLead = c.first.id === plan.lead?.id
+        const setting = answerSetting(chat, c.first)
         const t = yield* enqueue({
-          chatId: chat.id, agentId: c.first.id, model: isLead ? chat.model : c.first.model, accountId: isLead ? chat.accountId : c.first.accountId,
+          chatId: chat.id, agentId: c.first.id, model: setting.model, accountId: setting.accountId,
           clientId: first === undefined ? clientId : null, depth: 0, route: true, routeTeamId: c.teamId, outside
         })
         first ??= t.id
@@ -1876,7 +1882,8 @@ const makeRuntime = Effect.gen(function* () {
         if (!chat) return yield* new ChatNotFound({ chatId: input.chatId })
         if (!(yield* members(store, chat)).length) return yield* new ChatNeedsAgent({ chatId: chat.id }) // nothing answers anonymously
         if (opts?.personId) speaker.set(chat.id, opts.personId) // the turns this message starts speak for them
-        if (input.model && input.model !== chat.model) chat = (yield* store.updateChat(chat.id, { model: input.model }))!
+        // A model sent with the message is a pick for the whole chat: it pins the chat to that model.
+        if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
         yield* addUserMessage(chat.id, input.text, input.attachmentIds, outside)
@@ -1971,10 +1978,9 @@ const makeRuntime = Effect.gen(function* () {
         const m = (yield* store.messages(chatId)).find((x) => x.id === messageId)
         if (!m || m.role !== "assistant" || !m.error) return
         const team = yield* members(store, chat)
-        const lead = team[0]
-        const who = team.find((a) => a.id === m.agentId) ?? lead
-        const isLead = !who || who.id === lead?.id
-        const t = yield* enqueue({ chatId, agentId: who?.id ?? null, model: isLead ? chat.model : who.model, accountId: isLead ? chat.accountId : who.accountId, clientId: null, depth: 0 })
+        const who = team.find((a) => a.id === m.agentId) ?? team[0]
+        const setting = answerSetting(chat, who ?? chat)
+        const t = yield* enqueue({ chatId, agentId: who?.id ?? null, model: setting.model, accountId: setting.accountId, clientId: null, depth: 0 })
         yield* publish(chatId, ev("queued", { turn: store.toTurn(t) }))
         yield* ensureWorker(chatId)
       }),

@@ -145,6 +145,7 @@ impl Settings {
                 model: model.to_string(),
                 account_id: None,
                 effort: None,
+                pinned: true,
             };
             let settings = cx.entity().downgrade();
             let picker = cx.new(|cx| {
@@ -179,6 +180,7 @@ impl Settings {
             model: prefs.memory_model.clone(),
             account_id: None,
             effort: None,
+            pinned: true,
         };
         picker.update(cx, |picker, cx| picker.set_value(choice, cx));
     }

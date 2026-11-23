@@ -20,6 +20,7 @@ import { MAX_AFTER, snippet } from "./context.ts"
 
 const CHARS_PER_TOKEN = 4 // rough, provider-neutral: the meter says it is an estimate
 import { Store, type Repository, type RunRow, type StepRow } from "./db.ts"
+import { pinnedAfter } from "./chat-model.ts"
 import { PAGES_DIR } from "./page-files.ts"
 import { PageSync } from "./page-sync.ts"
 import { Engines, listModels, splitModel } from "./engines.ts"
@@ -31,6 +32,7 @@ import { serverRoutes } from "./server-routes.ts"
 import { SERVER_KEY, serverIdentity } from "./devices.ts"
 import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
 import { startPhoneLink } from "./relay-start.ts"
+import { PhoneDevices, PhonePairing, PhoneRevoke, phoneLink } from "./phone-routes.ts"
 import { viewerScope } from "./visibility.ts"
 import { addCliDirsToPath, cliName, cliStates, installCli } from "./cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "./desktop.ts"
@@ -437,7 +439,13 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
           // Zorel talks to its own chat: it is never added to another chat's crew (out of reach, like any agent not offered).
           const zorelIds = new Set((yield* store.agents()).filter((a) => a.builtin === "zorel").map((a) => a.id))
           if (payload.agentIds?.some((id) => zorelIds.has(id) && !chat.agentIds.includes(id))) return yield* notFound()
-          const updated = yield* found(store.updateChat(params.id, payload))
+          // Picking a model (or its account) pins the chat to it; "Automatic" (modelPinned: false) unpins it and gives the
+          // chat its leader's model and account back, which the chat's own work (summary, memory, context meter) uses.
+          const pinned = pinnedAfter(payload)
+          const leadId = payload.agentIds?.[0] ?? chat.agentIds[0]
+          const lead = pinned === false && leadId ? yield* store.agent(leadId) : undefined
+          const leadSetting = lead ? { model: lead.model, accountId: lead.accountId } : {}
+          const updated = yield* found(store.updateChat(params.id, { ...payload, ...leadSetting, modelPinned: pinned }))
           // The level agents work at is a security choice: it leaves a record, like the same choice on an agent.
           if (payload.access !== undefined && payload.access !== chat.access) yield* audit.record(Actions.chatAccessChanged, { target: { id: chat.id, name: chat.title }, ...changed(chat, updated, ["access"] as const) })
           return updated
@@ -1872,7 +1880,9 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,
-    ...(server ? [AppOnly] : [])
+    ...(server ? [AppOnly] : []),
+    // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
+    ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
   )
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
@@ -1941,6 +1951,7 @@ export async function start() {
       log: (line) => console.info(line)
     })
       .then(async (link) => {
+        phoneLink.current = link // Settings › Phone asks for codes and phones through phone-routes.ts
         // The pairing codes live in the database, which the store migrates as it opens: the invite waits for that (20 s at most).
         for (let tries = 0; ; tries++) {
           try {

@@ -1,11 +1,11 @@
 // Usage (ARCHITECTURE §10.2): what the agents consumed, from Zorel's own records; the owner's approved prototype
-// (2026-11-17). The strip holds the agent, the metric (cost, or tokens in Advanced mode) and the range (this month, 7 or
+// (2026-11-17). The strip holds the agent, the metric (cost or tokens) and the range (this month, 7 or
 // 30 days; a select when the page is narrow). The page, top to bottom, 40 px between sections, each title 12 px over
 // its body:
 // - the hero card: the total with its range, replies, average time and tokens and one line of context, beside the days
 //   as lines by model or by agent (a toggle; with an agent chosen, its own days by model), today named on the axis;
 //   below `NARROW_W` of content the two stack;
-// - the totals (Advanced);
+// - the totals;
 // - by agent: one card, a row per agent with its bar against its monthly limit (the pace's light tone behind the used
 //   part) and where the month closes at this pace; a row filters the page to that agent (pressed again, every agent);
 // - subscriptions: one card, a small label per provider, one line per account with its fullest window; a line opens
@@ -34,7 +34,7 @@ use crate::{
     screens::model_picker::mark,
     screens::settings::Section,
     screens::sidebar_foot::{LimitWindow, windows_of},
-    state::{prefs::Prefs, remote::Remote, store::Store},
+    state::{remote::Remote, store::Store},
     theme::{self, tokens},
     ui::{
         button::{Button, Size, Variant},
@@ -281,11 +281,10 @@ impl Usage {
         cx.notify();
     }
 
-    /// The strip's controls: the agent, the metric (Advanced mode) and the range.
+    /// The strip's controls: the agent, the metric and the range.
     pub fn tabs(usage: &Entity<Self>, cx: &App) -> AnyElement {
         let this = usage.read(cx);
         let store = this.store.read(cx);
-        let advanced = Prefs::get(cx).advanced;
         let (v0, v1, v2) = (usage.downgrade(), usage.downgrade(), usage.downgrade());
         let metric: segmented::OnPick = Rc::new(move |ix, _, cx| {
             let _ = v0.update(cx, |this, cx| {
@@ -349,19 +348,17 @@ impl Usage {
                 this.agent.clone().unwrap_or_default(),
                 pick_agent,
             ))
-            // Cost or tokens: the unit is an Advanced one; without it the page is in money only.
-            .when(advanced, |d| {
-                d.child(Segmented::new(
-                    "usage-metric",
-                    t!("usage.metric").into_owned(),
-                    vec![
-                        t!("usage.metricCost").into_owned().into(),
-                        t!("usage.metricTokens").into_owned().into(),
-                    ],
-                    this.metric,
-                    metric,
-                ))
-            })
+            // Cost or tokens.
+            .child(Segmented::new(
+                "usage-metric",
+                t!("usage.metric").into_owned(),
+                vec![
+                    t!("usage.metricCost").into_owned().into(),
+                    t!("usage.metricTokens").into_owned().into(),
+                ],
+                this.metric,
+                metric,
+            ))
             // Narrow, the range is a select: three tabs beside the agent overflow the strip.
             .child(if this.narrow.get() {
                 let pick_range: SelectPick = Rc::new(move |id, window, cx| {
@@ -426,10 +423,6 @@ impl Usage {
 
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let advanced = Prefs::get(cx).advanced;
-        if !advanced {
-            self.metric = 0;
-        }
         let now = format::now_ms();
         let since = start_of(RANGES[self.range], now);
         let narrow = self.narrow.get();
@@ -505,14 +498,12 @@ impl Usage {
             .children(self.subscriptions(now, narrow, window, cx))
         } else {
             page.child(self.hero(&rows, since, now, narrow, window, cx))
-                .when(advanced, |d| {
-                    d.child(
-                        div()
-                            .id("usage-totals")
-                            .test_support()
-                            .child(self.totals(&rows, narrow, window)),
-                    )
-                })
+                .child(
+                    div()
+                        .id("usage-totals")
+                        .test_support()
+                        .child(self.totals(&rows, narrow, window)),
+                )
                 .child(self.by_agent(&rows, &all, now, narrow, window, cx))
                 .children(self.subscriptions(now, narrow, window, cx))
                 .child(
@@ -834,7 +825,7 @@ impl Usage {
         )
     }
 
-    /// Four quiet totals (Advanced): tokens in and out, read from the cache, written out, and the average turn (two by
+    /// Four quiet totals: tokens in and out, read from the cache, written out, and the average turn (two by
     /// two when narrow).
     fn totals(&self, rows: &[UsageRow], narrow: bool, window: &Window) -> AnyElement {
         let p = theme::palette(window);
@@ -1724,11 +1715,10 @@ impl Usage {
     }
 
     /// The most expensive replies in the range (the engine's top ten), as a table: the reply (its chat), the agent, the
-    /// model, its tokens (Advanced), its cost and when; narrow, the agent, model and tokens columns go. A row opens its
+    /// model, its tokens, its cost and when; narrow, the agent, model and tokens columns go. A row opens its
     /// chat.
     fn top_turns(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let advanced = Prefs::get(cx).advanced;
         let store = self.store.read(cx);
         let now = format::now_ms();
         let lang = format::lang();
@@ -1749,7 +1739,7 @@ impl Usage {
                 d.child(col(px(space::X14 * 2.), t!("usage.byAgent").into_owned()))
                     .child(col(px(space::X14 * 2.), t!("usage.byModel").into_owned()))
             })
-            .when(advanced && !narrow, |d| {
+            .when(!narrow, |d| {
                 d.child(num(px(space::X14), t!("usage.tokens").into_owned()))
             })
             .child(num(px(space::X14), t!("usage.metricCost").into_owned()))
@@ -1764,11 +1754,8 @@ impl Usage {
                 let model = labels::model_name(&turn.model, &store.models);
                 let age = format::age(turn.at, now, lang);
                 let size = format::compact(turn.input_tokens + turn.output_tokens);
-                // Its accessible name: agent, model and age (and its size in tokens, Advanced).
-                let mut detail = format!("{agent} · {model} · {age}");
-                if advanced {
-                    detail = format!("{detail} · {size}");
-                }
+                // Its accessible name: agent, model, age and its size in tokens.
+                let detail = format!("{agent} · {model} · {age} · {size}");
                 div()
                     .id(SharedString::from(format!("top-turn-{}", turn.turn_id)))
                     .test_support()
@@ -1799,7 +1786,7 @@ impl Usage {
                         )
                         .child(col(px(space::X14 * 2.), model.clone()).text_color(p.text_secondary))
                     })
-                    .when(advanced && !narrow, |d| {
+                    .when(!narrow, |d| {
                         d.child(num(px(space::X14), size.clone()).text_color(p.text_secondary))
                     })
                     .child(num(px(space::X14), format::cost(turn.cost)).font_weight(FontWeight::MEDIUM))
@@ -1960,9 +1947,9 @@ mod tests {
         )
     }
 
-    // The tokens metric and the totals are Advanced (owner decision 3): Simple shows money only.
+    // The page offers the cost or tokens metric and the totals, and a top reply's name carries its size in tokens.
     #[gpui_kit::test]
-    async fn the_metric_and_the_totals_are_advanced_only(cx: &mut TestAppContext) {
+    async fn the_metric_the_totals_and_the_reply_size_show(cx: &mut TestAppContext) {
         let now = format::now_ms();
         let top: SettingsTopTurnsSuccessItem = serde_json::from_value(json!({
             "turnId": "t1", "chatId": "c1", "chatTitle": "Ideas", "agentId": null, "model": "claude-cli/sonnet",
@@ -1970,8 +1957,8 @@ mod tests {
         }))
         .expect("a top reply");
         let (window, _) = page(cx, |_| {}, vec![row(None, Some("home"), now)], vec![top]);
-        assert!(!shows(cx, window, "usage-metric"), "Simple has no metric to choose");
-        assert!(!shows(cx, window, "usage-totals"), "Simple has no totals");
+        assert!(shows(cx, window, "usage-metric"), "the cost or tokens metric");
+        assert!(shows(cx, window, "usage-totals"), "the totals");
         let reply_name = |cx: &mut TestAppContext| {
             frame(cx, window);
             cx.update_window(window.into(), |_, window, _| {
@@ -1983,17 +1970,9 @@ mod tests {
             })
             .expect("the window is open")
         };
-        let simple_reply = reply_name(cx);
-        cx.update(|cx| Prefs::update(cx, |p| p.advanced = true));
         assert!(
-            shows(cx, window, "usage-metric"),
-            "Advanced offers the cost or tokens metric"
-        );
-        assert!(shows(cx, window, "usage-totals"), "and the totals");
-        assert_eq!(
-            reply_name(cx),
-            format!("{simple_reply} · {}", format::compact(1500.)),
-            "Advanced adds a reply's size in tokens"
+            reply_name(cx).ends_with(&format!(" · {}", format::compact(1500.))),
+            "a reply's name ends with its size in tokens"
         );
     }
 
@@ -2031,6 +2010,8 @@ mod tests {
     async fn an_account_line_opens_its_sheet(cx: &mut TestAppContext) {
         use gpui_kit::component::WindowExt as _;
         let (window, _) = page_with_agents(cx);
+        // Taller than the host's square: the totals above push the subscriptions past its fold.
+        cx.simulate_window_resize(window.into(), size(px(layout::PANEL_W), px(layout::PANEL_W * 2.)));
         assert!(shows(cx, window, "usage-sub-work"), "the subscription has its line");
         assert!(
             shows(cx, window, "usage-sub-bar-work"),
@@ -2077,5 +2058,38 @@ mod tests {
         assert!(usage.read_with(cx, |u, _| u.narrow.get()));
         cx.simulate_window_resize(window.into(), size(px(layout::LIST_W * 4.), px(layout::PANEL_W)));
         assert!(range_is_tabs(cx, window), "wide again");
+    }
+
+    // The strip's controls stay inside the window at the width where the range turns from a select into tabs (the
+    // tabs are the widest form), and a little wider: a regression here overflowed the strip.
+    #[gpui_kit::test]
+    async fn the_strip_fits_the_window_at_the_narrow_limit(cx: &mut TestAppContext) {
+        let (window, _usage) = page_with_agents(cx);
+        let page = px(layout::PAGE_W);
+        for wide in [
+            page,
+            page + px(crate::ui::space::X10),
+            page + px(crate::ui::space::X10 * 3.),
+        ] {
+            cx.simulate_window_resize(window.into(), size(wide, px(layout::PANEL_W)));
+            let width = f32::from(wide);
+            frame(cx, window);
+            frame(cx, window);
+            let right = cx
+                .update_window(window.into(), |_, window, _| {
+                    [
+                        "usage-agent-trigger",
+                        "usage-metric-option-1",
+                        "usage-range-option-2",
+                        "usage-range-trigger",
+                    ]
+                    .iter()
+                    .filter_map(|id| window.try_find(id.to_string()))
+                    .map(|s| f32::from(s.bounds().origin.x + s.bounds().size.width))
+                    .fold(0.0_f32, f32::max)
+                })
+                .expect("the window is open");
+            assert!(right <= width, "at {width} px the strip ends at {right} px");
+        }
     }
 }

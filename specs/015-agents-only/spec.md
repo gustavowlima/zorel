@@ -140,6 +140,9 @@ that agent, and the reply is in its name.
 
 - **FR-001**: When the person has no agents of their own (the built-in Builder excluded), Zorel MUST show the guided
   first-agent step and nothing else.
+  2026-11-22 (owner): every step has Skip ("Pular"). Skipping makes no agent and leaves the first run for good, through
+  `Prefs.first_run_skipped`; Home then offers Build with AI as the way to the first agent. This choice overrides FR-001
+  once made.
 - **FR-002**: The step MUST ask for:
   - a name, with a suggestion;
   - what the agent is for: ready choices that set matching instructions, or the person's own words;

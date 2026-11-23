@@ -115,6 +115,7 @@ impl ChatScreen {
             model: draft.model.clone(),
             account_id: None,
             effort: None,
+            pinned: true,
         });
         picker.update(cx, |p, cx| p.set_value(value, cx));
         let tone = self.store.read(cx).agents.len() + i;

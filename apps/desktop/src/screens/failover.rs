@@ -62,6 +62,7 @@ fn choice_of(target: &Target) -> ModelChoice {
         model: target.model.clone(),
         account_id: target.account_id.clone(),
         effort: None,
+        pinned: true,
     }
 }
 

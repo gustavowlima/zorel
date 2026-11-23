@@ -1117,7 +1117,8 @@ impl Root {
                 &store, agent, root, window, cx,
             )));
         }
-        if !own.is_empty() {
+        // Skipped once (any step's "Skip"): not shown again, with or without agents of the person's own.
+        if !own.is_empty() || crate::state::prefs::Prefs::get(cx).first_run_skipped {
             return None;
         }
         // Build with AI opens alone, with no sidebar, and Back returns to the first run (1.10).
@@ -1163,6 +1164,11 @@ impl Root {
                     |this, _, e: &crate::screens::onboarding::OnboardingEvent, window, cx| match e {
                         crate::screens::onboarding::OnboardingEvent::Navigate(route) => {
                             this.navigate(route.clone(), window, cx)
+                        }
+                        // Skip: Home with no agent made; the first run is gone for good (its preference is saved).
+                        crate::screens::onboarding::OnboardingEvent::Skipped => {
+                            this.onboarding = None;
+                            this.navigate(Route::Home { project_id: None }, window, cx);
                         }
                         // The first agent exists: Home, with it answering and the caret in the box.
                         crate::screens::onboarding::OnboardingEvent::Finished(agent) => {
@@ -2256,7 +2262,7 @@ mod tests {
             "id": id, "title": title, "createdAt": 1, "position": null, "lastAt": null, "parentId": null,
             "projectId": null, "agentIds": [], "model": "claude-cli/sonnet", "accountId": null, "effort": null,
             "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
         })
     }
 
@@ -2608,6 +2614,37 @@ mod tests {
             !shows(cx, window, "first-run-back"),
             "and not as the first run's screen"
         );
+    }
+
+    /// "Skip" on the first run opens Home with no agent made, and the preference keeps the first run from coming back.
+    #[gpui_kit::test]
+    async fn skipping_the_first_run_opens_home_and_keeps_it_away(cx: &mut TestAppContext) {
+        let shell = shell(cx, Vec::new());
+        let window = shell.window;
+        assert!(shows(cx, window, "onboarding-skip"), "the first run offers Skip");
+        click(cx, window, "onboarding-skip");
+        assert_eq!(
+            current_route(cx, &shell.root),
+            Route::Home { project_id: None },
+            "Skip goes to Home"
+        );
+        assert!(!shows(cx, window, "hello-next"), "the first run is gone");
+        assert!(shows(cx, window, "nav-home"), "Home is a screen of the shell");
+        assert!(
+            cx.update(|cx| Prefs::get(cx).first_run_skipped),
+            "the preference is saved"
+        );
+    }
+
+    /// With the preference kept and no agent of the person's own, the first run is not shown.
+    #[gpui_kit::test]
+    async fn a_skipped_first_run_is_not_shown_with_no_agents(cx: &mut TestAppContext) {
+        let shell = shell(cx, Vec::new());
+        let window = shell.window;
+        cx.update(|cx| Prefs::update(cx, |p| p.first_run_skipped = true));
+        shell.root.update(cx, |_, cx| cx.notify());
+        assert!(!shows(cx, window, "hello-next"), "the first run is not on screen");
+        assert!(shows(cx, window, "nav-home"), "the shell is");
     }
 
     /// Opening another chat while this one has unsaved text asks Save, Don't save or Cancel first (parity 4.20): Cancel

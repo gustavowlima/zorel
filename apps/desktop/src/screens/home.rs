@@ -16,7 +16,7 @@ pub mod your_day;
 
 use std::{collections::HashMap, rc::Rc};
 
-use gpui_kit::{assets::IconName, base::input::TextareaState, *};
+use gpui_kit::{base::input::TextareaState, *};
 use rust_i18n::t;
 use serde_json::json;
 
@@ -42,7 +42,6 @@ use crate::{
         tokens::{self, Palette},
     },
     ui::{
-        icon::{self, icon},
         long_list::LongList,
         orbit::Orbit,
         ring::ring,
@@ -54,24 +53,6 @@ use crate::{
 /// The context ring under the box.
 const RING_SIZE: f32 = 20.;
 const RING_STROKE: f32 = 2.5;
-
-/// The chat access chip under the box: the shield and its name, on the control fill (not pressable: a chat has no
-/// access level of its own, each agent works at its own).
-fn access_chip(p: &Palette) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(space::X1_5))
-        .h(px(tokens::CONTROL_H_SM))
-        .px(px(space::X2_5))
-        .rounded(px(tokens::RADIUS_CONTROL))
-        .bg(p.bg_control)
-        .text_color(p.text_secondary)
-        .type_step(Step::Body)
-        .child(icon(IconName::Shield, icon::XS).text_color(p.text_secondary))
-        .child(t!("home.access").into_owned())
-}
 
 /// The empty context ring at the far right of the controls: a new chat has used none of it.
 fn context_ring(p: &Palette) -> Div {
@@ -140,25 +121,27 @@ impl Home {
         ];
         let view = cx.entity().downgrade();
         let set_up_view = view.clone();
-        // A pick overrides the lead's model; the lead's own clears the override.
+        // The person's pick is the new chat's model, a model or "Automatic" (the default).
         let on_change: crate::screens::model_picker::OnChange = Rc::new(move |choice, _, cx| {
             let _ = view.update(cx, |this, cx| {
-                this.picked = (this.lead_choice(cx).as_ref() != Some(&choice)).then_some(choice);
+                this.picked = Some(choice);
                 cx.notify();
             });
         });
         let model = cx.new(|cx| {
-            ModelPicker::new(store.clone(), false, on_change, window, cx).on_set_up(Rc::new(move |page, _, cx| {
-                let _ = set_up_view.update(cx, |_, cx| {
-                    cx.emit(HomeEvent::Navigate(Route::Settings {
-                        section: crate::screens::settings::Section::Providers,
-                        provider: Some(page.to_string()),
-                        skill: None,
-                    }))
-                });
-            }))
+            ModelPicker::new(store.clone(), false, on_change, window, cx)
+                .with_automatic()
+                .on_set_up(Rc::new(move |page, _, cx| {
+                    let _ = set_up_view.update(cx, |_, cx| {
+                        cx.emit(HomeEvent::Navigate(Route::Settings {
+                            section: crate::screens::settings::Section::Providers,
+                            provider: Some(page.to_string()),
+                            skill: None,
+                        }))
+                    });
+                }))
         });
-        // Under the box (the prototype's controls row): project, who answers, the model, the access chip, and at the far
+        // Under the box (the prototype's controls row): project, who answers, the model, and at the far
         // right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
         let (bar_scope, picker) = (scope.clone(), model.clone());
         composer.update(cx, |c, _| {
@@ -173,7 +156,6 @@ impl Home {
                     .min_w_0()
                     .child(bar_scope.clone())
                     .child(picker.clone())
-                    .child(access_chip(p))
                     .child(div().flex_1())
                     .child(context_ring(p))
                     .into_any_element()
@@ -290,9 +272,13 @@ impl Home {
         self.scope.read(cx).members(store).first().map(|a| ModelChoice::of(a))
     }
 
-    /// The new chat's model: the person's pick, else the lead's, else Claude Code's Sonnet.
+    /// The new chat's model: the person's pick, else "Automatic" (each agent answers with its own model). The lead's model
+    /// is the one it names, and the fallback when nobody is in it yet.
     fn choice(&self, cx: &App) -> ModelChoice {
-        self.picked.clone().or_else(|| self.lead_choice(cx)).unwrap_or_default()
+        self.picked.clone().unwrap_or_else(|| ModelChoice {
+            pinned: false,
+            ..self.lead_choice(cx).unwrap_or_default()
+        })
     }
 
     fn submit(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
@@ -400,21 +386,9 @@ impl Home {
             t!("home.greetingNamed", greeting = t!(part), name = name).into_owned()
         };
         let greeting = format!("{hello} · {}", format::weekday_date(now, format::lang()));
-        // The model picker shows the chat's model to be: the person's pick, else the lead's.
+        // The model picker shows the new chat's choice: the person's pick, else "Automatic".
         let choice = self.choice(cx);
-        // The default is the lead's own model; the picker offers it back when the person picked another.
-        let agent = {
-            let store = self.store.read(cx);
-            self.scope
-                .read(cx)
-                .members(store)
-                .first()
-                .map(|a| (ModelChoice::of(a), a.name.clone()))
-        };
-        self.model.update(cx, |m, cx| {
-            m.set_value(choice, cx);
-            m.set_agent(agent, cx);
-        });
+        self.model.update(cx, |m, cx| m.set_value(choice, cx));
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
         let decided = feed(facts);

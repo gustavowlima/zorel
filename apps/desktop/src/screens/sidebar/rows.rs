@@ -347,7 +347,7 @@ mod tests {
             "id": "c", "title": "c", "createdAt": 0, "position": null, "lastAt": null, "parentId": null,
             "projectId": null, "agentIds": agents, "model": model, "accountId": null, "effort": null,
             "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
         }))
         .expect("a chat")
     }

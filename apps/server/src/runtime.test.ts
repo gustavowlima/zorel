@@ -384,7 +384,7 @@ test("accounts: the chat's account reaches the session as its login folder; swit
     const runtime = yield* Runtime
     yield* store.ensureAccount({ id: "work", label: "Claude work", kind: "subscription", provider: "claude", home: "/tmp/zorel-acc-work", secret: null, baseUrl: null, identity: null })
     yield* store.ensureAccount({ id: "cdx", label: "Codex 2", kind: "subscription", provider: "codex", home: "/tmp/zorel-acc-cdx", secret: null, baseUrl: null, identity: null })
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", accountId: "work" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", accountId: "work", modelPinned: true })
     const turnOnce = (text: string) =>
       Effect.gen(function* () {
         const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
@@ -492,16 +492,67 @@ test("steering with images: the running turn is stopped too, the message is not 
     expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ role: "assistant", text: "ok" })
   })))
 
-test("effort: the chat's level reaches the session on every turn", () =>
+test("effort: a pinned chat's level reaches the session on every turn", () =>
   runWith(":memory:", Sessions, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", effort: "high" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", effort: "high", modelPinned: true })
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "think" })
     yield* c.done
     expect(sessionLog.efforts.at(-1)).toBe("high")
   })))
+
+test("effort: automatic, each agent answers with its own level; the chat's level is ignored", () =>
+  runWith(":memory:", Sessions, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const agent = yield* store.createAgent({ projectId: null, name: "Tester", instructions: "", model: "claude-cli/haiku", effort: "low" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "claude-cli/haiku", effort: "high" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "think" })
+    yield* c.done
+    expect(sessionLog.efforts.at(-1)).toBe("low")
+  })))
+
+// Model choice (chat.modelPinned): automatic = each agent answers with its own model; pinned = all with the chat's.
+// The replies' models are read from the messages: the chat also runs its own side work on chat.model.
+const repliesOf = (store: Repository, chatId: string) =>
+  Effect.gen(function* () {
+    return (yield* store.messages(chatId)).filter((m) => m.role === "assistant").map((m) => m.model)
+  })
+test("model: automatic, each agent answers with its own model; a pinned chat answers with its model for everyone", () => {
+  const calls: string[] = []
+  return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "b/m" })
+    const auto = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "z/chat" })
+    yield* sendAndWait(auto.id, "hi")
+    yield* sendAndWait(auto.id, "@helper hi")
+    expect(yield* repliesOf(store, auto.id)).toEqual(["a/m", "b/m"])
+
+    const pinned = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "z/chat", modelPinned: true })
+    yield* sendAndWait(pinned.id, "hi")
+    yield* sendAndWait(pinned.id, "@helper hi")
+    expect(yield* repliesOf(store, pinned.id)).toEqual(["z/chat", "z/chat"])
+  }))
+})
+
+test("model: a model sent with a message pins the chat to it", () => {
+  const calls: string[] = []
+  return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "z/chat" })
+    const runtime = yield* Runtime
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi", model: "y/pick" })
+    yield* c.done
+    expect(calls).toEqual(["y/pick"])
+    expect((yield* store.chat(chat.id))).toMatchObject({ model: "y/pick", modelPinned: true })
+  }))
+})
 
 test("switching Claude → Codex → Claude: the Claude session survives and gets only what is new on return", () =>
   runWith(":memory:", Sessions, Effect.gen(function* () {
@@ -580,7 +631,7 @@ test("failover: errors another model would repeat, or a turn without alternative
     expect(calls).toEqual(["a/m"]) // content error: no switch
     expect((yield* store.messages(withList.id)).at(-1)).toMatchObject({ error: "prompt too long", switches: [] })
 
-    const noList = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
+    const noList = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     yield* sendAndWait(noList.id, "hi")
     expect(calls).toEqual(["a/m", "a/m"]) // failover off: empty list
   }))
@@ -591,7 +642,7 @@ test("failover: a subscription limit holds the account until its reset, then the
   const until = Date.now() + 400
   return runWith(":memory:", scripted({ "claude-cli/sonnet": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/sonnet" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/sonnet", modelPinned: true })
     yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }])) // the default list (Settings)
 
     yield* sendAndWait(chat.id, "one")
@@ -617,7 +668,7 @@ test("failover (spec 011): a limit on a route without an account holds until its
   let chatId = ""
   await runWith(db, scripted({ "a/m": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     chatId = chat.id
     yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     yield* sendAndWait(chat.id, "one")
@@ -645,7 +696,7 @@ test("failover: the agent's own list first, else the default list in Settings, e
     const store = yield* Store
     // No list anywhere: failover off.
     const plain = yield* plainAgent(store)
-    const bare = yield* store.createChat({ projectId: null, agentIds: [plain.id], model: "a/m" })
+    const bare = yield* store.createChat({ projectId: null, agentIds: [plain.id], model: "a/m", modelPinned: true })
     yield* sendAndWait(bare.id, "hi")
     expect(calls).toEqual(["a/m"])
 
@@ -675,7 +726,7 @@ test("failover: when every route fails, the turn fails once and lists each attem
   const down = { message: "fetch failed", failure: { reason: "network" as const } }
   return runWith(":memory:", scripted({ "a/m": [down], "b/m": [down] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     const events = yield* sendAndWait(chat.id, "hi")
     expect(calls).toEqual(["a/m", "b/m"])
@@ -742,7 +793,7 @@ test("timing steps: Thought before the tools, Replied after, both for the reader
   })
   return runWith(":memory:", thinking, Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus", modelPinned: true })
     yield* sendAndWait(chat.id, "status?")
     const reply = (yield* store.messages(chat.id)).at(-1)!
     expect(reply.steps.map((s) => s.tool)).toEqual(["thought", "run", "reply"])

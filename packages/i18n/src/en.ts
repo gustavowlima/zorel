@@ -116,7 +116,6 @@ export const en = {
     openTask: "Open the task"
   },
   home: {
-    access: "Agent access",
     allClear: "All clear here",
     allClearHint: "No agent is waiting for you.",
     nobodyWorking: "Nobody working right now",
@@ -173,7 +172,6 @@ export const en = {
       role: "{role} · in the chat since {time}",
       since: "In the chat since {time}",
     },
-    access: "Agent access",
     replyTo: "Reply to {name}…",
     editFromHere: "Edit from here",
     replyLimit: "Stopped at its reply limit",
@@ -388,7 +386,8 @@ export const en = {
   model: {
     agentCli: "Agent app (ACP)",
     choose: "Choose model",
-    useAgentModel: "Use {name}'s model",
+    automatic: "Automatic",
+    automaticHint: "Each agent's own model",
     cliDefault: "The provider's app default",
     accounts: "Accounts",
     search: "Search all models",

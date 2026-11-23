@@ -271,9 +271,9 @@ test("channel: an @mention picks who answers; an agent hands off by mentioning a
   const [lia, leo, nico] = [await mk("Lia", "claude-cli/haiku"), await mk("Leo", "codex-cli/default"), await mk("Nico", "ollama/llama3")]
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [lia.id, leo.id, nico.id], model: "claude-cli/sonnet" } }))
 
-  // no mention: leader (Lia) with the chat model
+  // no mention: leader (Lia) with her own model (the chat isn't pinned to one: each agent answers with its own)
   let r = await send(chat.id, { text: "good morning" })
-  expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[lia.id, "claude-cli/sonnet"]])
+  expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[lia.id, "claude-cli/haiku"]])
   expect(turns.at(-1)!.system).toContain("@leo (Leo)")
 
   // direct mention: Leo with his model; Leo hands off to @nico, who sees Leo's line with his name; once Nico
@@ -770,6 +770,44 @@ test("agent permissions: connector per agent, always-allow saved, and requesting
   r = await send(chat.id, { text: "tool:kb__delete_page" }, () => false)
   expect(r.events.some((e) => e._tag === "approval")).toBe(false)
   expect(dones(r.events)[0]!.text).toContain("result of delete_page")
+})
+
+test("access: sites and full access are asked on a card and applied to the agent; a bad site is refused without a card", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Access", brief: "" } }))
+  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+  const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
+
+  // The system prompt tells an agent blocked by its access or the sandbox to say so and ask for the exact access.
+  await send(chat.id, { text: "hi" })
+  expect(turns.at(-1)!.system).toContain("If blocked by your access level or the sandbox")
+
+  // Not a site: refused at once, no card.
+  let r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["https://registry.npmjs.org"],"reason":"install"}' }, () => true)
+  expect(r.events.some((e) => e._tag === "approval")).toBe(false)
+  expect(dones(r.events)[0]!.text).toContain("Not a site")
+
+  // Sites: the card lists them; approved, they join the agent's list and the next turn starts with them.
+  let card = ""
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"hosts","hosts":["registry.npmjs.org"],"reason":"install packages"}' }, (a) => {
+    card = JSON.stringify(a)
+    return true
+  })
+  expect(card).toContain("Sites: registry.npmjs.org")
+  expect(dones(r.events)[0]!.text).toContain("Granted: reach registry.npmjs.org")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"])
+  expect(dones(r.events)).toHaveLength(2)
+
+  // Full access: the agent's level itself goes up, on the card.
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"full","reason":"install system tools"}' }, () => true)
+  expect(dones(r.events)[0]!.text).toContain("Granted: use full access")
+  expect((await current()).access).toBe("full")
+  expect((await current()).permissions.hosts).toEqual(["registry.npmjs.org"]) // the sites stay
+
+  // Asked again at full, nothing to grant.
+  r = await send(chat.id, { text: 'tool:zorel_request_access {"what":"full","reason":"again"}' }, () => true)
+  expect(r.events.some((e) => e._tag === "approval")).toBe(false)
+  expect(dones(r.events)[0]!.text).toContain("You already have full access.")
 })
 
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
@@ -1444,4 +1482,26 @@ test("Zorel: always there, can't be deleted or reshaped, persists its direct cha
   expect(dones(r.events)[0]!.text).toContain("Tool not allowed: docs__search_docs") // never offered, so the gateway refuses it
   r = await send(chat.id, { text: "@zorel\ntool:zorel_start_task {}" })
   expect(dones(r.events)[0]!.text).toContain("Tool not allowed: zorel_start_task")
+})
+
+test("model choice: a new chat is automatic; picking a model pins it, Automatic (modelPinned: false) unpins it", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(chat.modelPinned).toBe(false)
+  const row = async () => (await api((c) => c.chats.list())).find((c) => c.id === chat.id)!
+  const pinned = async () => (await row()).modelPinned
+
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { title: "Renamed" } }))
+  expect(await pinned()).toBe(false) // a title alone doesn't change the model choice
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { effort: "max" } }))
+  expect(await pinned()).toBe(false) // effort alone doesn't pin: automatic agents keep their own model and effort
+
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { model: "claude-cli/haiku" } }))
+  expect(await pinned()).toBe(true)
+  await api((c) => c.chats.update({ params: { id: chat.id }, payload: { modelPinned: false } }))
+  expect(await pinned()).toBe(false)
+  // Automatic gives the chat its leader's model back (PLAIN is claude-cli/sonnet), not the pick it replaced.
+  expect((await row()).model).toBe("claude-cli/sonnet")
+
+  const made = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet", modelPinned: true } }))
+  expect(made.modelPinned).toBe(true)
 })

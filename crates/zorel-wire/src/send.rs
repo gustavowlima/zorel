@@ -69,12 +69,14 @@ async fn upload_all(http: &Http, chat_id: &str, files: Vec<PathBuf>) -> Result<V
 
 /// A file's media type by its extension (the engine stores it with the attachment).
 fn mime_of(path: &Path) -> &'static str {
-    const TYPES: [(&str, &str); 12] = [
+    const TYPES: [(&str, &str); 14] = [
         ("png", "image/png"),
         ("jpg", "image/jpeg"),
         ("jpeg", "image/jpeg"),
         ("gif", "image/gif"),
         ("webp", "image/webp"),
+        ("bmp", "image/bmp"),
+        ("tiff", "image/tiff"),
         ("svg", "image/svg+xml"),
         ("pdf", "application/pdf"),
         ("txt", "text/plain"),
@@ -91,4 +93,19 @@ fn mime_of(path: &Path) -> &'static str {
         .iter()
         .find(|(e, _)| *e == ext)
         .map_or("application/octet-stream", |(_, m)| m)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::mime_of;
+
+    #[test]
+    fn a_picture_is_sent_with_its_own_type_whatever_the_case_of_its_name() {
+        assert_eq!(mime_of(Path::new("/tmp/zorel-paste-1.png")), "image/png");
+        assert_eq!(mime_of(Path::new("/tmp/SCAN.TIFF")), "image/tiff");
+        assert_eq!(mime_of(Path::new("/tmp/zorel-paste-2.bmp")), "image/bmp");
+        assert_eq!(mime_of(Path::new("/tmp/notes")), "application/octet-stream");
+    }
 }

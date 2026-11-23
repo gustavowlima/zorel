@@ -50,7 +50,7 @@ use crate::{
     ui::{
         button::{Button, Size, Variant},
         icon::{self, icon},
-        segmented::{OnPick, Segmented},
+        segmented::Segmented,
         select::{self, Select, SelectOption},
         space,
         switch::bare,
@@ -413,22 +413,6 @@ impl Settings {
             window,
             cx,
         );
-        // Simple or Advanced (parity owner decision 3): what Advanced shows is `Prefs::advanced`.
-        let pick: OnPick = Rc::new(|i, window, cx| {
-            Prefs::update(cx, |p| p.advanced = i == 1);
-            window.refresh();
-            cx.refresh_windows();
-        });
-        let mode = Segmented::new(
-            "settings-mode",
-            t!("appearance.mode").into_owned(),
-            vec![
-                t!("appearance.simple").into_owned().into(),
-                t!("appearance.advanced").into_owned().into(),
-            ],
-            usize::from(local.advanced),
-            pick,
-        );
         let accent = self.accent_row(window, cx);
         group(
             t!("appearance.title").into_owned(),
@@ -444,12 +428,6 @@ impl Settings {
                     t!("appearance.liveSteps").into_owned(),
                     t!("appearance.liveStepsHint").into_owned(),
                     steps,
-                    p,
-                ),
-                row(
-                    t!("appearance.mode").into_owned(),
-                    t!("appearance.modeHint").into_owned(),
-                    mode.into_any_element(),
                     p,
                 ),
             ],
@@ -1137,14 +1115,8 @@ mod tests {
     use gpui_kit::TestAppContext;
     use rust_i18n::t;
 
-    use super::{About, Section, harness};
+    use super::{About, harness};
     use crate::shell::updates::Answer;
-    use crate::state::prefs::Prefs;
-
-    /// Whether Advanced is on in the preferences the app reads.
-    fn advanced(cx: &mut TestAppContext) -> bool {
-        cx.update(|cx| Prefs::get(cx).advanced)
-    }
 
     #[test]
     fn about_says_what_the_last_check_answered() {
@@ -1184,17 +1156,5 @@ mod tests {
         open.edit(cx, |s, _| s.about = About::Answered(Answer::Latest));
         // A control that is not disabled exposes no flag (`disabled` is None): it is not Some(true).
         assert_ne!(open.disabled(cx, "settings-check-updates"), Some(true));
-    }
-
-    #[gpui_kit::test]
-    async fn the_mode_control_switches_between_simple_and_advanced(cx: &mut TestAppContext) {
-        let open = harness::open(cx, Section::Appearance);
-        assert!(open.shows(cx, "settings-mode"), "Mode is on Appearance");
-        assert!(!advanced(cx), "Simple is the default");
-        // Advanced is the control's right segment and Simple its left one.
-        open.press_end(cx, "settings-mode", true);
-        assert!(advanced(cx), "Advanced turns the preference on");
-        open.press_end(cx, "settings-mode", false);
-        assert!(!advanced(cx), "Simple turns it off again");
     }
 }

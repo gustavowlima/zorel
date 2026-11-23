@@ -8,6 +8,7 @@ canva = "canva" # Canva, the design tool (a connector), not a misspelt "canvas"
 # and the Portuguese test inputs that use them: they are the user's words, not misspellings.
 atend = "atend"
 clientes = "clientes"
+fale = "fale" # Portuguese "talk to", in a composer test input
 fo = "fo"
 numer = "numer"
 schedul = "schedul"

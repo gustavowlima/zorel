@@ -6,7 +6,7 @@ import { startClaim, startHandshake } from "@zorel/contracts/seal"
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { revokePhone } from "./relay-devices.ts"
+import { claimPhone, revokePhone } from "./relay-devices.ts"
 import { startPhoneLink } from "./relay-start.ts"
 
 const enc = new TextEncoder()
@@ -72,6 +72,37 @@ describe("the desktop's phone link, on its network, with a phone on the other si
       db.close()
       const again = startHandshake({ deviceId: "phone-1", deviceSecret: phoneSecret, serverId: link.serverId })
       expect((await post(url, again.bytes)).body.length).toBe(0)
+    } finally {
+      link.stop()
+    }
+  })
+
+  test("Settings › Phone's pairing: a QR for this computer's network address and the server's key, a code that works once; a phone that claims it is listed until it is taken back", async () => {
+    const { dir, dbPath } = dataFolder()
+    const link = await startPhoneLink({ dbPath, dataDir: dir, serveLocal: echoApp, localBase: "ws://127.0.0.1:1", localHeaders: () => ({}), port: 0, log: () => {} })
+    try {
+      const pairing = link.pairing()
+      // A computer with no network address has nothing a phone could reach: no pairing, and no phone listed.
+      if (!pairing) return expect(link.phones()).toEqual([])
+      const qr = JSON.parse(pairing.qr) as { v: number; url: string; code: string; fp: string }
+      expect(qr).toEqual({ v: 1, url: qr.url, code: pairing.code, fp: link.serverId })
+      const host = new URL(qr.url).hostname
+      expect(qr.url).toBe(`http://${host}:${link.port}/s/${link.serverId}`)
+      expect(host).not.toBe("127.0.0.1") // a phone can't reach its own loopback
+      expect(pairing.link).toContain(encodeURIComponent(pairing.code))
+      expect(pairing.expiresAt).toBeGreaterThan(Date.now())
+
+      // A phone claims the code once; the same code can't add a second phone.
+      const db = new Database(dbPath)
+      const point = p256.getPublicKey(p256.utils.randomSecretKey(), false)
+      expect(claimPhone(db, { deviceId: "phone-a", publicKey: point, code: pairing.code, name: "Ana's iPhone", kind: "phone" })).toBe(true)
+      expect(claimPhone(db, { deviceId: "phone-b", publicKey: point, code: pairing.code, name: "Someone else", kind: "phone" })).toBe(false)
+      db.close()
+      expect(link.phones().map((p) => p.id)).toEqual(["phone-a"])
+
+      // Taken back: it is no longer listed, and its key stops working.
+      expect(link.revoke("phone-a")).toBe(true)
+      expect(link.phones()).toEqual([])
     } finally {
       link.stop()
     }

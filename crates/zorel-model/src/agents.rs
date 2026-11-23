@@ -346,7 +346,7 @@ mod tests {
         let chat = |id: &str, title: &str, agents: &[&str], last: f64| -> Chat {
             serde_json::from_value(json!({
                 "id": id, "projectId": null, "agentIds": agents, "title": title, "parentId": null, "accountId": null,
-                "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "", "summaryUntil": 0,
+                "effort": null, "access": null, "model": "claude-cli/sonnet", "modelPinned": false, "summary": "", "summaryUntil": 0,
                 "learnedUntil": 0, "failover": null, "position": null, "worktree": null, "agentWorktrees": {},
                 "resumeAt": null, "preview": null, "lastAt": last, "createdAt": 0
             }))
@@ -422,7 +422,7 @@ mod tests {
         let chat = |agents: &[&str]| -> Chat {
             serde_json::from_value(json!({
                 "id": "x", "projectId": null, "agentIds": agents, "title": "", "parentId": null, "accountId": null,
-                "effort": null, "access": null, "model": "m", "summary": "", "summaryUntil": 0, "learnedUntil": 0,
+                "effort": null, "access": null, "model": "m", "modelPinned": false, "summary": "", "summaryUntil": 0, "learnedUntil": 0,
                 "failover": null, "position": null, "worktree": null, "agentWorktrees": {}, "resumeAt": null,
                 "preview": null, "lastAt": 0, "createdAt": 0
             }))

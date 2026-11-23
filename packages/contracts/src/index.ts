@@ -116,6 +116,27 @@ export const Project = Schema.Struct({
 }).annotate({ identifier: "Project" })
 export type Project = typeof Project.Type
 
+// A site an agent's commands may reach through the sandbox: a domain, a *.domain wildcard or an IPv4 address, with an
+// optional :port. No scheme, path or bare "*", and no bare name without a dot (a router, a machine). Stored lower-case.
+const HOST_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+const HOST_DOMAIN = new RegExp(`^(?:\\*\\.)?(?:${HOST_LABEL}\\.)+[a-z]{2,63}$`)
+const HOST_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
+// The canonical form of a site, or undefined when it isn't one. Lower-case, trimmed, port checked (1-65535).
+export function normalizeAccessHost(raw: string): string | undefined {
+  const s = raw.trim().toLowerCase()
+  if (!s || s.length > 300) return undefined
+  const colon = s.lastIndexOf(":")
+  const host = colon < 0 ? s : s.slice(0, colon)
+  if (colon >= 0) {
+    const port = s.slice(colon + 1)
+    if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) return undefined
+  }
+  return HOST_DOMAIN.test(host) || HOST_IPV4.test(host) ? s : undefined
+}
+export const AccessHost = Schema.String.check(Schema.makeFilter((s: string) => normalizeAccessHost(s) === s), Schema.isMaxLength(300))
+export type AccessHost = typeof AccessHost.Type
+export const MAX_ACCESS_HOSTS = 50
+
 // Per-agent permissions: what an agent may reach besides its folder (`access` covers files and
 // the shell). web: search and read pages with the engine's own tools; browser: Zorel's browser tools; grants: per
 // MCP server, "none" hides it, "read" exposes only reading tools, "write" all (a server not listed follows the
@@ -132,6 +153,9 @@ export const AgentPermissions = Schema.Struct({
   grants: Schema.Record(Schema.String, Grant),
   always: Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(Schema.isMaxLength(200)),
   apps: Schema.optional(Schema.Array(DesktopApp).check(Schema.isMaxLength(50))), // none when absent
+  // Sites the agent's commands may reach through the sandbox (a Claude Code session only; none when absent, so older
+  // records stay valid). The person grants them on the agent's card (zorel_request_access with what "hosts").
+  hosts: Schema.optional(Schema.Array(AccessHost).check(Schema.isMaxLength(MAX_ACCESS_HOSTS))),
   // Where it runs commands (spec 009): none (this computer, inside its sandbox and access level), its own isolated
   // Linux container, or this computer without a sandbox ("host": full access); none when absent.
   computer: Schema.optional(Schema.Literals(["none", "container", "host"])),
@@ -381,7 +405,8 @@ export const Chat = Schema.Struct({
   accountId: Schema.NullOr(Id), // the lead's account; null: default
   effort: Schema.NullOr(Effort), // the lead's reasoning effort; null: the model's default
   access: Schema.NullOr(Access), // this chat's level for every agent in it; null: each agent's own
-  model: Schema.String, // leader's model for the next turn; other members use their own model
+  model: Schema.String, // the chat's model: when modelPinned, every agent answers with it; else the leader's, kept for memory and the context meter
+  modelPinned: Schema.Boolean, // the person chose a model for the whole chat (true); false: each agent answers with its own model, account and effort
   summary: Schema.String, // summary of what left the window (consolidation)
   summaryUntil: Schema.Number, // `at` of the last message covered by the summary
   learnedUntil: Schema.Number, // `at` of the last message memories were learned from (≥ summaryUntil once a quiet chat learned)
@@ -769,8 +794,8 @@ export type AgentTeam = typeof AgentTeam.Type
 const TeamAgentIds = Schema.Array(Id).check(Schema.isMaxLength(TEAM_MAX))
 const NewAgentTeam = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, agentIds: TeamAgentIds })
 const AgentTeamPatch = Schema.Struct({ name: Schema.optional(Name), agentIds: Schema.optional(TeamAgentIds) }) // agentIds replaces the list
-export const NewChat = Schema.Struct({ projectId: Schema.NullOr(Id), agentIds: Schema.Array(Id).check(Schema.isMaxLength(8)), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)) }).annotate({ identifier: "NewChat" })
-export const ChatPatch = Schema.Struct({ resumeAt: Schema.optional(Schema.Null), title: Schema.optional(Name), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))) }).annotate({ identifier: "ChatPatch" })
+export const NewChat = Schema.Struct({ projectId: Schema.NullOr(Id), agentIds: Schema.Array(Id).check(Schema.isMaxLength(8)), model: ModelId, modelPinned: Schema.optional(Schema.Boolean), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)) }).annotate({ identifier: "NewChat" })
+export const ChatPatch = Schema.Struct({ resumeAt: Schema.optional(Schema.Null), title: Schema.optional(Name), model: Schema.optional(ModelId), modelPinned: Schema.optional(Schema.Boolean), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))) }).annotate({ identifier: "ChatPatch" })
 export const NewMemory = Schema.Struct({ scope: MemoryScope, kind: MemoryKind, title: Text(80), text: Short(4000), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "NewMemory" })
 const MemoryPatch = Schema.Struct({ scope: Schema.optional(MemoryScope), state: Schema.optional(MemoryState), title: Schema.optional(Text(80)), text: Schema.optional(Short(4000)), essential: Schema.optional(Schema.Boolean), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
 // stdio: environment variables; http: headers. Values go to the system keychain.

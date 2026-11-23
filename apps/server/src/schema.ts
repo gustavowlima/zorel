@@ -100,6 +100,7 @@ export const chats = sqliteTable("chats", {
   ownerId: text("owner_id"),
   title: text().notNull(),
   model: text().notNull(),
+  modelPinned: integer("model_pinned", { mode: "boolean" }).notNull().default(false), // the whole chat uses `model` (true); false: each agent its own
   accountId: text("account_id"), // the lead's account; null: the default one
   effort: text({ enum: ["low", "medium", "high", "max"] }), // the lead's; null: the model's default
   access: text({ enum: ["workspace", "ask", "full"] }), // the chat's level for every agent in it; null: each agent's own

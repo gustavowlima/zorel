@@ -4,7 +4,7 @@
 // writes the person's preferences file: the tests set `Prefs` in memory only.
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, Render, TestAppContext, Window, WindowBounds, WindowHandle,
-    WindowOptions, base::Root, point, px, size, test::TestWindowExt,
+    WindowOptions, base::Root, px, size, test::TestWindowExt,
 };
 use serde_json::Value;
 
@@ -13,7 +13,7 @@ use crate::{
     net::{http::Credential, http::Http, rpc::Rpc},
     shell::servers::Servers,
     state::prefs::Prefs,
-    ui::{layout, space},
+    ui::layout,
 };
 
 /// Nothing listens on the discard port: the store's reads fail at once.
@@ -161,21 +161,6 @@ impl Open {
     pub(super) fn click(&self, cx: &mut TestAppContext, id: &str) {
         let id = id.to_string();
         cx.update_window(self.window.into(), move |_, window, cx| window.click(id, cx))
-            .expect("the settings window is open");
-    }
-
-    /// Presses the left or right end of a segmented control. Its segments are not elements of their own, so the press
-    /// lands on the segment at that end: one space step (4 px) in, past the control's 3 px track.
-    pub(super) fn press_end(&self, cx: &mut TestAppContext, id: &str, right: bool) {
-        let bounds = frame(cx, self.window, |window| {
-            window.try_find(id.to_string()).map(|e| e.bounds())
-        })
-        .expect("the segmented control is on the frame");
-        let inset = px(space::X1);
-        let x = if right { bounds.size.width - inset } else { inset };
-        let offset = point(x, bounds.size.height / 2.);
-        let id = id.to_string();
-        cx.update_window(self.window.into(), move |_, window, cx| window.click_at(id, offset, cx))
             .expect("the settings window is open");
     }
 }

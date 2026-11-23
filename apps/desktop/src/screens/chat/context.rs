@@ -3,7 +3,6 @@
 // (instructions, memories, skills, summary, messages) against the model's window, the free room, what the last reply
 // read, when Zorel compacts on its own, and two ways out: compact now or start a new chat. The server estimates the
 // numbers from the turn it would send (~4 characters a token); the screen reads them on open and after each turn.
-// Tokens are a dev tool (design spec phase 3 §1): without them the parts show as shares and the counts stay out.
 use super::*;
 
 use crate::net::types::{ContextUsage, ContextUsagePartsItemId as Part};
@@ -60,17 +59,12 @@ fn ratio_of(usage: &ContextUsage) -> Option<f64> {
 }
 
 /// The meter: the ring as a popover's trigger, the details inside.
-pub(super) fn meter(
-    chat: WeakEntity<ChatScreen>,
-    usage: Option<ContextUsage>,
-    dev: bool,
-    window: &mut Window,
-) -> AnyElement {
+pub(super) fn meter(chat: WeakEntity<ChatScreen>, usage: Option<ContextUsage>, window: &mut Window) -> AnyElement {
     let p = theme::palette(window);
     let ratio = usage.as_ref().and_then(ratio_of);
     let label = match (&usage, ratio) {
         (Some(_), Some(r)) => t!("context.used", percent = format::percent(r)).into_owned(),
-        (Some(u), None) if dev => t!("context.tokensOnly", tokens = format::compact(u.used_tokens)).into_owned(),
+        (Some(u), None) => t!("context.tokensOnly", tokens = format::compact(u.used_tokens)).into_owned(),
         _ => t!("context.title").into_owned(),
     };
     let tone = if ratio.is_some_and(|r| r >= ALERT) {
@@ -103,7 +97,7 @@ pub(super) fn meter(
         .trigger(trigger)
         .content(move |_, window, cx| {
             let popover = cx.entity();
-            details(chat.clone(), usage.clone(), dev, popover, window)
+            details(chat.clone(), usage.clone(), popover, window)
         })
         .into_any_element()
 }
@@ -111,7 +105,6 @@ pub(super) fn meter(
 fn details(
     chat: WeakEntity<ChatScreen>,
     usage: Option<ContextUsage>,
-    dev: bool,
     popover: Entity<gpui_kit::component::popover::PopoverState>,
     window: &mut Window,
 ) -> AnyElement {
@@ -150,11 +143,7 @@ fn details(
                     .text_color(p.text_secondary)
                     .child(name),
             )
-            .child(div().tabular_nums().child(if dev {
-                format::compact(tokens)
-            } else {
-                format::percent(tokens / total)
-            }))
+            .child(div().tabular_nums().child(format::compact(tokens)))
     };
     let (compact, fresh) = (chat.clone(), chat);
     let (close_a, close_b) = (popover.clone(), popover);
@@ -203,24 +192,20 @@ fn details(
                                 .bg(color_of(x.id, p))
                         })),
                 )
-                .when(dev, |d| {
-                    d.child(
-                        div()
-                            .type_size(TypeScale::Body)
-                            .text_color(p.text_muted)
-                            .child(match usage.window_tokens {
-                                Some(w) => t!(
-                                    "context.ofWindow",
-                                    used = format::compact(usage.used_tokens),
-                                    window = format::compact(w)
-                                )
-                                .into_owned(),
-                                None => {
-                                    t!("context.windowUnknown", used = format::compact(usage.used_tokens)).into_owned()
-                                }
-                            }),
-                    )
-                })
+                .child(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .text_color(p.text_muted)
+                        .child(match usage.window_tokens {
+                            Some(w) => t!(
+                                "context.ofWindow",
+                                used = format::compact(usage.used_tokens),
+                                window = format::compact(w)
+                            )
+                            .into_owned(),
+                            None => t!("context.windowUnknown", used = format::compact(usage.used_tokens)).into_owned(),
+                        }),
+                )
                 .child(
                     div()
                         .flex()
@@ -235,7 +220,7 @@ fn details(
                             d.child(line(dot(p.bg_control), t!("context.free").into_owned(), f))
                         }),
                 )
-                .when_some(usage.last_input_tokens.filter(|_| dev), |d, n| {
+                .when_some(usage.last_input_tokens, |d, n| {
                     d.child(
                         div()
                             .type_size(TypeScale::Body)
@@ -308,28 +293,22 @@ mod tests {
     /// The meter alone, over a chat that has no window size to take a share of (so only its tokens can say how full).
     struct Meter {
         usage: Option<ContextUsage>,
-        dev: bool,
     }
 
     impl Render for Meter {
         fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().child(meter(WeakEntity::new_invalid(), self.usage.clone(), self.dev, window))
+            div().child(meter(WeakEntity::new_invalid(), self.usage.clone(), window))
         }
     }
 
-    /// The accessible name of the meter's button, in Simple or Advanced mode.
-    fn meter_name(cx: &mut TestAppContext, dev: bool) -> String {
+    /// The accessible name of the meter's button.
+    fn meter_name(cx: &mut TestAppContext) -> String {
         let usage: ContextUsage = serde_json::from_value(json!({
             "model": "claude-cli/sonnet", "windowTokens": null, "usedTokens": 12000, "parts": [],
             "messagesSinceSummary": 3, "compactAfter": 80000, "lastInputTokens": null
         }))
         .expect("a context usage");
-        let window = host(cx, move |_, cx| {
-            cx.new(|_| Meter {
-                usage: Some(usage),
-                dev,
-            })
-        });
+        let window = host(cx, move |_, cx| cx.new(|_| Meter { usage: Some(usage) }));
         frame(cx, window);
         cx.update_window(window.into(), |_, window, _| {
             window
@@ -341,23 +320,13 @@ mod tests {
         .expect("the window is open")
     }
 
-    // The meter's tokens are an Advanced reading (owner decision 3): Simple names the meter "Context", Advanced adds
-    // the count to it.
-    fn the_context_count_is_advanced_only_checks(cx: &mut TestAppContext) {
+    // Without a window size, the meter's name carries the token count.
+    #[gpui_kit::test]
+    async fn the_meter_names_the_token_count(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Prefs::default()));
         let title = t!("context.title").into_owned();
-        assert_eq!(meter_name(cx, false), title, "Simple names only the meter");
         let tokens = t!("context.tokensOnly", tokens = format::compact(12000.)).into_owned();
-        assert_eq!(
-            meter_name(cx, true),
-            format!("{title} · {tokens}"),
-            "Advanced adds the tokens"
-        );
-    }
-
-    #[gpui_kit::test]
-    async fn the_context_count_is_advanced_only(cx: &mut TestAppContext) {
-        the_context_count_is_advanced_only_checks(cx);
+        assert_eq!(meter_name(cx), format!("{title} · {tokens}"));
     }
 
     /// The chat's context as the engine answers it: 12000 tokens, and no window size to take a share of.
@@ -393,14 +362,13 @@ mod tests {
         .expect("the window is open")
     }
 
-    // The composer's meter gets the mode from the chat (chat.rs's tools row): opening it reads the chat's context, and
-    // its count shows only in Advanced mode.
-    fn the_composers_meter_counts_tokens_only_in_advanced_mode_checks(cx: &mut TestAppContext) {
+    // The composer's meter (chat.rs's tools row): opening it reads the chat's context, and its count shows.
+    fn the_composers_meter_counts_tokens_checks(cx: &mut TestAppContext) {
         let (url, _sent) = recording_engine_with(context_answer);
         let chat: Chat = serde_json::from_value(json!({
             "id": "chat-1", "projectId": null, "agentIds": [], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-            "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null,
+            "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null,
             "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))
         .expect("a chat");
@@ -417,18 +385,42 @@ mod tests {
             .expect("the window is open");
         let_requests_land(cx);
         let title = t!("context.title").into_owned();
-        assert_eq!(composer_meter_name(cx, window), title, "Simple names only the meter");
-        cx.update(|cx| Prefs::update(cx, |p| p.advanced = true));
         let tokens = t!("context.tokensOnly", tokens = format::compact(12000.)).into_owned();
         assert_eq!(
             composer_meter_name(cx, window),
             format!("{title} · {tokens}"),
-            "Advanced adds the count to it"
+            "the answer adds the count to it"
         );
     }
 
     #[gpui_kit::test]
-    async fn the_composers_meter_counts_tokens_only_in_advanced_mode(cx: &mut TestAppContext) {
-        the_composers_meter_counts_tokens_only_in_advanced_mode_checks(cx);
+    async fn the_composers_meter_counts_tokens(cx: &mut TestAppContext) {
+        the_composers_meter_counts_tokens_checks(cx);
+    }
+
+    #[gpui_kit::test]
+    async fn zz_probe(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Prefs::default()));
+        let usage: ContextUsage = serde_json::from_value(json!({
+            "model": "claude-cli/sonnet", "windowTokens": 200000, "usedTokens": 50000,
+            "parts": [{"id": "instructions", "tokens": 30000}, {"id": "messages", "tokens": 20000}],
+            "messagesSinceSummary": 3, "compactAfter": 80000, "lastInputTokens": 41000
+        }))
+        .expect("a context usage");
+        let window = host(cx, move |_, cx| cx.new(|_| Meter { usage: Some(usage) }));
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, cx| window.click("context-meter", cx))
+            .unwrap();
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| {
+            eprintln!(
+                "PANEL {:?}",
+                window.try_find("context-details".to_string()).map(|e| e.visible())
+            );
+            for t in gpui_kit::base::test_support::texts(window) {
+                eprintln!("TEXT {:?} vis={}", t.text(), t.visible());
+            }
+        })
+        .unwrap();
     }
 }

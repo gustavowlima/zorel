@@ -114,7 +114,7 @@ impl ChatScreen {
     }
 
     /// What the + menu adds in a chat (design spec phase 3 §2.3): summarize it; in a project, start over in it; with a
-    /// folder, what changed; with the developer tools on, the commands run.
+    /// folder, what changed, the commands run.
     pub(super) fn more(chat_id: &str, store: &Entity<Store>, view: WeakEntity<Self>) -> crate::screens::composer::More {
         use crate::screens::composer::{Mark, MenuOption};
         let (chat_id, store) = (chat_id.to_string(), store.clone());
@@ -128,7 +128,6 @@ impl ChatScreen {
                 .as_deref()
                 .and_then(|id| s.projects.iter().find(|p| p.id == id))
                 .is_some_and(|p| p.path.is_some());
-            let dev = crate::state::prefs::Prefs::get(cx).advanced;
             let on_view = |f: fn(&mut ChatScreen, &mut Context<ChatScreen>)| -> crate::ui::Action {
                 let view = view.clone();
                 Rc::new(move |_, cx| {
@@ -165,15 +164,13 @@ impl ChatScreen {
                     mark: Mark::Icon(IconName::FileDiff),
                     run: Some(on_view(|this, cx| this.show_tab(super::side::Tab::Changes, cx))),
                 });
-                if dev {
-                    out.push(MenuOption {
-                        id: "commands-run".into(),
-                        label: t!("composer.command.terminal").into_owned(),
-                        hint: None,
-                        mark: Mark::Icon(IconName::SquareTerminal),
-                        run: Some(on_view(|this, cx| this.show_tab(super::side::Tab::Terminal, cx))),
-                    });
-                }
+                out.push(MenuOption {
+                    id: "commands-run".into(),
+                    label: t!("composer.command.terminal").into_owned(),
+                    hint: None,
+                    mark: Mark::Icon(IconName::SquareTerminal),
+                    run: Some(on_view(|this, cx| this.show_tab(super::side::Tab::Terminal, cx))),
+                });
             }
             out
         })
@@ -484,8 +481,8 @@ mod tests {
     use crate::screens::agents::testing::store;
     use crate::state::prefs::Prefs;
 
-    /// The ids of the + menu's options for a chat in a project, with or without its folder, in Simple or Advanced.
-    fn more_ids(cx: &mut TestAppContext, folder: bool, advanced: bool) -> Vec<String> {
+    /// The ids of the + menu's options for a chat in a project, with or without its folder.
+    fn more_ids(cx: &mut TestAppContext, folder: bool) -> Vec<String> {
         let path = if folder { json!("/Users/me/app") } else { Value::Null };
         let store = store(cx, |s| {
             s.loaded = true;
@@ -497,43 +494,28 @@ mod tests {
             s.chats.chats = serde_json::from_value(json!([{
                 "id": "chat-1", "projectId": "p1", "agentIds": [], "title": "Ideas", "parentId": null,
                 "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-                "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null,
+                "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null,
                 "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
             }]))
             .expect("a chat");
         });
-        cx.update(|cx| {
-            cx.set_global(Prefs::default());
-            if advanced {
-                Prefs::update(cx, |p| p.advanced = true);
-            }
-        });
+        cx.update(|cx| cx.set_global(Prefs::default()));
         let more = ChatScreen::more("chat-1", &store, WeakEntity::new_invalid());
         cx.update(|cx| more(cx).into_iter().map(|option| option.id).collect())
     }
 
-    // The + menu's "commands run" is an Advanced entry (owner decision 3): it lists the terminal only with a folder
-    // and only in Advanced mode.
-    fn the_more_menu_lists_the_commands_run_only_in_advanced_mode_checks(cx: &mut TestAppContext) {
+    // The + menu lists the changes and the commands run only when the project has a folder.
+    #[gpui_kit::test]
+    async fn the_more_menu_lists_the_commands_run_with_a_folder(cx: &mut TestAppContext) {
         assert_eq!(
-            more_ids(cx, true, false),
-            ["summarize", "new-chat", "changes"],
-            "Simple"
-        );
-        assert_eq!(
-            more_ids(cx, true, true),
+            more_ids(cx, true),
             ["summarize", "new-chat", "changes", "commands-run"],
-            "Advanced adds the commands run, with a folder"
+            "with a folder"
         );
         assert_eq!(
-            more_ids(cx, false, true),
+            more_ids(cx, false),
             ["summarize", "new-chat"],
             "without a folder there is no terminal to show"
         );
-    }
-
-    #[gpui_kit::test]
-    async fn the_more_menu_lists_the_commands_run_only_in_advanced_mode(cx: &mut TestAppContext) {
-        the_more_menu_lists_the_commands_run_only_in_advanced_mode_checks(cx);
     }
 }

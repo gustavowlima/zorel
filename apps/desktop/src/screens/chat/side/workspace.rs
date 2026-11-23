@@ -412,7 +412,7 @@ mod tests {
         let chat: Chat = serde_json::from_value(json!({
             "id": "chat-1", "projectId": "p1", "agentIds": [], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-            "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": worktree,
+            "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": worktree,
             "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))
         .expect("a chat");

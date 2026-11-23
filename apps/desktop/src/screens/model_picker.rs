@@ -2,10 +2,11 @@
 // quiet button (the provider's mark, the model's name, the account when there are several); it opens a float with a
 // rail of accounts and providers, the selected one's models (or a search across all of them), a field for any model
 // id on API providers, and, for engines that reason, the level as a segmented choice. Picking closes it.
-// The default is the answering agent's own model and account (`set_agent`): the button names it and the list checks it.
-// Another model overrides it for this chat only; then the float's foot offers "Use <agent>'s model" to go back (owner,
-// 2026-11-17: no "Automatic" choice). Backups are the agent's or Settings' list, not this choice. The level is a
-// developer's choice (Settings › Developer tools).
+// "Automatic" (owner, 2026-11-22; it replaces the 2026-11-17 rule, which had none): where the owner offers it
+// (`with_automatic`: the chat and Home's box), the list's first row is "Automatic", each agent of the chat answers with
+// its own model, and the button says so. Picking a model pins it for the whole chat (`ModelChoice::pinned`); "Automatic"
+// unpins it. Backups are the agent's or Settings' list, not this choice. The level shows to everyone on providers
+// that take it (2026-11-22).
 // The selected account's limit windows sit under its header (the usage popover's rows, sidebar_foot::limit_windows).
 use std::rc::Rc;
 
@@ -44,6 +45,9 @@ pub struct ModelChoice {
     pub model: String,
     pub account_id: Option<String>,
     pub effort: Option<String>,
+    /// The model is the whole chat's (true), or each agent answers with its own (false: "Automatic"). Mirrors the
+    /// engine's `modelPinned`.
+    pub pinned: bool,
 }
 
 impl Default for ModelChoice {
@@ -52,17 +56,19 @@ impl Default for ModelChoice {
             model: DEFAULT_MODEL.to_string(),
             account_id: None,
             effort: None,
+            pinned: true,
         }
     }
 }
 
 impl ModelChoice {
-    /// An agent's own model, account and level.
+    /// An agent's own model, account and level (an agent's model is always its own, so it is pinned).
     pub fn of(agent: &Agent) -> Self {
         Self {
             model: agent.model.clone(),
             account_id: agent.account_id.clone(),
             effort: agent.effort.map(|e| e.to_string()),
+            pinned: true,
         }
     }
 }
@@ -193,12 +199,6 @@ fn entries(accounts: &[ProviderAccount], models: &[ModelInfo]) -> Vec<Entry> {
 }
 
 /// The entry a choice belongs to: its account, else the provider's default account, else the provider.
-/// Whether two choices are the same model on the same account; no account is the provider's default one, so they're
-/// compared by the account entry each lands on (`entry`).
-fn same_choice(a: &ModelChoice, b: &ModelChoice, entry: impl Fn(&ModelChoice) -> Option<usize>) -> bool {
-    a.model == b.model && (a.account_id == b.account_id || entry(a) == entry(b))
-}
-
 fn entry_of(entries: &[Entry], v: &ModelChoice) -> Option<usize> {
     let provider = split_model(&v.model).0;
     let mine = |e: &&Entry| e.provider == provider;
@@ -251,8 +251,8 @@ pub struct ModelPicker {
     current_key: Option<String>,
     /// Below the trigger (Home's box near the top) or above it (a chat's box at the bottom).
     above: bool,
-    /// The answering agent's own choice and name: the default (none: no agent yet).
-    agent: Option<(ModelChoice, String)>,
+    /// The list offers "Automatic" as its first row (see `with_automatic`).
+    automatic: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -290,28 +290,28 @@ impl ModelPicker {
             set_up: None,
             above,
             current_key: None,
-            agent: None,
+            automatic: false,
             _subscriptions: subscriptions,
         }
     }
 
-    /// The answering agent's own choice and name (the default); none while nobody answers yet.
-    pub fn set_agent(&mut self, agent: Option<(ModelChoice, String)>, cx: &mut Context<Self>) {
-        if self.agent != agent {
-            self.agent = agent;
-            cx.notify();
-        }
+    /// Offers "Automatic" as the list's first row (the chat and Home's box; the other pickers always pin a model).
+    pub fn with_automatic(mut self) -> Self {
+        self.automatic = true;
+        self
     }
 
-    /// The choice is not the agent's own model and account: the person overrode it for this chat. The effort isn't
-    /// compared: it's a dev tool, shown apart.
-    fn overridden(&self, entries: &[Entry]) -> bool {
-        self.agent
-            .as_ref()
-            .is_some_and(|(c, _)| !same_choice(c, &self.value, |v| entry_of(entries, v)))
+    /// Whether the choice shown pins the model (false: "Automatic").
+    pub fn pinned(&self) -> bool {
+        self.value.pinned
     }
 
-    /// The choice shown (the owner's: Home's lead or pick, a chat's model).
+    /// "Automatic": each agent answers with its own model, so the choice shown names none.
+    fn is_automatic(&self) -> bool {
+        self.automatic && !self.value.pinned
+    }
+
+    /// The choice shown (the owner's: Home's box, a chat's model and its pin).
     pub fn set_value(&mut self, value: ModelChoice, cx: &mut Context<Self>) {
         if self.value != value {
             self.value = value;
@@ -349,6 +349,7 @@ impl ModelPicker {
                 .contains(&entry.provider.as_str())
                 .then(|| self.value.effort.clone())
                 .flatten(),
+            pinned: true,
         };
         self.change(choice, popover, window, cx);
     }
@@ -440,6 +441,28 @@ impl ModelPicker {
             })
             .collect();
 
+        // "Automatic" heads the list where it is offered: each agent answers with its own model.
+        let (offered, selected) = (self.automatic, self.is_automatic());
+        let auto_row = offered.then(|| {
+            let pop = popover.clone();
+            option_row(
+                "model-auto",
+                t!("model.automatic").into_owned(),
+                Some(t!("model.automaticHint").into_owned()),
+                selected,
+                window,
+                cx,
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let choice = ModelChoice {
+                    pinned: false,
+                    ..this.value.clone()
+                };
+                this.change(choice, &pop, window, cx);
+            }))
+            .test_support()
+            .into_any_element()
+        });
         let pane: AnyElement = if searching {
             let mut rows: Vec<AnyElement> = Vec::new();
             for e in &entries {
@@ -458,6 +481,7 @@ impl ModelPicker {
                     model: typed.clone(),
                     account_id: None,
                     effort: None,
+                    pinned: true,
                 };
                 rows.push(
                     option_row(
@@ -489,31 +513,7 @@ impl ModelPicker {
             list(Vec::new())
         };
 
-        let dev = crate::state::prefs::Prefs::get(cx).advanced;
-        // Overridden: a quiet way back to the agent's own model, at the foot.
-        let reset = self
-            .agent
-            .clone()
-            .filter(|_| self.overridden(&entries))
-            .map(|(choice, name)| {
-                let pop = popover.clone();
-                div()
-                    .flex()
-                    .flex_none()
-                    .px(px(space::X2_5))
-                    .py(px(space::X1_5))
-                    .border_t_1()
-                    .border_color(p.border)
-                    .child(
-                        Button::new("model-use-agent", t!("model.useAgentModel", name = name).into_owned())
-                            .variant(Variant::Ghost)
-                            .size(Size::Sm)
-                            .on_click(
-                                cx.listener(move |this, _, window, cx| this.change(choice.clone(), &pop, window, cx)),
-                            ),
-                    )
-            });
-        let effort = (dev && EFFORT_PROVIDERS.contains(&split_model(&self.value.model).0)).then(|| {
+        let effort = EFFORT_PROVIDERS.contains(&split_model(&self.value.model).0).then(|| {
             let level = self.value.effort.clone().unwrap_or_else(|| "default".into());
             let selected = EFFORTS.iter().position(|e| *e == level).unwrap_or(0);
             let view = cx.entity().downgrade();
@@ -600,10 +600,10 @@ impl ModelPicker {
                             .gap(px(space::X2))
                             .p(px(space::X2_5))
                             .child(field(window, Input::new(&self.query).appearance(false)))
+                            .children(auto_row)
                             .child(pane),
                     ),
             )
-            .children(reset)
             .children(effort)
             .into_any_element()
     }
@@ -763,7 +763,8 @@ impl ModelPicker {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = format!("{}/{model}", e.provider);
-        let selected = self.value.model == id && self.current_key.as_deref() == Some(e.key.as_str());
+        let selected =
+            self.value.pinned && self.value.model == id && self.current_key.as_deref() == Some(e.key.as_str());
         let note = note.or_else(|| note_of(&id, models));
         let (entry, model, pop) = (e.clone(), model.to_string(), popover.clone());
         option_row(
@@ -775,6 +776,7 @@ impl ModelPicker {
             cx,
         )
         .on_click(cx.listener(move |this, _, window, cx| this.pick(&entry, &model, &pop, window, cx)))
+        .test_support()
         .into_any_element()
     }
 }
@@ -788,6 +790,9 @@ impl Render for ModelPicker {
 impl ModelPicker {
     /// The button's text: the model's name, and the account when its provider has several.
     fn label(&self, cx: &App) -> String {
+        if self.is_automatic() {
+            return t!("model.automatic").into_owned();
+        }
         let store = self.store.read(cx);
         let (accounts, models) = (&store.accounts, &store.models);
         let provider = split_model(&self.value.model).0;
@@ -811,13 +816,16 @@ impl ModelPicker {
         let p = theme::palette(window);
         let (provider, _) = split_model(&self.value.model);
         let label = self.label(cx);
-        let trigger = Button::new("model-trigger", label)
-            // The prototype's pill: the control fill, 30 high, the provider's glyph in its own colour.
+        // The prototype's pill: the control fill, 30 high, the provider's glyph in its own colour. "Automatic" names no
+        // provider (each agent has its own), so it has no glyph.
+        let mut trigger = Button::new("model-trigger", label)
             .variant(Variant::Pill)
             .size(Size::Sm)
             .trailing(IconName::ChevronDown)
-            .leading(glyph(provider, p))
             .name(t!("model.choose").into_owned());
+        if !self.is_automatic() {
+            trigger = trigger.leading(glyph(provider, p));
+        }
         let picker = cx.entity();
         let popover = Popover::new("model-picker")
             .anchor(if self.above {
@@ -940,40 +948,10 @@ mod tests {
     use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle, base::Root, test::TestWindowExt as _};
     use serde_json::json;
 
-    use super::{ModelChoice, ModelPicker, OnChange, same_choice, valid_id};
+    use super::{ModelChoice, ModelPicker, OnChange, valid_id};
     use crate::net::types::{ModelInfo, ProviderAccount};
     use crate::screens::agents::testing::{frame, host, store};
     use crate::state::{prefs::Prefs, store::Store};
-
-    #[test]
-    fn the_default_is_the_agents_model_on_its_account() {
-        // Two accounts of one provider: "main" is the default (entry 0), "work" is entry 1.
-        let entry = |c: &ModelChoice| match c.account_id.as_deref() {
-            None | Some("main") => Some(0),
-            Some(_) => Some(1),
-        };
-        let choice = |model: &str, account: Option<&str>| ModelChoice {
-            model: model.into(),
-            account_id: account.map(String::from),
-            effort: None,
-        };
-        let agent = choice("claude/sonnet", None);
-        assert!(same_choice(&agent, &choice("claude/sonnet", None), entry));
-        assert!(
-            same_choice(&agent, &choice("claude/sonnet", Some("main")), entry),
-            "the default account, named"
-        );
-        assert!(!same_choice(&agent, &choice("claude/sonnet", Some("work")), entry));
-        assert!(!same_choice(&agent, &choice("claude/opus", None), entry));
-        let effort = ModelChoice {
-            effort: Some("high".into()),
-            ..choice("claude/sonnet", None)
-        };
-        assert!(
-            same_choice(&agent, &effort, entry),
-            "the effort is a dev tool, shown apart"
-        );
-    }
 
     #[test]
     fn any_provider_slash_model_is_an_id() {
@@ -1083,8 +1061,8 @@ mod tests {
         sign_in_asks_for_the_provider_page(cx);
     }
 
-    // The reasoning level (the effort row) is an Advanced reader: Simple hides it, Advanced shows it (owner decision 3).
-    fn reasoning_level_is_advanced_only(cx: &mut TestAppContext) {
+    // The reasoning level (the effort row) shows for a CLI provider (owner decision, 2026-11-22).
+    fn reasoning_level_shows(cx: &mut TestAppContext) {
         let store = store(cx, |s| {
             s.loaded = true;
             s.accounts = vec![account("home", true)];
@@ -1092,25 +1070,12 @@ mod tests {
         });
         let (window, _) = picker_in(cx, store, ModelChoice::default(), None);
         press(cx, window, "model-trigger");
-        assert!(!shows(cx, window, "model-effort"), "Simple hides the reasoning level");
-        cx.update(|cx| Prefs::update(cx, |p| p.advanced = true));
-        assert!(shows(cx, window, "model-effort"), "Advanced shows the reasoning level");
+        assert!(shows(cx, window, "model-effort"), "the reasoning level shows");
     }
 
-    /// Draws a frame, then the element's accessible label.
-    fn label_of(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> Option<String> {
-        frame(cx, window);
-        cx.update_window(window.into(), |_, window, _| {
-            window
-                .try_find(id.to_string())
-                .and_then(|e| e.label().map(String::from))
-        })
-        .expect("the window is open")
-    }
-
-    // No "Automatic" (owner, 2026-11-17): the default is the agent's own model, named on the button and checked in the
-    // list; another pick overrides it, and "Use <agent>'s model" (shown only then) hands the agent's choice back.
-    fn the_agents_model_is_the_default(cx: &mut TestAppContext) {
+    // "Automatic" (owner, 2026-11-22): where it is offered, the list heads with it, checked while the chat is automatic.
+    // A model pick pins the chat to that model; "Automatic" unpins it and keeps the model it would show.
+    fn automatic_default_and_a_pin(cx: &mut TestAppContext) {
         let store = store(cx, |s| {
             s.loaded = true;
             s.accounts = vec![account("home", true)];
@@ -1118,62 +1083,70 @@ mod tests {
             opus.name = Some("Opus 5.5".into());
             s.models = vec![opus, model("claude-cli/sonnet", "claude-cli")];
         });
-        let own = ModelChoice {
+        let opus = ModelChoice {
             model: "claude-cli/opus".into(),
             account_id: None,
             effort: None,
+            pinned: true,
+        };
+        let automatic = ModelChoice {
+            pinned: false,
+            ..opus.clone()
         };
         let changes: Rc<RefCell<Vec<ModelChoice>>> = Rc::default();
-        let (window, picker) = picker_in(cx, store, own.clone(), None);
+        let (window, picker) = picker_in(cx, store, automatic.clone(), None);
         let sink = changes.clone();
-        picker.update(cx, |p, cx| {
+        picker.update(cx, |p, _| {
+            p.automatic = true;
             p.on_change = Rc::new(move |c, _, _| sink.borrow_mut().push(c));
-            p.set_agent(Some((own.clone(), "Tech Leader".into())), cx);
         });
         assert_eq!(
             cx.update(|cx| picker.read(cx).label(cx)),
-            "Opus 5.5",
-            "the button names the agent's model"
+            "Automatic",
+            "the button says Automatic, not a model"
         );
         press(cx, window, "model-trigger");
         frame(cx, window);
-        assert!(!shows(cx, window, "model-auto"), "no Automatic row");
-        assert!(!shows(cx, window, "model-use-agent"), "nothing to go back to");
+        assert!(shows(cx, window, "model-auto"), "the list heads with Automatic");
 
-        // The owner stores the pick and shows it (a chat's model after the PATCH, Home's `picked`).
-        let sonnet = ModelChoice {
-            model: "claude-cli/sonnet".into(),
-            ..own.clone()
-        };
-        picker.update(cx, |p, cx| p.set_value(sonnet, cx));
-        assert!(
-            shows(cx, window, "model-use-agent"),
-            "an override offers the agent's model back"
-        );
-        assert_eq!(
-            label_of(cx, window, "model-use-agent").as_deref(),
-            Some("Use Tech Leader's model")
-        );
-        press(cx, window, "model-use-agent");
+        // A model pick pins the chat to that model.
+        press(cx, window, "model-option-home-sonnet");
         assert_eq!(
             changes.borrow().last(),
-            Some(&own),
-            "the reset hands the agent's own choice to the owner"
+            Some(&ModelChoice {
+                model: "claude-cli/sonnet".into(),
+                ..opus.clone()
+            }),
+            "a pick is pinned"
         );
+        assert_ne!(
+            cx.update(|cx| picker.read(cx).label(cx)),
+            "Automatic",
+            "a pinned model is named"
+        );
+
+        // Automatic unpins it again, keeping the model it would show.
         press(cx, window, "model-trigger");
-        assert!(
-            !shows(cx, window, "model-use-agent"),
-            "back on the agent's model, the reset hides"
+        frame(cx, window);
+        press(cx, window, "model-auto");
+        assert_eq!(
+            changes.borrow().last(),
+            Some(&ModelChoice {
+                model: "claude-cli/sonnet".into(),
+                pinned: false,
+                ..opus.clone()
+            }),
+            "Automatic is sent unpinned"
         );
     }
 
     #[gpui_kit::test]
-    async fn the_agents_own_model_is_the_default_and_a_pick_overrides_it(cx: &mut TestAppContext) {
-        the_agents_model_is_the_default(cx);
+    async fn automatic_is_the_default_and_a_pick_pins_a_model(cx: &mut TestAppContext) {
+        automatic_default_and_a_pin(cx);
     }
 
     #[gpui_kit::test]
-    async fn the_reasoning_level_shows_only_in_advanced_mode(cx: &mut TestAppContext) {
-        reasoning_level_is_advanced_only(cx);
+    async fn the_reasoning_level_shows(cx: &mut TestAppContext) {
+        reasoning_level_shows(cx);
     }
 }

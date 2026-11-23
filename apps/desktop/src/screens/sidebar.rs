@@ -1203,7 +1203,7 @@ mod tests {
             "id": id, "title": title, "createdAt": 1, "position": null, "lastAt": null, "parentId": null,
             "projectId": project, "agentIds": [], "model": "claude-cli/sonnet", "accountId": null, "effort": null,
             "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
         })
     }
 

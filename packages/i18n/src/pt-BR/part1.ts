@@ -115,7 +115,6 @@ export const part1 = {
     openTask: "Abrir a tarefa"
   },
   home: {
-    access: "Acesso do agente",
     allClear: "Tudo certo por aqui",
     allClearHint: "Nenhum agente espera por você.",
     nobodyWorking: "Ninguém trabalhando agora",
@@ -172,7 +171,6 @@ export const part1 = {
       role: "{role} · na conversa desde {time}",
       since: "Na conversa desde {time}",
     },
-    access: "Acesso do agente",
     replyTo: "Responda {name}…",
     editFromHere: "Editar a partir daqui",
     replyLimit: "Parou no limite da resposta",
@@ -384,7 +382,8 @@ export const part1 = {
   model: {
     agentCli: "App de agente (ACP)",
     choose: "Escolher modelo",
-    useAgentModel: "Usar o modelo de {name}",
+    automatic: "Automático",
+    automaticHint: "Modelo de cada agente",
     cliDefault: "Padrão do app do provedor",
     accounts: "Contas",
     search: "Buscar em todos os modelos",

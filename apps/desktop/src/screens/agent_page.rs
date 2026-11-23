@@ -154,6 +154,7 @@ fn blank_draft(team: Option<String>) -> Draft {
             model: "claude-cli/sonnet".into(),
             account_id: None,
             effort: None,
+            pinned: true,
         },
         backups: Vec::new(),
         teams: team.into_iter().collect(),
@@ -193,6 +194,7 @@ fn choice_of(a: &Agent) -> ModelChoice {
         model: a.model.clone(),
         account_id: a.account_id.clone(),
         effort: a.effort.map(|e| e.to_string()),
+        pinned: true,
     }
 }
 
@@ -1121,7 +1123,7 @@ mod tests {
     fn chat(id: &str, agents: &[&str]) -> Chat {
         serde_json::from_value(json!({
             "id": id, "projectId": null, "agentIds": agents, "title": "Ideas", "parentId": null, "accountId": null,
-            "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "", "summaryUntil": 0,
+            "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "", "modelPinned": false, "summaryUntil": 0,
             "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
             "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))

@@ -6,7 +6,8 @@ import { Database } from "bun:sqlite"
 import { networkInterfaces } from "node:os"
 import { SERVER_KEY, requestSignatures, serverIdentity } from "./devices.ts"
 import { type BridgeKeys, connectRelay, createBridge } from "./relay-bridge.ts"
-import { claimPhone, deviceKeys, phoneCode } from "./relay-devices.ts"
+import { pairingOffer } from "./pairing.ts"
+import { claimPhone, deviceKeys, listPhones, phoneCode, revokePhone } from "./relay-devices.ts"
 import { fileVault } from "./secrets.ts"
 
 const MAX_BODY = 24 * 1024 * 1024 // a request (an attachment is up to 20 MB, plus the seal)
@@ -94,6 +95,7 @@ export async function startPhoneLink(o: PhoneLinkStart) {
   const log = o.log ?? ((line: string) => console.info(line))
   const relay = o.relayUrl ? connectRelay(o.relayUrl, keys, log, bridge) : undefined
   const address = lanAddress()
+  const at = (host: string) => `http://${host}:${lan.port}${path}`
 
   return {
     serverId: identity.fingerprint,
@@ -101,10 +103,19 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     port: lan.port,
     // The invite: where a phone on this network reaches the desktop, the one-time code, and the fingerprint it checks.
     invite(host = address ?? "127.0.0.1") {
-      const url = `http://${host}:${lan.port}${path}`
-      const code = phoneCode(db).code
-      return { url, code, link: `zorel://pair?url=${encodeURIComponent(url)}&code=${encodeURIComponent(code)}&fp=${encodeURIComponent(identity.fingerprint)}` }
+      const url = at(host)
+      const { code, expiresAt } = phoneCode(db)
+      return { url, code, expiresAt, link: `zorel://pair?url=${encodeURIComponent(url)}&code=${encodeURIComponent(code)}&fp=${encodeURIComponent(identity.fingerprint)}` }
     },
+    // What Settings › Phone draws: a new code with its QR and link for this computer's network address. Undefined when
+    // the computer has none: a phone can't reach a loopback address, so there is nothing to show.
+    pairing() {
+      if (!address) return undefined
+      return pairingOffer(phoneCode(db), { url: at(address), fp: identity.fingerprint })
+    },
+    // The phones Settings › Phone lists: those not taken back (as the team's devices list keeps them).
+    phones: () => listPhones(db).filter((p) => p.state !== "revoked"),
+    revoke: (id: string) => revokePhone(db, id).changes > 0,
     stop() {
       relay?.stop()
       lan.stop(true)
@@ -112,3 +123,6 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     }
   }
 }
+
+/** The running phone link: what Settings › Phone asks for (phone-routes.ts). */
+export type PhoneLink = Awaited<ReturnType<typeof startPhoneLink>>
