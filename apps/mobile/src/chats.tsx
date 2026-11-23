@@ -21,9 +21,15 @@ import { WhoAnswers } from "./who.tsx"
 const RETRY_MS = 5000
 
 // Where a conversation was opened from: its back button says so ("Back to Home").
-export type From = "home" | "recent" | "pending"
+export type From = "home" | "recent" | "pending" | "agents"
 export const placeName = (from: string | undefined) =>
-  from === "home" ? t("mobile.home.title") : from === "pending" ? t("mobile.pending.title") : t("mobile.recent.title")
+  from === "home"
+    ? t("mobile.home.title")
+    : from === "pending"
+      ? t("mobile.pending.title")
+      : from === "agents"
+        ? t("mobile.agents.title")
+        : t("mobile.recent.title")
 export const openChat = (id: string, from: From, first?: string) =>
   router.push({ pathname: "/chat/[id]", params: first === undefined ? { id, from } : { id, from, first } })
 

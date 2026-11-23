@@ -38,7 +38,7 @@ export function RequestCard({ approval: a, chatTitle, withFace = true }: { appro
   return (
     <View style={styles.card} accessible={false}>
       <View style={styles.head}>
-        {withFace && <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />}
+        {withFace && <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" glow />}
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("mobile.pending.waiting")}
@@ -135,7 +135,7 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.l }]}>
         <ScrollView contentContainerStyle={styles.sheetBody}>
           <View style={styles.head}>
-            <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state="waiting" />
+            <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state="waiting" glow />
             <View style={ui.grow}>
               <T kind="label" strong="semibold" tone="warning">
                 {t("mobile.pending.waiting")}
@@ -197,7 +197,7 @@ export function QuestionCard({ approval: a, chatTitle, from = "pending" }: { app
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" glow />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("mobile.pending.asks", { name: nameOf(a.agentId, agents) })}
@@ -242,7 +242,7 @@ export function MemoryCard({ memory: m }: { memory: Memory }) {
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" glow />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("memory.chipWants", { name: agent?.name ?? t("common.assistant") })}

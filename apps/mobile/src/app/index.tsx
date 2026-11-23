@@ -196,7 +196,7 @@ function WorkingCard({ chat, status }: { chat: Chat; status: ChatStatus | undefi
       onPress={() => openChat(chat.id, "home")}
       style={({ pressed }) => [styles.working, { opacity: pressed ? 0.85 : 1 }]}
     >
-      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="working" />
+      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="working" glow />
       <View style={ui.grow}>
         <T kind="lead" strong="semibold" numberOfLines={1}>
           {title}

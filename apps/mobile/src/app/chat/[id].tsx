@@ -231,7 +231,7 @@ export default function Conversation() {
     <View style={styles.screen}>
       <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
         <BackButton place={placeName(from)} />
-        {lead && <Face tone={toneOf(lead, agents)} size={face.l} state={working ? "working" : "idle"} />}
+        {lead && <Face tone={toneOf(lead, agents)} size={face.l} state={working ? "working" : "idle"} glow />}
         <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={[title, people].filter(Boolean).join(", ")}>
           <T kind="lead" strong="semibold" numberOfLines={1}>
             {title}

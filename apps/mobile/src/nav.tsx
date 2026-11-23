@@ -1,13 +1,14 @@
 // Getting around (design spec §4): no tab bar. A place's top has its large title on the left and, on the right, the
 // menu button (logo, an amber dot when someone waits on you, a chevron) that opens a floating menu anchored right. An
 // open screen's top has only a back icon, named "Back to {place}"; the iOS edge swipe and Android's Back do the same
-// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser, M4), and
+// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser, M4; Memory), and
 // the button counts what waits on the person in Pending: requests, questions and memories.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
 import { forwardRef, type ReactNode, useState } from "react"
-import { Alert, Modal, Pressable, StyleSheet, Switch, View } from "react-native"
+import { Modal, Pressable, StyleSheet, Switch, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { confirmDisconnect } from "./disconnect.ts"
 import { Chevron, Dot, MenuLines, PanelLeft } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { T, styles as ui, type ViewRef } from "./ui.tsx"
@@ -15,13 +16,17 @@ import { usePending } from "./pending.tsx"
 import { useDevTools } from "./prefs.ts"
 import { color, margin, radius, size, space } from "./theme.ts"
 
-export type Place = "home" | "pending" | "recent" | "browser"
-type Href = "/" | "/pending" | "/recent" | "/browser"
+export type Place = "home" | "pending" | "agents" | "routines" | "recent" | "browser" | "memory" | "settings"
+type Href = "/" | "/pending" | "/agents" | "/routines" | "/recent" | "/browser" | "/memory" | "/settings"
 const PLACES: ReadonlyArray<{ id: Place; href: Href; label: () => string }> = [
   { id: "home", href: "/", label: () => t("mobile.menu.home") },
   { id: "pending", href: "/pending", label: () => t("mobile.menu.pending") },
+  { id: "agents", href: "/agents", label: () => t("mobile.menu.agents") },
+  { id: "routines", href: "/routines", label: () => t("mobile.menu.routines") },
   { id: "recent", href: "/recent", label: () => t("mobile.menu.recent") },
-  { id: "browser", href: "/browser", label: () => t("mobile.menu.browser") }
+  { id: "browser", href: "/browser", label: () => t("mobile.menu.browser") },
+  { id: "memory", href: "/memory", label: () => t("mobile.menu.memory") },
+  { id: "settings", href: "/settings", label: () => t("mobile.menu.settings") }
 ]
 
 // A place's top: the large title on the left, the screen's actions and the menu button on the right.
@@ -83,18 +88,7 @@ function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: ()
     onClose()
     router.navigate(href)
   }
-  const disconnect = () =>
-    Alert.alert(t("mobile.menu.disconnectTitle"), t("mobile.menu.disconnectBody", { team }), [
-      { text: t("mobile.cancel"), style: "cancel" },
-      {
-        text: t("mobile.menu.disconnectConfirm"),
-        style: "destructive",
-        onPress: () => {
-          onClose()
-          forget().then(() => router.replace("/pair"))
-        }
-      }
-    ])
+  const disconnect = () => confirmDisconnect(team, forget, onClose)
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.menu.close")} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
