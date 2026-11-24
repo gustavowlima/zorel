@@ -538,7 +538,7 @@ impl Settings {
                         .justify_center()
                         .px(px(space::X3))
                         .py(px(space::X2_5))
-                        .rounded(px(tokens::RADIUS_ROW))
+                        .rounded(px(tokens::RADIUS_ITEM))
                         .cursor_pointer()
                         .when(lit, |d| d.bg(p.bg_control))
                         .child(

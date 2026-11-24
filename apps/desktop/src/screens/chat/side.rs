@@ -63,6 +63,17 @@ impl Tab {
         matches!(self, Tab::Files | Tab::Git | Tab::Terminal)
     }
 
+    /// Whether the tab is offered: the folder-only ones with a folder; a pull request when git was found there; Changes
+    /// (a diff) when git was found or when an agent has already edited files in this chat.
+    fn offered(self, folder: bool, repo: bool, edited: bool) -> bool {
+        (folder || !self.folder_only())
+            && match self {
+                Tab::Changes => repo || edited,
+                Tab::Git => repo,
+                _ => true,
+            }
+    }
+
     /// The tab's name in the saved pins (the memory keeps these ids; Git stays "git" for the pins saved before).
     pub(super) fn id(self) -> &'static str {
         match self {
@@ -188,6 +199,16 @@ impl ChatScreen {
             .and_then(|c| c.project_id.as_deref())
             .and_then(|id| store.projects.iter().find(|p| p.id == id))
             .is_some_and(|p| p.path.is_some())
+    }
+
+    /// Whether git was found in the chat's folder (read once the side opens; until then, no).
+    pub(super) fn has_repo(&self) -> bool {
+        self.git.status.as_ref().is_some_and(|s| s.repo)
+    }
+
+    /// Whether an agent has edited files in this chat (a reply carries changes).
+    pub(super) fn has_edits(&self) -> bool {
+        self.feed.log.borrow().messages.iter().any(|m| !m.changes.is_empty())
     }
 
     pub fn side_open(&self) -> bool {
@@ -353,6 +374,10 @@ impl ChatScreen {
             (side.tabs.clone(), side.current)
         };
         let p = theme::palette(window);
+        // Whether the folder is a git repository decides if Changes and Pull request are offered: read it once.
+        if self.has_folder(cx) && self.git.status.is_none() {
+            self.load_git(cx);
+        }
         let width = self.side_width(window);
         let max = self.side_max(window);
         let (added, removed) = self.delta();
@@ -432,9 +457,10 @@ impl ChatScreen {
             })
             .collect();
         let folder = self.has_folder(cx);
+        let (repo, edited) = (self.has_repo(), self.has_edits());
         let items: crate::ui::menu::Items = Rc::new(move || {
             let mut m = crate::ui::menu::Menu::default();
-            for tab in Tab::ALL.into_iter().filter(|t| folder || !t.folder_only()) {
+            for tab in Tab::ALL.into_iter().filter(|t| t.offered(folder, repo, edited)) {
                 let view = view.clone();
                 m = m
                     .item(tab.label(), move |_, cx| {
@@ -540,28 +566,32 @@ impl ChatScreen {
     /// No tab open: what can open (folder-only ones only with a folder), as a centred column of buttons.
     fn launcher(&self, folder: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let options = Tab::ALL.into_iter().filter(|t| folder || !t.folder_only()).map(|tab| {
-            div()
-                .id(SharedString::from(format!("side-open-{tab:?}")))
-                .w_full()
-                .flex()
-                .items_center()
-                .gap(px(space::X2_5))
-                .h(px(tokens::CONTROL_H_LG))
-                .px(px(space::X3))
-                .rounded(px(tokens::RADIUS_CONTROL))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.bg_surface)
-                .type_size(TypeScale::Body)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(p.text)
-                .cursor_pointer()
-                .hover(|s| s.bg(p.bg_control).border_color(p.border_strong))
-                .child(icon(tab.icon(), icon::SM).text_color(p.text_muted))
-                .child(tab.label())
-                .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
-        });
+        let (repo, edited) = (self.has_repo(), self.has_edits());
+        let options = Tab::ALL
+            .into_iter()
+            .filter(|t| t.offered(folder, repo, edited))
+            .map(|tab| {
+                div()
+                    .id(SharedString::from(format!("side-open-{tab:?}")))
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2_5))
+                    .h(px(tokens::CONTROL_H_LG))
+                    .px(px(space::X3))
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.bg_surface)
+                    .type_size(TypeScale::Body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.text)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.bg_control).border_color(p.border_strong))
+                    .child(icon(tab.icon(), icon::SM).text_color(p.text_muted))
+                    .child(tab.label())
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
+            });
         div()
             .size_full()
             .flex()

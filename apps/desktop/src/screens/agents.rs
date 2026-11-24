@@ -36,7 +36,6 @@ use crate::{
     },
     route::Route,
     runtime,
-    screens::agent_page::Tab,
     state::store::{Method, Store},
     theme::{self, tokens::Palette},
     ui::{
@@ -325,7 +324,7 @@ pub(crate) fn agent_row(
         .size(Size::Xs),
         menu_items.clone(),
     );
-    let (go_watch, go_gear, go_row) = (go.clone(), go.clone(), go.clone());
+    let (go_watch, go_row) = (go.clone(), go.clone());
     let watch = status.map(|s| {
         let chat = s.chat_id.clone();
         Button::new(
@@ -345,31 +344,12 @@ pub(crate) fn agent_row(
             )
         })
     });
-    let gear = Button::icon_only(
-        SharedString::from(format!("agent-gear-{id}")),
-        IconName::Settings,
-        t!("agent.work.settings", name = agent.name).into_owned(),
-    )
-    .size(Size::Xs)
-    .on_click({
-        let id = id.clone();
-        move |_, window, cx| {
-            go_gear(
-                Route::AgentTab {
-                    id: id.clone(),
-                    tab: Tab::Profile,
-                },
-                window,
-                cx,
-            )
-        }
-    });
-    let hover = div()
+    // The row's own controls stay in sight (the owner's call): Watch while it works, then its menu (no gear: a click on the row opens the agent).
+    let controls = div()
         .flex()
         .items_center()
         .gap(px(space::X1))
         .children(watch)
-        .child(gear)
         // A row with no menu (Zorel) keeps the menu's slot, so the gear sits in the same column as on every other row.
         .child(if !menu_shown {
             div()
@@ -383,16 +363,16 @@ pub(crate) fn agent_row(
         .leading(face)
         .detail(line, (state == FaceState::Waiting).then_some(p.warning))
         .emphasis(true)
+        .concentric()
         .when(menu_shown, |r| r.menu(menu_items))
-        .hover_beside()
-        .on_hover_trailing(hover)
         .trailing(
             div()
                 .flex()
                 .items_center()
-                .gap(px(space::X1_5))
+                .gap(px(space::X2))
                 .children(tags)
-                .child(model_glyph(&id, model.0, model.1, p)),
+                .child(model_glyph(&id, model.0, model.1, p))
+                .child(controls),
         )
         .on_click(move |_, window, cx| go_row(Route::Agent { id: id.clone() }, window, cx));
     row.into_any_element()

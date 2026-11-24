@@ -65,6 +65,8 @@ pub struct NavRow {
     lifted: bool,
     /// A row in a card list (Home's blocks): the card row's height, roomier than the sidebar's.
     in_card: bool,
+    /// The row sits in a card list: its corner follows the card's (concentric), at the height it already has.
+    concentric: bool,
     /// The row as an item of a `NavTree`: its focus and place, and its nesting (1 at the top).
     tree: Option<(TreeRow, usize)>,
 }
@@ -83,6 +85,7 @@ impl NavRow {
             indent: 0.,
             rail: false,
             in_card: false,
+            concentric: false,
             active: false,
             emphasis: false,
             disabled: false,
@@ -136,6 +139,12 @@ impl NavRow {
     /// The folded sidebar: only the mark, in a 40px square.
     pub fn rail(mut self, rail: bool) -> Self {
         self.rail = rail;
+        self
+    }
+
+    /// A row in a card list that keeps its height: only its corner follows the card's.
+    pub fn concentric(mut self) -> Self {
+        self.concentric = true;
         self
     }
 
@@ -308,7 +317,12 @@ impl RenderOnce for NavRow {
             .flex_none()
             .items_center()
             .relative()
-            .rounded(px(tokens::RADIUS_ROW))
+            // A row in a card follows the card's corner (concentric); a sidebar row is a pill.
+            .rounded(px(if self.in_card || self.concentric {
+                tokens::RADIUS_ITEM
+            } else {
+                tokens::RADIUS_ROW
+            }))
             .bg(bg)
             // The open row wears the hairline rim; the others keep a transparent border for the same inner metrics.
             .border_1()

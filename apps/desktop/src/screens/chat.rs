@@ -323,17 +323,17 @@ impl ChatScreen {
                 }))
         });
         Self::sync_model(&store, &chat_id, &model, cx);
-        // In the box, between + and send: the model and the context (Stop lives on the running reply).
+        // Under the box: the model and the context (Stop lives on the running reply).
         // The context is a signal the tools row reads, so the composer depends on it and not on the chat (the chat
         // keeps it current, see `context`). A chat has no access level: each agent works at its own (on its page).
         let usage: Signal<Option<crate::net::types::ContextUsage>> = Signal::new(None);
         let (tools, chat) = (model.clone(), cx.entity().downgrade());
         let usage_read = usage.clone();
         composer.update(cx, |c, _| {
-            c.set_bar(Rc::new(move |window, _| {
+            c.set_tools(Rc::new(move |window, _| {
                 let context = usage_read.with(|u| u.clone());
                 let meter = context::meter(chat.clone(), context, window);
-                // In the box (prototype): the model, and at the far right the context ring.
+                // Under the box (the owner's call): the model, and at the far right the context ring.
                 div()
                     .w_full()
                     .flex()
@@ -1430,9 +1430,8 @@ mod draws {
             "a finished row drew in a frame that did not move the list's window"
         );
         assert!(
-            messages <= 7 * moved_frames,
-            // The composer's controls sit inside its box now, so the list's window is a row taller: seven rows show.
-            "a moving frame redraws the seven visible rows at most (measured: 13 in 2 frames)"
+            messages <= 6 * moved_frames,
+            "a moving frame redraws the six visible rows at most (measured: 12 in 2 frames)"
         );
 
         // The tokens of one frame are one batch: one draw of the live reply for all of them.

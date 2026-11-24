@@ -106,7 +106,7 @@ impl Settings {
             .gap(px(space::X2))
             .min_h(px(crate::theme::tokens::CONTROL_H))
             .px(px(space::X3))
-            .rounded(px(crate::theme::tokens::RADIUS_ROW))
+            .rounded(px(crate::theme::tokens::RADIUS_ITEM))
             .when(hovered, |d| d.bg(p.bg_control))
             .type_size(Step::Body)
             .font_weight(FontWeight::MEDIUM)

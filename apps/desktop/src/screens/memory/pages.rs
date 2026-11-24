@@ -92,7 +92,7 @@ fn page_row(
         .gap(px(space::X0_5))
         .px(px(space::X3))
         .py(px(space::X2_5))
-        .rounded(px(theme::tokens::RADIUS_ROW))
+        .rounded(px(theme::tokens::RADIUS_ITEM))
         .cursor_pointer()
         .map(|d| crate::ui::layout::chosen(d, row.active, p))
         .when(!row.active, |d| d.hover(|d| d.bg(p.bg_control)))

@@ -356,9 +356,9 @@ fn list(
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().font_weight(FontWeight::MEDIUM).child(a.name.clone()))
+                    // Wraps rather than cutting the sentence: a member's role is read whole.
                     .child(
                         div()
-                            .truncate()
                             .type_size(Step::Small)
                             .text_color(p.text_muted)
                             .child(hint.clone()),

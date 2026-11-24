@@ -49,6 +49,7 @@ impl AgentPage {
                 };
                 let id = chat.id.clone();
                 NavRow::new(SharedString::from(format!("agent-now-{id}")), chat_title(chat))
+                    .concentric()
                     .leading(div().size(px(space::X2_5)).rounded_full().bg(color))
                     .detail(
                         if st.label.is_empty() {
@@ -217,6 +218,7 @@ fn run_row(
         SharedString::from(format!("agent-run-{id}")),
         format!("{project} › {name}"),
     )
+    .concentric()
     .leading(icon_el)
     .detail(hint, failed.then_some(p.warning))
     .trailing(

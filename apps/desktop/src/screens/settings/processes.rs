@@ -230,7 +230,7 @@ impl Settings {
             Some(target) => name
                 .id(SharedString::from(format!("process-open-{key}")))
                 .cursor_pointer()
-                .rounded(px(crate::theme::tokens::RADIUS_ROW))
+                .rounded(px(crate::theme::tokens::RADIUS_ITEM))
                 .hover(|d| d.bg(p.bg_control))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_process(target.clone(), cx)))
                 .test_support()

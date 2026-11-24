@@ -121,6 +121,7 @@ pub(super) fn section(store: &Entity<Store>, go: &Go, window: &mut Window, cx: &
             );
             let edit = team.clone();
             NavRow::new(SharedString::from(format!("team-row-{id}")), team.name.clone())
+                .concentric()
                 .leading(icon(IconName::Users, crate::ui::icon::MD).text_color(p.text_muted))
                 .detail(hint, None)
                 .emphasis(true)

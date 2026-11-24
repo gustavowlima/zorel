@@ -722,24 +722,25 @@ impl Composer {
                     .flex()
                     .items_center()
                     .gap(px(space::X2_5))
-                    .h(px(tokens::CONTROL_H))
+                    .min_h(px(tokens::CONTROL_H))
                     .px(px(space::X2_5))
-                    .rounded(px(tokens::RADIUS_ROW))
+                    .py(px(space::X1))
+                    .rounded(px(tokens::RADIUS_ITEM))
                     .when(on, |r| r.bg(p.bg_control))
                     .text_color(if on { p.text } else { p.text_secondary })
                     .child(div().flex_none().w(px(icon::MD)).flex().justify_center().child(mark))
-                    .child(div().flex_none().max_w(px(220.)).truncate().child(o.label.clone()))
-                    .when_some(o.hint.clone(), |r, h| {
-                        r.child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .type_size(Step::Body)
-                                .text_color(p.text_muted)
-                                .child(h),
-                        )
-                    })
+                    // The label, and what it does under it (two lines, so a long hint is read whole).
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().truncate().child(o.label.clone()))
+                            .when_some(o.hint.clone(), |c, h| {
+                                c.child(div().type_size(Step::Small).text_color(p.text_muted).child(h))
+                            }),
+                    )
                     .on_mouse_move(cx.listener(move |this, _, _, cx| {
                         if let Some(m) = &mut this.menu
                             && m.selected != i
@@ -792,7 +793,7 @@ impl Composer {
                     })
                     .map(|d| {
                         if menu.trigger == Trigger::More {
-                            d.w(px(layout::MENU_W))
+                            d.w(px(layout::LIST_W + space::X10))
                         } else {
                             d.w(px(layout::LIST_W))
                         }

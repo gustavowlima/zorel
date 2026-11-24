@@ -77,7 +77,7 @@ pub(super) fn run_row(run: &RoutineRun, now: f64, open: Option<Action>, p: &them
         .gap(px(space::X3))
         .px(px(space::X3))
         .py(px(space::X2_5))
-        .rounded(px(theme::tokens::RADIUS_ROW))
+        .rounded(px(theme::tokens::RADIUS_ITEM))
         .when(open.is_some(), |d| d.cursor_pointer().hover(|d| d.bg(p.bg_control)))
         .when_some(open, |d, open| d.on_click(move |_, window, cx| open(window, cx)))
         .child(dot)

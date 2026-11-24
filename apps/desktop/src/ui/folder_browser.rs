@@ -468,7 +468,7 @@ impl Render for FolderBrowser {
                 .gap(px(space::X2_5))
                 .h(px(tokens::CONTROL_H))
                 .px(px(space::X2_5))
-                .rounded(px(tokens::RADIUS_ROW))
+                .rounded(px(tokens::RADIUS_ITEM))
                 .cursor_pointer()
                 .type_size(Step::Body)
                 .when(selected == Some(i), |r| r.bg(p.bg_control))

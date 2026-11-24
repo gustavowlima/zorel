@@ -85,7 +85,7 @@
   },
   "src/screens/composer.rs": {
     "px(180.)": 1,
-    "px(220.)": 1
+    "px(layout::LIST_W + space::X10)": 1
   },
   "src/screens/home.rs": {
     "px(space::X4 + space::X0_5)": 1
@@ -136,7 +136,7 @@
     "px(300.)": 1,
     "px(32.)": 1,
     "px(420.)": 1,
-    "px(theme::tokens::RADIUS_ROW)": 1
+    "px(theme::tokens::RADIUS_ITEM)": 1
   },
   "src/screens/model_picker.rs": {
     "px(18.)": 1,
@@ -225,7 +225,7 @@
   },
   "src/screens/routines/runs.rs": {
     "px(8.)": 1,
-    "px(theme::tokens::RADIUS_ROW)": 1
+    "px(theme::tokens::RADIUS_ITEM)": 1
   },
   "src/screens/routines/sheet.rs": {
     ".size(32.)": 1
@@ -301,7 +301,7 @@
   "src/screens/settings/skills.rs": {
     "px(0.)": 2,
     "px(theme::tokens::RADIUS_CARD)": 1,
-    "px(theme::tokens::RADIUS_ROW)": 2
+    "px(theme::tokens::RADIUS_ITEM)": 2
   },
   "src/screens/settings/storage.rs": {
     "px(0.)": 1,
@@ -469,6 +469,7 @@
   },
   "src/ui/nav.rs": {
     "px(-2.)": 2,
+    "px(if self.in_card || self.concentric { tokens::RADIUS_ITEM } else { tokens::RADIUS_ROW })": 1,
     "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1,
     "px(space::X3 + self.indent)": 1
   },
