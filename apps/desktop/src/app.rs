@@ -1266,10 +1266,21 @@ impl Root {
                             .trailing(crate::screens::routines::flow::FlowEditor::actions(f, cx))
                     })
             }
-            Route::Memory { .. } => Header::new(t!("memory.title").into_owned())
-                .when_some(self.memory.as_ref(), |h, m| {
-                    h.tabs(crate::screens::memory::MemoryScreen::tabs(m, cx))
-                }),
+            Route::Memory { .. } => {
+                Header::new(t!("memory.title").into_owned()).when_some(self.memory.as_ref(), |h, m| {
+                    // The search sits before the views, in the strip (the prototype).
+                    let search = crate::screens::memory::MemoryScreen::top_search(m, window, cx);
+                    let views = crate::screens::memory::MemoryScreen::tabs(m, cx);
+                    h.tabs(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::X2))
+                            .child(search)
+                            .child(views),
+                    )
+                })
+            }
             Route::Routines => {
                 let header = Header::new(t!("routines.title").into_owned());
                 match &self.routines {

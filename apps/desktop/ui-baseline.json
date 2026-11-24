@@ -104,7 +104,6 @@
     "px(if rule { space::X2_5 } else { space::X1 })": 1
   },
   "src/screens/memory/facts.rs": {
-    "px(220.)": 1,
     "px(520.)": 1
   },
   "src/screens/memory/map.rs": {

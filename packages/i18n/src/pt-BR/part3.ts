@@ -8,8 +8,8 @@ export const part3 = {
     saidOn: "Você disse em {date}",
     learnedOn: "Aprendido em {date}",
     tab: {
-      all: "Tudo",
-      personal: "Pessoal",
+      all: "Todas",
+      personal: "Sobre você",
       projects: "Projetos",
     },
     forgotten: {

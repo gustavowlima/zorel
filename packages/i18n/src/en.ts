@@ -1812,7 +1812,7 @@ export const en = {
     learnedOn: "Learned on {date}",
     tab: {
       all: "All",
-      personal: "Personal",
+      personal: "About you",
       projects: "Projects",
     },
     forgotten: {

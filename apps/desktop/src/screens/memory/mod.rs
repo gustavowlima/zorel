@@ -99,7 +99,7 @@ pub(super) fn is_fact(m: &Memory) -> bool {
 impl MemoryScreen {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t!("common.search").into_owned()));
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t!("memory.search").into_owned()));
         cx.subscribe(&query, |_, _, _: &InputEvent, cx| cx.notify()).detach();
         let teach = cx.new(|cx| InputState::new(window, cx).placeholder(t!("memory.teachYou").into_owned()));
         // Enter teaches; any change redraws, so Teach's button turns primary with the first word.

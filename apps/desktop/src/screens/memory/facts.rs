@@ -286,19 +286,25 @@ impl MemoryScreen {
         let tab = self.tab.clone();
         let on_forgotten = tab == "forgotten";
         // The forgotten view has no tab: it is the link at the list's foot, so no pill is raised there.
-        let selected = if on_forgotten {
-            usize::MAX
-        } else {
-            TABS.iter().position(|t| *t == tab).unwrap_or(0)
+        // The prototype's two tabs: everything, and what is known about you; a project or an agent is picked in the owner menu.
+        let selected = match tab.as_str() {
+            "all" => 0,
+            "user" => 1,
+            _ => usize::MAX,
+        };
+        let kept = |scope: Option<&str>| {
+            facts
+                .iter()
+                .filter(|m| matches!(m.state, MemoryState::Active) && scope.is_none_or(|s| m.scope == s))
+                .count()
         };
         let view = cx.entity().downgrade();
         let tabs = Segmented::new(
             "memory-owners",
             t!("memory.title").into_owned(),
             vec![
-                t!("memory.tab.all").into_owned().into(),
-                t!("memory.tab.personal").into_owned().into(),
-                t!("memory.tab.projects").into_owned().into(),
+                format!("{} {}", t!("memory.tab.all"), kept(None)).into(),
+                format!("{} {}", t!("memory.tab.personal"), kept(Some("user"))).into(),
             ],
             selected,
             Rc::new(move |ix, _, cx| {
@@ -306,18 +312,14 @@ impl MemoryScreen {
             }),
         )
         .quiet();
-        let filter = (selected == 0).then(|| self.owner_menu(facts, cx));
-        let search = div().w(px(220.)).child(crate::ui::field::search_sm(
-            Input::new(&self.query).appearance(false),
-            p,
-        ));
+        let filter = (!on_forgotten && tab != "user").then(|| self.owner_menu(facts, cx));
         let head = div()
             .flex()
             .items_center()
+            .justify_between()
             .gap(px(space::X3))
-            .child(div().flex_1().min_w_0().overflow_hidden().child(tabs))
-            .children(filter)
-            .child(search);
+            .child(div().flex_none().child(tabs))
+            .children(filter);
         let audience = {
             let store = self.store.read(cx);
             match tab.as_str() {
@@ -353,6 +355,35 @@ impl MemoryScreen {
             .children(strip)
             .children(review)
             .children(teach)
+            .into_any_element()
+    }
+
+    /// The search of the top bar (the prototype's capsule), over the facts list.
+    pub fn top_search(screen: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let p = theme::palette(window);
+        let query = screen.read(cx).query.clone();
+        div()
+            .id("memory-find")
+            .w(px(crate::theme::tokens::TOP_SEARCH_W))
+            .h(px(crate::theme::tokens::TOP_SEARCH_H))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(space::X2_5))
+            .px(px(space::X3_5))
+            .rounded_full()
+            .bg(p.bg_control)
+            .child(crate::ui::icon::icon(IconName::Search, crate::ui::icon::MD).text_color(p.text_muted))
+            .child(div().flex_1().min_w_0().child(Input::new(&query).appearance(false)))
+            .child(
+                div()
+                    .px(px(space::X1_5))
+                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
+                    .bg(p.bg_hover)
+                    .type_size(Step::Label)
+                    .text_color(p.text_muted)
+                    .child("\u{2318}F"),
+            )
             .into_any_element()
     }
 
@@ -1238,18 +1269,8 @@ fn fact_actions(
         .size(Size::Sm)
         .on_click(forget())
     });
-    // The frame's visible action: a quiet "Forget" (a fact learned today has Undo, which does the same).
-    let forget_btn = undo.is_none().then(|| {
-        Button::new(
-            SharedString::from(format!("fact-forget-{}", m.id)),
-            t!("knowledge.forget").into_owned(),
-        )
-        .variant(Variant::Ghost)
-        .size(Size::Xs)
-        .on_click(forget())
-    });
-    row.children(forget_btn)
-        .children(undo)
+    // Forget lives in the ⋯ menu; a fact learned today also has Undo (the prototype shows only that).
+    row.children(undo)
         .child(
             pin.size(Size::Sm)
                 .on_click(change(json!({ "essential": !pinned }), None)),
