@@ -1243,8 +1243,8 @@ impl Root {
                     Route::Agent { id } | Route::AgentTab { id, .. } => store.agent_name(Some(id)),
                     _ => t!("agent.newTitle").into_owned(),
                 };
-                Header::new(t!("agents.title").into_owned())
-                    .context(context)
+                // "Agents / Duda": one title, as the prototype's top bar has it.
+                Header::new(format!("{} / {context}", t!("agents.title")))
                     .when_some(self.agent_page.as_ref(), |h, p| {
                         h.tabs(crate::screens::agent_page::AgentPage::tabs(p, cx))
                     })

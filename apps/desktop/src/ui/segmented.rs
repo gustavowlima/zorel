@@ -3,7 +3,7 @@
 // that slides to the next choice on a spring (measured from the options as laid out), so the row never jumps.
 use std::rc::Rc;
 
-use gpui_kit::{base::spring, prelude::FluentBuilder, *};
+use gpui_kit::{assets::IconName, base::spring, prelude::FluentBuilder, *};
 
 use crate::ui::space;
 use crate::ui::type_scale::TypeStep;
@@ -30,6 +30,8 @@ pub struct Segmented {
     quiet: bool,
     /// A count after each option's label, quieter than it (Memory's tabs: "All 12"); empty: none.
     counts: Vec<SharedString>,
+    /// A small icon before each option's label (the agent page's tabs); empty: none.
+    icons: Vec<IconName>,
     /// A big choice standing alone (the first run's trust level): full width, equal options at the large control
     /// height, the chosen one on the accent.
     large: bool,
@@ -43,6 +45,12 @@ impl Segmented {
 
     pub fn quiet(mut self) -> Self {
         self.quiet = true;
+        self
+    }
+
+    /// An icon before each option's label, in the option's order.
+    pub fn icons(mut self, icons: Vec<IconName>) -> Self {
+        self.icons = icons;
         self
     }
 
@@ -67,6 +75,7 @@ impl Segmented {
             on_pick,
             quiet: false,
             counts: Vec::new(),
+            icons: Vec::new(),
             large: false,
         }
     }
@@ -111,8 +120,10 @@ impl RenderOnce for Segmented {
         let tab_pad = if quiet { px(space::X3_5) } else { px(space::X2_5) };
         let measured = marker.is_some();
         let counts = self.counts;
+        let icons = self.icons;
         let options = self.options.into_iter().enumerate().map(|(i, label)| {
             let count = counts.get(i).cloned();
+            let glyph = icons.get(i).copied();
             let id = ElementId::from(format!("{key}-option-{i}"));
             let pointer = motion::pointer(&id, window, cx);
             let on = i == self.selected;
@@ -152,6 +163,10 @@ impl RenderOnce for Segmented {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(fg)
                 .on_click(move |_, window, cx| on_pick(i, window, cx))
+                .when_some(glyph, |o, g| {
+                    o.gap(px(space::X1_5))
+                        .child(crate::ui::icon::icon(g, crate::ui::icon::SM).text_color(fg))
+                })
                 .child(label)
                 .when_some(count, |o, n| {
                     o.gap(px(space::X1_5)).child(

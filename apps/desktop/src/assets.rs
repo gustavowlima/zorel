@@ -253,6 +253,10 @@ pub fn provider_mark(provider: &str) -> Option<&'static str> {
 icon_assets!(
     ZorelIcons,
     [
+        Activity,
+        AtSign,
+        Briefcase,
+        Mail,
         House,
         AlarmClock,
         Clock,
@@ -426,6 +430,11 @@ mod tests {
     fn every_icon_the_app_names_loads() {
         use gpui_kit::assets::IconName;
         let icons = [
+            IconName::Activity,
+            IconName::AtSign,
+            IconName::Briefcase,
+            IconName::Mail,
+            IconName::Wrench,
             IconName::AlarmClock,
             IconName::AppWindow,
             IconName::ArrowLeft,

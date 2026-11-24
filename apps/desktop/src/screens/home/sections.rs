@@ -38,7 +38,7 @@ use crate::{
 /// The ideas "Start here" offers (pt/en text in packages/i18n under home.start); a click puts one in the box.
 const IDEAS: [(&str, IconName); 3] = [
     ("home.start.summarize", IconName::FileText),
-    ("home.start.message", IconName::Inbox),
+    ("home.start.message", IconName::Mail),
     ("home.start.research", IconName::Search),
 ];
 

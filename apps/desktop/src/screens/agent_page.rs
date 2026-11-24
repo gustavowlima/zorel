@@ -75,6 +75,17 @@ impl Tab {
         }
     }
 
+    /// The tab's icon, before its label.
+    fn icon(self) -> IconName {
+        match self {
+            Tab::Work => IconName::Briefcase,
+            Tab::Profile => IconName::User,
+            Tab::Tools => IconName::Wrench,
+            Tab::Memory => IconName::Brain,
+            Tab::Activity => IconName::Activity,
+        }
+    }
+
     fn label(self) -> String {
         match self {
             Tab::Work => t!("agent.tabs.work"),
@@ -756,10 +767,17 @@ impl AgentPage {
             .child(div().min_w_0().truncate().child(subtitle));
         // The header's face is the one that glows (the prototype's glow="yes"): the agent's hue as a halo.
         let head = div()
+            .w_full()
             .flex()
             .items_center()
             .gap(px(space::X3))
-            .child(AgentFace::new(face_id, tone).size(crate::ui::face::FACE_XL).glow(true))
+            .px(px(space::X5))
+            .py(px(space::X4))
+            .rounded(px(crate::theme::tokens::RADIUS_CARD))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.bg_surface)
+            .child(AgentFace::new(face_id, tone).size(crate::ui::face::FACE_XL))
             .child(
                 div()
                     .flex()
@@ -801,7 +819,6 @@ impl AgentPage {
             .when_some(a.as_ref().map(|a| a.id.clone()), |d, id| {
                 d.child(
                     Button::new("agent-usage", t!("usage.title").into_owned())
-                        .icon(IconName::ChartColumn)
                         .variant(Variant::Secondary)
                         .size(Size::Sm)
                         .on_click(cx.listener(move |_, _, _, cx| {
@@ -827,7 +844,6 @@ impl AgentPage {
                     .into_any_element()
             } else {
                 Button::new("agent-talk", t!("agent.work.talk", name = title_of(a)).into_owned())
-                    .icon(IconName::MessageCircle)
                     .variant(Variant::Primary)
                     .size(Size::Sm)
                     .on_click(cx.listener(|this, _, _, cx| this.talk(cx)))
@@ -895,6 +911,7 @@ impl AgentPage {
         let shown = Tab::shown(new, zorel);
         let selected = shown.iter().position(|t| *t == current).unwrap_or(0);
         let labels = shown.iter().map(|t| t.label().into()).collect();
+        let icons = shown.iter().map(|t| t.icon()).collect();
         let view = page.downgrade();
         let pick: OnPick = Rc::new(move |ix, _, cx| {
             let _ = view.update(cx, |this, cx| {
@@ -902,7 +919,9 @@ impl AgentPage {
                 cx.notify();
             });
         });
-        Segmented::new("agent-tabs", t!("agents.title").into_owned(), labels, selected, pick).quiet()
+        Segmented::new("agent-tabs", t!("agents.title").into_owned(), labels, selected, pick)
+            .quiet()
+            .icons(icons)
     }
 }
 

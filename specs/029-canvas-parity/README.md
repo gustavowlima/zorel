@@ -30,9 +30,9 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 
 | State | Frames |
 |---|---|
-| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs) |
-| Partly | Início with data (needs approvals and live runs); Memória (search belongs in the top bar, tabs are Todas / Sobre você in the frame); the other Settings sections inherit the grid but their content was not compared |
-| Not started | Agente (Perfil, Ferramentas, Trabalho, Memória e habilidades, Atividade, Conectores e apps, Escolher apps); Agentes · Novo agente; Pendências · Aprovações; Uso, Uso · Duda; Chat and its variants (Pergunta, Etapas abertas, Quem responde) and the side panel (Navegador, Arquivos, Terminal, Pull request, Tarefas); Ajustes · Celular (+ Desconectar), Provedores, Conectores, Habilidades, Processos, Armazenamento, Registro de auditoria; Rotinas · Lista; Início · Consumo, Carregando, Estados; the five Conector personalizado dialogs |
+| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs); Agente (header card, "Agentes / Duda" title, tabs with icons) |
+| Partly | Agente · Perfil (the structure matches; the frame has no group headings, a two-row colour grid and different hints); Início with data (needs approvals and live runs); Memória (search belongs in the top bar, tabs are Todas / Sobre você in the frame); the other Settings sections inherit the grid but their content was not compared |
+| Not started | Agente (Ferramentas, Trabalho, Memória e habilidades, Atividade contents; Conectores e apps, Escolher apps); Agentes · Novo agente; Pendências · Aprovações; Uso, Uso · Duda; Chat and its variants (Pergunta, Etapas abertas, Quem responde) and the side panel (Navegador, Arquivos, Terminal, Pull request, Tarefas); Ajustes · Celular (+ Desconectar), Provedores, Conectores, Habilidades, Processos, Armazenamento, Registro de auditoria; Rotinas · Lista; Início · Consumo, Carregando, Estados; the five Conector personalizado dialogs |
 
 ## Decisions and deviations
 
@@ -55,7 +55,7 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 
 ## Backlog (in the order that pays most)
 
-1. Update `DESIGN.md` and `PRODUCT.md` to the canvas (palette, radii, type steps, the pill and capsule rules).
+1. (Done for DESIGN.md, 2026-11-24; PRODUCT.md unchanged: it states the product, not the look.)
 2. The Agent page, five tabs plus the two tool pickers (the most-used screen after Home and the chat).
 3. The chat: header, messages, composer, approvals tray, steps; then the side panel's five tools. Needs a conversation
    with an agent: do it on a model that cannot run, or with the owner's say-so, because it spends their subscription.

@@ -2393,7 +2393,7 @@ pub(crate) fn ready(
     let tips = card_rows(
         vec![
             line(
-                IconName::Bot,
+                IconName::AtSign,
                 div()
                     .child(before.to_string())
                     .child(chip(tag.clone(), true))
