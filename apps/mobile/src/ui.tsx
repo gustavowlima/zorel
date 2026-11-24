@@ -1,9 +1,12 @@
-// The phone's shared pieces, on theme.ts only: text on the one scale, buttons, a field, a notice, a sheet, skeleton
-// rows and an empty state. Every pressable has a role and a name for the screen reader; nothing is smaller than 44.
-import type { ComponentRef, ReactNode } from "react"
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View } from "react-native"
+// The phone's shared pieces, on theme.ts only (the canvas's Desk* and M* components): text on the one scale, buttons,
+// a card with inset dividers, a row, a section head, a switch, a segmented control, a pill, a field, a notice, a
+// sheet, skeleton rows and an empty state. Every pressable has a role and a name for the screen reader; nothing is
+// smaller than 44.
+import { Children, type ComponentRef, Fragment, isValidElement, type ReactNode, useEffect, useRef } from "react"
+import { ActivityIndicator, Animated, Modal, Platform, Pressable, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, View, type ViewStyle, type StyleProp } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { t } from "@zorel/i18n"
+import { usePressScale, useReducedMotion } from "./motion.ts"
 import { color, face, margin, radius, size, space, type, weight } from "./theme.ts"
 
 // Code, paths, addresses and the terminal: the system's monospace.
@@ -12,44 +15,215 @@ export const MONO = Platform.select({ ios: "Menlo", default: "monospace" })
 // A View's instance (React Native 0.88 types it as a host element), for refs that measure or focus it.
 export type ViewRef = ComponentRef<typeof View>
 
-type Tone = "text" | "secondary" | "muted" | "dim" | "accentText" | "warning" | "success" | "danger" | "onAccent"
+export type Tone = "text" | "secondary" | "muted" | "dim" | "accentText" | "warning" | "success" | "danger" | "onAccent"
 
 export function T({ kind = "body", strong, tone = "text", style, ...rest }: TextProps & { kind?: keyof typeof type; strong?: keyof typeof weight; tone?: Tone }) {
   return <Text {...rest} style={[type[kind], { color: color[tone], fontWeight: weight[strong ?? "regular"] }, style]} />
 }
 
+// DeskButton: primary is the one solid blue action of a screen; secondary the tonal fill; ghost text only (text-2);
+// link a blue text action; danger the destructive one in red text. Always a pill; main 50 high, compact (a card's) 40.
+type Variant = "primary" | "secondary" | "ghost" | "link" | "danger"
+const BUTTON: Record<Variant, { fill?: string; ink: Tone }> = {
+  primary: { fill: color.accent, ink: "onAccent" },
+  secondary: { fill: color.control, ink: "text" },
+  ghost: { ink: "secondary" },
+  link: { ink: "accentText" },
+  danger: { ink: "danger" }
+}
 type ButtonProps = {
   label: string
   onPress: () => void
-  variant?: "primary" | "secondary" | "link"
-  compact?: boolean // a card's button (44, radius 12) instead of a main one (50, radius 14)
+  variant?: Variant
+  compact?: boolean // a card's button (40) instead of a main one (50)
   busy?: boolean
   disabled?: boolean
   hint?: string // read after the name (what will happen)
+  icon?: ReactNode // a 16 glyph before the label
+  grow?: boolean // fill the row (two buttons side by side in a card)
 }
-export function Button({ label, onPress, variant = "primary", compact = false, busy = false, disabled = false, hint }: ButtonProps) {
+export function Button({ label, onPress, variant = "primary", compact = false, busy = false, disabled = false, hint, icon, grow = false }: ButtonProps) {
   const off = disabled || busy
-  const ink: Tone = variant === "primary" ? "onAccent" : variant === "link" ? "accentText" : "text"
+  const { fill, ink } = BUTTON[variant]
+  const press = usePressScale()
+  return (
+    <Animated.View style={[press.style, grow && styles.grow]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityState={{ disabled: off, busy }}
+        disabled={off}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        hitSlop={compact ? (size.touch - size.cardButton) / 2 : undefined}
+        style={({ pressed }) => [styles.button, { minHeight: compact ? size.cardButton : size.button, backgroundColor: fill }, { opacity: disabled ? 0.45 : pressed ? 0.85 : 1 }]}
+      >
+        {busy ? (
+          <ActivityIndicator color={color[ink]} />
+        ) : (
+          <>
+            {icon}
+            <T kind="lead" strong={variant === "primary" ? "semibold" : "medium"} tone={ink}>
+              {label}
+            </T>
+          </>
+        )}
+      </Pressable>
+    </Animated.View>
+  )
+}
+
+// A round icon-only button (the composer's +, a row's ⋯): 36 visible, 44 to touch, ghost or the tonal fill.
+export function IconButton({ label, onPress, children, filled = false, disabled = false }: { label: string; onPress: () => void; children: ReactNode; filled?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ disabled: off, busy }}
-      disabled={off}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        variant !== "link" && { minHeight: compact ? size.cardButton : size.button, borderRadius: compact ? radius.control : radius.button },
-        variant === "primary" && { backgroundColor: color.accent },
-        variant === "secondary" && { backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
-        { opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }
-      ]}
+      hitSlop={(size.touch - size.send) / 2}
+      style={({ pressed }) => [styles.iconButton, filled && { backgroundColor: color.control }, { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}
     >
-      {busy ? <ActivityIndicator color={color[ink]} /> : <T kind="lead" strong="semibold" tone={ink}>{label}</T>}
+      {children}
     </Pressable>
   )
 }
+
+// A card (opaque surface, radius 20, hairline). `divided` puts an inset hairline between its children, starting at
+// `inset` (the text column: 58 after a 26 face, margin.card for rows without one).
+export function Card({ children, divided = false, inset = size.rowInset, style }: { children: ReactNode; divided?: boolean; inset?: number; style?: StyleProp<ViewStyle> }) {
+  const items = divided ? Children.toArray(children).filter(isValidElement) : null
+  return (
+    <View style={[styles.card, style]}>
+      {items
+        ? items.map((child, i) => (
+            <Fragment key={child.key ?? i}>
+              {i > 0 && <Divider inset={inset} />}
+              {child}
+            </Fragment>
+          ))
+        : children}
+    </View>
+  )
+}
+
+export function Divider({ inset = size.rowInset }: { inset?: number }) {
+  return <View style={[styles.divider, { marginLeft: inset }]} />
+}
+
+// A row in a card (60 high): a face or icon, the title over a muted sub, the time top right, a trailing slot (a
+// status word, a switch, a chevron). Pressable when it has onPress; `selected` is the white 8% fill.
+type RowProps = {
+  title: string
+  sub?: string | undefined
+  lead?: ReactNode
+  trailing?: ReactNode
+  time?: string | undefined
+  onPress?: (() => void) | undefined
+  label?: string | undefined // the screen reader's name when the title alone isn't enough
+  hint?: string | undefined
+  strong?: boolean // 600 title (a card with an action)
+  subTone?: Tone
+  selected?: boolean
+  lines?: number // the sub's lines (1)
+}
+export function Row({ title, sub, lead, trailing, time, onPress, label, hint, strong = false, subTone = "muted", selected = false, lines = 1 }: RowProps) {
+  const body = (
+    <>
+      {lead}
+      <View style={styles.grow}>
+        <T kind="row" strong={strong ? "semibold" : "medium"} numberOfLines={1}>
+          {title}
+        </T>
+        {sub ? (
+          <T kind="small" tone={subTone} numberOfLines={lines}>
+            {sub}
+          </T>
+        ) : null}
+      </View>
+      {time ? (
+        <T kind="small" tone="dim" style={styles.time}>
+          {time}
+        </T>
+      ) : null}
+      {trailing}
+    </>
+  )
+  const look = [styles.row, selected && styles.selected]
+  if (!onPress) return <View style={look}>{body}</View>
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label ?? [title, sub, time].filter(Boolean).join(", ")}
+      accessibilityHint={hint}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [look, pressed && { backgroundColor: color.fillFaint }]}
+    >
+      {body}
+    </Pressable>
+  )
+}
+
+// A section's head over a card: 13/600 in text-2, an optional count beside it, an optional blue link at the right.
+export function Section({ title, count, action }: { title: string; count?: number | string | undefined; action?: { label: string; onPress: () => void; hint?: string } | undefined }) {
+  return (
+    <View style={styles.section}>
+      <T kind="section" strong="semibold" tone="secondary" accessibilityRole="header">
+        {title}
+        {count !== undefined ? <T kind="section" tone="muted">{`  ${count}`}</T> : null}
+      </T>
+      <View style={styles.grow} />
+      {action && (
+        <Pressable accessibilityRole="link" accessibilityLabel={action.label} accessibilityHint={action.hint} onPress={action.onPress} hitSlop={space.m}>
+          <T kind="section" tone="accentText">
+            {action.label}
+          </T>
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+// A pill of state (Início's "3 pendências"): the faint fill, a hairline, a dot in a tone.
+export function Pill({ label, dot }: { label: string; dot?: string | undefined }) {
+  return (
+    <View style={styles.pill}>
+      {dot ? <View style={[styles.pillDot, { backgroundColor: dot }]} /> : null}
+      <T kind="small" tone="secondary">
+        {label}
+      </T>
+    </View>
+  )
+}
+
+// DeskSwitch: 36×20, blue when on, takes effect at once (never a Save). The knob springs across.
+export function Switch({ value, onValueChange, label, hint, disabled = false }: { value: boolean; onValueChange: (on: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+  const reduced = useReducedMotion()
+  const x = useRef(new Animated.Value(value ? 1 : 0)).current
+  useEffect(() => {
+    if (reduced) x.setValue(value ? 1 : 0)
+    else Animated.spring(x, { toValue: value ? 1 : 0, speed: 24, bounciness: 4, useNativeDriver: true }).start()
+  }, [reduced, value, x])
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      hitSlop={{ top: space.m, bottom: space.m, left: space.s, right: space.s }}
+      style={[styles.switch, { backgroundColor: value ? color.accent : color.controlActive, opacity: disabled ? 0.45 : 1 }]}
+    >
+      <Animated.View style={[styles.knob, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, SWITCH_TRAVEL] }) }] }]} />
+    </Pressable>
+  )
+}
+const SWITCH_TRAVEL = 16
 
 // A way in, as a card: what it is and where to find it ("Scan the QR on the computer · On the computer: Settings › Phone").
 export function Choice({ title, hint, onPress, main = false, icon }: { title: string; hint: string; onPress: () => void; main?: boolean; icon?: ReactNode }) {
@@ -104,7 +278,7 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
 // A notice at the top of a screen: offline, reconnecting, a refused code. Read out as it appears. Opaque (n6), so
 // "Reduce transparency" needs nothing more.
 export function Notice({ text, tone = "warning", action }: { text: string; tone?: "warning" | "danger" | "info"; action?: { label: string; onPress: () => void } | undefined }) {
-  const ink = tone === "danger" ? color.danger : tone === "warning" ? color.warning : color.accentText
+  const ink = NOTICE[tone]
   return (
     <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.notice, { borderColor: ink }]}>
       <View style={[styles.noticeDot, { backgroundColor: ink }]} />
@@ -121,6 +295,8 @@ export function Notice({ text, tone = "warning", action }: { text: string; tone?
     </View>
   )
 }
+
+const NOTICE = { danger: color.danger, warning: color.warning, info: color.accentText } as const
 
 // A sheet from the bottom: the screen behind dims, a tap outside or the Android Back closes it, focus stays inside.
 export function Sheet({ open, onClose, title, closeLabel, children }: { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode }) {
@@ -159,8 +335,8 @@ export function SkeletonRows({ count, label }: { count: number; label: string })
   )
 }
 
-// Tabs inside an open screen (design spec M4–M6 §0.5): a segmented control 36 high, radius 10, on the control tone; at
-// most 4 one-word segments. Read as "{name}, tab {i} of {n}".
+// DeskSegmented: a pill track (faint fill, hairline), options 28 high, the chosen one on the selection fill with a
+// hairline. Used as tabs inside an open screen (at most 4 one-word segments), read as "{name}, tab {i} of {n}".
 export function Segments<K extends string>({ items, value, onChange }: { items: ReadonlyArray<{ readonly id: K; readonly label: string }>; value: K; onChange: (k: K) => void }) {
   return (
     <View accessibilityRole="tablist" style={styles.segments}>
@@ -174,9 +350,9 @@ export function Segments<K extends string>({ items, value, onChange }: { items: 
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.id)}
             hitSlop={(size.touch - SEGMENT_H) / 2}
-            style={[styles.segment, on && styles.segmentOn]}
+            style={[styles.segment, on && styles.selected]}
           >
-            <T kind="small" strong={on ? "semibold" : "medium"} tone={on ? "text" : "secondary"}>
+            <T kind="small" strong="medium" tone={on ? "text" : "muted"} numberOfLines={1}>
               {it.label}
             </T>
           </Pressable>
@@ -185,7 +361,7 @@ export function Segments<K extends string>({ items, value, onChange }: { items: 
     </View>
   )
 }
-const SEGMENT_H = 36
+const SEGMENT_H = 28
 
 export function Empty({ title, body, children }: { title: string; body?: string | undefined; children?: ReactNode }) {
   return (
@@ -206,11 +382,22 @@ export function Empty({ title, body, children }: { title: string; body?: string 
 export const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   center: { textAlign: "center" },
-  button: { minHeight: size.touch, paddingHorizontal: space.xl, alignItems: "center", justifyContent: "center" },
-  choice: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
+  button: { flexDirection: "row", gap: space.s, minHeight: size.touch, paddingHorizontal: space.xl, alignItems: "center", justifyContent: "center", borderRadius: radius.button },
+  iconButton: { width: size.send, height: size.send, borderRadius: size.send / 2, alignItems: "center", justifyContent: "center" },
+  card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: color.border, overflow: "hidden" },
+  divider: { height: 1, marginRight: space.l, backgroundColor: color.border },
+  row: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.row, paddingVertical: space.s + 2, paddingHorizontal: space.l },
+  selected: { backgroundColor: color.fill, borderWidth: 1, borderColor: color.border },
+  time: { alignSelf: "flex-start", marginTop: 3 },
+  section: { flexDirection: "row", alignItems: "baseline", gap: space.s, paddingHorizontal: space.xs, paddingTop: space.s },
+  pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  pillDot: { width: 7, height: 7, borderRadius: 4 },
+  switch: { width: 36, height: 20, padding: 2, borderRadius: radius.round, justifyContent: "center" },
+  knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: color.onAccent },
+  choice: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
   field: { gap: space.s },
-  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.raised, color: color.text, borderWidth: 1, borderColor: color.borderStrong },
-  notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.button, borderWidth: 1, backgroundColor: color.float },
+  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },
+  notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.card, borderWidth: 1, backgroundColor: color.float },
   noticeDot: { width: space.s, height: space.s, borderRadius: space.xs },
   noticeAction: { minHeight: size.touch, justifyContent: "center" },
   sheetBack: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
@@ -220,7 +407,6 @@ export const styles = StyleSheet.create({
   skeletonFace: { width: face.xl, height: face.xl, borderRadius: face.xl / 2, backgroundColor: color.surface },
   skeletonLine: { height: space.m, borderRadius: space.m / 2, backgroundColor: color.surface },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.s, padding: margin.connect },
-  segments: { flexDirection: "row", height: SEGMENT_H, padding: 2, borderRadius: radius.segment, backgroundColor: color.surface },
-  segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radius.segment - 2 },
-  segmentOn: { backgroundColor: color.float }
+  segments: { flexDirection: "row", alignSelf: "stretch", gap: 2, padding: 3, borderRadius: radius.segment, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  segment: { flex: 1, height: SEGMENT_H, paddingHorizontal: space.m, alignItems: "center", justifyContent: "center", borderRadius: radius.segment, borderWidth: 1, borderColor: "transparent" }
 })

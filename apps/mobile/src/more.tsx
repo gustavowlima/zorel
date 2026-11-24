@@ -3,9 +3,9 @@
 // row is a button with its name and, when useful, what it does.
 import type { Memory } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
-import { Pressable, ScrollView, StyleSheet, View } from "react-native"
-import { color, radius, size, space } from "./theme.ts"
-import { Sheet, T, styles as ui } from "./ui.tsx"
+import { ScrollView, StyleSheet } from "react-native"
+import { margin } from "./theme.ts"
+import { Card, Row as ListRow, Section, Sheet } from "./ui.tsx"
 
 export type MoreAction = "photo" | "file" | "call" | "skill" | "summarize" | "newChat"
 
@@ -27,31 +27,25 @@ export function MoreSheet({ open, onClose, onPick, hasSkills, inProject, canAtta
     ...(inProject ? [{ id: "newChat" as const, label: t("mobile.box.newChat"), hint: t("mobile.box.newChatHint") }] : [])
   ]
   const row = (r: Row) => (
-    <Pressable
+    <ListRow
       key={r.id}
-      accessibilityRole="button"
-      accessibilityLabel={r.hint ? `${r.label}. ${r.hint}` : r.label}
+      title={r.label}
+      sub={r.hint}
       onPress={() => {
         onClose()
         onPick(r.id)
       }}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
-    >
-      <T kind="lead">{r.label}</T>
-      {r.hint ? (
-        <T kind="small" tone="muted">
-          {r.hint}
-        </T>
-      ) : null}
-    </Pressable>
+    />
   )
   return (
     <Sheet open={open} onClose={onClose} title={t("mobile.box.more")} closeLabel={t("mobile.cancel")}>
-      <View style={styles.group}>{box.map(row)}</View>
-      <T kind="label" strong="semibold" tone="muted">
-        {t("mobile.box.inChat")}
-      </T>
-      <View style={styles.group}>{chat.map(row)}</View>
+      <Card divided inset={margin.card}>
+        {box.map(row)}
+      </Card>
+      <Section title={t("mobile.box.inChat")} />
+      <Card divided inset={margin.card}>
+        {chat.map(row)}
+      </Card>
     </Sheet>
   )
 }
@@ -61,32 +55,25 @@ export function SkillsSheet({ open, onClose, skills, onPick }: { open: boolean; 
   return (
     <Sheet open={open} onClose={onClose} title={t("mobile.box.skill")} closeLabel={t("mobile.cancel")}>
       <ScrollView style={styles.list}>
-        {skills.map((m) => (
-          <Pressable
-            key={m.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${m.title}. ${m.text.split("\n")[0] ?? ""}`}
-            onPress={() => {
-              onClose()
-              onPick(m)
-            }}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
-          >
-            <T kind="body" strong="semibold">
-              {m.title}
-            </T>
-            <T kind="small" tone="muted" numberOfLines={2} style={ui.grow}>
-              {m.text.split("\n")[0] ?? ""}
-            </T>
-          </Pressable>
-        ))}
+        <Card divided inset={margin.card}>
+          {skills.map((m) => (
+            <ListRow
+              key={m.id}
+              title={m.title}
+              sub={m.text.split("\n")[0] ?? ""}
+              lines={2}
+              onPress={() => {
+                onClose()
+                onPick(m)
+              }}
+            />
+          ))}
+        </Card>
       </ScrollView>
     </Sheet>
   )
 }
 
 const styles = StyleSheet.create({
-  group: { borderRadius: radius.card, backgroundColor: color.surface, overflow: "hidden" },
-  row: { gap: space.xs / 2, minHeight: size.menuItem, justifyContent: "center", paddingHorizontal: space.l, paddingVertical: space.s },
   list: { maxHeight: 420 }
 })

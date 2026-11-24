@@ -1,45 +1,41 @@
-// A conversation, live (design spec §5.5; plan M2): the history, then `subscribeChat` folded with the same reducer as
+// A conversation, live (frame 06; design spec §5.5; plan M2): the history, then `subscribeChat` folded with the same reducer as
 // the web (@zorel/contracts/chat-state). Replies come in with a blue cursor and their work folded into one line; the
 // box says "Message {name}", "Who answers?" picks someone else, and while someone works the button stops their reply
-// (`interrupt`). Coming back to the front reconnects (link.tsx) and the snapshot replaces the state; a message the
+// (`interrupt`). What waits on the person sits over the box as one card, "1 of 2", the next one peeking behind it. Coming back to the front reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
 import { type Agent, type Chat, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
 import type { Approval } from "@zorel/contracts/events"
-import { formatTime, type MessageKey, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
 import * as DocumentPicker from "expo-document-picker"
 import * as ImagePicker from "expo-image-picker"
 import { useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native"
 import { ChatMenu, ChatMoreButton } from "../../chat-menu.tsx"
+import { Bubble, Crew, LiveReply, Reply } from "../../chat-message.tsx"
 import { openChat, placeName } from "../../chats.tsx"
 import { type Attaching, Composer } from "../../composer.tsx"
-import { MemoryCard, RequestCard } from "../../decide.tsx"
-import { Markdown } from "../../markdown.tsx"
+import { MemoryCard, RequestCard, WaitCard } from "../../decide.tsx"
 import { type MoreAction, MoreSheet, SkillsSheet } from "../../more.tsx"
 import { KeptCard, NoteLineView } from "../../notes.tsx"
 import { usePending } from "../../pending.tsx"
-import { Face, toneOf } from "../../face.tsx"
 import { useLink } from "../../link.tsx"
-import { BackButton } from "../../nav.tsx"
+import { BackTop } from "../../nav.tsx"
 import { consolidateChat, createChat, listChats, listMemories, listMessages, listProjects, type Picked, TooBig, uploadAttachment } from "../../server.ts"
-import { liveRows, savedRows, StepsPill } from "../../steps.tsx"
-import { color, face, margin, radius, size, space } from "../../theme.ts"
+import { color, margin, radius, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows, T, styles as ui } from "../../ui.tsx"
-import { addressed, endingOf, liveLine, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, savedLine, skillsFor, skillToken, unechoed } from "../../view.ts"
+import { addressed, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, skillsFor, skillToken, unechoed } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
-const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
 
 type Item =
   | { key: string; kind: "message"; message: Message }
   | { key: string; kind: "outgoing"; out: Outgoing }
-  | { key: string; kind: "approval"; approval: Approval }
+  | { key: string; kind: "approvals"; approvals: ReadonlyArray<Approval> }
   | { key: string; kind: "live"; live: LiveTurn }
   | { key: string; kind: "note"; line: NoteLine }
   | { key: string; kind: "kept"; memory: { id: string; scope: string; text: string } }
@@ -47,7 +43,6 @@ type Item =
 
 export default function Conversation() {
   const { id, first, from, fill } = useLocalSearchParams<{ id: string; first?: string; from?: string; fill?: string }>()
-  const insets = useSafeAreaInsets()
   const { device, live, agents, state: link, report, chatsChanged } = useLink()
   const pending = usePending()
   const [chat, setChat] = useState<Chat | undefined>(undefined)
@@ -64,7 +59,7 @@ export default function Conversation() {
   const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [hasFolder, setHasFolder] = useState(false)
+  const [project, setProject] = useState<{ name: string; hasFolder: boolean } | undefined>(undefined)
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
@@ -79,10 +74,16 @@ export default function Conversation() {
     listMessages(device, id).then(setHistory, report)
   }, [device, id, report, chatsChanged])
 
-  // Work (the •••) only when the chat's project has a folder.
+  // The project: its name under the title, and Work (the •••) only when it has a folder.
   useEffect(() => {
-    if (!device || !chat?.projectId) return setHasFolder(false)
-    listProjects(device).then((all) => setHasFolder(!!all.find((p) => p.id === chat.projectId)?.path), () => setHasFolder(false))
+    if (!device || !chat?.projectId) return setProject(undefined)
+    listProjects(device).then(
+      (all) => {
+        const found = all.find((p) => p.id === chat.projectId)
+        setProject(found ? { name: found.name, hasFolder: !!found.path } : undefined)
+      },
+      () => setProject(undefined)
+    )
   }, [device, chat?.projectId])
 
   // Opened from Work ("Ask {agent} …"): the box starts with it, not sent.
@@ -217,7 +218,8 @@ export default function Conversation() {
     })
     const out = timeline.sort((a, b) => a.at - b.at).map((x) => x.item)
     for (const o of unechoed(outbox, messages)) out.push({ key: o.clientId, kind: "outgoing", out: o })
-    for (const a of fold.approvals) out.push({ key: a.id, kind: "approval", approval: a })
+    // Everything waiting on the person is one stack: the first card, "1 of N".
+    if (fold.approvals.length) out.push({ key: `approvals-${fold.approvals[0]!.id}`, kind: "approvals", approvals: fold.approvals })
     for (const m of proposed) out.push({ key: `proposed-${m.id}`, kind: "proposed", memory: m })
     for (const l of fold.lives) out.push({ key: l.turnId, kind: "live", live: l })
     return out.reverse() // the list is inverted: newest at the bottom, by the box
@@ -226,24 +228,21 @@ export default function Conversation() {
   const title = chat?.title || t("mobile.recent.untitled")
   const people = members.map((a) => a.name).join(", ")
   const reconnecting = fold.ready && link !== "live"
+  const crew = fold.approvals.length ? "waiting" : working ? "working" : "idle"
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-        <BackButton place={placeName(from)} />
-        {lead && <Face tone={toneOf(lead, agents)} size={face.l} state={working ? "working" : "idle"} />}
-        <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={[title, people].filter(Boolean).join(", ")}>
-          <T kind="lead" strong="semibold" numberOfLines={1}>
-            {title}
-          </T>
-          {people ? (
-            <T kind="small" tone="muted" numberOfLines={1}>
-              {people}
-            </T>
-          ) : null}
-        </View>
-        {!gone && id ? <ChatMoreButton onPress={() => setMenuOpen(true)} /> : null}
-      </View>
+      <BackTop
+        place={placeName(from)}
+        title={title}
+        sub={project?.name ?? people}
+        actions={
+          <>
+            <Crew members={members} agents={agents} state={crew} />
+            {!gone && id ? <ChatMoreButton onPress={() => setMenuOpen(true)} /> : null}
+          </>
+        }
+      />
       {reconnecting && <Notice tone="info" text={t("mobile.chat.reconnecting")} />}
       {notice && <Notice tone="info" text={notice} action={{ label: t("mobile.menu.close"), onPress: () => setNotice(undefined) }} />}
       <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -282,7 +281,7 @@ export default function Conversation() {
       </KeyboardAvoidingView>
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={members} agents={agents} recommended={lead} chosen={chosen} onChoose={setPicked} />
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onPick={onMore} hasSkills={skills.length > 0} inProject={!!chat?.projectId} canAttach={files.length < MAX_ATTACHMENTS} />
-      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} hasFolder={hasFolder} /> : null}
+      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} hasFolder={!!project?.hasFolder} /> : null}
       <SkillsSheet open={skillsOpen} onClose={() => setSkillsOpen(false)} skills={skills} onPick={(m) => setAppend({ text: `${skillToken(m)} ` })} />
     </View>
   )
@@ -296,8 +295,8 @@ function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyAr
       return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments.map((a) => a.name)} /> : <Reply message={item.message} agents={agents} />
     case "outgoing":
       return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
-    case "approval":
-      return <Request approval={item.approval} />
+    case "approvals":
+      return <Request approval={item.approvals[0]!} count={{ at: 1, of: item.approvals.length }} agents={agents} />
     case "note":
       return <NoteLineView line={item.line} />
     case "kept":
@@ -309,106 +308,14 @@ function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyAr
   }
 }
 
-// The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.
-function Bubble({ text, files, failed = false, onRetry }: { text: string; files?: ReadonlyArray<string> | undefined; failed?: boolean; onRetry?: () => void }) {
-  return (
-    <View style={styles.mine}>
-      <View style={[styles.bubble, failed && { opacity: 0.6 }]}>
-        <T kind="lead" selectable>
-          {text}
-        </T>
-      </View>
-      {files && files.length > 0 && (
-        <View style={styles.files}>
-          {files.map((name, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a message's files may repeat a name
-            <View key={i} style={styles.option} accessible accessibilityLabel={t("mobile.box.fileNamed", { name })}>
-              <T kind="small" tone="secondary" numberOfLines={1}>
-                {name}
-              </T>
-            </View>
-          ))}
-        </View>
-      )}
-      {failed && onRetry && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${t("mobile.chat.notSent")}. ${t("mobile.chat.tryAgain")}`} onPress={onRetry} hitSlop={space.m} style={styles.retry}>
-          <T kind="small" tone="danger">
-            {t("mobile.chat.notSent")}
-          </T>
-          <T kind="small" strong="semibold" tone="accentText">
-            {t("mobile.chat.tryAgain")}
-          </T>
-        </Pressable>
-      )}
-    </View>
-  )
-}
-
-// The agent's head line: face 26, "**{name}** {role} · {time}".
-function Author({ agentId, agents, at, working = false }: { agentId: string | null; agents: ReadonlyArray<Agent>; at?: number; working?: boolean }) {
-  const agent = agents.find((a) => a.id === agentId)
-  return (
-    <View style={styles.author}>
-      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={working ? "working" : "idle"} />
-      <T kind="small" tone="muted" numberOfLines={1} style={ui.grow}>
-        <T kind="small" strong="semibold">
-          {agent?.name ?? t("common.assistant")}
-        </T>
-        {[agent?.title ? ` ${agent.title}` : "", at ? ` · ${formatTime(at)}` : ""].join("")}
-      </T>
-    </View>
-  )
-}
-
-const ENDING: Record<NonNullable<ReturnType<typeof endingOf>>, MessageKey> = { interrupted: "chat.interrupted", cancelled: "chat.cancelled", failed: "chat.failed" }
-
-function Reply({ message: m, agents }: { message: Message; agents: ReadonlyArray<Agent> }) {
-  const line = savedLine(m)
-  const ending = endingOf(m)
-  return (
-    <View style={styles.reply}>
-      <Author agentId={m.agentId} agents={agents} at={m.at} />
-      <View style={styles.replyBody}>
-        {line && <StepsPill line={line} rows={savedRows(m)} />}
-        {m.text ? <Markdown text={m.text} /> : null}
-        {ending && (
-          <T kind="small" tone={ending === "failed" ? "danger" : "muted"}>
-            {t(ENDING[ending])}
-          </T>
-        )}
-      </View>
-    </View>
-  )
-}
-
-// A reply being written: the author's ring, the work so far and the text with a blue cursor.
-function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Agent> }) {
-  const line = liveLine(live.steps)
-  return (
-    <View style={styles.reply}>
-      <Author agentId={live.agentId} agents={agents} working />
-      <View style={styles.replyBody}>
-        {line && <StepsPill line={line} rows={liveRows(live.steps)} />}
-        {live.text ? <Markdown text={live.text} live /> : null}
-        <T kind="lead" tone="accentText" accessible={false}>
-          {CURSOR}
-        </T>
-      </View>
-    </View>
-  )
-}
-
-// A request waiting on the person, inside the conversation: the same card as Pendências without a face (the reply
-// above has it), Decline · Approve opening the decision sheet. A question shows what was asked; answering from the
-// phone needs the server's signed answer (spec 021 M3, Back-end), so it says to answer on the computer meanwhile.
-function Request({ approval: a }: { approval: Approval }) {
-  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} />
+// What waits on the person, inside the conversation: a request with Decline · Approve opening the decision sheet; a
+// question shows what was asked. Answering from the phone needs the server's signed answer (spec 021 M3, Back-end),
+// so it says to answer on the computer meanwhile.
+function Request({ approval: a, count, agents }: { approval: Approval; count: { at: number; of: number }; agents: ReadonlyArray<Agent> }) {
+  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} count={count} />
   const options = questionOptions(a)
   return (
-    <View style={styles.request} accessible accessibilityLabel={`${t("mobile.chat.waitingYou")}. ${a.preview ?? a.summary}`}>
-      <T kind="label" strong="semibold" tone="warning">
-        {t("mobile.chat.waitingYou")}
-      </T>
+    <WaitCard head={t("mobile.chat.asksYou", { name: nameOf(a.agentId, agents) })} count={count}>
       <T kind="lead" strong="semibold" selectable>
         {a.preview ?? a.summary}
       </T>
@@ -426,23 +333,13 @@ function Request({ approval: a }: { approval: Approval }) {
       <T kind="small" tone="muted">
         {t("mobile.pending.answerOnComputer")}
       </T>
-    </View>
+    </WaitCard>
   )
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  top: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.top, paddingHorizontal: margin.card, paddingBottom: space.s },
-  list: { paddingHorizontal: margin.card, paddingVertical: space.l, gap: space.l },
-  mine: { alignItems: "flex-end", gap: space.xs },
-  bubble: { maxWidth: "85%", paddingHorizontal: space.l, paddingVertical: space.m - 2, backgroundColor: color.raised, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
-  retry: { flexDirection: "row", gap: space.s, minHeight: size.touch - space.l, alignItems: "center" },
-  reply: { gap: space.s },
-  author: { flexDirection: "row", alignItems: "center", gap: space.s },
-  replyBody: { gap: space.s, paddingLeft: face.m + space.s },
-  request: { gap: space.s, padding: margin.card, borderRadius: radius.card, borderWidth: 1.5, borderColor: color.warning, backgroundColor: color.surface },
-  well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
+  list: { paddingHorizontal: margin.list, paddingVertical: space.s, gap: space.m },
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  files: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s, maxWidth: "85%" },
-  option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.raised }
+  option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border }
 })

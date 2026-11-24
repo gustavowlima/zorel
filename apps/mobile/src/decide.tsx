@@ -7,7 +7,7 @@
 import type { Agent, Memory } from "@zorel/contracts"
 import type { Approval } from "@zorel/contracts/events"
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
@@ -15,8 +15,8 @@ import { Face, toneOf } from "./face.tsx"
 import { type From, openChat } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { type Receipt, usePending } from "./pending.tsx"
-import { color, face, margin, radius, space } from "./theme.ts"
-import { Button, Notice, T, styles as ui } from "./ui.tsx"
+import { color, face, margin, radius, size, space } from "./theme.ts"
+import { Button, MONO, Notice, T, styles as ui } from "./ui.tsx"
 import { requestWords } from "./view.ts"
 
 const nameOf = (agentId: string | null | undefined, agents: ReadonlyArray<Agent>) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
@@ -28,17 +28,84 @@ function approveLabel(action: string | undefined, unlock: Unlock | undefined) {
 }
 
 type Where = { chatTitle?: string | undefined; withFace?: boolean }
+type Count = { readonly at: number; readonly of: number }
 
-export function RequestCard({ approval: a, chatTitle, withFace = true }: { approval: Approval } & Where) {
+// The ring with a bar and a dot of what waits on the person (frame 06's card head), drawn with views.
+const GLYPH = 14
+function AlertGlyph() {
+  return (
+    <View style={styles.glyph}>
+      <View style={styles.glyphBar} />
+      <View style={styles.glyphDot} />
+    </View>
+  )
+}
+
+// What waits on the person inside a conversation (frame 06): an amber head ("{agent} asks for your approval") with
+// "1 of 2" when more wait, then the card's body. With more than one, the next card peeks out behind it.
+export function WaitCard({ head, count, children }: { head: string; count?: Count | undefined; children: ReactNode }) {
+  const stacked = !!count && count.of > 1
+  return (
+    <View style={stacked && styles.tray}>
+      {stacked && <View style={styles.behind} />}
+      <View style={styles.wait}>
+        <View style={styles.waitHead} accessible accessibilityRole="header" accessibilityLabel={stacked ? `${head}, ${t("mobile.chat.countOf", { at: count.at, of: count.of })}` : head}>
+          <AlertGlyph />
+          <T kind="section" strong="medium" tone="warning" numberOfLines={1} style={ui.grow}>
+            {head}
+          </T>
+          {stacked && (
+            <T kind="section" tone="muted">
+              {t("mobile.chat.countOf", { at: count.at, of: count.of })}
+            </T>
+          )}
+        </View>
+        {children}
+      </View>
+    </View>
+  )
+}
+
+// A request's exact preview: the agent's own command or text, in mono on the code well.
+function Preview({ text }: { text: string }) {
+  return (
+    <View style={styles.code}>
+      <T kind="small" tone="secondary" selectable numberOfLines={6} style={styles.mono}>
+        {text}
+      </T>
+    </View>
+  )
+}
+
+export function RequestCard({ approval: a, chatTitle, withFace = true, count }: { approval: Approval; count?: Count | undefined } & Where) {
   const { agents } = useLink()
   const [sheet, setSheet] = useState<"ask" | "deny" | undefined>(undefined)
   const who = nameOf(a.agentId, agents)
   const agent = agents.find((x) => x.id === a.agentId)
   const words = requestWords(a)
+  const actions = (
+    <View style={styles.actions}>
+      <Button compact grow variant="secondary" label={t("mobile.pending.deny")} onPress={() => setSheet("deny")} />
+      <Button compact grow label={words.action ?? t("mobile.pending.approve")} hint={t("mobile.pending.approveHint")} onPress={() => setSheet("ask")} />
+    </View>
+  )
+  const decision = sheet && <DecisionSheet approval={a} start={sheet} onClose={() => setSheet(undefined)} />
+  // In the conversation (frame 06): the amber head names who asks; the reply above has the face.
+  if (!withFace)
+    return (
+      <WaitCard head={t("mobile.chat.asksApproval", { name: who })} count={count}>
+        <T kind="lead" strong="semibold">
+          {words.title ?? words.summary}
+        </T>
+        {a.preview ? <Preview text={a.preview} /> : null}
+        {actions}
+        {decision}
+      </WaitCard>
+    )
   return (
     <View style={styles.card} accessible={false}>
       <View style={styles.head}>
-        {withFace && <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />}
+        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("mobile.pending.waiting")}
@@ -56,22 +123,9 @@ export function RequestCard({ approval: a, chatTitle, withFace = true }: { appro
           )}
         </View>
       </View>
-      {a.preview ? (
-        <View style={styles.well}>
-          <T kind="body" tone="secondary" selectable numberOfLines={6}>
-            {a.preview}
-          </T>
-        </View>
-      ) : null}
-      <View style={styles.actions}>
-        <View style={ui.grow}>
-          <Button compact variant="secondary" label={t("mobile.pending.deny")} onPress={() => setSheet("deny")} />
-        </View>
-        <View style={ui.grow}>
-          <Button compact label={words.action ?? t("mobile.pending.approve")} hint={t("mobile.pending.approveHint")} onPress={() => setSheet("ask")} />
-        </View>
-      </View>
-      {sheet && <DecisionSheet approval={a} start={sheet} onClose={() => setSheet(undefined)} />}
+      {a.preview ? <Preview text={a.preview} /> : null}
+      {actions}
+      {decision}
     </View>
   )
 }
@@ -321,6 +375,15 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "flex-start", gap: space.m },
   well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
   actions: { flexDirection: "row", gap: space.s },
+  code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code, borderWidth: 1, borderColor: color.border },
+  mono: { fontFamily: MONO },
+  tray: { paddingTop: space.s },
+  behind: { position: "absolute", left: space.m + 2, right: space.m + 2, top: 0, height: size.cardButton, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong, opacity: 0.7 },
+  wait: { gap: space.s + 2, paddingVertical: space.m + 2, paddingHorizontal: margin.card, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
+  waitHead: { flexDirection: "row", alignItems: "center", gap: space.s },
+  glyph: { width: GLYPH, height: GLYPH, borderRadius: GLYPH / 2, borderWidth: 1.5, borderColor: color.warning, alignItems: "center", justifyContent: "center", gap: 1 },
+  glyphBar: { width: 1.5, height: 4, borderRadius: 1, backgroundColor: color.warning },
+  glyphDot: { width: 1.5, height: 1.5, borderRadius: 1, backgroundColor: color.warning },
   sheet: { flex: 1, backgroundColor: color.raised },
   sheetBody: { gap: space.l, padding: margin.list, paddingTop: space.xxl },
   confirm: { gap: space.s },

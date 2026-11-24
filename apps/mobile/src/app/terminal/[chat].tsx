@@ -1,8 +1,9 @@
 // The terminal (design spec M4–M6 §1.3, board 15), only with the dev tools on: a shell on the team's computer, in the
 // conversation's folder. Opening one is "decide or control": the sheet "Open a terminal in {project}?", the phone's
-// lock, and the socket opens signed. The screen: the output in monospace on n0 (ANSI colours on the palette, no wrap,
-// sideways scroll), "Go to the end" when you scrolled up and more comes, the key bar (Esc · Tab · Ctrl · arrows · | ~ /,
-// Ctrl held until the next key) and the field that types into the shell as you type. In the background the socket
+// lock, and the socket opens signed. The screen (frame 08): the output in monospace in a card on the code tone (ANSI
+// colours on the palette, no wrap, sideways scroll), "Go to the end" when you scrolled up and more comes, the key bar
+// across the width (Esc · Tab · Ctrl · arrows · /, Ctrl held until the next key) and the "$" command line that types
+// into the shell as you type. In the background the socket
 // closes and the shell goes on; back in front, or when the secure connection expires (4401), "Tap to continue" asks
 // the lock again. Closing a shell is work, with a plain confirmation.
 import type { Project } from "@zorel/contracts"
@@ -21,13 +22,14 @@ import { PlaceGate, useChats } from "../../chats.tsx"
 import { ConfirmAct } from "../../confirm.tsx"
 import { type Cut, cutOf } from "../../cuts.ts"
 import { useLink } from "../../link.tsx"
-import { BackButton } from "../../nav.tsx"
+import { Dots, Plus } from "../../icons.tsx"
+import { BackTop } from "../../nav.tsx"
 import { useDevTools } from "../../prefs.ts"
 import { closeTerminal, listProjects, listTerminals, session } from "../../server.ts"
 import { type Confirmation, signedAction, socketSignature } from "../../signed.ts"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term.ts"
 import { agentHues, color, margin, radius, size, space, type } from "../../theme.ts"
-import { Button, Empty, MONO, Notice, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
+import { Button, Card, Empty, IconButton, MONO, Notice, Row, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
 
 const SIZES = [type.label, type.small, type.body] as const // A− A+: 11.5 · 12.5 · 14
 const INK: Readonly<Record<Ansi, string>> = {
@@ -36,12 +38,17 @@ const INK: Readonly<Record<Ansi, string>> = {
   green: color.success,
   yellow: color.warning,
   blue: color.accentText,
-  magenta: agentHues[4],
-  cyan: agentHues[1],
+  magenta: agentHues[2],
+  cyan: agentHues[0],
   white: color.text
 }
 const decodeMessage = Schema.decodeUnknownOption(TerminalMessage)
 type Shell = { readonly id: string; readonly n: number }
+// The key bar fits the width (frame 08): Esc · Tab · Ctrl · the arrows · /. | and ~ are on the phone's keyboard.
+const OFF_BAR: ReadonlySet<TermKey> = new Set(["pipe", "tilde"])
+const BAR_KEYS = TERM_KEYS.filter((k) => !OFF_BAR.has(k))
+const KEY_SLOP = (size.touch - size.send) / 2 // the 36 keys are 44 to touch
+const OUT_PAD = space.m + 2 // the output's inset inside its card
 type NativeWebSocket = new (url: string, protocols?: string | string[], options?: { headers?: Record<string, string> }) => WebSocket
 
 export default function Terminal() {
@@ -73,7 +80,7 @@ function Screen() {
   const [more, setMore] = useState(false)
   const [grid, setGrid] = useState(() => {
     const { width, height } = Dimensions.get("window")
-    return gridOf(width - margin.card * 2, height * 0.55, SIZES[1].fontSize, SIZES[1].lineHeight)
+    return gridOf(width - (space.m + OUT_PAD) * 2, height * 0.55, SIZES[1].fontSize, SIZES[1].lineHeight)
   })
   const socket = useRef<WebSocket | null>(null)
   const list = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -204,21 +211,23 @@ function Screen() {
   const name = project?.name ?? chat?.title ?? ""
 
   const top = (
-    <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-      <BackButton place={chat?.title || t("mobile.recent.untitled")} />
-      <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={[shell ? t("mobile.terminal.shell", { n: shell.n }) : t("mobile.terminal.title"), name].filter(Boolean).join(", ")}>
-        <T kind="lead" strong="semibold">
-          {shell ? t("mobile.terminal.shell", { n: shell.n }) : t("mobile.terminal.title")}
-        </T>
-        {name ? (
-          <T kind="small" tone="muted" numberOfLines={1}>
-            {name}
-          </T>
-        ) : null}
-      </View>
-      {phase !== "closed" ? <Small label={t("mobile.terminal.new")} glyph="+" onPress={() => setAsking("new")} /> : null}
-      {phase !== "closed" ? <Small label={t("mobile.chat.more")} glyph="•••" onPress={() => setMenu(true)} /> : null}
-    </View>
+    <BackTop
+      place={chat?.title || t("mobile.recent.untitled")}
+      title={shell ? t("mobile.terminal.shell", { n: shell.n }) : t("mobile.terminal.title")}
+      sub={name || undefined}
+      actions={
+        phase !== "closed" ? (
+          <>
+            <IconButton label={t("mobile.terminal.new")} onPress={() => setAsking("new")}>
+              <Plus size={18} color={color.secondary} />
+            </IconButton>
+            <IconButton label={t("mobile.chat.more")} onPress={() => setMenu(true)}>
+              <Dots size={18} color={color.secondary} />
+            </IconButton>
+          </>
+        ) : null
+      }
+    />
   )
 
   if (!devTools)
@@ -252,20 +261,28 @@ function Screen() {
           <T kind="body" tone="secondary">
             {t("mobile.terminal.intro", { folder })}
           </T>
-          {shells.map((s) => (
-            <View key={s.id} style={styles.shellRow}>
-              <View style={ui.grow}>
-                <T kind="body" strong="medium">
-                  {s.label ? `${t("mobile.terminal.shell", { n: s.n })} · ${s.label}` : t("mobile.terminal.shell", { n: s.n })}
-                </T>
-                <T kind="small" tone="muted">
-                  {s.busy ? t("mobile.terminal.busy") : t("mobile.terminal.idle")}
-                </T>
-              </View>
-              <Button compact variant="secondary" label={t("mobile.terminal.reopen")} onPress={() => setShell({ id: s.id, n: s.n })} />
-              <Small label={t("mobile.terminal.closeNamed", { n: s.n })} glyph="×" onPress={() => closeShell(s)} />
-            </View>
-          ))}
+          {shells.length ? (
+            <Card divided inset={margin.card}>
+              {shells.map((s) => (
+                <Row
+                  key={s.id}
+                  strong
+                  title={s.label ? `${t("mobile.terminal.shell", { n: s.n })} · ${s.label}` : t("mobile.terminal.shell", { n: s.n })}
+                  sub={s.busy ? t("mobile.terminal.busy") : t("mobile.terminal.idle")}
+                  trailing={
+                    <>
+                      <Button compact variant="secondary" label={t("mobile.terminal.reopen")} onPress={() => setShell({ id: s.id, n: s.n })} />
+                      <IconButton label={t("mobile.terminal.closeNamed", { n: s.n })} onPress={() => closeShell(s)}>
+                        <View style={styles.cross}>
+                          <Plus size={16} color={color.muted} />
+                        </View>
+                      </IconButton>
+                    </>
+                  }
+                />
+              ))}
+            </Card>
+          ) : null}
           <Button label={t("mobile.terminal.open")} onPress={() => setAsking("new")} />
         </ScrollView>
       ) : (
@@ -275,7 +292,7 @@ function Screen() {
           ) : phase === "ended" ? (
             <Notice tone="info" text={t("mobile.terminal.ended")} action={{ label: t("mobile.terminal.new"), onPress: () => setAsking("new") }} />
           ) : null}
-          <View style={styles.out} onLayout={(e) => resize(e.nativeEvent.layout.width - margin.card * 2, e.nativeEvent.layout.height)}>
+          <View style={styles.out} onLayout={(e) => resize(e.nativeEvent.layout.width - OUT_PAD * 2, e.nativeEvent.layout.height - OUT_PAD * 2)}>
             <ScrollView
               ref={list}
               onContentSizeChange={() => {
@@ -291,7 +308,7 @@ function Screen() {
               scrollEventThrottle={100}
               accessibilityLabel={t("mobile.terminal.output")}
             >
-              <ScrollView horizontal contentContainerStyle={styles.outInner}>
+              <ScrollView horizontal>
                 <View>
                   {term.lines.map((cells, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: the screen's lines are its rows
@@ -302,34 +319,41 @@ function Screen() {
             </ScrollView>
             {more && !atEnd ? (
               <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.terminal.toEnd")} onPress={() => list.current?.scrollToEnd({ animated: false })} style={styles.toEnd}>
-                <T kind="small" strong="semibold" tone="onAccent">
+                <T kind="small" strong="medium">
                   {t("mobile.terminal.toEnd")}
                 </T>
               </Pressable>
             ) : null}
           </View>
-          <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={styles.keys} style={styles.keyBar}>
-            {TERM_KEYS.map((k) => (
-              <Pressable
-                key={k}
-                accessibilityRole={k === "ctrl" ? "switch" : "button"}
-                accessibilityLabel={t(`mobile.terminal.key.${k}`)}
-                accessibilityState={k === "ctrl" ? { checked: ctrl } : undefined}
-                disabled={phase !== "live"}
-                onPress={() => key(k)}
-                style={({ pressed }) => [styles.key, k === "ctrl" && ctrl && { backgroundColor: color.accent }, { opacity: phase !== "live" ? 0.45 : pressed ? 0.7 : 1 }]}
-              >
-                <T kind="small" strong="medium" tone={k === "ctrl" && ctrl ? "onAccent" : "text"}>
-                  {t(`mobile.terminal.keyCap.${k}`)}
-                </T>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <View style={[styles.inputRow, { paddingBottom: insets.bottom + space.s }]}>
+          <View style={styles.keys}>
+            {BAR_KEYS.map((k) => {
+              const on = k === "ctrl" && ctrl
+              return (
+                <Pressable
+                  key={k}
+                  accessibilityRole={k === "ctrl" ? "switch" : "button"}
+                  accessibilityLabel={t(`mobile.terminal.key.${k}`)}
+                  accessibilityState={k === "ctrl" ? { checked: ctrl } : undefined}
+                  disabled={phase !== "live"}
+                  onPress={() => key(k)}
+                  hitSlop={{ top: KEY_SLOP, bottom: KEY_SLOP }}
+                  style={({ pressed }) => [styles.key, on && ui.selected, on && styles.keyOn, { opacity: phase !== "live" ? 0.45 : pressed ? 0.7 : 1 }]}
+                >
+                  <T kind="section" strong="medium" tone={on ? "accentText" : "secondary"} numberOfLines={1}>
+                    {t(`mobile.terminal.keyCap.${k}`)}
+                  </T>
+                </Pressable>
+              )
+            })}
+          </View>
+          <View style={[styles.inputRow, { marginBottom: insets.bottom + space.s }]}>
+            <T kind="body" strong="medium" tone="success" style={styles.mono}>
+              $
+            </T>
             <TextInput
               accessibilityLabel={t("mobile.terminal.input")}
-              placeholder={t("mobile.terminal.input")}
-              placeholderTextColor={color.muted}
+              placeholder={t("mobile.terminal.command")}
+              placeholderTextColor={color.dim}
               value=""
               onChangeText={typed}
               onSubmitEditing={() => send("\r")}
@@ -342,7 +366,8 @@ function Screen() {
               autoCorrect={false}
               spellCheck={false}
               returnKeyType="send"
-              style={[styles.input, { fontFamily: MONO }]}
+              selectionColor={color.accent}
+              style={[styles.input, styles.mono]}
             />
           </View>
         </KeyboardAvoidingView>
@@ -420,30 +445,17 @@ const Line = memo(function Line({ cells, font }: { cells: Term["lines"][number];
   )
 })
 
-function Small({ label, glyph, onPress }: { label: string; glyph: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={(size.touch - size.pill) / 2} style={({ pressed }) => [styles.small, { opacity: pressed ? 0.7 : 1 }]}>
-      <T kind="lead" tone="secondary">
-        {glyph}
-      </T>
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingHorizontal: margin.list, paddingBottom: space.s },
   start: { padding: margin.list, gap: space.l },
-  shellRow: { flexDirection: "row", alignItems: "center", gap: space.s, padding: space.m, borderRadius: radius.card, backgroundColor: color.surface },
-  out: { flex: 1, backgroundColor: color.frame },
-  outInner: { paddingHorizontal: margin.card, paddingVertical: space.s },
+  out: { flex: 1, marginHorizontal: space.m, marginTop: space.xs, padding: OUT_PAD, borderRadius: radius.card, borderWidth: 1, borderColor: color.border, backgroundColor: color.code, overflow: "hidden" },
   mono: { fontFamily: MONO },
-  toEnd: { position: "absolute", alignSelf: "center", bottom: space.m, minHeight: size.touch, paddingHorizontal: space.l, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.accent },
-  keyBar: { flexGrow: 0, backgroundColor: color.raised },
-  keys: { alignItems: "center", gap: space.xs, minHeight: size.touch, paddingHorizontal: space.s },
-  key: { minWidth: size.touch, minHeight: size.touch - space.s, paddingHorizontal: space.s, alignItems: "center", justifyContent: "center", borderRadius: radius.control, backgroundColor: color.surface },
-  inputRow: { paddingHorizontal: margin.card, paddingTop: space.s, backgroundColor: color.raised },
-  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, ...type.body },
-  small: { width: size.pill, height: size.pill, alignItems: "center", justifyContent: "center" },
+  toEnd: { position: "absolute", alignSelf: "center", bottom: space.m, minHeight: size.touch, paddingHorizontal: space.l, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
+  keys: { flexDirection: "row", gap: 6, paddingHorizontal: space.m, paddingTop: space.m - 2, paddingBottom: 6 },
+  key: { flex: 1, minWidth: 0, height: size.send, alignItems: "center", justifyContent: "center", borderRadius: radius.control - 2, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  keyOn: { borderColor: color.accent },
+  inputRow: { flexDirection: "row", alignItems: "center", gap: space.s, marginHorizontal: space.m, marginTop: space.xs, minHeight: size.field - space.xs, paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  input: { flex: 1, minHeight: size.touch, color: color.text, ...type.section },
+  cross: { transform: [{ rotate: "45deg" }] }, // × : the plus turned
   sizes: { flexDirection: "row", gap: space.s }
 })

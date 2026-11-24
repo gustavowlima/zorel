@@ -19,10 +19,16 @@ import { BackButton } from "../nav.tsx"
 import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
 import { needsWords, wordsFor } from "../pairing-words.ts"
 import { httpCall } from "../server.ts"
-import { color, logoSize, margin, radius, space } from "../theme.ts"
-import { Button, Choice, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
+import { color, logoSize, margin, radius, size, space } from "../theme.ts"
 
-type Step = "welcome" | "camera" | "manual" | "check" | "invite" | "connecting" | "words" | "done"
+// The scanner's square and its corner marks (frame 01).
+const FINDER = 250
+const CORNER_GAP = 22
+const CORNER_W = 4
+import { LockGlyph } from "../glyphs.tsx"
+import { Button, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
+
+type Step = "welcome" | "manual" | "check" | "invite" | "connecting" | "words" | "done"
 type Problem = PairingErrorCode | "not_zorel" | "words_differ"
 const WAIT_S = 60
 
@@ -136,11 +142,11 @@ export default function Connect() {
     void connect({ url, code: c }, "manual", inviteOnly ? person : undefined)
   }
   const onScan = (text: string) => {
-    if (scanned.current || step !== "camera") return
+    if (scanned.current || step !== "welcome") return
     scanned.current = true
     const p = parsePairing(text)
-    if (!p) return fail("not_zorel", "camera")
-    void connect(p, "camera")
+    if (!p) return fail("not_zorel", "welcome")
+    void connect(p, "welcome")
   }
 
   const addressError = touched.address && address.trim() && !serverOrigin(address) ? t("mobile.connect.addressInvalid") : culprit(problem) === "address" ? words(problem!) : undefined
@@ -271,30 +277,6 @@ export default function Connect() {
       </Screen>
     )
 
-  if (step === "camera")
-    return (
-      <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
-        {top}
-        <T kind="display" strong="semibold" accessibilityRole="header">
-          {t("mobile.connect.cameraTitle")}
-        </T>
-        <T kind="body" tone="secondary">
-          {t("mobile.connect.cameraBody")}
-        </T>
-        {permission?.granted ? (
-          <CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => onScan(data)} />
-        ) : (
-          <View style={[styles.camera, styles.cameraOff]}>
-            <T kind="body" tone="secondary" style={ui.center}>
-              {t("mobile.connect.cameraWhy")}
-            </T>
-            <Button label={t("mobile.connect.allowCamera")} onPress={() => void requestPermission()} />
-          </View>
-        )}
-        <Button label={t("mobile.connect.manual")} variant="link" onPress={() => setStep("manual")} />
-      </Screen>
-    )
-
   if (step === "manual")
     return (
       <Screen top={insets.top} bottom={insets.bottom} onBack={() => setStep("welcome")}>
@@ -334,49 +316,60 @@ export default function Connect() {
       </Screen>
     )
 
+  const typeCode = (invite: boolean) => {
+    setProblem(undefined)
+    setInviteOnly(invite)
+    setStep("manual")
+  }
+
+  // Frame 01: the scanner is the way in; an invite link and the code typed by hand sit at the bottom.
   return (
-    <Screen top={insets.top} bottom={insets.bottom}>
+    <View style={[styles.screen, { paddingTop: insets.top + space.l, paddingBottom: insets.bottom + space.s }]}>
       {top}
-      <Logo size={logoSize.connect} />
-      <T kind="display" strong="semibold" accessibilityRole="header">
-        {t("mobile.connect.welcomeTitle")}
-      </T>
-      <T kind="body" tone="secondary">
-        {t("mobile.connect.welcomeBody")}
-      </T>
-      <View style={styles.choices}>
-        <Choice
-          main
-          title={t("mobile.connect.scan")}
-          hint={t("mobile.connect.scanHint")}
-          onPress={() => {
-            setProblem(undefined)
-            setInviteOnly(false)
-            setStep("camera")
-          }}
-        />
-        <Choice
-          title={t("mobile.connect.invite")}
-          hint={t("mobile.connect.inviteHint")}
-          onPress={() => {
-            setProblem(undefined)
-            setInviteOnly(true)
-            setStep("manual")
-          }}
-        />
+      <ScrollView contentContainerStyle={styles.welcome}>
+        <Logo size={logoSize.connect} />
+        <T kind="display" strong="bold" accessibilityRole="header" style={[ui.center, styles.title]}>
+          {t("mobile.connect.welcomeTitle")}
+        </T>
+        <T kind="lead" tone="muted" style={ui.center}>
+          {t("mobile.connect.welcomeBody")}
+        </T>
+        <View style={styles.finder}>
+          {permission?.granted ? (
+            <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => onScan(data)} />
+          ) : (
+            <View style={styles.finderOff}>
+              <T kind="small" tone="secondary" style={ui.center}>
+                {t("mobile.connect.cameraWhy")}
+              </T>
+              <Button compact variant="secondary" label={t("mobile.connect.allowCamera")} onPress={() => void requestPermission()} />
+            </View>
+          )}
+          {CORNERS.map((c) => (
+            <View key={c} pointerEvents="none" style={[styles.corner, styles[c]]} />
+          ))}
+        </View>
+        {permission?.granted ? (
+          <T kind="section" tone="muted" accessibilityLiveRegion="polite">
+            {t("mobile.connect.looking")}
+          </T>
+        ) : null}
+      </ScrollView>
+      <View style={styles.alt}>
+        <Button variant="secondary" label={t("mobile.connect.invite")} onPress={() => typeCode(true)} />
+        <Button variant="ghost" label={t("mobile.connect.manual")} onPress={() => typeCode(false)} />
+        <View style={styles.lock} accessible accessibilityLabel={t("mobile.connect.keyStays")}>
+          <LockGlyph size={12} color={color.dim} />
+          <T kind="small" tone="dim">
+            {t("mobile.connect.keyStays")}
+          </T>
+        </View>
       </View>
-      <Button
-        label={t("mobile.connect.manual")}
-        variant="link"
-        onPress={() => {
-          setProblem(undefined)
-          setInviteOnly(false)
-          setStep("manual")
-        }}
-      />
-    </Screen>
+    </View>
   )
 }
+
+const CORNERS = ["tl", "tr", "bl", "br"] as const
 
 // A connecting screen: 24 of margin, a back icon when there's somewhere to go back to (the steps aren't routes, so it
 // goes back a step), scrolling above the keyboard.
@@ -397,8 +390,17 @@ const styles = StyleSheet.create({
   bar: { minHeight: space.s, paddingHorizontal: margin.connect },
   page: { gap: space.l, paddingHorizontal: margin.connect, paddingTop: space.l },
   choices: { gap: space.m, marginTop: space.s },
-  camera: { height: 300, borderRadius: radius.card, overflow: "hidden" },
-  cameraOff: { borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, padding: space.l, gap: space.m, justifyContent: "center" },
+  welcome: { flexGrow: 1, alignItems: "center", gap: space.s, paddingHorizontal: margin.connect },
+  title: { marginTop: space.l },
+  finder: { width: FINDER, height: FINDER, marginTop: space.xl, marginBottom: space.xs + 2, borderRadius: radius.sheet, overflow: "hidden", backgroundColor: color.code },
+  finderOff: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.m, padding: space.xxl },
+  corner: { position: "absolute", width: size.touch, height: size.touch, borderColor: color.text },
+  tl: { left: CORNER_GAP, top: CORNER_GAP, borderLeftWidth: CORNER_W, borderTopWidth: CORNER_W, borderTopLeftRadius: radius.card },
+  tr: { right: CORNER_GAP, top: CORNER_GAP, borderRightWidth: CORNER_W, borderTopWidth: CORNER_W, borderTopRightRadius: radius.card },
+  bl: { left: CORNER_GAP, bottom: CORNER_GAP, borderLeftWidth: CORNER_W, borderBottomWidth: CORNER_W, borderBottomLeftRadius: radius.card },
+  br: { right: CORNER_GAP, bottom: CORNER_GAP, borderRightWidth: CORNER_W, borderBottomWidth: CORNER_W, borderBottomRightRadius: radius.card },
+  alt: { gap: space.s, paddingHorizontal: margin.connect, paddingTop: space.l },
+  lock: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs + 2, marginTop: space.xs },
   tip: { gap: space.xs, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface },
   footer: { paddingHorizontal: margin.connect },
   address: { padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.warning },

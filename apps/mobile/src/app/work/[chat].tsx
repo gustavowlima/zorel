@@ -1,21 +1,23 @@
 // Trabalho (design spec M4–M6 §1.2, board 14): one open screen for what the conversation does in its project's folder,
-// in three segments — What changed · Files · Git. The terminal is apart (another kind of risk). Top: back, "Work" with
-// "{project} · {branch}" under it. Opened from the conversation's •••, already on the right segment.
+// in three segments — What changed · Files · Git (frame 07). The terminal is apart (another kind of risk): with the dev
+// tools on, the >_ at the top right opens it. Top: back, "Work" with "{project} · {branch}" under it. Opened from the
+// conversation's •••, already on the right segment.
 import type { Message, Project } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
 import { router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { PlaceGate, useChats } from "../../chats.tsx"
 import { useLink } from "../../link.tsx"
-import { BackButton } from "../../nav.tsx"
+import { BackTop } from "../../nav.tsx"
+import { useDevTools } from "../../prefs.ts"
 import { gitStatus, listMessages, listProjects } from "../../server.ts"
-import { color, margin, size, space } from "../../theme.ts"
-import { Empty, Segments, SkeletonRows, T, styles as ui } from "../../ui.tsx"
+import { color, margin, space } from "../../theme.ts"
+import { Empty, IconButton, Segments, SkeletonRows } from "../../ui.tsx"
 import { ChangesPane } from "../../work-changes.tsx"
 import { FilesPane } from "../../work-files.tsx"
 import { GitPane } from "../../work-git.tsx"
+import { PromptGlyph } from "../../work-glyphs.tsx"
 
 export type WorkTab = "changes" | "files" | "git"
 
@@ -29,7 +31,7 @@ export default function Work() {
 
 function Screen() {
   const { chat: id, tab } = useLocalSearchParams<{ chat: string; tab?: string }>()
-  const insets = useSafeAreaInsets()
+  const [devTools] = useDevTools()
   const { device, report, chatsChanged } = useLink()
   const { chats } = useChats()
   const chat = chats?.find((c) => c.id === id)
@@ -54,21 +56,12 @@ function Screen() {
   }, [id])
 
   const title = project ? [project.name, branch].filter(Boolean).join(" · ") : ""
-  const top = (
-    <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-      <BackButton place={chat?.title || t("mobile.recent.untitled")} />
-      <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={[t("mobile.work.title"), title].filter(Boolean).join(", ")}>
-        <T kind="lead" strong="semibold">
-          {t("mobile.work.title")}
-        </T>
-        {title ? (
-          <T kind="small" tone="muted" numberOfLines={1}>
-            {title}
-          </T>
-        ) : null}
-      </View>
-    </View>
-  )
+  const terminal = devTools && project?.path && id ? (
+    <IconButton label={t("mobile.terminal.title")} onPress={() => router.push({ pathname: "/terminal/[chat]", params: { chat: id } })}>
+      <PromptGlyph />
+    </IconButton>
+  ) : null
+  const top = <BackTop place={chat?.title || t("mobile.recent.untitled")} title={t("mobile.work.title")} sub={title || undefined} actions={terminal} />
 
   if (chats === undefined || (chat && project === undefined))
     return (
@@ -90,7 +83,7 @@ function Screen() {
       <View style={styles.tabs}>
         <Segments
           items={[
-            { id: "changes", label: t("mobile.work.changes") },
+            { id: "changes", label: t("mobile.work.whatChanged") },
             { id: "files", label: t("mobile.work.files") },
             { id: "git", label: t("mobile.work.git") }
           ]}
@@ -111,6 +104,5 @@ function Screen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  top: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.top, paddingHorizontal: margin.list, paddingBottom: space.s },
-  tabs: { paddingHorizontal: margin.list, paddingBottom: space.m }
+  tabs: { paddingHorizontal: margin.list, paddingTop: space.xs, paddingBottom: space.m }
 })

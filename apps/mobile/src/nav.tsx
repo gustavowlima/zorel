@@ -1,42 +1,64 @@
-// Getting around (design spec §4): no tab bar. A place's top has its large title on the left and, on the right, the
-// menu button (logo, an amber dot when someone waits on you, a chevron) that opens a floating menu anchored right. An
-// open screen's top has only a back icon, named "Back to {place}"; the iOS edge swipe and Android's Back do the same
-// (the native stack). The menu lists only places this version has (§11.1: Home · Pending · Recent · Browser, M4), and
-// the button counts what waits on the person in Pending: requests, questions and memories.
+// Getting around (frames 02, 03; MPlaceHeader, MBackHeader): no tab bar. A place's top has its large title on the left
+// and, on the right, the menu button (logo, an amber count when someone waits on you, a chevron) that opens a floating
+// menu anchored right. An open screen's top has a back icon named "Back to {place}", the title and a muted line, and
+// its actions; the iOS edge swipe and Android's Back do the same (the native stack). The OS draws the status bar and
+// the home indicator.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
-import { forwardRef, type ReactNode, useState } from "react"
-import { Alert, Modal, Pressable, StyleSheet, Switch, View } from "react-native"
+import { type ComponentType, forwardRef, type ReactNode, useEffect, useRef, useState } from "react"
+import { Alert, Animated, Modal, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Chevron, Dot } from "./icons.tsx"
+import { AgentGlyph, BubbleGlyph, Chevron, ClockGlyph, CompassGlyph, GearGlyph, HomeGlyph, InboxGlyph, MemoryGlyph } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { Logo } from "./logo.tsx"
-import { T, styles as ui, type ViewRef } from "./ui.tsx"
+import { useReducedMotion } from "./motion.ts"
 import { usePending } from "./pending.tsx"
-import { useDevTools } from "./prefs.ts"
 import { color, logoSize, margin, radius, size, space } from "./theme.ts"
+import { T, styles as ui, type ViewRef } from "./ui.tsx"
 
-export type Place = "home" | "pending" | "recent" | "browser"
-type Href = "/" | "/pending" | "/recent" | "/browser"
-const PLACES: ReadonlyArray<{ id: Place; href: Href; label: () => string }> = [
-  { id: "home", href: "/", label: () => t("mobile.menu.home") },
-  { id: "pending", href: "/pending", label: () => t("mobile.menu.pending") },
-  { id: "recent", href: "/recent", label: () => t("mobile.menu.recent") },
-  { id: "browser", href: "/browser", label: () => t("mobile.menu.browser") }
+export type Place = "home" | "pending" | "recent" | "browser" | "agents" | "routines" | "memory" | "settings"
+type Href = "/" | "/pending" | "/recent" | "/browser" | "/agents" | "/routines" | "/memory" | "/settings"
+type Item = { id: Place; href: Href; label: () => string; Glyph: ComponentType<{ size?: number; color?: string }> }
+// The menu's two groups (frame 03), split by a hairline.
+const GROUPS: ReadonlyArray<ReadonlyArray<Item>> = [
+  [
+    { id: "home", href: "/", label: () => t("mobile.menu.home"), Glyph: HomeGlyph },
+    { id: "pending", href: "/pending", label: () => t("mobile.menu.pending"), Glyph: InboxGlyph },
+    { id: "recent", href: "/recent", label: () => t("mobile.menu.recent"), Glyph: BubbleGlyph },
+    { id: "browser", href: "/browser", label: () => t("mobile.menu.browser"), Glyph: CompassGlyph }
+  ],
+  [
+    { id: "agents", href: "/agents", label: () => t("mobile.menu.agents"), Glyph: AgentGlyph },
+    { id: "routines", href: "/routines", label: () => t("mobile.menu.routines"), Glyph: ClockGlyph },
+    { id: "memory", href: "/memory", label: () => t("mobile.menu.memory"), Glyph: MemoryGlyph },
+    { id: "settings", href: "/settings", label: () => t("mobile.menu.settings"), Glyph: GearGlyph }
+  ]
 ]
+const GLYPH = 18
 
 // A place's top: the large title on the left, the screen's actions and the menu button on the right.
 export function PlaceTop({ title, place, count, actions, menuRef }: { title: string; place: Place; count?: number | undefined; actions?: ReactNode; menuRef?: React.Ref<ViewRef> }) {
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState(false)
   return (
-    <View style={[styles.top, { paddingTop: insets.top }]}>
-      <T kind="display" strong="semibold" accessibilityRole="header" numberOfLines={1} style={ui.grow}>
+    <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
+      <T kind="display" strong="bold" accessibilityRole="header" numberOfLines={1} style={ui.grow}>
         {title}
       </T>
       {actions}
       <MenuButton ref={menuRef} onPress={() => setOpen(true)} />
       <Menu open={open} onClose={() => setOpen(false)} place={place} count={count} top={insets.top + size.top} />
+    </View>
+  )
+}
+
+// The amber count of what waits on the person (the menu button's and the Pending item's).
+function Count({ n }: { n: number }) {
+  return (
+    <View style={styles.count}>
+      <T kind="label" strong="bold" style={styles.countText}>
+        {n}
+      </T>
     </View>
   )
 }
@@ -52,126 +74,139 @@ const MenuButton = forwardRef<ViewRef, { onPress: () => void }>(function MenuBut
       hitSlop={(size.touch - size.pill) / 2}
       style={({ pressed }) => [styles.menuButton, { opacity: pressed ? 0.8 : 1 }]}
     >
-      <View>
-        <Logo size={logoSize.menu} />
-        {waiting > 0 && (
-          <View style={styles.menuDot}>
-            <Dot size={9} color={color.warning} />
-          </View>
-        )}
-      </View>
-      <Chevron direction="down" size={12} color={color.secondary} />
+      <Logo size={logoSize.menu} />
+      {waiting > 0 && <Count n={waiting} />}
+      <Chevron direction="down" size={12} color={color.muted} />
     </Pressable>
   )
 })
 
-// The floating menu: 300 wide, anchored right 8 below the button, over a dimmed screen. A tap outside or Back closes it.
+// The floating menu (frame 03): 262 wide, anchored right under the button, over a dimmed screen; it springs open from
+// its top right corner. A tap outside or Back closes it.
 function Menu({ open, onClose, place, count, top }: { open: boolean; onClose: () => void; place: Place; count?: number | undefined; top: number }) {
-  const { team, state, forget } = useLink()
+  const { team, state } = useLink()
   const pending = usePending().count
-  const [devTools, setDevTools] = useDevTools()
+  const reduced = useReducedMotion()
+  const shown = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    if (!open) return shown.setValue(0)
+    if (reduced) return shown.setValue(1)
+    Animated.spring(shown, { toValue: 1, speed: 18, bounciness: 6, useNativeDriver: true }).start()
+  }, [open, reduced, shown])
   const go = (href: Href) => {
     onClose()
     router.navigate(href)
   }
-  const disconnect = () =>
-    Alert.alert(t("mobile.menu.disconnectTitle"), t("mobile.menu.disconnectBody", { team }), [
-      { text: t("mobile.cancel"), style: "cancel" },
-      {
-        text: t("mobile.menu.disconnectConfirm"),
-        style: "destructive",
-        onPress: () => {
-          onClose()
-          forget().then(() => router.replace("/pair"))
-        }
-      }
-    ])
+  const live = state === "live"
+  const status = live ? t("mobile.menu.connectedTo", { team }) : t("mobile.menu.reconnectingTo", { team })
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.menu.close")} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
-      <View accessibilityViewIsModal style={[styles.menu, { top: top + space.s }]}>
-        {PLACES.map((p) => {
-          const here = p.id === place
-          return (
-            <Pressable
-              key={p.id}
-              accessibilityRole="button"
-              accessibilityLabel={p.label()}
-              accessibilityState={{ selected: here }}
-              onPress={() => (here ? onClose() : go(p.href))}
-              style={({ pressed }) => [styles.item, here && { backgroundColor: color.accentSoft }, { opacity: pressed ? 0.8 : 1 }]}
-            >
-              <T kind="lead" strong={here ? "semibold" : "regular"} style={ui.grow}>
-                {p.label()}
-              </T>
-              {p.id === "recent" && count !== undefined && (
-                <T kind="small" tone="muted">
-                  {count}
-                </T>
-              )}
-              {p.id === "pending" && pending > 0 && (
-                <View style={styles.badge}>
-                  <T kind="label" strong="bold" style={styles.badgeText}>
-                    {pending}
+      <Animated.View
+        accessibilityViewIsModal
+        accessibilityRole="menu"
+        style={[styles.menu, { top: top + space.s, opacity: shown, transformOrigin: "top right", transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}
+      >
+        {GROUPS.map((group, g) => (
+          <View key={group[0]!.id}>
+            {g > 0 && <View style={styles.rule} />}
+            {group.map(({ id, href, label, Glyph }) => {
+              const here = id === place
+              return (
+                <Pressable
+                  key={id}
+                  accessibilityRole="menuitem"
+                  accessibilityLabel={id === "pending" && pending > 0 ? `${label()}, ${pending}` : label()}
+                  accessibilityState={{ selected: here }}
+                  onPress={() => (here ? onClose() : go(href))}
+                  style={({ pressed }) => [styles.item, here && ui.selected, pressed && !here && { backgroundColor: color.fillFaint }]}
+                >
+                  <Glyph size={GLYPH} color={color.secondary} />
+                  <T kind="item" style={ui.grow}>
+                    {label()}
                   </T>
-                </View>
-              )}
-            </Pressable>
-          )
-        })}
-        <View style={styles.rule} />
-        <View accessible accessibilityLabel={`${team}, ${state === "live" ? t("mobile.menu.connected") : t("mobile.menu.reconnecting")}`} style={styles.item}>
-          <T kind="lead" strong="semibold" numberOfLines={1} style={ui.grow}>
-            {team}
-          </T>
-          <Dot size={8} color={state === "live" ? color.success : color.warning} />
-          <T kind="small" tone="muted">
-            {state === "live" ? t("mobile.menu.connected") : t("mobile.menu.reconnecting")}
-          </T>
-        </View>
-        {/* This phone's dev tools (the terminal), here until Ajustes comes in M6. */}
-        <View style={styles.item}>
-          <View style={ui.grow}>
-            <T kind="body">{t("mobile.menu.devTools")}</T>
-            <T kind="small" tone="muted">
-              {t("mobile.menu.devToolsHint")}
-            </T>
+                  {id === "recent" && count !== undefined && (
+                    <T kind="small" tone="muted">
+                      {count}
+                    </T>
+                  )}
+                  {id === "pending" && pending > 0 && <Count n={pending} />}
+                </Pressable>
+              )
+            })}
           </View>
-          <Switch accessibilityLabel={t("mobile.menu.devTools")} value={devTools} onValueChange={setDevTools} trackColor={{ true: color.accent, false: color.borderStrong }} />
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.menu.disconnect")} onPress={disconnect} style={({ pressed }) => [styles.item, { opacity: pressed ? 0.8 : 1 }]}>
-          <T kind="body" tone="danger">
-            {t("mobile.menu.disconnect")}
+        ))}
+        <View style={styles.rule} />
+        <View accessible accessibilityLabel={status} style={styles.foot}>
+          <View style={[styles.footDot, { backgroundColor: live ? color.success : color.warning, borderColor: live ? color.successSoft : color.warningSoft }]} />
+          <T kind="small" tone="muted" numberOfLines={1} style={ui.grow}>
+            {status}
           </T>
-        </Pressable>
-      </View>
+        </View>
+      </Animated.View>
     </Modal>
   )
 }
 
-// An open screen's back: a round of 40 with the arrow only; the screen reader says where it goes.
+// Disconnecting this phone, asked first (Ajustes holds the button; the menu no longer does).
+export function useDisconnect(): () => void {
+  const { team, forget } = useLink()
+  return () =>
+    Alert.alert(t("mobile.menu.disconnectTitle"), t("mobile.menu.disconnectBody", { team }), [
+      { text: t("mobile.cancel"), style: "cancel" },
+      { text: t("mobile.menu.disconnectConfirm"), style: "destructive", onPress: () => void forget().then(() => router.replace("/pair")) }
+    ])
+}
+
+const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"))
+
+// An open screen's back: the chevron alone in a 44 target; the screen reader says where it goes.
 export function BackButton({ place, onPress }: { place: string; onPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t("mobile.chat.back", { place })}
-      onPress={onPress ?? (() => (router.canGoBack() ? router.back() : router.replace("/")))}
-      hitSlop={(size.touch - size.pill) / 2}
-      style={({ pressed }) => [styles.back, { opacity: pressed ? 0.8 : 1 }]}
+      onPress={onPress ?? goBack}
+      style={({ pressed }) => [styles.back, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Chevron direction="left" size={16} />
+      <Chevron direction="left" size={20} />
     </Pressable>
   )
 }
 
+// An open screen's top (MBackHeader): back, the title over a muted line, and the actions slot on the right.
+export function BackTop({ place, title, sub, actions, onBack }: { place: string; title?: string | undefined; sub?: string | undefined; actions?: ReactNode; onBack?: () => void }) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View style={[styles.backTop, { paddingTop: insets.top }]}>
+      <BackButton place={place} {...(onBack ? { onPress: onBack } : {})} />
+      <View style={ui.grow}>
+        {title ? (
+          <T kind="title" strong="semibold" accessibilityRole="header" numberOfLines={1}>
+            {title}
+          </T>
+        ) : null}
+        {sub ? (
+          <T kind="small" tone="muted" numberOfLines={1}>
+            {sub}
+          </T>
+        ) : null}
+      </View>
+      {actions}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
-  top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingHorizontal: margin.list },
-  menuButton: { flexDirection: "row", alignItems: "center", gap: space.xs, height: size.pill, paddingHorizontal: space.m, borderRadius: size.pill / 2, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
-  menuDot: { position: "absolute", right: -3, top: -3 },
-  menu: { position: "absolute", right: margin.list, width: size.menuWidth, padding: space.s, borderRadius: radius.menu, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
-  item: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.menuItem, paddingHorizontal: space.m, borderRadius: radius.button },
-  badge: { minWidth: space.xl, paddingHorizontal: space.s - 2, borderRadius: radius.round, backgroundColor: color.warning, alignItems: "center" },
-  badgeText: { color: color.frame },
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.borderStrong, marginVertical: space.xs },
-  back: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong }
+  top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingLeft: margin.title, paddingRight: margin.list, paddingBottom: space.s + 2 },
+  menuButton: { flexDirection: "row", alignItems: "center", gap: 6, height: size.pill, paddingLeft: space.m, paddingRight: space.s + 2, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  count: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: radius.round, backgroundColor: color.warning, alignItems: "center", justifyContent: "center" },
+  countText: { color: color.onAgent, lineHeight: 18 },
+  menu: { position: "absolute", right: space.m, width: size.menuWidth, padding: 6, borderRadius: radius.menu, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
+  item: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.menuItem, paddingHorizontal: space.m, borderRadius: radius.menuItem, borderWidth: 1, borderColor: "transparent" },
+  rule: { height: 1, backgroundColor: color.border, marginVertical: 6, marginHorizontal: space.m },
+  foot: { flexDirection: "row", alignItems: "center", gap: space.s + 2, paddingTop: space.s + 2, paddingBottom: space.s, paddingHorizontal: space.m },
+  footDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
+  back: { width: size.touch, height: size.touch, alignItems: "center", justifyContent: "center" },
+  backTop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: size.backTop, paddingLeft: 6, paddingRight: space.m }
 })

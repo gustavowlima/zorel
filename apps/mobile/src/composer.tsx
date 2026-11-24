@@ -1,17 +1,18 @@
-// The message box, fixed at the bottom (design spec §4.1, §5.5; desktop phase 3 §2): "{agent} answers ▾" above it
+// The message box, fixed at the bottom (DeskComposer; design spec §4.1, §5.5): "{agent} answers ▾" above it
 // opens "Who answers?"; only two symbols: @ opens a list of who can be called (the chat's agents first) and + opens
 // what else the box can do (the screen's sheet: a photo, a file, call someone, a skill, summarize…). Files show as
 // chips over the box ("Attaching…", an error, × to remove). The box keeps taking text while someone works, and its
-// round button turns into Stop when there's nothing to send ("Stop {name}'s reply").
+// round button turns into Stop when there's nothing to send ("Stop {name}'s reply"). The box is a card: the text on top,
+// and under it the tools (+) on the left and the send on the right, blue only once there is something to send.
 import type { Agent } from "@zorel/contracts"
 import { t } from "@zorel/i18n"
 import { forwardRef, useEffect, useState } from "react"
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Face, toneOf } from "./face.tsx"
-import { ArrowUp, Chevron, StopSquare } from "./icons.tsx"
-import { color, face, margin, radius, size, space, type } from "./theme.ts"
-import { T, styles as ui, type ViewRef } from "./ui.tsx"
+import { ArrowUp, Chevron, Plus, StopSquare } from "./icons.tsx"
+import { color, face, radius, size, space, type } from "./theme.ts"
+import { IconButton, T, styles as ui, type ViewRef } from "./ui.tsx"
 import { applyMention, mentionables, mentionAt } from "./view.ts"
 
 const MENTION_ROWS = 5
@@ -87,7 +88,7 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
                   setText(next.text)
                   setCursor(next.cursor)
                 }}
-                style={({ pressed }) => [styles.mention, pressed && { backgroundColor: color.surface }]}
+                style={({ pressed }) => [styles.mention, pressed && { backgroundColor: color.fill }]}
               >
                 <Face tone={toneOf(agent, agents)} size={face.m} />
                 <View style={ui.grow}>
@@ -133,18 +134,11 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
           ))}
         </View>
       )}
-      <View ref={ref} style={[styles.box, onMore && styles.boxWithMore]}>
-        {onMore && (
-          <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.box.more")} hitSlop={space.xs} onPress={onMore} style={styles.more}>
-            <T kind="title" tone="secondary">
-              {"+"}
-            </T>
-          </Pressable>
-        )}
+      <View ref={ref} style={styles.box}>
         <TextInput
           accessibilityLabel={placeholder}
           placeholder={placeholder}
-          placeholderTextColor={color.muted}
+          placeholderTextColor={color.dim}
           selectionColor={color.accent}
           value={text}
           onChangeText={(v) => {
@@ -154,36 +148,47 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
           onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
           multiline
           editable={!disabled}
-          style={[styles.input, type.lead]}
+          style={[styles.input, type.body]}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={stop ? t("mobile.chat.stop", { name: working.name }) : t("mobile.chat.send")}
-          accessibilityState={{ disabled: !stop && !ready }}
-          disabled={!stop && !ready}
-          onPress={press}
-          style={({ pressed }) => [styles.send, { backgroundColor: stop || ready ? color.accent : color.surface, opacity: pressed ? 0.8 : 1 }]}
-        >
-          {stop ? <StopSquare size={14} /> : <ArrowUp size={18} color={ready ? color.onAccent : color.dim} />}
-        </Pressable>
+        <View style={styles.tools}>
+          {onMore && (
+            <View style={styles.more}>
+              <IconButton label={t("mobile.box.more")} onPress={onMore}>
+                <Plus size={18} color={color.secondary} />
+              </IconButton>
+            </View>
+          )}
+          <View style={ui.grow} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={stop ? t("mobile.chat.stop", { name: working.name }) : t("mobile.chat.send")}
+            accessibilityState={{ disabled: !stop && !ready }}
+            disabled={!stop && !ready}
+            onPress={press}
+            hitSlop={(size.touch - size.send) / 2}
+            style={({ pressed }) => [styles.send, { backgroundColor: stop || ready ? color.accent : color.control, opacity: pressed ? 0.8 : 1 }]}
+          >
+            {stop ? <StopSquare size={12} /> : <ArrowUp size={16} color={ready ? color.onAccent : color.muted} />}
+          </Pressable>
+        </View>
       </View>
     </View>
   )
 })
 
 const styles = StyleSheet.create({
-  bar: { gap: space.s, paddingHorizontal: margin.card, paddingTop: space.s, backgroundColor: color.frame, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
+  bar: { gap: space.s, paddingHorizontal: space.m, paddingTop: space.s, backgroundColor: color.canvas },
   who: { flexDirection: "row", alignItems: "center", gap: space.s, alignSelf: "flex-start", minHeight: size.touch - space.m, paddingHorizontal: space.xs },
-  box: { flexDirection: "row", alignItems: "flex-end", gap: space.s, minHeight: size.touch + space.s, padding: space.xs, paddingLeft: space.l, borderRadius: radius.composer, backgroundColor: color.raised, borderWidth: 1, borderColor: color.borderStrong },
-  boxWithMore: { paddingLeft: space.xs },
-  more: { width: size.send, height: size.send, alignItems: "center", justifyContent: "center" },
-  input: { flex: 1, minHeight: size.send, maxHeight: 140, paddingTop: space.m - 1, paddingBottom: space.m - 1, color: color.text },
+  box: { gap: space.s + 2, paddingTop: 14, paddingBottom: space.s + 2, paddingLeft: space.l, paddingRight: space.m, borderRadius: radius.composer, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
+  input: { minHeight: 42, maxHeight: 140, padding: 0, color: color.text },
+  tools: { flexDirection: "row", alignItems: "center", gap: space.s, height: 32 + space.xs },
+  more: { marginLeft: -7 },
   send: { width: size.send, height: size.send, borderRadius: size.send / 2, alignItems: "center", justifyContent: "center" },
-  mentions: { paddingVertical: space.xs, borderRadius: radius.control, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
+  mentions: { paddingVertical: space.xs, borderRadius: radius.card, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
   group: { paddingHorizontal: space.m, paddingTop: space.s },
   mention: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, paddingHorizontal: space.m },
   files: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  file: { flexDirection: "row", alignItems: "center", gap: space.s, maxWidth: "100%", paddingHorizontal: space.m, minHeight: size.touch - space.m, borderRadius: radius.round, backgroundColor: color.raised },
-  fileFailed: { borderWidth: 1, borderColor: color.danger },
+  file: { flexDirection: "row", alignItems: "center", gap: space.s, maxWidth: "100%", paddingHorizontal: space.m, minHeight: size.touch - space.m, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  fileFailed: { borderColor: color.danger },
   fileName: { flexShrink: 1 }
 })
