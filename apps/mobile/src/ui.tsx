@@ -373,7 +373,7 @@ export const styles = StyleSheet.create({
   switch: { width: 36, height: 20, padding: 2, borderRadius: radius.round, justifyContent: "center" },
   knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: color.onAccent },
   field: { gap: space.s },
-  input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },
+  input: { minHeight: size.field, borderRadius: radius.card, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },
   notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.card, borderWidth: 1, backgroundColor: color.float },
   noticeDot: { width: space.s, height: space.s, borderRadius: space.xs },
   noticeAction: { minHeight: size.touch, justifyContent: "center" },
