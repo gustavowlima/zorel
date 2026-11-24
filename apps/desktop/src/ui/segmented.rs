@@ -82,7 +82,14 @@ impl RenderOnce for Segmented {
         let key = self.id.to_string();
         let quiet = self.quiet;
         let large = self.large;
-        let option_h = if large { px(tokens::CONTROL_H) } else { px(OPTION_H) };
+        // A page's tabs (quiet) are the prototype's capsule: a faint track with a hairline and 30px options.
+        let option_h = if large {
+            px(tokens::CONTROL_H)
+        } else if quiet {
+            px(tokens::CONTROL_H_SM)
+        } else {
+            px(OPTION_H)
+        };
         let laid = window.use_keyed_state(ElementId::from(format!("{key}-laid")), cx, |_, _| Laid::default());
         let target = laid.read(cx).0.get(self.selected).copied();
         // The marker springs to the chosen option; before the first layout it is drawn on the option itself.
@@ -101,6 +108,7 @@ impl RenderOnce for Segmented {
                 .when(large, |m| m.rounded_full().bg(p.accent))
                 .when(!large, |m| m.bg(p.select).border_1().border_color(p.select_line))
         });
+        let tab_pad = if quiet { px(space::X3_5) } else { px(space::X2_5) };
         let measured = marker.is_some();
         let counts = self.counts;
         let options = self.options.into_iter().enumerate().map(|(i, label)| {
@@ -126,7 +134,7 @@ impl RenderOnce for Segmented {
                 .flex_none()
                 .items_center()
                 .h(option_h)
-                .px(px(space::X2_5))
+                .px(tab_pad)
                 .rounded(px(tokens::RADIUS_SEG))
                 .when(large, |o| o.flex_1().justify_center().rounded_full())
                 .when(on && !measured, |o| {
@@ -181,6 +189,7 @@ impl RenderOnce for Segmented {
             .p(px(TRACK))
             .rounded(px(tokens::RADIUS_CONTROL))
             .when(!quiet, |d| d.bg(p.bg_control))
+            .when(quiet, |d| d.bg(p.bg_hover).border_1().border_color(p.border))
             .when(large, |d| d.w_full().rounded_full())
             .children(marker)
             .children(options)

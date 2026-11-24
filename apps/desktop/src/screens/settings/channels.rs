@@ -276,7 +276,7 @@ impl Settings {
                         agent.to_string(),
                         pick,
                     )
-                    .filled()
+                    .pill()
                     .into_any_element(),
                     p,
                 ));

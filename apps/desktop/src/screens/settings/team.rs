@@ -382,7 +382,7 @@ impl Settings {
                             role.clone(),
                             pick,
                         )
-                        .filled(),
+                        .pill(),
                     )
                     .child(
                         Button::new("invite-make", t!("people.createInvite").into_owned())

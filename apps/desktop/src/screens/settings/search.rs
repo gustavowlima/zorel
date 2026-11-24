@@ -432,31 +432,63 @@ impl Settings {
         cx.notify();
     }
 
-    /// The nav's search: ↑/↓ light a result, Esc clears.
-    pub(super) fn find_box(&mut self, count: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// A key in the search: ↑/↓ light a result of `count`, Esc clears it; whether the key was the search's.
+    pub(super) fn on_find_key(&mut self, key: &str, count: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let down = match key {
+            "down" => true,
+            "up" => false,
+            "escape" => {
+                self.clear_find(window, cx);
+                return true;
+            }
+            _ => return false,
+        };
+        if let Some(at) = search::step(Some(self.found_at), count, down) {
+            self.found_at = at;
+            cx.notify();
+        }
+        true
+    }
+
+    /// The search of the top bar: ↑/↓ light a result, Esc clears.
+    pub fn top_search(settings: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
         let p = crate::theme::palette(window);
-        let field = self.find_field(window, cx);
+        let (field, count) = settings.update(cx, |s, cx| (s.find_field(window, cx), s.found(cx).len()));
+        let view = settings.downgrade();
         div()
             .id("settings-find")
-            .mb(px(space::X5))
-            .capture_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
-                let down = match e.keystroke.key.as_str() {
-                    "down" => true,
-                    "up" => false,
-                    "escape" => {
-                        this.clear_find(window, cx);
-                        cx.stop_propagation();
-                        return;
-                    }
-                    _ => return,
-                };
-                if let Some(at) = search::step(Some(this.found_at), count, down) {
-                    this.found_at = at;
-                    cx.notify();
+            .w(px(crate::theme::tokens::TOP_SEARCH_W))
+            .h(px(crate::theme::tokens::TOP_SEARCH_H))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(space::X2_5))
+            .px(px(space::X3_5))
+            .rounded_full()
+            .bg(p.bg_control)
+            .capture_key_down(move |e: &KeyDownEvent, window, cx| {
+                let handled = view
+                    .update(cx, |this, cx| {
+                        this.on_find_key(e.keystroke.key.as_str(), count, window, cx)
+                    })
+                    .unwrap_or(false);
+                if handled {
+                    cx.stop_propagation();
                 }
-                cx.stop_propagation();
-            }))
-            .child(crate::ui::field::search(Input::new(&field).appearance(false), p))
+            })
+            .child(
+                crate::ui::icon::icon(gpui_kit::assets::IconName::Search, crate::ui::icon::MD).text_color(p.text_muted),
+            )
+            .child(div().flex_1().min_w_0().child(Input::new(&field).appearance(false)))
+            .child(
+                div()
+                    .px(px(space::X1_5))
+                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
+                    .bg(p.bg_hover)
+                    .type_size(crate::ui::type_scale::Step::Label)
+                    .text_color(p.text_muted)
+                    .child("\u{2318}F"),
+            )
             .into_any_element()
     }
 
@@ -667,7 +699,10 @@ mod tests {
         })
         .expect("the window is open");
         open.draw(cx);
-        open.press(cx, "escape");
+        cx.update_window(window.into(), |_, window, cx| {
+            settings.update(cx, |s, cx| s.on_find_key("escape", 0, window, cx))
+        })
+        .expect("the window is open");
         assert!(
             open.settings.read_with(cx, |s, cx| s.query(cx).is_empty()),
             "Esc clears the search"

@@ -163,9 +163,9 @@ fn blink(t: f32) -> f32 {
 impl RenderOnce for AgentFace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = theme::palette(window);
-        // Zorel's face is its mark, white on the graphite tile (never a hue, never eyes): one resolver, `Store::tone`.
+        // Zorel's face is the first, lavender one (the prototype's): one resolver, `Store::tone`.
         let zorel = self.tone == zorel_model::store::ZOREL_TONE;
-        let hue = if zorel { p.text_secondary } else { hue(p, self.tone) };
+        let hue = if zorel { p.agent_1 } else { hue(p, self.tone) };
         let s = self.size;
         // It looks toward the pointer when it comes near (springing), and blinks when the pointer lands on it.
         let bounds = cx.default_global::<Gaze>().faces.get(&self.id).copied();
@@ -237,35 +237,22 @@ impl RenderOnce for AgentFace {
             .items_center()
             .justify_center()
             .size(px(s))
-            .when(!zorel, |f| f.rounded_full())
-            .when(!zorel, |f| {
-                f.bg(match self.solid {
-                    Some((color, _)) => color,
-                    None => mix(hue, TINT, p.bg_raised),
-                })
+            .rounded_full()
+            .bg(match self.solid {
+                Some((color, _)) => color,
+                None => mix(hue, TINT, p.bg_raised),
             })
-            // Zorel's face is the brand tile (the providers' and connectors' family): its mark, white on graphite.
-            .when(zorel, |f| {
-                f.child(crate::ui::brand::tile(
-                    Some(crate::assets::LOGO),
-                    "Zorel",
-                    crate::assets::GRAPHITE,
-                    s,
-                ))
-            })
-            .when(!zorel, |f| {
-                f.child(
-                    div()
-                        .relative()
-                        .left(ox)
-                        .top(oy)
-                        .flex()
-                        .items_center()
-                        .gap(px(s * tokens::EYE_GAP))
-                        .child(eye(0))
-                        .child(eye(1)),
-                )
-            })
+            .child(
+                div()
+                    .relative()
+                    .left(ox)
+                    .top(oy)
+                    .flex()
+                    .items_center()
+                    .gap(px(s * tokens::EYE_GAP))
+                    .child(eye(0))
+                    .child(eye(1)),
+            )
             .when(self.state == FaceState::Working, |f| {
                 f.child(ring(hue, s, if s <= 20. { 3. } else { 4. }, 5.))
             })
@@ -297,7 +284,7 @@ impl RenderOnce for AgentFace {
                     cx.default_global::<Gaze>().faces.insert(id.clone(), *b);
                 }
             })
-            .when(self.glow && !zorel, |d| d.child(halo_disc(hue)))
+            .when(self.glow, |d| d.child(halo_disc(hue)))
             .child(face)
     }
 }

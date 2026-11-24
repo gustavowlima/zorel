@@ -276,6 +276,10 @@ pub const ONB_ROW_INSET: f32 = 62.0;
 pub const ONB_MOCK_W: f32 = 340.0;
 /// px
 pub const ONB_MOCK_H: f32 = 150.0;
+/// px: the search capsule of a screen's top bar.
+pub const TOP_SEARCH_W: f32 = 280.0;
+/// px
+pub const TOP_SEARCH_H: f32 = 34.0;
 /// px
 pub const HAIRLINE: f32 = 1.0;
 /// px

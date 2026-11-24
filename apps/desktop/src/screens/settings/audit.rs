@@ -226,7 +226,7 @@ impl Settings {
                 });
             }),
         )
-        .filled();
+        .pill();
         let search = self.audit.search.clone().expect("made above");
         let filtered =
             self.audit.kind != "all" || !search.read(cx).value().trim().is_empty() || self.audit.days.is_some();

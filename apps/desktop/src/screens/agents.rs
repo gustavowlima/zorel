@@ -182,23 +182,24 @@ pub(crate) fn tag(id: String, text: String, hint: String, p: &Palette) -> AnyEle
         .into_any_element()
 }
 
-/// Zorel's tile: its mark on a control fill, as wide as a face (the frame's "Zorel" row).
-fn zorel_tile(p: &Palette) -> AnyElement {
+/// The agent's model as the provider's mark in a round control (its name is the accessible name).
+fn model_glyph(id: &str, name: String, mark: Option<&'static str>, p: &Palette) -> AnyElement {
     div()
+        .id(SharedString::from(format!("agent-model-{id}")))
+        .aria_label(name)
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(crate::ui::face::FACE_M))
-        .rounded(px(crate::theme::tokens::RADIUS_SEG))
+        .size(px(crate::theme::tokens::CONTROL_H_SM))
+        .rounded_full()
         .bg(p.bg_control)
-        .text_color(p.text)
-        .child(
+        .children(mark.map(|path| {
             svg()
-                .path(crate::assets::LOGO)
-                .size(px(crate::ui::face::FACE_M) - px(space::X3))
-                .text_color(p.text),
-        )
+                .path(path)
+                .size(px(crate::ui::icon::MD))
+                .text_color(p.text_secondary)
+        }))
         .into_any_element()
 }
 
@@ -233,7 +234,8 @@ pub(crate) fn agent_row(
             .cloned();
         let (provider, _) = split_model(&agent.model);
         let model = format!("{} · {}", provider_label(provider), model_name(&agent.model, &s.models));
-        (status, s.tone(Some(&agent.id)), model, agent.failover.len())
+        let glyph = crate::assets::provider_mark(provider);
+        (status, s.tone(Some(&agent.id)), (model, glyph), agent.failover.len())
     };
     let state = match status.as_ref().map(|s| &s.state) {
         Some(ChatStatusState::Running) => FaceState::Working,
@@ -249,16 +251,12 @@ pub(crate) fn agent_row(
         .or_else(|| (!agent.title.is_empty()).then(|| agent.title.clone()))
         .or_else(|| (!agent.description.is_empty()).then(|| agent.description.clone()))
         .unwrap_or_else(|| agent.instructions.lines().next().unwrap_or_default().to_string());
-    // Zorel is the logo tile (the frame's), never a face; every other agent is a face, with no glow in a list.
-    let face: AnyElement = if zorel {
-        zorel_tile(p)
-    } else {
-        AgentFace::new(SharedString::from(format!("agents-face-{}", agent.id)), tone)
-            .size(crate::ui::face::FACE_M)
-            .state(state)
-            .glow(false)
-            .into_any_element()
-    };
+    // Every agent is a face, Zorel's the default lavender one, with no glow in a list.
+    let face: AnyElement = AgentFace::new(SharedString::from(format!("agents-face-{}", agent.id)), tone)
+        .size(crate::ui::face::FACE_M)
+        .state(state)
+        .glow(false)
+        .into_any_element();
     let id = agent.id.clone();
     let mut tags: Vec<AnyElement> = Vec::new();
     if backups > 0 && !zorel {
@@ -394,7 +392,7 @@ pub(crate) fn agent_row(
                 .items_center()
                 .gap(px(space::X1_5))
                 .children(tags)
-                .child(div().type_size(Step::Body).text_color(p.text_muted).child(model)),
+                .child(model_glyph(&id, model.0, model.1, p)),
         )
         .on_click(move |_, window, cx| go_row(Route::Agent { id: id.clone() }, window, cx));
     row.into_any_element()
@@ -673,8 +671,12 @@ impl Agents {
                 project,
                 name: name.clone(),
             });
-            let title = format!("{name} · {}", agents.len());
-            group_rows(&mut rows, &id, title, hint, action, agents, last);
+            // The hint reads on the title's line ("Global · 2 · available in every project"), as the frame has it.
+            let title = match hint {
+                Some(h) => format!("{name} · {} · {}", agents.len(), lowered(&h)),
+                None => format!("{name} · {}", agents.len()),
+            };
+            group_rows(&mut rows, &id, title, None, action, agents, last);
         }
         if !archived.is_empty() {
             let open = self.show_archived;
@@ -768,6 +770,15 @@ impl Agents {
             .children(header)
             .child(body)
     }
+}
+
+/// A hint as the tail of a title: no final full stop, the first letter lower case.
+fn lowered(text: &str) -> String {
+    let text = text.trim_end_matches('.');
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or(String::new(), |c| c.to_lowercase().chain(chars).collect())
 }
 
 /// A row of the agents list: the teams, a group's title (with its action) or its hint, or one agent in its group's card.

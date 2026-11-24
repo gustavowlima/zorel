@@ -1334,19 +1334,23 @@ impl Root {
                 let header = Header::new(t!("settings.title").into_owned());
                 match &self.settings {
                     // Skills' action sits in the strip, beside the title's row.
-                    Some(settings) if settings.read(cx).section() == crate::screens::settings::Section::Skills => {
-                        let settings = settings.clone();
-                        header.trailing(
-                            Button::new("skills-new", t!("skills.new").into_owned())
+                    Some(settings) => {
+                        let search = crate::screens::settings::Settings::top_search(settings, window, cx);
+                        if settings.read(cx).section() == crate::screens::settings::Section::Skills {
+                            let settings = settings.clone();
+                            let new = Button::new("skills-new", t!("skills.new").into_owned())
                                 .icon(IconName::Plus)
                                 .variant(Variant::Primary)
                                 .size(btn::Size::Sm)
                                 .on_click(move |_, window, cx| {
                                     crate::screens::settings::Settings::new_skill_dialog(&settings, window, cx)
-                                }),
-                        )
+                                });
+                            header.trailing(div().flex().items_center().gap(px(space::X2)).child(new).child(search))
+                        } else {
+                            header.trailing(search)
+                        }
                     }
-                    _ => header,
+                    None => header,
                 }
             }
             Route::Builder { .. } => {

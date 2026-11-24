@@ -699,7 +699,7 @@ impl Settings {
                     window.refresh();
                 }),
             )
-            .filled();
+            .pill();
             let body = div()
                 .flex()
                 .flex_col()

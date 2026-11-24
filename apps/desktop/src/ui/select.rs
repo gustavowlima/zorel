@@ -112,11 +112,19 @@ pub struct Select {
     on_pick: OnPick,
     /// A form's field (the text fields' wash, hairline and height, the row's width), not a quiet toolbar choice.
     filled: bool,
+    /// A setting's choice (the prototype's pill): the control fill, no line and no chevron, at the small control height.
+    pill: bool,
 }
 
 impl Select {
     pub fn filled(mut self) -> Self {
         self.filled = true;
+        self
+    }
+
+    /// The pill a settings row ends in; a combobox keeps its field look.
+    pub fn pill(mut self) -> Self {
+        self.pill = true;
         self
     }
 
@@ -136,6 +144,7 @@ impl Select {
             search: None,
             on_pick,
             filled: false,
+            pill: false,
         }
     }
 
@@ -410,11 +419,14 @@ impl RenderOnce for Select {
         let lit = pointer.read(cx).hovered || open;
         let filled = self.filled;
         // A combobox is a text field: the field's tone and hairline at the select's height.
-        let field_tone = filled || searchable;
+        let pill = self.pill && !searchable;
+        let field_tone = (filled || searchable) && !pill;
         let bg = motion::color(
             &trigger_id,
             "bg",
             match (field_tone, lit) {
+                _ if pill && lit => p.bg_control_hover,
+                _ if pill => p.bg_control,
                 (true, _) => p.bg_field,
                 (false, true) => p.bg_control_hover,
                 (false, false) => motion::fade(p.bg_control_hover, 0.),
@@ -482,6 +494,9 @@ impl RenderOnce for Select {
                 } else {
                     r
                 };
+                if pill {
+                    return r.h(px(tokens::CONTROL_H_SM)).px(px(space::X3));
+                }
                 if filled {
                     return r.w_full().h(px(tokens::FIELD_H));
                 }
@@ -518,11 +533,13 @@ impl RenderOnce for Select {
                         }),
                 )
             })
-            .child(
-                icon(IconName::ChevronDown, icon::XS)
-                    .text_color(Rgba { a: 0.7, ..fg.into() })
-                    .rotate(radians(if open { PI } else { 0. })),
-            )
+            .when(!pill, |r| {
+                r.child(
+                    icon(IconName::ChevronDown, icon::XS)
+                        .text_color(Rgba { a: 0.7, ..fg.into() })
+                        .rotate(radians(if open { PI } else { 0. })),
+                )
+            })
             // The trigger's box, every frame: the list takes its width and hangs from it.
             .child(
                 canvas(

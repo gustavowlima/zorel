@@ -186,7 +186,7 @@ fn language_select(current: &str) -> Select {
             cx.refresh_windows();
         }),
     )
-    .filled()
+    .pill()
 }
 
 pub struct Settings {
@@ -607,7 +607,7 @@ impl Settings {
                         let _ = view.update(cx, |this, cx| this.put_pref(path, json!({ "value": n }), cx));
                     }),
                 )
-                .filled()
+                .pill()
             };
         let at_once = count_select(
             "settings-max-running",
@@ -992,7 +992,6 @@ impl Settings {
         } else {
             Section::ALL.iter().map(|&s| (s, search::count(&found, s))).collect()
         };
-        let find = self.find_box(found.len(), window, cx);
         // Team is a team server's only.
         let server = self.store.read(cx).http.credential.device.is_some();
         let nav: Vec<AnyElement> = Section::ALL
@@ -1070,7 +1069,6 @@ impl Settings {
                     .gap(px(space::X0_5))
                     .pt(px(space::X4))
                     .px(px(space::X7))
-                    .child(find)
                     .children(nav),
             )
             .child(

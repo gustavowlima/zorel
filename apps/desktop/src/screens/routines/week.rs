@@ -244,7 +244,7 @@ impl Routines {
         let range = format!(
             "{} – {}",
             format::day_month(from, l),
-            format::date(from + 6. * DAY_MS, l)
+            format::day_month(from + 6. * DAY_MS, l)
         );
         let offset = self.offset;
         div()
@@ -277,14 +277,12 @@ impl Routines {
                         motion::PAGE_MS,
                         4.,
                     ))
-                    .when(offset != 0, |d| {
-                        d.child(
-                            Button::new("week-today", t!("routines.thisWeek").into_owned())
-                                .variant(Variant::Secondary)
-                                .size(Size::Sm)
-                                .on_click(cx.listener(|this, _, _, cx| this.move_week(0, cx))),
-                        )
-                    }),
+                    .child(
+                        Button::new("week-today", t!("routines.thisWeek").into_owned())
+                            .variant(Variant::Secondary)
+                            .size(Size::Xs)
+                            .on_click(cx.listener(|this, _, _, cx| this.move_week(0, cx))),
+                    ),
             )
             .child(
                 div()
@@ -338,7 +336,7 @@ impl Routines {
             .child(words.join(" · "))
             .child(
                 Button::new("week-change", t!("routines.change").into_owned())
-                    .variant(Variant::Ghost)
+                    .variant(Variant::Link)
                     .size(Size::Sm)
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(RoutinesEvent::Navigate(Route::Settings {
@@ -458,7 +456,7 @@ impl Routines {
                                 .rounded_full()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .map(|n| match (is_today, d > 4) {
-                                    (true, _) => n.bg(p.accent_soft).text_color(p.accent_text),
+                                    (true, _) => n.bg(p.accent).text_color(p.on_accent),
                                     (false, true) => n.text_color(p.text_dim),
                                     _ => n.text_color(p.text),
                                 })
