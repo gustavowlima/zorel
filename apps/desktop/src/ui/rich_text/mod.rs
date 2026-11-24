@@ -471,7 +471,7 @@ impl Render for RichText {
             .w_full()
             .min_w_0()
             .min_h(px(space::X10 * 8.))
-            .rounded(px(tokens::RADIUS_AREA))
+            .rounded(px(tokens::RADIUS_ITEM))
             .border_1()
             .border_color(p.border_strong)
             .bg(p.bg_field)

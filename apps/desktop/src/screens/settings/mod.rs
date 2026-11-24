@@ -751,21 +751,7 @@ fn titled(
 
 /// The card of a group: the rows on the surface, a hairline between them that starts `inset` px in.
 pub(crate) fn card(rows: Vec<AnyElement>, inset: f32, p: &theme::tokens::Palette) -> Div {
-    let last = rows.len().saturating_sub(1);
-    div()
-        .flex()
-        .flex_col()
-        .p(px(theme::tokens::INSET_CARD))
-        .rounded(px(theme::tokens::RADIUS_CARD))
-        .bg(p.bg_surface)
-        .border_1()
-        .border_color(p.border)
-        .shadow(vec![crate::ui::layout::lit_top(p)])
-        .children(rows.into_iter().enumerate().map(|(i, r)| {
-            div().child(r).when(i < last, |d| {
-                d.child(div().h(px(1.)).ml(px(inset)).mr(px(space::X2)).bg(divider(p)))
-            })
-        }))
+    crate::ui::layout::divided_card(rows, p, theme::tokens::INSET_CARD, inset, space::X2)
 }
 
 /// A list of things to open (providers): one card holding the rows, a hairline between them that starts after the

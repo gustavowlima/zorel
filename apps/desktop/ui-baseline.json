@@ -11,11 +11,6 @@
     "px(TRAFFIC_LIGHTS_X)": 1,
     "px(TRAFFIC_LIGHTS_Y)": 1
   },
-  "src/screens/agent_page.rs": {
-    "px(left)": 1,
-    "px(pad)": 1,
-    "px(right)": 1
-  },
   "src/screens/agent_page/activity.rs": {
     "px(space::X6 + space::X0_5 * 4.)": 1
   },
@@ -273,11 +268,9 @@
     "px(560.)": 1
   },
   "src/screens/settings/mod.rs": {
-    "px(1.)": 2,
-    "px(inset)": 2,
+    "px(1.)": 1,
+    "px(inset)": 1,
     "px(side)": 1,
-    "px(theme::tokens::INSET_CARD)": 1,
-    "px(theme::tokens::RADIUS_CARD)": 1,
     "px(theme::tokens::ROW_H)": 1
   },
   "src/screens/settings/phone.rs": {
@@ -427,7 +420,11 @@
     "px(LIGHTS + space::X3)": 1
   },
   "src/ui/layout.rs": {
-    "px(360.)": 1
+    "px(360.)": 1,
+    "px(HAIRLINE)": 1,
+    "px(left)": 1,
+    "px(pad)": 1,
+    "px(right)": 1
   },
   "src/ui/loader.rs": {
     "px(self.size)": 1

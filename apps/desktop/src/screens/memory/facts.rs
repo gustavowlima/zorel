@@ -356,28 +356,8 @@ impl MemoryScreen {
     pub fn top_search(screen: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
         let p = theme::palette(window);
         let query = screen.read(cx).query.clone();
-        div()
+        crate::ui::field::top_search(&query, p)
             .id("memory-find")
-            .w(px(crate::theme::tokens::TOP_SEARCH_W))
-            .h(px(crate::theme::tokens::TOP_SEARCH_H))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(space::X2_5))
-            .px(px(space::X3_5))
-            .rounded_full()
-            .bg(p.bg_control)
-            .child(crate::ui::icon::icon(IconName::Search, crate::ui::icon::MD).text_color(p.text_muted))
-            .child(div().flex_1().min_w_0().child(Input::new(&query).appearance(false)))
-            .child(
-                div()
-                    .px(px(space::X1_5))
-                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
-                    .bg(p.bg_hover)
-                    .type_size(Step::Label)
-                    .text_color(p.text_muted)
-                    .child("\u{2318}F"),
-            )
             .into_any_element()
     }
 

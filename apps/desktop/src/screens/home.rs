@@ -446,8 +446,8 @@ impl Home {
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
         let summary = (scope == Scope::All && facts.lists_loaded).then(|| self.summary(p, &facts, cx));
-        let ideas_too = scope == Scope::All && !matches!(feed_in(scope, facts), HomeFeed::StartHere);
         let decided = feed_in(scope, facts);
+        let ideas_too = scope == Scope::All && !matches!(decided, HomeFeed::StartHere);
         // The starter card sits 18 under the box; sections keep their 40.
         let gap = if matches!(decided, HomeFeed::StartHere) {
             px(space::X4 + space::X0_5)

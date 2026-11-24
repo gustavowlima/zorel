@@ -45,7 +45,7 @@ pub fn area(content: impl IntoElement, p: &Palette) -> Div {
         .min_h(px(tokens::FIELD_H))
         .px(px(space::X2_5))
         .py(px(space::X1_5))
-        .rounded(px(tokens::RADIUS_AREA))
+        .rounded(px(tokens::RADIUS_ITEM))
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)
@@ -65,6 +65,37 @@ pub fn search(content: impl IntoElement, p: &Palette) -> Div {
             .child(div().flex_1().min_w_0().child(content)),
         p,
     )
+}
+
+/// The search capsule of a screen's top bar (the prototype's): the magnifier, the field, the ⌘F hint. The caller adds
+/// its id and any key handling to the returned box.
+pub fn top_search(field: &Entity<gpui_kit::component::input::InputState>, p: &Palette) -> Div {
+    div()
+        .w(px(tokens::TOP_SEARCH_W))
+        .h(px(tokens::TOP_SEARCH_H))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(space::X2_5))
+        .px(px(space::X3_5))
+        .rounded_full()
+        .bg(p.bg_control)
+        .child(icon(IconName::Search, crate::ui::icon::MD).text_color(p.text_muted))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(gpui_kit::component::input::Input::new(field).appearance(false)),
+        )
+        .child(
+            div()
+                .px(px(space::X1_5))
+                .rounded(px(tokens::RADIUS_TAG))
+                .bg(p.bg_hover)
+                .type_size(Step::Label)
+                .text_color(p.text_muted)
+                .child("\u{2318}F"),
+        )
 }
 
 /// One line in a dense place (a side panel, a popover, a settings row's control): the small control height.

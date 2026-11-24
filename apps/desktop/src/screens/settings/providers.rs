@@ -127,6 +127,13 @@ struct ProviderState {
     running: bool,
 }
 
+impl Provider {
+    /// A vendor with both a subscription (its CLI sign-in) and an API key: Claude and ChatGPT.
+    fn has_subscription_and_key(&self) -> bool {
+        self.account.is_some() && self.key.is_some()
+    }
+}
+
 impl ProviderState {
     fn connected(&self) -> bool {
         self.accounts.iter().any(|a| a.logged_in) || self.key.as_ref().is_some_and(|k| k.set) || self.running
@@ -497,7 +504,7 @@ impl Settings {
         let tile = |pr: &'static Provider| crate::screens::model_picker::mark(pr.mark, tokens::CONN_TILE, p.text);
         // Subscriptions: every signed-in account, in the order Zorel uses them.
         let mut subscription_rows: Vec<AnyElement> = Vec::new();
-        for (pr, s) in states.iter().filter(|(pr, _)| pr.account.is_some() && pr.key.is_some()) {
+        for (pr, s) in states.iter().filter(|(pr, _)| pr.has_subscription_and_key()) {
             for a in s.accounts.iter().filter(|a| a.logged_in) {
                 let users = self
                     .store
@@ -562,7 +569,7 @@ impl Settings {
             }
         }
         let signed = |pr: &Provider| {
-            pr.key.is_some()
+            pr.has_subscription_and_key()
                 && states
                     .iter()
                     .any(|(x, s)| x.id == pr.id && s.accounts.iter().any(|a| a.logged_in))
@@ -624,7 +631,7 @@ impl Settings {
         // API keys: the two vendors with a subscription, each with its key's state and the move that fits.
         let key_rows: Vec<AnyElement> = states
             .iter()
-            .filter(|(pr, _)| pr.account.is_some() && pr.key.is_some())
+            .filter(|(pr, _)| pr.has_subscription_and_key())
             .map(|(pr, s)| {
                 let set = s.key.as_ref().is_some_and(|k| k.set);
                 let open = pr.id;

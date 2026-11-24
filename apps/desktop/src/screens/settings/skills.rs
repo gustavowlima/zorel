@@ -474,7 +474,6 @@ impl Settings {
             !query.is_empty() && zorel_rows.is_empty() && archived_rows.is_empty() && file_rows.is_empty() && loaded;
         let search = self.skills.search.clone().expect("made when the section shows");
         let total = zorel_rows.len() + archived_rows.len() + file_rows.len();
-        let zorel_count = zorel_rows.len();
         let archived_count = archived_rows.len();
         let used = files.iter().filter(|f| f.enabled).count();
         let file_note = if used == 0 {
@@ -483,22 +482,15 @@ impl Settings {
             t!("skills.usedOff", used = used, off = files.len() - used).into_owned()
         };
         // "New skill" belongs to the Zorel group's heading (the prototype), not to the window's strip.
-        let new_skill = {
-            let view = cx.entity().downgrade();
-            Button::new("skills-new", t!("skills.new").into_owned())
-                .icon(IconName::Plus)
-                .variant(Variant::Ghost)
-                .size(Size::Sm)
-                .on_click(move |_, window, cx| {
-                    if let Some(settings) = view.upgrade() {
-                        Settings::new_skill_dialog(&settings, window, cx)
-                    }
-                })
-                .into_any_element()
-        };
+        let new_skill = Button::new("skills-new", t!("skills.new").into_owned())
+            .icon(IconName::Plus)
+            .variant(Variant::Ghost)
+            .size(Size::Sm)
+            .on_click(cx.listener(|_, _, window, cx| Settings::new_skill_dialog(&cx.entity(), window, cx)))
+            .into_any_element();
         // The archived ones: one line saying how many, with Show; open, the list follows.
         let open = self.skills.archived_open;
-        let archived_block = {
+        let archived_block = (archived_count > 0).then(|| {
             let view = cx.entity().downgrade();
             let fold = div()
                 .flex()
@@ -545,7 +537,7 @@ impl Settings {
                 rows.extend(archived_rows);
             }
             card(rows, space::X3, p)
-        };
+        });
         div()
             .flex()
             .flex_col()
@@ -571,7 +563,7 @@ impl Settings {
             .child(crate::ui::layout::section_note(
                 p,
                 t!("skills.zorelHead").into_owned(),
-                t!("skills.inUseCount", n = zorel_count).into_owned(),
+                t!("skills.inUseCount", n = zorel_rows.len()).into_owned(),
                 Some(new_skill),
                 card(
                     if zorel_rows.is_empty() {
@@ -593,7 +585,7 @@ impl Settings {
                     card(file_rows, space::X3, p),
                 ))
             })
-            .when(!archived_count.eq(&0), |d| d.child(archived_block))
+            .children(archived_block)
             .into_any_element()
     }
 

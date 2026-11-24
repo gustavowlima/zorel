@@ -4,12 +4,7 @@
 // `DateRangeField` (ui/date_range.rs), up to today.
 use std::collections::HashSet;
 
-use gpui_kit::{
-    assets::IconName,
-    component::input::{InputEvent, InputState},
-    prelude::FluentBuilder,
-    *,
-};
+use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use jiff::civil::Date;
 use rust_i18n::t;
 use serde_json::Value;
@@ -92,7 +87,6 @@ pub struct Audit {
     page: Option<Remote<Value>>,
     kind: String,
     number: i64,
-    search: Option<Entity<InputState>>,
     /// The span of days asked for, its first and its last day; None is any day.
     days: Option<(Date, Date)>,
     open: HashSet<String>,
@@ -136,18 +130,9 @@ fn look(e: &Value, p: &Palette) -> (IconName, Rgba, Rgba) {
 impl Settings {
     fn load_audit(&mut self, cx: &mut Context<Self>) {
         let http = self.store.read(cx).http.clone();
-        let q = self
-            .audit
-            .search
-            .as_ref()
-            .map(|s| s.read(cx).value().trim().to_string())
-            .unwrap_or_default();
         let mut query = vec![];
         if !self.audit.kind.is_empty() && self.audit.kind != "all" {
             query.push(format!("kind={}", self.audit.kind));
-        }
-        if !q.is_empty() {
-            query.push(format!("q={}", crate::net::http::uri_encode(&q)));
         }
         let (from, to) = span(self.audit.days);
         if let Some(from) = from {
@@ -174,28 +159,16 @@ impl Settings {
     }
 
     /// Clear filters: every kind, words and day back to nothing, and the first page.
-    fn clear_audit_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn clear_audit_filters(&mut self, cx: &mut Context<Self>) {
         self.audit.kind = "all".into();
         self.audit.number = 0;
         self.audit.days = None;
-        if let Some(search) = self.audit.search.clone() {
-            search.update(cx, |s, cx| s.set_value("", window, cx));
-        }
         self.load_audit(cx);
     }
 
     pub(super) fn audit_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        if self.audit.search.is_none() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("audit.search").into_owned()));
-            cx.subscribe(&input, |this, _, e: &InputEvent, cx| {
-                if matches!(e, InputEvent::Change) {
-                    this.audit.number = 0;
-                    this.load_audit(cx);
-                }
-            })
-            .detach();
-            self.audit.search = Some(input);
+        if self.audit.page.is_none() && self.audit.kind.is_empty() {
             self.audit.kind = "all".into();
         }
         if self.audit.page.is_none() {
@@ -226,9 +199,7 @@ impl Settings {
             }),
         )
         .pill();
-        let search = self.audit.search.clone().expect("made above");
-        let filtered =
-            self.audit.kind != "all" || !search.read(cx).value().trim().is_empty() || self.audit.days.is_some();
+        let filtered = self.audit.kind != "all" || self.audit.days.is_some();
         // Changes are never in the future: the last day that can be picked is today.
         let today = zorel_model::calendar::today(format::now_ms());
         let view = cx.entity().downgrade();
@@ -253,7 +224,7 @@ impl Settings {
             Button::new("audit-clear-filters", t!("audit.clearFilters").into_owned())
                 .variant(Variant::Ghost)
                 .size(Size::Sm)
-                .on_click(cx.listener(|this, _, window, cx| this.clear_audit_filters(window, cx)))
+                .on_click(cx.listener(|this, _, _, cx| this.clear_audit_filters(cx)))
         });
         let filters = div()
             .flex()

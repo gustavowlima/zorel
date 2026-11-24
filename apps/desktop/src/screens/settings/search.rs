@@ -16,7 +16,7 @@ use std::{
 };
 
 use gpui_kit::{
-    component::input::{Input, InputEvent, InputState},
+    component::input::{InputEvent, InputState},
     prelude::FluentBuilder,
     *,
 };
@@ -455,17 +455,8 @@ impl Settings {
         let p = crate::theme::palette(window);
         let (field, count) = settings.update(cx, |s, cx| (s.find_field(window, cx), s.found(cx).len()));
         let view = settings.downgrade();
-        div()
+        crate::ui::field::top_search(&field, p)
             .id("settings-find")
-            .w(px(crate::theme::tokens::TOP_SEARCH_W))
-            .h(px(crate::theme::tokens::TOP_SEARCH_H))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(space::X2_5))
-            .px(px(space::X3_5))
-            .rounded_full()
-            .bg(p.bg_control)
             .capture_key_down(move |e: &KeyDownEvent, window, cx| {
                 let handled = view
                     .update(cx, |this, cx| {
@@ -476,19 +467,6 @@ impl Settings {
                     cx.stop_propagation();
                 }
             })
-            .child(
-                crate::ui::icon::icon(gpui_kit::assets::IconName::Search, crate::ui::icon::MD).text_color(p.text_muted),
-            )
-            .child(div().flex_1().min_w_0().child(Input::new(&field).appearance(false)))
-            .child(
-                div()
-                    .px(px(space::X1_5))
-                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
-                    .bg(p.bg_hover)
-                    .type_size(crate::ui::type_scale::Step::Label)
-                    .text_color(p.text_muted)
-                    .child("\u{2318}F"),
-            )
             .into_any_element()
     }
 

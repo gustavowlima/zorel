@@ -241,7 +241,7 @@ impl AgentPage {
             lead(IconName::FileText),
             t!("agent.know.title").into_owned(),
             self.knowledge_hint(a),
-            self.knowledge_control(a, cx),
+            self.knowledge_control(a),
             false,
             p,
         ));
@@ -259,7 +259,7 @@ impl AgentPage {
     }
 
     /// The Pages access control: none, reads, reads and writes (written at once).
-    fn knowledge_control(&self, a: &Agent, _cx: &mut Context<Self>) -> AnyElement {
+    fn knowledge_control(&self, a: &Agent) -> AnyElement {
         let at = match a.knowledge {
             AgentKnowledge::None => 0,
             AgentKnowledge::Read => 1,

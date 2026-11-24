@@ -1,6 +1,6 @@
 // Layout pieces (the web app's src/ui/layout.tsx): a card is the surface tone with the card radius and a hairline; a row
 // sits inside it with the row radius (card radius − inset, concentric).
-use gpui_kit::*;
+use gpui_kit::{prelude::FluentBuilder, *};
 
 use crate::theme::{tokens, tokens::Palette};
 use crate::ui::button::{Button, Size, Variant};
@@ -97,6 +97,33 @@ pub fn power_lead(icon_el: AnyElement, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
+/// A card of rows on the surface, a hairline between them that starts `left` px in and stops `right` px short, inside
+/// `pad` px of card padding. Every list of rows (settings' groups, an agent's tools, the memory card) is this one.
+pub fn divided_card(rows: Vec<AnyElement>, p: &Palette, pad: f32, left: f32, right: f32) -> Div {
+    let last = rows.len().saturating_sub(1);
+    div()
+        .flex()
+        .flex_col()
+        .p(px(pad))
+        .rounded(px(tokens::RADIUS_CARD))
+        .overflow_hidden()
+        .bg(p.bg_surface)
+        .border_1()
+        .border_color(p.border)
+        .shadow(vec![lit_top(p)])
+        .children(rows.into_iter().enumerate().map(|(i, r)| {
+            div().child(r).when(i < last, |d| {
+                d.child(
+                    div()
+                        .h(px(HAIRLINE))
+                        .ml(px(left))
+                        .mr(px(right))
+                        .bg(crate::screens::settings::divider(p)),
+                )
+            })
+        }))
+}
+
 pub fn card(p: &Palette) -> Div {
     div()
         .rounded(px(tokens::RADIUS_CARD))
@@ -158,21 +185,7 @@ pub fn heading(p: &Palette, title: String) -> Div {
 /// A titled block of a screen (Home's Needs you, the agents by project): the heading, an action on the right, then
 /// the body. No caption under the title: what a block is reads from its content.
 pub fn section(p: &Palette, title: String, action: Option<AnyElement>, body: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(space::X2))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(space::X3))
-                .min_h(px(space::X6))
-                .child(heading(p, title))
-                .children(action),
-        )
-        .child(body)
+    block(heading(p, title), action, body)
 }
 
 /// A titled block whose title carries a note on its line (the prototype's `.sh`: the title in bold, what it is for after
@@ -184,6 +197,24 @@ pub fn section_note(
     action: Option<AnyElement>,
     body: impl IntoElement,
 ) -> Div {
+    let head = div()
+        .flex()
+        .items_baseline()
+        .gap(px(space::X2))
+        .px(px(space::X1))
+        .child(
+            div()
+                .type_size(Step::Small)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.text_secondary)
+                .child(title),
+        )
+        .child(div().type_size(Step::Small).text_color(p.text_muted).child(note));
+    block(head, action, body)
+}
+
+/// A block's head (the title side, the action on the right) over its body.
+fn block(head: impl IntoElement, action: Option<AnyElement>, body: impl IntoElement) -> Div {
     div()
         .flex()
         .flex_col()
@@ -195,21 +226,7 @@ pub fn section_note(
                 .justify_between()
                 .gap(px(space::X3))
                 .min_h(px(space::X6))
-                .px(px(space::X1))
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(space::X2))
-                        .child(
-                            div()
-                                .type_size(Step::Small)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(p.text_secondary)
-                                .child(title),
-                        )
-                        .child(div().type_size(Step::Small).text_color(p.text_muted).child(note)),
-                )
+                .child(head)
                 .children(action),
         )
         .child(body)
