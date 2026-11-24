@@ -59,3 +59,103 @@ export function Dots({ size = 18, color = palette.text }: Glyph) {
 export function Dot({ size = 8, color = palette.accent }: Glyph) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 }
+
+// Plus (+): two bars.
+export function Plus({ size = 18, color = palette.text }: Glyph) {
+  const stroke = Math.max(1.8, size / 9)
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ position: "absolute", width: size * 0.78, height: stroke, borderRadius: stroke, backgroundColor: color }} />
+      <View style={{ position: "absolute", width: stroke, height: size * 0.78, borderRadius: stroke, backgroundColor: color }} />
+    </View>
+  )
+}
+
+// The menu's places (frame 03), outline glyphs of 18 drawn with views: a stroke of size/10, in the given colour.
+const line = (size: number) => Math.max(1.5, size / 10)
+const box = (size: number) => ({ width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const })
+
+export function HomeGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ position: "absolute", top: size * 0.16, width: size * 0.56, height: size * 0.56, borderLeftWidth: s, borderTopWidth: s, borderColor: color, borderTopLeftRadius: s, transform: [{ rotate: "45deg" }] }} />
+      <View style={{ position: "absolute", bottom: size * 0.1, width: size * 0.62, height: size * 0.44, borderWidth: s, borderTopWidth: 0, borderColor: color, borderBottomLeftRadius: s, borderBottomRightRadius: s }} />
+    </View>
+  )
+}
+
+export function InboxGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.86, height: size * 0.7, borderWidth: s, borderColor: color, borderRadius: size * 0.14, alignItems: "center", justifyContent: "flex-end" }}>
+        <View style={{ width: size * 0.36, height: size * 0.2, borderWidth: s, borderBottomWidth: 0, borderColor: color, marginBottom: size * 0.16, transform: [{ scaleY: -1 }] }} />
+      </View>
+    </View>
+  )
+}
+
+export function BubbleGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.84, height: size * 0.78, borderWidth: line(size), borderColor: color, borderRadius: size, borderBottomLeftRadius: size * 0.1 }} />
+    </View>
+  )
+}
+
+export function CompassGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.86, height: size * 0.86, borderWidth: line(size), borderColor: color, borderRadius: size }} />
+      <View style={{ position: "absolute", width: size * 0.26, height: size * 0.26, backgroundColor: color, transform: [{ rotate: "45deg" }, { scaleX: 0.55 }] }} />
+    </View>
+  )
+}
+
+export function AgentGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  const eye = Math.max(2, size * 0.12)
+  return (
+    <View style={box(size)}>
+      <View style={{ position: "absolute", top: size * 0.06, width: s, height: size * 0.2, backgroundColor: color }} />
+      <View style={{ marginTop: size * 0.2, width: size * 0.8, height: size * 0.62, borderWidth: s, borderColor: color, borderRadius: size * 0.16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: size * 0.2 }}>
+        <View style={{ width: eye, height: eye * 1.4, borderRadius: eye, backgroundColor: color }} />
+        <View style={{ width: eye, height: eye * 1.4, borderRadius: eye, backgroundColor: color }} />
+      </View>
+    </View>
+  )
+}
+
+export function ClockGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.86, height: size * 0.86, borderWidth: s, borderColor: color, borderRadius: size }} />
+      <View style={{ position: "absolute", width: s, height: size * 0.26, backgroundColor: color, transform: [{ translateY: -size * 0.12 }] }} />
+      <View style={{ position: "absolute", width: size * 0.2, height: s, backgroundColor: color, transform: [{ translateX: size * 0.1 }] }} />
+    </View>
+  )
+}
+
+// Memory: two lobes side by side, split down the middle.
+export function MemoryGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  const lobe = { width: size * 0.44, height: size * 0.8, borderWidth: s, borderColor: color }
+  return (
+    <View style={[box(size), { flexDirection: "row" }]}>
+      <View style={[lobe, { borderTopLeftRadius: size, borderBottomLeftRadius: size, borderTopRightRadius: s, borderBottomRightRadius: s }]} />
+      <View style={[lobe, { borderLeftWidth: 0, borderTopRightRadius: size, borderBottomRightRadius: size }]} />
+    </View>
+  )
+}
+
+export function GearGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.86, height: size * 0.86, borderWidth: s * 1.6, borderColor: color, borderStyle: "dashed", borderRadius: size }} />
+      <View style={{ position: "absolute", width: size * 0.36, height: size * 0.36, borderWidth: s, borderColor: color, borderRadius: size }} />
+    </View>
+  )
+}

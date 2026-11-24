@@ -10,7 +10,7 @@ import { PlaceGate, useChats } from "../../chats.tsx"
 import { useLink } from "../../link.tsx"
 import { PlaceTop } from "../../nav.tsx"
 import { color, radius, size, space } from "../../theme.ts"
-import { Empty, Sheet, SkeletonRows, T } from "../../ui.tsx"
+import { Empty, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
 import { orderRecent } from "../../view.ts"
 
 export default function BrowserPlace() {
@@ -79,7 +79,7 @@ function ChatPicker({ open, onClose, chats, current, onPick }: { open: boolean; 
               onClose()
               onPick(c.id)
             }}
-            style={({ pressed }) => [styles.row, c.id === current && { backgroundColor: color.accentSoft }, pressed && { opacity: 0.8 }]}
+            style={({ pressed }) => [styles.row, c.id === current && ui.selected, pressed && { opacity: 0.8 }]}
           >
             <T kind="lead" strong={c.id === current ? "semibold" : "regular"} numberOfLines={1}>
               {c.title || t("mobile.recent.untitled")}
@@ -93,7 +93,7 @@ function ChatPicker({ open, onClose, chats, current, onPick }: { open: boolean; 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  pick: { height: size.pill, paddingHorizontal: space.m, justifyContent: "center", borderRadius: size.pill / 2, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
+  pick: { height: size.pill, paddingHorizontal: space.m, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   list: { maxHeight: 420 },
-  row: { minHeight: size.menuItem, justifyContent: "center", paddingHorizontal: space.m, borderRadius: radius.button }
+  row: { minHeight: size.menuItem, justifyContent: "center", paddingHorizontal: space.m, borderRadius: radius.menuItem, borderWidth: 1, borderColor: "transparent" }
 })

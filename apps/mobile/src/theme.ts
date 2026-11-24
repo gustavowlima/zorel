@@ -1,90 +1,98 @@
-// The phone's tokens: the desktop's palette and the one type scale (11.5 · 12.5 · 14 · 15 · 17 · 26), as the design
-// spec for M1–M3 lists them (Shared/zorel/design/celular-m1-m3-spec.md §3). Screens take sizes from here, never
-// their own numbers. Dark only until the light theme (out of M1–M3).
+// The phone's tokens: the dark palette of the mobile canvas (Doop QCZDK_vZug, the "di"/"zd" tokens) and the one type
+// scale. Screens take colours and sizes from here, never their own numbers. Dark only (no light theme yet).
 import type { TextStyle } from "react-native"
 
 export const color = {
-  frame: "#0d0d10", // n0: the composer's bar
-  canvas: "#131418", // n2: the screen
-  surface: "#1a1b20", // n4: cards, the menu button, back
-  raised: "#212228", // n5: sheets, the composer, the person's bubble
-  float: "#28292f", // n6: the menu, notices, tips
-  text: "#f5f5f7",
-  secondary: "#cfd0d8",
-  muted: "#95969f", // placeholders on raised surfaces too (dim is 3.94:1 there)
-  dim: "#7d7e89",
-  accent: "#2a6af0", // the main action, selection and focus only
+  canvas: "#000000", // the screen
+  surface: "#111112", // cards (opaque), the menu, sheets' rows
+  raised: "#1c1c1e", // sheets, fields, the person's bubble
+  float: "#111112", // the menu, notices, tips (the card tone over a dimmed screen)
+  frame: "#0e1014", // code blocks, the terminal, a diff's well
+  code: "#0e1014",
+  control: "rgba(255, 255, 255, 0.10)", // a secondary button's fill
+  controlActive: "rgba(255, 255, 255, 0.16)", // a switch's track when off
+  fill: "rgba(255, 255, 255, 0.08)", // selection (with a hairline); the only selected style
+  fillFaint: "rgba(255, 255, 255, 0.05)", // badges, quotes, the menu button, a segmented track
+  text: "#ffffff",
+  secondary: "rgba(235, 235, 245, 0.82)",
+  muted: "rgba(235, 235, 245, 0.60)",
+  dim: "#8a8b97",
+  accent: "#0a84ff", // the main action and focus only
   onAccent: "#ffffff",
-  accentText: "#80aeff", // working
-  accentSoft: "rgba(42, 106, 240, 0.16)", // the selected place in the menu
-  addSoft: "rgba(98, 207, 155, 0.12)", // a diff's added line (success at 12%)
-  delSoft: "rgba(242, 125, 125, 0.12)", // a diff's removed line (danger at 12%)
-  warning: "#f0b85a", // waiting on you
-  success: "#62cf9b",
-  danger: "#f27d7d",
-  border: "rgba(215, 218, 240, 0.075)",
-  borderStrong: "rgba(215, 218, 240, 0.11)",
+  accentText: "#7aa9ff", // working, links
+  accentSoft: "rgba(10, 132, 255, 0.16)", // a blue tint (a tap marker); not for selection
+  addSoft: "rgba(48, 209, 88, 0.12)", // a diff's added line
+  delSoft: "rgba(255, 69, 58, 0.12)", // a diff's removed line
+  warning: "#ff9f0a", // waiting on you
+  warningSoft: "rgba(255, 159, 10, 0.22)",
+  success: "#30d158",
+  successSoft: "rgba(48, 209, 88, 0.22)",
+  danger: "#ff453a",
+  dangerSoft: "rgba(255, 69, 58, 0.22)",
+  border: "rgba(255, 255, 255, 0.09)", // the hairline
+  borderStrong: "rgba(255, 255, 255, 0.14)",
   scrim: "rgba(0, 0, 0, 0.45)", // behind the menu and sheets
   scrimTip: "rgba(0, 0, 0, 0.6)", // behind a first-time tip
-  eye: "#f6f7fb"
+  onAgent: "#0b0c10", // ink on an agent's hue (eyes, a badge's number)
+  eye: "#0b0c10"
 } as const
 
-// The agents' hues: on faces only.
-export const agentHues = ["#b6a3f0", "#47c7c7", "#ec93a8", "#9fbe70", "#dd96cd", "#eb9a75"] as const
+// The agents' hues, on faces only and always raw (never mixed with grey).
+export const hue = { teal: "#14b8a6", lavender: "#9d6bf5", rose: "#f0479a", olive: "#aab82c" } as const
+export const agentHues = [hue.teal, hue.lavender, hue.rose, hue.olive] as const
 
 // The type scale: size/line height. allowFontScaling (React Native's default) multiplies it by the system's text size.
 export const type = {
-  label: { fontSize: 11.5, lineHeight: 16 }, // counters, badges, section labels (500–700)
-  small: { fontSize: 12.5, lineHeight: 18 }, // metadata, time, state, a top bar's subtitle
-  body: { fontSize: 14, lineHeight: 21 }, // previews, fields, card bodies, tips
-  lead: { fontSize: 15, lineHeight: 23 }, // messages, row and card titles, buttons
-  title: { fontSize: 17, lineHeight: 24 }, // sheet and empty-state titles
-  display: { fontSize: 26, lineHeight: 32 } // a place's large title, connecting and "All set"
+  label: { fontSize: 11.5, lineHeight: 16 }, // counters, badges, tags (600–700)
+  small: { fontSize: 12.5, lineHeight: 18 }, // a row's sub, metadata, time, badges
+  section: { fontSize: 13, lineHeight: 18 }, // a section head (600), hints
+  body: { fontSize: 14, lineHeight: 21 }, // previews, fields, card bodies, the greeting
+  row: { fontSize: 14.5, lineHeight: 20 }, // a row's title (500; 600 in cards with an action)
+  lead: { fontSize: 15, lineHeight: 22 }, // messages, buttons
+  item: { fontSize: 15.5, lineHeight: 21 }, // a menu item
+  title: { fontSize: 17, lineHeight: 24 }, // sheet and empty-state titles, an open screen's title
+  display: { fontSize: 28, lineHeight: 34, letterSpacing: -0.84 } // a place's large title (700)
 } as const satisfies Record<string, TextStyle>
 
 export const weight = { regular: "400", medium: "500", semibold: "600", bold: "700" } as const satisfies Record<string, TextStyle["fontWeight"]>
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 24 } as const
 
-// Margins: 20 for titles and lists, 16 inside cards, 24 on the connecting screens.
-export const margin = { list: space.xl, card: space.l, connect: space.xxl } as const
+// Margins: 16 for lists of cards and inside cards, 20 for a place's title, 24 on the connecting screens.
+export const margin = { list: space.l, title: space.xl, card: space.l, connect: space.xxl } as const
 
 export const radius = {
-  card: 18,
+  card: 20,
   sheet: 28, // top corners
-  composer: 22,
-  menu: 22,
+  composer: 20,
+  menu: 24,
+  menuItem: 16,
   empty: 20,
-  bubble: 20,
-  bubbleTail: 6, // the person's bubble, bottom right
-  button: 14, // main buttons and menu items
-  control: 12, // card buttons and fields
-  segment: 10, // a segmented control (its segments 2 less)
+  bubble: 16,
+  bubbleTail: 4, // the person's bubble, bottom right
+  button: 999, // buttons are pills
+  control: 12, // fields, code blocks, wells
+  segment: 999,
   round: 999
 } as const
 
 export const size = {
   touch: 44, // the smallest target
   button: 50, // main buttons
-  cardButton: 44,
+  cardButton: 40, // a card's buttons
   field: 50,
-  top: 56, // a top bar
-  pill: 40, // the menu button and back
-  menuWidth: 300,
-  menuItem: 50,
+  top: 56, // a place's top
+  backTop: 52, // an open screen's top
+  pill: 38, // the menu button
+  menuWidth: 262,
+  menuItem: 46,
   stepPill: 34,
-  send: 44,
+  send: 36, // the composer's send (its target is 44)
   toolbar: 52, // the browser's bar in control, a diff's pager
-  row: 56, // a file's row in Work, a Git action
+  row: 60, // a row in a card
+  rowInset: 58, // where a row's divider starts (the text column)
   thumb: 96 // a tab's thumbnail
 } as const
 
-export const face = { xl: 44, l: 34, m: 26, s: 20 } as const
-export const logoSize = { connect: 30, menu: 24 } as const
-
-// A hue mixed into the raised tone, so a face stays opaque where faces overlap (the web mixes 26% the same way).
-export function mix(hex: string, into: string, amount: number): string {
-  const channel = (h: string, i: number) => Number.parseInt(h.slice(1 + i * 2, 3 + i * 2), 16)
-  const out = [0, 1, 2].map((i) => Math.round(channel(hex, i) * amount + channel(into, i) * (1 - amount)))
-  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`
-}
+export const face = { xl: 44, l: 34, m: 26, s: 20, xs: 16 } as const
+export const logoSize = { connect: 30, menu: 18 } as const

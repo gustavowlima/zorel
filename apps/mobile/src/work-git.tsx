@@ -1,26 +1,37 @@
-// Work › Git (design spec M4–M6 §1.2.3, board 14): commit, branch and pull request keep their names here, as on the
-// desktop, each with a plain line under it. The state card: the branch, what's not committed, what's not sent, the open
-// pull request. Each action is "decide": its sheet with the preview (the files, or the commits), then the phone's lock.
+// Work › Git (design spec M4–M6 §1.2.3, frame 07): commit, branch and pull request keep their names here, as on the
+// desktop. The state card: the branch and its base, what's not committed, what's not sent, the open pull request; under
+// it the solid "Commit N files" and "Push N commits", then pull request and branch. Each action is "decide": its sheet with the preview (the files, or the commits), then the phone's lock.
 // The agent drafts the commit message or the pull request ("Write it for me" is free). History lists the latest commits.
 // When git refuses over a conflict, resolving by hand stays on the computer (Tech Lead, 15/11): "Ask {agent} to
 // resolve" sends it to the conversation.
 import { type Chat, type GitStatus, skillHandle } from "@zorel/contracts"
 import { formatAge, t } from "@zorel/i18n"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native"
+import { Platform, ScrollView, StyleSheet, TextInput, View } from "react-native"
 import { ConfirmAct } from "./confirm.tsx"
-import { Chevron } from "./icons.tsx"
+import { ArrowUp } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { LinkSheet } from "./markdown.tsx"
 import { gitBranch, gitCommit, gitDraft, gitPr, gitPush, gitStatus } from "./server.ts"
 import type { Confirmation } from "./signed.ts"
 import { color, margin, radius, size, space, type } from "./theme.ts"
-import { Button, Empty, MONO, Notice, SkeletonRows, T, styles as ui } from "./ui.tsx"
+import { Button, Card, Empty, MONO, Notice, Row, Section, SkeletonRows, T, styles as ui } from "./ui.tsx"
 import { membersOf } from "./view.ts"
 import { FileList } from "./work-changes.tsx"
-import { askAgent, isConflict } from "./work.ts"
+import { BranchGlyph, FileGlyph, PrGlyph, Tile, TILE } from "./work-glyphs.tsx"
+import { askAgent, baseName, isConflict } from "./work.ts"
 
 type Action = "commit" | "push" | "pr" | "branch"
+
+// Where a card's dividers start: after the 28 tile and the row's gap (frame 07).
+const INSET = margin.card + TILE + space.m
+// A pull request's state as GitHub names it, in words; anything else shows as is.
+const PR_STATE: Readonly<Record<string, () => string>> = {
+  OPEN: () => t("mobile.work.prState.open"),
+  MERGED: () => t("mobile.work.prState.merged"),
+  CLOSED: () => t("mobile.work.prState.closed")
+}
+const prState = (state: string) => PR_STATE[state.toUpperCase()]?.() ?? state
 
 // git's own refusal (GitFailed), and whether it's about a conflict.
 const gitMessage = (e: unknown) => ((e as { _tag?: string; message?: string } | null)?._tag === "GitFailed" ? (e as { message: string }).message : undefined)
@@ -174,48 +185,91 @@ export function GitPane({ chat, onBranch, onAsk }: { chat: Chat; onBranch: (b: s
           ) : null}
         </View>
       ) : null}
-      <View style={styles.card} accessible accessibilityLabel={[status.branch ?? "", status.files.length ? t("mobile.work.uncommitted", { count: status.files.length }) : t("mobile.work.clean"), unpushed.length ? t("mobile.work.ahead", { count: unpushed.length }) : ""].filter(Boolean).join(", ")}>
-        <T kind="body" strong="semibold" style={styles.mono}>
-          {status.branch ?? t("mobile.work.noBranch")}
-        </T>
-        <T kind="small" tone="secondary">
-          {status.files.length ? t("mobile.work.uncommitted", { count: status.files.length }) : t("mobile.work.clean")}
-        </T>
+      <Card divided inset={INSET}>
+        <View style={ui.row} accessible accessibilityLabel={[status.branch ?? t("mobile.work.noBranch"), status.base ? t("mobile.work.fromBase", { base: status.base }) : ""].filter(Boolean).join(", ")}>
+          <Tile>
+            <BranchGlyph />
+          </Tile>
+          <View style={ui.grow}>
+            <T kind="row" strong="medium" numberOfLines={1} style={styles.mono}>
+              {status.branch ?? t("mobile.work.noBranch")}
+            </T>
+            {status.base && status.base !== status.branch ? (
+              <T kind="small" tone="muted" numberOfLines={1}>
+                {t("mobile.work.fromBase", { base: status.base })}
+              </T>
+            ) : null}
+          </View>
+        </View>
+        <Row
+          title={status.files.length ? t("mobile.work.notCommitted") : t("mobile.work.clean")}
+          sub={status.files.length ? status.files.map((f) => baseName(f.path)).join(", ") : undefined}
+          lead={
+            <Tile>
+              <FileGlyph />
+            </Tile>
+          }
+          trailing={status.files.length ? <T kind="small" tone="warning">{t("mobile.work.filesCount", { count: status.files.length })}</T> : null}
+        />
         {unpushed.length ? (
-          <T kind="small" tone="secondary">
-            {t("mobile.work.ahead", { count: unpushed.length })}
-          </T>
+          <Row
+            title={t("mobile.work.notSent")}
+            sub={t("mobile.work.toRemote", { remote })}
+            lead={
+              <Tile>
+                <ArrowUp size={15} color={color.secondary} />
+              </Tile>
+            }
+            trailing={<T kind="small" tone="muted">{t("mobile.work.commitsCount", { count: unpushed.length })}</T>}
+          />
         ) : null}
         {status.pr ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={t("mobile.work.openPr", { number: status.pr.number, title: status.pr.title })} onPress={() => setPrUrl(status.pr?.url)}>
-            <T kind="small" tone="accentText">
-              {t("mobile.work.openPr", { number: status.pr.number, title: status.pr.title })}
-            </T>
-          </Pressable>
+          <Row
+            title={t("mobile.work.prNumber", { number: status.pr.number })}
+            sub={status.pr.title}
+            label={t("mobile.work.openPr", { number: status.pr.number, title: status.pr.title })}
+            onPress={() => setPrUrl(status.pr?.url)}
+            lead={
+              <Tile tint={color.successSoft}>
+                <PrGlyph color={color.success} />
+              </Tile>
+            }
+            trailing={<T kind="small" tone="success">{prState(status.pr.state)}</T>}
+          />
+        ) : null}
+      </Card>
+      <View style={styles.actions}>
+        {status.files.length ? <Button label={t("mobile.work.commitFiles", { count: status.files.length })} hint={t("mobile.work.commitHint")} onPress={() => open("commit")} /> : null}
+        {status.remote && unpushed.length ? <Button variant="secondary" label={t("mobile.work.pushCommits", { count: unpushed.length })} hint={t("mobile.work.pushHint")} onPress={() => open("push")} /> : null}
+        {status.gh && !status.pr ? <Button variant="secondary" label={t("mobile.work.pr")} hint={t("mobile.work.prHint")} onPress={() => open("pr")} /> : null}
+        <Button variant="ghost" label={t("mobile.work.branch")} hint={t("mobile.work.branchHint")} onPress={() => open("branch")} />
+        {status.files.length ? (
+          <T kind="small" tone="muted" style={ui.center}>
+            {t(Platform.OS === "ios" ? "mobile.work.commitNoteIos" : "mobile.work.commitNote")}
+          </T>
         ) : null}
       </View>
-      <View style={styles.group}>
-        <ActionRow label={t("mobile.work.commit")} hint={t("mobile.work.commitHint")} disabled={status.files.length === 0} onPress={() => open("commit")} />
-        <ActionRow label={t("mobile.work.push")} hint={t("mobile.work.pushHint")} disabled={!status.remote || unpushed.length === 0} onPress={() => open("push")} />
-        <ActionRow label={t("mobile.work.pr")} hint={t("mobile.work.prHint")} disabled={!status.gh || !!status.pr} onPress={() => open("pr")} />
-        <ActionRow label={t("mobile.work.branch")} hint={t("mobile.work.branchHint")} onPress={() => open("branch")} />
-      </View>
       {status.commits.length ? (
-        <View style={styles.history}>
-          <T kind="label" strong="semibold" tone="muted" accessibilityRole="header">
-            {t("mobile.work.history")}
-          </T>
-          {status.commits.map((c) => (
-            <View key={c.sha} style={styles.commit} accessible accessibilityLabel={[c.subject, formatAge(c.at), c.pushed ? "" : t("mobile.work.notPushed")].filter(Boolean).join(", ")}>
-              <T kind="body" numberOfLines={2}>
-                {c.subject}
-              </T>
-              <T kind="small" tone="muted">
-                {[c.sha.slice(0, 7), formatAge(c.at), c.pushed ? undefined : t("mobile.work.notPushed")].filter(Boolean).join(" · ")}
-              </T>
-            </View>
-          ))}
-        </View>
+        <>
+          <Section title={t("mobile.work.history")} />
+          <Card divided inset={INSET}>
+            {status.commits.map((c) => (
+              <View key={c.sha} style={ui.row} accessible accessibilityLabel={[c.subject, formatAge(c.at), c.pushed ? "" : t("mobile.work.notPushed")].filter(Boolean).join(", ")}>
+                <T kind="small" tone="dim" style={[styles.mono, styles.hash]}>
+                  {c.sha.slice(0, 7)}
+                </T>
+                <View style={ui.grow}>
+                  <T kind="body" numberOfLines={2}>
+                    {c.subject}
+                  </T>
+                  <T kind="small" tone="muted">
+                    {[formatAge(c.at), c.pushed ? undefined : t("mobile.work.notPushed")].filter(Boolean).join(" · ")}
+                  </T>
+                </View>
+              </View>
+            ))}
+          </Card>
+        </>
       ) : null}
       {sheet ? (
         <ConfirmAct
@@ -231,20 +285,6 @@ export function GitPane({ chat, onBranch, onAsk }: { chat: Chat; onBranch: (b: s
       ) : null}
       <LinkSheet href={prUrl} onClose={() => setPrUrl(undefined)} />
     </ScrollView>
-  )
-}
-
-function ActionRow({ label, hint, disabled = false, onPress }: { label: string; hint: string; disabled?: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${hint}`} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, { opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }]}>
-      <View style={ui.grow}>
-        <T kind="lead">{label}</T>
-        <T kind="small" tone="muted">
-          {hint}
-        </T>
-      </View>
-      <Chevron direction="right" size={12} color={color.muted} />
-    </Pressable>
   )
 }
 
@@ -270,12 +310,9 @@ function Field({ label, value, onChange, multiline = false, placeholder, mono = 
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: margin.list, paddingBottom: space.xxl, gap: space.l },
-  card: { gap: space.xs, padding: margin.card, borderRadius: radius.card, backgroundColor: color.surface },
-  group: { borderRadius: radius.card, backgroundColor: color.surface, overflow: "hidden" },
-  action: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.row, paddingHorizontal: margin.card, paddingVertical: space.s },
-  history: { gap: space.s },
-  commit: { gap: space.xs / 2, paddingVertical: space.xs },
+  page: { paddingHorizontal: margin.list, paddingBottom: space.xxl, gap: space.m },
+  actions: { gap: space.s },
+  hash: { minWidth: TILE },
   refused: { gap: space.s, padding: margin.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.danger, backgroundColor: color.float },
   form: { gap: space.s },
   field: { gap: space.xs },

@@ -1,6 +1,6 @@
-// The browser screen (design spec M1–M3 §5.7, boards 8, 9 and 13 G; M4–M6 §1.1), as a place or opened from a chat.
-// Watching: the live page at the screen's width, the agent's cursor with what it's doing, the strip "{agent} is using
-// the browser · {chat} · tab i of n" with Take over, and the chat's box. Taking over is "decide or control": the sheet,
+// The browser screen (design spec M1–M3 §5.7, M4–M6 §1.1, frame 09), as a place or opened from a chat. The tabs as
+// pills, then a card with the address and the live page at its width. Watching: the agent's pointer and name tag in
+// its hue, the bar "{agent} is using · what it's doing" with Take over, and the chat's box. Taking over is "decide or control": the sheet,
 // the phone's lock, then the socket reopens signed (browser.ts). In control: tap clicks, drag scrolls, pinch zooms
 // (here only), a long press opens Open options · Double tap · Zoom here · Type in this field; each tap flashes a blue
 // ring; the bar holds Keyboard · Whole page · More · Hand back to {agent}. Handing back, two quiet minutes (the
@@ -22,10 +22,11 @@ import { Face, toneOf } from "./face.tsx"
 import { useLink } from "./link.tsx"
 import { session } from "./server.ts"
 import { type Confirmation, socketSignature } from "./signed.ts"
-import { color, face, margin, radius, size, space, type } from "./theme.ts"
+import { agentHues, color, face, radius, size, space, type } from "./theme.ts"
 import { Button, Empty, MONO, Notice, Sheet, T, styles as ui } from "./ui.tsx"
 import { addressed, membersOf } from "./view.ts"
 import { WhoAnswers } from "./who.tsx"
+import { LockGlyph, PointerGlyph } from "./work-glyphs.tsx"
 
 const LONG_PRESS_MS = 500
 const MOVE_SLOP = 8
@@ -35,6 +36,8 @@ const RETRY_MAX_MS = 30_000
 const TIP_KEY = "zorel.tour.browser"
 
 type Point = { x: number; y: number }
+const CHIP_H = space.xxl + 6 // a tab pill (frame 09)
+const CHIP_MAX = size.menuWidth - size.toolbar // a long title is cut
 
 export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode }) {
   const { device, agents, live, cut: cutLink, state: link } = useLink()
@@ -69,6 +72,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   const lead = members[0]
   const acting = agents.find((a) => a.id === act?.agentId) ?? lead
   const actingName = acting?.name ?? t("common.assistant")
+  const actingHue = acting ? (agentHues[toneOf(acting, agents) % agentHues.length] ?? color.accent) : color.accent // its pointer and tag
   const chosen = picked && members.some((a) => a.id === picked.id) ? picked : (acting ?? lead)
   const tabs = state?.tabs ?? []
   const active = tabs.find((x) => x.active)
@@ -269,7 +273,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   return (
     <View style={styles.screen}>
       {top}
-      <AddressBar tab={active} control={mode === "control"} onNav={(url) => send({ t: "nav", url })} onBack={() => send({ t: "back" })} onForward={() => send({ t: "forward" })} onReload={() => send({ t: "reload" })} />
+      {tabs.length > 0 ? <TabChips tabs={tabs} onOpen={(tab) => send(mode === "control" ? { t: "tab", id: tab.id } : { t: "view", id: tab.id })} /> : null}
       {ended && ended !== "device_removed" ? <Notice tone="info" text={t(`mobile.cut.${ended}`)} /> : null}
       {offline || link !== "live" ? <Notice text={t("mobile.browser.offline")} /> : null}
       {notice ? <Notice tone="info" text={notice} action={{ label: t("mobile.menu.close"), onPress: () => setNotice(undefined) }} /> : null}
@@ -287,40 +291,46 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
         />
       ) : null}
       <KeyboardAvoidingView style={ui.grow} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={styles.stage} onLayout={(e) => setView({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-          {!state ? (
-            <View style={styles.middle} accessible accessibilityRole="progressbar" accessibilityLabel={t("mobile.browser.opening")} />
-          ) : tabs.length === 0 ? (
-            <Empty title={t("mobile.browser.emptyTitle")} body={t("mobile.browser.emptyBody")} />
-          ) : (
-            <View style={[styles.page, { height: shownH || undefined }]} accessible accessibilityRole="image" accessibilityLabel={pageLabel} {...responder.panHandlers}>
-              {frame ? (
-                <Image
-                  source={{ uri: frame }}
-                  fadeDuration={0}
-                  onLoad={(e) => {
-                    const { width, height } = e.nativeEvent.source
-                    if (width && height && (width !== frameSize?.w || height !== frameSize?.h)) setFrameSize({ w: width, h: height })
-                  }}
-                  style={[{ width: page.w, height: shownH || page.w * 0.625 }, styles.frame, { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] }]}
-                />
-              ) : null}
-              {cursor && mode !== "control" ? (
-                <View pointerEvents="none" style={[styles.cursor, { left: cursor.x, top: cursor.y }]}>
-                  {acting && <Face tone={toneOf(acting, agents)} size={face.s} state="working" />}
-                  <T kind="label" strong="semibold" numberOfLines={1}>
-                    {doingLine(act!, actingName)}
-                  </T>
-                </View>
-              ) : null}
-              {ring ? <View pointerEvents="none" style={[styles.ring, { left: ring.x - size.touch / 2, top: ring.y - size.touch / 2 }]} /> : null}
-              {zoom.scale > 1 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.browser.zoomReset", { percent: Math.round(zoom.scale * 100) })} onPress={() => setZoom(NO_ZOOM)} style={styles.zoomBadge}>
-                  <T kind="label" strong="semibold">{`${Math.round(zoom.scale * 100)}%`}</T>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
+        <View style={styles.browser}>
+          <AddressBar tab={active} control={mode === "control"} onNav={(url) => send({ t: "nav", url })} onBack={() => send({ t: "back" })} onForward={() => send({ t: "forward" })} onReload={() => send({ t: "reload" })} />
+          <View style={styles.stage} onLayout={(e) => setView({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+            {!state ? (
+              <View style={styles.middle} accessible accessibilityRole="progressbar" accessibilityLabel={t("mobile.browser.opening")} />
+            ) : tabs.length === 0 ? (
+              <Empty title={t("mobile.browser.emptyTitle")} body={t("mobile.browser.emptyBody")} />
+            ) : (
+              <View style={[styles.page, { height: shownH || undefined }]} accessible accessibilityRole="image" accessibilityLabel={pageLabel} {...responder.panHandlers}>
+                {frame ? (
+                  <Image
+                    source={{ uri: frame }}
+                    fadeDuration={0}
+                    onLoad={(e) => {
+                      const { width, height } = e.nativeEvent.source
+                      if (width && height && (width !== frameSize?.w || height !== frameSize?.h)) setFrameSize({ w: width, h: height })
+                    }}
+                    style={[{ width: page.w, height: shownH || page.w * 0.625 }, styles.frame, { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] }]}
+                  />
+                ) : null}
+                {cursor && mode !== "control" ? (
+                  <View pointerEvents="none" style={[styles.cursor, { left: cursor.x, top: cursor.y }]}>
+                    <PointerGlyph color={actingHue} />
+                    <View style={[styles.cursorTag, { backgroundColor: actingHue }]}>
+                      {acting && <Face tone={toneOf(acting, agents)} size={face.xs} />}
+                      <T kind="label" strong="semibold" numberOfLines={1} style={styles.onHue}>
+                        {actingName}
+                      </T>
+                    </View>
+                  </View>
+                ) : null}
+                {ring ? <View pointerEvents="none" style={[styles.ring, { left: ring.x - size.touch / 2, top: ring.y - size.touch / 2 }]} /> : null}
+                {zoom.scale > 1 ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.browser.zoomReset", { percent: Math.round(zoom.scale * 100) })} onPress={() => setZoom(NO_ZOOM)} style={styles.zoomBadge}>
+                    <T kind="label" strong="semibold">{`${Math.round(zoom.scale * 100)}%`}</T>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+          </View>
         </View>
         {mode === "control" ? (
           <>
@@ -344,11 +354,11 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
               <View style={styles.strip}>
                 {acting && <Face tone={toneOf(acting, agents)} size={face.l} state={act && !act.done ? "working" : "idle"} />}
                 <View style={ui.grow}>
-                  <T kind="body" strong="semibold" numberOfLines={1}>
-                    {mode === "masked" ? t("mobile.browser.masked") : act && !act.done ? t("mobile.browser.using", { name: actingName }) : t("mobile.browser.agentTab", { name: actingName })}
+                  <T kind="body" strong="medium" numberOfLines={1}>
+                    {mode === "masked" ? t("mobile.browser.masked") : act && !act.done ? t("mobile.browser.usingShort", { name: actingName }) : t("mobile.browser.agentTab", { name: actingName })}
                   </T>
                   <T kind="small" tone="muted" numberOfLines={1}>
-                    {[chat.title || t("mobile.recent.untitled"), t("mobile.browser.tabOf", { n: tabIndex, count: tabs.length })].join(" · ")}
+                    {act && !act.done && mode !== "masked" ? doingLine(act, actingName) : [chat.title || t("mobile.recent.untitled"), t("mobile.browser.tabOf", { n: tabIndex, count: tabs.length })].join(" · ")}
                   </T>
                 </View>
                 {mode === "watchOnly" ? null : (
@@ -424,13 +434,37 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   )
 }
 
-// The address under the top: only the address while watching; back, forward and reload around an editable one in
+// The browser's tabs over its card (frame 09): pills, the one on screen on the selection fill; a tap shows it (and, in
+// control, switches to it).
+function TabChips({ tabs, onOpen }: { tabs: ReadonlyArray<BrowserTab>; onOpen: (tab: BrowserTab) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipBar} contentContainerStyle={styles.chips} accessibilityRole="tablist">
+      {tabs.map((tab, i) => (
+        <Pressable
+          key={tab.id}
+          accessibilityRole="tab"
+          accessibilityLabel={t("mobile.tabOf", { name: tab.title || tab.url, n: i + 1, count: tabs.length })}
+          accessibilityState={{ selected: tab.active }}
+          onPress={() => onOpen(tab)}
+          hitSlop={(size.touch - CHIP_H) / 2}
+          style={({ pressed }) => [styles.chip, tab.active && ui.selected, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <T kind="small" tone={tab.active ? "text" : "muted"} numberOfLines={1}>
+            {tab.title || tab.url.replace(/^https?:\/\//, "")}
+          </T>
+        </Pressable>
+      ))}
+    </ScrollView>
+  )
+}
+
+// The address at the top of the browser's card: only the address while watching; back, forward and reload around an editable one in
 // control. (The server doesn't say yet whether back or forward can go: both stay on.)
 function AddressBar({ tab, control, onNav, onBack, onForward, onReload }: { tab: BrowserTab | undefined; control: boolean; onNav: (url: string) => void; onBack: () => void; onForward: () => void; onReload: () => void }) {
   const [typing, setTyping] = useState<string | undefined>(undefined)
   const url = tab?.url ?? ""
   return (
-    <View style={styles.address}>
+    <View style={[styles.address, control && styles.addressControl]}>
       {control && <Round label={t("mobile.browser.back")} glyph="‹" onPress={onBack} />}
       {control && <Round label={t("mobile.browser.forward")} glyph="›" onPress={onForward} />}
       {control ? (
@@ -452,8 +486,9 @@ function AddressBar({ tab, control, onNav, onBack, onForward, onReload }: { tab:
           style={[styles.addressField, styles.mono]}
         />
       ) : (
-        <View style={[styles.addressField, styles.addressRead]} accessible accessibilityLabel={`${t("mobile.browser.address")}: ${url}`}>
-          <T kind="small" tone="secondary" numberOfLines={1} style={styles.mono}>
+        <View style={[ui.grow, styles.addressRead]} accessible accessibilityLabel={`${t("mobile.browser.address")}: ${url}`}>
+          <LockGlyph />
+          <T kind="small" tone="secondary" numberOfLines={1} style={ui.grow}>
             {url.replace(/^https?:\/\//, "")}
           </T>
         </View>
@@ -555,7 +590,7 @@ function TabsSheet(p: {
         {p.tabs.map((tab) => {
           const preview = p.previews[tab.owner]
           return (
-            <View key={tab.id} style={[styles.tabCard, tab.active && { borderColor: color.accent }]}>
+            <View key={tab.id} style={[styles.tabCard, tab.active && ui.selected]}>
               <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.browser.tabLabel", { title: tab.title || tab.url, owner: ownerName(tab.owner) })} accessibilityState={{ selected: tab.active }} onPress={() => p.onOpen(tab)}>
                 <View style={styles.thumb}>{preview ? <Image source={{ uri: `data:image/jpeg;base64,${preview}` }} style={styles.thumbImage} /> : null}</View>
                 <View style={styles.tabText}>
@@ -586,19 +621,26 @@ function TabsSheet(p: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
   middle: { flex: 1 },
-  stage: { flex: 1, overflow: "hidden", backgroundColor: color.frame },
+  browser: { flex: 1, marginHorizontal: space.m, borderRadius: radius.card, borderWidth: 1, borderColor: color.borderStrong, backgroundColor: color.surface, overflow: "hidden" },
+  stage: { flex: 1, overflow: "hidden", backgroundColor: color.code },
   page: { width: "100%", overflow: "hidden" },
   frame: { transformOrigin: "0 0" },
-  cursor: { position: "absolute", flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "70%", paddingHorizontal: space.s, paddingVertical: space.xs / 2, borderRadius: radius.round, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
+  cursor: { position: "absolute", flexDirection: "row", alignItems: "flex-start", gap: space.xs, maxWidth: "70%" },
+  cursorTag: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 5, marginTop: space.m + 2, height: space.xxl - 2, paddingLeft: 3, paddingRight: space.s, borderRadius: radius.round },
+  onHue: { color: color.onAgent },
   ring: { position: "absolute", width: size.touch, height: size.touch, borderRadius: size.touch / 2, borderWidth: 2, borderColor: color.accent, backgroundColor: color.accentSoft },
   zoomBadge: { position: "absolute", right: space.s, top: space.s, minHeight: size.touch, minWidth: size.touch, paddingHorizontal: space.s, alignItems: "center", justifyContent: "center", borderRadius: radius.control, backgroundColor: color.float },
-  address: { flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: margin.list, paddingBottom: space.s },
-  addressField: { flex: 1, minHeight: size.pill, borderRadius: radius.control, paddingHorizontal: space.m, backgroundColor: color.surface, color: color.text, ...type.small },
-  addressRead: { justifyContent: "center" },
+  chipBar: { flexGrow: 0 },
+  chips: { gap: 6, paddingHorizontal: space.m, paddingTop: space.xs, paddingBottom: space.s + 2 },
+  chip: { height: CHIP_H, maxWidth: CHIP_MAX, paddingHorizontal: space.m, justifyContent: "center", borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  address: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.backTop - space.s - 2, paddingHorizontal: space.m + 2, borderBottomWidth: 1, borderBottomColor: color.border },
+  addressControl: { paddingHorizontal: space.xs },
+  addressField: { flex: 1, minHeight: size.pill, borderRadius: radius.round, paddingHorizontal: space.m, backgroundColor: color.fillFaint, color: color.text, ...type.small },
+  addressRead: { flexDirection: "row", alignItems: "center", gap: space.s },
   mono: { fontFamily: MONO },
   round: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center" },
-  strip: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginTop: space.s, padding: space.m, borderRadius: radius.card, backgroundColor: color.float, borderWidth: 1, borderColor: color.borderStrong },
-  controlStrip: { alignItems: "center", marginHorizontal: margin.card, marginVertical: space.s, paddingVertical: space.s, borderRadius: radius.round, backgroundColor: color.accent },
+  strip: { flexDirection: "row", alignItems: "center", gap: space.m - 2, marginHorizontal: space.m, marginTop: space.s + 2, paddingVertical: space.s + 2, paddingLeft: space.m + 2, paddingRight: space.m, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
+  controlStrip: { alignItems: "center", marginHorizontal: space.m, marginVertical: space.s, paddingVertical: space.s, borderRadius: radius.round, backgroundColor: color.accent },
   bar: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: size.toolbar, paddingHorizontal: space.s, paddingBottom: space.s, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border },
   tool: { minHeight: size.touch, minWidth: size.touch, paddingHorizontal: space.s, alignItems: "center", justifyContent: "center" },
   keys: { gap: space.s, paddingVertical: space.xs },

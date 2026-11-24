@@ -1,24 +1,39 @@
 // Work › What changed (design spec M4–M6 §1.2.1, board 14): the files each reply changed, newest reply first — a state
-// badge (N new · M changed · E deleted, a letter and a colour), the name, its folder cut at the start, and +added −removed
+// badge (N new · M changed · E deleted, a letter on its soft tint), each reply's files in a card, the name, its folder cut at the start, and +added −removed
 // with the sign always written. A file opens its unified diff (side by side doesn't fit 390), and the bottom bar goes to
 // the previous or next file. Undo this reply is "decide": the sheet lists the files that go back. When later work
 // touched them, the undo is refused: "Ask {agent} to resolve" sends it to the conversation.
 import type { Chat, FileDiff, Message } from "@zorel/contracts"
 import { formatTime, t } from "@zorel/i18n"
 import { useEffect, useMemo, useState } from "react"
-import { FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { ConfirmAct } from "./confirm.tsx"
 import { Dots } from "./icons.tsx"
 import { useLink } from "./link.tsx"
-import { BackButton } from "./nav.tsx"
+import { BackTop } from "./nav.tsx"
 import { turnDiff, undoTurn } from "./server.ts"
 import { color, margin, radius, size, space, type } from "./theme.ts"
-import { Button, Empty, MONO, Notice, Sheet, SkeletonRows, T, styles as ui } from "./ui.tsx"
+import { Button, Card, Empty, MONO, Notice, Row, Sheet, SkeletonRows, T, type Tone, styles as ui } from "./ui.tsx"
+import { Tile, TILE } from "./work-glyphs.tsx"
 import { skillHandle } from "@zorel/contracts"
-import { askAgent, BADGE, baseName, type ChangeGroup, changeGroups, type DiffBlock, folderOf, parsePatch, shortFolder } from "./work.ts"
+import { askAgent, BADGE, baseName, type ChangeGroup, changeGroups, type DiffBlock, type DiffLine, folderOf, parsePatch, shortFolder } from "./work.ts"
 
 type Open = { readonly group: ChangeGroup; readonly path: string }
+
+// Where a card's dividers start: after the 28 badge tile and the row's gap.
+const INSET = margin.card + TILE + space.m
+// A file's state badge: the letter in the state's ink on its soft tint.
+const STATE_TONE: Readonly<Record<ChangeGroup["files"][number]["status"], { tint: string; ink: Tone }>> = {
+  added: { tint: color.successSoft, ink: "success" },
+  modified: { tint: color.warningSoft, ink: "warning" },
+  deleted: { tint: color.dangerSoft, ink: "danger" }
+}
+const LINE_TONE: Readonly<Record<DiffLine["kind"], { wash?: string; sign: string; ink: Tone; say: (text: string) => string }>> = {
+  add: { wash: color.addSoft, sign: "+", ink: "success", say: (text) => t("mobile.work.added", { text }) },
+  del: { wash: color.delSoft, sign: "−", ink: "danger", say: (text) => t("mobile.work.removed", { text }) },
+  same: { sign: " ", ink: "dim", say: (text) => text }
+}
 
 export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; messages: ReadonlyArray<Message> | undefined; onReload: () => void; onAsk: (text: string) => void }) {
   const { agents, device } = useLink()
@@ -33,10 +48,6 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
   if (messages === undefined) return <SkeletonRows count={4} label={t("mobile.work.loading")} />
   if (groups.length === 0) return <Empty title={t("mobile.work.noChangesTitle")} body={t("mobile.work.noChangesBody")} />
 
-  const rows: Array<{ key: string; head?: ChangeGroup; file?: { group: ChangeGroup; f: ChangeGroup["files"][number] } }> = groups.flatMap((g) => [
-    { key: `h-${g.turnId}`, head: g },
-    ...g.files.map((f) => ({ key: `${g.turnId}-${f.path}`, file: { group: g, f } }))
-  ])
   const index = open ? all.findIndex((x) => x.group.turnId === open.group.turnId && x.path === open.path) : -1
 
   return (
@@ -55,27 +66,27 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
           }}
         />
       )}
-      <FlatList
-        data={rows}
-        keyExtractor={(r) => r.key}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) =>
-          item.head ? (
+      <ScrollView contentContainerStyle={styles.list}>
+        {groups.map((g) => (
+          <View key={g.turnId} style={styles.group}>
             <View style={styles.head}>
-              <T kind="label" strong="semibold" tone="muted" style={ui.grow} accessibilityRole="header">
-                {t(item.head.reverted ? "mobile.work.replyUndone" : "mobile.work.reply", { time: formatTime(item.head.at), name: nameOf(item.head.agentId) })}
+              <T kind="section" strong="semibold" tone="secondary" style={ui.grow} accessibilityRole="header" numberOfLines={1}>
+                {t(g.reverted ? "mobile.work.replyUndone" : "mobile.work.reply", { time: formatTime(g.at), name: nameOf(g.agentId) })}
               </T>
-              {!item.head.reverted && (
-                <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.work.replyMore", { time: formatTime(item.head.at) })} onPress={() => setMenu(item.head)} hitSlop={space.m} style={styles.headMore}>
+              {!g.reverted && (
+                <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.work.replyMore", { time: formatTime(g.at) })} onPress={() => setMenu(g)} hitSlop={space.m} style={styles.headMore}>
                   <Dots size={16} color={color.muted} />
                 </Pressable>
               )}
             </View>
-          ) : item.file ? (
-            <ChangeRow f={item.file.f} onPress={() => setOpen({ group: item.file!.group, path: item.file!.f.path })} />
-          ) : null
-        }
-      />
+            <Card divided inset={INSET}>
+              {g.files.map((f) => (
+                <ChangeRow key={f.path} f={f} onPress={() => setOpen({ group: g, path: f.path })} />
+              ))}
+            </Card>
+          </View>
+        ))}
+      </ScrollView>
       <Sheet open={menu !== undefined} onClose={() => setMenu(undefined)} title={menu ? t("mobile.work.reply", { time: formatTime(menu.at), name: nameOf(menu.agentId) }) : ""} closeLabel={t("mobile.cancel")}>
         <Button
           variant="secondary"
@@ -125,34 +136,27 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
 
 function ChangeRow({ f, onPress }: { f: ChangeGroup["files"][number]; onPress: () => void }) {
   const folder = folderOf(f.path)
-  const tone = f.status === "added" ? color.success : f.status === "deleted" ? color.danger : color.warning
+  const tone = STATE_TONE[f.status]
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t("mobile.work.changeRow", { state: t(`mobile.work.state.${f.status}`), name: baseName(f.path), folder: folder || "/", added: f.added, removed: f.removed })}
+    <Row
+      title={baseName(f.path)}
+      sub={folder ? shortFolder(folder) : undefined}
+      label={t("mobile.work.changeRow", { state: t(`mobile.work.state.${f.status}`), name: baseName(f.path), folder: folder || "/", added: f.added, removed: f.removed })}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
-    >
-      <View style={[styles.badge, { borderColor: tone }]}>
-        <T kind="label" strong="bold" style={{ color: tone }}>
-          {BADGE[f.status]}
-        </T>
-      </View>
-      <View style={ui.grow}>
-        <T kind="body" strong="medium" numberOfLines={1}>
-          {baseName(f.path)}
-        </T>
-        {folder ? (
-          <T kind="small" tone="muted" numberOfLines={1}>
-            {shortFolder(folder)}
+      lead={
+        <Tile tint={tone.tint}>
+          <T kind="label" strong="bold" tone={tone.ink}>
+            {BADGE[f.status]}
           </T>
-        ) : null}
-      </View>
-      <T kind="small" style={styles.counts}>
-        <T kind="small" tone="success">{`+${f.added}`}</T>
-        <T kind="small" tone="danger">{` −${f.removed}`}</T>
-      </T>
-    </Pressable>
+        </Tile>
+      }
+      trailing={
+        <T kind="small" style={styles.counts}>
+          <T kind="small" tone="success">{`+${f.added}`}</T>
+          <T kind="small" tone="danger">{` −${f.removed}`}</T>
+        </T>
+      }
+    />
   )
 }
 
@@ -196,22 +200,19 @@ function DiffScreen({ open, index, count, onMove, onClose, chatTitle }: { open: 
   return (
     <Modal visible animationType="slide" presentationStyle={Platform.OS === "ios" ? "fullScreen" : undefined} onRequestClose={onClose}>
       <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
-        <View style={[styles.top, { paddingTop: insets.top + space.s }]}>
-          <BackButton place={t("mobile.work.changes")} onPress={onClose} />
-          <View style={ui.grow} accessible accessibilityRole="header" accessibilityLabel={open.path}>
-            <T kind="lead" strong="semibold" numberOfLines={1}>
-              {baseName(open.path)}
-            </T>
-            <T kind="small" tone="muted" numberOfLines={1}>
-              {folderOf(open.path) || chatTitle}
-            </T>
-          </View>
-          <Pressable accessibilityRole="switch" accessibilityLabel={t("mobile.work.lineNumbers")} accessibilityState={{ checked: numbers }} onPress={() => setNumbers((n) => !n)} hitSlop={space.s} style={[styles.toggle, numbers && { backgroundColor: color.accentSoft }]}>
-            <T kind="label" strong="semibold" tone={numbers ? "accentText" : "secondary"}>
-              #
-            </T>
-          </Pressable>
-        </View>
+        <BackTop
+          place={t("mobile.work.whatChanged")}
+          onBack={onClose}
+          title={baseName(open.path)}
+          sub={folderOf(open.path) || chatTitle}
+          actions={
+            <Pressable accessibilityRole="switch" accessibilityLabel={t("mobile.work.lineNumbers")} accessibilityState={{ checked: numbers }} onPress={() => setNumbers((n) => !n)} hitSlop={(size.touch - size.pill) / 2} style={[styles.toggle, numbers && ui.selected]}>
+              <T kind="label" strong="semibold" tone={numbers ? "text" : "secondary"}>
+                #
+              </T>
+            </Pressable>
+          }
+        />
         {turn === undefined ? (
           <SkeletonRows count={3} label={t("mobile.work.loading")} />
         ) : turn === "failed" ? (
@@ -235,12 +236,12 @@ function DiffScreen({ open, index, count, onMove, onClose, chatTitle }: { open: 
                         // biome-ignore lint/suspicious/noArrayIndexKey: a hunk's lines are in place
                         key={j}
                         accessible
-                        accessibilityLabel={l.kind === "add" ? t("mobile.work.added", { text: l.text }) : l.kind === "del" ? t("mobile.work.removed", { text: l.text }) : l.text}
-                        style={[styles.line, l.kind === "add" && { backgroundColor: color.addSoft }, l.kind === "del" && { backgroundColor: color.delSoft }]}
+                        accessibilityLabel={LINE_TONE[l.kind].say(l.text)}
+                        style={[styles.line, { backgroundColor: LINE_TONE[l.kind].wash }]}
                       >
                         {numbers ? <T kind="small" tone="dim" style={[styles.mono, styles.num]}>{String((l.kind === "del" ? l.old : l.new) ?? "")}</T> : null}
-                        <T kind="small" tone={l.kind === "add" ? "success" : l.kind === "del" ? "danger" : "dim"} style={styles.mono}>
-                          {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
+                        <T kind="small" tone={LINE_TONE[l.kind].ink} style={styles.mono}>
+                          {LINE_TONE[l.kind].sign}
                         </T>
                         <T kind="small" style={styles.mono}>
                           {l.text || " "}
@@ -267,19 +268,17 @@ function DiffScreen({ open, index, count, onMove, onClose, chatTitle }: { open: 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  top: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.top, paddingHorizontal: margin.list, paddingBottom: space.s },
-  list: { paddingBottom: space.xxl },
-  head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: margin.list, paddingTop: space.l, paddingBottom: space.xs },
+  list: { paddingHorizontal: margin.list, paddingBottom: space.xxl, gap: space.l },
+  group: { gap: space.xs },
+  head: { flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.xs },
   headMore: { minWidth: size.touch, minHeight: size.touch, alignItems: "center", justifyContent: "center" },
-  row: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.row, paddingHorizontal: margin.list },
-  badge: { width: space.xxl, height: space.xxl, borderRadius: radius.control / 2, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   counts: { fontVariant: ["tabular-nums"] },
   well: { gap: space.xs, padding: space.m, borderRadius: radius.control, backgroundColor: color.frame },
   mono: { fontFamily: MONO },
-  toggle: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.surface },
+  toggle: { width: size.pill, height: size.pill, borderRadius: size.pill / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   diff: { paddingVertical: space.s, gap: space.s },
   gap: { paddingHorizontal: margin.list, paddingVertical: space.xs },
-  hunk: { flexGrow: 0, backgroundColor: color.frame },
+  hunk: { flexGrow: 0, marginHorizontal: margin.list, borderRadius: radius.control, borderWidth: 1, borderColor: color.border, backgroundColor: color.code },
   hunkInner: { paddingVertical: space.xs },
   line: { flexDirection: "row", gap: space.s, paddingHorizontal: space.m, minHeight: type.small.lineHeight },
   num: { minWidth: space.xxl + space.s, textAlign: "right" },

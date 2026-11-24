@@ -34,7 +34,7 @@ export function WhoAnswers({ open, onClose, choices, agents, recommended, chosen
                 onChoose(a)
                 onClose()
               }}
-              style={({ pressed }) => [styles.row, picked && { backgroundColor: color.accentSoft }, { opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.row, picked && ui.selected, { opacity: pressed ? 0.85 : 1 }]}
             >
               <Face tone={toneOf(a, agents)} size={face.xl} />
               <View style={ui.grow}>

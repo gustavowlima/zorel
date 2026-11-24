@@ -4,26 +4,27 @@
 // place (keychain still loading, not connected, removed) and the box that starts a conversation.
 import type { Agent, Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { formatAge, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
 import { Redirect, router } from "expo-router"
 import { createContext, forwardRef, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 import { Composer } from "./composer.tsx"
-import { Face, toneOf } from "./face.tsx"
+import { Face, type FaceState, toneOf } from "./face.tsx"
 import { Dot } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { createChat, listChats } from "./server.ts"
 import { color, face, margin, space } from "./theme.ts"
-import { Button, Empty, T, styles as ui, type ViewRef } from "./ui.tsx"
-import { newChatChoices, previewOf, rowAgent, rowState } from "./view.ts"
+import { rowTime } from "./rows.ts"
+import { Button, Empty, Row, T, type Tone, type ViewRef } from "./ui.tsx"
+import { newChatChoices, previewOf, type RowState, rowAgent, rowState } from "./view.ts"
 import { WhoAnswers } from "./who.tsx"
 
 const RETRY_MS = 5000
 
 // Where a conversation was opened from: its back button says so ("Back to Home").
-export type From = "home" | "recent" | "pending"
+export type From = "home" | "recent" | "pending" | "agents"
 export const placeName = (from: string | undefined) =>
-  from === "home" ? t("mobile.home.title") : from === "pending" ? t("mobile.pending.title") : t("mobile.recent.title")
+  from === "home" ? t("mobile.home.title") : from === "pending" ? t("mobile.pending.title") : from === "agents" ? t("mobile.agents.title") : t("mobile.recent.title")
 export const openChat = (id: string, from: From, first?: string) =>
   router.push({ pathname: "/chat/[id]", params: first === undefined ? { id, from } : { id, from, first } })
 
@@ -81,55 +82,56 @@ export function PlaceGate({ children }: { children: ReactNode }) {
   return children
 }
 
-// A conversation's row (design spec §5.4): face (ring when working, amber dot when waiting), title, time, a state line
-// when there's news, the preview with who wrote it, a blue dot when unread.
+// A conversation's row (frames 02, 05): face (ring when working, amber dot when waiting), title, a sub line (what's
+// happening when there's news, else the preview with who wrote it), and at the right the time over a state dot
+// (amber waiting, blue working or unread).
+type Look = { readonly line: () => string; readonly ink: Tone; readonly face: FaceState; readonly dot?: string }
+const LOOK: Record<RowState, (status: ChatStatus | undefined) => Look> = {
+  waiting: () => ({ line: () => t("mobile.state.waiting"), ink: "warning", face: "waiting", dot: color.warning }),
+  running: (s) => ({ line: () => s?.label || t("mobile.state.running"), ink: "muted", face: "working", dot: color.accent }),
+  failed: () => ({ line: () => t("mobile.state.failed"), ink: "danger", face: "idle" })
+}
+
 export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: ChatStatus | undefined; agents: ReadonlyArray<Agent>; from: From }) {
   const agent = rowAgent(chat, status, agents)
   const state = rowState(status)
+  const look = state ? LOOK[state](status) : undefined
   const preview = previewOf(chat, agents)
   const title = chat.title || t("mobile.recent.untitled")
-  const time = chat.lastAt ? formatAge(chat.lastAt) : ""
-  const line = state === "waiting" ? t("mobile.state.waiting") : state === "running" ? status?.label || t("mobile.state.running") : state === "failed" ? t("mobile.state.failed") : undefined
-  const ink = state === "waiting" ? "warning" : state === "running" ? "accentText" : "danger"
+  const time = rowTime(chat.lastAt ?? undefined)
   const previewText = preview ? (preview.by ? t("mobile.recent.by", { name: preview.by, text: preview.text }) : preview.text) : ""
-  const label = [title, agent?.name, line, time, status?.unread ? t("mobile.recent.unread") : undefined].filter(Boolean).join(", ")
+  const sub = look?.line() || previewText
+  const dot = look?.dot ?? (status?.unread ? color.accent : undefined)
+  const label = [title, agent?.name, look?.line(), time, status?.unread ? t("mobile.recent.unread") : undefined].filter(Boolean).join(", ")
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={previewText || undefined}
+    <Row
+      title={title}
+      sub={sub}
+      subTone={look?.ink ?? "muted"}
+      label={label}
+      hint={look ? previewText || undefined : undefined}
       onPress={() => openChat(chat.id, from)}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
-    >
-      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state={state === "running" ? "working" : state === "waiting" ? "waiting" : "idle"} />
-      <View style={[ui.grow, styles.rowBody]}>
-        <View style={styles.rowTop}>
-          <T kind="lead" strong="semibold" numberOfLines={1} style={ui.grow}>
-            {title}
-          </T>
-          <T kind="small" tone="muted">
-            {time}
-          </T>
-        </View>
-        {line && (
-          <View style={styles.rowTop}>
-            <Dot size={6} color={color[ink]} />
-            <T kind="small" tone={ink} numberOfLines={1} style={ui.grow}>
-              {line}
+      lead={<Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={look?.face ?? "idle"} />}
+      trailing={
+        time || dot ? (
+          <View style={styles.end}>
+            <T kind="small" tone="dim">
+              {time}
             </T>
+            {dot ? <Dot size={8} color={dot} /> : null}
           </View>
-        )}
-        {previewText ? (
-          <View style={styles.rowTop}>
-            <T kind="body" tone="muted" numberOfLines={1} style={ui.grow}>
-              {previewText}
-            </T>
-            {status?.unread && <Dot size={10} color={color.accent} />}
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
+        ) : null
+      }
+    />
   )
+}
+
+// The box's hint per place (frames 02, 05).
+const PLACEHOLDER: Record<From, () => string> = {
+  home: () => t("mobile.home.placeholder"),
+  recent: () => t("mobile.recent.placeholder"),
+  pending: () => t("mobile.chat.placeholderNew"),
+  agents: () => t("mobile.chat.placeholderNew")
 }
 
 // The box at the bottom of Home and Recentes: a new conversation with the agent used last, or the one chosen in "Who
@@ -166,7 +168,7 @@ export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly te
           {t("mobile.home.startFailed")}
         </T>
       )}
-      <Composer ref={ref} placeholder={t("mobile.chat.placeholderNew")} who={chosen} agents={agents} onWho={() => setPicking(true)} onSend={start} disabled={!chosen || starting} fill={fill} />
+      <Composer ref={ref} placeholder={PLACEHOLDER[from]()} who={chosen} agents={agents} onWho={() => setPicking(true)} onSend={start} disabled={!chosen || starting} fill={fill} />
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={choices} agents={agents} recommended={choices[0]} chosen={chosen} onChoose={setPicked} />
     </>
   )
@@ -174,8 +176,6 @@ export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly te
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  row: { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin.list, paddingVertical: space.m },
-  rowBody: { gap: space.xs / 2 },
-  rowTop: { flexDirection: "row", alignItems: "center", gap: space.s },
+  end: { alignSelf: "stretch", alignItems: "flex-end", justifyContent: "center", gap: space.xs },
   error: { paddingHorizontal: margin.list, paddingBottom: space.xs }
 })
