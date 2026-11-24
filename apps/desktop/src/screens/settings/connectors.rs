@@ -162,15 +162,16 @@ pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
     }
 }
 
-/// A catalog card of the grid: the layout card at the card radius, its tile and Connect on top, name and line under.
+/// A catalog card of the grid: a wide card, the tile at the start, the name over what it reaches, Connect at the end.
 fn conn_card(p: &theme::tokens::Palette) -> Div {
     crate::ui::layout::card(p)
         .rounded(px(crate::theme::tokens::RADIUS_ROW))
-        .p(px(space::X5))
+        .px(px(space::X4))
+        .py(px(space::X3_5))
         .flex()
-        .flex_col()
-        .gap(px(space::X4))
-        .min_h(px(crate::theme::tokens::CONN_CARD_H))
+        .items_center()
+        .gap(px(space::X3_5))
+        .min_h(px(crate::theme::tokens::CONN_ROW_H))
 }
 
 /// A connected row: its tile, the name over what it reaches, then its state and its one action.
@@ -488,6 +489,8 @@ impl Settings {
             .collect();
         // The catalog not connected yet, as cards.
         let token_for = self.connectors.token_for;
+        // The token box of the connector being connected: one panel above the grid, never inside a card.
+        let mut token_panel: Option<AnyElement> = None;
         let cards: Vec<AnyElement> = CATALOG
             .iter()
             .filter(|c| !connected.iter().any(|(x, _)| x.id == c.id))
@@ -558,17 +561,34 @@ impl Settings {
                     }))
                     .into_any_element()
                 });
-                // Centred: the tile, the name and what it reaches, then Connect, one under the other.
+                if let Some(field) = field {
+                    token_panel = Some(
+                        crate::ui::layout::card(p)
+                            .rounded(px(crate::theme::tokens::RADIUS_ROW))
+                            .p(px(space::X4))
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::X3))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(space::X3))
+                                    .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
+                                    .child(div().font_weight(FontWeight::SEMIBOLD).child(c.name)),
+                            )
+                            .child(field)
+                            .into_any_element(),
+                    );
+                }
                 conn_card(p)
-                    .items_center()
-                    .text_center()
                     .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .items_center()
+                            .min_w_0()
                             .child(
                                 div()
                                     .type_size(TypeScale::Body)
@@ -583,7 +603,6 @@ impl Settings {
                             ),
                     )
                     .children(connect)
-                    .children(field)
                     .into_any_element()
             })
             .collect();
@@ -624,7 +643,12 @@ impl Settings {
                 t!("connectors.groupAvailable").into_owned(),
                 None,
                 None,
-                div().grid().grid_cols(3).gap(px(space::X3)).children(cards),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X3))
+                    .children(token_panel)
+                    .child(div().grid().grid_cols(2).gap(px(space::X3)).children(cards)),
                 p,
             ))
             .child(self.custom_connectors(window, cx))

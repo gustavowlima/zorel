@@ -9,7 +9,7 @@ use crate::screens::agents::used_by;
 use crate::screens::settings::Section;
 use crate::state::{remote::Remote, store::Method};
 use crate::ui::icon::{self, icon};
-use crate::ui::layout::{self, power_lead, power_row};
+use crate::ui::layout::{self, power_row};
 use crate::ui::segmented::OnPick;
 use crate::ui::switch::{self, OnToggle};
 use crate::ui::type_scale::{Step as TypeScale, TypeStep};
@@ -189,7 +189,7 @@ impl AgentPage {
             )
         };
         let lead =
-            |glyph: IconName| power_lead(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p);
+            |glyph: IconName| icon::tile(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p);
         let mut rows = vec![power_row(
             lead(IconName::Brain),
             t!("agent.mem.learns").into_owned(),
@@ -345,7 +345,7 @@ impl AgentPage {
                     .cursor_pointer()
                     .hover(|d| d.bg(p.bg_control))
                     .child(power_row(
-                        power_lead(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p),
+                        icon::tile(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p),
                         title,
                         hint,
                         control,

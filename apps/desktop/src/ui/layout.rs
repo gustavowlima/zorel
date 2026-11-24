@@ -84,19 +84,6 @@ pub fn power_row(
         .into_any_element()
 }
 
-/// An icon in the capsule tile of a power row (the prototype's `zd-power-lead`): a 32px circle on the control tone.
-pub fn power_lead(icon_el: AnyElement, p: &Palette) -> AnyElement {
-    div()
-        .size(px(space::X8))
-        .rounded_full()
-        .bg(p.bg_control)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon_el)
-        .into_any_element()
-}
-
 /// A card of rows on the surface, a hairline between them that starts `left` px in and stops `right` px short, inside
 /// `pad` px of card padding. Every list of rows (settings' groups, an agent's tools, the memory card) is this one.
 pub fn divided_card(rows: Vec<AnyElement>, p: &Palette, pad: f32, left: f32, right: f32) -> Div {

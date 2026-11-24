@@ -207,9 +207,9 @@ impl Settings {
             .flatten()
             .map(|pr| {
                 let b = pr["bytes"].as_f64().unwrap_or(0.);
-                let named = pr["id"].as_str().is_some();
+                let id = pr["id"].as_str();
                 meter_row(
-                    if named {
+                    if id.is_some() {
                         IconName::Folder
                     } else {
                         IconName::MessageCircle
@@ -533,6 +533,7 @@ fn meter_row(
     fill: f64,
     p: &Palette,
 ) -> AnyElement {
+    let key = format!("storage-bar-{name}-{size}");
     div()
         .flex()
         .flex_col()
@@ -564,14 +565,6 @@ fn meter_row(
                         .child(div().type_size(Step::Small).text_color(p.text_muted).child(note)),
                 ),
         )
-        .child(
-            div().h(px(space::X1_5)).rounded_full().bg(p.bg_control).child(
-                div()
-                    .h_full()
-                    .rounded_full()
-                    .bg(p.accent)
-                    .w(relative(fill.clamp(0., 1.) as f32)),
-            ),
-        )
+        .child(crate::ui::meter::Meter::share(key, fill))
         .into_any_element()
 }

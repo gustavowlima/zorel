@@ -393,7 +393,7 @@ impl OwnComputer {
             at,
             pick,
         );
-        let lead = crate::ui::layout::power_lead(
+        let lead = crate::ui::icon::tile(
             icon(IconName::Server, icon::MD)
                 .text_color(p.text_secondary)
                 .into_any_element(),

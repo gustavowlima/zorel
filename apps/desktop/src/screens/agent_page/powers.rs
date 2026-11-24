@@ -24,7 +24,7 @@ use crate::screens::settings::{
 use crate::theme;
 use crate::ui::button::{Button, Size, Variant};
 use crate::ui::icon::{self, icon};
-use crate::ui::layout::{self, power_lead, power_row};
+use crate::ui::layout::{self, power_row};
 use crate::ui::segmented::{OnPick, Segmented};
 use crate::ui::space;
 use crate::ui::type_scale::{Step, TypeStep};
@@ -241,7 +241,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
     };
     let mut access_rows = vec![
         power_row(
-            power_lead(
+            icon::tile(
                 icon(IconName::SquareTerminal, icon::MD)
                     .text_color(if access == AgentAccess::Full {
                         p.warning
@@ -258,7 +258,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
             p,
         ),
         power_row(
-            power_lead(
+            icon::tile(
                 icon(IconName::Globe, icon::MD)
                     .text_color(p.text_secondary)
                     .into_any_element(),
@@ -271,7 +271,7 @@ pub fn view(powers: &Entity<Powers>, window: &mut Window, cx: &mut App) -> AnyEl
             p,
         ),
         power_row(
-            power_lead(
+            icon::tile(
                 icon(IconName::Compass, icon::MD)
                     .text_color(p.text_secondary)
                     .into_any_element(),

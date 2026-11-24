@@ -41,3 +41,16 @@ fn sized(icon: Icon, size: f32) -> Icon {
 fn dim(size: f32) -> Pixels {
     px(size)
 }
+
+/// An icon on a round tile of the control tone, 32px (the lead of a power row, a summary card, a memory row).
+pub fn tile(glyph: AnyElement, p: &crate::theme::tokens::Palette) -> AnyElement {
+    div()
+        .size(px(crate::ui::space::X8))
+        .rounded_full()
+        .bg(p.bg_control)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(glyph)
+        .into_any_element()
+}

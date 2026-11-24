@@ -178,7 +178,7 @@ impl Home {
                 .gap(px(space::X3))
                 .cursor_pointer()
                 .hover(|d| d.bg(p.bg_control))
-                .child(crate::ui::layout::power_lead(
+                .child(crate::ui::icon::tile(
                     crate::ui::icon::icon(glyph, crate::ui::icon::MD)
                         .text_color(tone)
                         .into_any_element(),
