@@ -12,6 +12,8 @@ pub(super) fn reply_frame(
     column: Vec<AnyElement>,
     p: &Palette,
 ) -> AnyElement {
+    // A thin line in the agent's colour runs from the face down the whole reply (the prototype's), so each turn reads as one block.
+    let line_hue = who.as_ref().map(|(_, _, hue, _)| *hue);
     let head = who.map(|(tone, name, _, model)| {
         div()
             .flex()
@@ -37,12 +39,26 @@ pub(super) fn reply_frame(
         .children(head)
         .child(
             div()
-                .flex()
-                .flex_col()
-                .min_w_0()
-                .gap(px(space::X2))
-                .pl(px(crate::ui::face::FACE_M) + px(space::X2))
-                .children(column),
+                .relative()
+                .children(line_hue.map(|hue| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(px(crate::ui::face::FACE_M / 2. - 1.))
+                        .w(px(2.))
+                        .rounded_full()
+                        .bg(crate::ui::motion::fade(hue, 0.5))
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .gap(px(space::X2))
+                        .pl(px(crate::ui::face::FACE_M) + px(space::X2))
+                        .children(column),
+                ),
         )
         .into_any_element()
 }

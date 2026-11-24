@@ -64,7 +64,9 @@
   },
   "src/screens/chat/reply.rs": {
     "px(1.)": 2,
-    "px(576.)": 1
+    "px(2.)": 1,
+    "px(576.)": 1,
+    "px(crate::ui::face::FACE_M / 2. - 1.)": 1
   },
   "src/screens/chat/side.rs": {
     "px(14.)": 1,

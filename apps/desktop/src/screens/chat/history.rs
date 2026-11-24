@@ -228,7 +228,7 @@ impl Feed {
                     .rounded_tr(px(tokens::RADIUS_DIALOG))
                     .rounded_bl(px(tokens::RADIUS_DIALOG))
                     .rounded_br(px(space::X1))
-                    .bg(p.bg_raised)
+                    .bg(p.bg_control)
                     .child(text),
             )
             .when(!m.attachments.is_empty(), |c| {

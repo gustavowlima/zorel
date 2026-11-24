@@ -323,17 +323,17 @@ impl ChatScreen {
                 }))
         });
         Self::sync_model(&store, &chat_id, &model, cx);
-        // Under the box: context and the model (Stop lives on the running reply).
+        // In the box, between + and send: the model and the context (Stop lives on the running reply).
         // The context is a signal the tools row reads, so the composer depends on it and not on the chat (the chat
         // keeps it current, see `context`). A chat has no access level: each agent works at its own (on its page).
         let usage: Signal<Option<crate::net::types::ContextUsage>> = Signal::new(None);
         let (tools, chat) = (model.clone(), cx.entity().downgrade());
         let usage_read = usage.clone();
         composer.update(cx, |c, _| {
-            c.set_tools(Rc::new(move |window, _| {
+            c.set_bar(Rc::new(move |window, _| {
                 let context = usage_read.with(|u| u.clone());
                 let meter = context::meter(chat.clone(), context, window);
-                // Under the box (prototype): the model, and at the far right the context ring.
+                // In the box (prototype): the model, and at the far right the context ring.
                 div()
                     .w_full()
                     .flex()
