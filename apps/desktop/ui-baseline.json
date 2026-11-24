@@ -14,6 +14,9 @@
   "src/screens/agent_page/activity.rs": {
     "px(space::X6 + space::X0_5 * 4.)": 1
   },
+  "src/screens/approval.rs": {
+    "px(18.)": 1
+  },
   "src/screens/browser.rs": {
     "px((f32::from(window.viewport_size().height) - 150.).max(200.) * 1.6)": 1,
     "px(120.)": 1,

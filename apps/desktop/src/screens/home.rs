@@ -14,9 +14,9 @@ mod scope;
 mod sections;
 pub mod your_day;
 
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
-use gpui_kit::{base::input::TextareaState, prelude::FluentBuilder, *};
+use gpui_kit::{prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::json;
 
@@ -99,7 +99,6 @@ pub struct Home {
     /// Today's last read failed (and none came before it): the brief says so, with Try again.
     today_failed: bool,
     /// An answer box per open question shown here.
-    answers: HashMap<String, Entity<TextareaState>>,
     /// Working now's rows, as a long list (ui/long_list): only the rows in view are built.
     working: LongList,
     /// When the engine last heard that the person is here (see `ping_activity`).
@@ -229,7 +228,6 @@ impl Home {
             model,
             today: None,
             today_failed: false,
-            answers: HashMap::new(),
             working: LongList::default(),
             activity: Activity::default(),
             _subscriptions: subscriptions,

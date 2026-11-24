@@ -57,69 +57,23 @@ pub(super) fn glyph_of(tool: &str) -> IconName {
     }
 }
 
-/// A step as the prototype's activity row: its glyph, its label and a status pill (icon and word, never colour alone).
-fn step_row(s: &Step, waits: bool, p: &Palette) -> AnyElement {
-    let label = s.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| {
-        if s.args.is_empty() {
-            s.tool.clone()
-        } else {
-            s.args.clone()
-        }
-    });
-    // (glyph, word, text, fill): amber only for "waiting for you".
-    let (glyph, word, ink, fill) = match (&s.status, waits && s.tool == "run") {
-        (_, true) => (
-            IconName::CircleAlert,
-            t!("approval.waiting").into_owned(),
-            p.warning,
-            p.wait_soft,
-        ),
-        (StepStatus::Error, _) => (
-            IconName::CircleX,
-            t!("activity.failedStep").into_owned(),
-            p.danger,
-            p.danger_soft,
-        ),
-        (StepStatus::Refused, _) => (
-            IconName::CircleAlert,
-            t!("activity.refusedStep").into_owned(),
-            p.warning,
-            p.wait_soft,
-        ),
-        (StepStatus::Ok, _) => (
-            IconName::Check,
-            t!("chat.step.done").into_owned(),
-            p.success,
-            p.success_soft,
-        ),
+/// A step's status as the prototype draws it on the timeline: a check on a green wash, a cross on a red one (never a
+/// plain tool glyph, the title says what it did).
+fn status_disc(status: &StepStatus, p: &Palette) -> AnyElement {
+    let (glyph, ink, fill) = match status {
+        StepStatus::Ok => (IconName::Check, p.success, p.success_soft),
+        StepStatus::Error => (IconName::X, p.danger, p.danger_soft),
+        StepStatus::Refused => (IconName::Clock, p.warning, p.wait_soft),
     };
     div()
+        .size(px(space::X5))
+        .rounded_full()
+        .bg(fill)
         .flex()
         .items_center()
-        .gap(px(space::X2))
-        .min_h(px(tokens::CONTROL_H_SM))
-        .px(px(space::X2_5))
-        .rounded(px(tokens::RADIUS_ROW))
-        .bg(p.bg_control)
-        .type_size(TypeScale::Small)
-        .text_color(p.text_secondary)
-        .child(icon(glyph_of(&s.tool), icon::XS).text_color(p.text_muted))
-        .child(div().flex_1().min_w_0().truncate().child(label))
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(space::X1_5))
-                .h(px(space::X6))
-                .px(px(space::X2_5))
-                .rounded_full()
-                .bg(fill)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(ink)
-                .child(icon(glyph, icon::XS))
-                .child(word),
-        )
+        .justify_center()
+        .text_color(ink)
+        .child(icon(glyph, icon::XS))
         .into_any_element()
 }
 
@@ -139,17 +93,10 @@ impl Feed {
         key: &str,
         all: &[Step],
         took: Option<f64>,
-        waits: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let p = theme::palette(window);
-        // One step on its own (prototype): its row, with the status as a pill. A longer run stays a fold.
-        if let [one] = all
-            && one.tool != "thought"
-        {
-            return step_row(one, waits, p);
-        }
         let summed: Vec<Summed> = all
             .iter()
             .map(|s| Summed {
@@ -233,8 +180,14 @@ impl Feed {
                     }
                 })
                 .collect();
+            // Open, the steps sit in one card under the head (the prototype's), the trunk running inside it.
             motion::enter(
-                step_tree::list(rows),
+                crate::ui::layout::card(p)
+                    .rounded(px(tokens::RADIUS_CARD))
+                    .px(px(space::X2))
+                    .py(px(space::X2))
+                    .mt(px(space::X1_5))
+                    .child(step_tree::list(rows)),
                 SharedString::from(format!("fold-{key}")),
                 motion::MENU_IN_MS,
                 4.,
@@ -326,7 +279,7 @@ impl Feed {
         }
         step_tree::Row {
             key: key.to_string(),
-            icon: icon(glyph_of(&s.tool), icon::XS).into_any_element(),
+            icon: status_disc(&s.status, p),
             tone,
             title,
             facts: fact

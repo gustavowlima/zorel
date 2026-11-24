@@ -354,60 +354,107 @@ pub fn card_focus(
         name
     };
     let context = open.as_ref().map(|_| context_line(store, a));
+    let who_label = who.clone();
     let card = item(p, face_of(a, tone, face), who, context);
     let open_chat = open.map(|open| open_button(a, open));
     match (question, answer) {
         (true, Some(answer)) => {
+            // The prototype's question: an amber head (icon and "X asks you"), the question in bold, the ready answers
+            // as rows with a radio mark, then "Or type your own", the box and Skip / Send.
             let options = options_of(a);
-            let pills = options.iter().enumerate().map(|(n, o)| {
-                let (id, decide, o) = (a.id.clone(), decide.clone(), o.clone());
-                Button::new(SharedString::from(format!("option-{}-{n}", a.id)), o.clone())
-                    .variant(Variant::Secondary)
-                    .size(Size::Sm)
-                    .round()
-                    .on_click(move |_, window, cx| decide(id.clone(), "approved", Some(o.clone()), window, cx))
-            });
-            card.child(
+            let rows = options.iter().enumerate().map(|(n, o)| {
+                let (id, decide, label) = (a.id.clone(), decide.clone(), o.clone());
                 div()
-                    .type_step(Step::Lead)
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(a.summary.clone()),
-            )
-            .when(!options.is_empty(), |c| {
-                c.child(div().flex().flex_wrap().gap(px(space::X1_5)).children(pills))
-            })
-            // The answer on one line with its actions; it grows as you write.
-            .child(
-                div()
+                    .id(SharedString::from(format!("option-{}-{n}", a.id)))
+                    .test_support()
+                    .role(Role::Button)
+                    .aria_label(o.clone())
                     .flex()
-                    .items_end()
-                    .gap(px(space::X2))
+                    .items_center()
+                    .gap(px(space::X3))
+                    .px(px(space::X3_5))
+                    .py(px(space::X2_5))
+                    .rounded(px(crate::theme::tokens::RADIUS_ITEM))
+                    .bg(p.bg_control)
+                    .cursor_pointer()
+                    .hover(|d| d.bg(p.bg_control_hover))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(18.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(p.text_dim),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(crate::ui::field::area(Textarea::new(answer), p)),
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(o.clone()),
                     )
-                    .child(decision(
-                        &a.id,
-                        &decide,
-                        "skip",
-                        t!("question.skip").into_owned(),
-                        Variant::Ghost,
-                        "denied",
-                        None,
-                    ))
-                    .child(decision(
-                        &a.id,
-                        &decide,
-                        "send",
-                        t!("question.send").into_owned(),
-                        Variant::Primary,
-                        "approved",
-                        Some(answer.clone()),
-                    )),
-            )
-            .children(open_chat.map(|b| div().flex().child(b)))
+                    .on_click(move |_, window, cx| decide(id.clone(), "approved", Some(label.clone()), window, cx))
+            });
+            layout::card(p)
+                .px(px(space::X6))
+                .py(px(space::X5))
+                .flex()
+                .flex_col()
+                .gap(px(space::X3))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .type_size(Step::Small)
+                        .text_color(p.warning)
+                        .child(crate::ui::icon::icon(IconName::TriangleAlert, crate::ui::icon::XS))
+                        .child(who_label),
+                )
+                .child(
+                    div()
+                        .type_step(Step::Lead)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(a.summary.clone()),
+                )
+                .when(!options.is_empty(), |c| {
+                    c.child(div().flex().flex_col().gap(px(space::X1_5)).children(rows))
+                })
+                .when(!options.is_empty(), |c| {
+                    c.child(
+                        div()
+                            .type_size(Step::Small)
+                            .text_color(p.text_muted)
+                            .child(t!("question.other").into_owned()),
+                    )
+                })
+                .child(crate::ui::field::area(Textarea::new(answer), p))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .children(open_chat)
+                        .child(div().flex_1())
+                        .child(decision(
+                            &a.id,
+                            &decide,
+                            "skip",
+                            t!("question.skip").into_owned(),
+                            Variant::Ghost,
+                            "denied",
+                            None,
+                        ))
+                        .child(decision(
+                            &a.id,
+                            &decide,
+                            "send",
+                            t!("question.send").into_owned(),
+                            Variant::Primary,
+                            "approved",
+                            Some(answer.clone()),
+                        )),
+                )
         }
         _ => {
             let folder = a

@@ -183,8 +183,6 @@ impl Feed {
         let pieces = steps::interleave(&text, &work, |s| s.at.map(|a| a.max(0.) as usize));
         let groups = pieces.iter().filter(|p| matches!(p, Piece::Steps(_))).count();
         let mut first = true;
-        // The turn waits on a decision (the tray): its command row says so.
-        let waits = self.waits_on_you(m.turn_id.as_deref());
         for (n, piece) in pieces.into_iter().enumerate() {
             match piece {
                 Piece::Text(text) => {
@@ -202,7 +200,7 @@ impl Feed {
                     } else {
                         Some(all.iter().filter_map(|s| s.ms).sum())
                     };
-                    column.push(self.activity(&format!("{}-g{n}", m.id), &all, took, waits, window, cx));
+                    column.push(self.activity(&format!("{}-g{n}", m.id), &all, took, window, cx));
                 }
             }
         }

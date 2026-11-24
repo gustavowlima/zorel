@@ -2,15 +2,12 @@
 // the brief ("Since your last brief"), the badges beside the greeting and "Start here". Which of them show, and how, is
 // decided in zorel_model::home::feed; the brief's rules (dots, which page a run opens) in zorel_model::home::brief.
 // This file only draws a decided state and sends the person's presses on.
-use std::rc::Rc;
-
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::json;
 use zorel_model::home::{
     brief::{self, Dot},
     feed::{Brief, Facts, Shown, brief_rows},
-    inbox,
 };
 
 use super::Home;
@@ -21,7 +18,6 @@ use crate::{
     net::types::{Chat, ChatStatus, Routine, RoutineRun},
     route::Route,
     runtime,
-    screens::approval,
     state::store::Store,
     theme::tokens::{self, Palette},
     ui::{
@@ -269,61 +265,42 @@ impl Home {
         }
         let project = self.scope.read(cx).project_id();
         let approvals = self.store.read(cx).needs_you_in(project);
-        let (count, all_link) = needs_you_plan(approvals.len(), project.is_some());
-        let see_all = all_link.then(|| {
-            Button::new("see-all", t!("home.seeAll", count = approvals.len()).into_owned())
-                .variant(Variant::Ghost)
-                .size(Size::Sm)
-                .on_click(cx.listener(|this, _, _, cx| this.go(Route::Inbox, cx)))
-                .into_any_element()
-        });
-        let mut cards: Vec<AnyElement> = Vec::new();
-        for a in approvals.iter().take(count) {
-            let answer =
-                approval::is_question(a).then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
-            let store = self.store.clone();
-            let decide: approval::Decide = Rc::new(move |id, outcome, reason, _, cx| {
-                store.update(cx, |s, cx| s.decide(id, outcome, reason, cx));
-            });
-            let view = cx.entity().downgrade();
-            let open: approval::OpenChat = Rc::new(move |chat_id, _, cx| {
-                let _ = view.update(cx, |this, cx| this.go(Route::Chat { id: chat_id, at: None }, cx));
-            });
-            let card = if inbox::is_ask_me(a) {
-                approval::ask_card(
-                    a,
-                    &self.store,
-                    decide,
-                    Some(open),
-                    approval::CardFace::Large,
-                    window,
-                    cx,
-                )
-            } else {
-                let name = self.store.read(cx).agent_name(a.agent_id.as_deref());
-                let details = approval::details(a, &name, window, cx);
-                approval::card(
-                    a,
-                    self.store.read(cx),
-                    answer.as_ref(),
-                    decide,
-                    approval::Place {
-                        open: Some(open),
-                        face: approval::CardFace::Large,
-                    },
-                    &details,
-                    window,
-                )
-            };
-            cards.push(card.into_any_element());
+        // Home is a summary: one line per request (who asks, what), the whole card is decided in Pending.
+        if !approvals.is_empty() {
+            let store = self.store.read(cx);
+            let rows: Vec<AnyElement> = approvals
+                .iter()
+                .take(3)
+                .map(|a| {
+                    let tone = store.tone(a.agent_id.as_deref());
+                    let who = store.agent_name(a.agent_id.as_deref());
+                    let age = format::age(a.created_at, format::now_ms(), format::lang());
+                    NavRow::new(SharedString::from(format!("need-{}", a.id)), a.summary.clone())
+                        .in_card()
+                        .leading(
+                            AgentFace::new(SharedString::from(format!("need-face-{}", a.id)), tone).size(face::FACE_M),
+                        )
+                        .detail(format!("{who} · {age}"), Some(p.warning))
+                        .trailing(icon(IconName::ChevronRight, icon::SM).text_color(p.text_muted))
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Route::Inbox, cx)))
+                        .into_any_element()
+                })
+                .collect();
+            return layout::lead_section(
+                p,
+                title,
+                Some(layout::count_pill(p, approvals.len())),
+                Some(
+                    Button::new("see-all", t!("home.seeAll", count = approvals.len()).into_owned())
+                        .variant(Variant::Ghost)
+                        .size(Size::Sm)
+                        .on_click(cx.listener(|this, _, _, cx| this.go(Route::Inbox, cx)))
+                        .into_any_element(),
+                ),
+                crate::screens::settings::card(rows, space::X3, p),
+            );
         }
-        layout::lead_section(
-            p,
-            title,
-            Some(layout::count_pill(p, approvals.len())),
-            see_all,
-            div().flex().flex_col().gap(px(space::X3)).children(cards),
-        )
+        layout::lead_section(p, title, Some(layout::count_pill(p, 0)), None, div())
     }
 
     // Chats an agent works in now, each with its face and what it does: a long list (ui/long_list) in a box as tall as its
@@ -579,16 +556,6 @@ impl Home {
     }
 }
 
-/// How many approval cards "Needs you" builds, and whether it links to the inbox. Inside a project it shows every one:
-/// the inbox is not filtered by project, so a link there would not match the count. Outside it, two cards and a link past two.
-fn needs_you_plan(total: usize, in_project: bool) -> (usize, bool) {
-    if in_project {
-        (total, false)
-    } else {
-        (total.min(2), total > 2)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, rc::Rc};
@@ -777,20 +744,5 @@ mod tests {
             !harness::frame(cx, window, |w| w.try_find("home-start-build".to_string()).is_some()),
             "and no build button"
         );
-    }
-
-    /// Inside a project every approval of it is on screen and there is no link to the inbox, which lists them all.
-    #[test]
-    fn a_project_needs_you_shows_every_approval_and_no_link() {
-        assert_eq!(super::needs_you_plan(5, true), (5, false));
-        assert_eq!(super::needs_you_plan(0, true), (0, false));
-    }
-
-    /// Outside a project it keeps the first two and links to the inbox only past two.
-    #[test]
-    fn outside_a_project_needs_you_keeps_two_and_links_past_two() {
-        assert_eq!(super::needs_you_plan(5, false), (2, true));
-        assert_eq!(super::needs_you_plan(2, false), (2, false));
-        assert_eq!(super::needs_you_plan(0, false), (0, false));
     }
 }
