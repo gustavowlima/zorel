@@ -197,16 +197,21 @@ impl NavRow {
     }
 }
 
+/// A nav item's mark takes its text colour: secondary at rest, full when open or hovered.
+fn fg_color(lit: bool, p: &Palette) -> Rgba {
+    if lit { p.text } else { p.text_secondary }
+}
+
 impl RenderOnce for NavRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = theme::palette(window);
         let pointer = motion::pointer(&self.id, window, cx);
         let hovered = pointer.read(cx).hovered && !self.disabled;
-        // Open is the selection (the active control fill, no line); hover is the control wash. Each eases.
+        // Open is the selection (the island's 8% fill with its hairline rim); hover is the 5% wash. Each eases.
         let wash = match (self.active, hovered) {
-            (true, _) => p.control_active,
-            (false, true) => motion::fade(p.bg_control, 0.75),
-            (false, false) => motion::fade(p.bg_control, 0.),
+            (true, _) => p.select,
+            (false, true) => p.bg_hover,
+            (false, false) => motion::fade(p.bg_hover, 0.),
         };
         let bg = motion::color(&self.id, "wash", wash, window, cx);
         let lit = self.active || hovered;
@@ -217,7 +222,7 @@ impl RenderOnce for NavRow {
             window,
             cx,
         );
-        let mark_color = if lit { p.text } else { p.text_muted };
+        let mark_color = fg_color(lit, &p);
         let mark: Option<AnyElement> = self.leading.or_else(|| {
             self.icon
                 .map(|i| icon(i, icon::MD).text_color(mark_color).into_any_element())
@@ -305,9 +310,13 @@ impl RenderOnce for NavRow {
             .relative()
             .rounded(px(tokens::RADIUS_ROW))
             .bg(bg)
-            // No line; the transparent border keeps the row's inner metrics.
+            // The open row wears the hairline rim; the others keep a transparent border for the same inner metrics.
             .border_1()
-            .border_color(gpui_kit::transparent_black())
+            .border_color(if self.active {
+                p.border.into()
+            } else {
+                gpui_kit::transparent_black()
+            })
             // Its ghost follows the pointer: the row's own place stays open (it keeps its size).
             .when(self.lifted, |r| r.opacity(0.))
             .text_color(fg)
@@ -318,13 +327,13 @@ impl RenderOnce for NavRow {
                 if self.rail {
                     r.size(px(tokens::CONTROL_H)).justify_center() // the rail's square, as every rail item
                 } else {
-                    r.gap(px(space::X2_5))
+                    r.gap(px(space::X2_25))
                         .h(px(match (self.in_card, tall) {
                             (true, _) => tokens::ROW_H,
                             (false, true) => tokens::NAV_H_TALL,
                             (false, false) => tokens::NAV_H,
                         }))
-                        .pl(px(space::X2_5 + self.indent))
+                        .pl(px(space::X3 + self.indent))
                         .pr(px(space::X2))
                 }
             })

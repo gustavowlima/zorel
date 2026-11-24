@@ -4,6 +4,8 @@ pub const X0_5: f32 = 2.;
 pub const X1: f32 = 4.;
 pub const X1_5: f32 = 6.;
 pub const X2: f32 = 8.;
+/// The prototype's icon-to-label gap in a nav item.
+pub const X2_25: f32 = 9.;
 pub const X2_5: f32 = 10.;
 pub const X3: f32 = 12.;
 // Compensation: completes a scale value when the element already brings its own space (e.g. 14 + the row's 10 = X6).

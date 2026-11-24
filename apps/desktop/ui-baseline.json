@@ -455,7 +455,7 @@
   "src/ui/nav.rs": {
     "px(-2.)": 2,
     "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1,
-    "px(space::X2_5 + self.indent)": 1
+    "px(space::X3 + self.indent)": 1
   },
   "src/ui/orbit.rs": {
     "px(0.06 * d)": 1,
