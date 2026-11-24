@@ -141,7 +141,7 @@ export const en = {
     whoAnswers: "Who answers",
     searchAgents: "Search agents",
     addAgents: "Add agents",
-    nobody: "Nobody is in this chat yet. Pick who answers or add agents.",
+    nobody: "Nobody is in this chat yet. Pick who answers.",
     searchProjects: "Search projects",
     placeholder: "Ask anything, or call a teammate with @",
     todayFailed: "Couldn't load right now.",

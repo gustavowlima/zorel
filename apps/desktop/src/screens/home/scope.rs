@@ -13,7 +13,6 @@ use crate::{
     state::{crew, store::Store},
     theme::{self, tokens},
     ui::{
-        button::{Button, Size, Variant},
         face::{self, AgentFace},
         select::{Mark, OnPick, Select, SelectOption},
         space,
@@ -24,8 +23,6 @@ use crate::{
 pub enum ScopeEvent {
     /// The project or who answers changed.
     Changed,
-    /// The project has nobody in its chats yet: go to its page to add agents.
-    AddAgents,
 }
 
 impl EventEmitter<ScopeEvent> for HomeScope {}
@@ -196,17 +193,6 @@ impl HomeScope {
                         row = row.child(
                             Select::new("who-answers", t!("home.whoAnswers").into_owned(), options, single, pick)
                                 .search(t!("home.searchAgents").into_owned()),
-                        );
-                    }
-                    if in_project {
-                        let view = cx.entity().downgrade();
-                        row = row.child(
-                            Button::new("home-add-agents", t!("home.addAgents").into_owned())
-                                .variant(Variant::Secondary)
-                                .size(Size::Sm)
-                                .on_click(move |_, _, cx| {
-                                    let _ = view.update(cx, |_, cx| cx.emit(ScopeEvent::AddAgents));
-                                }),
                         );
                     }
                     row.into_any_element()

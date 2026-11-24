@@ -292,19 +292,13 @@ impl MemoryScreen {
             "user" => 1,
             _ => usize::MAX,
         };
-        let kept = |scope: Option<&str>| {
-            facts
-                .iter()
-                .filter(|m| matches!(m.state, MemoryState::Active) && scope.is_none_or(|s| m.scope == s))
-                .count()
-        };
         let view = cx.entity().downgrade();
         let tabs = Segmented::new(
             "memory-owners",
             t!("memory.title").into_owned(),
             vec![
-                format!("{} · {}", t!("memory.tab.all"), kept(None)).into(),
-                format!("{} · {}", t!("memory.tab.personal"), kept(Some("user"))).into(),
+                t!("memory.tab.all").into_owned().into(),
+                t!("memory.tab.personal").into_owned().into(),
             ],
             selected,
             Rc::new(move |ix, _, cx| {

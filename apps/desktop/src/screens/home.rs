@@ -144,16 +144,11 @@ impl Home {
             cx.subscribe(&store, |this, _, _: &StatusChanged, cx| this.refresh(cx)),
             // Another project or person answering: forget the model picked for the last one and the draft chat.
             // A project with nobody yet goes to its page, where agents are added.
-            cx.subscribe(&scope, |this, scope, event: &ScopeEvent, cx| match event {
+            cx.subscribe(&scope, |this, _, event: &ScopeEvent, cx| match event {
                 ScopeEvent::Changed => {
                     this.picked = None;
                     this.draft_chat = None;
                     cx.notify();
-                }
-                ScopeEvent::AddAgents => {
-                    if let Some(id) = scope.read(cx).project_id().map(str::to_string) {
-                        cx.emit(HomeEvent::Navigate(Route::Project { id }));
-                    }
                 }
             }),
             // The person is here when the window gains focus (the engine learns their day from it).

@@ -497,8 +497,10 @@ impl Composer {
             }
         });
         self.forced = None;
+        // After this update ends: the option may update the composer itself (+ › Call someone, Attach), and an entity
+        // cannot be updated while it is being updated (that closed the app).
         if let Some(run) = option.run {
-            run(window, cx);
+            window.defer(cx, move |window, cx| run(window, cx));
         }
         cx.notify();
     }
@@ -1337,6 +1339,36 @@ mod tests {
         cx.update(|cx| cx.set_global(Prefs::default()));
         let (window, composer) = composer_in(cx);
         assert!(typing_a_slash_opens_the_commands(cx, window, &composer));
+    }
+
+    // + › Call someone puts "@" in the box. The option updates the composer itself, so it must not run inside the
+    // update that picks it (an entity cannot be updated while it is being updated: that closed the app).
+    #[gpui_kit::test]
+    async fn the_plus_menus_call_someone_puts_an_at_in_the_box_without_a_nested_update(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Prefs::default()));
+        let (window, composer) = composer_in(cx);
+        let open = composer.clone();
+        cx.update_window(window.into(), move |_, window, cx| {
+            open.update(cx, |c, cx| {
+                c.focus(window, cx);
+                c.open_more(cx);
+            });
+        })
+        .expect("the window is open");
+        frame(cx, window);
+        let pick = composer.clone();
+        cx.update_window(window.into(), move |_, window, cx| {
+            // Call someone is the second option; picking it runs inside the composer's own update.
+            pick.update(cx, |c, cx| c.pick(Some(1), window, cx));
+        })
+        .expect("the window is open");
+        frame(cx, window);
+        let typed = cx
+            .update_window(window.into(), move |_, _, cx| {
+                composer.read(cx).text.read(cx).value().to_string()
+            })
+            .expect("the window is open");
+        assert_eq!(typed, "@");
     }
 
     /// Draws the window now, without the background work a frame would run (what the box shows while files are read).
