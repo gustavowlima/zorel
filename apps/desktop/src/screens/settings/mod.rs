@@ -1081,8 +1081,10 @@ impl Settings {
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(crate::theme::tokens::SETTINGS_CONTENT_W) + px(space::X7))
-                            .pr(px(space::X7))
+                            .max_w(px(crate::theme::tokens::SETTINGS_CONTENT_W) + px(space::X7) * 2.)
+                            // Centred in what the nav leaves, so a wide window has no empty right half.
+                            .mx_auto()
+                            .px(px(space::X7))
                             .pt(px(space::X6))
                             .pb(px(space::X6))
                             .flex()

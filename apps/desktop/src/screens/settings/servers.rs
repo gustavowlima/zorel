@@ -429,24 +429,25 @@ impl Settings {
                     p,
                 ))
             })
-            .child(
-                div().flex().child(
-                    Button::new("mcp-add-custom", t!("settings.addCustom").into_owned())
-                        .icon(IconName::Plus)
-                        .variant(Variant::Secondary)
-                        .size(Size::Sm)
-                        .on_click(cx.listener(|_, _, window, cx| {
-                            let settings = cx.entity();
-                            Settings::custom_connector_dialog(
-                                move |remote, name, target, env, cx| {
-                                    settings.update(cx, |this, cx| this.add_connector(remote, name, target, env, cx))
-                                },
-                                window,
-                                cx,
-                            )
-                        })),
-                ),
-            )
+            .into_any_element()
+    }
+
+    /// "Custom connector", the page's one way to add a server of your own: up in the intro's row, where it is seen.
+    pub(super) fn add_custom_button(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        Button::new("mcp-add-custom", t!("settings.addCustom").into_owned())
+            .icon(IconName::Plus)
+            .variant(Variant::Primary)
+            .size(Size::Sm)
+            .on_click(cx.listener(|_, _, window, cx| {
+                let settings = cx.entity();
+                Settings::custom_connector_dialog(
+                    move |remote, name, target, env, cx| {
+                        settings.update(cx, |this, cx| this.add_connector(remote, name, target, env, cx))
+                    },
+                    window,
+                    cx,
+                )
+            }))
             .into_any_element()
     }
 }

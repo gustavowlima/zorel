@@ -165,10 +165,10 @@ pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
 /// A catalog card of the grid: the layout card at the card radius, its tile and Connect on top, name and line under.
 fn conn_card(p: &theme::tokens::Palette) -> Div {
     crate::ui::layout::card(p)
+        .rounded(px(crate::theme::tokens::RADIUS_ROW))
         .p(px(space::X5))
         .flex()
         .flex_col()
-        .justify_between()
         .gap(px(space::X4))
         .min_h(px(crate::theme::tokens::CONN_CARD_H))
 }
@@ -588,6 +588,7 @@ impl Settings {
                     .into_any_element()
             })
             .collect();
+        let add_custom = self.add_custom_button(cx);
         // The prototype's page: the intro, then Connected (rows in one card), Available (a three-column grid), Custom.
         div()
             .flex()
@@ -595,9 +596,19 @@ impl Settings {
             .gap(px(space::X6))
             .child(
                 div()
-                    .type_size(TypeScale::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("connectors.intro").into_owned()),
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap(px(space::X4))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .type_size(TypeScale::Body)
+                            .text_color(p.text_muted)
+                            .child(t!("connectors.intro").into_owned()),
+                    )
+                    .child(div().flex_none().child(add_custom)),
             )
             .when_some(self.connectors.error.clone(), |d, e| {
                 d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
