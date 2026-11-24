@@ -558,19 +558,17 @@ impl Settings {
                     }))
                     .into_any_element()
                 });
+                // Centred: the tile, the name and what it reaches, then Connect, one under the other.
                 conn_card(p)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
-                            .children(connect),
-                    )
+                    .items_center()
+                    .text_center()
+                    .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
                     .child(
                         div()
                             .flex()
                             .flex_col()
+                            .flex_1()
+                            .items_center()
                             .child(
                                 div()
                                     .type_size(TypeScale::Body)
@@ -584,6 +582,7 @@ impl Settings {
                                     .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
                             ),
                     )
+                    .children(connect)
                     .children(field)
                     .into_any_element()
             })
