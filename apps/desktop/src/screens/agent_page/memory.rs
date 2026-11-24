@@ -9,7 +9,7 @@ use crate::screens::agents::used_by;
 use crate::screens::settings::Section;
 use crate::state::{remote::Remote, store::Method};
 use crate::ui::icon::{self, icon};
-use crate::ui::layout;
+use crate::ui::layout::{self, power_lead, power_row};
 use crate::ui::segmented::OnPick;
 use crate::ui::switch::{self, OnToggle};
 use crate::ui::type_scale::{Step as TypeScale, TypeStep};
@@ -119,26 +119,36 @@ fn first_line(text: &str) -> String {
 
 impl AgentPage {
     pub(super) fn memory(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let learning = self.learning(a, window, cx);
+        let p = theme::palette(window);
+        let overview = self.overview(a, window, cx);
         let places = self.places(a, window, cx);
-        let knowledge = self.knowledge(a, window, cx);
-        let notes = self.notes(a, window, cx);
         let skills = self.skills_tab(a, window, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(space::X6))
-            .child(learning)
-            .child(places)
-            .child(knowledge)
-            .child(notes)
+            .child(layout::section_note(
+                p,
+                t!("agent.mem.title").into_owned(),
+                t!("agent.mem.cardNote", name = a.name.clone()).into_owned(),
+                None,
+                overview,
+            ))
+            .child(layout::section_note(
+                p,
+                t!("agent.mem.whereTitle").into_owned(),
+                t!("agent.mem.whereNote").into_owned(),
+                None,
+                places,
+            ))
             .child(skills)
             .into_any_element()
     }
 
-    /// Whether the agent learns from its chats (applied at once). A chat learns only when every agent in it does, so a
-    /// teammate in one of its chats that doesn't learn is named.
-    fn learning(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The memory card: whether the agent learns from its chats (applied at once; a chat learns only when every agent in
+    /// it does, so a teammate that doesn't learn is named), its own work notes (a link to them in Memory) and its access
+    /// to Pages.
+    fn overview(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let learns = a.memory != AgentMemory::Read;
         let (store, id) = (self.store.clone(), a.id.clone());
@@ -163,11 +173,31 @@ impl AgentPage {
         } else {
             t!("agent.mem.readHint").into_owned()
         };
-        let blocker = {
+        let (blocker, notes) = {
             let s = self.store.read(cx);
-            rules::not_learning(&a.id, &s.agents, &s.chats.chats).map(|other| other.name.clone())
+            let scope = format!("agent:{}", a.id);
+            let notes = s
+                .memories
+                .iter()
+                .filter(|m| {
+                    m.scope == scope && matches!(m.kind, MemoryKind::Fact) && matches!(m.state, MemoryState::Active)
+                })
+                .count();
+            (
+                rules::not_learning(&a.id, &s.agents, &s.chats.chats).map(|other| other.name.clone()),
+                notes,
+            )
         };
-        let mut rows = vec![row(t!("agent.mem.learns").into_owned(), hint, control, p)];
+        let lead =
+            |glyph: IconName| power_lead(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p);
+        let mut rows = vec![power_row(
+            lead(IconName::Brain),
+            t!("agent.mem.learns").into_owned(),
+            hint,
+            control,
+            false,
+            p,
+        )];
         if let (true, Some(other)) = (learns, blocker) {
             rows.push(notice(
                 t!("agent.mem.sharedTitle").into_owned(),
@@ -175,11 +205,90 @@ impl AgentPage {
                 p,
             ));
         }
-        group(t!("agent.mem.title").into_owned(), rows, space::X3, p)
+        let own = format!("agent:{}", a.id);
+        let open_notes = Button::new(
+            SharedString::from(format!("agent-place-{own}")),
+            t!("agent.mem.notesLink").into_owned(),
+        )
+        .variant(Variant::Ghost)
+        .size(Size::Sm)
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(AgentPageEvent::Navigate(Route::Memory {
+                owner: Some(own.clone()),
+                pages: false,
+            }));
+        }));
+        rows.push(power_row(
+            lead(IconName::FileText),
+            t!("agent.mem.notes", name = a.name.clone()).into_owned(),
+            t!("agent.mem.notesHint", name = a.name.clone()).into_owned(),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .child(
+                    div()
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_muted)
+                        .child(tn("agent.mem.notesCount", notes as i64)),
+                )
+                .child(open_notes)
+                .into_any_element(),
+            false,
+            p,
+        ));
+        rows.push(power_row(
+            lead(IconName::FileText),
+            t!("agent.know.title").into_owned(),
+            self.knowledge_hint(a),
+            self.knowledge_control(a, cx),
+            false,
+            p,
+        ));
+        power_card(rows, p).into_any_element()
     }
 
-    /// Where what the agent keeps goes: about you, its project, its own notes, each with its count of facts. A row opens
-    /// that owner's tab in Memory.
+    /// What Pages access means at the level the agent has now.
+    fn knowledge_hint(&self, a: &Agent) -> String {
+        match a.knowledge {
+            AgentKnowledge::None => t!("agent.know.noneHint"),
+            AgentKnowledge::Read => t!("agent.know.readHint"),
+            AgentKnowledge::Write => t!("agent.know.writeHint"),
+        }
+        .into_owned()
+    }
+
+    /// The Pages access control: none, reads, reads and writes (written at once).
+    fn knowledge_control(&self, a: &Agent, _cx: &mut Context<Self>) -> AnyElement {
+        let at = match a.knowledge {
+            AgentKnowledge::None => 0,
+            AgentKnowledge::Read => 1,
+            AgentKnowledge::Write => 2,
+        };
+        let (store, id) = (self.store.clone(), a.id.clone());
+        let pick: OnPick = Rc::new(move |i, _, cx| {
+            let value = ["none", "read", "write"][i];
+            let path = format!("/api/agents/{id}");
+            store.update(cx, |s, cx| {
+                s.write(Method::Patch, path, json!({ "knowledge": value }), cx).detach()
+            });
+        });
+        Segmented::new(
+            "agent-knowledge",
+            t!("agent.know.label").into_owned(),
+            vec![
+                t!("agent.know.none").into_owned().into(),
+                t!("agent.know.read").into_owned().into(),
+                t!("agent.know.write").into_owned().into(),
+            ],
+            at,
+            pick,
+        )
+        .into_any_element()
+    }
+
+    /// Where what the agent keeps goes: about you and its project, each with its count of facts. A row opens that
+    /// owner's tab in Memory.
     fn places(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let places: Vec<(String, String, String, IconName, usize)> = {
@@ -196,7 +305,7 @@ impl AgentPage {
                 "user".to_string(),
                 t!("memory.aboutYou").into_owned(),
                 t!("agent.mem.seenByAll").into_owned(),
-                IconName::Globe,
+                IconName::User,
             )];
             if let Some(project) = s.projects.iter().find(|x| Some(&x.id) == a.project_id.as_ref()) {
                 places.push((
@@ -206,12 +315,6 @@ impl AgentPage {
                     IconName::Folder,
                 ));
             }
-            places.push((
-                format!("agent:{}", a.id),
-                t!("agent.mem.notes", name = a.name.clone()).into_owned(),
-                t!("agent.mem.notesHint", name = a.name.clone()).into_owned(),
-                IconName::Brain,
-            ));
             places
                 .into_iter()
                 .map(|(scope, title, hint, glyph)| {
@@ -224,34 +327,31 @@ impl AgentPage {
             .into_iter()
             .map(|(scope, title, hint, glyph, n)| {
                 let go = scope.clone();
-                div()
-                    .id(SharedString::from(format!("agent-place-{scope}")))
-                    .test_support()
+                let control = div()
                     .flex()
                     .items_center()
                     .gap(px(space::X3))
-                    .px(px(space::X3))
-                    .py(px(space::X2_5))
-                    .rounded(px(tokens::RADIUS_ROW))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(p.bg_control))
-                    .child(icon(glyph, icon::MD).text_color(p.text_muted))
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().font_weight(FontWeight::MEDIUM).truncate().child(title))
-                            .child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(hint)),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
                             .type_size(TypeScale::Small)
                             .text_color(p.text_muted)
                             .child(tn("agent.mem.notesCount", n as i64)),
                     )
+                    .child(icon(IconName::ChevronRight, icon::SM).text_color(p.text_muted))
+                    .into_any_element();
+                div()
+                    .id(SharedString::from(format!("agent-place-{scope}")))
+                    .test_support()
+                    .cursor_pointer()
+                    .hover(|d| d.bg(p.bg_control))
+                    .child(power_row(
+                        power_lead(icon(glyph, icon::MD).text_color(p.text_secondary).into_any_element(), p),
+                        title,
+                        hint,
+                        control,
+                        false,
+                        p,
+                    ))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(AgentPageEvent::Navigate(Route::Memory {
                             owner: Some(go.clone()),
@@ -261,131 +361,7 @@ impl AgentPage {
                     .into_any_element()
             })
             .collect();
-        group(t!("agent.mem.whereTitle").into_owned(), rows, space::X3, p)
-    }
-
-    /// What the agent may do with Pages (none, reads, reads and writes), and the Pages it opens.
-    fn knowledge(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        let at = match a.knowledge {
-            AgentKnowledge::None => 0,
-            AgentKnowledge::Read => 1,
-            AgentKnowledge::Write => 2,
-        };
-        let (store, id) = (self.store.clone(), a.id.clone());
-        let pick: OnPick = Rc::new(move |i, _, cx| {
-            let value = ["none", "read", "write"][i];
-            let path = format!("/api/agents/{id}");
-            store.update(cx, |s, cx| {
-                s.write(Method::Patch, path, json!({ "knowledge": value }), cx).detach()
-            });
-        });
-        let control = Segmented::new(
-            "agent-knowledge",
-            t!("agent.know.label").into_owned(),
-            vec![
-                t!("agent.know.none").into_owned().into(),
-                t!("agent.know.read").into_owned().into(),
-                t!("agent.know.write").into_owned().into(),
-            ],
-            at,
-            pick,
-        )
-        .into_any_element();
-        let hint = match at {
-            0 => t!("agent.know.noneHint"),
-            1 => t!("agent.know.readHint"),
-            _ => t!("agent.know.writeHint"),
-        }
-        .into_owned();
-        let open = Button::new("agent-open-pages", t!("agent.know.open").into_owned())
-            .variant(Variant::Ghost)
-            .size(Size::Sm)
-            .on_click(cx.listener(|_, _, _, cx| {
-                cx.emit(AgentPageEvent::Navigate(Route::Memory {
-                    owner: None,
-                    pages: true,
-                }));
-            }));
-        let rows = vec![
-            row(t!("agent.know.label").into_owned(), hint, control, p),
-            div().px(px(space::X3)).py(px(space::X2)).child(open).into_any_element(),
-        ];
-        group(t!("agent.know.title").into_owned(), rows, space::X3, p)
-    }
-
-    /// What the agent keeps from its chats about the work (its own facts), each forgotten with one press.
-    fn notes(&mut self, a: &Agent, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        let scope = format!("agent:{}", a.id);
-        let mine: Vec<Memory> = self
-            .store
-            .read(cx)
-            .memories
-            .iter()
-            .filter(|m| {
-                m.scope == scope && matches!(m.kind, MemoryKind::Fact) && matches!(m.state, MemoryState::Active)
-            })
-            .cloned()
-            .collect();
-        let store = self.store.clone();
-        let rows: Vec<AnyElement> = mine
-            .iter()
-            .map(|m| {
-                let (store, id) = (store.clone(), m.id.clone());
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(space::X3))
-                    .px(px(space::X3))
-                    .py(px(space::X2_5))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .when(!m.title.is_empty(), |d| {
-                                d.child(div().font_weight(FontWeight::MEDIUM).child(m.title.clone()))
-                            })
-                            .child(
-                                div()
-                                    .type_size(TypeScale::Body)
-                                    .text_color(p.text_secondary)
-                                    .child(m.text.clone()),
-                            ),
-                    )
-                    .child(
-                        Button::new(
-                            SharedString::from(format!("forget-{}", m.id)),
-                            t!("knowledge.forget").into_owned(),
-                        )
-                        .variant(Variant::Ghost)
-                        .size(Size::Xs)
-                        .on_click(move |_, _, cx| {
-                            // Gone at once; the reload brings it back if the engine refuses.
-                            store.update(cx, |s, cx| {
-                                s.memories.retain(|x| x.id != id);
-                                cx.notify();
-                            });
-                            let (path, body) = (format!("/api/memories/{id}"), json!({ "state": "forgotten" }));
-                            store.update(cx, |s, cx| s.write(Method::Patch, path, body, cx).detach());
-                        }),
-                    )
-                    .into_any_element()
-            })
-            .collect();
-        let rows = if rows.is_empty() {
-            vec![note(t!("memory.empty").into_owned(), p)]
-        } else {
-            rows
-        };
-        group(
-            t!("agent.mem.notes", name = a.name.clone()).into_owned(),
-            rows,
-            space::X3,
-            p,
-        )
+        power_card(rows, p).into_any_element()
     }
 
     /// The skills the agent uses: its own (Remove), the shared ones and the skills on this computer (each Use it, Stop
@@ -414,6 +390,13 @@ impl AgentPage {
             Remote::Ready(list) => Some(list.iter().filter(|f| f.enabled).cloned().collect()),
             _ => None,
         };
+        // "3 of 5 in use": its own skills always are; a shared or file skill is when this agent sees it.
+        let seen = |ids: &[String]| usize::from(rules::sees(ids, &a.id));
+        let file_list = files.as_deref().unwrap_or_default();
+        let total = own.len() + shared.len() + file_list.len();
+        let in_use = own.len()
+            + shared.iter().map(|m| seen(&m.agents)).sum::<usize>()
+            + file_list.iter().map(|f| seen(&f.agents)).sum::<usize>();
         let mut sections: Vec<AnyElement> = Vec::new();
         if let Some(change) = self.skill_change.clone() {
             sections.push(notice(
@@ -587,9 +570,42 @@ impl AgentPage {
             .gap(px(space::X6))
             .child(
                 div()
-                    .type_size(TypeScale::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("agent.skillsTab.hint", name = a.name.clone()).into_owned()),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(px(space::X1))
+                    .child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(px(space::X2))
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Small)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.text_secondary)
+                                    .child(t!("agent.skillsTab.title").into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Small)
+                                    .text_color(p.text_muted)
+                                    .child(t!("agent.skillsTab.inUse", n = in_use, total = total).into_owned()),
+                            ),
+                    )
+                    .child(
+                        Button::new("agent-skill-new", t!("skills.new").into_owned())
+                            .icon(IconName::Plus)
+                            .variant(Variant::Ghost)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(AgentPageEvent::Navigate(Route::Settings {
+                                    section: Section::Skills,
+                                    provider: None,
+                                    skill: None,
+                                }));
+                            })),
+                    ),
             )
             .children(sections)
             .into_any_element()

@@ -5,11 +5,9 @@ use super::*;
 impl AgentPage {
     pub(super) fn tools(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let powers = self.powers.clone();
-        // The meter wears the agent's hue, and the connectors' link opens Settings › Connectors.
-        let tone = self.store.read(cx).tone(self.id.as_deref());
+        // The connectors' link opens Settings › Connectors.
         let view = cx.entity().downgrade();
         powers.update(cx, |p, _| {
-            p.tone = Some(tone);
             p.open_settings = Some(Rc::new(move |_, cx| {
                 let _ = view.update(cx, |_, cx| {
                     cx.emit(AgentPageEvent::Navigate(crate::route::Route::Settings {

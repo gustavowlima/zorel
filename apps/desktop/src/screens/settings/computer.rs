@@ -393,9 +393,12 @@ impl OwnComputer {
             at,
             pick,
         );
-        let lead = icon(IconName::Server, icon::MD)
-            .text_color(p.text_muted)
-            .into_any_element();
+        let lead = crate::ui::layout::power_lead(
+            icon(IconName::Server, icon::MD)
+                .text_color(p.text_secondary)
+                .into_any_element(),
+            p,
+        );
         // The agent's tools page draws its rows with `power_row` (the same lead column and centring as the other rows).
         let mut rows = vec![power_row(
             lead,

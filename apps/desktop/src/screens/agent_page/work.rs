@@ -79,9 +79,10 @@ impl AgentPage {
         } else {
             now_rows
         };
-        let now_list = layout::section(
+        let now_list = layout::section_note(
             p,
             t!("agent.work.now").into_owned(),
+            t!("agent.work.nowHint").into_owned(),
             // The page header holds the one primary "talk": this section does not repeat it.
             None,
             list(String::new(), now_body, space::X3, p),
@@ -113,9 +114,10 @@ impl AgentPage {
                     .collect()
             }
         };
-        let sessions = layout::section(
+        let sessions = layout::section_note(
             p,
             t!("agent.work.sessions").into_owned(),
+            t!("agent.work.sessionsHint").into_owned(),
             None,
             list(String::new(), runs_body, space::X3 + 16. + space::X3, p),
         );

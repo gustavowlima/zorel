@@ -74,17 +74,22 @@ impl AgentPage {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(space::X3))
-                    .px(px(space::X3))
-                    .py(px(space::X2))
+                    .gap(px(space::X3_5))
+                    .px(px(space::X6))
+                    .py(px(space::X3))
                     .child(
                         div()
                             .flex_none()
-                            .w(px(32.))
-                            .font_family(crate::ui::code::MONO)
-                            .type_size(TypeScale::Body)
-                            .text_color(p.text_muted)
-                            .child(format!("v{n}")),
+                            .size(px(space::X6 + space::X0_5 * 4.))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .type_size(TypeScale::Small)
+                            .font_weight(FontWeight::MEDIUM)
+                            .bg(if i == 0 { p.select } else { p.bg_control })
+                            .text_color(if i == 0 { p.accent_text } else { p.text_secondary })
+                            .child(n.to_string()),
                     )
                     .child(
                         div()
@@ -92,18 +97,24 @@ impl AgentPage {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().type_size(TypeScale::Body).truncate().child(what))
+                            .child(div().font_weight(FontWeight::MEDIUM).truncate().child(what))
                             .child(
                                 div()
-                                    .type_size(TypeScale::Body)
+                                    .type_size(TypeScale::Small)
                                     .text_color(p.text_muted)
                                     .child(format!("{who} · {}", format::age(v.at, now, l))),
                             ),
                     )
                     .child(if i == 0 {
                         div()
-                            .type_size(TypeScale::Body)
-                            .text_color(p.text_muted)
+                            .px(px(space::X2))
+                            .h(px(space::X5))
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .type_size(TypeScale::Label)
+                            .bg(p.select)
+                            .text_color(p.accent_text)
                             .child(t!("agent.current").into_owned())
                             .into_any_element()
                     } else {
@@ -112,14 +123,23 @@ impl AgentPage {
                             t!("agent.restore").into_owned(),
                         )
                         .variant(Variant::Ghost)
-                        .size(Size::Xs)
+                        .size(Size::Sm)
                         .on_click(cx.listener(move |this, _, window, cx| this.ask_restore(n, window, cx)))
                         .into_any_element()
                     })
                     .into_any_element()
             })
             .collect();
-        Some(list(t!("agent.history").into_owned(), rows, space::X3, p).into_any_element())
+        Some(
+            layout::section_note(
+                p,
+                t!("agent.history").into_owned(),
+                t!("agent.historyNote").into_owned(),
+                None,
+                power_card(rows, p),
+            )
+            .into_any_element(),
+        )
     }
 
     /// The agent's routines: one row each (when, last run, call address, Run now, on or off, ⋯), under a heading with
@@ -130,6 +150,7 @@ impl AgentPage {
             return div().into_any_element();
         };
         let now = format::now_ms();
+        let name = self.store.read(cx).agent_name(Some(&id));
         let mine: Vec<Routine> = zorel_model::routines::of_agent(&self.store.read(cx).routines, &id)
             .into_iter()
             .cloned()
@@ -160,7 +181,13 @@ impl AgentPage {
             .flex()
             .flex_col()
             .gap(px(space::X2))
-            .child(layout::section(p, t!("routines.title").into_owned(), Some(new), body))
+            .child(layout::section_note(
+                p,
+                t!("agent.routinesOf", name = name).into_owned(),
+                mine.len().to_string(),
+                Some(new),
+                body,
+            ))
             .when_some(self.routine_error.clone(), |d, e| {
                 d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })

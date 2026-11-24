@@ -1430,8 +1430,9 @@ mod draws {
             "a finished row drew in a frame that did not move the list's window"
         );
         assert!(
-            messages <= 6 * moved_frames,
-            "a moving frame redraws the six visible rows at most (measured: 12 in 2 frames)"
+            messages <= 7 * moved_frames,
+            // The composer's controls sit inside its box now, so the list's window is a row taller: seven rows show.
+            "a moving frame redraws the seven visible rows at most (measured: 13 in 2 frames)"
         );
 
         // The tokens of one frame are one batch: one draw of the live reply for all of them.

@@ -11,8 +11,13 @@
     "px(TRAFFIC_LIGHTS_X)": 1,
     "px(TRAFFIC_LIGHTS_Y)": 1
   },
+  "src/screens/agent_page.rs": {
+    "px(left)": 1,
+    "px(pad)": 1,
+    "px(right)": 1
+  },
   "src/screens/agent_page/activity.rs": {
-    "px(32.)": 1
+    "px(space::X6 + space::X0_5 * 4.)": 1
   },
   "src/screens/browser.rs": {
     "px((f32::from(window.viewport_size().height) - 150.).max(200.) * 1.6)": 1,
@@ -427,6 +432,9 @@
     "px(0.)": 2,
     "px(crate::ui::header::HEIGHT)": 1,
     "px(LIGHTS + space::X3)": 1
+  },
+  "src/ui/layout.rs": {
+    "px(360.)": 1
   },
   "src/ui/loader.rs": {
     "px(self.size)": 1

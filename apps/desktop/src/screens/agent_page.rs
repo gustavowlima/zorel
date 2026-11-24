@@ -977,7 +977,8 @@ impl AgentPage {
                         .flex()
                         .flex_col()
                         .gap(px(space::X6))
-                        .child(head)
+                        // The prototype's Memory and Activity tabs start at their first section: no agent card.
+                        .when(!matches!(tab, Tab::Memory | Tab::Activity), |d| d.child(head))
                         .when(agent.as_ref().is_some_and(|a| a.archived_at.is_some()), |d| {
                             let restore = self.id.clone();
                             d.child(
@@ -1075,12 +1076,23 @@ fn lit_from_above(hue: Rgba, accent: Rgba) -> impl IntoElement {
 /// A card of rows on the surface (the prototype's card: the card radius, a hairline, the rows' text 24px in), a hairline
 /// between rows that starts 20 px in. The same card as settings' own, which keeps it private.
 pub(crate) fn rows_card(rows: Vec<AnyElement>, p: &tokens::Palette) -> Div {
+    list_card(rows, p, tokens::INSET_CARD, space::X5, space::X5)
+}
+
+/// The card of power rows (the prototype's `.card` of `.pw`): no card padding, the rows carry their own, and the rule
+/// between them starts under the text column (70px in) and stops 20px short of the edge.
+pub(crate) fn power_card(rows: Vec<AnyElement>, p: &tokens::Palette) -> Div {
+    list_card(rows, p, 0., space::X14 + space::X3_5, space::X5)
+}
+
+fn list_card(rows: Vec<AnyElement>, p: &tokens::Palette, pad: f32, left: f32, right: f32) -> Div {
     let last = rows.len().saturating_sub(1);
     div()
         .flex()
         .flex_col()
-        .p(px(tokens::INSET_CARD))
+        .p(px(pad))
         .rounded(px(tokens::RADIUS_CARD))
+        .overflow_hidden()
         .bg(p.bg_surface)
         .border_1()
         .border_color(p.border)
@@ -1090,8 +1102,8 @@ pub(crate) fn rows_card(rows: Vec<AnyElement>, p: &tokens::Palette) -> Div {
                 d.child(
                     div()
                         .h(px(layout::HAIRLINE))
-                        .ml(px(space::X5))
-                        .mr(px(space::X5))
+                        .ml(px(left))
+                        .mr(px(right))
                         .bg(crate::screens::settings::divider(p)),
                 )
             })

@@ -48,14 +48,17 @@ pub fn power_row(
     div()
         .flex()
         .items_center()
-        .gap(px(space::X3))
-        .px(px(space::X5))
-        .py(px(space::X3))
+        .gap(px(space::X3_5))
+        .px(px(space::X6))
+        .py(px(space::X3_5))
         .child(
             div()
                 .flex_none()
-                .w(px(crate::ui::face::FACE_S))
+                .self_start()
+                .w(px(space::X8))
+                .h(px(space::X8))
                 .flex()
+                .items_center()
                 .justify_center()
                 .child(lead),
         )
@@ -65,16 +68,32 @@ pub fn power_row(
                 .flex_col()
                 .flex_1()
                 .min_w_0()
+                .self_start()
+                .pt(px(tokens::HAIRLINE))
                 .gap(px(space::X0_5))
                 .child(div().font_weight(FontWeight::MEDIUM).child(title))
                 .child(
                     div()
+                        .max_w(px(360.))
                         .type_size(Step::Small)
                         .text_color(if warn { p.warning } else { p.text_muted })
                         .child(hint),
                 ),
         )
-        .child(div().flex_none().child(control))
+        .child(div().flex_none().ml(px(space::X3)).child(control))
+        .into_any_element()
+}
+
+/// An icon in the capsule tile of a power row (the prototype's `zd-power-lead`): a 32px circle on the control tone.
+pub fn power_lead(icon_el: AnyElement, p: &Palette) -> AnyElement {
+    div()
+        .size(px(space::X8))
+        .rounded_full()
+        .bg(p.bg_control)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon_el)
         .into_any_element()
 }
 
@@ -151,6 +170,46 @@ pub fn section(p: &Palette, title: String, action: Option<AnyElement>, body: imp
                 .gap(px(space::X3))
                 .min_h(px(space::X6))
                 .child(heading(p, title))
+                .children(action),
+        )
+        .child(body)
+}
+
+/// A titled block whose title carries a note on its line (the prototype's `.sh`: the title in bold, what it is for after
+/// it, both on one baseline), then an optional action on the right and the body.
+pub fn section_note(
+    p: &Palette,
+    title: String,
+    note: String,
+    action: Option<AnyElement>,
+    body: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(space::X3))
+                .min_h(px(space::X6))
+                .px(px(space::X1))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(space::X2))
+                        .child(
+                            div()
+                                .type_size(Step::Small)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(p.text_secondary)
+                                .child(title),
+                        )
+                        .child(div().type_size(Step::Small).text_color(p.text_muted).child(note)),
+                )
                 .children(action),
         )
         .child(body)
