@@ -717,8 +717,8 @@ impl Settings {
                     .child(div().flex_1().min_w_0().child(text))
             });
             let secrets = match current {
-                Kind::Local => Some((t!("mcp.env").into_owned(), t!("mcp.envHint").into_owned())),
-                Kind::Key => Some((t!("mcp.headers").into_owned(), t!("mcp.headersHint").into_owned())),
+                Kind::Local => Some((t!("mcp.env").into_owned(), None)),
+                Kind::Key => Some((t!("mcp.headers").into_owned(), None)),
                 Kind::Open | Kind::OAuth => None,
             };
             let body = div()
@@ -763,7 +763,7 @@ impl Settings {
                 .children(secrets.map(|(label, hint)| {
                     crate::ui::drawer::field(
                         label,
-                        Some(hint),
+                        hint,
                         crate::ui::field::area(Textarea::new(&env), p).into_any_element(),
                         window,
                     )
