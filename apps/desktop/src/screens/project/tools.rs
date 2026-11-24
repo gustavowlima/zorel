@@ -121,9 +121,9 @@ impl ProjectPage {
             .on_click(cx.listener(|_, _, window, cx| {
                 let view = cx.entity().downgrade();
                 Settings::custom_connector_dialog(
-                    move |remote, name, target, env, cx| {
+                    move |new, cx| {
                         let _ = view.update(cx, |this, cx| {
-                            let body = connector_body(remote, name, target, env, Some(this.id.clone()));
+                            let body = connector_body(&new, Some(this.id.clone()));
                             Connectors::add(this.store.read(cx).http.clone(), body, |t| &mut t.connectors, cx);
                         });
                     },

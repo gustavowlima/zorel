@@ -291,9 +291,6 @@
     "px(180.)": 1,
     "px(6.)": 1
   },
-  "src/screens/settings/servers.rs": {
-    "px(150.)": 1
-  },
   "src/screens/settings/skills.rs": {
     "px(0.)": 2,
     "px(theme::tokens::RADIUS_CARD)": 1,

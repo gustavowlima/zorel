@@ -53,28 +53,96 @@ pub(crate) fn address(s: &McpServer) -> String {
     }
 }
 
-/// The body that creates a custom connector: a command (its first word, then its arguments) or an address, the
-/// environment as NAME=value lines, approve mode. `project` makes it one project's (None: every chat's).
-pub(crate) fn connector_body(
-    remote: bool,
-    name: String,
-    target: String,
-    env: String,
-    project: Option<String>,
-) -> Value {
-    let env: serde_json::Map<String, Value> = env
-        .lines()
-        .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.trim().to_string(), Value::String(v.trim().to_string())))
-        .filter(|(k, _)| !k.is_empty())
-        .collect();
-    let mut parts = target.split_whitespace().map(str::to_string);
-    if remote {
-        json!({ "projectId": project, "name": name, "command": "", "args": [], "url": target.trim(), "env": env, "mode": "approve" })
-    } else {
-        let command = parts.next().unwrap_or_default();
-        json!({ "projectId": project, "name": name, "command": command, "args": parts.collect::<Vec<_>>(), "url": "", "env": env, "mode": "approve" })
+/// How a custom connector is reached: a command on this computer, or an address that asks for nothing, a key sent as a
+/// header, or a sign-in through the browser.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Kind {
+    #[default]
+    Local,
+    Open,
+    Key,
+    OAuth,
+}
+
+impl Kind {
+    pub(crate) fn remote(self) -> bool {
+        self != Self::Local
     }
+}
+
+/// What the custom connector dialog collects.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct NewConnector {
+    pub kind: Kind,
+    pub name: String,
+    /// The command with its arguments (local) or the address (remote).
+    pub target: String,
+    /// NAME=value lines: the environment (local) or the headers (a remote with a key).
+    pub env: String,
+}
+
+/// The body that creates a custom connector: a command (its first word, then its arguments) or an address, the
+/// environment or headers as NAME=value lines (a sign-in carries none), approve mode. `project` makes it one project's
+/// (None: every chat's).
+pub(crate) fn connector_body(c: &NewConnector, project: Option<String>) -> Value {
+    let env: serde_json::Map<String, Value> = match c.kind {
+        Kind::Local | Kind::Key => c
+            .env
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .map(|(k, v)| (k.trim().to_string(), Value::String(v.trim().to_string())))
+            .filter(|(k, _)| !k.is_empty())
+            .collect(),
+        Kind::Open | Kind::OAuth => Default::default(),
+    };
+    let auth = if c.kind == Kind::OAuth { "oauth" } else { "none" };
+    if c.kind.remote() {
+        json!({ "projectId": project, "name": c.name, "command": "", "args": [], "url": c.target.trim(), "env": env, "mode": "approve", "auth": auth })
+    } else {
+        let mut parts = c.target.split_whitespace().map(str::to_string);
+        let command = parts.next().unwrap_or_default();
+        json!({ "projectId": project, "name": c.name, "command": command, "args": parts.collect::<Vec<_>>(), "url": "", "env": env, "mode": "approve", "auth": auth })
+    }
+}
+
+/// What a copied MCP config says: the first server of `{ "mcpServers": { name: { ... } } }` (or of the bare
+/// `{ name: { ... } }`), a command with its args and env, or a URL with its headers. None when it isn't such JSON.
+pub(crate) fn parse_pasted(text: &str) -> Option<NewConnector> {
+    let root: Value = serde_json::from_str(text.trim()).ok()?;
+    let servers = root.get("mcpServers").unwrap_or(&root).as_object()?;
+    let (name, server) = servers.iter().next()?;
+    let lines = |v: Option<&Value>| {
+        v.and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or_default()))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default()
+    };
+    if let Some(url) = server.get("url").and_then(Value::as_str) {
+        let headers = lines(server.get("headers"));
+        let kind = if headers.is_empty() { Kind::Open } else { Kind::Key };
+        return Some(NewConnector {
+            kind,
+            name: name.clone(),
+            target: url.to_string(),
+            env: headers,
+        });
+    }
+    let command = server.get("command").and_then(Value::as_str)?;
+    let args = server
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    Some(NewConnector {
+        kind: Kind::Local,
+        name: name.clone(),
+        target: format!("{command} {args}").trim().to_string(),
+        env: lines(server.get("env")),
+    })
 }
 
 impl Connectors {
@@ -371,8 +439,8 @@ impl Settings {
         .detach();
     }
 
-    fn add_connector(&mut self, remote: bool, name: String, target: String, env: String, cx: &mut Context<Self>) {
-        let body = connector_body(remote, name, target, env, None);
+    fn add_connector(&mut self, new: NewConnector, cx: &mut Context<Self>) {
+        let body = connector_body(&new, None);
         Connectors::add(self.store.read(cx).http.clone(), body, |t| &mut t.connectors, cx);
     }
 
@@ -440,9 +508,7 @@ impl Settings {
             .on_click(cx.listener(|_, _, window, cx| {
                 let settings = cx.entity();
                 Settings::custom_connector_dialog(
-                    move |remote, name, target, env, cx| {
-                        settings.update(cx, |this, cx| this.add_connector(remote, name, target, env, cx))
-                    },
+                    move |new, cx| settings.update(cx, |this, cx| this.add_connector(new, cx)),
                     window,
                     cx,
                 )
@@ -537,10 +603,11 @@ impl Settings {
     /// environment it needs (secrets go to the system keychain), and what each permission means. `on_add` gets the
     /// form when it is sent: remote, name, command or URL, and the environment as NAME=value lines.
     pub(crate) fn custom_connector_dialog(
-        on_add: impl Fn(bool, String, String, String, &mut App) + 'static,
+        on_add: impl Fn(NewConnector, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
+        use std::cell::{Cell, RefCell};
         let on_add = Rc::new(on_add);
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(t!("mcp.namePlaceholder").into_owned()));
         let target = cx.new(|cx| InputState::new(window, cx).placeholder(t!("mcp.commandHint").into_owned()));
@@ -549,27 +616,35 @@ impl Settings {
             t.set_auto_grow(2, 6, cx);
             t
         });
-        let remote = Rc::new(std::cell::Cell::new(false));
-        let focus = std::cell::Cell::new(true);
+        let kind = Rc::new(Cell::new(Kind::Local));
+        // Why the last paste was refused, and what it filled (a note under the type).
+        let note: Rc<RefCell<Option<(bool, String)>>> = Rc::default();
+        let focus = Cell::new(true);
         window.open_dialog(cx, move |dialog, window, cx| {
             if focus.replace(false) {
                 name.focus_handle(cx).focus(window, cx);
             }
             let p = theme::palette(window);
-            let (pick, target_hint) = (remote.clone(), target.clone());
-            let kind = Segmented::new(
+            let current = kind.get();
+            // The type follows the kind; the address's example follows it too (a command, or a URL).
+            let (pick, target_hint) = (kind.clone(), target.clone());
+            let type_pick = Segmented::new(
                 "mcp-new-type",
                 t!("mcp.type").into_owned(),
                 vec![
                     SharedString::from(t!("mcp.local").into_owned()),
                     SharedString::from(t!("mcp.remote").into_owned()),
                 ],
-                usize::from(remote.get()),
+                usize::from(current.remote()),
                 Rc::new(move |i, window, cx| {
-                    pick.set(i == 1);
-                    // The example under the address follows the kind: a command, or a URL.
-                    let hint = if i == 1 {
-                        t!("mcp.urlHint")
+                    let next = match (i, pick.get()) {
+                        (0, _) => Kind::Local,
+                        (_, Kind::Local) => Kind::Open,
+                        (_, k) => k,
+                    };
+                    pick.set(next);
+                    let hint = if next.remote() {
+                        t!("mcp.urlExample")
                     } else {
                         t!("mcp.commandHint")
                     }
@@ -578,37 +653,87 @@ impl Settings {
                     window.refresh();
                 }),
             );
-            let modes = div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X1_5))
-                .type_size(TypeScale::Body)
-                .child(div().text_color(p.text_muted).child(t!("mcp.modesTitle").into_owned()))
-                .children(MODES.iter().map(|(_, k)| {
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(space::X4))
-                        .child(
-                            div()
-                                .flex_none()
-                                .w(px(150.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(t!(format!("mcp.modes.{k}")).into_owned()),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_color(p.text_secondary)
-                                .child(t!(format!("mcp.modeHints.{k}")).into_owned()),
-                        )
-                }));
+            let auth_pick = Rc::clone(&kind);
+            let auth = current.remote().then(|| {
+                crate::ui::drawer::field(
+                    t!("mcp.auth").into_owned(),
+                    None,
+                    Segmented::new(
+                        "mcp-new-auth",
+                        t!("mcp.auth").into_owned(),
+                        vec![
+                            SharedString::from(t!("mcp.authNone").into_owned()),
+                            SharedString::from(t!("mcp.authKey").into_owned()),
+                            SharedString::from(t!("mcp.authOauth").into_owned()),
+                        ],
+                        match current {
+                            Kind::Key => 1,
+                            Kind::OAuth => 2,
+                            _ => 0,
+                        },
+                        Rc::new(move |i, window, _| {
+                            auth_pick.set([Kind::Open, Kind::Key, Kind::OAuth][i]);
+                            window.refresh();
+                        }),
+                    )
+                    .into_any_element(),
+                    window,
+                )
+            });
+            // Paste JSON: fills the form from a copied MCP config, or says why it couldn't.
+            let (paste_kind, paste_note, fields) =
+                (kind.clone(), note.clone(), (name.clone(), target.clone(), env.clone()));
+            let paste = Button::new("mcp-paste-json", t!("mcp.pasteJson").into_owned())
+                .icon(IconName::Clipboard)
+                .variant(Variant::Ghost)
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| {
+                    let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+                    match parse_pasted(&text) {
+                        Some(found) => {
+                            let (n, t, e) = (&fields.0, &fields.1, &fields.2);
+                            n.update(cx, |i, cx| i.set_value(found.name.clone(), window, cx));
+                            t.update(cx, |i, cx| i.set_value(found.target.clone(), window, cx));
+                            e.update(cx, |i, cx| i.set_value(found.env.clone(), window, cx));
+                            paste_kind.set(found.kind);
+                            *paste_note.borrow_mut() = Some((true, t!("mcp.pasteFilled").into_owned()));
+                        }
+                        None => *paste_note.borrow_mut() = Some((false, t!("mcp.pasteBad").into_owned())),
+                    }
+                    window.refresh();
+                });
+            let note_line = note.borrow().clone().map(|(ok, text)| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(space::X2))
+                    .type_size(TypeScale::Small)
+                    .text_color(if ok { p.text_muted } else { p.danger })
+                    .child(if ok {
+                        div().into_any_element()
+                    } else {
+                        crate::ui::icon::icon(IconName::CircleAlert, crate::ui::icon::XS).into_any_element()
+                    })
+                    .child(div().flex_1().min_w_0().child(text))
+            });
+            let secrets = match current {
+                Kind::Local => Some((t!("mcp.env").into_owned(), t!("mcp.envHint").into_owned())),
+                Kind::Key => Some((t!("mcp.headers").into_owned(), t!("mcp.headersHint").into_owned())),
+                Kind::Open | Kind::OAuth => None,
+            };
             let body = div()
                 .flex()
                 .flex_col()
                 .gap(px(space::X4))
-                .child(div().flex().child(kind))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(type_pick)
+                        .child(paste),
+                )
+                .children(note_line)
                 .child(crate::ui::drawer::field(
                     t!("mcp.name").into_owned(),
                     None,
@@ -616,27 +741,35 @@ impl Settings {
                     window,
                 ))
                 .child(crate::ui::drawer::field(
-                    if remote.get() { t!("mcp.url") } else { t!("mcp.command") }.into_owned(),
-                    // A remote server that asks for a login (OAuth) is signed in from its row, once added.
-                    remote.get().then(|| t!("mcp.oauthHint").into_owned()),
+                    if current.remote() {
+                        t!("mcp.url")
+                    } else {
+                        t!("mcp.command")
+                    }
+                    .into_owned(),
+                    None,
                     crate::ui::field::frame(Input::new(&target).appearance(false), p).into_any_element(),
                     window,
                 ))
-                .child(crate::ui::drawer::field(
-                    t!("mcp.env").into_owned(),
-                    None,
-                    crate::ui::field::area(Textarea::new(&env), p).into_any_element(),
-                    window,
-                ))
-                .child(modes);
+                .children(auth)
+                .when(current == Kind::OAuth, |d| {
+                    d.child(
+                        div()
+                            .type_size(TypeScale::Small)
+                            .text_color(p.text_muted)
+                            .child(t!("mcp.oauthHint").into_owned()),
+                    )
+                })
+                .children(secrets.map(|(label, hint)| {
+                    crate::ui::drawer::field(
+                        label,
+                        Some(hint),
+                        crate::ui::field::area(Textarea::new(&env), p).into_any_element(),
+                        window,
+                    )
+                }));
             let ready = !name.read(cx).value().trim().is_empty() && !target.read(cx).value().trim().is_empty();
-            let (n2, t2, e2, r2, a2) = (
-                name.clone(),
-                target.clone(),
-                env.clone(),
-                remote.clone(),
-                on_add.clone(),
-            );
+            let (n2, t2, e2, k2, a2) = (name.clone(), target.clone(), env.clone(), kind.clone(), on_add.clone());
             crate::ui::dialog::sheet(
                 dialog,
                 window,
@@ -653,17 +786,17 @@ impl Settings {
                             .variant(Variant::Primary)
                             .disabled(!ready)
                             .on_click(move |_, window, cx| {
-                                let (n, tg, e) = (
-                                    n2.read(cx).value().trim().to_string(),
-                                    t2.read(cx).value().trim().to_string(),
-                                    e2.read(cx).value().to_string(),
-                                );
-                                if n.is_empty() || tg.is_empty() {
+                                let new = NewConnector {
+                                    kind: k2.get(),
+                                    name: n2.read(cx).value().trim().to_string(),
+                                    target: t2.read(cx).value().trim().to_string(),
+                                    env: e2.read(cx).value().to_string(),
+                                };
+                                if new.name.is_empty() || new.target.is_empty() {
                                     return;
                                 }
                                 window.close_dialog(cx);
-                                let remote = r2.get();
-                                a2(remote, n, tg, e, cx);
+                                a2(new, cx);
                             })
                             .into_any_element(),
                     ],
@@ -677,24 +810,67 @@ impl Settings {
 mod tests {
     use serde_json::json;
 
-    use super::{ToolInfoCls, connector_body, hidden_in_read_mode};
+    use super::{Kind, NewConnector, ToolInfoCls, connector_body, hidden_in_read_mode, parse_pasted};
 
     #[test]
     fn a_connector_is_created_with_its_project_or_for_every_chat() {
         let body = connector_body(
-            false,
-            "docs".into(),
-            "npx -y docs".into(),
-            "TOKEN=abc".into(),
+            &NewConnector {
+                kind: Kind::Local,
+                name: "docs".into(),
+                target: "npx -y docs".into(),
+                env: "TOKEN=abc".into(),
+            },
             Some("p1".into()),
         );
         assert_eq!(body["projectId"], "p1");
         assert_eq!(body["command"], "npx");
         assert_eq!(body["args"], json!(["-y", "docs"]));
         assert_eq!(body["env"]["TOKEN"], "abc");
-        let global = connector_body(true, "web".into(), "https://a.test/mcp".into(), String::new(), None);
+        let remote = |kind| NewConnector {
+            kind,
+            name: "web".into(),
+            target: "https://a.test/mcp".into(),
+            env: "Authorization=Bearer x".into(),
+        };
+        let global = connector_body(&remote(Kind::Open), None);
         assert!(global["projectId"].is_null(), "no project: every chat's");
         assert_eq!(global["url"], "https://a.test/mcp");
+        assert_eq!(global["auth"], "none");
+        assert!(
+            global["env"].as_object().unwrap().is_empty(),
+            "no key asked: no headers"
+        );
+        let keyed = connector_body(&remote(Kind::Key), None);
+        assert_eq!(keyed["env"]["Authorization"], "Bearer x");
+        let signed = connector_body(&remote(Kind::OAuth), None);
+        assert_eq!(signed["auth"], "oauth");
+        assert!(
+            signed["env"].as_object().unwrap().is_empty(),
+            "a sign-in carries no key"
+        );
+    }
+
+    #[test]
+    fn a_copied_mcp_config_fills_the_form_and_anything_else_is_refused() {
+        let local = r#"{"mcpServers":{"fs":{"command":"npx","args":["-y","fs-mcp"],"env":{"ROOT":"~/dev"}}}}"#;
+        let found = parse_pasted(local).expect("a local server");
+        assert_eq!(
+            (
+                found.kind,
+                found.name.as_str(),
+                found.target.as_str(),
+                found.env.as_str()
+            ),
+            (Kind::Local, "fs", "npx -y fs-mcp", "ROOT=~/dev")
+        );
+        let keyed = r#"{"doop":{"url":"https://mcp.test/mcp","headers":{"Authorization":"Bearer k"}}}"#;
+        let found = parse_pasted(keyed).expect("a remote server with a key");
+        assert_eq!((found.kind, found.env.as_str()), (Kind::Key, "Authorization=Bearer k"));
+        let open = r#"{"mcpServers":{"web":{"url":"https://a.test/sse"}}}"#;
+        assert_eq!(parse_pasted(open).map(|c| c.kind), Some(Kind::Open));
+        assert_eq!(parse_pasted("not json"), None);
+        assert_eq!(parse_pasted(r#"{"mcpServers":{}}"#), None);
     }
 
     #[test]
