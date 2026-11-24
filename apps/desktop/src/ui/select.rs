@@ -443,11 +443,24 @@ impl RenderOnce for Select {
         );
         let width = bounds.get().size.width;
         let shown: AnyElement = match field {
+            // Open, the field takes the trigger's place; while nothing is typed the choice stays in view (dimmed) under it.
             Some(q) => div()
+                .relative()
                 .flex_1()
                 .min_w_0()
                 .text_color(p.text)
                 .child(Input::new(&q).appearance(false))
+                .when(typed.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .text_color(p.text_muted)
+                            .child(chosen_view(&key, chosen.as_ref(), true, p)),
+                    )
+                })
                 .into_any_element(),
             None => chosen_view(&key, chosen.as_ref(), filled || searchable, p).into_any_element(),
         };

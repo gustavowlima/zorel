@@ -580,6 +580,8 @@ export const part2 = {
     token: "Chave do {name}",
     tokenPlaceholder: "Cole uma chave de acesso pessoal (o site chama de personal access token)",
     createToken: "Criar uma chave de acesso",
+    connectTitle: "Conectar {name}",
+    tokenWhy: "{name} entra com uma chave de acesso. Cole aqui; ela fica no chaveiro do sistema.",
     about: {
       github: "Repositórios, issues e pull requests",
       notion: "Páginas e bancos de dados",
@@ -625,6 +627,8 @@ export const part2 = {
     command: "Comando",
     commandHint: "ex.: bunx @modelcontextprotocol/server-filesystem ~/dev",
     url: "URL",
+    urlHint: "ex.: https://mcp.exemplo.com/mcp",
+    oauthHint: "Se o servidor pedir login (OAuth), o botão Entrar aparece na linha dele depois de adicionar.",
     urlHint: "Endereço do servidor MCP (HTTP)",
     env: "Variáveis de ambiente",
     headers: "Headers",

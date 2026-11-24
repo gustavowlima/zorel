@@ -221,6 +221,72 @@ fn conn_status(mark: IconName, tone: Rgba, text: String) -> Div {
 
 impl Settings {
     /// Connects one from the catalog: create it, then sign in (OAuth) or test it (token, none).
+    /// Connect: a connector that takes a key asks for it in a dialog; the others sign in or are tested at once.
+    fn start_connecting(&mut self, c: &'static Connector, window: &mut Window, cx: &mut Context<Self>) {
+        if c.auth == Auth::Token {
+            self.token_dialog(c, window, cx);
+        } else {
+            self.connect(c, None, cx);
+        }
+    }
+
+    /// The dialog that configures a key connection (GitHub): the key in a masked field, where to make one, Connect.
+    fn token_dialog(&mut self, c: &'static Connector, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(t!("connectors.tokenPlaceholder").into_owned())
+        });
+        let view = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, window, _| {
+            let p = theme::palette(window);
+            let (view, send, field) = (view.clone(), input.clone(), input.clone());
+            let make = c.token_url.map(|url| {
+                Button::new(
+                    SharedString::from(format!("token-make-{}", c.id)),
+                    t!("connectors.createToken").into_owned(),
+                )
+                .icon(IconName::ExternalLink)
+                .variant(Variant::Ghost)
+                .on_click(move |_, _, cx| cx.open_url(url))
+                .into_any_element()
+            });
+            crate::ui::dialog::sheet(
+                dialog,
+                window,
+                crate::ui::dialog::Width::Sm,
+                crate::ui::dialog::Sheet {
+                    title: t!("connectors.connectTitle", name = c.name).into_owned(),
+                    description: Some(t!("connectors.tokenWhy", name = c.name).into_owned()),
+                    body: Some(crate::ui::field::frame(Input::new(&field).appearance(false), p).into_any_element()),
+                    actions: make
+                        .into_iter()
+                        .chain([
+                            Button::new("cancel", t!("common.cancel").into_owned())
+                                .on_click(|_, window, cx| window.close_dialog(cx))
+                                .into_any_element(),
+                            Button::new(
+                                SharedString::from(format!("token-go-{}", c.id)),
+                                t!("connectors.connect").into_owned(),
+                            )
+                            .variant(Variant::Primary)
+                            .on_click(move |_, window, cx| {
+                                let token = send.read(cx).value().trim().to_string();
+                                if token.is_empty() {
+                                    return;
+                                }
+                                window.close_dialog(cx);
+                                let _ = view.update(cx, |this, cx| this.connect(c, Some(token), cx));
+                            })
+                            .into_any_element(),
+                        ])
+                        .collect(),
+                },
+            )
+        });
+    }
+
     fn connect(&mut self, c: &'static Connector, token: Option<String>, cx: &mut Context<Self>) {
         let http = self.store.read(cx).http.clone();
         let existing = self
@@ -281,7 +347,6 @@ impl Settings {
                         } else {
                             this.test_connector(id, cx);
                         }
-                        this.connectors.token_for = None;
                     }
                     _ => this.connectors.error = Some(t!("connectors.failed").into_owned()),
                 }
@@ -422,15 +487,8 @@ impl Settings {
                     });
                     if c.auth != Auth::None {
                         let v2 = view.clone();
-                        m = m.act("connectors.reconnect", move |_, cx| {
-                            let _ = v2.update(cx, |this, cx| {
-                                if c.auth == Auth::Token {
-                                    this.connectors.token_for = Some(c.id);
-                                    cx.notify();
-                                } else {
-                                    this.connect(c, None, cx);
-                                }
-                            });
+                        m = m.act("connectors.reconnect", move |window, cx| {
+                            let _ = v2.update(cx, |this, cx| this.start_connecting(c, window, cx));
                         });
                     }
                     let (v3, i3) = (view.clone(), id.clone());
@@ -442,7 +500,27 @@ impl Settings {
                 });
                 // The state (icon and word) over what it may do, then Manage (its menu), or the one move a refused one needs.
                 let finish_id = s.id.clone();
-                let action: AnyElement = if attention && !waiting {
+                // A setup that isn't finished (or is waiting for its sign-in) can be called off: Cancel drops the waiting,
+                // or removes the half-set-up connector.
+                let cancel_id = s.id.clone();
+                let cancel = (attention || waiting).then(|| {
+                    Button::new(
+                        SharedString::from(format!("conn-cancel-{}", s.id)),
+                        t!("common.cancel").into_owned(),
+                    )
+                    .variant(Variant::Ghost)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if waiting {
+                            this.connectors.waiting = None;
+                            cx.notify();
+                        } else {
+                            this.remove_connector(cancel_id.clone(), cx);
+                        }
+                    }))
+                    .into_any_element()
+                });
+                let main: AnyElement = if attention && !waiting {
                     Button::new(
                         SharedString::from(format!("conn-finish-{}", s.id)),
                         t!("connectors.attention").into_owned(),
@@ -457,6 +535,8 @@ impl Settings {
                         cx.notify();
                     }))
                     .into_any_element()
+                } else if waiting {
+                    div().into_any_element()
                 } else {
                     crate::ui::menu::dropdown(
                         SharedString::from(format!("conn-gear-{}", s.id)),
@@ -470,6 +550,13 @@ impl Settings {
                     )
                     .into_any_element()
                 };
+                let action = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .children(cancel)
+                    .child(main)
+                    .into_any_element();
                 let status = div()
                     .flex()
                     .flex_col()
@@ -488,99 +575,20 @@ impl Settings {
             })
             .collect();
         // The catalog not connected yet, as cards.
-        let token_for = self.connectors.token_for;
-        // The token box of the connector being connected: one panel above the grid, never inside a card.
-        let mut token_panel: Option<AnyElement> = None;
         let cards: Vec<AnyElement> = CATALOG
             .iter()
             .filter(|c| !connected.iter().any(|(x, _)| x.id == c.id))
             .map(|c| {
-                let asking = token_for == Some(c.id);
-                let field = asking.then(|| {
-                    let input =
-                        window.use_keyed_state(SharedString::from(format!("token-{}", c.id)), cx, |window, cx| {
-                            InputState::new(window, cx)
-                                .masked(true)
-                                .placeholder(t!("connectors.tokenPlaceholder").into_owned())
-                        });
-                    let send = input.clone();
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(space::X2))
-                        .child(crate::ui::field::frame_sm(Input::new(&input).appearance(false), p))
-                        .child(
-                            div()
-                                .flex()
-                                .gap(px(space::X2))
-                                .when_some(c.token_url, |d, url| {
-                                    d.child(
-                                        Button::new(
-                                            SharedString::from(format!("token-make-{}", c.id)),
-                                            t!("connectors.createToken").into_owned(),
-                                        )
-                                        .icon(IconName::ExternalLink)
-                                        .variant(Variant::Ghost)
-                                        .size(Size::Xs)
-                                        .on_click(move |_, _, cx| cx.open_url(url)),
-                                    )
-                                })
-                                .child(div().flex_1())
-                                .child(
-                                    Button::new(
-                                        SharedString::from(format!("token-go-{}", c.id)),
-                                        t!("connectors.connect").into_owned(),
-                                    )
-                                    .variant(Variant::Primary)
-                                    .size(Size::Sm)
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            let token = send.read(cx).value().trim().to_string();
-                                            if !token.is_empty() {
-                                                this.connect(c, Some(token), cx);
-                                            }
-                                        },
-                                    )),
-                                ),
-                        )
-                });
-                let connect = (!asking).then(|| {
+                let connect = {
                     Button::new(
                         SharedString::from(format!("conn-add-{}", c.id)),
                         t!("connectors.connect").into_owned(),
                     )
                     .variant(Variant::Secondary)
                     .size(Size::Xs)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if c.auth == Auth::Token {
-                            this.connectors.token_for = Some(c.id);
-                            cx.notify();
-                        } else {
-                            this.connect(c, None, cx);
-                        }
-                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.start_connecting(c, window, cx)))
                     .into_any_element()
-                });
-                if let Some(field) = field {
-                    token_panel = Some(
-                        crate::ui::layout::card(p)
-                            .rounded(px(crate::theme::tokens::RADIUS_ROW))
-                            .p(px(space::X4))
-                            .flex()
-                            .flex_col()
-                            .gap(px(space::X3))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(space::X3))
-                                    .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).child(c.name)),
-                            )
-                            .child(field)
-                            .into_any_element(),
-                    );
-                }
+                };
                 conn_card(p)
                     .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
                     .child(
@@ -602,7 +610,7 @@ impl Settings {
                                     .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
                             ),
                     )
-                    .children(connect)
+                    .child(connect)
                     .into_any_element()
             })
             .collect();
@@ -643,12 +651,7 @@ impl Settings {
                 t!("connectors.groupAvailable").into_owned(),
                 None,
                 None,
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X3))
-                    .children(token_panel)
-                    .child(div().grid().grid_cols(2).gap(px(space::X3)).children(cards)),
+                div().grid().grid_cols(2).gap(px(space::X3)).children(cards),
                 p,
             ))
             .child(self.custom_connectors(window, cx))

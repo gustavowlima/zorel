@@ -1636,6 +1636,8 @@
     "token": "Chave do %{name}",
     "tokenPlaceholder": "Cole uma chave de acesso pessoal (o site chama de personal access token)",
     "createToken": "Criar uma chave de acesso",
+    "connectTitle": "Conectar %{name}",
+    "tokenWhy": "%{name} entra com uma chave de acesso. Cole aqui; ela fica no chaveiro do sistema.",
     "about": {
       "github": "Repositórios, issues e pull requests",
       "notion": "Páginas e bancos de dados",
@@ -1682,6 +1684,7 @@
     "commandHint": "ex.: bunx @modelcontextprotocol/server-filesystem ~/dev",
     "url": "URL",
     "urlHint": "Endereço do servidor MCP (HTTP)",
+    "oauthHint": "Se o servidor pedir login (OAuth), o botão Entrar aparece na linha dele depois de adicionar.",
     "env": "Variáveis de ambiente",
     "headers": "Headers",
     "envHint": "NOME=valor, um por linha. Os valores vão para o chaveiro do sistema.",

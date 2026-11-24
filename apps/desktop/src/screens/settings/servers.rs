@@ -35,7 +35,6 @@ pub(crate) struct Connectors {
     pub(super) signed_in: Vec<String>,
     pub(super) refused: Vec<String>,
     pub(super) waiting: Option<String>,
-    pub(super) token_for: Option<&'static str>,
     pub(super) asked_signed_in: bool,
 }
 
@@ -557,7 +556,7 @@ impl Settings {
                 name.focus_handle(cx).focus(window, cx);
             }
             let p = theme::palette(window);
-            let pick = remote.clone();
+            let (pick, target_hint) = (remote.clone(), target.clone());
             let kind = Segmented::new(
                 "mcp-new-type",
                 t!("mcp.type").into_owned(),
@@ -566,8 +565,16 @@ impl Settings {
                     SharedString::from(t!("mcp.remote").into_owned()),
                 ],
                 usize::from(remote.get()),
-                Rc::new(move |i, window, _| {
+                Rc::new(move |i, window, cx| {
                     pick.set(i == 1);
+                    // The example under the address follows the kind: a command, or a URL.
+                    let hint = if i == 1 {
+                        t!("mcp.urlHint")
+                    } else {
+                        t!("mcp.commandHint")
+                    }
+                    .into_owned();
+                    target_hint.update(cx, |t, cx| t.set_placeholder(hint, window, cx));
                     window.refresh();
                 }),
             );
@@ -580,6 +587,7 @@ impl Settings {
                 .children(MODES.iter().map(|(_, k)| {
                     div()
                         .flex()
+                        .items_start()
                         .gap(px(space::X4))
                         .child(
                             div()
@@ -590,6 +598,8 @@ impl Settings {
                         )
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .text_color(p.text_secondary)
                                 .child(t!(format!("mcp.modeHints.{k}")).into_owned()),
                         )
@@ -607,7 +617,8 @@ impl Settings {
                 ))
                 .child(crate::ui::drawer::field(
                     if remote.get() { t!("mcp.url") } else { t!("mcp.command") }.into_owned(),
-                    None,
+                    // A remote server that asks for a login (OAuth) is signed in from its row, once added.
+                    remote.get().then(|| t!("mcp.oauthHint").into_owned()),
                     crate::ui::field::frame(Input::new(&target).appearance(false), p).into_any_element(),
                     window,
                 ))

@@ -574,14 +574,7 @@ impl Home {
                                     ),
                             ),
                     )
-                    .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas))
-                    // Zorel (the built-in Builder) makes the rest of the team when asked.
-                    .child(
-                        div()
-                            .type_step(Step::Small)
-                            .text_color(p.text_muted)
-                            .child(t!("home.start.team").into_owned()),
-                    ),
+                    .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas)),
             )
     }
 }

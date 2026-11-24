@@ -1439,6 +1439,8 @@ export const en = {
     token: "{name} key",
     tokenPlaceholder: "Paste a personal access key (the site calls it a personal access token)",
     createToken: "Create an access key",
+    connectTitle: "Connect {name}",
+    tokenWhy: "{name} signs in with an access key. Paste it here; it stays in the system keychain.",
     about: {
       github: "Repositories, issues and pull requests",
       notion: "Pages and databases",
@@ -1484,6 +1486,8 @@ export const en = {
     command: "Command",
     commandHint: "e.g. bunx @modelcontextprotocol/server-filesystem ~/dev",
     url: "URL",
+    urlHint: "e.g. https://mcp.example.com/mcp",
+    oauthHint: "If the server asks you to sign in (OAuth), Sign in appears on its row once it is added.",
     urlHint: "MCP server address (HTTP)",
     env: "Environment variables",
     headers: "Headers",

@@ -1636,6 +1636,8 @@
     "token": "%{name} key",
     "tokenPlaceholder": "Paste a personal access key (the site calls it a personal access token)",
     "createToken": "Create an access key",
+    "connectTitle": "Connect %{name}",
+    "tokenWhy": "%{name} signs in with an access key. Paste it here; it stays in the system keychain.",
     "about": {
       "github": "Repositories, issues and pull requests",
       "notion": "Pages and databases",
@@ -1682,6 +1684,7 @@
     "commandHint": "e.g. bunx @modelcontextprotocol/server-filesystem ~/dev",
     "url": "URL",
     "urlHint": "MCP server address (HTTP)",
+    "oauthHint": "If the server asks you to sign in (OAuth), Sign in appears on its row once it is added.",
     "env": "Environment variables",
     "headers": "Headers",
     "envHint": "NAME=value, one per line. Values go to the system keychain.",
