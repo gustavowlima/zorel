@@ -236,7 +236,7 @@ impl Settings {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder(t!("connectors.tokenPlaceholder").into_owned())
+                .placeholder(t!("connectors.tokenPaste").into_owned())
         });
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, window, _| {
@@ -249,6 +249,7 @@ impl Settings {
                 )
                 .icon(IconName::ExternalLink)
                 .variant(Variant::Ghost)
+                .size(Size::Sm)
                 .on_click(move |_, _, cx| cx.open_url(url))
                 .into_any_element()
             });
@@ -259,29 +260,40 @@ impl Settings {
                 crate::ui::dialog::Sheet {
                     title: t!("connectors.connectTitle", name = c.name).into_owned(),
                     description: Some(t!("connectors.tokenWhy", name = c.name).into_owned()),
-                    body: Some(crate::ui::field::frame(Input::new(&field).appearance(false), p).into_any_element()),
-                    actions: make
-                        .into_iter()
-                        .chain([
-                            Button::new("cancel", t!("common.cancel").into_owned())
-                                .on_click(|_, window, cx| window.close_dialog(cx))
-                                .into_any_element(),
-                            Button::new(
-                                SharedString::from(format!("token-go-{}", c.id)),
-                                t!("connectors.connect").into_owned(),
+                    // The field, then where to make a key, under it (the actions stay two: Cancel and Connect).
+                    body: Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .gap(px(space::X2))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .child(crate::ui::field::frame(Input::new(&field).appearance(false), p)),
                             )
-                            .variant(Variant::Primary)
-                            .on_click(move |_, window, cx| {
-                                let token = send.read(cx).value().trim().to_string();
-                                if token.is_empty() {
-                                    return;
-                                }
-                                window.close_dialog(cx);
-                                let _ = view.update(cx, |this, cx| this.connect(c, Some(token), cx));
-                            })
+                            .children(make)
                             .into_any_element(),
-                        ])
-                        .collect(),
+                    ),
+                    actions: vec![
+                        Button::new("cancel", t!("common.cancel").into_owned())
+                            .on_click(|_, window, cx| window.close_dialog(cx))
+                            .into_any_element(),
+                        Button::new(
+                            SharedString::from(format!("token-go-{}", c.id)),
+                            t!("connectors.connect").into_owned(),
+                        )
+                        .variant(Variant::Primary)
+                        .on_click(move |_, window, cx| {
+                            let token = send.read(cx).value().trim().to_string();
+                            if token.is_empty() {
+                                return;
+                            }
+                            window.close_dialog(cx);
+                            let _ = view.update(cx, |this, cx| this.connect(c, Some(token), cx));
+                        })
+                        .into_any_element(),
+                    ],
                 },
             )
         });

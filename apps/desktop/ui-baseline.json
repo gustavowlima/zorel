@@ -509,6 +509,7 @@
   },
   "src/ui/select.rs": {
     ".size(16.)": 1,
+    "px(2. * layout::HAIRLINE)": 1,
     "px(256.)": 1,
     "px(320.)": 1,
     "px(crate::ui::layout::LIST_W + 80.)": 1

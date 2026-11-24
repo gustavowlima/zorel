@@ -1439,6 +1439,7 @@ export const en = {
     token: "{name} key",
     tokenPlaceholder: "Paste a personal access key (the site calls it a personal access token)",
     createToken: "Create an access key",
+    tokenPaste: "Paste the access key",
     connectTitle: "Connect {name}",
     tokenWhy: "{name} signs in with an access key. Paste it here; it stays in the system keychain.",
     about: {

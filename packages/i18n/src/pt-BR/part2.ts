@@ -580,6 +580,7 @@ export const part2 = {
     token: "Chave do {name}",
     tokenPlaceholder: "Cole uma chave de acesso pessoal (o site chama de personal access token)",
     createToken: "Criar uma chave de acesso",
+    tokenPaste: "Cole a chave de acesso",
     connectTitle: "Conectar {name}",
     tokenWhy: "{name} entra com uma chave de acesso. Cole aqui; ela fica no chaveiro do sistema.",
     about: {

@@ -79,6 +79,10 @@ impl AgentFace {
 /// The colour a tone draws (`zorel_model::hue`: a plain position is its derived hue, a chosen one its named hue or the
 /// person's own colour).
 pub fn hue(palette: &tokens::Palette, tone: usize) -> Rgba {
+    if tone == zorel_model::store::ZOREL_TONE {
+        // Zorel's own colour, the first of the palette, wherever its hue is drawn (face, reply line, chips).
+        return palette.agent_1;
+    }
     crate::ui::color_pick::color(palette, zorel_model::hue::Hue::of_tone(tone))
 }
 
@@ -164,8 +168,7 @@ impl RenderOnce for AgentFace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = theme::palette(window);
         // Zorel's face is the first, lavender one (the prototype's): one resolver, `Store::tone`.
-        let zorel = self.tone == zorel_model::store::ZOREL_TONE;
-        let hue = if zorel { p.agent_1 } else { hue(p, self.tone) };
+        let hue = hue(p, self.tone);
         let s = self.size;
         // It looks toward the pointer when it comes near (springing), and blinks when the pointer lands on it.
         let bounds = cx.default_global::<Gaze>().faces.get(&self.id).copied();

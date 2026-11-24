@@ -10,6 +10,7 @@ pub(super) fn reply_frame(
     time: Option<String>,
     state: FaceState,
     column: Vec<AnyElement>,
+    tail: Vec<AnyElement>,
     p: &Palette,
 ) -> AnyElement {
     // A thin line in the agent's colour runs from the face down the whole reply (the prototype's), so each turn reads as one block.
@@ -59,6 +60,16 @@ pub(super) fn reply_frame(
                         .pl(px(crate::ui::face::FACE_M) + px(space::X2))
                         .children(column),
                 ),
+        )
+        // What hangs under the text (the hover actions, the link to a pending decision) is outside the agent's line,
+        // which ends with the last line of text.
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X2))
+                .pl(px(crate::ui::face::FACE_M) + px(space::X2))
+                .children(tail),
         )
         .into_any_element()
 }
@@ -376,9 +387,9 @@ impl Feed {
                 )
             })
             .into_any_element();
-        column.push(actions);
         // A decision this reply waits on is in the tray above the box; the link opens it in Pending.
-        column.extend(self.pending_link(m.turn_id.as_deref(), window));
+        let mut tail = vec![actions];
+        tail.extend(self.pending_link(m.turn_id.as_deref(), window));
         // Each failover move of this reply first, as a line of its own.
         let switches: Vec<AnyElement> = m
             .switches
@@ -397,6 +408,7 @@ impl Feed {
                 Some(time),
                 FaceState::Idle,
                 column,
+                tail,
                 p,
             ))
             .into_any_element()

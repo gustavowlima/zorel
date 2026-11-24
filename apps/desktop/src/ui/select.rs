@@ -443,24 +443,12 @@ impl RenderOnce for Select {
         );
         let width = bounds.get().size.width;
         let shown: AnyElement = match field {
-            // Open, the field takes the trigger's place; while nothing is typed the choice stays in view (dimmed) under it.
+            // Open, the field takes the trigger's place; its placeholder is the choice (see `show`), so it stays in view.
             Some(q) => div()
-                .relative()
                 .flex_1()
                 .min_w_0()
                 .text_color(p.text)
                 .child(Input::new(&q).appearance(false))
-                .when(typed.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .text_color(p.text_muted)
-                            .child(chosen_view(&key, chosen.as_ref(), true, p)),
-                    )
-                })
                 .into_any_element(),
             None => chosen_view(&key, chosen.as_ref(), filled || searchable, p).into_any_element(),
         };
@@ -511,12 +499,20 @@ impl RenderOnce for Select {
                     return r.h(px(tokens::CONTROL_H_SM)).px(px(space::X3));
                 }
                 if filled {
-                    return r.w_full().h(px(tokens::FIELD_H));
+                    // Full width of a form; never narrower than a pill, so one in a row's control slot (which sizes to
+                    // its content) keeps its shape, closed and open.
+                    return r.w_full().min_w(px(layout::PILL_NARROW_W)).h(px(tokens::FIELD_H));
                 }
                 // A ghost combobox keeps its closed width while open, so the field doesn't jump.
                 r.h(px(tokens::CONTROL_H_SM)).max_w(px(256.)).when(searchable, |r| {
                     r.min_w(px(layout::PILL_NARROW_W))
-                        .when(open && width > Pixels::ZERO, |r| r.w(width))
+                        .when(open && width > Pixels::ZERO, |r| {
+                            r.w(if field_tone {
+                                width - px(2. * layout::HAIRLINE)
+                            } else {
+                                width
+                            })
+                        })
                 })
             })
             .type_size(Step::Body)
