@@ -648,11 +648,6 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X3))
-            .child(
-                div()
-                    .type_step(Step::Title)
-                    .child(t!("settings.general.title").into_owned()),
-            )
             .child(language)
             .child(group(
                 t!("settings.general.startup.group").into_owned(),
@@ -1019,14 +1014,14 @@ impl Settings {
                     // The selected item: the active wash and a 1px line; the others keep a clear line of the same width.
                     .border_1()
                     .border_color(if active {
-                        p.border_strong
+                        p.border
                     } else {
-                        crate::ui::motion::fade(p.border_strong, 0.)
+                        crate::ui::motion::fade(p.border, 0.)
                     })
-                    .when(active, |d| d.bg(p.control_active))
+                    .when(active, |d| d.bg(p.select))
                     .text_color(if active { p.text } else { p.text_secondary })
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
-                    .when(!active, |d| d.hover(|d| d.bg(p.bg_control)))
+                    .when(!active, |d| d.hover(|d| d.bg(p.bg_hover)))
                     .child(s.icon().text_color(if active { p.text } else { p.text_muted }))
                     .child(div().flex_1().child(s.label()))
                     .children(
@@ -1070,14 +1065,11 @@ impl Settings {
                     .flex()
                     .flex_col()
                     .flex_none()
-                    // 24 + the 220 column + 12: the divider sits 256 in, the search field 16 from the top.
-                    .w(px(crate::theme::tokens::SETTINGS_NAV_W) + px(space::X6) + px(space::X3))
+                    // 28 + the 200 column + 28: the content starts 256 in; no divider (the prototype has none).
+                    .w(px(crate::theme::tokens::SETTINGS_NAV_W) + px(space::X7) * 2.)
                     .gap(px(space::X0_5))
                     .pt(px(space::X4))
-                    .pl(px(space::X6))
-                    .pr(px(space::X3))
-                    .border_r_1()
-                    .border_color(p.border)
+                    .px(px(space::X7))
                     .child(find)
                     .children(nav),
             )
@@ -1091,10 +1083,9 @@ impl Settings {
                     .child(
                         div()
                             .w_full()
-                            .max_w(px(crate::theme::tokens::SETTINGS_CONTENT_W) + px(space::X6) * 2.)
-                            .mx_auto()
-                            .px(px(space::X6))
-                            .pt(px(space::X10))
+                            .max_w(px(crate::theme::tokens::SETTINGS_CONTENT_W) + px(space::X7))
+                            .pr(px(space::X7))
+                            .pt(px(space::X6))
                             .pb(px(space::X6))
                             .flex()
                             .flex_col()

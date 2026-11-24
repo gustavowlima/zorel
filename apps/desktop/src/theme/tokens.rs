@@ -303,9 +303,9 @@ pub const TOAST_BOTTOM: f32 = 22.0;
 /// px: the band over the onboarding steps (the mark and name, where you are, Back)
 pub const BAND_H: f32 = 56.0;
 /// px: the settings page's sub-nav column
-pub const SETTINGS_NAV_W: f32 = 220.0;
+pub const SETTINGS_NAV_W: f32 = 200.0;
 /// px: the settings page's content column, centred in the space right of the sub-nav (wider than the prototype's 620 by owner request).
-pub const SETTINGS_CONTENT_W: f32 = 760.0;
+pub const SETTINGS_CONTENT_W: f32 = 634.0;
 /// px: Settings > Phone's QR white tile (the prototype's 176; the code keeps its quiet zone inside it)
 pub const PHONE_QR_SIZE: f32 = 176.0;
 /// px: the numbered chip of a Phone step
