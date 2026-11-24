@@ -14,7 +14,7 @@ import { useLink } from "./link.tsx"
 import { PlaceTop } from "./nav.tsx"
 import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { type DayWords, inRange, type Part, partOf, type Schedule, type ScheduleKind, scheduleOf } from "./routine-schedule.ts"
-import { listRoutines, runRoutine, setRoutineEnabled } from "./routines-api.ts"
+import { listRoutines, runRoutine, setRoutineEnabled } from "./server.ts"
 import { face, space } from "./theme.ts"
 import { Button, Card, Empty, Notice, Row, Section, Segments, Sheet, SkeletonRows, Switch, T, styles as ui } from "./ui.tsx"
 

@@ -7,7 +7,7 @@ import { locale, t } from "@zorel/i18n"
 const DAY = 86_400_000
 const WEEK_DAYS = 6
 
-const startOfDay = (at: number) => new Date(new Date(at).toDateString()).getTime()
+const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
 // Today: the clock time; yesterday: the word; this week: the weekday; older: day and month.
 export function rowTime(at: number | undefined, now = Date.now()): string {

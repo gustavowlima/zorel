@@ -225,28 +225,6 @@ export function Switch({ value, onValueChange, label, hint, disabled = false }: 
 }
 const SWITCH_TRAVEL = 16
 
-// A way in, as a card: what it is and where to find it ("Scan the QR on the computer · On the computer: Settings › Phone").
-export function Choice({ title, hint, onPress, main = false, icon }: { title: string; hint: string; onPress: () => void; main?: boolean; icon?: ReactNode }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${hint}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.choice, main && { backgroundColor: color.accent, borderColor: color.accent }, { opacity: pressed ? 0.85 : 1 }]}
-    >
-      {icon}
-      <View style={styles.grow}>
-        <T kind="lead" strong="semibold" tone={main ? "onAccent" : "text"}>
-          {title}
-        </T>
-        <T kind="small" tone={main ? "onAccent" : "muted"}>
-          {hint}
-        </T>
-      </View>
-    </Pressable>
-  )
-}
-
 type FieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & { label: string; error?: string | undefined; hint?: string | undefined }
 export function Field({ label, error, hint, ...input }: FieldProps) {
   return (
@@ -394,7 +372,6 @@ export const styles = StyleSheet.create({
   pillDot: { width: 7, height: 7, borderRadius: 4 },
   switch: { width: 36, height: 20, padding: 2, borderRadius: radius.round, justifyContent: "center" },
   knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: color.onAccent },
-  choice: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: size.touch, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
   field: { gap: space.s },
   input: { minHeight: size.field, borderRadius: radius.control, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },
   notice: { flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: margin.card, marginVertical: space.s, paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.card, borderWidth: 1, backgroundColor: color.float },

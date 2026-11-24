@@ -4,6 +4,7 @@
 // top (the chat's faces, overlapped, with the amber or blue dot of what they are doing).
 import type { Agent, Message } from "@zorel/contracts"
 import type { LiveTurn } from "@zorel/contracts/chat-state"
+import type { WorkStep } from "@zorel/contracts/events"
 import { formatDuration, formatTime, type MessageKey, t } from "@zorel/i18n"
 import { type ReactNode, useState } from "react"
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native"
@@ -11,10 +12,9 @@ import { Face, type FaceState, toneOf } from "./face.tsx"
 import { Chevron, Dot } from "./icons.tsx"
 import { Markdown } from "./markdown.tsx"
 import { useReducedMotion } from "./motion.ts"
-import { liveRows, savedRows } from "./steps.tsx"
 import { agentHues, color, face, radius, size, space } from "./theme.ts"
 import { T, styles as ui } from "./ui.tsx"
-import { endingOf, liveLine, savedLine } from "./view.ts"
+import { endingOf, liveLine, savedLine, savedTitle } from "./view.ts"
 
 const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
 const FOLD_H = 28
@@ -121,7 +121,10 @@ export function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyAr
   )
 }
 
-type StepRow = ReturnType<typeof liveRows>[number]
+type StepRow = { key: string; title: string; status: string }
+const liveRows = (steps: ReadonlyArray<WorkStep>): StepRow[] => steps.map((s) => ({ key: s.id, title: s.title || s.detail, status: s.status }))
+const savedRows = (m: Pick<Message, "steps">): StepRow[] =>
+  m.steps.flatMap((s, i) => (s.tool === "thought" || s.tool === "reply" ? [] : [{ key: String(i), title: savedTitle(s), status: s.status }]))
 const ROW_DOT: Record<string, string> = { error: color.danger, running: color.accentText, waiting: color.accentText }
 
 // The work folded into one line: a chevron, what it adds up to and a muted tail; a tap opens the steps.

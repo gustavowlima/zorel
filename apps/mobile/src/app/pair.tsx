@@ -25,7 +25,7 @@ import { color, logoSize, margin, radius, size, space } from "../theme.ts"
 const FINDER = 250
 const CORNER_GAP = 22
 const CORNER_W = 4
-import { LockGlyph } from "../glyphs.tsx"
+import { LockGlyph } from "../work-glyphs.tsx"
 import { Button, Field, MONO, Notice, T, styles as ui } from "../ui.tsx"
 
 type Step = "welcome" | "manual" | "check" | "invite" | "connecting" | "words" | "done"

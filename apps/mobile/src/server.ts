@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Today, type WorkspaceFile } from "@zorel/contracts"
+import { type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Routine, type Today, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
@@ -63,6 +63,12 @@ export const listAgents = (d: Device): Promise<ReadonlyArray<Agent>> => request(
 export const listMessages = (d: Device, chatId: string): Promise<ReadonlyArray<Message>> => request(d, (api) => api.chats.messages({ params: { id: chatId } }))
 // The day's brief (routines): what came in since the person last read it.
 export const getToday = (d: Device): Promise<Today> => request(d, (api) => api.routines.today())
+export const listRoutines = (d: Device): Promise<ReadonlyArray<Routine>> => request(d, (api) => api.routines.list())
+// Runs a routine now: work, not a decision, so no lock; it starts in the routine's own chat.
+export const runRoutine = (d: Device, id: string) => request(d, (api) => api.routines.run({ params: { id } }))
+// Turns a routine on or off: a decision, so it runs signed with the confirmation the person gave on this phone.
+export const setRoutineEnabled = (d: Device, id: string, enabled: boolean, c: Confirmation) =>
+  request(d, (api) => api.routines.update({ params: { id }, payload: { enabled } }), c)
 export const listMemories = (d: Device): Promise<ReadonlyArray<Memory>> => request(d, (api) => api.memories.list())
 // Keep a proposed memory, or let one go (Discard, Undo): its state. A phone's session may be refused this (the
 // card then says to decide on the computer).
