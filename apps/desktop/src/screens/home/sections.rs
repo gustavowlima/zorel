@@ -36,7 +36,11 @@ use crate::{
 };
 
 /// The ideas "Start here" offers (pt/en text in packages/i18n under home.start); a click puts one in the box.
-const IDEAS: [&str; 3] = ["home.start.summarize", "home.start.message", "home.start.research"];
+const IDEAS: [(&str, IconName); 3] = [
+    ("home.start.summarize", IconName::FileText),
+    ("home.start.message", IconName::Inbox),
+    ("home.start.research", IconName::Search),
+];
 
 /// The next planned routine run, if any (the brief's last row).
 fn next_routine(store: &Store) -> Option<&Routine> {
@@ -438,17 +442,19 @@ impl Home {
     pub(super) fn start_here(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let ideas: Vec<AnyElement> = IDEAS
             .iter()
-            .map(|&key| {
+            .map(|&(key, glyph)| {
                 Button::new(SharedString::from(format!("idea-{key}")), t!(key).into_owned())
+                    .icon(glyph)
                     .variant(Variant::Secondary)
-                    .size(Size::Sm)
+                    .size(Size::Xs)
                     .on_click(cx.listener(move |this, _, window, cx| this.use_idea(key, window, cx)))
                     .into_any_element()
             })
             .collect();
-        // The prototype's starter: radius 16, the one halo on the screen on its face, the chips, the muted line.
+        // The prototype's starter: the card radius, the face beside the invitation, small chips with an icon each, and
+        // the muted line; the way to build an agent is Agents' "Build with AI" and @zorel, not a button here.
         div()
-            .rounded(px(tokens::RADIUS_DIALOG))
+            .rounded(px(tokens::RADIUS_CARD))
             .bg(p.bg_surface)
             .border_1()
             .border_color(p.border)
@@ -456,36 +462,31 @@ impl Home {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(space::X4))
-                    .p(px(space::X5))
+                    .gap(px(space::X3))
+                    .px(px(space::X6))
+                    .py(px(space::X5))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(space::X3))
-                            .child(AgentFace::new("start-face", 0).size(face::FACE_L).glow(true))
+                            .child(AgentFace::new("start-face", 0).size(face::FACE_L))
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
                                     .min_w_0()
-                                    .child(div().type_step(Step::Lead).child(t!("home.start.title").into_owned()))
+                                    .child(div().type_step(Step::Body).child(t!("home.start.title").into_owned()))
                                     .child(
                                         div()
-                                            .type_step(Step::Small)
+                                            .type_step(Step::Body)
+                                            .font_weight(FontWeight::NORMAL)
                                             .text_color(p.text_muted)
                                             .child(t!("home.start.hint").into_owned()),
                                     ),
                             ),
                     )
                     .child(div().flex().flex_wrap().gap(px(space::X2)).children(ideas))
-                    // With no agent yet, the way to the first one: the Builder, as Agents' "Build with AI" opens it.
-                    .child(
-                        Button::new("home-start-build", t!("agents.withAi").into_owned())
-                            .variant(Variant::Primary)
-                            .size(Size::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| this.go(Route::Builder { project_id: None }, cx))),
-                    )
                     // Zorel (the built-in Builder) makes the rest of the team when asked.
                     .child(
                         div()
@@ -661,10 +662,10 @@ mod tests {
         );
     }
 
-    /// With the lists read and nothing to show, Home is the start card; its "Build with AI" opens the Builder, the way
-    /// to the first agent (the first run's Skip leaves the person here with no agent).
+    /// With the lists read and nothing to show, Home is the start card: ideas that fill the box, and no build button
+    /// (the Builder is Agents' "Build with AI" and @zorel).
     #[gpui_kit::test]
-    async fn the_start_card_opens_the_builder_for_the_first_agent(cx: &mut TestAppContext) {
+    async fn the_start_card_offers_ideas_and_no_build_button(cx: &mut TestAppContext) {
         harness::globals(cx);
         let store = harness::store(cx);
         store.update(cx, |s, cx| {
@@ -686,21 +687,15 @@ mod tests {
             cx.notify();
         });
         assert!(
-            harness::frame(cx, window, |w| w.try_find("home-start-build".to_string()).is_some()),
-            "the start card is on Home, with its button"
+            harness::frame(cx, window, |w| w
+                .try_find("idea-home.start.summarize".to_string())
+                .is_some()),
+            "the start card is on Home, with its ideas"
         );
-        let routes = Rc::new(RefCell::new(Vec::new()));
-        let sink = routes.clone();
-        cx.update(|cx| {
-            cx.subscribe(&home, move |_, event: &HomeEvent, _| {
-                let HomeEvent::Navigate(route) = event;
-                sink.borrow_mut().push(route.clone());
-            })
-            .detach();
-        });
-        cx.update_window(window.into(), |_, window, cx| window.click("home-start-build", cx))
-            .expect("the window is open");
-        assert_eq!(routes.borrow().as_slice(), [Route::Builder { project_id: None }]);
+        assert!(
+            !harness::frame(cx, window, |w| w.try_find("home-start-build".to_string()).is_some()),
+            "and no build button"
+        );
     }
 
     /// Inside a project every approval of it is on screen and there is no link to the inbox, which lists them all.

@@ -81,7 +81,7 @@
     "px(220.)": 1
   },
   "src/screens/home.rs": {
-    "px(384.)": 1
+    "px(space::X4 + space::X0_5)": 1
   },
   "src/screens/home/scope.rs": {
     "px(-6.)": 1,

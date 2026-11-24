@@ -174,7 +174,7 @@
     },
     "start": {
       "title": "Start here",
-      "hint": "Ask the way you'd ask a person. A few ideas:",
+      "hint": "Ask the way you'd ask a person. Tap an idea to fill the box:",
       "summarize": "Summarize a document",
       "message": "Write a message to a client",
       "research": "Research a topic",

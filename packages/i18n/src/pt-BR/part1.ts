@@ -150,7 +150,7 @@ export const part1 = {
     },
     start: {
       title: "Comece por aqui",
-      hint: "Peça do jeito que você pediria a uma pessoa. Algumas ideias:",
+      hint: "Peça do jeito que você pediria a uma pessoa. Toque numa ideia para preencher a caixa:",
       summarize: "Resumir um documento",
       message: "Escrever uma mensagem para um cliente",
       research: "Pesquisar um assunto",

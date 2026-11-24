@@ -43,7 +43,6 @@ use crate::{
     },
     ui::{
         long_list::LongList,
-        orbit::Orbit,
         ring::ring,
         space,
         type_scale::{Step, TypeStep},
@@ -96,7 +95,6 @@ pub struct Home {
     /// The model the new chat runs on (at the right of the composer's bar).
     model: Entity<ModelPicker>,
     /// The backdrop behind the top: its own entity, so its motion draws it alone, never this screen (ui/orbit).
-    orbit: Entity<Orbit>,
     today: Option<Today>,
     /// Today's last read failed (and none came before it): the brief says so, with Try again.
     today_failed: bool,
@@ -187,8 +185,8 @@ impl Home {
                     });
                 }))
         });
-        // Under the box (the prototype's controls row): project, who answers, the model, and at the far
-        // right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
+        // Inside the box, between + and send (the prototype's controls): project, who answers, the model, and at
+        // the far right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
         let (bar_scope, picker) = (scope.clone(), model.clone());
         // Nobody in the chat and nobody named: the box says so and Send waits.
         let (nobody_scope, nobody_store) = (scope.clone(), store.clone());
@@ -196,7 +194,7 @@ impl Home {
             let blocked: crate::screens::composer::Blocked =
                 Rc::new(move |text: &str, cx: &App| nobody_reason(nobody_scope.read(cx), nobody_store.read(cx), text));
             c.set_blocked(blocked);
-            c.set_tools(Rc::new(move |window, _| {
+            c.set_bar(Rc::new(move |window, _| {
                 let p = theme::palette(window);
                 div()
                     .flex()
@@ -234,7 +232,6 @@ impl Home {
             draft_chat: None,
             composer,
             model,
-            orbit: cx.new(Orbit::new),
             today: None,
             today_failed: false,
             answers: HashMap::new(),
@@ -454,9 +451,9 @@ impl Home {
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
         let decided = feed_in(scope, facts);
-        // The starter card sits 22 under the controls row; sections keep their 40.
+        // The starter card sits 18 under the box; sections keep their 40.
         let gap = if matches!(decided, HomeFeed::StartHere) {
-            px(space::X5)
+            px(space::X4 + space::X0_5)
         } else {
             px(space::X10)
         };
@@ -471,133 +468,68 @@ impl Home {
                 })
                 .collect(),
         };
-        div()
-            .id("home")
-            .relative()
-            .size_full()
-            .overflow_y_scroll()
-            // A quiet echo of the mark behind the top only (decoration, 60%).
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(384.))
-                    .opacity(0.6)
-                    .overflow_hidden()
-                    .child(self.orbit.clone()),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .px(px(space::X7))
-                    .pt(px(space::X10))
-                    .pb(px(space::X10))
-                    .child(
-                        div()
-                            .w_full()
-                            .max_w(px(tokens::HOME_COLUMN_W))
-                            .flex()
-                            .flex_col()
-                            // The prototype's rhythm: 32 from the title to the box, 28 between sections.
-                            .gap(px(space::X8))
-                            .child(
-                                // On the column's left edge, like everything under it: one axis for the screen. The
-                                // badges sit on the title's line, at the right.
-                                div()
-                                    .flex()
-                                    .items_end()
-                                    .justify_between()
-                                    .gap(px(space::X3))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .items_start()
-                                            .gap(px(space::X1))
-                                            .min_w_0()
-                                            .when(scope == Scope::All, |d| {
-                                                d.child(
-                                                    div()
-                                                        .type_step(Step::Body)
-                                                        .text_color(p.text_muted)
-                                                        .child(greeting),
-                                                )
-                                            })
-                                            // --text-display (GPUI has no letter-spacing for its -0.03em).
-                                            .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_none()
-                                            .items_center()
-                                            .gap(px(space::X1_5))
-                                            .children(badges),
-                                    ),
-                            )
-                            .child(self.composer.clone()),
-                    )
-                    .child(
-                        div()
-                            .w_full()
-                            .max_w(px(tokens::HOME_COLUMN_W))
-                            .mt(gap)
-                            .flex()
-                            .flex_col()
-                            .gap(px(space::X7))
-                            .children(blocks),
-                    ),
-            )
-    }
-}
-
-/// The backdrop moves on its own: its frames never draw Home again (AGENTS.md rule 6).
-#[cfg(test)]
-mod draws {
-    use std::time::Duration;
-
-    use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
-
-    use super::{Home, harness};
-    use crate::bind::counts;
-
-    #[gpui_kit::test]
-    async fn the_backdrop_animates_without_drawing_home_again(cx: &mut TestAppContext) {
-        harness::globals(cx);
-        let store = harness::store(cx);
-        let window: AnyWindowHandle = cx.update(|cx| {
-            gpui_kit::open_window(harness::options(), cx, move |window, cx| {
-                cx.new(|cx| Home::new(store, window, cx))
-            })
-            .expect("the window opens")
-            .0
-        });
-        cx.update_window(window, |_, window, _| window.activate_window())
-            .expect("the window is open");
-        let frame = |cx: &mut TestAppContext| {
-            cx.executor().advance_clock(Duration::from_millis(33));
-            cx.run_until_parked();
-            cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
-                .expect("the window is open");
-        };
-        // Home settles (its brief's read fails, the sections and springs finish).
-        for _ in 0..60 {
-            frame(cx);
-        }
-        assert!(counts::of("home") > 0, "Home drew while it settled");
-        let (home, orbit) = (counts::of("home"), counts::of("orbit"));
-        for _ in 0..60 {
-            frame(cx);
-        }
-        let (home, orbit) = (counts::of("home") - home, counts::of("orbit") - orbit);
-        eprintln!("HOME two seconds: home {home}, orbit {orbit}");
-        assert!(orbit >= 20, "the backdrop moves: {orbit}");
-        assert_eq!(home, 0, "Home does not draw for the backdrop's frames");
+        div().id("home").relative().size_full().overflow_y_scroll().child(
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .items_center()
+                .px(px(space::X7))
+                .pt(px(space::X12 * 2.))
+                .pb(px(space::X10))
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(tokens::HOME_COLUMN_W))
+                        .flex()
+                        .flex_col()
+                        // The prototype's rhythm: 16 from the title to the box, 28 between sections.
+                        .gap(px(space::X4))
+                        .child(
+                            // On the column's left edge, like everything under it: one axis for the screen. The
+                            // badges sit on the title's line, at the right.
+                            div()
+                                .flex()
+                                .items_end()
+                                .justify_between()
+                                .gap(px(space::X3))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .items_start()
+                                        .gap(px(space::X2))
+                                        .min_w_0()
+                                        .when(scope == Scope::All, |d| {
+                                            d.child(
+                                                div().type_step(Step::Small).text_color(p.text_muted).child(greeting),
+                                            )
+                                        })
+                                        // --text-display (GPUI has no letter-spacing for its -0.03em).
+                                        .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .gap(px(space::X1_5))
+                                        .children(badges),
+                                ),
+                        )
+                        .child(self.composer.clone()),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(tokens::HOME_COLUMN_W))
+                        .mt(gap)
+                        .flex()
+                        .flex_col()
+                        .gap(px(space::X7))
+                        .children(blocks),
+                ),
+        )
     }
 }
 

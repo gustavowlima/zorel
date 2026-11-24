@@ -295,7 +295,7 @@ pub const RING_TURN: f32 = 1600.0;
 /// px: the chat's user bubble max width
 pub const CHAT_BUBBLE_MAX_W: f32 = 520.0;
 /// px: Home's reading column (the prototype's: left 374, width 712)
-pub const HOME_COLUMN_W: f32 = 712.0;
+pub const HOME_COLUMN_W: f32 = 700.0;
 /// px: a routine's row in the list card (the prototype's 96px rows)
 pub const ROUTINE_ROW_H: f32 = 96.0;
 /// px: the routines toast's gap to the panel's bottom
