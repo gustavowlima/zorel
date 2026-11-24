@@ -30,7 +30,7 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 
 | State | Frames |
 |---|---|
-| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs); Agente (header card, "Agentes / Duda" title, tabs with icons); Ajustes · Conectores (rows, three-column grid); Ajustes · Celular (no page title, "Dispositivos conectados"); the agent tabs (Ferramentas e acesso power rows, Memória e habilidades card, Atividade versions); Ajustes · Habilidades, Armazenamento, Registro de auditoria and Provedores (list) |
+| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs); Agente (header card, "Agentes / Duda" title, tabs with icons); Ajustes · Conectores (rows, three-column grid); Ajustes · Celular (no page title, "Dispositivos conectados"); the agent tabs (Ferramentas e acesso power rows, Memória e habilidades card, Atividade versions); Ajustes · Habilidades, Armazenamento, Registro de auditoria and Provedores (list); Memória (strip search, two tabs); Início as a summary dashboard; the chat's question card and steps (compact lines with status discs, no card) |
 | Partly | Agente · Perfil (the structure matches; the frame has no group headings, a two-row colour grid and different hints); Início with data (needs approvals and live runs); Memória (search belongs in the top bar, tabs are Todas / Sobre você in the frame); the other Settings sections inherit the grid but their content was not compared |
 | Not started | Agente (Ferramentas, Trabalho, Memória e habilidades, Atividade contents; Conectores e apps, Escolher apps); Agentes · Novo agente; Pendências · Aprovações; Uso, Uso · Duda; Chat and its variants (Pergunta, Etapas abertas, Quem responde) and the side panel (Navegador, Arquivos, Terminal, Pull request, Tarefas); Ajustes · Celular · Desconectar, Provedores, Habilidades, Processos, Armazenamento, Registro de auditoria (Processos: the frame is one card of three figures, one memory chart, a four-part bar and a "Rodando agora" list; the app has two figure cards, a two-line chart and an empty state; Habilidades: the frame puts "Nova habilidade" in the group heading and has no in-page search); Rotinas · Lista; Início · Consumo, Carregando, Estados; the five Conector personalizado dialogs |
 
@@ -55,6 +55,14 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 - Removed because the frame omits them: the orbit backdrop on Home; the "Criar com IA" button of the start card
   (Agents' "Novo agente" and `@zorel` still reach the Builder).
 - Zorel's face is the lavender face, no longer the logo tile.
+
+## Owner calls made while reviewing (they override the frames)
+
+- The model and context controls stay **under** the message box (Home and chat), never inside it.
+- Home is a summary: stat cards, one compact line per pending request (decided in Pending), suggestions; no inline approval cards.
+- Settings content is centred, with a divider after its nav; Connectors has the custom-connector button on top, wide cards, and GitHub connects in a dialog.
+- Agent rows keep their menu in sight (no gear). Code and output blocks use the neutral faint fill (`bg_code`).
+- Steps are plain compact lines (disc, title, mono detail, fact on the right); thoughts are steps too.
 
 ## Backlog (in the order that pays most)
 
