@@ -1069,6 +1069,9 @@ impl Settings {
                     .gap(px(space::X0_5))
                     .pt(px(space::X4))
                     .px(px(space::X7))
+                    // The line between the sections and the page: the page is centred now, so the nav needs an edge.
+                    .border_r_1()
+                    .border_color(p.border)
                     .children(nav),
             )
             .child(
