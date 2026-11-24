@@ -7,7 +7,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View
 import { ChatRow, NewChatBox, PlaceGate, useChats } from "../chats.tsx"
 import { useLink } from "../link.tsx"
 import { PlaceTop } from "../nav.tsx"
-import { SearchGlyph } from "../glyphs.tsx"
+import { SearchGlyph } from "../work-glyphs.tsx"
 import { groupRecent, type RecentGroup } from "../rows.ts"
 import { color, margin, radius, size, space, type } from "../theme.ts"
 import { Button, Card, Empty, Notice, Section, SkeletonRows, T, styles as ui } from "../ui.tsx"

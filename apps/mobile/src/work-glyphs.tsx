@@ -97,3 +97,25 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   tile: { width: TILE, height: TILE, borderRadius: radius.control - space.xs + 1, alignItems: "center", justifyContent: "center" }
 })
+
+// A ring with a short handle to the bottom right.
+export function SearchGlyph({ size = 16, color = palette.dim }: Glyph) {
+  const ring = size * 0.68
+  return (
+    <View accessible={false} style={{ width: size, height: size }}>
+      <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: line(size), borderColor: color }} />
+      <View
+        style={{
+          position: "absolute",
+          right: size * 0.02,
+          bottom: size * 0.1,
+          width: size * 0.36,
+          height: line(size),
+          borderRadius: line(size),
+          backgroundColor: color,
+          transform: [{ rotate: "45deg" }]
+        }}
+      />
+    </View>
+  )
+}
