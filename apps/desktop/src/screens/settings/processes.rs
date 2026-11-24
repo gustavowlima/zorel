@@ -12,7 +12,6 @@ use crate::{
     ui::{
         button::{Button, Size, Variant},
         chart,
-        face::AgentFace,
     },
 };
 
@@ -49,18 +48,6 @@ pub struct Processes {
     history_at: Option<std::time::Instant>,
     /// The memory each other running workspace's engine uses (spec 023), read with the list.
     engines: std::collections::HashMap<String, f64>,
-}
-
-/// How Zorel feels now, by how much of the computer it takes: its i18n key under processes.usage.mood.
-fn mood(cpu: f64, memory: f64, total: f64) -> &'static str {
-    let share = memory / total.max(1.);
-    if cpu >= 150. || share >= 0.25 {
-        "busy"
-    } else if cpu >= 25. || share >= 0.08 {
-        "working"
-    } else {
-        "calm"
-    }
 }
 
 impl Settings {
@@ -596,20 +583,20 @@ impl Settings {
                 )
             })
             .collect();
-        let mut groups: Vec<AnyElement> = Vec::new();
-        let kinds: [(&str, Vec<AnyElement>); 5] = [
-            ("turn", turn_rows),
-            ("server", servers),
-            ("terminal", terminals),
-            ("session", sessions),
-            ("connection", connections),
-        ];
-        for (kind, rows) in kinds {
-            if !rows.is_empty() {
-                groups.push(group(t!(format!("processes.kinds.{kind}")).into_owned(), rows, p).into_any_element());
-            }
-        }
-        let top = self.usage_now(&l, window, cx);
+        // One list, "Running now · N": the turns, servers, shells, sessions and connections in that order.
+        let rows: Vec<AnyElement> = turn_rows
+            .into_iter()
+            .chain(servers)
+            .chain(terminals)
+            .chain(sessions)
+            .chain(connections)
+            .collect();
+        let running = rows.len();
+        let groups: Vec<AnyElement> = (!rows.is_empty())
+            .then(|| group(format!("{} · {running}", t!("processes.usage.runningNow")), rows, p).into_any_element())
+            .into_iter()
+            .collect();
+        let top = self.usage_now(&l, running, window, cx);
         let day = self.usage_day(&l, window, cx);
         let split = usage_split(&l, window);
         let engines = self.engines_group(&l, window, cx);
@@ -637,97 +624,71 @@ impl Settings {
 }
 
 impl Settings {
-    /// On top: the face and how Zorel feels now, in a sentence with its memory and CPU, and the live mark.
-    fn usage_now(&self, l: &ProcessList, window: &Window, _: &mut Context<Self>) -> AnyElement {
+    /// On top, "Now": one card of three figures (memory, CPU, how many processes run) and the live mark.
+    fn usage_now(&self, l: &ProcessList, running: usize, window: &Window, _: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let u = &l.usage;
-        let feeling = mood(u.cpu, u.memory, u.total_memory);
-        let stat = |label: String, value: String, hint: String, color: Rgba| {
+        let stat = |label: String, value: String, hint: String, first: bool| {
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
-                .gap(px(space::X1))
-                .p(px(crate::ui::layout::CONTENT_PAD))
-                .rounded(px(theme::tokens::RADIUS_CARD))
-                .bg(p.bg_surface)
-                .border_1()
-                .border_color(p.border)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X1_5))
-                        .type_size(TypeScale::Body)
-                        .text_color(p.text_muted)
-                        .child(div().size(px(8.)).rounded_full().bg(color))
-                        .child(label),
-                )
+                .when(!first, |d| {
+                    d.pl(px(space::X5)).border_l_1().border_color(super::divider(p))
+                })
+                .child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(label))
                 .child(div().type_step(TypeScale::Title).tabular_nums().child(value))
-                .child(div().type_step(TypeScale::Small).text_color(p.text_muted).child(hint))
+                .child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(hint))
         };
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X4))
+            .gap(px(space::X2))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(space::X3))
-                    .child(AgentFace::new("processes-face", 0).size(36.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .type_step(TypeScale::Lead)
-                                    .child(t!(format!("processes.usage.mood.{feeling}")).into_owned()),
-                            )
-                            .child(
-                                div().type_size(TypeScale::Body).text_color(p.text_muted).child(
-                                    t!(
-                                        "processes.usage.moodHint",
-                                        memory = format::bytes(u.memory),
-                                        cpu = format!("{:.0}%", u.cpu)
-                                    )
-                                    .into_owned(),
-                                ),
-                            ),
-                    )
+                    .justify_between()
+                    .child(crate::ui::layout::heading(
+                        p,
+                        t!("processes.usage.nowTitle").into_owned(),
+                    ))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(space::X1_5))
-                            .px(px(space::X2_5))
-                            .py(px(space::X1))
-                            .rounded_full()
-                            .bg(crate::ui::motion::fade(p.success, 0.12))
-                            .type_size(TypeScale::Label)
+                            .type_size(TypeScale::Small)
                             .text_color(p.success)
-                            .child(div().size(px(6.)).rounded_full().bg(p.success))
+                            .child(div().size(px(space::X2)).rounded_full().bg(p.success))
                             .child(t!("processes.usage.live").into_owned()),
                     ),
             )
             .child(
                 div()
                     .flex()
-                    .gap(px(space::X3))
+                    .p(px(crate::ui::layout::CONTENT_PAD))
+                    .rounded(px(theme::tokens::RADIUS_CARD))
+                    .bg(p.bg_surface)
+                    .border_1()
+                    .border_color(p.border)
                     .child(stat(
                         t!("processes.usage.memory").into_owned(),
                         format::bytes(u.memory),
                         t!("processes.usage.ofMemory", total = format::bytes(u.total_memory)).into_owned(),
-                        p.series_7,
+                        true,
                     ))
                     .child(stat(
                         t!("processes.usage.cpu").into_owned(),
                         format!("{:.0}%", u.cpu),
                         crate::i18n::tn("processes.usage.cores", u.cores as i64),
-                        p.series_1,
+                        false,
+                    ))
+                    .child(stat(
+                        t!("processes.usage.processes").into_owned(),
+                        running.to_string(),
+                        t!("processes.usage.processesHint").into_owned(),
+                        false,
                     )),
             )
             .into_any_element()
@@ -748,11 +709,8 @@ impl Settings {
             .collect();
         // The reading now closes the lines, so they reach "now".
         samples.push((now, l.usage.memory, l.usage.cpu));
-        let (mem_peak, cpu_peak) = samples
-            .iter()
-            .fold((0f64, 0f64), |(m, c), (_, mem, cpu)| (m.max(*mem), c.max(*cpu)));
+        let mem_peak = samples.iter().fold(0f64, |m, (_, mem, _)| m.max(*mem));
         let mem_top = (mem_peak * 1.15).max(64. * 1024. * 1024.);
-        let cpu_top = (cpu_peak * 1.15).max(10.);
         let when = |at: f64| format::time(at, now, format::lang());
         let labels: Vec<SharedString> = samples
             .iter()
@@ -772,21 +730,13 @@ impl Settings {
             values,
             tips,
         };
-        let series = vec![
-            line(
-                t!("processes.usage.memory").into_owned(),
-                p.series_7,
-                samples.iter().map(|(_, m, _)| (m / mem_top * 100.) as f32).collect(),
-                samples.iter().map(|(_, m, _)| format::bytes(*m)).collect(),
-            ),
-            line(
-                t!("processes.usage.cpu").into_owned(),
-                p.series_1,
-                samples.iter().map(|(_, _, c)| (c / cpu_top * 100.) as f32).collect(),
-                samples.iter().map(|(_, _, c)| format!("{c:.0}%")).collect(),
-            ),
-        ];
-        let peaks = format!("{} · {cpu_peak:.0}%", format::bytes(mem_peak));
+        let series = vec![line(
+            t!("processes.usage.memory").into_owned(),
+            p.series_7,
+            samples.iter().map(|(_, m, _)| (m / mem_top * 100.) as f32).collect(),
+            samples.iter().map(|(_, m, _)| format::bytes(*m)).collect(),
+        )];
+        let peaks = format::bytes(mem_peak);
         let chart = chart::lines(
             "processes-day",
             labels,
@@ -813,9 +763,21 @@ impl Settings {
                     .gap(px(space::X2))
                     .child(
                         div()
+                            .flex()
                             .flex_1()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(t!("processes.usage.day").into_owned()),
+                            .items_baseline()
+                            .gap(px(space::X2))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(t!("processes.usage.dayTitle").into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Small)
+                                    .text_color(p.text_muted)
+                                    .child(t!("processes.usage.dayEvery").into_owned()),
+                            ),
                     )
                     .child(
                         div()
@@ -870,55 +832,60 @@ fn usage_split(l: &ProcessList, window: &Window) -> Option<AnyElement> {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X3))
+            .gap(px(space::X2))
             .child(crate::ui::layout::heading(p, t!("processes.usage.split").into_owned()))
             .child(
                 div()
                     .flex()
-                    .h(px(10.))
-                    .rounded_full()
-                    .overflow_hidden()
-                    .gap(px(2.))
-                    .children(
-                        parts
-                            .iter()
-                            .map(|(_, m, c)| div().h_full().flex_basis(relative((m / total) as f32)).bg(*c)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_x(px(space::X5))
-                    .gap_y(px(space::X2))
-                    .children(parts.iter().map(|(name, m, c)| {
+                    .flex_col()
+                    .gap(px(space::X3))
+                    .p(px(crate::ui::layout::CONTENT_PAD))
+                    .rounded(px(theme::tokens::RADIUS_CARD))
+                    .bg(p.bg_surface)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(
                         div()
                             .flex()
-                            .items_center()
-                            .gap(px(space::X1_5))
-                            .type_size(TypeScale::Body)
-                            .child(div().size(px(8.)).rounded_full().bg(*c))
-                            .child(div().text_color(p.text_secondary).child(name.clone()))
-                            .child(div().text_color(p.text_muted).child(format::bytes(*m)))
-                    })),
+                            .h(px(space::X2))
+                            .rounded_full()
+                            .overflow_hidden()
+                            .gap(px(space::X0_5))
+                            .children(
+                                parts
+                                    .iter()
+                                    .map(|(_, m, c)| div().h_full().flex_basis(relative((m / total) as f32)).bg(*c)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .grid()
+                            .grid_cols(2)
+                            .gap_x(px(space::X6))
+                            .gap_y(px(space::X2))
+                            .children(parts.iter().map(|(name, m, c)| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(space::X2))
+                                    .type_size(TypeScale::Body)
+                                    .child(div().flex_none().size(px(space::X2)).rounded_full().bg(*c))
+                                    .child(div().flex_1().text_color(p.text_secondary).child(name.clone()))
+                                    .child(
+                                        div()
+                                            .tabular_nums()
+                                            .text_color(p.text_secondary)
+                                            .child(format::bytes(*m)),
+                                    )
+                            })),
+                    ),
             )
             .into_any_element(),
     )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::mood;
-
-    #[test]
-    fn the_mood_follows_how_much_of_the_computer_zorel_takes() {
-        let gb = 1024. * 1024. * 1024.;
-        assert_eq!(mood(3., 0.3 * gb, 16. * gb), "calm");
-        assert_eq!(mood(40., 0.3 * gb, 16. * gb), "working");
-        assert_eq!(mood(3., 2. * gb, 16. * gb), "working");
-        assert_eq!(mood(200., 0.3 * gb, 16. * gb), "busy");
-    }
-}
+mod tests {}
 
 #[cfg(test)]
 mod ui_tests {

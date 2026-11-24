@@ -280,15 +280,10 @@
     "px(v as f32 * module)": 1
   },
   "src/screens/settings/processes.rs": {
-    ".size(36.)": 1,
-    "px(10.)": 1,
-    "px(2.)": 1,
     "px(200.)": 1,
-    "px(6.)": 1,
     "px(64.)": 1,
     "px(72.)": 1,
-    "px(8.)": 2,
-    "px(theme::tokens::RADIUS_CARD)": 2
+    "px(theme::tokens::RADIUS_CARD)": 3
   },
   "src/screens/settings/providers.rs": {
     "px(0.)": 2,
