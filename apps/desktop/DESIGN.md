@@ -2,45 +2,45 @@
 name: Zorel
 description: An AI agent workspace for code, dark, compact and quiet.
 colors:
-  frame: "#0b0c10"
-  canvas: "#121419"
-  sidebar: "#0b0c10"
-  surface: "#191b21"
-  raised: "#212228"
+  frame: "#000000"
+  canvas: "#0c0c0e"
+  sidebar: "#000000"
+  surface: "#111112"
+  raised: "#111112"
   float: "rgba(40, 41, 47, 0.86)"
-  control: "rgba(232, 238, 255, 0.07)"
-  control-hover: "rgba(232, 238, 255, 0.09)"
-  control-active: "rgba(232, 238, 255, 0.12)"
+  control: "rgba(255, 255, 255, 0.10)"
+  control-hover: "rgba(255, 255, 255, 0.15)"
+  control-active: "rgba(255, 255, 255, 0.20)"
   code: "#0e1014"
   provider-anthropic: "#d97757"
   focus: "rgba(122, 169, 255, 0.72)"
-  border-subtle: "rgba(232, 238, 255, 0.07)"
-  border-strong: "rgba(232, 238, 255, 0.11)"
-  text: "#f3f3f6"
-  text-secondary: "#c4c4ce"
-  text-muted: "#8e8f9b"
+  border-subtle: "rgba(255, 255, 255, 0.09)"
+  border-strong: "rgba(255, 255, 255, 0.14)"
+  text: "#ffffff"
+  text-secondary: "rgba(235, 235, 245, 0.82)"
+  text-muted: "rgba(235, 235, 245, 0.60)"
   text-dim: "#8a8b97"
-  signal-blue: "#2a6af0"
-  signal-blue-hover: "#2259d6"
+  signal-blue: "#0a84ff"
+  signal-blue-hover: "#0070e0"
   signal-blue-text: "#7aa9ff"
   signal-blue-soft: "rgba(42, 106, 240, 0.16)"
   signal-blue-faint: "rgba(42, 106, 240, 0.08)"
   signal-blue-line: "rgba(42, 106, 240, 0.35)"
-  success: "#62cf9b"
+  success: "#30d158"
   success-faint: "rgba(98, 207, 155, 0.07)"
   success-line: "rgba(98, 207, 155, 0.3)"
-  warning: "#eea95e"
-  danger: "#f27d7d"
-  danger-soft: "rgba(242, 125, 125, 0.14)"
-  success-soft: "rgba(98, 207, 155, 0.14)"
+  warning: "#ff9f0a"
+  danger: "#ff453a"
+  danger-soft: "rgba(255, 69, 58, 0.22)"
+  success-soft: "rgba(48, 209, 88, 0.22)"
   on-accent: "#ffffff"
   overlay: "rgba(0, 0, 0, 0.6)"
   diff-add: "rgba(49, 207, 118, 0.1)"
   diff-del: "rgba(255, 107, 115, 0.1)"
-  agent-lavender: "#b6a3f0"
-  agent-aqua: "#47c7c7"
-  agent-rose: "#ec93a8"
-  agent-lime: "#afb965"
+  agent-lavender: "#9d6bf5"
+  agent-aqua: "#14b8a6"
+  agent-rose: "#f0479a"
+  agent-lime: "#aab82c"
   agent-orchid: "#dd96cd"
   agent-coral: "#eb9a75"
   on-agent: "#0b0c10"
@@ -185,6 +185,30 @@ components:
 > Moved from the web app at the cutover (2026-11-17, spec 022 Phase 6). The paths below to the web app (its src/ui, src/features, styles.css) point at files deleted then: the native client's equivalents are src/ui and src/theme/tokens.rs in this folder. This file is still the identity and design reference (AGENTS.md, Read first).
 
 # Design System: Zorel
+
+## Canvas parity (spec 029, 2026-11-24) — read first
+
+Normative; it overrides every section below where they disagree. The source of truth is the Doop canvas QCZDK_vZug
+(https://design.beyondthebytes.com.br/c/QCZDK_vZug); the code mirrors it in `src/theme/tokens.rs`. Status and backlog:
+`specs/029-canvas-parity/README.md`. The colour values in this file's front matter are the canvas's; the longer prose
+under them, written for the older palette, is the record where it names other numbers.
+
+- **Surfaces**: black ground behind everything (`frame`, also the sidebar); the content **panel** is `canvas` #0c0c0e
+  with a hairline and radius 24, starting 52px down; **cards**, popovers, dialogs and toasts are `surface` #111112.
+  Depth is a step of tone and a 9% white hairline, never a shadow on cards or rows; only what floats (menus,
+  toasts, dialogs on a 55% veil) has a shadow.
+- **Text**: white; secondary 82%, muted 60%, dim #8a8b97. **Signal blue** #0a84ff, one primary action per view.
+  States always carry an icon and a word: success #30d158, waiting #ff9f0a, danger #ff453a.
+- **Shapes**: controls, chips, segments and tabs are pills (999); rows and nav items 24 (a pill at 36px); cards 20;
+  dialogs and the panel 24; menus 14. Concentric: the inner shape is smaller than the outer.
+- **Type**: Inter 400/500/600/700; label 11.5, small 12.5, body 14, lead 15, title 17, headline 30 (the first run's
+  step headline, bold), display 36 (Home and the first-run hero, bold). Selecting never changes a weight.
+- **Page tabs** are the ScreenTabs capsule in the top bar: a faint track with a hairline, 30px options, the chosen one on
+  the selection wash with a hairline. A screen's search is a 280×34 capsule in the top bar with its ⌘F hint.
+- **Settings choices** are pills (`Select::pill`); form fields keep the field look. Agents are faces; Zorel's is the
+  first (lavender) one, never a logo tile.
+- **First run**: six steps on one grid (step pill 18px down, hero 96, headline 276, a 520px column from 376, the
+  footer 42px above the bottom). One primary action per step, Enter goes on, Back from step two.
 
 ## Design refresh (spec 018, 2026-11-12) — read first
 
