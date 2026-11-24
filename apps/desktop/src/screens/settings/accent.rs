@@ -188,7 +188,7 @@ mod ui_tests {
             .expect("the field is made when Appearance draws");
         assert_eq!(
             cx.update(|cx| field.read(cx).value().to_string()),
-            "#2a6af0",
+            "#0a84ff",
             "the default blue's hex"
         );
         assert_eq!(

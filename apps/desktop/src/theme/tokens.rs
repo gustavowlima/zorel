@@ -75,9 +75,9 @@ const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Rgba {
 
 pub const DARK: Palette = Palette {
     eye: rgba(0.0431, 0.0471, 0.0627, 1.0),
-    bg_frame: rgba(0.0431, 0.0471, 0.0627, 1.0),
+    bg_frame: rgba(0.0000, 0.0000, 0.0000, 1.0),
     bg_glass: rgba(0.0549, 0.0549, 0.0706, 0.84),
-    bg_canvas: rgba(0.0706, 0.0784, 0.098, 1.0),
+    bg_canvas: rgba(0.0471, 0.0471, 0.0549, 1.0),
     series_1: rgba(0.2235, 0.5294, 0.898, 1.0),
     series_2: rgba(0.851, 0.349, 0.149, 1.0),
     series_3: rgba(0.098, 0.6196, 0.4392, 1.0),
@@ -85,51 +85,51 @@ pub const DARK: Palette = Palette {
     series_5: rgba(0.8353, 0.3176, 0.5059, 1.0),
     series_6: rgba(0.0, 0.5137, 0.0, 1.0),
     series_7: rgba(0.5647, 0.5216, 0.9137, 1.0),
-    bg_surface: rgba(0.098, 0.1059, 0.1294, 1.0),
-    bg_raised: rgba(0.1294, 0.1333, 0.1569, 1.0),
-    bg_control: rgba(0.9098, 0.9333, 1.0, 0.07),
-    bg_control_hover: rgba(0.9098, 0.9333, 1.0, 0.09),
-    control_active: rgba(0.9098, 0.9333, 1.0, 0.12),
-    bg_hover: rgba(0.0902, 0.0941, 0.1098, 1.0),
+    bg_surface: rgba(0.0667, 0.0667, 0.0706, 1.0),
+    bg_raised: rgba(0.0667, 0.0667, 0.0706, 1.0),
+    bg_control: rgba(1.0, 1.0, 1.0, 0.1),
+    bg_control_hover: rgba(1.0, 1.0, 1.0, 0.15),
+    control_active: rgba(1.0, 1.0, 1.0, 0.2),
+    bg_hover: rgba(1.0, 1.0, 1.0, 0.05),
     bg_field: rgba(0.8235, 0.8392, 0.9412, 0.035),
     bg_code: rgba(0.0549, 0.0627, 0.0784, 1.0),
-    border: rgba(0.9098, 0.9333, 1.0, 0.07),
-    border_strong: rgba(0.9098, 0.9333, 1.0, 0.11),
-    select: rgba(0.5098, 0.5804, 0.9216, 0.13),
-    select_line: rgba(0.5882, 0.6471, 0.9412, 0.18),
-    text: rgba(0.9529, 0.9529, 0.9647, 1.0),
-    text_secondary: rgba(0.7686, 0.7686, 0.8078, 1.0),
-    text_muted: rgba(0.5569, 0.5608, 0.6078, 1.0),
+    border: rgba(1.0, 1.0, 1.0, 0.09),
+    border_strong: rgba(1.0, 1.0, 1.0, 0.14),
+    select: rgba(1.0, 1.0, 1.0, 0.08),
+    select_line: rgba(1.0, 1.0, 1.0, 0.09),
+    text: rgba(1.0000, 1.0000, 1.0000, 1.0),
+    text_secondary: rgba(0.9216, 0.9216, 0.9608, 0.82),
+    text_muted: rgba(0.9216, 0.9216, 0.9608, 0.6),
     text_dim: rgba(0.5412, 0.5451, 0.5922, 1.0),
-    accent: rgba(0.1647, 0.4157, 0.9412, 1.0),
-    accent_hover: rgba(0.1333, 0.349, 0.8392, 1.0),
+    accent: rgba(0.0392, 0.5176, 1.0000, 1.0),
+    accent_hover: rgba(0.0000, 0.4392, 0.8784, 1.0),
     accent_text: rgba(0.4784, 0.6627, 1.0, 1.0),
     accent_soft: rgba(0.1647, 0.4157, 0.9412, 0.16),
     accent_faint: rgba(0.1647, 0.4157, 0.9412, 0.08),
-    accent_line: rgba(0.1647, 0.4157, 0.9412, 0.35),
-    success: rgba(0.3843, 0.8118, 0.6078, 1.0),
-    success_faint: rgba(0.3843, 0.8118, 0.6078, 0.07),
-    warning: rgba(0.9333, 0.6627, 0.3686, 1.0),
-    wait_soft: rgba(0.9412, 0.7216, 0.3529, 0.12),
-    danger: rgba(0.949, 0.4902, 0.4902, 1.0),
-    danger_soft: rgba(0.949, 0.4902, 0.4902, 0.14),
-    success_soft: rgba(0.3843, 0.8118, 0.6078, 0.14),
-    diff_add: rgba(0.3843, 0.8118, 0.6078, 0.1),
-    diff_del: rgba(0.949, 0.4902, 0.4902, 0.1),
+    accent_line: rgba(0.0392, 0.5176, 1.0, 0.35),
+    success: rgba(0.1882, 0.8196, 0.3451, 1.0),
+    success_faint: rgba(0.1882, 0.8196, 0.3451, 0.07),
+    warning: rgba(1.0000, 0.6235, 0.0392, 1.0),
+    wait_soft: rgba(1.0, 0.6235, 0.0392, 0.18),
+    danger: rgba(1.0000, 0.2706, 0.2275, 1.0),
+    danger_soft: rgba(1.0, 0.2706, 0.2275, 0.22),
+    success_soft: rgba(0.1882, 0.8196, 0.3451, 0.22),
+    diff_add: rgba(0.1882, 0.8196, 0.3451, 0.1),
+    diff_del: rgba(1.0, 0.2706, 0.2275, 0.1),
     on_accent: rgba(1.0, 1.0, 1.0, 1.0),
     // What floats (menus, selects, popovers, chart tooltips): the surface tone, deeper than the old raised grey, so a
     // menu reads as its own layer by its strong line and shadow instead of a washed-out grey (owner, 2026-11-17).
-    bg_float: rgba(0.098, 0.1059, 0.1294, 1.0),
-    highlight: rgba(1.0, 1.0, 1.0, 0.04),
-    top_light: rgba(1.0, 1.0, 1.0, 0.16),
+    bg_float: rgba(0.0667, 0.0667, 0.0706, 1.0),
+    highlight: rgba(1.0, 1.0, 1.0, 0.0),
+    top_light: rgba(1.0, 1.0, 1.0, 0.0),
     overlay: rgba(0.0, 0.0, 0.0, 0.6),
     // The model glyph's colour (the prototype's provider Anthropic) and the keyboard focus ring.
     provider_anthropic: rgba(0.851, 0.4667, 0.3412, 1.0),
     focus: rgba(0.4784, 0.6627, 1.0, 0.72),
-    agent_1: rgba(0.7137, 0.6392, 0.9412, 1.0),
-    agent_2: rgba(0.2784, 0.7804, 0.7804, 1.0),
-    agent_3: rgba(0.9255, 0.5765, 0.6588, 1.0),
-    agent_4: rgba(0.6235, 0.7451, 0.4392, 1.0),
+    agent_1: rgba(0.6157, 0.4196, 0.9608, 1.0),
+    agent_2: rgba(0.0784, 0.7216, 0.6510, 1.0),
+    agent_3: rgba(0.9412, 0.2784, 0.6039, 1.0),
+    agent_4: rgba(0.6667, 0.7216, 0.1725, 1.0),
     agent_5: rgba(0.8667, 0.5882, 0.8039, 1.0),
     agent_6: rgba(0.9216, 0.6039, 0.4588, 1.0),
     // Added 2026-11-17 (owner: more colours to choose from): sky, iris, gold at the six's OKLCH lightness 0.76 and
@@ -156,7 +156,7 @@ pub const TEXT_LEAD: f32 = 15.0;
 /// px
 pub const TEXT_TITLE: f32 = 17.0;
 /// px
-pub const TEXT_DISPLAY: f32 = 26.0;
+pub const TEXT_DISPLAY: f32 = 36.0;
 /// px
 pub const LEADING_LABEL: f32 = 16.0;
 /// px
@@ -168,7 +168,7 @@ pub const LEADING_LEAD: f32 = 23.0;
 /// px
 pub const LEADING_TITLE: f32 = 24.0;
 /// px
-pub const LEADING_DISPLAY: f32 = 32.0;
+pub const LEADING_DISPLAY: f32 = 40.0;
 /// px
 pub const CONTROL_H: f32 = 36.0;
 /// px
@@ -192,25 +192,27 @@ pub const NAV_H_TALL: f32 = 56.0;
 /// px
 pub const ROW_H: f32 = 60.0;
 /// px
-pub const RADIUS_CONTROL: f32 = 11.0;
+pub const RADIUS_CONTROL: f32 = 999.0;
 /// px
-pub const RADIUS_CONTROL_SM: f32 = 9.0;
+pub const RADIUS_CONTROL_SM: f32 = 999.0;
 /// px
-pub const RADIUS_ROW: f32 = 10.0;
+pub const RADIUS_ROW: f32 = 24.0;
 /// px
-pub const RADIUS_SEG: f32 = 8.0;
+pub const RADIUS_SEG: f32 = 999.0;
 /// px
-pub const RADIUS_CARD: f32 = 18.0;
+pub const RADIUS_CARD: f32 = 20.0;
 /// px
 pub const INSET_CARD: f32 = 8.0;
 /// px
 pub const RADIUS_SHEET: f32 = 22.0;
 /// The dialog sheet's corner (the prototype's dialog); bottom sheets keep RADIUS_SHEET.
 /// px
-pub const RADIUS_DIALOG: f32 = 16.0;
+pub const RADIUS_DIALOG: f32 = 24.0;
 /// The menu, toast and floating panel corner.
 /// px
 pub const RADIUS_MENU: f32 = 14.0;
+/// px: the content panel beside the sidebar (canvas token radius-zd-panel).
+pub const RADIUS_PANEL: f32 = 24.0;
 /// px: a floating list's most visible height before it scrolls (a long @ list).
 pub const MENU_MAX_H: f32 = 280.0;
 /// px: the 1px rule of borders, hairlines and a card's top light.

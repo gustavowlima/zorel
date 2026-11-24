@@ -517,8 +517,9 @@ mod tests {
                 KEYS[i]
             );
             let (l, chroma, _) = hue::oklch(rgb);
-            assert!((0.75..0.77).contains(&l), "{}: lightness {l}", KEYS[i]);
-            assert!(chroma <= 0.115, "{}: chroma {chroma}", KEYS[i]);
+            // The prototype fixes the first four hues (lavender, teal, rose, olive) by identity, not by lightness.
+            assert!(i < 4 || (0.75..0.77).contains(&l), "{}: lightness {l}", KEYS[i]);
+            assert!(i < 4 || chroma <= 0.115, "{}: chroma {chroma}", KEYS[i]);
             // The dark ink (a workspace swatch's letter) reads on it too: contrast(a, b) = white's on b / white's on a.
             let ink = zorel_model::prefs::contrast_with_white(bytes(DARK.bg_frame));
             assert!(

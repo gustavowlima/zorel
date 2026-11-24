@@ -17,7 +17,7 @@ pub enum Step {
     Lead,
     /// A page's or a dialog's title (17 / 24, semibold).
     Title,
-    /// Home's and the first run's headline (26 / 32, semibold).
+    /// Home's and the first run's headline (36 / 40, bold; the prototype's display).
     Display,
 }
 
@@ -48,7 +48,8 @@ impl Step {
         match self {
             Step::Label => FontWeight::MEDIUM,
             Step::Small | Step::Body => FontWeight::NORMAL,
-            Step::Lead | Step::Title | Step::Display => FontWeight::SEMIBOLD,
+            Step::Lead | Step::Title => FontWeight::SEMIBOLD,
+            Step::Display => FontWeight::BOLD,
         }
     }
 }

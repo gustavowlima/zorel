@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn the_default_blue_has_its_hex_and_its_soft_alpha() {
-        assert_eq!(hex(DARK.accent), "#2a6af0", "the default blue is the theme's accent");
+        assert_eq!(hex(DARK.accent), "#0a84ff", "the default blue is the theme's accent");
         assert_eq!(hex8(DARK.accent_soft), "#2a6af029");
     }
 }
