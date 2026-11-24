@@ -304,18 +304,12 @@ impl Settings {
 
     pub(super) fn phone_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let page_title = || {
-            div()
-                .type_step(Step::Title)
-                .child(t!("settings.phone.title").into_owned())
-        };
         // This computer has no address a phone on its network reaches: say what's missing, no QR.
         if self.phone.no_address {
             return div()
                 .flex()
                 .flex_col()
                 .gap(px(space::X3))
-                .child(page_title())
                 .child(group(
                     t!("phone.connect").into_owned(),
                     vec![note(t!("phone.noAddress").into_owned(), p)],
@@ -340,7 +334,6 @@ impl Settings {
             .flex_col()
             .gap(px(space::X3))
             .pb(px(space::X5))
-            .child(page_title())
             .child(card)
             .child(devices)
             .into_any_element()

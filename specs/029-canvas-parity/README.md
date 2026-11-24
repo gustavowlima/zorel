@@ -30,9 +30,9 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 
 | State | Frames |
 |---|---|
-| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs); Agente (header card, "Agentes / Duda" title, tabs with icons) |
+| Done, checked on the window | DS · 01 Fundamentos (tokens, radii, Display type); DeskSidebar (nav item); the window shell (black ground, 52px strip, 24px panel); Primeira vez 1 to 6 (all six steps); Início · Primeiro uso; Ajustes · Geral (layout, top-bar search, pill selects); Rotinas (week bar); Agentes (rows, model glyph, group title); ScreenTabs capsule (top-bar tabs); Agente (header card, "Agentes / Duda" title, tabs with icons); Ajustes · Conectores (rows, three-column grid); Ajustes · Celular (no page title, "Dispositivos conectados") |
 | Partly | Agente · Perfil (the structure matches; the frame has no group headings, a two-row colour grid and different hints); Início with data (needs approvals and live runs); Memória (search belongs in the top bar, tabs are Todas / Sobre você in the frame); the other Settings sections inherit the grid but their content was not compared |
-| Not started | Agente (Ferramentas, Trabalho, Memória e habilidades, Atividade contents; Conectores e apps, Escolher apps); Agentes · Novo agente; Pendências · Aprovações; Uso, Uso · Duda; Chat and its variants (Pergunta, Etapas abertas, Quem responde) and the side panel (Navegador, Arquivos, Terminal, Pull request, Tarefas); Ajustes · Celular (+ Desconectar), Provedores, Conectores, Habilidades, Processos, Armazenamento, Registro de auditoria; Rotinas · Lista; Início · Consumo, Carregando, Estados; the five Conector personalizado dialogs |
+| Not started | Agente (Ferramentas, Trabalho, Memória e habilidades, Atividade contents; Conectores e apps, Escolher apps); Agentes · Novo agente; Pendências · Aprovações; Uso, Uso · Duda; Chat and its variants (Pergunta, Etapas abertas, Quem responde) and the side panel (Navegador, Arquivos, Terminal, Pull request, Tarefas); Ajustes · Celular · Desconectar, Provedores, Habilidades, Processos, Armazenamento, Registro de auditoria (Processos: the frame is one card of three figures, one memory chart, a four-part bar and a "Rodando agora" list; the app has two figure cards, a two-line chart and an empty state; Habilidades: the frame puts "Nova habilidade" in the group heading and has no in-page search); Rotinas · Lista; Início · Consumo, Carregando, Estados; the five Conector personalizado dialogs |
 
 ## Decisions and deviations
 
@@ -60,7 +60,7 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 3. The chat: header, messages, composer, approvals tray, steps; then the side panel's five tools. Needs a conversation
    with an agent: do it on a model that cannot run, or with the owner's say-so, because it spends their subscription.
 4. Settings sections: Provedores (a different information architecture: subscriptions with usage windows, cards in two
-   columns, API keys, the CLI), Conectores, Celular, Habilidades, Processos, Armazenamento, Auditoria.
+   columns, API keys, the CLI), Habilidades, Processos, Armazenamento, Auditoria. (Conectores and Celular are done.)
 5. Memória (top-bar search, the Todas / Sobre você tabs, owner cards), Pendências with data, Uso, Rotinas · Lista.
 6. The first run's backdrop: the canvas draws plain concentric rings centred 22% down, with a faint blue glow and the
    agents' hue dots; the app's `Orbit` draws rings, spokes and motes.

@@ -3408,7 +3408,7 @@ export const en = {
     address: "Address",
     connected: "Done! {name} is connected.",
     another: "Connect another",
-    devices: "Your devices",
+    devices: "Connected devices",
     used: "used {when}",
     since: "connected on {date}",
     thisComputer: "this computer",

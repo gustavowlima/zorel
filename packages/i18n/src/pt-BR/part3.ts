@@ -1631,7 +1631,7 @@ export const part3 = {
     address: "Endereço",
     connected: "Pronto! {name} está conectado.",
     another: "Conectar outro",
-    devices: "Seus aparelhos",
+    devices: "Dispositivos conectados",
     used: "usado {when}",
     since: "conectado em {date}",
     thisComputer: "este computador",
