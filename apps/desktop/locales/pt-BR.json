@@ -2601,7 +2601,7 @@
     }
   },
   "routines": {
-    "intro": "Tarefas que os agentes fazem sozinhos, no horário que você escolhe.",
+    "intro": "O que seus agentes fazem sozinhos: em um horário, quando chamados ou quando aparece algo novo.",
     "status": {
       "active": "Ativa",
       "paused": "Pausada",

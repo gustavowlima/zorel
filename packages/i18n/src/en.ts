@@ -2274,7 +2274,7 @@ export const en = {
     }
   },
   routines: {
-    intro: "Tasks your agents do on their own, at the time you choose.",
+    intro: "What your agents do on their own: on a schedule, when called or when something new appears.",
     status: {
       active: "Active",
       paused: "Paused",

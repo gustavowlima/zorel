@@ -340,8 +340,11 @@ impl Routines {
         for (g, slots) in groups {
             let title = group_title(g, now);
             let before = Some(px(space::X6));
-            rows.push((keyed("agenda-title", &title), AgendaRow::Title { title, before }));
             let count = slots.len();
+            rows.push((
+                keyed("agenda-title", (&title, count)),
+                AgendaRow::Title { title, count, before },
+            ));
             for (i, (r, at)) in slots.into_iter().enumerate() {
                 let agent = store.agent_name(Some(&r.agent_id));
                 let tone = store.tone(Some(&r.agent_id));
@@ -541,6 +544,7 @@ enum AgendaRow {
     Intro,
     Title {
         title: String,
+        count: usize,
         before: Option<Pixels>,
     },
     Routine {
@@ -580,9 +584,16 @@ fn agenda_row(
                 .child(t!("routines.intro").into_owned())
                 .into_any_element(),
         ),
-        AgendaRow::Title { title, before } => {
-            (*before, crate::ui::layout::heading(p, title.clone()).into_any_element())
-        }
+        AgendaRow::Title { title, count, before } => (
+            *before,
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X2))
+                .child(crate::ui::layout::heading(p, title.to_uppercase()))
+                .child(crate::ui::layout::count_pill(p, *count))
+                .into_any_element(),
+        ),
         AgendaRow::Note { text, before } => (
             Some(*before),
             div()
@@ -684,6 +695,7 @@ fn routine_line(
     let id = r.id.clone();
     let key = ElementId::from(SharedString::from(format!("routine-{id}")));
     let (run, edit, toggle) = (acts.run.clone(), acts.edit.clone(), acts.toggle.clone());
+    let run_icon = run.clone();
     let items = routine_menu(store, r, acts, cx);
     let row = div()
         .id(key.clone())
@@ -716,27 +728,43 @@ fn routine_line(
                         .child(hint),
                 ),
         )
-        .children(status.map(|s| status_pill(s, p)))
-        .child(
-            Button::icon_only(
-                SharedString::from(format!("routine-flow-{id}")),
-                IconName::Workflow,
-                t!("flows.edit").into_owned(),
+        // The agenda says only what needs you (a pill) and offers Run now in words; the agent page keeps icons.
+        .children(status.filter(|s| *s == Status::Waiting).map(|s| status_pill(s, p)))
+        .when(status.is_none(), |d| {
+            d.child(
+                Button::icon_only(
+                    SharedString::from(format!("routine-flow-{id}")),
+                    IconName::Workflow,
+                    t!("flows.edit").into_owned(),
+                )
+                .tooltip(t!("flows.edit").into_owned())
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| edit(window, cx)),
             )
-            .tooltip(t!("flows.edit").into_owned())
-            .size(Size::Sm)
-            .on_click(move |_, window, cx| edit(window, cx)),
-        )
-        .child(
-            Button::icon_only(
-                SharedString::from(format!("routine-run-{id}")),
-                IconName::Play,
-                t!("routines.runNow").into_owned(),
+        })
+        .when(status.is_none(), |d| {
+            d.child(
+                Button::icon_only(
+                    SharedString::from(format!("routine-run-{id}")),
+                    IconName::Play,
+                    t!("routines.runNow").into_owned(),
+                )
+                .tooltip(t!("routines.runNow").into_owned())
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| run_icon(window, cx)),
             )
-            .tooltip(t!("routines.runNow").into_owned())
-            .size(Size::Sm)
-            .on_click(move |_, window, cx| run(window, cx)),
-        )
+        })
+        .when(status.is_some() && r.enabled, |d| {
+            d.child(
+                Button::new(
+                    SharedString::from(format!("routine-run-{id}")),
+                    t!("routines.runNow").into_owned(),
+                )
+                .variant(crate::ui::button::Variant::Ghost)
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| run(window, cx)),
+            )
+        })
         .child(menu::dropdown(
             SharedString::from(format!("routine-more-{id}")),
             Button::icon_only(
