@@ -45,18 +45,6 @@ pub(super) fn code_box(text: String, color: Rgba, p: &Palette) -> Div {
         .child(text)
 }
 
-/// A step's glyph says what kind of work it was.
-pub(super) fn glyph_of(tool: &str) -> IconName {
-    match steps::kind_of(tool) {
-        Some(steps::Kind::Search) => IconName::Search,
-        Some(steps::Kind::Read) => IconName::FileText,
-        Some(steps::Kind::Edit) => IconName::Pencil,
-        Some(steps::Kind::Run) => IconName::SquareTerminal,
-        Some(steps::Kind::Delegate) => IconName::Users,
-        _ => IconName::Wrench,
-    }
-}
-
 /// A step's status as the prototype draws it on the timeline: a check on a green wash, a cross on a red one (never a
 /// plain tool glyph, the title says what it did).
 fn status_disc(status: &StepStatus, p: &Palette) -> AnyElement {
@@ -65,6 +53,11 @@ fn status_disc(status: &StepStatus, p: &Palette) -> AnyElement {
         StepStatus::Error => (IconName::X, p.danger, p.danger_soft),
         StepStatus::Refused => (IconName::Clock, p.warning, p.wait_soft),
     };
+    disc(icon(glyph, icon::XS).text_color(ink).into_any_element(), fill)
+}
+
+/// The round tile of a step on the timeline, `fill` behind its mark.
+fn disc(mark: AnyElement, fill: Rgba) -> AnyElement {
     div()
         .size(px(space::X5))
         .rounded_full()
@@ -72,8 +65,7 @@ fn status_disc(status: &StepStatus, p: &Palette) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .text_color(ink)
-        .child(icon(glyph, icon::XS))
+        .child(mark)
         .into_any_element()
 }
 
@@ -173,8 +165,7 @@ impl Feed {
                 crate::ui::layout::card(p)
                     .rounded(px(tokens::RADIUS_CARD))
                     .px(px(space::X3_5))
-                    .pt(px(space::X3))
-                    .pb(px(space::X1))
+                    .py(px(space::X2_5))
                     .mt(px(space::X1_5))
                     .child(step_tree::list(rows)),
                 SharedString::from(format!("fold-{key}")),
@@ -359,7 +350,7 @@ impl Feed {
                 div()
                     .flex_none()
                     .text_color(p.danger)
-                    .child(format!("· {}", tn("activity.errors", summary.failed as i64)))
+                    .child(format!("× {}", tn("activity.errors", summary.failed as i64)))
                     .into_any_element(),
             );
         }
@@ -389,65 +380,78 @@ impl Feed {
         );
         let list = open.then(|| {
             let n = group.len();
-            step_tree::list(
-                group
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| {
-                        let (tone, fact) = match s.status {
-                            WorkStepStatus::Waiting => (
-                                step_tree::Tone::Warning,
-                                Some((t!("activity.waiting").into_owned(), p.warning)),
-                            ),
-                            WorkStepStatus::Error => (
-                                step_tree::Tone::Danger,
-                                Some((t!("activity.failedStep").into_owned(), p.danger)),
-                            ),
-                            WorkStepStatus::Refused => (
-                                step_tree::Tone::Warning,
-                                Some((t!("activity.refusedStep").into_owned(), p.warning)),
-                            ),
-                            _ => (
-                                step_tree::Tone::Default,
-                                s.duration_ms
-                                    .filter(|ms| *ms >= 1000.)
-                                    .map(|ms| (format::duration(ms, format::lang()), p.text_dim)),
-                            ),
-                        };
-                        let mark: AnyElement = match s.status {
-                            WorkStepStatus::Running => Loader::new(SharedString::from(format!("live-step-{}", s.id)))
-                                .size(icon::XS)
-                                .into_any_element(),
-                            WorkStepStatus::Waiting => icon(IconName::Clock, icon::XS).into_any_element(),
-                            _ => icon(glyph_of(&s.kind.to_string()), icon::XS).into_any_element(),
-                        };
-                        motion::enter(
-                            div().child(
-                                step_tree::Row {
-                                    key: format!("live-{}", s.id),
-                                    icon: mark,
-                                    tone,
-                                    title: s.title.clone(),
-                                    facts: fact
-                                        .map(|(f, c)| div().text_color(c).child(f).into_any_element())
-                                        .into_iter()
-                                        .collect(),
-                                    hint: (!s.detail.is_empty() && s.detail != s.title).then(|| s.detail.clone()),
-                                    last: i + 1 == n,
-                                    open: false,
-                                    on_toggle: None,
-                                    body: Vec::new(),
-                                }
-                                .render(window, cx),
-                            ),
-                            SharedString::from(format!("live-step-in-{}", s.id)),
-                            motion::ENTER_MS,
-                            4.,
-                        )
-                        .into_any_element()
-                    })
-                    .collect(),
-            )
+            // The steps sit in one card under the head, the same as a finished reply's.
+            crate::ui::layout::card(p)
+                .px(px(space::X3_5))
+                .py(px(space::X2_5))
+                .mt(px(space::X1_5))
+                .child(step_tree::list(
+                    group
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| {
+                            let (tone, fact) = match s.status {
+                                WorkStepStatus::Waiting => (
+                                    step_tree::Tone::Warning,
+                                    Some((t!("activity.waiting").into_owned(), p.warning)),
+                                ),
+                                WorkStepStatus::Error => (
+                                    step_tree::Tone::Danger,
+                                    Some((t!("activity.failedStep").into_owned(), p.danger)),
+                                ),
+                                WorkStepStatus::Refused => (
+                                    step_tree::Tone::Warning,
+                                    Some((t!("activity.refusedStep").into_owned(), p.warning)),
+                                ),
+                                _ => (
+                                    step_tree::Tone::Default,
+                                    s.duration_ms
+                                        .filter(|ms| *ms >= 1000.)
+                                        .map(|ms| (format::duration(ms, format::lang()), p.text_dim)),
+                                ),
+                            };
+                            let mark: AnyElement = match s.status {
+                                WorkStepStatus::Running => disc(
+                                    Loader::new(SharedString::from(format!("live-step-{}", s.id)))
+                                        .size(icon::XS)
+                                        .into_any_element(),
+                                    p.bg_control,
+                                ),
+                                WorkStepStatus::Waiting => disc(
+                                    icon(IconName::Clock, icon::XS).text_color(p.warning).into_any_element(),
+                                    p.wait_soft,
+                                ),
+                                WorkStepStatus::Error => status_disc(&StepStatus::Error, p),
+                                WorkStepStatus::Refused => status_disc(&StepStatus::Refused, p),
+                                _ => status_disc(&StepStatus::Ok, p),
+                            };
+                            motion::enter(
+                                div().child(
+                                    step_tree::Row {
+                                        key: format!("live-{}", s.id),
+                                        icon: mark,
+                                        tone,
+                                        title: s.title.clone(),
+                                        facts: fact
+                                            .map(|(f, c)| div().text_color(c).child(f).into_any_element())
+                                            .into_iter()
+                                            .collect(),
+                                        hint: (!s.detail.is_empty() && s.detail != s.title).then(|| s.detail.clone()),
+                                        last: i + 1 == n,
+                                        open: false,
+                                        on_toggle: None,
+                                        body: Vec::new(),
+                                    }
+                                    .render(window, cx),
+                                ),
+                                SharedString::from(format!("live-step-in-{}", s.id)),
+                                motion::ENTER_MS,
+                                4.,
+                            )
+                            .into_any_element()
+                        })
+                        .collect(),
+                ))
         });
         div().flex().flex_col().child(head).children(list).into_any_element()
     }

@@ -527,12 +527,10 @@
     "px(radius)": 1
   },
   "src/ui/step_tree.rs": {
-    "px(1.)": 1,
-    "px(DISC / 2.)": 1,
-    "px(DISC + space::X1)": 1,
-    "px(DISC)": 3,
+    "px(DISC + space::X2_5)": 1,
+    "px(DISC)": 1,
     "px(if open { 90. } else { 0. })": 1,
-    "px(ROW_H)": 1
+    "px(ROW_H)": 2
   },
   "src/ui/switch.rs": {
     "px(2.)": 2,
