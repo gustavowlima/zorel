@@ -303,8 +303,8 @@ impl MemoryScreen {
             "memory-owners",
             t!("memory.title").into_owned(),
             vec![
-                format!("{} {}", t!("memory.tab.all"), kept(None)).into(),
-                format!("{} {}", t!("memory.tab.personal"), kept(Some("user"))).into(),
+                format!("{} · {}", t!("memory.tab.all"), kept(None)).into(),
+                format!("{} · {}", t!("memory.tab.personal"), kept(Some("user"))).into(),
             ],
             selected,
             Rc::new(move |ix, _, cx| {

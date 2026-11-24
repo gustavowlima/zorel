@@ -384,7 +384,7 @@ impl MemoryScreen {
                 .text_color(p.text_muted)
                 .child(
                     if pages.is_empty() {
-                        t!("pages.empty")
+                        t!("pages.emptyTitle")
                     } else {
                         t!("knowledge.noMatch")
                     }
@@ -440,8 +440,13 @@ impl MemoryScreen {
             .child(crate::ui::scene::empty(
                 "pages-empty",
                 crate::ui::scene::Moment::Pages,
-                if none { t!("pages.empty") } else { t!("pages.select") }.into_owned(),
-                none.then(|| t!("pages.emptyHint").into_owned().into()),
+                if none {
+                    t!("pages.emptyTitle")
+                } else {
+                    t!("pages.select")
+                }
+                .into_owned(),
+                none.then(|| t!("pages.empty").into_owned().into()),
                 window,
                 cx,
             ))

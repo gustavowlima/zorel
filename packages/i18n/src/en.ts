@@ -145,6 +145,7 @@ export const en = {
     searchProjects: "Search projects",
     placeholder: "Ask anything, or call a teammate with @",
     todayFailed: "Couldn't load right now.",
+    sum: { pending: "Waiting for you", working: "Working now", agents: "Agents on your team" },
     badge: {
       pending: { one: "1 pending", other: "{count} pending" },
       working: { one: "1 working", other: "{count} working" }
@@ -1901,8 +1902,9 @@ export const en = {
     subtitle: { one: "1 page · Markdown files agents read and write", other: "{count} pages · Markdown files agents read and write" },
     count: { one: "1 page", other: "{count} pages" },
     select: "Pick a page to read it",
+    emptyTitle: "No pages yet",
     emptyHint: "Each page is a Markdown file in Zorel's data folder, so you can also write them in Obsidian or VS Code.",
-    empty: "No pages yet. Agents write them as they work (decisions, how-tos, gotchas), or create one.",
+    empty: "Agents write pages as they work (decisions, how-tos, gotchas), or you create one.",
     titleField: "Title",
     body: "Page (Markdown)",
     bodyHint: "Decisions and why, how-tos that worked, references. Agents read it when it matters.",

@@ -185,7 +185,7 @@ impl Home {
                     });
                 }))
         });
-        // Inside the box, between + and send (the prototype's controls): project, who answers, the model, and at
+        // Under the box (the owner's call: the box itself stays clean): project, who answers, the model, and at
         // the far right the context ring (empty: nothing has been said yet). Both pickers are views of their own.
         let (bar_scope, picker) = (scope.clone(), model.clone());
         // Nobody in the chat and nobody named: the box says so and Send waits.
@@ -194,7 +194,7 @@ impl Home {
             let blocked: crate::screens::composer::Blocked =
                 Rc::new(move |text: &str, cx: &App| nobody_reason(nobody_scope.read(cx), nobody_store.read(cx), text));
             c.set_blocked(blocked);
-            c.set_bar(Rc::new(move |window, _| {
+            c.set_tools(Rc::new(move |window, _| {
                 let p = theme::palette(window);
                 div()
                     .flex()
@@ -450,6 +450,8 @@ impl Home {
         self.model.update(cx, |m, cx| m.set_value(choice, cx));
         let facts = self.facts(cx);
         let badges = self.badges(p, &facts);
+        let summary = (scope == Scope::All && facts.lists_loaded).then(|| self.summary(p, &facts, cx));
+        let ideas_too = scope == Scope::All && !matches!(feed_in(scope, facts), HomeFeed::StartHere);
         let decided = feed_in(scope, facts);
         // The starter card sits 18 under the box; sections keep their 40.
         let gap = if matches!(decided, HomeFeed::StartHere) {
@@ -457,7 +459,7 @@ impl Home {
         } else {
             px(space::X10)
         };
-        let blocks: Vec<Div> = match decided {
+        let mut blocks: Vec<Div> = match decided {
             HomeFeed::StartHere => vec![self.start_here(p, cx)],
             HomeFeed::Sections(shown) => shown
                 .into_iter()
@@ -468,6 +470,10 @@ impl Home {
                 })
                 .collect(),
         };
+        // Suggestions stay on a Home that has work too: the dashboard always has somewhere to start.
+        if ideas_too {
+            blocks.push(self.start_here(p, cx));
+        }
         div().id("home").relative().size_full().overflow_y_scroll().child(
             div()
                 .relative()
@@ -517,7 +523,8 @@ impl Home {
                                         .children(badges),
                                 ),
                         )
-                        .child(self.composer.clone()),
+                        .child(self.composer.clone())
+                        .children(summary),
                 )
                 .child(
                     div()

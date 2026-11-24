@@ -91,11 +91,11 @@
     "showLess": "Mostrar menos",
     "newAgent": "Novo agente",
     "runningIn": {
-      "one": "1 conversa em andamento",
+      "one": "%{count} conversa em andamento",
       "other": "%{count} conversas em andamento"
     },
     "waitingIn": {
-      "one": "1 conversa aguarda você",
+      "one": "%{count} conversa aguarda você",
       "other": "%{count} conversas aguardam você"
     }
   },
@@ -152,7 +152,7 @@
     "noProject": "Sem projeto",
     "answers": "%{name} responde",
     "crew": {
-      "one": "1 agente",
+      "one": "%{count} agente",
       "other": "%{count} agentes"
     },
     "whoAnswers": "Quem responde",
@@ -162,13 +162,18 @@
     "searchProjects": "Buscar projetos",
     "placeholder": "Peça qualquer coisa, ou chame alguém do time com @",
     "todayFailed": "Não deu para carregar agora.",
+    "sum": {
+      "pending": "Esperando você",
+      "working": "Trabalhando agora",
+      "agents": "Agentes no seu time"
+    },
     "badge": {
       "pending": {
-        "one": "1 pendência",
+        "one": "%{count} pendência",
         "other": "%{count} pendências"
       },
       "working": {
-        "one": "1 trabalhando",
+        "one": "%{count} trabalhando",
         "other": "%{count} trabalhando"
       }
     },
@@ -248,15 +253,15 @@
     "thinking": "Pensando",
     "waitingFor": "Aguardando %{provider}",
     "steps": {
-      "one": "1 etapa",
+      "one": "%{count} etapa",
       "other": "%{count} etapas"
     },
     "refused": {
-      "one": "1 recusada",
+      "one": "%{count} recusada",
       "other": "%{count} recusadas"
     },
     "errors": {
-      "one": "1 falhou",
+      "one": "%{count} falhou",
       "other": "%{count} falharam"
     },
     "waiting": "aguardando você",
@@ -501,7 +506,7 @@
     "approvals": "Aprovações",
     "questions": "Perguntas",
     "waiting": {
-      "one": "1 esperando · o resto segue sozinho",
+      "one": "%{count} esperando · o resto segue sozinho",
       "other": "%{count} esperando · o resto segue sozinho"
     },
     "openChat": "Abrir a conversa",
@@ -556,7 +561,7 @@
       "other": "Últimos %{count} dias"
     },
     "rangeDays": {
-      "one": "1 dia",
+      "one": "%{count} dia",
       "other": "%{count} dias"
     },
     "subscriptionNote": "Assinaturas mostram o equivalente na API, não uma cobrança.",
@@ -565,7 +570,7 @@
     "metricCost": "Custo",
     "metricTokens": "Tokens",
     "turnCount": {
-      "one": "1 resposta",
+      "one": "%{count} resposta",
       "other": "%{count} respostas"
     },
     "apiEstimate": "Estimativa de API · USD",
@@ -857,7 +862,7 @@
       "notes": "Notas de trabalho de %{name}",
       "notesHint": "O que %{name} aprendeu sobre este trabalho. Só %{name} vê.",
       "notesCount": {
-        "one": "1 nota",
+        "one": "%{count} nota",
         "other": "%{count} notas"
       },
       "notesLink": "Ver em Memória",
@@ -1168,7 +1173,7 @@
     "yours": "Seu navegador",
     "cardsHint": "Cada agente navega num navegador próprio: as abas dele e os logins separados dos outros.",
     "tabCount": {
-      "one": "1 aba",
+      "one": "%{count} aba",
       "other": "%{count} abas"
     },
     "title": "Navegador",
@@ -1272,17 +1277,17 @@
     },
     "projects": "Projetos",
     "chatsIn": {
-      "one": "1 conversa",
+      "one": "%{count} conversa",
       "other": "%{count} conversas"
     },
     "largestChats": "Maiores conversas",
     "noProject": "Sem projeto",
     "files": {
-      "one": "1 arquivo",
+      "one": "%{count} arquivo",
       "other": "%{count} arquivos"
     },
     "messages": {
-      "one": "1 mensagem",
+      "one": "%{count} mensagem",
       "other": "%{count} mensagens"
     },
     "cleanUp": "Limpeza",
@@ -1418,7 +1423,7 @@
     "sentJoined": "Enviado para a resposta em andamento",
     "sentStopped": "Resposta interrompida e mensagem enviada",
     "ahead": {
-      "one": "1 resposta na frente",
+      "one": "%{count} resposta na frente",
       "other": "%{count} respostas na frente"
     },
     "edit": "Editar",
@@ -1481,7 +1486,7 @@
     "remoteConnection": "Remoto",
     "hiddenChat": "Criar com IA",
     "inChat": {
-      "one": "1 processo rodando nesta conversa",
+      "one": "%{count} processo rodando nesta conversa",
       "other": "%{count} processos rodando nesta conversa"
     },
     "seeAll": "Ver todos os processos",
@@ -1540,7 +1545,7 @@
     "addTyped": "Adicionar “%{name}”",
     "noApps": "Nenhum app com esse nome.",
     "chosen": {
-      "one": "1 app que ele pode usar",
+      "one": "%{count} app que ele pode usar",
       "other": "%{count} apps que ele pode usar"
     },
     "none": "Nenhum app ainda: adicione os que ele pode usar.",
@@ -1596,7 +1601,7 @@
     "removeTitle": "Remover a chave do bot?",
     "removeBody": "O Zorel para de ler as mensagens do bot. As contas pareadas continuam pareadas.",
     "paired": {
-      "one": "1 conta pareada",
+      "one": "%{count} conta pareada",
       "other": "%{count} contas pareadas"
     },
     "pairHint": "Gere um código e envie para o seu bot pela conta do Telegram que você quer parear.",
@@ -1623,7 +1628,7 @@
     "disconnect": "Desconectar",
     "test": "Testar conexão",
     "testOk": {
-      "one": "1 ferramenta funcionando",
+      "one": "%{count} ferramenta funcionando",
       "other": "%{count} ferramentas funcionando"
     },
     "testFailed": "Falha na conexão",
@@ -1829,16 +1834,16 @@
     "detached": "Sem branch",
     "failed": "O git não conseguiu concluir esta ação.",
     "changed": {
-      "one": "1 arquivo alterado",
+      "one": "%{count} arquivo alterado",
       "other": "%{count} arquivos alterados"
     },
     "clean": "Tudo commitado",
     "ahead": {
-      "one": "1 commit para enviar",
+      "one": "%{count} commit para enviar",
       "other": "%{count} commits para enviar"
     },
     "behind": {
-      "one": "1 atrás",
+      "one": "%{count} atrás",
       "other": "%{count} atrás"
     },
     "message": "Mensagem do commit",
@@ -1921,7 +1926,7 @@
     "exitFull": "Sair da tela cheia",
     "cantShow": "Não é possível mostrar este arquivo aqui: ele é binário, tem mais de 1 MB ou foi removido. Abra no app padrão.",
     "deleted": {
-      "one": "1 item excluído",
+      "one": "%{count} item excluído",
       "other": "%{count} itens excluídos"
     },
     "failed": "Não foi possível fazer isso. Talvez já exista algo com esse nome.",
@@ -1944,7 +1949,7 @@
     "include": "Arquivos a incluir, ex.: *.ts, src",
     "exclude": "Arquivos a excluir",
     "findResults": {
-      "one": "1 resultado",
+      "one": "%{count} resultado",
       "other": "%{count} resultados"
     },
     "findInFiles": {
@@ -2007,7 +2012,7 @@
     "closeBusyAction": "Fechar shell",
     "resizeTerminal": "Altura do terminal",
     "filesChanged": {
-      "one": "1 arquivo",
+      "one": "%{count} arquivo",
       "other": "%{count} arquivos"
     },
     "viewDiff": "Ver",
@@ -2075,14 +2080,14 @@
     },
     "aboutYou": "Sobre você",
     "subtitle": {
-      "one": "1 memória · o que os agentes sabem sobre você e seu trabalho",
+      "one": "%{count} memória · o que os agentes sabem sobre você e seu trabalho",
       "other": "%{count} memórias · o que os agentes sabem sobre você e seu trabalho"
     },
     "search": "Buscar memórias",
     "all": "Todas",
     "notesOf": "Notas de %{name}",
     "waiting": {
-      "one": "1 esperando por você.",
+      "one": "%{count} esperando por você.",
       "other": "%{count} esperando por você."
     },
     "review": "Revisar",
@@ -2107,7 +2112,7 @@
     "othersTitle": "Outras",
     "othersHint": "Entram quando o assunto aparece",
     "forgottenCount": {
-      "one": "1 esquecida",
+      "one": "%{count} esquecida",
       "other": "%{count} esquecidas"
     },
     "unpin": "Tirar do contexto fixo",
@@ -2155,16 +2160,17 @@
     "pages": "Páginas",
     "new": "Nova página",
     "subtitle": {
-      "one": "1 página · arquivos Markdown que os agentes leem e escrevem",
+      "one": "%{count} página · arquivos Markdown que os agentes leem e escrevem",
       "other": "%{count} páginas · arquivos Markdown que os agentes leem e escrevem"
     },
     "count": {
-      "one": "1 página",
+      "one": "%{count} página",
       "other": "%{count} páginas"
     },
     "select": "Escolha uma página para ler",
     "emptyHint": "Cada página é um arquivo Markdown na pasta de dados do Zorel, então você também pode escrevê-las no Obsidian ou no VS Code.",
-    "empty": "Nenhuma página ainda. Os agentes escrevem enquanto trabalham (decisões, passo a passos, pegadinhas), ou crie uma.",
+    "emptyTitle": "Nenhuma página ainda",
+    "empty": "Os agentes escrevem páginas enquanto trabalham (decisões, passo a passos, pegadinhas), ou você cria uma.",
     "titleField": "Título",
     "body": "Página (Markdown)",
     "bodyHint": "Decisões e seus porquês, passo a passos que funcionaram, referências. Os agentes leem quando importa.",
@@ -2487,7 +2493,7 @@
       "askHint": "Fica esperando em Pendências, e no Telegram quando estiver pareado.",
       "expires": "Esperar no máximo",
       "minutes": {
-        "one": "1 minuto",
+        "one": "%{count} minuto",
         "other": "%{count} minutos"
       },
       "test": "Testar esta etapa",
@@ -2568,7 +2574,7 @@
       "noSteps": "Esta execução usou a instrução única da rotina: a resposta está na conversa.",
       "notYet": "Nenhuma etapa começou ainda.",
       "tries": {
-        "one": "1 tentativa",
+        "one": "%{count} tentativa",
         "other": "%{count} tentativas"
       },
       "waiting": "Esperando seu OK em Pendências",
@@ -2769,13 +2775,13 @@
     "done": "Pronto",
     "teamHint": "Cada um com um papel. Abra um para ajustar.",
     "powerCount": {
-      "one": "1 permissão",
+      "one": "%{count} permissão",
       "other": "%{count} permissões"
     },
     "editPowers": "Editar permissões",
     "change": "Trocar",
     "connectorCount": {
-      "one": "1 conector",
+      "one": "%{count} conector",
       "other": "%{count} conectores"
     },
     "model": "Modelo de IA",
@@ -2829,7 +2835,7 @@
     "order": "Ordem",
     "orderHint": "O primeiro responde quando ninguém se encaixa claramente.",
     "count": {
-      "one": "1 agente",
+      "one": "%{count} agente",
       "other": "%{count} agentes"
     },
     "none": "Nenhum agente disponível ainda",
@@ -2845,7 +2851,7 @@
     "added": "Adiciona %{names}",
     "allIn": "Todos já estão aqui",
     "overflow": {
-      "one": "1 não coube: uma conversa comporta 8 agentes",
+      "one": "%{count} não coube: uma conversa comporta 8 agentes",
       "other": "%{count} não couberam: uma conversa comporta 8 agentes"
     },
     "option": "Time · %{count}",
@@ -3881,7 +3887,7 @@
       "undoBody": "os arquivos voltam a como estavam antes das %{time}. A conversa continua.",
       "undoVerb": "Desfazer",
       "undoConflict": {
-        "one": "1 arquivo mudou depois desta resposta, então ela não pode ser desfeita sozinha.",
+        "one": "%{count} arquivo mudou depois desta resposta, então ela não pode ser desfeita sozinha.",
         "other": "%{count} arquivos mudaram depois desta resposta, então ela não pode ser desfeita sozinha."
       },
       "askResolve": "Pedir para %{name} resolver",
@@ -3895,7 +3901,7 @@
       "lineNumbers": "Números de linha",
       "noDiff": "Sem diferença para mostrar: o arquivo é binário ou não mudou.",
       "sameLines": {
-        "one": "1 linha igual",
+        "one": "%{count} linha igual",
         "other": "%{count} linhas iguais"
       },
       "added": "Adicionada: %{text}",
@@ -3909,7 +3915,7 @@
       "noneFound": "Nenhum arquivo com esse nome.",
       "emptyFolder": "Pasta vazia.",
       "inFolder": {
-        "one": "1 item",
+        "one": "%{count} item",
         "other": "%{count} itens"
       },
       "folder": "Pasta %{name}",
@@ -3924,12 +3930,12 @@
       "noRepoBody": "Sem Git, não há commits nem pull requests aqui.",
       "noBranch": "sem branch",
       "uncommitted": {
-        "one": "1 alteração sem commit",
+        "one": "%{count} alteração sem commit",
         "other": "%{count} alterações sem commit"
       },
       "clean": "Tudo commitado",
       "ahead": {
-        "one": "1 commit para enviar",
+        "one": "%{count} commit para enviar",
         "other": "%{count} commits para enviar"
       },
       "openPr": "Pull request #%{number} aberto: %{title}",
@@ -3975,7 +3981,7 @@
       "switchVerb": "Trocar",
       "currentBranch": "atual",
       "conflictsTitle": {
-        "one": "1 arquivo com conflito",
+        "one": "%{count} arquivo com conflito",
         "other": "%{count} arquivos com conflito"
       },
       "fileStatus": {

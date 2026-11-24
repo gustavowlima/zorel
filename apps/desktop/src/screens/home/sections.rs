@@ -150,6 +150,94 @@ impl Home {
 
     /// What sits beside the greeting: one badge per kind that has something, its dot in the state's colour (amber =
     /// Pendências, blue = working). Nothing to say (or still loading): no badge.
+    /// The day at a glance (the dashboard strip): what waits for you, who is working, how many agents there are. Each
+    /// card opens the place that has the rest.
+    pub(super) fn summary(&self, p: &Palette, f: &Facts, cx: &mut Context<Self>) -> Div {
+        let agents = self
+            .store
+            .read(cx)
+            .agents
+            .iter()
+            .filter(|a| a.builtin.is_none() && a.archived_at.is_none())
+            .count();
+        let card = |id: &'static str,
+                    glyph: IconName,
+                    n: usize,
+                    label: String,
+                    tone: Rgba,
+                    route: Route,
+                    cx: &mut Context<Self>| {
+            layout::card(p)
+                .id(id)
+                .flex_1()
+                .min_w_0()
+                .px(px(space::X4))
+                .py(px(space::X3_5))
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .cursor_pointer()
+                .hover(|d| d.bg(p.bg_control))
+                .child(crate::ui::layout::power_lead(
+                    crate::ui::icon::icon(glyph, crate::ui::icon::MD)
+                        .text_color(tone)
+                        .into_any_element(),
+                    p,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .type_step(Step::Lead)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .tabular_nums()
+                                .child(n.to_string()),
+                        )
+                        .child(
+                            div()
+                                .type_size(Step::Small)
+                                .text_color(p.text_muted)
+                                .truncate()
+                                .child(label),
+                        ),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.go(route.clone(), cx)))
+        };
+        div()
+            .flex()
+            .gap(px(space::X3))
+            .child(card(
+                "sum-pending",
+                IconName::Inbox,
+                f.waiting,
+                t!("home.sum.pending").into_owned(),
+                if f.waiting > 0 { p.warning } else { p.text_secondary },
+                Route::Inbox,
+                cx,
+            ))
+            .child(card(
+                "sum-working",
+                IconName::Activity,
+                f.working,
+                t!("home.sum.working").into_owned(),
+                if f.working > 0 { p.accent } else { p.text_secondary },
+                Route::Agents,
+                cx,
+            ))
+            .child(card(
+                "sum-agents",
+                IconName::Users,
+                agents,
+                t!("home.sum.agents").into_owned(),
+                p.text_secondary,
+                Route::Agents,
+                cx,
+            ))
+    }
+
     pub(super) fn badges(&self, p: &Palette, f: &Facts) -> Vec<AnyElement> {
         if !f.lists_loaded {
             return Vec::new();
