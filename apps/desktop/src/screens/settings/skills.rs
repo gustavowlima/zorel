@@ -26,6 +26,9 @@ use gpui_kit::{
     component::input::{Input, InputEvent, InputState},
 };
 
+/// A list longer than this gets the search field (the prototype's short list has none).
+const SEARCH_FROM: usize = 8;
+
 /// What the section shows: the list, or one skill open.
 #[derive(Default, Clone, PartialEq)]
 pub(super) enum Page {
@@ -48,6 +51,8 @@ pub struct Skills {
     file_text: Option<(String, Option<Rc<Vec<markdown::Block>>>)>,
     /// The search over both lists.
     search: Option<Entity<InputState>>,
+    /// The archived skills' list is open (it starts folded into one line).
+    archived_open: bool,
     /// The open Zorel skill is being edited (its inputs are keyed by its id).
     pub(super) editing: bool,
     /// Why the last save of the open skill didn't go through.
@@ -319,6 +324,7 @@ impl Settings {
                 window,
                 cx,
             ))
+            .child(icon(IconName::ChevronRight, icon::SM).text_color(p.text_muted))
             .on_click(cx.listener(move |this, _, _, cx| this.open_skill(Page::Zorel(open.clone()), cx)))
             .test_support()
             .into_any_element()
@@ -368,11 +374,25 @@ impl Settings {
                             .child(if f.description.is_empty() {
                                 source.clone()
                             } else {
-                                format!("{source} · {}", f.description)
+                                f.description.clone()
                             }),
                     ),
             )
             .children(usage)
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(space::X2))
+                    .h(px(space::X5))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(p.border)
+                    .type_size(TypeScale::Label)
+                    .text_color(p.text_secondary)
+                    .child(source.clone()),
+            )
             .child(bare(
                 SharedString::from(format!("file-skill-{}", f.path)),
                 f.name.clone(),
@@ -450,19 +470,86 @@ impl Settings {
             )
             .into_any_element()
         });
-        let nothing = query.is_empty()
-            && loaded
-            && !files_failed
-            && zorel_rows.is_empty()
-            && archived_rows.is_empty()
-            && file_rows.is_empty();
         let none_found =
             !query.is_empty() && zorel_rows.is_empty() && archived_rows.is_empty() && file_rows.is_empty() && loaded;
         let search = self.skills.search.clone().expect("made when the section shows");
+        let total = zorel_rows.len() + archived_rows.len() + file_rows.len();
+        let zorel_count = zorel_rows.len();
+        let archived_count = archived_rows.len();
+        let used = files.iter().filter(|f| f.enabled).count();
+        let file_note = if used == 0 {
+            t!("skills.offCount", n = files.len()).into_owned()
+        } else {
+            t!("skills.usedOff", used = used, off = files.len() - used).into_owned()
+        };
+        // "New skill" belongs to the Zorel group's heading (the prototype), not to the window's strip.
+        let new_skill = {
+            let view = cx.entity().downgrade();
+            Button::new("skills-new", t!("skills.new").into_owned())
+                .icon(IconName::Plus)
+                .variant(Variant::Ghost)
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| {
+                    if let Some(settings) = view.upgrade() {
+                        Settings::new_skill_dialog(&settings, window, cx)
+                    }
+                })
+                .into_any_element()
+        };
+        // The archived ones: one line saying how many, with Show; open, the list follows.
+        let open = self.skills.archived_open;
+        let archived_block = {
+            let view = cx.entity().downgrade();
+            let fold = div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .px(px(space::X3))
+                .py(px(space::X2_5))
+                .child(icon(IconName::Archive, icon::MD).text_color(p.text_muted))
+                .child(
+                    div()
+                        .flex_1()
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_muted)
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(space::X1_5))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.text_secondary)
+                                        .child(t!("skills.archivedCount", n = archived_count).into_owned()),
+                                )
+                                .child(t!("skills.archivedHint").into_owned()),
+                        ),
+                )
+                .child(
+                    Button::new(
+                        "skills-archived-toggle",
+                        if open { t!("skills.hide") } else { t!("skills.show") }.into_owned(),
+                    )
+                    .variant(Variant::Ghost)
+                    .size(Size::Sm)
+                    .on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.skills.archived_open = !this.skills.archived_open;
+                            cx.notify();
+                        });
+                    }),
+                )
+                .into_any_element();
+            let mut rows = vec![fold];
+            if open {
+                rows.extend(archived_rows);
+            }
+            card(rows, space::X3, p)
+        };
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
+            .gap(px(space::X6))
             // On top: whether Claude Code and Codex use their own skills ("New skill" sits in the window's strip).
             .child(group(
                 String::new(),
@@ -474,31 +561,39 @@ impl Settings {
                 )],
                 p,
             ))
-            .child(crate::ui::field::search(Input::new(&search).appearance(false), p))
-            .when(nothing, |d| {
-                d.child(crate::ui::scene::inset(
-                    "skills-empty",
-                    crate::ui::scene::Moment::Notebook,
-                    t!("skills.noneYet").into_owned(),
-                    Some(t!("skills.noneYetHint").into_owned().into()),
-                    window,
-                    cx,
-                ))
+            .when(total > SEARCH_FROM || !query.is_empty(), |d| {
+                d.child(crate::ui::field::search(Input::new(&search).appearance(false), p))
             })
             .when(none_found, |d| d.child(note(t!("skills.noMatch").into_owned(), p)))
             .when(!loaded && !files_failed, |d| {
                 d.child(crate::ui::skeleton::rows("skills-sk", 3, window, cx))
             })
-            .when(!zorel_rows.is_empty(), |d| {
-                d.child(list(t!("settings.zorelSkills").into_owned(), zorel_rows, space::X3, p))
-            })
+            .child(crate::ui::layout::section_note(
+                p,
+                t!("skills.zorelHead").into_owned(),
+                t!("skills.inUseCount", n = zorel_count).into_owned(),
+                Some(new_skill),
+                card(
+                    if zorel_rows.is_empty() {
+                        vec![note(t!("skills.noneYetHint").into_owned(), p)]
+                    } else {
+                        zorel_rows
+                    },
+                    space::X3,
+                    p,
+                ),
+            ))
             .children(retry)
             .when(!file_rows.is_empty(), |d| {
-                d.child(list(t!("settings.fileSkills").into_owned(), file_rows, space::X3, p))
+                d.child(crate::ui::layout::section_note(
+                    p,
+                    t!("skills.onComputer").into_owned(),
+                    file_note,
+                    None,
+                    card(file_rows, space::X3, p),
+                ))
             })
-            .when(!archived_rows.is_empty(), |d| {
-                d.child(list(t!("skills.archived").into_owned(), archived_rows, space::X3, p))
-            })
+            .when(!archived_count.eq(&0), |d| d.child(archived_block))
             .into_any_element()
     }
 
@@ -811,6 +906,11 @@ mod ui_tests {
             s.skills.files = Some(Vec::new());
         });
         assert!(open.shows(cx, "skill-m1"), "a skill in use is listed");
+        assert!(
+            !open.shows(cx, "skill-m2"),
+            "the archived ones are folded into one line until Show"
+        );
+        open.click(cx, "skills-archived-toggle");
         assert!(
             open.shows(cx, "skill-m2"),
             "an archived skill stays listed, under Archived"
