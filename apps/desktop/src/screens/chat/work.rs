@@ -123,7 +123,7 @@ impl Feed {
                 div()
                     .flex_none()
                     .text_color(p.danger)
-                    .child(format!("· {}", tn("activity.errors", summary.failed as i64)))
+                    .child(format!("× {}", tn("activity.errors", summary.failed as i64)))
                     .into_any_element(),
             );
         }
@@ -154,7 +154,6 @@ impl Feed {
             step_tree::Head {
                 key: key.to_string(),
                 open,
-                rows: !shown.is_empty(),
                 leading: None,
                 parts,
                 on_toggle: toggle,
@@ -162,30 +161,20 @@ impl Feed {
             window,
             cx,
         );
-        // The last step that is work (a thought after it doesn't carry the trunk on).
-        let last_work = shown.iter().rposition(|s| s.tool != "thought");
+        let last = shown.len().saturating_sub(1);
         let list = open.then(|| {
             let rows: Vec<AnyElement> = shown
                 .iter()
                 .enumerate()
-                .map(|(n, s)| {
-                    if s.tool == "thought" {
-                        step_tree::note(
-                            t!("activity.thought", time = format::duration(s.ms.unwrap_or(0.), l)).into_owned(),
-                            last_work.is_none_or(|w| n > w),
-                            window,
-                        )
-                    } else {
-                        self.stored_step(&format!("{key}-{n}"), s, Some(n) == last_work, window, cx)
-                    }
-                })
+                .map(|(n, s)| self.stored_step(&format!("{key}-{n}"), s, n == last, window, cx))
                 .collect();
             // Open, the steps sit in one card under the head (the prototype's), the trunk running inside it.
             motion::enter(
                 crate::ui::layout::card(p)
                     .rounded(px(tokens::RADIUS_CARD))
-                    .px(px(space::X2))
-                    .py(px(space::X2))
+                    .px(px(space::X3_5))
+                    .pt(px(space::X3))
+                    .pb(px(space::X1))
                     .mt(px(space::X1_5))
                     .child(step_tree::list(rows)),
                 SharedString::from(format!("fold-{key}")),
@@ -199,6 +188,40 @@ impl Feed {
     /// failed; it opens to the whole command and the start of its output.
     pub(super) fn stored_step(&self, key: &str, s: &Step, last: bool, window: &mut Window, cx: &mut App) -> AnyElement {
         let p = theme::palette(window);
+        // A thought is a step like the others on the timeline: "Thought for 4 s", its words (when kept) under it.
+        if s.tool == "thought" {
+            let words = [s.detail.as_deref(), Some(s.args.as_str()), Some(s.result.as_str())]
+                .into_iter()
+                .flatten()
+                .find(|w| !w.trim().is_empty())
+                .map(str::to_string);
+            return step_tree::Row {
+                key: key.to_string(),
+                icon: status_disc(&StepStatus::Ok, p),
+                tone: step_tree::Tone::Default,
+                title: t!(
+                    "activity.thought",
+                    time = format::duration(s.ms.unwrap_or(0.), format::lang())
+                )
+                .into_owned(),
+                facts: Vec::new(),
+                hint: None,
+                last,
+                open: true,
+                on_toggle: None,
+                body: words
+                    .map(|w| {
+                        div()
+                            .type_size(TypeScale::Small)
+                            .text_color(p.text_muted)
+                            .child(w)
+                            .into_any_element()
+                    })
+                    .into_iter()
+                    .collect(),
+            }
+            .render(window, cx);
+        }
         let title = s
             .title
             .clone()
@@ -357,7 +380,6 @@ impl Feed {
             step_tree::Head {
                 key: key.to_string(),
                 open,
-                rows: !group.is_empty(),
                 leading: lead,
                 parts,
                 on_toggle: toggle,
