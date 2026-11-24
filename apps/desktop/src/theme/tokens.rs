@@ -76,7 +76,8 @@ const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Rgba {
 pub const DARK: Palette = Palette {
     eye: rgba(0.0431, 0.0471, 0.0627, 1.0),
     bg_frame: rgba(0.0000, 0.0000, 0.0000, 1.0),
-    bg_glass: rgba(0.0549, 0.0549, 0.0706, 0.84),
+    // The prototype's window ground is solid black (no blur showing through).
+    bg_glass: rgba(0.0, 0.0, 0.0, 1.0),
     bg_canvas: rgba(0.0471, 0.0471, 0.0549, 1.0),
     series_1: rgba(0.2235, 0.5294, 0.898, 1.0),
     series_2: rgba(0.851, 0.349, 0.149, 1.0),

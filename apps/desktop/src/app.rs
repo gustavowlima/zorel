@@ -1444,7 +1444,7 @@ impl Root {
                 .px(px(space::X4))
                 .py(px(space::X2))
                 // GPUI clips children square: the strip rounds its top corners with the card's (inside its 1px line).
-                .rounded_t(px(theme::tokens::RADIUS_CARD - 1.))
+                .rounded_t(px(theme::tokens::RADIUS_PANEL - 1.))
                 .bg(p.wait_soft)
                 .border_b_1()
                 .border_color(p.border)
@@ -1478,7 +1478,7 @@ impl Root {
         div()
             .flex_1()
             .min_h_0()
-            .rounded(px(theme::tokens::RADIUS_CARD))
+            .rounded(px(theme::tokens::RADIUS_PANEL))
             .overflow_hidden()
             .bg(p.bg_canvas)
             .border_1()

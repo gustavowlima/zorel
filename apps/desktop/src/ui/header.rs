@@ -8,8 +8,8 @@ use gpui_kit::{prelude::FluentBuilder, *};
 use crate::{theme, ui::space};
 
 /// The strip's height: the traffic lights' row.
-/// The strip ends where the sidebar's logo and name begin, so the card's top edge lines up with them.
-pub const HEIGHT: f32 = TOP + (ROW - LOGO) / 2.;
+/// The strip ends 52 px down (the prototype): level with the middle of the sidebar's logo row, so the card's top edge sits there.
+pub const HEIGHT: f32 = TOP + (ROW - LOGO);
 /// The sidebar's logo mark (and the name's line beside it).
 pub const LOGO: f32 = 20.;
 /// Room for the macOS traffic lights above the head row (the sidebar's too).

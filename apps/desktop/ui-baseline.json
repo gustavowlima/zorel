@@ -6,8 +6,8 @@
     "px(crate::ui::header::HEIGHT)": 1,
     "px(MIN_WINDOW.0)": 1,
     "px(MIN_WINDOW.1)": 1,
-    "px(theme::tokens::RADIUS_CARD - 1.)": 1,
-    "px(theme::tokens::RADIUS_CARD)": 1,
+    "px(theme::tokens::RADIUS_PANEL - 1.)": 1,
+    "px(theme::tokens::RADIUS_PANEL)": 1,
     "px(theme::tokens::ROW_H - space::X2)": 1,
     "px(TRAFFIC_LIGHTS_X)": 1,
     "px(TRAFFIC_LIGHTS_Y)": 1
