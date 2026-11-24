@@ -147,42 +147,42 @@ const TINTS: [(&str, u32); 23] = [
 ];
 
 /// What a connector may do, as an icon (read only, write with your approval, write freely), in MODES' order.
-const MODE_ICONS: [IconName; 3] = [IconName::Eye, IconName::ShieldCheck, IconName::Zap];
-
-/// A connector's tile: its brand colour with its logo (or initial) in white.
-fn mark(c: &Connector) -> AnyElement {
+/// A connector's tile: the light app tile with its logo (or initial) in the brand's colour, so it reads the same in
+/// every theme.
+fn mark_sized(c: &Connector, size: f32) -> AnyElement {
     let tint = TINTS.iter().find(|(id, _)| *id == c.id).map_or(GRAPHITE, |(_, t)| *t);
-    crate::ui::brand::tile(crate::assets::connector_mark(c.id), c.name, tint, 24.)
+    crate::ui::brand::tile_on(crate::assets::connector_mark(c.id), c.name, 0xFFFFFF, tint, size)
 }
 
 /// A connected server's tile: its brand's when it comes from the catalog, its initial on graphite otherwise.
 pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
     match catalog_of(s) {
-        Some(c) => {
-            let tint = TINTS.iter().find(|(id, _)| *id == c.id).map_or(GRAPHITE, |(_, t)| *t);
-            crate::ui::brand::tile(crate::assets::connector_mark(c.id), c.name, tint, size)
-        }
+        Some(c) => mark_sized(c, size),
         None => crate::ui::brand::tile(None, &s.name, GRAPHITE, size),
     }
 }
 
-/// A card: the layout card with the connectors' inset (X5) and the stronger border.
+/// A catalog card of the grid: the layout card at the card radius, its tile and Connect on top, name and line under.
 fn conn_card(p: &theme::tokens::Palette) -> Div {
     crate::ui::layout::card(p)
         .p(px(space::X5))
-        .border_color(p.border_strong)
         .flex()
         .flex_col()
-        .gap(px(space::X3))
+        .justify_between()
+        .gap(px(space::X4))
+        .min_h(px(crate::theme::tokens::CONN_CARD_H))
 }
 
-/// A card's head: the mark, the name as a row title (Body 500) and its description (Small muted), then `end`.
-fn conn_head(c: &Connector, end: Option<AnyElement>, p: &theme::tokens::Palette) -> Div {
+/// A connected row: its tile, the name over what it reaches, then its state and its one action.
+fn conn_row(c: &Connector, status: Div, action: AnyElement, p: &theme::tokens::Palette) -> Div {
     div()
         .flex()
         .items_center()
         .gap(px(space::X3))
-        .child(mark(c))
+        .min_h(px(crate::theme::tokens::CONN_ROW_H))
+        .px(px(space::X3))
+        .py(px(space::X2))
+        .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
         .child(
             div()
                 .flex()
@@ -192,7 +192,7 @@ fn conn_head(c: &Connector, end: Option<AnyElement>, p: &theme::tokens::Palette)
                 .child(
                     div()
                         .type_size(TypeScale::Body)
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .child(c.name),
                 )
                 .child(
@@ -203,7 +203,8 @@ fn conn_head(c: &Connector, end: Option<AnyElement>, p: &theme::tokens::Palette)
                         .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
                 ),
         )
-        .children(end)
+        .child(status)
+        .child(action)
 }
 
 /// A status: its icon, then its word (never colour alone).
@@ -369,7 +370,7 @@ impl Settings {
             .collect();
         // A connected one: a taller card in the same grid, its state below (connected, finish setup, waiting) with
         // what it may do, and a gear whose menu holds the permission, a test, reconnect and disconnect.
-        let connected_cards: Vec<AnyElement> = connected
+        let connected_rows: Vec<AnyElement> = connected
             .iter()
             .map(|(c, s)| {
                 let c: &'static Connector = c;
@@ -438,59 +439,49 @@ impl Settings {
                         })
                         .build()
                 });
-                let gear = crate::ui::menu::dropdown(
-                    SharedString::from(format!("conn-gear-{}", s.id)),
-                    Button::icon_only(
-                        SharedString::from(format!("conn-gear-btn-{}", s.id)),
-                        IconName::Settings,
-                        t!("settings.manage").into_owned(),
+                // The state (icon and word) over what it may do, then Manage (its menu), or the one move a refused one needs.
+                let finish_id = s.id.clone();
+                let action: AnyElement = if attention && !waiting {
+                    Button::new(
+                        SharedString::from(format!("conn-finish-{}", s.id)),
+                        t!("connectors.attention").into_owned(),
                     )
-                    .size(Size::Xs),
-                    items,
-                );
-                conn_card(p)
-                    .child(conn_head(c, Some(gear.into_any_element()), p))
-                    // Below: its state (a link to finish signing in when it needs one) and what it may do, as an icon.
+                    .variant(Variant::Primary)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        // The provider's page opens; the row waits until the sign-in lands.
+                        this.sign_in_connector(finish_id.clone(), cx);
+                        this.connectors.waiting = Some(finish_id.clone());
+                        this.watch_sign_in(cx);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                } else {
+                    crate::ui::menu::dropdown(
+                        SharedString::from(format!("conn-gear-{}", s.id)),
+                        Button::new(
+                            SharedString::from(format!("conn-gear-btn-{}", s.id)),
+                            t!("connectors.manage").into_owned(),
+                        )
+                        .variant(Variant::Secondary)
+                        .size(Size::Sm),
+                        items,
+                    )
+                    .into_any_element()
+                };
+                let status = div()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .type_size(TypeScale::Small)
+                    .child(conn_status(mark_icon, tone, state))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .pt(px(space::X2_5))
-                            .border_t_1()
-                            .border_color(super::divider(p))
-                            .type_size(TypeScale::Small)
-                            .map(|d| {
-                                if attention && !waiting {
-                                    let id = s.id.clone();
-                                    d.child(
-                                        conn_status(mark_icon, tone, state)
-                                            .id(SharedString::from(format!("conn-finish-{}", s.id)))
-                                            .cursor_pointer()
-                                            .hover(|t| t.underline())
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                // The provider's page opens; the card waits until the sign-in lands.
-                                                this.sign_in_connector(id.clone(), cx);
-                                                this.connectors.waiting = Some(id.clone());
-                                                this.watch_sign_in(cx);
-                                                cx.notify();
-                                            })),
-                                    )
-                                } else {
-                                    d.child(conn_status(mark_icon, tone, state))
-                                }
-                            })
-                            .child(div().flex_1())
-                            .child(
-                                Button::icon_only(
-                                    SharedString::from(format!("conn-mode-icon-{}", s.id)),
-                                    MODE_ICONS[mode_at],
-                                    t!(format!("mcp.modes.{mode_key}")).into_owned(),
-                                )
-                                .size(Size::Xs)
-                                .tooltip(t!(format!("mcp.modes.{mode_key}")).into_owned()),
-                            ),
-                    )
+                            .text_color(p.text_muted)
+                            .child(t!(format!("mcp.modes.{mode_key}")).into_owned()),
+                    );
+                div()
+                    .child(conn_row(c, status, action, p))
                     .when_some(tested, |d, result| d.child(servers::tested_view(result, read_only, p)))
                     .into_any_element()
             })
@@ -550,83 +541,82 @@ impl Settings {
                                 ),
                         )
                 });
+                let connect = (!asking).then(|| {
+                    Button::new(
+                        SharedString::from(format!("conn-add-{}", c.id)),
+                        t!("connectors.connect").into_owned(),
+                    )
+                    .variant(Variant::Secondary)
+                    .size(Size::Xs)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if c.auth == Auth::Token {
+                            this.connectors.token_for = Some(c.id);
+                            cx.notify();
+                        } else {
+                            this.connect(c, None, cx);
+                        }
+                    }))
+                    .into_any_element()
+                });
                 conn_card(p)
-                    .child(conn_head(c, None, p))
-                    // The same footer as a connected card's (every card one height): not connected, and Connect.
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(space::X2))
-                            .pt(px(space::X2_5))
-                            .border_t_1()
-                            .border_color(super::divider(p))
-                            .type_size(TypeScale::Small)
-                            .child(conn_status(
-                                IconName::Circle,
-                                p.text_muted,
-                                t!("providers.notConnected").into_owned(),
-                            ))
-                            .child(div().flex_1())
-                            .when(!asking, |d| {
-                                d.child(
-                                    Button::new(
-                                        SharedString::from(format!("conn-add-{}", c.id)),
-                                        t!("connectors.connect").into_owned(),
-                                    )
-                                    .variant(Variant::Secondary)
-                                    .size(Size::Sm)
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            if c.auth == Auth::Token {
-                                                this.connectors.token_for = Some(c.id);
-                                                cx.notify();
-                                            } else {
-                                                this.connect(c, None, cx);
-                                            }
-                                        },
-                                    )),
-                                )
-                            }),
+                            .justify_between()
+                            .child(mark_sized(c, crate::theme::tokens::CONN_TILE))
+                            .children(connect),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Body)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(c.name),
+                            )
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Small)
+                                    .text_color(p.text_muted)
+                                    .child(t!(format!("connectors.about.{}", c.id)).into_owned()),
+                            ),
                     )
                     .children(field)
                     .into_any_element()
             })
             .collect();
+        // The prototype's page: the intro, then Connected (rows in one card), Available (a three-column grid), Custom.
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
+            .gap(px(space::X6))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X1))
-                    .child(
-                        div()
-                            .type_step(TypeScale::Title)
-                            .child(t!("connectors.title").into_owned()),
-                    )
-                    .child(
-                        div()
-                            .type_size(TypeScale::Body)
-                            .text_color(p.text_muted)
-                            .child(t!("connectors.intro").into_owned()),
-                    ),
+                    .type_size(TypeScale::Body)
+                    .text_color(p.text_muted)
+                    .child(t!("connectors.intro").into_owned()),
             )
             .when_some(self.connectors.error.clone(), |d, e| {
                 d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
-            .child(
-                div().flex().flex_col().gap(px(space::X3)).child(
-                    div()
-                        .grid()
-                        .grid_cols(2)
-                        .gap(px(space::X3))
-                        .children(connected_cards)
-                        .children(cards),
-                ),
-            )
+            .when(!connected_rows.is_empty(), |d| {
+                d.child(super::list(
+                    format!("{} · {}", t!("connectors.groupConnected"), connected_rows.len()),
+                    connected_rows,
+                    space::X5,
+                    p,
+                ))
+            })
+            .child(super::titled(
+                t!("connectors.groupAvailable").into_owned(),
+                None,
+                None,
+                div().grid().grid_cols(3).gap(px(space::X3)).children(cards),
+                p,
+            ))
             .child(self.custom_connectors(window, cx))
             .into_any_element()
     }

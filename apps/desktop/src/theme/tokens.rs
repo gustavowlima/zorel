@@ -276,6 +276,12 @@ pub const ONB_ROW_INSET: f32 = 62.0;
 pub const ONB_MOCK_W: f32 = 340.0;
 /// px
 pub const ONB_MOCK_H: f32 = 150.0;
+/// px: a connector's tile, a connected row's least height and a catalog card's (Settings › Connectors).
+pub const CONN_TILE: f32 = 36.0;
+/// px
+pub const CONN_ROW_H: f32 = 66.0;
+/// px
+pub const CONN_CARD_H: f32 = 140.0;
 /// px: the search capsule of a screen's top bar.
 pub const TOP_SEARCH_W: f32 = 280.0;
 /// px

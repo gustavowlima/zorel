@@ -1396,6 +1396,9 @@ export const en = {
   },
   connectors: {
     title: "Connectors",
+    manage: "Manage",
+    groupConnected: "Connected",
+    groupAvailable: "Available",
     intro: "Sign in once and agents can use the service, with your approval for anything that writes. Keys stay in the system keychain.",
     connect: "Connect",
     reconnect: "Reconnect",
