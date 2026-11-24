@@ -11,7 +11,7 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 
 1. `cargo build -p zorel-native`, then `apps/desktop/scripts/visual/seed.sh 4330`: a throwaway engine on its own home
    with three agents and a project, and the app on a throwaway profile (`ZOREL_CONFIG_DIR`) that skips the first run.
-2. `shot.sh OUT.png` places the window (a display you do not work on; see `env.sh`) and captures only that window.
+2. `shot.sh OUT.png` places the window (the main display by default; see `env.sh`) and captures only that window (2x on a Retina display).
    `go.sh home|pend|agents|routines|memory|settings OUT.png` opens a place; `set.sh` opens a Settings section.
 3. Compare with the frame (`mcp__doop__get_frame_screenshot` on its id; `get_frame` gives the HTML with the exact
    numbers). Measure pixels, not impressions: positions and colours of the capture against the frame's.
