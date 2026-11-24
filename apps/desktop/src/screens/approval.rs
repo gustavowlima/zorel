@@ -63,11 +63,11 @@ pub fn answer_box(
 }
 
 /// One card (the prototype's approval card): a lead row with the face (glowing, it is waiting for you), the title and
-/// the quiet meta line under it, then the body and actions the caller adds. Surface tone, strong border, 20 px inset.
+/// the quiet meta line under it, then the body and actions the caller adds. Surface tone, the hairline border, 24 px by 20 px inset.
 pub fn item(p: &Palette, face: Option<AnyElement>, title: String, meta: Option<String>) -> Div {
     layout::card(p)
-        .border_color(p.border_strong)
-        .p(px(space::X5))
+        .px(px(space::X6))
+        .py(px(space::X5))
         .flex()
         .flex_col()
         .gap(px(space::X3))

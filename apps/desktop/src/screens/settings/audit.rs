@@ -557,7 +557,7 @@ impl Settings {
                                     .flex_col()
                                     .gap(px(space::X2))
                                     .p(px(space::X3))
-                                    .rounded(px(theme::tokens::RADIUS_CONTROL))
+                                    .rounded(px(theme::tokens::RADIUS_CARD))
                                     .bg(p.bg_control)
                                     .type_size(Step::Body)
                                     .children(changes.iter().map(|c| {

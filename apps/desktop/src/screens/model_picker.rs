@@ -572,7 +572,7 @@ impl ModelPicker {
                             .items_center()
                             .gap(px(space::X1_5))
                             .w(px(60.))
-                            .py(px(space::X2_5))
+                            .py(px(space::X2))
                             .border_r_1()
                             .border_color(p.border)
                             .overflow_y_scroll()
@@ -598,7 +598,7 @@ impl ModelPicker {
                             .flex_1()
                             .min_w_0()
                             .gap(px(space::X2))
-                            .p(px(space::X2_5))
+                            .p(px(space::X2))
                             .child(field(window, Input::new(&self.query).appearance(false)))
                             .children(auto_row)
                             .child(pane),
@@ -920,7 +920,7 @@ fn option_row(
         .min_h(px(tokens::CONTROL_H))
         .px(px(space::X2_5))
         .py(px(space::X1_5))
-        .rounded(px(tokens::RADIUS_ROW))
+        .rounded(px(tokens::RADIUS_ITEM))
         .bg(bg)
         .text_color(if hovered || selected { p.text } else { p.text_secondary })
         .child(

@@ -1,5 +1,5 @@
 // Zorel's menu (the web app's src/ui/menu.tsx): one list of actions, opened by a right-click where the pointer is or by a
-// ⋯ button under it. It floats on `layout::float` (card radius, inset 6) with 32px rows at the row radius, concentric;
+// ⋯ button under it. It floats on `layout::float` (card radius, inset 8) with 32px rows at the item radius (RADIUS_ITEM), concentric;
 // a focused row speaks its own voice (accent wash, or danger for a destructive one). It enters in 140ms (fade and a
 // 4px rise, Zeron's MENU_IN), and closes on a pick, a click outside or Escape.
 use std::{cell::Cell, rc::Rc};
@@ -627,7 +627,7 @@ fn surface(
                 .min_h(px(tokens::CONTROL_H)) // a comfortable row: the sidebar's height
                 .when(more.hint.is_some(), |r| r.gap(px(space::X3)).py(px(space::X2)))
                 .px(px(space::X2_5))
-                .rounded(px(tokens::RADIUS_ROW))
+                .rounded(px(tokens::RADIUS_ITEM))
                 .bg(bg)
                 .text_color(fg)
                 .when_some(mark, |r, name| {

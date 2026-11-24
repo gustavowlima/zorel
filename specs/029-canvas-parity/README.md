@@ -39,6 +39,9 @@ Every screen is compared with its frame (1200 × 800) on the running app, never 
 - Tokens are the canvas's, in `theme/tokens.rs` (`Palette`, `RADIUS_*`, `TEXT_*`, and the first run's `ONB_*` grid);
   `themes/zorel.json` follows for the solid colours only. Screens read tokens, never literals; the few hand-measured
   numbers (the first run's two illustrations) are recorded in `ui-baseline.json` as reviewed debt.
+- Corners that must fit: a multi-line field is a rounded box (`RADIUS_AREA` 12, never a capsule), a code or note block is
+  `RADIUS_BLOCK` 18 (a capsule on one line, a box on more), and an item inside a floating panel (menu, select, model
+  picker, palette) is `RADIUS_ITEM` = card radius − inset = 12, concentric with the panel.
 - Rows are `RADIUS_ROW` 24 (a pill on 36px items, rounded on tall rows); controls and segments are pills; cards 20;
   dialogs 24; the panel 24 (`RADIUS_PANEL`); the menu stays 14.
 - The window ground is solid black: the old blurred glass (`bg_glass`) is opaque black now.

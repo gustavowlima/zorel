@@ -343,7 +343,7 @@ fn list(
             .pl(px(space::X2))
             .pr(px(space::X1))
             .py(px(space::X1_5))
-            .rounded(px(tokens::RADIUS_ROW))
+            .rounded(px(tokens::RADIUS_ITEM))
             .bg(bg)
             .child(
                 AgentFace::new(SharedString::from(format!("picker-face-{}", a.id)), *tone)
@@ -620,7 +620,7 @@ fn pick_row(
         .gap(px(space::X2_5))
         .px(px(space::X2))
         .py(px(space::X1_5))
-        .rounded(px(tokens::RADIUS_ROW))
+        .rounded(px(tokens::RADIUS_ITEM))
         .bg(bg)
         .when(disabled, |r| r.opacity(0.45))
         .child(mark)

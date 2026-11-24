@@ -476,7 +476,7 @@ impl RunTrace {
             .gap(px(space::X2))
             .px(px(space::X3))
             .py(px(space::X3))
-            .rounded(px(theme::tokens::RADIUS_CONTROL))
+            .rounded(px(theme::tokens::RADIUS_CARD))
             .bg(p.wait_soft)
             .child(
                 div()

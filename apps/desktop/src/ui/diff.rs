@@ -204,7 +204,7 @@ pub fn render_picking(
             })
         })
         .children(rows)
-        .rounded(px(tokens::RADIUS_CONTROL))
+        .rounded(px(tokens::RADIUS_BLOCK))
         .into_any_element()
 }
 

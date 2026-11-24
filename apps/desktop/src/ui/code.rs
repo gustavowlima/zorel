@@ -30,7 +30,7 @@ pub fn code_block(id: &str, p: &Palette, lang: &str, text: String) -> Div {
         .flex()
         .flex_col()
         .gap(px(space::X1))
-        .rounded(px(tokens::RADIUS_CONTROL))
+        .rounded(px(tokens::RADIUS_BLOCK))
         .bg(p.bg_code)
         .border_1()
         .border_color(p.border)

@@ -45,7 +45,7 @@ pub fn area(content: impl IntoElement, p: &Palette) -> Div {
         .min_h(px(tokens::FIELD_H))
         .px(px(space::X2_5))
         .py(px(space::X1_5))
-        .rounded(px(tokens::RADIUS_CONTROL))
+        .rounded(px(tokens::RADIUS_AREA))
         .border_1()
         .border_color(p.border_strong)
         .bg(p.bg_field)

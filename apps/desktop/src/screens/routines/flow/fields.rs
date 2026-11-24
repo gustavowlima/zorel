@@ -610,7 +610,7 @@ impl FlowEditor {
                     .flex_col()
                     .gap(px(space::X3))
                     .p(px(space::X3))
-                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .rounded(px(tokens::RADIUS_CARD))
                     .border_1()
                     .border_color(p.border)
                     .child(

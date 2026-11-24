@@ -200,6 +200,13 @@ pub const ROW_H: f32 = 60.0;
 pub const RADIUS_CONTROL: f32 = 999.0;
 /// px
 pub const RADIUS_CONTROL_SM: f32 = 999.0;
+/// An item inside a floating panel (menu, select, picker, palette): the panel's corner minus its inset, so the item's
+/// corner follows the panel's exactly (concentric). px
+pub const RADIUS_ITEM: f32 = RADIUS_CARD - INSET_CARD;
+/// A block that holds code or a note: one line makes a capsule (36px / 2), more lines a rounded box. px
+pub const RADIUS_BLOCK: f32 = 18.0;
+/// A multi-line field (the prototype's `.zd-ff` area): a rounded box, never a capsule, whatever its height. px
+pub const RADIUS_AREA: f32 = 12.0;
 /// px
 pub const RADIUS_ROW: f32 = 24.0;
 /// px

@@ -356,7 +356,7 @@ pub fn editor_with(e: Editor, reach: Option<Reach>, window: &mut Window, cx: &mu
             div()
                 .px(px(space::X3))
                 .py(px(space::X2_5))
-                .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
+                .rounded(px(crate::theme::tokens::RADIUS_BLOCK))
                 .bg(p.bg_code)
                 .type_size(Step::Body)
                 .text_color(p.text_secondary)

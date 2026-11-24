@@ -178,7 +178,7 @@ impl Feed {
                                         .id(SharedString::from(format!("bcard-shot-{}", m.id)))
                                         .role(Role::Image)
                                         .aria_label(t!("browser.card.picture").into_owned())
-                                        .rounded(px(tokens::RADIUS_CONTROL))
+                                        .rounded(px(tokens::RADIUS_CARD))
                                         .border_1()
                                         .border_color(p.border)
                                         // A computer screen's shape (16:10): the picture is cropped to it.

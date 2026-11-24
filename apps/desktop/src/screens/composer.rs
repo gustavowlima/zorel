@@ -849,7 +849,7 @@ fn picture_preview(i: usize, path: &Path, p: &tokens::Palette) -> Option<AnyElem
             .id(SharedString::from(format!("file-preview-{i}")))
             .test_support()
             .size(px(space::X14))
-            .rounded(px(tokens::RADIUS_CONTROL))
+            .rounded(px(tokens::RADIUS_AREA))
             .overflow_hidden()
             .border_1()
             .border_color(p.border)

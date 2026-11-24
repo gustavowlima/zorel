@@ -4,8 +4,8 @@
 // combobox: the trigger is itself the text field (the field tone, at the select's height); a click or focus opens the
 // list with the field ready to type, the current value as its placeholder, and typing filters the list live (accents and
 // case ignored, the label and each option's extra keys searched: zorel-model search.rs). An × clears what was typed.
-// The list floats on `layout::panel` (card radius, inset 6) exactly as wide as the trigger (wider, up to LIST_W, only
-// for a narrow trigger), under it or above it when there is no room below; rows at the row radius, concentric with it:
+// The list floats on `layout::panel` (card radius, inset 8) exactly as wide as the trigger (wider, up to LIST_W, only
+// for a narrow trigger), under it or above it when there is no room below; rows at the item radius (RADIUS_ITEM), concentric with it:
 // optional group headings, a second line, a detail on the right, disabled options greyed, ✓ on the chosen one; the part
 // of a name that matched is bold on a faint accent wash. A searchable list ends in a quiet footer: the keys and the count.
 // Keys, the same for both: ↑/↓ move the highlight over the enabled options shown (wrapping), Enter picks it (or opens),
@@ -789,7 +789,7 @@ fn option_row(
         .min_h(px(tokens::CONTROL_H)) // a comfortable row: the sidebar's height
         .py(px(space::X1))
         .px(px(space::X2_5))
-        .rounded(px(tokens::RADIUS_ROW))
+        .rounded(px(tokens::RADIUS_ITEM))
         .bg(bg)
         .text_color(fg)
         .cursor(if o.disabled {

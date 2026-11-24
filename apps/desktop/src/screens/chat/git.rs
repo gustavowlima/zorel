@@ -691,7 +691,7 @@ impl ChatScreen {
                         div()
                             .px(px(space::X3))
                             .py(px(space::X2))
-                            .rounded(px(tokens::RADIUS_CONTROL))
+                            .rounded(px(tokens::RADIUS_BLOCK))
                             .type_size(TypeScale::Body)
                             .map(|d| {
                                 if error {

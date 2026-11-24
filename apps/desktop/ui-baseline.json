@@ -219,8 +219,7 @@
     "px(1.)": 1,
     "px(28.)": 1,
     "px(480.)": 1,
-    "px(theme::tokens::RADIUS_CARD)": 1,
-    "px(theme::tokens::RADIUS_CONTROL)": 1
+    "px(theme::tokens::RADIUS_CARD)": 2
   },
   "src/screens/routines/mod.rs": {
     "px(TIME_LANE)": 1
@@ -269,7 +268,7 @@
     "px(220.)": 1,
     "px(24.)": 1,
     "px(240.)": 2,
-    "px(theme::tokens::RADIUS_CONTROL)": 1
+    "px(theme::tokens::RADIUS_CARD)": 1
   },
   "src/screens/settings/channels.rs": {
     "px(220.)": 1,

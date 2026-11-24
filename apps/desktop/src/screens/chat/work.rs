@@ -36,7 +36,7 @@ pub(super) fn code_box(text: String, color: Rgba, p: &Palette) -> Div {
     div()
         .px(px(space::X2_5))
         .py(px(space::X1_5))
-        .rounded(px(tokens::RADIUS_CONTROL))
+        .rounded(px(tokens::RADIUS_BLOCK))
         .bg(p.bg_code)
         .font_family(MONO)
         // Code role: Small mono (DESIGN › Type roles); mono reads larger than the sans at the same size.
