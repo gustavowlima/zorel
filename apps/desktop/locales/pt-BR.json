@@ -3062,9 +3062,9 @@
     "connectTitle": "Conecte uma IA",
     "connectLede": "Os agentes trabalham com as assinaturas de IA que você já paga. O Zorel procura neste computador, instala o que falta pela fonte oficial e você entra na página do próprio provedor.",
     "engines": {
-      "claude": "Claude (Claude Code)",
-      "codex": "ChatGPT (Codex)",
-      "antigravity": "Gemini (Antigravity)"
+      "claude": "Claude",
+      "codex": "ChatGPT",
+      "antigravity": "Gemini"
     },
     "engineState": {
       "reading": "Verificando este computador…",
@@ -3122,8 +3122,8 @@
       "support": {
         "role": "Cuida dos seus clientes",
         "does1": "Escreve respostas prontas para enviar",
-        "does2": "Pergunta quando falta uma informação",
-        "does3": "Aprende o jeito da sua marca"
+        "does2": "Pergunta quando não sabe a resposta",
+        "does3": "Aprende o tom da sua marca"
       },
       "week": {
         "role": "Organiza a sua semana",
@@ -3162,7 +3162,7 @@
         "does3": "Lembra do que você ensinar"
       }
     },
-    "trustTitle": "Quanto %{name} pode fazer sem te perguntar?",
+    "trustTitle": "Quanto %{name} pode fazer sem perguntar?",
     "trustName": "O que faz sem perguntar",
     "trust": {
       "ask": "Pergunta antes",
@@ -3180,7 +3180,85 @@
     "trustOk": "Assim está bom",
     "placeTitle": "Este é o seu espaço.",
     "enter": "Entrar no Zorel",
-    "progress": "Passo %{n} de %{total}"
+    "progress": "Passo %{n} de %{total}",
+    "stage": {
+      "welcome": "Boas-vindas",
+      "ais": "Suas IAs",
+      "agent": "Primeiro agente",
+      "trust": "Confiança",
+      "permissions": "Permissões",
+      "ready": "Tudo pronto"
+    },
+    "orPress": "ou aperte",
+    "aisTitle": "Prazer, %{name}. Achei suas IAs.",
+    "aisTitleAnon": "Achei suas IAs.",
+    "aisLede": "Os agentes usam a assinatura que você já tem. Nada é cobrado à parte.",
+    "aisConnected": "Conectado",
+    "aisReady": "Pronto",
+    "aisSignIn": "Entrar",
+    "aisInstall": "Instalar",
+    "askLede": "Escreva do seu jeito. O Zorel monta o agente enquanto você digita.",
+    "askDoes": "O que %{name} vai fazer",
+    "trustLede": "Dá para mudar depois, para cada agente.",
+    "trustPick": {
+      "ask": {
+        "title": "Pergunta antes de tudo",
+        "hint": "Lê o projeto; toda edição e todo comando esperam você."
+      },
+      "workspace": {
+        "title": "Trabalha na pasta do projeto",
+        "hint": "Edita e executa comandos ali. Pergunta antes de mexer fora dela."
+      },
+      "full": {
+        "title": "Acesso total",
+        "hint": "Faz qualquer coisa sem perguntar. Use só numa área protegida."
+      }
+    },
+    "trustRecommended": "recomendado",
+    "trustNote": "Comprar, enviar, publicar e excluir sempre esperam você.",
+    "permTitleMac": "Algumas permissões do macOS",
+    "permTitleOther": "Algumas permissões do sistema",
+    "permLede": "Cada uma diz o que libera. Você muda depois em Ajustes.",
+    "permOptional": "Opcional",
+    "permAllowed": "Permitido",
+    "permAllow": "Permitir",
+    "permChange": "Trocar",
+    "permOpenSettings": "Abrir Ajustes",
+    "permLater": "Fazer depois",
+    "permChoose": "Escolher",
+    "permMockTitle": "%{name} precisa de você",
+    "permMockBody": "Enviar e-mail para 12 clientes?",
+    "permMockDeny": "Negar",
+    "permMockApprove": "Aprovar",
+    "permNotifyTitle": "Zorel",
+    "permNotifyBody": "É assim que um agente vai te avisar quando precisar de você.",
+    "perms": {
+      "notifications": {
+        "title": "Notificações",
+        "hint": "Avisa quando um agente precisa de você."
+      },
+      "folder": {
+        "title": "Pasta de trabalho",
+        "hint": "%{folder} · fora dela %{name} pergunta antes.",
+        "none": "Nenhuma pasta escolhida · %{name} pergunta antes."
+      },
+      "accessibility": {
+        "title": "Acessibilidade",
+        "hint": "Para usar apps como Calendário e Notas."
+      },
+      "loginMac": {
+        "title": "Abrir ao iniciar o Mac",
+        "hint": "As rotinas rodam no horário mesmo sem você abrir."
+      },
+      "loginOther": {
+        "title": "Abrir ao iniciar o computador",
+        "hint": "As rotinas rodam no horário mesmo sem você abrir."
+      }
+    },
+    "readyHeadline": "%{name} está pronta, %{person}.",
+    "readyHeadlineAnon": "%{name} está pronta.",
+    "readyLedeNamed": "Ela já sabe onde trabalha e aprende com cada conversa, sempre com a sua aprovação.",
+    "readyTipSearchFull": "%{keys} leva a qualquer lugar"
   },
   "setup": {
     "pairFor": "Um código de uso único para o computador de %{name}:",

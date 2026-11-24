@@ -17,7 +17,9 @@ pub enum Step {
     Lead,
     /// A page's or a dialog's title (17 / 24, semibold).
     Title,
-    /// Home's and the first run's headline (36 / 40, bold; the prototype's display).
+    /// The first run's step headline (30 / 35, bold).
+    Headline,
+    /// Home's headline (36 / 40, bold; the prototype's display).
     Display,
 }
 
@@ -29,6 +31,7 @@ impl Step {
             Step::Body => tokens::TEXT_BODY,
             Step::Lead => tokens::TEXT_LEAD,
             Step::Title => tokens::TEXT_TITLE,
+            Step::Headline => tokens::TEXT_HEADLINE,
             Step::Display => tokens::TEXT_DISPLAY,
         }
     }
@@ -40,6 +43,7 @@ impl Step {
             Step::Body => tokens::LEADING_BODY,
             Step::Lead => tokens::LEADING_LEAD,
             Step::Title => tokens::LEADING_TITLE,
+            Step::Headline => tokens::LEADING_HEADLINE,
             Step::Display => tokens::LEADING_DISPLAY,
         }
     }
@@ -49,7 +53,7 @@ impl Step {
             Step::Label => FontWeight::MEDIUM,
             Step::Small | Step::Body => FontWeight::NORMAL,
             Step::Lead | Step::Title => FontWeight::SEMIBOLD,
-            Step::Display => FontWeight::BOLD,
+            Step::Headline | Step::Display => FontWeight::BOLD,
         }
     }
 }
@@ -95,6 +99,7 @@ mod tests {
             Step::Body,
             Step::Lead,
             Step::Title,
+            Step::Headline,
             Step::Display,
         ];
         for s in steps {

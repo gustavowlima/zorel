@@ -222,7 +222,7 @@ impl RenderOnce for NavRow {
             window,
             cx,
         );
-        let mark_color = fg_color(lit, &p);
+        let mark_color = fg_color(lit, p);
         let mark: Option<AnyElement> = self.leading.or_else(|| {
             self.icon
                 .map(|i| icon(i, icon::MD).text_color(mark_color).into_any_element())

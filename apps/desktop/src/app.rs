@@ -1105,10 +1105,10 @@ impl Root {
                 .size_full()
                 .flex()
                 .flex_col()
-                .bg(p.bg_canvas)
+                // The first run fills the window on the prototype's black ground: its step pill sits where the title strip would.
+                .bg(p.bg_frame)
                 .text_color(p.text)
                 .type_size(Step::Body)
-                .child(div().h(px(crate::ui::header::HEIGHT)).flex_none())
                 .child(div().flex_1().min_h_0().child(child))
                 .into_any_element()
         };
@@ -1174,13 +1174,13 @@ impl Root {
                             this.onboarding = None;
                             this.navigate(Route::Home { project_id: None }, window, cx);
                         }
-                        // The first agent exists: Home, with it answering and the caret in the box.
+                        // The first agent exists: its ready screen (the sixth step) comes before Home, which already has it
+                        // answering; "Start talking" there lands on it.
                         crate::screens::onboarding::OnboardingEvent::Finished(agent) => {
                             this.onboarding = None;
+                            crate::state::prefs::Prefs::update(cx, |p| p.first_agent_pending = true);
                             this.chat_with(agent.clone(), window, cx);
-                            if let Some(home) = &this.home {
-                                home.update(cx, |h, cx| h.focus_composer(window, cx));
-                            }
+                            cx.notify();
                         }
                     },
                 )
@@ -2569,8 +2569,8 @@ mod tests {
         // No agent of the person's own yet: the first run is on screen, and its other AI is a way out to Settings.
         let shell = shell(cx, Vec::new());
         let window = shell.window;
-        assert!(shows(cx, window, "hello-next"), "the first run is on screen");
-        // On Scan, "I don't subscribe to anything" shows the other ways in.
+        assert!(shows(cx, window, "onboarding-continue"), "the first run is on screen");
+        // On the AIs step, "Use an API key" is the way out to Settings.
         let onboarding = shell
             .root
             .read_with(cx, |r, _| r.onboarding.clone())
@@ -2610,7 +2610,7 @@ mod tests {
         );
         click(cx, window, "first-run-back");
         assert_eq!(current_route(cx, &shell.root), Route::default(), "Back goes to Home");
-        assert!(shows(cx, window, "hello-next"), "which is the first run again");
+        assert!(shows(cx, window, "onboarding-continue"), "which is the first run again");
     }
 
     #[gpui_kit::test]

@@ -3180,7 +3180,85 @@
     "trustOk": "That's fine",
     "placeTitle": "This is your space.",
     "enter": "Enter Zorel",
-    "progress": "Step %{n} of %{total}"
+    "progress": "Step %{n} of %{total}",
+    "stage": {
+      "welcome": "Welcome",
+      "ais": "Your AIs",
+      "agent": "First agent",
+      "trust": "Trust",
+      "permissions": "Permissions",
+      "ready": "All set"
+    },
+    "orPress": "or press",
+    "aisTitle": "Nice to meet you, %{name}. I found your AIs.",
+    "aisTitleAnon": "I found your AIs.",
+    "aisLede": "Agents use the subscription you already have. Nothing is billed separately.",
+    "aisConnected": "Connected",
+    "aisReady": "Ready",
+    "aisSignIn": "Sign in",
+    "aisInstall": "Install",
+    "askLede": "Write it your way. Zorel builds the agent as you type.",
+    "askDoes": "What %{name} will do",
+    "trustLede": "You can change it later, for each agent.",
+    "trustPick": {
+      "ask": {
+        "title": "Asks before anything",
+        "hint": "Reads the project; every edit and command waits for you."
+      },
+      "workspace": {
+        "title": "Works in the project folder",
+        "hint": "Edits and runs commands there. Asks before touching anything outside it."
+      },
+      "full": {
+        "title": "Full access",
+        "hint": "Does anything without asking. Use only in a protected area."
+      }
+    },
+    "trustRecommended": "recommended",
+    "trustNote": "Buying, sending, publishing and deleting always wait for you.",
+    "permTitleMac": "A few macOS permissions",
+    "permTitleOther": "A few system permissions",
+    "permLede": "Each one says what it unlocks. You can change them later in Settings.",
+    "permOptional": "Optional",
+    "permAllowed": "Allowed",
+    "permAllow": "Allow",
+    "permChange": "Change",
+    "permOpenSettings": "Open Settings",
+    "permLater": "Do it later",
+    "permChoose": "Choose",
+    "permMockTitle": "%{name} needs you",
+    "permMockBody": "Send an email to 12 customers?",
+    "permMockDeny": "Deny",
+    "permMockApprove": "Approve",
+    "permNotifyTitle": "Zorel",
+    "permNotifyBody": "This is how an agent will tell you when it needs you.",
+    "perms": {
+      "notifications": {
+        "title": "Notifications",
+        "hint": "Tells you when an agent needs you."
+      },
+      "folder": {
+        "title": "Work folder",
+        "hint": "%{folder} · outside it %{name} asks first.",
+        "none": "No folder chosen · %{name} asks first."
+      },
+      "accessibility": {
+        "title": "Accessibility",
+        "hint": "To use apps like Calendar and Notes."
+      },
+      "loginMac": {
+        "title": "Open when the Mac starts",
+        "hint": "Routines run on time even if you haven't opened the app."
+      },
+      "loginOther": {
+        "title": "Open when the computer starts",
+        "hint": "Routines run on time even if you haven't opened the app."
+      }
+    },
+    "readyHeadline": "%{name} is ready, %{person}.",
+    "readyHeadlineAnon": "%{name} is ready.",
+    "readyLedeNamed": "It already knows where it works and learns from every conversation, always with your approval.",
+    "readyTipSearchFull": "%{keys} takes you anywhere"
   },
   "setup": {
     "pairFor": "A one-time code for %{name}'s computer:",

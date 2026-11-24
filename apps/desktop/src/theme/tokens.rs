@@ -157,6 +157,8 @@ pub const TEXT_LEAD: f32 = 15.0;
 /// px
 pub const TEXT_TITLE: f32 = 17.0;
 /// px
+pub const TEXT_HEADLINE: f32 = 30.0;
+/// px
 pub const TEXT_DISPLAY: f32 = 36.0;
 /// px
 pub const LEADING_LABEL: f32 = 16.0;
@@ -168,6 +170,8 @@ pub const LEADING_BODY: f32 = 21.0;
 pub const LEADING_LEAD: f32 = 23.0;
 /// px
 pub const LEADING_TITLE: f32 = 24.0;
+/// px
+pub const LEADING_HEADLINE: f32 = 35.0;
 /// px
 pub const LEADING_DISPLAY: f32 = 40.0;
 /// px
@@ -217,6 +221,62 @@ pub const RADIUS_PANEL: f32 = 24.0;
 /// px: a floating list's most visible height before it scrolls (a long @ list).
 pub const MENU_MAX_H: f32 = 280.0;
 /// px: the 1px rule of borders, hairlines and a card's top light.
+/// px: the first run's grid, from the prototype's six steps (a 1200 x 800 window): the step pill, the hero, the headline,
+/// the column and the footer's distance from the bottom.
+pub const ONB_ISLAND_TOP: f32 = 18.0;
+/// px
+pub const ONB_ISLAND_W: f32 = 240.0;
+/// px
+pub const ONB_ISLAND_H: f32 = 36.0;
+/// px
+pub const ONB_HERO_TOP: f32 = 96.0;
+/// px
+pub const ONB_HERO_H: f32 = 160.0;
+/// px
+pub const ONB_HEAD_TOP: f32 = 276.0;
+/// px
+pub const ONB_HEAD_W: f32 = 640.0;
+/// px
+pub const ONB_BODY_TOP: f32 = 376.0;
+/// px
+pub const ONB_COLUMN_W: f32 = 520.0;
+/// px
+pub const ONB_FOOT_BOTTOM: f32 = 42.0;
+/// px
+pub const ONB_MARK: f32 = 84.0;
+/// px
+pub const ONB_FIELD_H: f32 = 52.0;
+/// px: a permission row's least height, its tile, and where its divider starts.
+pub const ONB_ROW_H: f32 = 62.0;
+/// px: the hero of the trust step (the face and its badge), a radio mark, and an answer's corner.
+pub const ONB_TRUST_HERO: f32 = 96.0;
+/// px
+pub const ONB_RADIO: f32 = 18.0;
+/// px
+pub const ONB_OPTION_RADIUS: f32 = 18.0;
+/// px: a row of the ready screen.
+pub const ONB_READY_ROW_H: f32 = 56.0;
+/// px: the shield on the trust face, and how far its centre sits from the face's (down and right).
+pub const ONB_BADGE: f32 = 26.0;
+/// px
+pub const ONB_BADGE_REACH: f32 = 21.0;
+/// px
+pub const ONB_TILE: f32 = 34.0;
+/// px
+pub const ONB_TILE_RADIUS: f32 = 10.0;
+/// px: a connected-AI row's least height.
+pub const ONB_AI_ROW_H: f32 = 58.0;
+/// px: the radar over the AI list and its pins.
+pub const ONB_RADAR: f32 = 160.0;
+/// px
+pub const ONB_PIN: f32 = 30.0;
+/// px
+pub const ONB_ROW_INSET: f32 = 62.0;
+/// px: the little desktop over the permissions.
+pub const ONB_MOCK_W: f32 = 340.0;
+/// px
+pub const ONB_MOCK_H: f32 = 150.0;
+/// px
 pub const HAIRLINE: f32 = 1.0;
 /// px
 pub const RADIUS_TAG: f32 = 6.0;

@@ -27,7 +27,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 use serde_json::{Value, json};
-use zorel_model::onboarding::{SUGGESTIONS, Template, Trust, consequences, template_for};
+use zorel_model::onboarding::{SUGGESTIONS, Template, Trust, template_for};
 
 use crate::{
     assets,
@@ -52,7 +52,6 @@ use crate::{
         mark::Mark,
         motion,
         orbit::Orbit,
-        segmented::Segmented,
         space,
     },
 };
@@ -62,10 +61,6 @@ const FALLBACK_MODEL: &str = "claude-cli/sonnet";
 const AGY: &str = "agy";
 /// How long "Copied" stays on its button (the web's copy feedback).
 const COPIED_MS: u64 = 1200;
-/// Scan: each thing found comes in this long after the one before it.
-const SCAN_EACH_MS: u64 = 500;
-/// How near (pixels, x + y + size) the flying face must come to its orbit point to hand over to the Orbit.
-const LANDED_PX: f32 = 4.;
 /// In-step elements cascade in this far apart.
 const CASCADE_MS: u64 = 150;
 /// How far a step slides in and out, and how far a cascading element rises.
@@ -81,10 +76,10 @@ enum Step {
     Scan,
     Ask,
     Trust,
-    Place,
+    Perms,
 }
 
-const STEPS: [Step; 5] = [Step::Hello, Step::Scan, Step::Ask, Step::Trust, Step::Place];
+const STEPS: [Step; 5] = [Step::Hello, Step::Scan, Step::Ask, Step::Trust, Step::Perms];
 
 impl Step {
     fn index(self) -> usize {
@@ -98,6 +93,17 @@ impl Step {
     fn prev(self) -> Option<Step> {
         self.index().checked_sub(1).map(|i| STEPS[i])
     }
+}
+
+/// What the person allowed on the permissions step (applied when the first run finishes, except the notice, which is
+/// sent when it is allowed). "Do it later" is the default: nothing.
+#[derive(Clone, Default)]
+struct Perms {
+    notifications: bool,
+    /// Open when the computer starts.
+    login: bool,
+    /// The work folder the first agent's project is made on.
+    folder: Option<String>,
 }
 
 pub enum OnboardingEvent {
@@ -118,8 +124,6 @@ struct Traveller {
     last: Option<Instant>,
     /// When it was born (it pops in once, on Ask).
     born: Option<Instant>,
-    /// It is on its orbit now: the Orbit draws it.
-    landed: bool,
     anchors: Rc<RefCell<HashMap<Step, Bounds<Pixels>>>>,
     root: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -152,12 +156,7 @@ pub struct Onboarding {
     was: Option<Template>,
     swaps: u32,
     level: Trust,
-    /// The first workspace's name, asked on Place; empty is "Local".
-    workspace_name: Option<Entity<InputState>>,
-    /// "I don't subscribe to anything" shows the other ways.
-    no_sub: bool,
-    /// When Scan last began (its rows come in one after another from then).
-    scan_at: Instant,
+    perms: Perms,
     traveller: Traveller,
     settling: Option<Settling>,
     /// The CLIs being installed now.
@@ -179,7 +178,6 @@ pub struct Onboarding {
 impl Onboarding {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        let now = cx.background_executor().now();
         let mut this = Self {
             store,
             step: Step::Hello,
@@ -206,9 +204,11 @@ impl Onboarding {
             was: None,
             swaps: 0,
             level: Trust::default(),
-            workspace_name: None,
-            no_sub: false,
-            scan_at: now,
+            perms: Perms {
+                login: true,
+                folder: default_folder(),
+                ..Perms::default()
+            },
             traveller: Traveller::default(),
             settling: None,
             installing: HashSet::new(),
@@ -341,30 +341,10 @@ impl Onboarding {
     }
 
     fn arrive(&mut self, to: Step, cx: &mut Context<Self>) {
-        let from = self.step;
         self.leaving = None;
         self.step = to;
         self.visits += 1;
         self.focus_pending = true;
-        if to == Step::Scan {
-            self.scan_at = cx.background_executor().now();
-        }
-        // Off the orbit again: the face leaves it from where it is circling now.
-        if from == Step::Place && self.traveller.landed {
-            self.traveller.landed = false;
-            self.traveller.at = self.traveller.root.get().map(|r| {
-                let still = cx.reduce_motion();
-                let now = cx.background_executor().now();
-                let orbit = self.orbit.read(cx);
-                let ((x, y), radius) = orbit.guest_at(f32::from(r.size.width), f32::from(r.size.height), now, still);
-                (
-                    r.origin.x + Pixels::from(x),
-                    r.origin.y + Pixels::from(y),
-                    Pixels::from(2. * radius),
-                )
-            });
-            self.orbit.update(cx, |o, cx| o.guest(None, cx));
-        }
         let zoom = 1. + ZOOM_STEP * to.index() as f32;
         self.orbit.update(cx, |o, cx| o.stage(stage_rings(to), zoom, cx));
         cx.notify();
@@ -465,28 +445,14 @@ impl Onboarding {
         cx.notify();
     }
 
-    /// Finishing: the first workspace takes the name typed on Place; left empty, "Local".
-    fn name_workspace(&self, cx: &mut Context<Self>) {
-        let typed = self
-            .workspace_name
-            .as_ref()
-            .map(|i| i.read(cx).value().trim().to_string())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| t!("workspaces.firstName").into_owned());
-        let first = crate::shell::workspaces::first(cx);
-        if let Err(e) = crate::shell::workspaces::Workspaces::update(cx, |w| w.rename(&first, &typed)) {
-            eprintln!("onboarding: couldn't name the first workspace: {e:?}");
-        }
-    }
-
     /// The new agent as the engine takes it: the template's name, role and instructions, the access chosen on Trust
     /// and the AI the Builder would use.
-    fn agent_body(&self, cx: &App) -> Value {
+    fn agent_body(&self, project: Option<&str>, cx: &App) -> Value {
         let t = self.template.unwrap_or(zorel_model::onboarding::GENERAL);
         let model = crate::screens::builder::builder_model(&self.store.read(cx).models)
             .unwrap_or_else(|| FALLBACK_MODEL.into());
         json!({
-            "projectId": null, "name": t.name, "title": t.role(), "description": "", "instructions": t.instructions,
+            "projectId": project, "name": t.name, "title": t.role(), "description": "", "instructions": t.instructions,
             "model": model, "accountId": null, "effort": null, "access": self.level.access(),
             // The hue it was drawn in here, so Home and every other screen show the same agent.
             "color": zorel_model::hue::KEYS.get(t.tone).copied(),
@@ -503,20 +469,40 @@ impl Onboarding {
         self.error = None;
         let name = self.name(cx);
         Prefs::update(cx, |p| p.person_name = name);
-        self.name_workspace(cx);
         let started = cx.background_executor().now();
         self.settling = Some(Settling { since: started });
         self.orbit.update(cx, |o, cx| {
             o.stage(5, ZOOM_HOME, cx);
             o.dim(0., cx);
         });
-        let body = self.agent_body(cx);
-        let sent = self
-            .store
-            .update(cx, |s, cx| s.write(Method::Post, "/api/agents".to_string(), body, cx));
         cx.notify();
+        let folder = self.perms.folder.clone();
+        let project = folder.map(|path| {
+            let name = std::path::Path::new(&path)
+                .file_name()
+                .map_or(path.clone(), |n| n.to_string_lossy().into_owned());
+            let body = json!({ "name": name, "brief": "", "path": path });
+            self.store
+                .update(cx, |s, cx| s.write(Method::Post, "/api/projects".to_string(), body, cx))
+        });
+        #[cfg(not(test))]
+        if self.perms.login {
+            crate::shell::login_item::set(true);
+        }
         cx.spawn(async move |this, cx| {
-            let made = sent.await;
+            let project_id = match project {
+                Some(made) => made.await.and_then(|v| v["id"].as_str().map(str::to_string)),
+                None => None,
+            };
+            let sent = this.update(cx, |this, cx| {
+                let body = this.agent_body(project_id.as_deref(), cx);
+                this.store
+                    .update(cx, |s, cx| s.write(Method::Post, "/api/agents".to_string(), body, cx))
+            });
+            let made = match sent {
+                Ok(sent) => sent.await,
+                Err(_) => None,
+            };
             // The settle plays out before Home takes the window.
             let waited = cx.background_executor().now().saturating_duration_since(started);
             if let Some(rest) = motion::ms(motion::TRAVEL_MS).checked_sub(waited) {
@@ -542,8 +528,8 @@ impl Onboarding {
                         this.error = Some(t!("common.loadFailed").into_owned());
                         this.orbit.update(cx, |o, cx| {
                             o.stage(
-                                stage_rings(Step::Place),
-                                1. + ZOOM_STEP * Step::Place.index() as f32,
+                                stage_rings(Step::Perms),
+                                1. + ZOOM_STEP * Step::Perms.index() as f32,
                                 cx,
                             );
                             o.dim(1., cx);
@@ -604,12 +590,11 @@ impl Onboarding {
         }
     }
 
-    /// Scan, everything known, with "I don't subscribe to anything" open (the app's tests).
+    /// The AIs step, everything known (the app's tests).
     #[cfg(test)]
     pub(crate) fn show_other_ways_for_test(&mut self, cx: &mut Context<Self>) {
         self.step = Step::Scan;
         self.cli_read = true;
-        self.no_sub = true;
         cx.notify();
     }
 
@@ -633,14 +618,6 @@ impl Onboarding {
             window,
             cx,
         );
-        let place = self.field(
-            |s| &mut s.workspace_name,
-            t!("workspaces.firstName").into_owned(),
-            |this, _, cx| this.advance(cx),
-            None,
-            window,
-            cx,
-        );
         self.field(
             |s| &mut s.invite,
             t!("firstRun.invitePlaceholder").into_owned(),
@@ -654,8 +631,7 @@ impl Onboarding {
             let field = match self.step {
                 Step::Hello => Some(&person),
                 Step::Ask => Some(&wish),
-                Step::Place => Some(&place),
-                Step::Scan | Step::Trust => None,
+                Step::Scan | Step::Trust | Step::Perms => None,
             };
             match field {
                 Some(f) => f.read(cx).focus_handle(cx).focus(window, cx),
@@ -665,14 +641,8 @@ impl Onboarding {
         let shown = self.leaving.unwrap_or(self.step);
         let content = self.step_view(shown, p, window, cx);
         let key = SharedString::from(format!("onb-stage-{}", self.visits));
-        // Below the band: the progress marks and the mark sit in it, never over a step's own title.
-        let stage = div()
-            .absolute()
-            .top(px(tokens::BAND_H))
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .child(content);
+        // The steps place their blocks on the prototype's grid from the window's top; the pill and the footer are over them.
+        let stage = div().absolute().inset_0().child(content);
         let stage = match (self.leaving, &self.settling) {
             (Some(_), _) => motion::slide_out(stage, key, motion::STEP_OUT_MS, px(space::X7) * -self.dir),
             (None, Some(s)) => self.settle(stage, s.since, p, window, cx),
@@ -686,7 +656,7 @@ impl Onboarding {
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| this.key(e, cx)))
             .relative()
             .size_full()
-            .bg(p.bg_canvas)
+            .bg(p.bg_frame)
             .overflow_hidden()
             .child(
                 div()
@@ -697,13 +667,29 @@ impl Onboarding {
             .child(div().absolute().inset_0().child(self.orbit.clone()))
             .child(stage)
             .children(face)
-            .child(self.band(p, window, cx))
+            .children(self.trust_badge(p))
+            .child(self.island(p, window, cx))
+            // Not in the prototype: the way out the first run always had, kept small in the corner.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(tokens::ONB_ISLAND_TOP))
+                    .right(px(space::X6))
+                    .child(
+                        Button::new("onboarding-skip", t!("firstRun.skip").into_owned())
+                            .variant(Variant::Ghost)
+                            .size(Size::Sm)
+                            .disabled(self.busy)
+                            .on_click(cx.listener(|this, _, _, cx| this.skip(cx))),
+                    ),
+            )
+            .child(self.footer(p, cx))
             .into_any_element()
     }
 
-    /// Keys on the steps without a field: Enter goes on; on Trust, ←/→ move the level.
+    /// Keys on the steps without a field (the AIs, trust, permissions): Enter goes on; on Trust, ←/→ move the level.
     fn key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
-        if !matches!(self.step, Step::Scan | Step::Trust) {
+        if !matches!(self.step, Step::Scan | Step::Trust | Step::Perms) {
             return;
         }
         let at = Trust::ALL.iter().position(|l| *l == self.level).unwrap_or(1);
@@ -755,9 +741,9 @@ impl Onboarding {
     }
 }
 
-/// The agent's face on Ask's card (twice the largest face) and over Trust's question (the largest).
+/// The agent's face over Ask's field and over Trust's question (the largest face).
 fn face_ask() -> Pixels {
-    px(crate::ui::face::FACE_XL * 2.)
+    px(crate::ui::face::FACE_XL)
 }
 
 fn face_trust() -> Pixels {
@@ -795,13 +781,289 @@ impl Onboarding {
         )
     }
 
+    /// The step's headline and the line under it, on the grid, cascading in.
+    fn head(&self, title: String, lede: String, p: &Palette) -> Div {
+        at(
+            tokens::ONB_HEAD_TOP,
+            tokens::ONB_HEAD_W,
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .text_center()
+                .child(self.cascade(div().type_step(TypeScale::Headline).child(title), "head-title", 1))
+                .child(
+                    self.cascade(
+                        div()
+                            .mt(px(space::X2))
+                            .type_step(TypeScale::Lead)
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(p.text_muted)
+                            .child(lede),
+                        "head-lede",
+                        2,
+                    ),
+                ),
+        )
+    }
+
+    /// Permissions: what the app asks of this computer, each with what it unlocks and its own move.
+    fn perms(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let view = cx.entity().downgrade();
+        let name = self.agent_name();
+        let mac = cfg!(target_os = "macos");
+        let title = if mac {
+            t!("firstRun.permTitleMac")
+        } else {
+            t!("firstRun.permTitleOther")
+        }
+        .into_owned();
+        let notifications = if self.perms.notifications {
+            ok_badge(t!("firstRun.permAllowed").into_owned(), p)
+        } else {
+            Button::new("perm-notify", t!("firstRun.permAllow").into_owned())
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
+                .on_click(cx.listener(|this, _, _, cx| this.allow_notices(cx)))
+                .into_any_element()
+        };
+        let folder_text = match &self.perms.folder {
+            Some(f) => t!("firstRun.perms.folder.hint", folder = tilde(f), name = name.clone()).into_owned(),
+            None => t!("firstRun.perms.folder.none", name = name.clone()).into_owned(),
+        };
+        let folder = Button::new(
+            "perm-folder",
+            if self.perms.folder.is_some() {
+                t!("firstRun.permChange")
+            } else {
+                t!("firstRun.permChoose")
+            }
+            .into_owned(),
+        )
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .on_click(cx.listener(|this, _, window, cx| this.pick_folder(window, cx)))
+        .into_any_element();
+        let accessibility = Button::new("perm-accessibility", t!("firstRun.permOpenSettings").into_owned())
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .on_click(|_, _, cx| cx.open_url(ACCESSIBILITY_PAGE))
+            .into_any_element();
+        let login_key = if mac { "loginMac" } else { "loginOther" };
+        let login = crate::ui::switch::bare(
+            "perm-login",
+            t!(format!("firstRun.perms.{login_key}.title")).into_owned(),
+            self.perms.login,
+            Rc::new(move |on, _, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.perms.login = on;
+                    cx.notify();
+                });
+            }),
+            window,
+            cx,
+        );
+        let mut rows = vec![
+            perm_row(
+                p,
+                p.danger,
+                IconName::Bell,
+                t!("firstRun.perms.notifications.title").into_owned(),
+                false,
+                t!("firstRun.perms.notifications.hint").into_owned(),
+                notifications,
+            ),
+            perm_row(
+                p,
+                p.accent,
+                IconName::FolderOpen,
+                t!("firstRun.perms.folder.title").into_owned(),
+                false,
+                folder_text,
+                folder,
+            ),
+        ];
+        if mac {
+            rows.push(perm_row(
+                p,
+                p.agent_1,
+                IconName::Eye,
+                t!("firstRun.perms.accessibility.title").into_owned(),
+                true,
+                t!("firstRun.perms.accessibility.hint").into_owned(),
+                accessibility,
+            ));
+        }
+        rows.push(perm_row(
+            p,
+            p.success,
+            IconName::Zap,
+            t!(format!("firstRun.perms.{login_key}.title")).into_owned(),
+            false,
+            t!(format!("firstRun.perms.{login_key}.hint")).into_owned(),
+            login,
+        ));
+        let card = card_rows(rows, p);
+        div()
+            .size_full()
+            .relative()
+            .child(at(
+                tokens::ONB_HERO_TOP,
+                tokens::ONB_COLUMN_W,
+                hero(self.desktop_mock(p)),
+            ))
+            .child(self.head(title, t!("firstRun.permLede").into_owned(), p))
+            .child(at(
+                tokens::ONB_BODY_TOP,
+                tokens::ONB_COLUMN_W,
+                self.cascade(card, "perms-card", 3),
+            ))
+            .into_any_element()
+    }
+
+    /// A small desktop with the notice an agent's request makes: the picture over the permissions.
+    fn desktop_mock(&self, p: &Palette) -> Div {
+        let name = self.agent_name();
+        let who = if name.is_empty() {
+            t!("firstRun.defaultName").into_owned()
+        } else {
+            name
+        };
+        let chip = |label: String, primary: bool| {
+            div()
+                .px(px(space::X2))
+                .py(px(space::X0_5))
+                .rounded_full()
+                .type_size(TypeScale::Label)
+                .font_weight(FontWeight::SEMIBOLD)
+                .bg(if primary { p.accent } else { p.bg_control })
+                .text_color(if primary { p.on_accent } else { p.text })
+                .child(label)
+        };
+        div()
+            .relative()
+            .w(px(tokens::ONB_MOCK_W))
+            .h(px(tokens::ONB_MOCK_H))
+            .rounded(px(tokens::RADIUS_MENU + 2.))
+            .border_1()
+            .border_color(p.border_strong)
+            .overflow_hidden()
+            .bg(p.bg_canvas)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(18.))
+                    .px(px(space::X2_5))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .bg(motion::fade(p.bg_frame, 0.35))
+                    .type_size(TypeScale::Label)
+                    .text_color(p.text_secondary)
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("firstRun.brand").into_owned()),
+                    )
+                    .child("14:32"),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .right(px(space::X2_5))
+                    .top(px(26.))
+                    .w(px(236.))
+                    .rounded(px(tokens::RADIUS_MENU - 2.))
+                    .bg(p.bg_raised)
+                    .shadow_lg()
+                    .flex()
+                    .gap(px(space::X2))
+                    .p(px(space::X2_5))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(26.))
+                            .rounded(px(7.))
+                            .bg(p.text)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(svg().path(assets::LOGO).size(px(14.)).text_color(p.bg_frame)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Label)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(t!("firstRun.permMockTitle", name = who).into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Label)
+                                    .text_color(p.text_muted)
+                                    .child(t!("firstRun.permMockBody").into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(space::X1))
+                                    .mt(px(space::X1_5))
+                                    .child(chip(t!("firstRun.permMockDeny").into_owned(), false))
+                                    .child(chip(t!("firstRun.permMockApprove").into_owned(), true)),
+                            ),
+                    ),
+            )
+    }
+
+    /// "Allow" on notifications: the first notice goes out (the system asks the person now, where it asks at all).
+    fn allow_notices(&mut self, cx: &mut Context<Self>) {
+        self.perms.notifications = true;
+        #[cfg(not(test))]
+        {
+            let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+            crate::shell::notify::show(
+                t!("firstRun.permNotifyTitle").into_owned(),
+                t!("firstRun.permNotifyBody").into_owned(),
+                String::new(),
+                tx,
+            );
+        }
+        cx.notify();
+    }
+
+    /// "Change": the system's folder picker; the folder chosen is where the first agent's project is made.
+    fn pick_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let Some(dir) = paths.first() else { return };
+            let dir = dir.to_string_lossy().to_string();
+            let _ = this.update(cx, |this, cx| {
+                this.perms.folder = Some(dir);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn step_view(&mut self, step: Step, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         match step {
             Step::Hello => self.hello(p, cx),
             Step::Scan => self.scan(p, window, cx),
             Step::Ask => self.ask(p, cx),
             Step::Trust => self.trust(p, cx),
-            Step::Place => self.place(p, cx),
+            Step::Perms => self.perms(p, window, cx),
         }
     }
 
@@ -823,78 +1085,62 @@ impl Onboarding {
     fn hello(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let person = self.person.clone().expect("made on the first draw");
         let invite = self.invite.clone().expect("made on the first draw");
-        let go = Button::icon_only("hello-next", IconName::ArrowRight, t!("firstRun.continue").into_owned())
-            .variant(Variant::Primary)
-            .round()
-            .on_click(cx.listener(|this, _, _, cx| this.advance(cx)));
-        div()
-            .size_full()
+        let mark = div().flex_none().size(px(tokens::ONB_MARK)).child(self.mark.clone());
+        let body = div()
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
-            .gap(px(space::X7))
-            .child(div().flex_none().size(px(space::X12 * 2.)).child(self.mark.clone()))
-            .child(
-                self.cascade(
-                    div()
-                        .type_step(TypeScale::Display)
-                        .child(t!("firstRun.helloTitle").into_owned()),
-                    "hello-title",
-                    1,
-                ),
-            )
-            .child(
-                self.cascade(
-                    div()
-                        .type_step(TypeScale::Lead)
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(p.text_secondary)
-                        .child(t!("firstRun.helloLede").into_owned()),
-                    "hello-lede",
-                    3,
-                ),
-            )
+            .gap(px(space::X3))
             .child(self.cascade(
-                big_field(Input::new(&person).appearance(false), Some(go.into_any_element()), p),
+                big_field(Input::new(&person).appearance(false), true, p),
                 "hello-field",
-                5,
+                3,
             ))
             .child(
                 self.cascade(
                     div().child(
                         Button::new("hello-invite", t!("firstRun.haveInvite").into_owned())
                             .variant(Variant::Ghost)
-                            .size(Size::Sm)
+                            .size(Size::Xs)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.invite_open = !this.invite_open;
                                 cx.notify();
                             })),
                     ),
                     "hello-invite",
-                    7,
+                    4,
                 ),
             )
             .when(self.invite_open, |d| {
                 d.child(motion::enter(
                     div()
-                        .w(px(layout::INSPECTOR_W))
+                        .w_full()
                         .child(crate::ui::field::frame(Input::new(&invite).appearance(false), p)),
                     "hello-invite-field",
                     motion::ENTER_MS,
                     RISE,
                 ))
-            })
+            });
+        div()
+            .size_full()
+            .relative()
+            .child(at(tokens::ONB_HERO_TOP, tokens::ONB_COLUMN_W, hero(mark)))
+            .child(self.head(
+                t!("firstRun.helloTitle").into_owned(),
+                t!("firstRun.helloLede").into_owned(),
+                p,
+            ))
+            .child(at(tokens::ONB_BODY_TOP, tokens::ONB_COLUMN_W, body))
             .into_any_element()
     }
 
-    /// Scan: what this computer has, each thing as soon as it is known, one after another; then on.
+    /// Your AIs: what this computer already has, found live (the AIs' sign-ins and local models), in one card.
     fn scan(&mut self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let name = self.name(cx);
         let title = if name.is_empty() {
-            t!("firstRun.scanTitleAnon").into_owned()
+            t!("firstRun.aisTitleAnon").into_owned()
         } else {
-            t!("firstRun.scanTitle", name = name).into_owned()
+            t!("firstRun.aisTitle", name = name).into_owned()
         };
         let (claude, codex, loaded) = {
             let store = self.store.read(cx);
@@ -913,184 +1159,127 @@ impl Onboarding {
             self.antigravity(p, cx),
             self.local(loaded, p, cx),
         ];
-        let count = rows.len() as u64;
-        let known = loaded && self.cli_read;
-        let elapsed = cx
-            .background_executor()
-            .now()
-            .saturating_duration_since(self.scan_at)
-            .as_millis() as u64;
-        let visits = self.visits;
-        let list = div()
-            .w(px(layout::INSPECTOR_W))
-            .flex()
-            .flex_col()
-            .gap(px(space::X2))
-            .children(rows.into_iter().enumerate().map(|(i, r)| {
-                motion::enter_after(
-                    div().child(r),
-                    SharedString::from(format!("onb-scan-row-{visits}-{i}")),
-                    (SCAN_EACH_MS * i as u64).saturating_sub(elapsed),
-                    motion::RISE_MS,
-                    8.,
-                )
-            }));
-        // The closing words and Continue rise in together, once the last row has come in and settled.
-        let close_after = (SCAN_EACH_MS * (count - 1) + motion::RISE_MS).saturating_sub(elapsed);
-        let close = known.then(|| {
-            let ready = self.ready(cx);
-            motion::enter_after(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(space::X3))
-                    .child(
-                        div()
-                            .text_color(p.text_secondary)
-                            .child(t!("firstRun.scanPaid").into_owned()),
-                    )
-                    .child(
-                        Button::new("scan-continue", t!("firstRun.continue").into_owned())
-                            .trailing(IconName::ArrowRight)
-                            .variant(Variant::Primary)
-                            .size(Size::Lg)
-                            .disabled(!ready)
-                            .on_click(cx.listener(|this, _, _, cx| this.advance(cx))),
-                    )
-                    .child(
-                        Button::new("scan-no-sub", t!("firstRun.noSubscription").into_owned())
-                            .variant(Variant::Ghost)
-                            .size(Size::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.no_sub = !this.no_sub;
-                                cx.notify();
-                            })),
-                    )
-                    .when(self.no_sub, |d| {
-                        d.child(motion::enter(
-                            div()
-                                .flex()
-                                .gap(px(space::X2))
-                                .child(
-                                    Button::new("scan-api-key", t!("firstRun.useKey").into_owned())
-                                        .size(Size::Sm)
-                                        .on_click(cx.listener(|this, _, _, cx| this.settings(None, cx))),
-                                )
-                                .child(
-                                    Button::new("scan-local", t!("firstRun.useLocal").into_owned())
-                                        .size(Size::Sm)
-                                        .on_click(cx.listener(|this, _, _, cx| this.settings(Some("ollama"), cx))),
-                                ),
-                            "scan-no-sub-ways",
-                            motion::ENTER_MS,
-                            RISE,
-                        ))
-                    }),
-                SharedString::from(format!("onb-scan-close-{visits}")),
-                close_after,
-                motion::RISE_MS,
-                RISE,
-            )
-        });
         let _ = window;
+        let links = div()
+            .flex()
+            .justify_center()
+            .gap(px(space::X1))
+            .mt(px(space::X2_5))
+            .child(
+                Button::new("scan-api-key", t!("firstRun.useKey").into_owned())
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .on_click(cx.listener(|this, _, _, cx| this.settings(None, cx))),
+            )
+            .child(
+                Button::new("scan-again", t!("firstRun.checkAgain").into_owned())
+                    .variant(Variant::Ghost)
+                    .size(Size::Xs)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.read_cli(cx);
+                        this.store.update(cx, |s, cx| s.load(cx));
+                    })),
+            );
+        let body = div()
+            .child(self.cascade(card_rows(rows, p), "scan-card", 3))
+            .child(self.cascade(links, "scan-links", 4))
+            .when_some(self.error.clone(), |d, e| {
+                d.child(
+                    div()
+                        .mt(px(space::X2_5))
+                        .text_center()
+                        .type_size(TypeScale::Body)
+                        .text_color(p.danger)
+                        .child(e),
+                )
+            });
         div()
             .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(space::X6))
-            .child(self.cascade(
-                div().type_step(TypeScale::Display).text_center().child(title),
-                "scan-title",
-                0,
-            ))
-            .child(list)
-            .when_some(self.error.clone(), |d, e| {
-                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
-            })
-            .children(close)
+            .relative()
+            .child(at(tokens::ONB_HERO_TOP, tokens::ONB_COLUMN_W, hero(radar(p))))
+            .child(self.head(title, t!("firstRun.aisLede").into_owned(), p))
+            .child(at(tokens::ONB_BODY_TOP, tokens::ONB_COLUMN_W, body))
             .into_any_element()
     }
 
-    /// Ask: the question on the left, the agent the words make on the right, assembling as they are typed.
+    /// First agent: the agent the words make assembles in the hero (its face, name, role), with what it will do under the
+    /// field, as the words are typed.
     fn ask(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let wish = self.wish.clone().expect("made on the first draw");
-        let name = self.name(cx);
-        let title = if name.is_empty() {
-            t!("firstRun.askTitleAnon").into_owned()
-        } else {
-            t!("firstRun.askTitle", name = name).into_owned()
-        };
         let typed = wish.read(cx).value().to_string();
-        let pills = SUGGESTIONS.map(|key| {
+        let pills = SUGGESTIONS.into_iter().take(3).map(|key| {
             let label = t!(format!("firstRun.suggestions.{key}")).into_owned();
             let on = typed == label;
             let text = label.clone();
-            Button::new(SharedString::from(format!("ask-pill-{key}")), label)
-                .variant(if on { Variant::Chosen } else { Variant::Secondary })
-                .size(Size::Sm)
-                .round()
-                .on_click(cx.listener(move |this, _, window, cx| {
+            chip(SharedString::from(format!("ask-pill-{key}")), label, on, p).on_click(cx.listener(
+                move |this, _, window, cx| {
                     if let Some(input) = this.wish.clone() {
                         input.update(cx, |i, cx| i.set_value(text.clone(), window, cx));
                     }
                     this.wish_changed(cx);
-                }))
+                },
+            ))
         });
-        let left = div()
-            .flex_1()
-            .max_w(px(layout::INSPECTOR_W))
+        let who = div()
             .flex()
             .flex_col()
-            .gap(px(space::X5))
-            .child(self.cascade(div().type_step(TypeScale::Display).child(title), "ask-title", 0))
-            .child(self.cascade(big_field(Input::new(&wish).appearance(false), None, p), "ask-field", 1))
-            .child(self.cascade(
-                div().flex().flex_wrap().gap(px(space::X2)).children(pills),
-                "ask-pills",
-                2,
-            ))
-            // The same continue as the other steps: Enter goes on too, but the step shows its move.
+            .items_center()
+            .gap(px(space::X2_5))
+            .child(self.slot(Step::Ask, face_ask()))
+            .when_some(self.template, |d, t| {
+                d.child(
+                    div()
+                        .text_center()
+                        .child(div().type_step(TypeScale::Title).child(t.name))
+                        .child(
+                            div()
+                                .type_size(TypeScale::Small)
+                                .text_color(p.text_muted)
+                                .child(t.role()),
+                        ),
+                )
+            });
+        let body = div()
+            .child(self.cascade(big_field(Input::new(&wish).appearance(false), false, p), "ask-field", 2))
             .child(
-                Button::new("ask-continue", t!("firstRun.continue").into_owned())
-                    .trailing(IconName::ArrowRight)
-                    .variant(Variant::Primary)
-                    .size(Size::Lg)
-                    .disabled(self.template.is_none())
-                    .on_click(cx.listener(|this, _, _, cx| this.advance(cx))),
-            );
+                self.cascade(
+                    div()
+                        .mt(px(space::X3))
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(space::X2))
+                        .children(pills),
+                    "ask-pills",
+                    3,
+                ),
+            )
+            .child(self.cascade(self.does(p), "ask-does", 4));
         div()
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(space::X14))
-            .px(px(space::X10 * 2.))
-            .child(left)
-            .child(self.cascade(self.card(p), "ask-card", 2))
+            .relative()
+            .child(at(tokens::ONB_HERO_TOP, tokens::ONB_COLUMN_W, hero(who)))
+            .child(self.head(
+                t!("firstRun.askTitleAnon").into_owned(),
+                t!("firstRun.askLede").into_owned(),
+                p,
+            ))
+            .child(at(tokens::ONB_BODY_TOP, tokens::ONB_COLUMN_W, body))
             .into_any_element()
     }
 
-    /// The first agent, assembling: its face's slot (the travelling face sits on it), name, role and what it does. A
-    /// new template's content swaps in: the old fades out, the new cascades in.
-    fn card(&self, p: &Palette) -> Div {
+    /// What the agent the words make will do: three lines in a card; a new agent's lines swap in (the old fade out).
+    fn does(&self, p: &Palette) -> Div {
         let frame = div()
-            .flex_none()
-            .w(px(layout::LIST_W))
-            .min_h(px(layout::INSPECTOR_W))
-            .rounded(px(theme::tokens::RADIUS_SHEET))
-            .border_1();
+            .mt(px(space::X4 + space::X0_5))
+            .w_full()
+            .rounded(px(tokens::RADIUS_CARD))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.bg_surface)
+            .px(px(space::X4 + space::X0_5))
+            .py(px(space::X3_5));
         let Some(t) = self.template else {
             return frame
-                .border_color(p.border)
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .p(px(space::X10))
-                .text_center()
                 .type_size(TypeScale::Body)
                 .text_color(p.text_muted)
                 .child(t!("firstRun.askEmpty").into_owned());
@@ -1100,51 +1289,31 @@ impl Onboarding {
             let lines = t.does().into_iter().enumerate().map(move |(i, line)| {
                 div()
                     .flex()
-                    .items_start()
-                    .gap(px(space::X2))
+                    .items_center()
+                    .gap(px(space::X2_5))
+                    .type_size(TypeScale::Body)
                     .text_color(p.text_secondary)
-                    .child(icon(IconName::Check, 15.).text_color(p.success).mt(px(space::X0_5)))
+                    .child(icon(IconName::Check, 14.).text_color(p.success))
                     .child(line)
                     .with_animation(
                         SharedString::from(format!("onb-card-line-{swap}-{i}")),
-                        Animation::new(motion::ms(motion::RISE_MS + 350 + CASCADE_MS * i as u64)),
-                        move |el, k| fade_after(el, k, 350 + CASCADE_MS * i as u64),
+                        Animation::new(motion::ms(motion::RISE_MS + 150 + CASCADE_MS * i as u64)),
+                        move |el, k| fade_after(el, k, 150 + CASCADE_MS * i as u64),
                     )
             });
             div()
                 .flex()
                 .flex_col()
-                .items_center()
-                .gap(px(space::X5))
-                .w_full()
+                .gap(px(space::X1_5))
                 .child(
                     div()
-                        .text_center()
-                        .child(div().type_step(TypeScale::Title).child(t.name))
-                        .child(div().text_color(p.text_muted).child(t.role()))
-                        .with_animation(
-                            SharedString::from(format!("onb-card-name-{swap}")),
-                            Animation::new(motion::ms(motion::RISE_MS + 200)),
-                            |el, k| fade_after(el, k, 200),
-                        ),
-                )
-                .child(div().w_full().flex().flex_col().gap(px(space::X2)).children(lines))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X1_5))
                         .type_size(TypeScale::Small)
-                        .text_color(p.text_dim)
-                        // The Builder is Zorel, the built-in agent: it made this one.
-                        .child(svg().path(assets::LOGO).size(px(space::X3)).text_color(p.text_muted))
-                        .child(t!("firstRun.askBorn", name = t.name).into_owned())
-                        .with_animation(
-                            SharedString::from(format!("onb-card-born-{swap}")),
-                            Animation::new(motion::ms(motion::RISE_MS + 900)),
-                            |el, k| fade_after(el, k, 900),
-                        ),
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.text_muted)
+                        .mb(px(space::X1))
+                        .child(t!("firstRun.askDoes", name = t.name).into_owned()),
                 )
+                .children(lines)
         };
         let content = match self.was {
             Some(old) => motion::slide_out(
@@ -1155,192 +1324,102 @@ impl Onboarding {
             ),
             None => body(t).into_any_element(),
         };
-        frame
-            .border_color(p.border_strong)
-            .bg(p.bg_surface)
-            .shadow_lg()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(space::X5))
-            .px(px(space::X7))
-            .py(px(space::X8))
-            .child(self.slot(Step::Ask, face_ask()))
-            .child(content)
+        frame.child(content)
     }
 
-    /// Trust: how much the agent may do without asking, and what that means, rule by rule.
+    /// Trust: how much the agent may do without asking, as three answers to choose from.
     fn trust(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let at = Trust::ALL.iter().position(|l| *l == self.level).unwrap_or(1);
-        let view = cx.entity().downgrade();
-        let labels = Trust::ALL
-            .map(|l| {
-                let label = t!(format!("firstRun.trust.{}", l.key())).into_owned();
-                SharedString::from(if l == Trust::default() {
-                    format!("{label} ★")
-                } else {
-                    label
-                })
-            })
-            .to_vec();
-        let choice = Segmented::new(
-            "trust-level",
-            t!("firstRun.trustName").into_owned(),
-            labels,
-            at,
-            std::rc::Rc::new(move |i, _, cx| {
-                let _ = view.update(cx, |this, cx| {
-                    this.level = Trust::ALL[i];
-                    cx.notify();
-                });
-            }),
-        )
-        .large();
-        let rules = consequences(self.level).map(|(rule, yes)| {
-            let tone = if yes { p.success } else { p.warning };
-            let id = ElementId::from(SharedString::from(format!("trust-rule-{rule}")));
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::X2_5))
-                .text_color(if yes { p.text } else { p.text_muted })
-                .child(
-                    div()
-                        .id(id)
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(px(space::X5))
-                        .rounded_full()
-                        .bg(motion::fade(tone, 0.16))
-                        .text_color(tone)
-                        .type_size(TypeScale::Label)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(if yes {
-                            icon(IconName::Check, 13.).text_color(tone).into_any_element()
-                        } else {
-                            div().child("?").into_any_element()
-                        }),
-                )
-                .child(t!(format!("firstRun.rules.{rule}")).into_owned())
+        let options = Trust::ALL.map(|level| {
+            let key = level.key();
+            let mut label = t!(format!("firstRun.trustPick.{key}.title")).into_owned();
+            if level == Trust::default() {
+                label = format!("{label} \u{b7} {}", t!("firstRun.trustRecommended"));
+            }
+            trust_option(
+                SharedString::from(format!("trust-option-{key}")),
+                label,
+                t!(format!("firstRun.trustPick.{key}.hint")).into_owned(),
+                level == self.level,
+                p,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.level = level;
+                cx.notify();
+            }))
         });
-        div()
-            .size_full()
+        let [a, b, c] = options;
+        let who = div()
+            .relative()
+            .flex_none()
+            .size(px(tokens::ONB_TRUST_HERO))
             .flex()
-            .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(space::X7))
-            .child(self.slot(Step::Trust, face_trust()))
+            .child(self.slot(Step::Trust, face_trust()));
+        let body = div()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X2))
+                    .child(self.cascade(a, "trust-a", 3))
+                    .child(self.cascade(b, "trust-b", 4))
+                    .child(self.cascade(c, "trust-c", 5)),
+            )
             .child(
                 self.cascade(
                     div()
-                        .type_step(TypeScale::Display)
-                        .text_center()
-                        .child(t!("firstRun.trustTitle", name = self.agent_name()).into_owned()),
-                    "trust-title",
-                    0,
-                ),
-            )
-            .child(self.cascade(div().w(px(layout::MENU_W * 2.)).child(choice), "trust-choice", 1))
-            .child(self.cascade(
-                {
-                    let [a, b, c, d, e, f] = rules;
-                    let column = || div().flex_1().flex().flex_col().gap(px(space::X2_5));
-                    div()
-                        .w(px(layout::MENU_W * 2.))
+                        .mt(px(space::X3_5))
                         .flex()
-                        .gap(px(space::X6))
-                        .child(column().child(a).child(b).child(c))
-                        .child(column().child(d).child(e).child(f))
-                },
-                "trust-rules",
-                2,
-            ))
-            .child(
-                self.cascade(
-                    div().child(
-                        Button::new("trust-ok", t!("firstRun.trustOk").into_owned())
-                            .trailing(IconName::ArrowRight)
-                            .variant(Variant::Primary)
-                            .size(Size::Lg)
-                            .on_click(cx.listener(|this, _, _, cx| this.advance(cx))),
-                    ),
-                    "trust-ok",
-                    3,
+                        .justify_center()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_muted)
+                        .child(icon(IconName::Shield, 14.).text_color(p.text_muted))
+                        .child(t!("firstRun.trustNote").into_owned()),
+                    "trust-note",
+                    6,
                 ),
-            )
+            );
+        div()
+            .size_full()
+            .relative()
+            .child(at(tokens::ONB_HERO_TOP, tokens::ONB_COLUMN_W, hero(who)))
+            .child(self.head(
+                t!("firstRun.trustTitle", name = self.agent_name()).into_owned(),
+                t!("firstRun.trustLede").into_owned(),
+                p,
+            ))
+            .child(at(tokens::ONB_BODY_TOP, tokens::ONB_COLUMN_W, body))
             .into_any_element()
     }
 
-    /// Place: the agent's face circles its orbit; the workspace's name; in.
-    fn place(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let name = self.workspace_name.clone().expect("made on the first draw");
-        let label = div()
-            .flex_none()
-            .type_size(TypeScale::Small)
-            .text_color(p.text_muted)
-            .child(t!("workspaces.firstNameShort").into_owned());
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_end()
-            .pb(px(space::X12 * 2.))
-            .gap(px(space::X4))
-            .child(
-                self.cascade(
-                    div()
-                        .type_step(TypeScale::Display)
-                        .child(t!("firstRun.placeTitle").into_owned()),
-                    "place-title",
-                    0,
-                ),
-            )
-            .child(
-                self.cascade(
-                    div()
-                        .text_color(p.text_secondary)
-                        .child(t!("workspaces.firstPlaceLede", name = self.agent_name()).into_owned()),
-                    "place-lede",
-                    1,
-                ),
-            )
-            .child(
-                self.cascade(
-                    div().w(px(layout::INSPECTOR_W)).child(crate::ui::field::frame(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2_5))
-                            .child(label)
-                            .child(div().flex_1().min_w_0().child(Input::new(&name).appearance(false))),
-                        p,
-                    )),
-                    "place-field",
-                    2,
-                ),
-            )
-            .when_some(self.error.clone(), |d, e| {
-                d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
-            })
-            .child(
-                self.cascade(
-                    div().child(
-                        Button::new("place-enter", t!("firstRun.enter").into_owned())
-                            .trailing(IconName::ArrowRight)
-                            .variant(Variant::Primary)
-                            .size(Size::Lg)
-                            .disabled(self.busy)
-                            .on_click(cx.listener(|this, _, _, cx| this.advance(cx))),
-                    ),
-                    "place-enter",
-                    3,
-                ),
-            )
-            .into_any_element()
+    /// The shield on the trust step's face, over the travelling face (which is drawn above the steps).
+    fn trust_badge(&self, p: &Palette) -> Option<AnyElement> {
+        if self.step != Step::Trust || self.leaving.is_some() || self.settling.is_some() {
+            return None;
+        }
+        let at = self.traveller.at?;
+        let origin = self.traveller.root.get()?.origin;
+        let half = px(tokens::ONB_BADGE / 2.);
+        let reach = px(tokens::ONB_BADGE_REACH);
+        Some(
+            div()
+                .absolute()
+                .left(at.0 - origin.x + reach - half)
+                .top(at.1 - origin.y + reach - half)
+                .size(px(tokens::ONB_BADGE))
+                .rounded_full()
+                .bg(p.accent)
+                .border_2()
+                .border_color(p.bg_frame)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(IconName::Shield, 13.).text_color(p.on_accent))
+                .into_any_element(),
+        )
     }
 
     /// The travelling face: eases toward the step's slot (on Place, its point on the orbit, where it lands and the
@@ -1363,25 +1442,12 @@ impl Onboarding {
                     (c.x, c.y, side)
                 })
             }
-            Step::Place => root.map(|r| {
-                let orbit = self.orbit.read(cx);
-                let ((x, y), radius) = orbit.guest_at(f32::from(r.size.width), f32::from(r.size.height), now, still);
-                // The orbit's own geometry (box pixels), not a size written here.
-                (
-                    r.origin.x + Pixels::from(x),
-                    r.origin.y + Pixels::from(y),
-                    Pixels::from(2. * radius),
-                )
-            }),
             _ => {
                 self.traveller.at = None;
                 return None;
             }
         };
         let hue = crate::ui::face::hue(p, t.tone);
-        if self.traveller.landed {
-            return None;
-        }
         let tr = &mut self.traveller;
         match (tr.at, target) {
             (None, None) => {
@@ -1415,14 +1481,6 @@ impl Onboarding {
         let gap = target.map_or(0., |to| {
             f32::from((to.0 - x).abs() + (to.1 - y).abs() + (to.2 - side).abs())
         });
-        // On Place, once it has arrived, the Orbit draws it from here on (no frame of ours while it circles). The orbit
-        // moves, so the follow trails it by a pixel or two: that is close enough to hand over.
-        if self.step == Step::Place && target.is_some() && gap < LANDED_PX {
-            tr.landed = true;
-            let landed = motion::color_over(&ElementId::from("onb-face"), "hue", hue, motion::TRAVEL_MS, window, cx);
-            self.orbit.update(cx, |o, cx| o.guest(Some(landed), cx));
-            return None;
-        }
         let pop = tr.born.map_or(1., |b| {
             let s = now.saturating_duration_since(b).as_secs_f32() / motion::ms(motion::RISE_MS).as_secs_f32();
             crate::ui::mark::pop(s.min(1.)).max(0.)
@@ -1447,96 +1505,67 @@ impl Onboarding {
         )
     }
 
-    /// Over the steps: the small mark and name, where you are (a pill per step, the current one long), Back.
-    fn band(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The step pill at the top: where you are, by name and by a capsule per step (the current one long).
+    fn island(&self, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let at = self.step.index();
-        let pills = STEPS.iter().enumerate().map(|(i, _)| {
-            let id = ElementId::from(SharedString::from(format!("onb-pill-{i}")));
-            let width = gpui_kit::base::spring(
-                SharedString::from(format!("onb-pill-w-{i}")),
-                if i == at { px(space::X7) } else { px(space::X3) },
-                motion::settle(motion::SLIDE_MS),
-                window,
-                cx,
-            );
-            let tone = match i.cmp(&at) {
-                std::cmp::Ordering::Less => motion::fade(p.accent, 0.45),
-                std::cmp::Ordering::Equal => p.accent,
-                std::cmp::Ordering::Greater => p.border_strong,
-            };
-            let color = motion::color(&id, "bg", tone, window, cx);
-            div().id(id).h(px(space::X1)).w(width).rounded_full().bg(color)
-        });
-        let band = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .h(px(tokens::BAND_H))
-            .px(px(space::X7))
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X2_5))
-                    .child(svg().path(assets::LOGO).size(px(space::X5)).text_color(p.text))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("firstRun.brand").into_owned()),
-                    ),
-            )
-            .child(
-                div()
-                    .id("onb-progress")
-                    .role(Role::ProgressIndicator)
-                    .aria_label(SharedString::from(
-                        t!("firstRun.progress", n = at + 1, total = STEPS.len()).into_owned(),
-                    ))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X1_5))
-                    .children(pills),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .gap(px(space::X2))
-                    .when(at > 0, |d| {
-                        d.child(
-                            Button::new("onboarding-back", t!("firstRun.back").into_owned())
-                                .icon(IconName::ChevronLeft)
-                                .variant(Variant::Ghost)
-                                .size(Size::Sm)
-                                .disabled(self.busy)
-                                .on_click(cx.listener(|this, _, _, cx| this.back(cx))),
-                        )
-                    })
-                    .child(
-                        Button::new("onboarding-skip", t!("firstRun.skip").into_owned())
-                            .variant(Variant::Ghost)
-                            .size(Size::Sm)
-                            .disabled(self.busy)
-                            .on_click(cx.listener(|this, _, _, cx| this.skip(cx))),
-                    ),
-            );
-        // On the way into Home, the band goes with the stage.
+        let key = match self.step {
+            Step::Hello => "welcome",
+            Step::Scan => "ais",
+            Step::Ask => "agent",
+            Step::Trust => "trust",
+            Step::Perms => "permissions",
+        };
+        let pill = island(
+            t!(format!("firstRun.stage.{key}")).into_owned(),
+            at,
+            false,
+            p,
+            window,
+            cx,
+        );
+        // On the way into Home, the pill goes with the stage.
         match &self.settling {
-            Some(_) => band
+            Some(_) => pill
                 .with_animation(
                     "onb-band-out",
                     Animation::new(motion::ms(motion::STEP_OUT_MS)),
                     |el, k| el.opacity(1. - k),
                 )
                 .into_any_element(),
-            None => band.into_any_element(),
+            None => pill.into_any_element(),
         }
+    }
+
+    /// The footer under the column: Back on the left (from the second step), then what the step offers, then Continue.
+    fn footer(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let at = self.step.index();
+        let back = (at > 0).then(|| {
+            Button::new("onboarding-back", t!("firstRun.back").into_owned())
+                .variant(Variant::Ghost)
+                .size(Size::Sm)
+                .disabled(self.busy)
+                .on_click(cx.listener(|this, _, _, cx| this.back(cx)))
+                .into_any_element()
+        });
+        let hint = (self.step == Step::Hello).then(|| enter_hint(p));
+        let later = (self.step == Step::Perms).then(|| {
+            Button::new("onboarding-later", t!("firstRun.permLater").into_owned())
+                .variant(Variant::Ghost)
+                .size(Size::Sm)
+                .disabled(self.busy)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.perms = Perms::default();
+                    this.advance(cx)
+                }))
+                .into_any_element()
+        });
+        let go = Button::new("onboarding-continue", t!("firstRun.continue").into_owned())
+            .variant(Variant::Primary)
+            .size(Size::Sm)
+            .disabled(self.busy || !self.can_advance(cx))
+            .on_click(cx.listener(|this, _, _, cx| this.advance(cx)))
+            .into_any_element();
+        footer(back, [hint, later, Some(go)], p, self.settling.is_some())
     }
 
     /// Claude or ChatGPT: found and signed in, or installed and signed out (Sign in), or missing (Install).
@@ -1569,14 +1598,13 @@ impl Onboarding {
         let engine = t!(format!("firstRun.engines.{provider}")).into_owned();
         let install_name = engine.clone();
         let action: AnyElement = match state {
-            "ready" => done_check(provider, p),
+            "ready" => ok_badge(t!("firstRun.aisConnected").into_owned(), p),
             "missing" => Button::new(
                 SharedString::from(format!("install-{cli}")),
                 t!("providers.install").into_owned(),
             )
-            .icon(IconName::ArrowUp)
-            .variant(Variant::Secondary)
-            .size(Size::Sm)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
             .disabled(installing || account.is_none())
             .on_click(cx.listener(move |this, _, _, cx| this.install(cli, install_name.clone(), cx)))
             .into_any_element(),
@@ -1587,7 +1615,7 @@ impl Onboarding {
                     t!("accounts.signIn").into_owned(),
                 )
                 .variant(Variant::Secondary)
-                .size(Size::Sm)
+                .size(Size::Xs)
                 .disabled(state == "signingIn")
                 .on_click(cx.listener(move |this, _, _, cx| this.sign_in(provider, id.clone(), cx)))
                 .into_any_element();
@@ -1605,7 +1633,7 @@ impl Onboarding {
                                     t!("accounts.openLogin").into_owned(),
                                 )
                                 .variant(Variant::Secondary)
-                                .size(Size::Sm)
+                                .size(Size::Xs)
                                 .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
                             )
                             .child(sign_in)
@@ -1647,11 +1675,10 @@ impl Onboarding {
         let engine = t!("firstRun.engines.antigravity").into_owned();
         let install_name = engine.clone();
         let action: AnyElement = match state {
-            "ready" => done_check("antigravity", p),
+            "ready" => ok_badge(t!("firstRun.aisConnected").into_owned(), p),
             "missing" => Button::new("install-antigravity", t!("providers.install").into_owned())
-                .icon(IconName::ArrowUp)
-                .variant(Variant::Secondary)
-                .size(Size::Sm)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
                 .disabled(installing)
                 .on_click(cx.listener(move |this, _, _, cx| this.install("antigravity", install_name.clone(), cx)))
                 .into_any_element(),
@@ -1709,7 +1736,7 @@ impl Onboarding {
             (true, true) => (t!("firstRun.localNone").into_owned(), div().into_any_element()),
             (true, false) => (
                 t!("firstRun.localFound", names = found.join(", ")).into_owned(),
-                done_check("local", p),
+                ok_badge(t!("firstRun.aisReady").into_owned(), p),
             ),
         };
         engine_line(
@@ -1731,24 +1758,440 @@ fn fade_after<E: Styled>(el: E, k: f32, delay: u64) -> E {
     el.opacity(t).relative().top(px(space::X2_5) * (1. - t))
 }
 
-/// A big field standing alone (Hello's name, Ask's words): the field's frame at the large control height, with an
-/// optional round button inside its end.
-fn big_field(input: impl IntoElement, end: Option<AnyElement>, p: &Palette) -> Div {
+/// A big field standing alone (Hello's name, Ask's words): a pill 52 px high with the action blue's edge and its soft ring,
+/// the text centred when `center`.
+fn big_field(input: impl IntoElement, center: bool, p: &Palette) -> Div {
     div()
-        .w(px(layout::INSPECTOR_W))
+        .w_full()
+        .h(px(tokens::ONB_FIELD_H))
         .flex()
         .items_center()
-        .gap(px(space::X2_5))
-        .h(px(tokens::CONTROL_H_LG))
+        .px(px(space::X5))
+        .rounded_full()
+        .border_1()
+        .border_color(p.accent)
+        .bg(p.bg_canvas)
+        .shadow(vec![BoxShadow {
+            color: p.accent_soft.into(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(space::X1),
+            inset: false,
+        }])
+        .map(|d| {
+            if center {
+                d.type_size(TypeScale::Title)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_center()
+            } else {
+                d.type_size(TypeScale::Lead).font_weight(FontWeight::NORMAL)
+            }
+        })
+        .child(div().flex_1().min_w_0().child(input))
+}
+
+/// Where macOS keeps Accessibility's switch for apps.
+const ACCESSIBILITY_PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+
+/// `~/Projetos` when this computer has it: the usual place people keep their projects.
+fn default_folder() -> Option<String> {
+    let dir = dirs::home_dir()?.join("Projetos");
+    dir.is_dir().then(|| dir.to_string_lossy().into_owned())
+}
+
+/// "/Users/me/Projetos" → "~/Projetos".
+fn tilde(path: &str) -> String {
+    match dirs::home_dir().and_then(|h| h.to_str().map(str::to_string)) {
+        Some(home) => match path.strip_prefix(&home) {
+            Some("") => "~".into(),
+            Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+            _ => path.to_string(),
+        },
+        None => path.to_string(),
+    }
+}
+
+/// A suggestion under the field: a 30 px pill, on a hairline; the one the words match is washed.
+fn chip(id: SharedString, label: String, chosen: bool, p: &Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(tokens::CONTROL_H_SM))
+        .px(px(space::X3))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .border_color(p.border)
+        .bg(if chosen { p.select } else { p.bg_hover })
+        .text_color(if chosen { p.text } else { p.text_secondary })
+        .type_size(TypeScale::Small)
+        .cursor_pointer()
+        .hover(|d| d.bg(p.select))
+        .child(label)
+}
+
+/// One answer of the trust question: a radio mark, the answer and what it means; the chosen one has the soft blue wash
+/// and the blue edge.
+fn trust_option(id: SharedString, label: String, hint: String, chosen: bool, p: &Palette) -> Stateful<Div> {
+    let mark = div()
+        .flex_none()
+        .mt(px(space::X0_5))
+        .size(px(tokens::ONB_RADIO))
+        .rounded_full()
+        .border_2()
+        .border_color(if chosen { p.accent } else { p.text_muted })
+        .when(chosen, |d| d.bg(p.accent))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(chosen, |d| {
+            d.child(
+                div()
+                    .size(px(space::X1 + space::X0_5 + space::X0_5 / 2.))
+                    .rounded_full()
+                    .bg(p.on_accent),
+            )
+        });
+    div()
+        .id(id)
+        .flex()
+        .items_start()
+        .gap(px(space::X3))
+        .px(px(space::X3_5))
+        .py(px(space::X2))
+        .rounded(px(tokens::ONB_OPTION_RADIUS))
+        .border_1()
+        .border_color(if chosen {
+            p.accent
+        } else {
+            gpui_kit::transparent_black().into()
+        })
+        .bg(if chosen { p.accent_soft } else { p.bg_hover })
+        .cursor_pointer()
+        .hover(|d| d.bg(if chosen { p.accent_soft } else { p.select }))
+        .child(mark)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .type_size(TypeScale::Body)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(label),
+                )
+                .child(div().type_size(TypeScale::Small).text_color(p.text_muted).child(hint)),
+        )
+}
+
+/// "Allowed" / "Connected" / "Ready": a success disc with its check, then the word.
+fn ok_badge(label: String, p: &Palette) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1_5))
+        .type_size(TypeScale::Small)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.success)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(space::X5))
+                .rounded_full()
+                .bg(p.success_soft)
+                .child(icon(IconName::Check, 11.).text_color(p.success)),
+        )
+        .child(label)
+        .into_any_element()
+}
+
+/// A coloured tile with a white glyph (a permission).
+fn perm_tile(p: &Palette, color: Rgba, glyph: IconName) -> AnyElement {
+    div()
+        .flex_none()
+        .size(px(tokens::ONB_TILE))
+        .rounded(px(tokens::ONB_TILE_RADIUS))
+        .bg(color)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon(glyph, 17.).text_color(p.on_accent))
+        .into_any_element()
+}
+
+/// One row of a first-run card: a tile, the name (and a small "Optional" pill), what it says under it, a control at the end.
+fn row(
+    p: &Palette,
+    tile: AnyElement,
+    title: String,
+    optional: bool,
+    hint: String,
+    control: AnyElement,
+    min_h: f32,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X3))
+        .min_h(px(min_h))
         .pl(px(space::X4))
-        .pr(px(space::X2))
+        .pr(px(space::X3_5))
+        .py(px(space::X2_5))
+        .child(tile)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X2))
+                        .type_size(TypeScale::Body)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(title)
+                        .when(optional, |d| {
+                            d.child(
+                                div()
+                                    .px(px(space::X1_5))
+                                    .rounded_full()
+                                    .bg(p.bg_hover)
+                                    .type_size(TypeScale::Label)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.text_muted)
+                                    .child(t!("firstRun.permOptional").into_owned()),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .type_size(TypeScale::Small)
+                        .text_color(p.text_muted)
+                        .truncate()
+                        .child(hint),
+                ),
+        )
+        .child(control)
+        .into_any_element()
+}
+
+fn perm_row(
+    p: &Palette,
+    color: Rgba,
+    glyph: IconName,
+    title: String,
+    optional: bool,
+    hint: String,
+    control: AnyElement,
+) -> AnyElement {
+    row(
+        p,
+        perm_tile(p, color, glyph),
+        title,
+        optional,
+        hint,
+        control,
+        tokens::ONB_ROW_H,
+    )
+}
+
+/// The card of a first-run list: rows on the card ground, a hairline between them starting at the text.
+fn card_rows(rows: Vec<AnyElement>, p: &Palette) -> Div {
+    div()
+        .w_full()
         .rounded(px(tokens::RADIUS_CARD))
         .border_1()
-        .border_color(p.accent_line)
-        .bg(p.bg_field)
-        .type_size(TypeScale::Lead)
-        .child(div().flex_1().min_w_0().child(input))
-        .children(end)
+        .border_color(p.border)
+        .bg(p.bg_surface)
+        .overflow_hidden()
+        .children(rows.into_iter().enumerate().map(|(i, r)| {
+            div()
+                .relative()
+                .when(i > 0, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(tokens::ONB_ROW_INSET))
+                            .right(px(space::X4))
+                            .h(px(tokens::HAIRLINE))
+                            .bg(p.border),
+                    )
+                })
+                .child(r)
+        }))
+}
+
+/// A block of a step at `top` px from the window's top, `width` wide and centred (the prototype's grid).
+fn at(top: f32, width: f32, child: impl IntoElement) -> Div {
+    div()
+        .absolute()
+        .top(px(top))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(div().w(px(width)).child(child))
+}
+
+/// A headline and the line under it on the grid (the ready screen, which animates it as one block).
+fn head_block(title: String, lede: String, p: &Palette) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .text_center()
+        .child(div().type_step(TypeScale::Headline).child(title))
+        .child(
+            div()
+                .mt(px(space::X2))
+                .type_step(TypeScale::Lead)
+                .font_weight(FontWeight::NORMAL)
+                .text_color(p.text_muted)
+                .child(lede),
+        )
+}
+
+/// The hero: the illustration's box on the grid, its content centred.
+fn hero(child: impl IntoElement) -> Div {
+    div()
+        .h(px(tokens::ONB_HERO_H))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(child)
+}
+
+/// "ou aperte ↵", beside Continue where Enter is the step's move.
+fn enter_hint(p: &Palette) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(space::X1))
+        .mr(px(space::X1_5))
+        .type_size(TypeScale::Label)
+        .text_color(p.text_dim)
+        .child(t!("firstRun.orPress").into_owned())
+        .child(
+            div()
+                .px(px(space::X1_5))
+                .rounded(px(tokens::RADIUS_TAG))
+                .bg(p.bg_hover)
+                .text_color(p.text_secondary)
+                .child("\u{21b5}"),
+        )
+        .into_any_element()
+}
+
+/// The footer bar: a hairline over Back (left) and the step's moves (right), `ONB_FOOT_BOTTOM` px above the bottom.
+fn footer(
+    back: Option<AnyElement>,
+    right: impl IntoIterator<Item = Option<AnyElement>>,
+    p: &Palette,
+    fading: bool,
+) -> AnyElement {
+    let bar = div()
+        .absolute()
+        .bottom(px(tokens::ONB_FOOT_BOTTOM))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .w(px(tokens::ONB_COLUMN_W))
+                .flex()
+                .items_center()
+                .gap(px(space::X2))
+                .pt(px(space::X4))
+                .border_t_1()
+                .border_color(p.border)
+                .children(back)
+                .child(div().flex_1())
+                .children(right.into_iter().flatten()),
+        );
+    if fading {
+        bar.with_animation(
+            "onb-foot-out",
+            Animation::new(motion::ms(motion::STEP_OUT_MS)),
+            |el, k| el.opacity(1. - k),
+        )
+        .into_any_element()
+    } else {
+        bar.into_any_element()
+    }
+}
+
+/// The step pill: `title` and one capsule per step, the current one long and white, the done ones bright, the next dim.
+fn island(title: String, at: usize, ready: bool, p: &Palette, window: &mut Window, cx: &mut App) -> Div {
+    let dots = (0..STEPS.len() + 1).map(|i| {
+        let id = ElementId::from(SharedString::from(format!("onb-pill-{i}")));
+        let width = gpui_kit::base::spring(
+            SharedString::from(format!("onb-pill-w-{i}")),
+            if i == at {
+                px(space::X5 + space::X0_5)
+            } else {
+                px(space::X1_5)
+            },
+            motion::settle(motion::SLIDE_MS),
+            window,
+            cx,
+        );
+        let tone = match i.cmp(&at) {
+            std::cmp::Ordering::Less => p.text_muted,
+            std::cmp::Ordering::Equal => p.text,
+            std::cmp::Ordering::Greater => p.border_strong,
+        };
+        let color = motion::color(&id, "bg", tone, window, cx);
+        div().id(id).h(px(space::X1_5)).w(width).rounded_full().bg(color)
+    });
+    div()
+        .absolute()
+        .top(px(tokens::ONB_ISLAND_TOP))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .id("onb-progress")
+                .role(Role::ProgressIndicator)
+                .aria_label(SharedString::from(
+                    t!("firstRun.progress", n = at + 1, total = STEPS.len() + 1).into_owned(),
+                ))
+                .w(px(tokens::ONB_ISLAND_W))
+                .h(px(tokens::ONB_ISLAND_H))
+                .flex()
+                .items_center()
+                .justify_between()
+                .pl(px(space::X4))
+                .pr(px(space::X3_5))
+                .rounded_full()
+                .bg(p.bg_frame)
+                .border_1()
+                .border_color(p.border)
+                .shadow(vec![BoxShadow {
+                    color: gpui_kit::black().opacity(0.6),
+                    offset: point(px(0.), px(10.)),
+                    blur_radius: px(30.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::X1_5))
+                        .type_size(TypeScale::Small)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if ready { p.success } else { p.text })
+                        .when(ready, |d| d.child(icon(IconName::Check, 13.).text_color(p.success)))
+                        .child(title),
+                )
+                .child(div().flex().items_center().gap(px(space::X1_5)).children(dots)),
+        )
 }
 
 /// Why an install failed: the engine's reason (its error's `message`), else "Couldn't install {name}.".
@@ -1757,71 +2200,109 @@ fn install_failed(body: Option<Value>, name: &str) -> String {
         .unwrap_or_else(|| t!("providers.installFailed", name = name).into_owned())
 }
 
-/// An AI that is ready: a green disc with a check that pops in when it gets there.
-fn done_check(provider: &str, p: &Palette) -> AnyElement {
-    const SIZE: f32 = 26.;
-    let (bg, fg) = (p.success, p.bg_canvas);
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(SIZE))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(bg)
-                .size(px(SIZE))
-                .child(icon(IconName::Check, 14.).text_color(fg))
-                .with_animation(
-                    SharedString::from(format!("ready-check-{provider}")),
-                    Animation::new(motion::ms(motion::RISE_MS)),
-                    |el, t| el.size(px(SIZE * crate::ui::mark::pop(t).max(0.))).opacity(t),
-                ),
-        )
-        .into_any_element()
-}
-
-/// One AI on "Connect an AI": its mark, name and where it stands, and the one move that fits.
+/// One AI in the list: its mark on a light tile, its name and where it stands, and the one move that fits.
 fn engine_line(
     provider: &str,
     name: String,
     status: String,
-    ready: bool,
+    _ready: bool,
     action: AnyElement,
     p: &Palette,
 ) -> AnyElement {
     let mark = assets::provider_mark(provider);
+    let tile = match mark {
+        // The brand's own colour on a light tile (ChatGPT's mark is black), so it reads the same everywhere.
+        Some(_) if provider != "ollama" => {
+            let fg = if provider == "codex" {
+                0x000000
+            } else {
+                assets::provider_tint(mark.unwrap_or(""))
+            };
+            brand::tile_on(mark, &name, 0xFFFFFF, fg, tokens::ONB_TILE)
+        }
+        _ => div()
+            .flex_none()
+            .size(px(tokens::ONB_TILE))
+            .rounded(px(tokens::ONB_TILE_RADIUS))
+            .bg(p.bg_hover)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon(IconName::Cpu, 16.).text_color(p.text_secondary))
+            .into_any_element(),
+    };
+    row(p, tile, name, false, status, action, tokens::ONB_AI_ROW_H)
+}
+
+/// The radar over the AI list: two rings, Zorel's mark at the middle and a pin per AI found (the last one dim: local).
+fn radar(p: &Palette) -> Div {
+    let side = tokens::ONB_RADAR;
+    let ring = |inset: f32| {
+        div()
+            .absolute()
+            .inset(px(inset))
+            .rounded_full()
+            .border_1()
+            .border_color(p.border)
+    };
+    let pin = |x: f32, y: f32, provider: &str, dim: bool| {
+        let half = tokens::ONB_PIN / 2.;
+        let mark = assets::provider_mark(provider);
+        let fg = if provider == "codex" {
+            0x000000
+        } else {
+            assets::provider_tint(mark.unwrap_or(""))
+        };
+        div()
+            .absolute()
+            .left(px(x - half))
+            .top(px(y - half))
+            .size(px(tokens::ONB_PIN))
+            .rounded(px(tokens::ONB_TILE_RADIUS - 1.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .map(|d| {
+                if dim {
+                    d.bg(p.bg_surface)
+                        .border_1()
+                        .border_color(p.border)
+                        .child(icon(IconName::Cpu, 16.).text_color(p.text_secondary))
+                } else {
+                    d.bg(gpui_kit::white()).child(
+                        svg()
+                            .path(mark.unwrap_or(assets::LOGO))
+                            .size(px(18.))
+                            .text_color(rgb(fg)),
+                    )
+                }
+            })
+    };
     div()
-        .flex()
-        .items_center()
-        .gap(px(space::X3))
-        .min_h(px(64.))
-        .px(px(space::X3))
-        .py(px(space::X2_5))
-        .rounded(px(theme::tokens::RADIUS_CARD - 4.))
-        .when(ready, |d| d.bg(p.success_faint))
-        .child(brand::tile(mark, &name, assets::provider_tint(mark.unwrap_or("")), 40.))
+        .relative()
+        .flex_none()
+        .size(px(side))
+        .child(ring(0.))
+        .child(ring(40.))
         .child(
             div()
+                .absolute()
+                .left(px(56.))
+                .top(px(56.))
+                .size(px(48.))
+                .rounded_full()
+                .bg(p.bg_surface)
+                .border_1()
+                .border_color(p.border)
                 .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .child(div().font_weight(FontWeight::MEDIUM).child(name))
-                .child(
-                    div()
-                        .truncate()
-                        .type_size(TypeScale::Body)
-                        .text_color(if ready { p.success } else { p.text_muted })
-                        .child(status),
-                ),
+                .items_center()
+                .justify_center()
+                .child(svg().path(assets::LOGO).size(px(24.)).text_color(p.text)),
         )
-        .child(action)
-        .into_any_element()
+        .child(pin(24., 40., "claude", false))
+        .child(pin(140., 52., "codex", false))
+        .child(pin(120., 140., "gemini", false))
+        .child(pin(30., 128., "ollama", true))
 }
 
 impl Render for Onboarding {
@@ -1830,7 +2311,7 @@ impl Render for Onboarding {
     }
 }
 
-/// The first agent is ready: its face, the two ways on, and three things worth knowing.
+/// The first agent is ready: its face arriving over the orbit, what to know in three lines, and the two ways on.
 pub(crate) fn ready(
     store: &Entity<Store>,
     agent: &crate::net::types::Agent,
@@ -1853,113 +2334,132 @@ pub(crate) fn ready(
         .split_whitespace()
         .collect::<Vec<_>>()
         .join("-");
+    let person = Prefs::get(cx).person_name.clone();
+    let title = if person.is_empty() {
+        t!("firstRun.readyHeadlineAnon", name = agent.name).into_owned()
+    } else {
+        t!("firstRun.readyHeadline", name = agent.name, person = person).into_owned()
+    };
+    // "Call with @duda in any chat": the handle is a code chip inside the sentence.
+    let mention = t!("firstRun.readyTipMention", handle = handle).into_owned();
+    let tag = format!("@{handle}");
+    let (before, after) = mention.split_once(&tag).unwrap_or((&mention, ""));
+    let chip = |text: String, mono: bool| {
+        div()
+            .px(px(space::X1_5))
+            .rounded(px(tokens::RADIUS_TAG))
+            .bg(p.bg_hover)
+            .text_color(p.text)
+            .map(|d| {
+                if mono {
+                    d.type_size(TypeScale::Small).font_family(crate::ui::code::MONO)
+                } else {
+                    d.type_size(TypeScale::Label)
+                }
+            })
+            .child(text)
+    };
+    let line = |glyph: IconName, content: Div| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(space::X3))
+            .min_h(px(tokens::ONB_READY_ROW_H))
+            .px(px(space::X4))
+            .py(px(space::X2_5))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(tokens::ONB_TILE))
+                    .rounded(px(tokens::ONB_TILE_RADIUS))
+                    .bg(p.bg_hover)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(glyph, 16.).text_color(p.text_secondary)),
+            )
+            .child(
+                content
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X1_5))
+                    .type_size(TypeScale::Body)
+                    .text_color(p.text_secondary),
+            )
+            .into_any_element()
+    };
+    let tips = card_rows(
+        vec![
+            line(
+                IconName::Bot,
+                div()
+                    .child(before.to_string())
+                    .child(chip(tag.clone(), true))
+                    .child(after.to_string()),
+            ),
+            line(
+                IconName::Inbox,
+                div().child(t!("firstRun.readyTipApprovals").into_owned()),
+            ),
+            line(
+                IconName::Search,
+                div()
+                    .child(chip("\u{2318}K".into(), false))
+                    .child(t!("firstRun.readyTipSearch").into_owned()),
+            ),
+        ],
+        p,
+    );
+    let more = Button::new("ready-more", t!("firstRun.readyMore").into_owned())
+        .variant(Variant::Ghost)
+        .size(Size::Sm)
+        .on_click(done(Route::Builder { project_id: None }))
+        .into_any_element();
+    let start = Button::new("ready-start", t!("firstRun.readyStart").into_owned())
+        .variant(Variant::Primary)
+        .size(Size::Sm)
+        .on_click(done(Route::Home { project_id: None }))
+        .into_any_element();
     div()
         .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(px(space::X8))
-        .px(px(space::X6))
-        .bg(p.bg_canvas)
-        .text_center()
-        .child(arrival(tone, p))
-        .child(motion::enter_after(
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(space::X2))
-                .max_w(px(520.))
-                .child(
-                    div()
-                        .type_step(TypeScale::Display)
-                        .child(t!("firstRun.readyTitle", name = agent.name).into_owned()),
-                )
-                .child(
-                    div()
-                        .type_step(TypeScale::Lead)
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(p.text_secondary)
-                        .child(t!("firstRun.readyLede").into_owned()),
-                ),
-            "ready-words",
-            READY_WORDS_MS,
-            motion::RISE_MS,
-            12.,
+        .relative()
+        .bg(p.bg_frame)
+        .child(at(tokens::ONB_HERO_TOP, tokens::ONB_COLUMN_W, hero(arrival(tone, p))))
+        .child(at(
+            tokens::ONB_HEAD_TOP,
+            tokens::ONB_HEAD_W,
+            motion::enter_after(
+                head_block(title, t!("firstRun.readyLedeNamed").into_owned(), p),
+                "ready-words",
+                READY_WORDS_MS,
+                motion::RISE_MS,
+                12.,
+            ),
         ))
-        .child(motion::enter_after(
-            div()
-                .flex()
-                .gap(px(space::X2))
-                .child(
-                    Button::new("ready-start", t!("firstRun.readyStart").into_owned())
-                        .variant(Variant::Primary)
-                        .size(Size::Lg)
-                        .on_click(done(Route::Home { project_id: None })),
-                )
-                .child(
-                    Button::new("ready-more", t!("firstRun.readyMore").into_owned())
-                        .variant(Variant::Ghost)
-                        .size(Size::Lg)
-                        .on_click(done(Route::Builder { project_id: None })),
-                ),
-            "ready-actions",
-            READY_WORDS_MS + 160,
-            motion::RISE_MS,
-            12.,
+        .child(at(
+            tokens::ONB_BODY_TOP,
+            tokens::ONB_COLUMN_W,
+            motion::enter_after(tips, "ready-tips", READY_WORDS_MS + 160, motion::RISE_MS, 8.),
         ))
-        .child(motion::enter_after(
-            div()
-                .flex()
-                .flex_wrap()
-                .justify_center()
-                .gap_x(px(space::X8))
-                .gap_y(px(space::X2))
-                .pt(px(space::X6))
-                .border_t_1()
-                .border_color(p.border)
-                .type_size(TypeScale::Body)
-                .text_color(p.text_secondary)
-                .child(t!("firstRun.readyTipMention", handle = handle).into_owned())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X2))
-                        .child(icon(IconName::Inbox, 15.).text_color(p.text_muted))
-                        .child(t!("firstRun.readyTipApprovals").into_owned()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X2))
-                        .child(
-                            div()
-                                .px(px(space::X1_5))
-                                .rounded(px(crate::theme::tokens::RADIUS_TAG))
-                                .border_1()
-                                .border_color(p.border_strong)
-                                .type_size(TypeScale::Small)
-                                .text_color(p.text_muted)
-                                .child("⌘K"),
-                        )
-                        .child(t!("firstRun.readyTipSearch").into_owned()),
-                ),
-            "ready-tips",
-            READY_WORDS_MS + 360,
-            motion::RISE_MS,
-            8.,
+        .child(island(
+            t!("firstRun.stage.ready").into_owned(),
+            STEPS.len(),
+            true,
+            p,
+            window,
+            cx,
         ))
+        .child(footer(Some(more), [Some(start)], p, false))
         .into_any_element()
 }
 
 /// When the ready screen's words rise in: as the face settles on its orbit.
 const READY_WORDS_MS: u64 = 650;
 /// The arrival's stage, the face on it, and how long a ripple takes to fade out.
-const STAGE: f32 = 200.;
-const ARRIVING: f32 = 80.;
+const STAGE: f32 = 160.;
+const ARRIVING: f32 = crate::ui::face::FACE_XL;
 const RIPPLE_MS: u64 = 2400;
 
 /// The new agent arrives (Onb4): its face drops onto an orbit and lands with a little bounce, a dot settles on the
@@ -2156,7 +2656,10 @@ mod tests {
             v.cli_read = true;
             cx.notify();
         });
-        assert!(shows(cx, open.window, "scan-continue"), "everything known: Continue");
+        assert!(
+            shows(cx, open.window, "onboarding-continue"),
+            "everything known: Continue"
+        );
         press(cx, &open, "enter");
         assert_eq!(step(cx, &open), Step::Ask);
 
@@ -2172,7 +2675,7 @@ mod tests {
         press(cx, &open, "left");
         assert_eq!(open.view.read_with(cx, |v, _| v.level), Trust::Ask);
         press(cx, &open, "enter");
-        assert_eq!(step(cx, &open), Step::Place);
+        assert_eq!(step(cx, &open), Step::Perms);
 
         cx.update_window(open.window.into(), |_, window, cx| window.click("onboarding-back", cx))
             .expect("the test window is open");
@@ -2183,8 +2686,7 @@ mod tests {
     /// Finishing makes the agent from the template with the chosen access, names the person and the first workspace,
     /// and hands Home the new agent.
     #[gpui_kit::test]
-    async fn finishing_creates_the_agent_and_names_the_workspace(cx: &mut TestAppContext) {
-        use crate::shell::workspaces::{FIRST, Workspace, Workspaces};
+    async fn finishing_creates_the_agent_for_the_person(cx: &mut TestAppContext) {
         let (url, sent) = testing::recording_engine_with(|s| {
             (s.method == "POST" && s.path == "/api/agents").then(|| {
                 json!({
@@ -2198,17 +2700,6 @@ mod tests {
         });
         let store = testing::store_at(cx, &url, ready);
         let open = open_with(cx, store);
-        cx.update(|cx| {
-            cx.set_global(Workspaces::of(zorel_model::workspaces::Workspaces {
-                workspaces: vec![Workspace {
-                    id: FIRST.into(),
-                    name: "Pessoal".into(),
-                    color: 0,
-                    home: std::env::temp_dir().join("zorel-onboarding-ws"),
-                    created_at: 1.,
-                }],
-            }))
-        });
         let finished: Rc<RefCell<Vec<String>>> = Default::default();
         let sink = finished.clone();
         cx.update(|cx| {
@@ -2223,11 +2714,11 @@ mod tests {
         open.view.update(cx, |v, cx| {
             v.template = Some(TEMPLATES[0]);
             v.level = Trust::Full;
-            v.step = Step::Place;
+            v.perms.folder = None;
+            v.step = Step::Perms;
             cx.notify();
         });
         frame(cx, open.window, |_| ());
-        type_in(cx, &open, |v| v.workspace_name.clone(), "  Casa ");
         open.view.update(cx, |v, cx| v.advance(cx));
         for _ in 0..400 {
             frame(cx, open.window, |_| ());
@@ -2252,8 +2743,71 @@ mod tests {
             open.store.read_with(cx, |s, _| s.agents.iter().any(|a| a.id == "a1")),
             "the store knows it at once"
         );
-        assert_eq!(cx.update(|cx| Workspaces::get(cx).workspaces[0].name.clone()), "Casa");
+        assert_eq!(
+            body["projectId"],
+            serde_json::Value::Null,
+            "no folder chosen, no project"
+        );
         assert_eq!(cx.update(|cx| Prefs::get(cx).person_name.clone()), "Ana");
+    }
+
+    /// A work folder chosen on the permissions step is made a project first, and the agent is made in it.
+    #[gpui_kit::test]
+    async fn a_chosen_folder_becomes_the_agents_project(cx: &mut TestAppContext) {
+        let (url, sent) = testing::recording_engine_with(|s| {
+            match (s.method.as_str(), s.path.as_str()) {
+            ("POST", "/api/projects") => Some(json!({ "id": "p1" }).to_string()),
+            ("POST", "/api/agents") => Some(
+                json!({
+                    "id": "a1", "projectId": "p1", "name": "Duda", "title": "", "description": "", "instructions": "",
+                    "model": "claude-cli/sonnet", "accountId": null, "effort": null, "failover": [], "access": "workspace",
+                    "permissions": { "web": true, "browser": true, "grants": {}, "always": [] }, "archivedAt": null,
+                    "monthlyTokens": null, "replyTokens": null, "memory": "ask", "knowledge": "read", "createdAt": 0
+                })
+                .to_string(),
+            ),
+            _ => None,
+        }
+        });
+        let store = testing::store_at(cx, &url, ready);
+        let open = open_with(cx, store);
+        open.view.update(cx, |v, cx| {
+            v.template = Some(TEMPLATES[0]);
+            v.perms.folder = Some("/work/loja".into());
+            v.step = Step::Perms;
+            cx.notify();
+        });
+        frame(cx, open.window, |_| ());
+        open.view.update(cx, |v, cx| v.advance(cx));
+        for _ in 0..400 {
+            frame(cx, open.window, |_| ());
+            if sent
+                .lock()
+                .expect("the request log")
+                .iter()
+                .any(|s| s.method == "POST" && s.path == "/api/agents")
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let log = sent.lock().expect("the request log").clone();
+        let project = log
+            .iter()
+            .find(|s| s.method == "POST" && s.path == "/api/projects")
+            .expect("the project was made");
+        assert_eq!(project.body["path"], "/work/loja");
+        assert_eq!(project.body["name"], "loja");
+        let agent = log
+            .iter()
+            .find(|s| s.method == "POST" && s.path == "/api/agents")
+            .unwrap_or_else(|| {
+                panic!(
+                    "the agent was made; sent: {:?}",
+                    log.iter().map(|s| (&s.method, &s.path)).collect::<Vec<_>>()
+                )
+            });
+        assert_eq!(agent.body["projectId"], "p1", "the agent works in that project");
     }
 
     /// Skip works on any step: it makes no agent (nothing is sent to the engine), keeps the name typed so far, and
@@ -2297,31 +2851,6 @@ mod tests {
         assert!(
             cx.update(|cx| Prefs::get(cx).first_run_skipped),
             "the first run is not shown again"
-        );
-    }
-
-    /// Left empty, the first workspace is called Local.
-    #[gpui_kit::test]
-    async fn an_empty_workspace_name_is_local(cx: &mut TestAppContext) {
-        use crate::shell::workspaces::{FIRST, Workspace, Workspaces};
-        let store = ready_store(cx);
-        let open = open_with(cx, store);
-        cx.update(|cx| {
-            cx.set_global(Workspaces::of(zorel_model::workspaces::Workspaces {
-                workspaces: vec![Workspace {
-                    id: FIRST.into(),
-                    name: "Pessoal".into(),
-                    color: 0,
-                    home: std::env::temp_dir().join("zorel-onboarding-ws"),
-                    created_at: 1.,
-                }],
-            }))
-        });
-        frame(cx, open.window, |_| ());
-        open.view.update(cx, |v, cx| v.name_workspace(cx));
-        assert_eq!(
-            cx.update(|cx| Workspaces::get(cx).workspaces[0].name.clone()),
-            t!("workspaces.firstName").into_owned()
         );
     }
 
@@ -2391,7 +2920,7 @@ mod tests {
 
     /// "I don't subscribe to anything" → "Use an API key" asks the app for the providers' settings.
     #[gpui_kit::test]
-    async fn no_subscription_leads_to_the_providers_settings(cx: &mut TestAppContext) {
+    async fn an_api_key_leads_to_the_providers_settings(cx: &mut TestAppContext) {
         let store = ready_store(cx);
         let open = open_with(cx, store);
         let asked: Rc<RefCell<Vec<Route>>> = Default::default();
@@ -2407,7 +2936,6 @@ mod tests {
         open.view.update(cx, |v, cx| {
             v.step = Step::Scan;
             v.cli_read = true;
-            v.no_sub = true;
             cx.notify();
         });
         assert!(shows(cx, open.window, "scan-api-key"));
