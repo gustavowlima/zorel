@@ -485,75 +485,173 @@ impl Settings {
             .filter_map(|pr| pr.program)
             .filter(|id| self.cli_update(id))
             .collect();
-        let row = |pr: &'static Provider, s: &ProviderState, cx: &mut Context<Self>| -> AnyElement {
-            let on = s.connected();
-            let (mut hint, mut warning) = summary(pr, s);
-            if pr.program.is_some_and(|id| updates.contains(&id)) {
-                hint = format!("{hint} · {}", t!("cli.updateShort"));
-                warning = true;
+        // What it says under a provider card's name: what it is, and where it stands when that isn't obvious.
+        let blurb = |pr: &'static Provider, s: &ProviderState| -> String {
+            let what = t!(format!("providers.blurb.{}", pr.id)).into_owned();
+            if pr.account.is_none() && pr.key.is_none() {
+                format!("{what} · {}", summary(pr, s).0.to_lowercase())
+            } else {
+                what
             }
-            let action = (!on)
-                .then(|| {
-                    if pr.account.is_some() {
-                        Some(t!("providers.signInAction"))
-                    } else {
-                        pr.key.map(|_| t!("providers.addKey"))
-                    }
-                })
-                .flatten();
-            let open = pr.id;
-            div()
-                .id(SharedString::from(format!("provider-{}", pr.id)))
-                .flex()
-                .items_center()
-                .gap(px(space::X3))
-                .py(px(space::X2_5))
-                .px(px(space::X2))
-                .rounded(px(tokens::RADIUS_ROW))
-                .cursor_pointer()
-                .hover(|d| d.bg(p.bg_control))
-                .child(crate::screens::model_picker::mark(pr.mark, 28., p.text))
-                .child(
+        };
+        let tile = |pr: &'static Provider| crate::screens::model_picker::mark(pr.mark, tokens::CONN_TILE, p.text);
+        // Subscriptions: every signed-in account, in the order Zorel uses them.
+        let mut subscription_rows: Vec<AnyElement> = Vec::new();
+        for (pr, s) in states.iter().filter(|(pr, _)| pr.account.is_some() && pr.key.is_some()) {
+            for a in s.accounts.iter().filter(|a| a.logged_in) {
+                let users = self
+                    .store
+                    .read(cx)
+                    .agents
+                    .iter()
+                    .filter(|x| x.account_id.as_deref() == Some(a.id.as_str()))
+                    .count();
+                let open = pr.id;
+                subscription_rows.push(
                     div()
                         .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
+                        .items_center()
+                        .gap(px(space::X3_5))
+                        .px(px(space::X3))
+                        .py(px(space::X3))
+                        .child(tile(pr))
                         .child(
                             div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(t!(format!("providers.names.{}", pr.id)).into_owned()),
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().font_weight(FontWeight::MEDIUM).truncate().child({
+                                    let name = t!(format!("providers.names.{}", pr.id)).into_owned();
+                                    if a.label == name || a.label.is_empty() {
+                                        name
+                                    } else {
+                                        format!("{name} · {}", a.label)
+                                    }
+                                }))
+                                .child(
+                                    div()
+                                        .type_size(TypeScale::Small)
+                                        .text_color(p.text_muted)
+                                        .truncate()
+                                        .child(crate::i18n::tn("providers.usedBy", users as i64)),
+                                ),
                         )
                         .child(
                             div()
                                 .flex()
+                                .flex_none()
                                 .items_center()
-                                .gap(px(space::X1_5))
-                                .type_size(TypeScale::Body)
-                                .text_color(if warning { p.warning } else { p.text_muted })
-                                .when(on && !warning, |d| {
-                                    d.child(div().size(px(6.)).rounded_full().bg(p.success))
-                                })
-                                .child(div().truncate().child(hint)),
-                        ),
-                )
-                .when_some(action, |d, label| {
-                    d.child(
-                        Button::new(
-                            SharedString::from(format!("provider-act-{}", pr.id)),
-                            label.into_owned(),
+                                .gap(px(space::X1))
+                                .type_size(TypeScale::Small)
+                                .text_color(p.success)
+                                .child(crate::ui::icon::icon(IconName::Check, crate::ui::icon::XS))
+                                .child(t!("providers.isConnected").into_owned()),
                         )
-                        .variant(Variant::Secondary)
-                        .size(Size::Sm)
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_provider(Some(open), cx))),
-                    )
-                })
-                .on_click(cx.listener(move |this, _, _, cx| this.open_provider(Some(open), cx)))
-                .into_any_element()
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("provider-act-{}-{}", pr.id, a.id)),
+                                t!("providers.manage").into_owned(),
+                            )
+                            .variant(Variant::Secondary)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_provider(Some(open), cx))),
+                        )
+                        .into_any_element(),
+                );
+            }
+        }
+        let signed = |pr: &Provider| {
+            pr.key.is_some()
+                && states
+                    .iter()
+                    .any(|(x, s)| x.id == pr.id && s.accounts.iter().any(|a| a.logged_in))
         };
-        let (on, off): (Vec<_>, Vec<_>) = states.iter().partition(|(_, s)| s.connected());
-        let on_rows: Vec<AnyElement> = on.iter().map(|(pr, s)| row(pr, s, cx)).collect();
-        let off_rows: Vec<AnyElement> = off.iter().map(|(pr, s)| row(pr, s, cx)).collect();
+        // The others: a card each, its one action in the corner.
+        let cards: Vec<AnyElement> = states
+            .iter()
+            .filter(|(pr, _)| !signed(pr))
+            .map(|(pr, s)| {
+                let pr: &'static Provider = pr;
+                let warning = summary(pr, s).1 || pr.program.is_some_and(|id| updates.contains(&id));
+                let hint = blurb(pr, s);
+                let label = if s.connected() {
+                    t!("providers.manage")
+                } else if pr.account.is_some() {
+                    t!("providers.signInAction")
+                } else if pr.key.is_some() {
+                    t!("providers.addKey")
+                } else {
+                    t!("providers.checkAgain")
+                };
+                let open = pr.id;
+                crate::ui::layout::card(p)
+                    .id(SharedString::from(format!("provider-{}", pr.id)))
+                    .p(px(space::X4))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::X4))
+                    .child(
+                        div().flex().items_start().justify_between().child(tile(pr)).child(
+                            Button::new(
+                                SharedString::from(format!("provider-act-{}", pr.id)),
+                                label.into_owned(),
+                            )
+                            .variant(Variant::Secondary)
+                            .size(Size::Xs)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_provider(Some(open), cx))),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(t!(format!("providers.names.{}", pr.id)).into_owned()),
+                            )
+                            .child(
+                                div()
+                                    .type_size(TypeScale::Small)
+                                    .text_color(if warning { p.warning } else { p.text_muted })
+                                    .child(hint),
+                            ),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        // API keys: the two vendors with a subscription, each with its key's state and the move that fits.
+        let key_rows: Vec<AnyElement> = states
+            .iter()
+            .filter(|(pr, _)| pr.account.is_some() && pr.key.is_some())
+            .map(|(pr, s)| {
+                let set = s.key.as_ref().is_some_and(|k| k.set);
+                let open = pr.id;
+                row(
+                    t!(format!("providers.vendors.{}", pr.id)).into_owned(),
+                    if set {
+                        t!("providers.keyKept").into_owned()
+                    } else {
+                        t!("providers.noKeyShort").into_owned()
+                    },
+                    Button::new(
+                        SharedString::from(format!("provider-key-{}", pr.id)),
+                        if set {
+                            t!("providers.replaceKey")
+                        } else {
+                            t!("providers.addKey")
+                        }
+                        .into_owned(),
+                    )
+                    .variant(Variant::Secondary)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_provider(Some(open), cx)))
+                    .into_any_element(),
+                    p,
+                )
+            })
+            .collect();
         let retry = (self.providers.keys_failed || self.providers.clis_failed).then(|| {
             let view = cx.entity().downgrade();
             crate::ui::layout::retry_row(
@@ -566,17 +664,69 @@ impl Settings {
             )
             .into_any_element()
         });
+        let cli = self.cli_section("claude", window, cx);
+        let two_columns = |cards: Vec<AnyElement>| {
+            let mut left = Vec::new();
+            let mut right = Vec::new();
+            for (i, c) in cards.into_iter().enumerate() {
+                if i % 2 == 0 { left.push(c) } else { right.push(c) }
+            }
+            div()
+                .flex()
+                .items_start()
+                .gap(px(space::X3))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(space::X3))
+                        .children(left),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(space::X3))
+                        .children(right),
+                )
+        };
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
+            .gap(px(space::X6))
             .children(retry)
-            .when(!on_rows.is_empty(), |d| {
-                d.child(list(t!("providers.connected").into_owned(), on_rows, ROW_INSET, p))
+            .when(!subscription_rows.is_empty(), |d| {
+                d.child(crate::ui::layout::section_note(
+                    p,
+                    t!("providers.subscriptions").into_owned(),
+                    t!("providers.subscriptionsNote").into_owned(),
+                    None,
+                    card(subscription_rows, ROW_INSET, p),
+                ))
             })
-            .when(!off_rows.is_empty(), |d| {
-                d.child(list(t!("providers.others").into_owned(), off_rows, ROW_INSET, p))
+            .when(!cards.is_empty(), |d| {
+                d.child(crate::ui::layout::section_note(
+                    p,
+                    t!("providers.others").into_owned(),
+                    String::new(),
+                    None,
+                    two_columns(cards),
+                ))
             })
+            .when(!key_rows.is_empty(), |d| {
+                d.child(crate::ui::layout::section_note(
+                    p,
+                    t!("providers.apiKeys").into_owned(),
+                    t!("providers.apiKeysNote").into_owned(),
+                    None,
+                    card(key_rows, space::X3, p),
+                ))
+            })
+            .child(cli)
             .into_any_element()
     }
 
