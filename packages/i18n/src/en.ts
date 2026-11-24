@@ -146,10 +146,6 @@ export const en = {
     placeholder: "Ask anything, or call a teammate with @",
     todayFailed: "Couldn't load right now.",
     sum: { pending: "Waiting for you", working: "Working now", agents: "Agents on your team" },
-    badge: {
-      pending: { one: "1 pending", other: "{count} pending" },
-      working: { one: "1 working", other: "{count} working" }
-    },
     start: {
       title: "Start here",
       hint: "Ask the way you'd ask a person. Tap an idea to fill the box:",

@@ -145,10 +145,6 @@ export const part1 = {
     placeholder: "Peça qualquer coisa, ou chame alguém do time com @",
     todayFailed: "Não deu para carregar agora.",
     sum: { pending: "Esperando você", working: "Trabalhando agora", agents: "Agentes no seu time" },
-    badge: {
-      pending: { one: "{count} pendência", other: "{count} pendências" },
-      working: { one: "{count} trabalhando", other: "{count} trabalhando" }
-    },
     start: {
       title: "Comece por aqui",
       hint: "Peça do jeito que você pediria a uma pessoa. Toque numa ideia para preencher a caixa:",

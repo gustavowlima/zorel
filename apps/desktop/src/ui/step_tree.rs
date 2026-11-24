@@ -92,24 +92,16 @@ pub fn list(children: Vec<AnyElement>) -> Div {
     div().flex().flex_col().children(children)
 }
 
-/// What a row's glyph and title say about how it went.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Tone {
-    Default,
-    Danger,
-    Warning,
-}
-
 pub struct Row {
     pub key: String,
     pub icon: AnyElement,
-    pub tone: Tone,
+    /// A step that did not go through reads quieter than one that did.
+    pub dim: bool,
     pub title: String,
     /// After the title, quiet: how long, that it failed or waits.
     pub facts: Vec<AnyElement>,
     /// The command, path or URL, shown on hover.
     pub hint: Option<String>,
-    pub last: bool,
     pub open: bool,
     /// The row opens to `body` (None: nothing to open).
     pub on_toggle: Option<Action>,
@@ -135,11 +127,7 @@ impl Row {
                     .flex_none()
                     .max_w(relative(0.6))
                     .truncate()
-                    .text_color(if self.tone == Tone::Default {
-                        p.text
-                    } else {
-                        p.text_secondary
-                    })
+                    .text_color(if self.dim { p.text_secondary } else { p.text })
                     .child(self.title),
             )
             .children(self.hint.filter(|h| h.chars().any(char::is_alphanumeric)).map(|hint| {

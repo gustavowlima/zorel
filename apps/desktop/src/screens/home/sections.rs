@@ -1,5 +1,5 @@
 // Home's sections under the box (design spec, phases 1–2): Pendências (the first two decided in place), Working now,
-// the brief ("Since your last brief"), the badges beside the greeting and "Start here". Which of them show, and how, is
+// the brief ("Since your last brief"), "Start here". Which of them show, and how, is
 // decided in zorel_model::home::feed; the brief's rules (dots, which page a run opens) in zorel_model::home::brief.
 // This file only draws a decided state and sends the person's presses on.
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
@@ -232,22 +232,6 @@ impl Home {
                 Route::Agents,
                 cx,
             ))
-    }
-
-    pub(super) fn badges(&self, p: &Palette, f: &Facts) -> Vec<AnyElement> {
-        if !f.lists_loaded {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        if f.waiting > 0 {
-            let label = tn("home.badge.pending", f.waiting as i64);
-            out.push(layout::badge(p, "badge-pending", p.warning, label).into_any_element());
-        }
-        if f.working > 0 {
-            let label = tn("home.badge.working", f.working as i64);
-            out.push(layout::badge(p, "badge-working", p.accent, label).into_any_element());
-        }
-        out
     }
 
     // The first two approvals and questions, decided here; all of them in Pendências.

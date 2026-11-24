@@ -4,7 +4,7 @@
 // column on the page width, everything on its left edge.
 // - zorel_model::home::feed decides what shows under the box (skeletons, a failed brief, sections, or "Start here"),
 //   as a pure function;
-// - sections.rs draws each section and the badges;
+// - sections.rs draws each section;
 // - scope.rs is the project / who-answers picker, its own view inside the composer's bar.
 // - your_day.rs is Your day (the time zone, the day start, quiet hours), which Settings › General shows.
 use zorel_model::home::{activity::Activity, feed};
@@ -442,7 +442,6 @@ impl Home {
         let choice = self.choice(cx);
         self.model.update(cx, |m, cx| m.set_value(choice, cx));
         let facts = self.facts(cx);
-        let badges = self.badges(p, &facts);
         let summary = (scope == Scope::All && facts.lists_loaded).then(|| self.summary(p, &facts, cx));
         let decided = feed_in(scope, facts);
         let ideas_too = scope == Scope::All && !matches!(decided, HomeFeed::StartHere);
@@ -486,35 +485,19 @@ impl Home {
                         .gap(px(space::X4))
                         .child(
                             // On the column's left edge, like everything under it: one axis for the screen. The
-                            // badges sit on the title's line, at the right.
-                            div()
-                                .flex()
-                                .items_end()
-                                .justify_between()
-                                .gap(px(space::X3))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .items_start()
-                                        .gap(px(space::X2))
-                                        .min_w_0()
-                                        .when(scope == Scope::All, |d| {
-                                            d.child(
-                                                div().type_step(Step::Small).text_color(p.text_muted).child(greeting),
-                                            )
-                                        })
-                                        // --text-display (GPUI has no letter-spacing for its -0.03em).
-                                        .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_none()
-                                        .items_center()
-                                        .gap(px(space::X1_5))
-                                        .children(badges),
-                                ),
+                            div().flex().items_end().justify_between().gap(px(space::X3)).child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .items_start()
+                                    .gap(px(space::X2))
+                                    .min_w_0()
+                                    .when(scope == Scope::All, |d| {
+                                        d.child(div().type_step(Step::Small).text_color(p.text_muted).child(greeting))
+                                    })
+                                    // --text-display (GPUI has no letter-spacing for its -0.03em).
+                                    .child(div().type_step(Step::Display).child(t!("home.title").into_owned())),
+                            ),
                         )
                         .child(self.composer.clone())
                         .children(summary),
