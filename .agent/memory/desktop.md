@@ -328,3 +328,11 @@ updated: 2026-11-22
 
 - Don't test the start card through the app shell: its brief never loads there (no engine), so Home shows the loading sections instead. Test it on Home with `today` and `store.loaded` set (sections.rs test).
 - Don't translate or re-key "Skip": `firstRun.skip` is in packages/i18n (the source) and exported; never edit `apps/desktop/locales/*.json` by hand.
+
+## canvas parity (spec 029, 2026-11-24)
+- The desktop is being brought to the Doop canvas QCZDK_vZug screen by screen; status, method and backlog are in `specs/029-canvas-parity/README.md` (read it before touching a screen's look). The canvas wins over DESIGN.md, which is not yet updated.
+- Check on the running app with `apps/desktop/scripts/visual/` (throwaway engine and profile; `ZOREL_CONFIG_DIR` always set). Never type into a message box there: the throwaway engine still reaches the person's Claude/Codex sign-ins and a message spends their subscription (it happened once, 2026-11-24).
+- Tokens: black ground `bg_frame`, island panel `bg_canvas` (#0c0c0e), card `bg_surface` (#111112), signal blue #0a84ff, controls and segments are pills (`RADIUS_CONTROL` 999), rows 24, cards 20, dialogs 24, panel 24 (`RADIUS_PANEL`). Display 36/40 bold; first-run headline `Step::Headline` 30/35 bold.
+- First run (six steps): Hello, AIs (`Step::Scan`), First agent, Trust, Permissions (`Step::Perms`), then the ready screen; grid constants are `tokens::ONB_*`. Shared pieces in `onboarding.rs`: `row`, `card_rows`, `ok_badge`, `island`, `footer`, `at`/`hero`/`head_block`.
+- Shared controls changed: `Select::pill()` (settings rows), the quiet `Segmented` is the ScreenTabs capsule, `Settings::top_search` lives in the top bar (key handling is `on_find_key`), Zorel's face is lavender.
+
