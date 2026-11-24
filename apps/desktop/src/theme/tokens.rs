@@ -93,7 +93,8 @@ pub const DARK: Palette = Palette {
     control_active: rgba(1.0, 1.0, 1.0, 0.2),
     bg_hover: rgba(1.0, 1.0, 1.0, 0.05),
     bg_field: rgba(0.8235, 0.8392, 0.9412, 0.035),
-    bg_code: rgba(0.0549, 0.0627, 0.0784, 1.0),
+    // Neutral, the prototype's faint fill (white 5%): code and output read as a wash of the panel, not a tinted box.
+    bg_code: rgba(1.0, 1.0, 1.0, 0.05),
     border: rgba(1.0, 1.0, 1.0, 0.09),
     border_strong: rgba(1.0, 1.0, 1.0, 0.14),
     select: rgba(1.0, 1.0, 1.0, 0.08),
