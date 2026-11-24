@@ -142,7 +142,7 @@ impl Row {
                     })
                     .child(self.title),
             )
-            .children(self.hint.map(|hint| {
+            .children(self.hint.filter(|h| h.chars().any(char::is_alphanumeric)).map(|hint| {
                 div()
                     .flex_1()
                     .min_w_0()

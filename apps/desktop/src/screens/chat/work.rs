@@ -160,14 +160,9 @@ impl Feed {
                 .enumerate()
                 .map(|(n, s)| self.stored_step(&format!("{key}-{n}"), s, n == last, window, cx))
                 .collect();
-            // Open, the steps sit in one card under the head (the prototype's), the trunk running inside it.
+            // Open, the steps are plain lines under the head, indented a step (no card around them).
             motion::enter(
-                crate::ui::layout::card(p)
-                    .rounded(px(tokens::RADIUS_CARD))
-                    .px(px(space::X3_5))
-                    .py(px(space::X2_5))
-                    .mt(px(space::X1_5))
-                    .child(step_tree::list(rows)),
+                div().pt(px(space::X1)).pl(px(space::X1)).child(step_tree::list(rows)),
                 SharedString::from(format!("fold-{key}")),
                 motion::MENU_IN_MS,
                 4.,
@@ -380,78 +375,74 @@ impl Feed {
         );
         let list = open.then(|| {
             let n = group.len();
-            // The steps sit in one card under the head, the same as a finished reply's.
-            crate::ui::layout::card(p)
-                .px(px(space::X3_5))
-                .py(px(space::X2_5))
-                .mt(px(space::X1_5))
-                .child(step_tree::list(
-                    group
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| {
-                            let (tone, fact) = match s.status {
-                                WorkStepStatus::Waiting => (
-                                    step_tree::Tone::Warning,
-                                    Some((t!("activity.waiting").into_owned(), p.warning)),
-                                ),
-                                WorkStepStatus::Error => (
-                                    step_tree::Tone::Danger,
-                                    Some((t!("activity.failedStep").into_owned(), p.danger)),
-                                ),
-                                WorkStepStatus::Refused => (
-                                    step_tree::Tone::Warning,
-                                    Some((t!("activity.refusedStep").into_owned(), p.warning)),
-                                ),
-                                _ => (
-                                    step_tree::Tone::Default,
-                                    s.duration_ms
-                                        .filter(|ms| *ms >= 1000.)
-                                        .map(|ms| (format::duration(ms, format::lang()), p.text_dim)),
-                                ),
-                            };
-                            let mark: AnyElement = match s.status {
-                                WorkStepStatus::Running => disc(
-                                    Loader::new(SharedString::from(format!("live-step-{}", s.id)))
-                                        .size(icon::XS)
-                                        .into_any_element(),
-                                    p.bg_control,
-                                ),
-                                WorkStepStatus::Waiting => disc(
-                                    icon(IconName::Clock, icon::XS).text_color(p.warning).into_any_element(),
-                                    p.wait_soft,
-                                ),
-                                WorkStepStatus::Error => status_disc(&StepStatus::Error, p),
-                                WorkStepStatus::Refused => status_disc(&StepStatus::Refused, p),
-                                _ => status_disc(&StepStatus::Ok, p),
-                            };
-                            motion::enter(
-                                div().child(
-                                    step_tree::Row {
-                                        key: format!("live-{}", s.id),
-                                        icon: mark,
-                                        tone,
-                                        title: s.title.clone(),
-                                        facts: fact
-                                            .map(|(f, c)| div().text_color(c).child(f).into_any_element())
-                                            .into_iter()
-                                            .collect(),
-                                        hint: (!s.detail.is_empty() && s.detail != s.title).then(|| s.detail.clone()),
-                                        last: i + 1 == n,
-                                        open: false,
-                                        on_toggle: None,
-                                        body: Vec::new(),
-                                    }
-                                    .render(window, cx),
-                                ),
-                                SharedString::from(format!("live-step-in-{}", s.id)),
-                                motion::ENTER_MS,
-                                4.,
-                            )
-                            .into_any_element()
-                        })
-                        .collect(),
-                ))
+            // The steps are plain lines under the head, the same as a finished reply's.
+            div().pt(px(space::X1)).pl(px(space::X1)).child(step_tree::list(
+                group
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| {
+                        let (tone, fact) = match s.status {
+                            WorkStepStatus::Waiting => (
+                                step_tree::Tone::Warning,
+                                Some((t!("activity.waiting").into_owned(), p.warning)),
+                            ),
+                            WorkStepStatus::Error => (
+                                step_tree::Tone::Danger,
+                                Some((t!("activity.failedStep").into_owned(), p.danger)),
+                            ),
+                            WorkStepStatus::Refused => (
+                                step_tree::Tone::Warning,
+                                Some((t!("activity.refusedStep").into_owned(), p.warning)),
+                            ),
+                            _ => (
+                                step_tree::Tone::Default,
+                                s.duration_ms
+                                    .filter(|ms| *ms >= 1000.)
+                                    .map(|ms| (format::duration(ms, format::lang()), p.text_dim)),
+                            ),
+                        };
+                        let mark: AnyElement = match s.status {
+                            WorkStepStatus::Running => disc(
+                                Loader::new(SharedString::from(format!("live-step-{}", s.id)))
+                                    .size(icon::XS)
+                                    .into_any_element(),
+                                p.bg_control,
+                            ),
+                            WorkStepStatus::Waiting => disc(
+                                icon(IconName::Clock, icon::XS).text_color(p.warning).into_any_element(),
+                                p.wait_soft,
+                            ),
+                            WorkStepStatus::Error => status_disc(&StepStatus::Error, p),
+                            WorkStepStatus::Refused => status_disc(&StepStatus::Refused, p),
+                            _ => status_disc(&StepStatus::Ok, p),
+                        };
+                        motion::enter(
+                            div().child(
+                                step_tree::Row {
+                                    key: format!("live-{}", s.id),
+                                    icon: mark,
+                                    tone,
+                                    title: s.title.clone(),
+                                    facts: fact
+                                        .map(|(f, c)| div().text_color(c).child(f).into_any_element())
+                                        .into_iter()
+                                        .collect(),
+                                    hint: (!s.detail.is_empty() && s.detail != s.title).then(|| s.detail.clone()),
+                                    last: i + 1 == n,
+                                    open: false,
+                                    on_toggle: None,
+                                    body: Vec::new(),
+                                }
+                                .render(window, cx),
+                            ),
+                            SharedString::from(format!("live-step-in-{}", s.id)),
+                            motion::ENTER_MS,
+                            4.,
+                        )
+                        .into_any_element()
+                    })
+                    .collect(),
+            ))
         });
         div().flex().flex_col().child(head).children(list).into_any_element()
     }
