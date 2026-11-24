@@ -1128,6 +1128,8 @@ export const en = {
     measuring: "Measuring…",
     cleanFailed: "Couldn't clean {name}. Try again.",
     otherHint: "Other: logs, caches and settings files.",
+    otherShort: "logs, caches, backups",
+    canFreeNote: "· {size} can be freed",
     categories: {
       workspaces: "Project copies",
       attachments: "Attachments",

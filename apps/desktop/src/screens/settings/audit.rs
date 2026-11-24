@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use gpui_kit::{
     assets::IconName,
-    component::input::{Input, InputEvent, InputState},
+    component::input::{InputEvent, InputState},
     prelude::FluentBuilder,
     *,
 };
@@ -23,7 +23,6 @@ use crate::{
     ui::{
         button::{Button, Size, Variant},
         date_range::DateRangeField,
-        icon::icon,
         layout,
         select::{self, Select, SelectOption},
         space,
@@ -262,12 +261,6 @@ impl Settings {
             .items_center()
             .gap(px(space::X2))
             .child(div().w(px(220.)).child(kind))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(space::X8 * 4.))
-                    .child(crate::ui::field::search(Input::new(&search).appearance(false), p)),
-            )
             .child(days)
             .children(clear);
         let data = match self.audit.page.clone() {
@@ -322,7 +315,7 @@ impl Settings {
             .into_iter()
             .map(|(day, list_)| {
                 let rows: Vec<AnyElement> = list_.iter().map(|e| self.audit_row(e, p, window, cx)).collect();
-                list(day, rows, space::X3 + 24. + space::X3, p).into_any_element()
+                list(day, rows, space::X3 + space::X8 + space::X3, p).into_any_element()
             })
             .collect();
         let (total, size, page) = (
@@ -332,54 +325,43 @@ impl Settings {
         );
         let shown = data["entries"].as_array().map_or(0, Vec::len) as i64;
         let pages = ((total + size - 1) / size).max(1);
+        let range = (total > 0).then(|| {
+            div().flex_none().type_size(Step::Body).text_color(p.text_muted).child(
+                t!(
+                    "audit.range",
+                    first = page * size + 1,
+                    last = page * size + shown,
+                    total = total
+                )
+                .into_owned(),
+            )
+        });
+        // Newer and older pages, at the foot (the prototype's two chips).
         let pager = (total > size).then(|| {
             div()
                 .flex()
                 .items_center()
-                .justify_between()
+                .justify_end()
+                .gap(px(space::X1_5))
                 .child(
-                    div().type_size(Step::Body).text_color(p.text_muted).child(
-                        t!(
-                            "audit.range",
-                            first = page * size + 1,
-                            last = page * size + shown,
-                            total = total
-                        )
-                        .into_owned(),
-                    ),
+                    Button::new("audit-newer", t!("audit.newer").into_owned())
+                        .variant(Variant::Ghost)
+                        .size(Size::Sm)
+                        .disabled(page == 0)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.audit.number = (this.audit.number - 1).max(0);
+                            this.load_audit(cx);
+                        })),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::X1))
-                        .child(
-                            Button::new("audit-newer", t!("audit.newer").into_owned())
-                                .icon(IconName::ChevronLeft)
-                                .variant(Variant::Ghost)
-                                .size(Size::Sm)
-                                .disabled(page == 0)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.audit.number = (this.audit.number - 1).max(0);
-                                    this.load_audit(cx);
-                                })),
-                        )
-                        .child(
-                            div()
-                                .type_size(Step::Body)
-                                .text_color(p.text_muted)
-                                .child(t!("audit.pageOf", page = page + 1, pages = pages).into_owned()),
-                        )
-                        .child(
-                            Button::new("audit-older", t!("audit.older").into_owned())
-                                .variant(Variant::Ghost)
-                                .size(Size::Sm)
-                                .disabled(page + 1 >= pages)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.audit.number += 1;
-                                    this.load_audit(cx);
-                                })),
-                        ),
+                    Button::new("audit-older", t!("audit.older").into_owned())
+                        .variant(Variant::Secondary)
+                        .size(Size::Sm)
+                        .disabled(page + 1 >= pages)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.audit.number += 1;
+                            this.load_audit(cx);
+                        })),
                 )
         });
         let empty = blocks.is_empty().then(|| {
@@ -402,7 +384,15 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X5))
-            .child(filters)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(space::X3))
+                    .child(filters)
+                    .children(range),
+            )
             .children(empty)
             .children(blocks)
             .children(pager)
@@ -433,7 +423,6 @@ impl Settings {
             Some(s) => s.to_string(),
         };
         let changes: Vec<Value> = e["changes"].as_array().cloned().unwrap_or_default();
-        let inline = !changes.is_empty() && (action.ends_with("updated") || action.ends_with("renamed"));
         let store = self.store.read(cx);
         let who = match e["actor"]["type"].as_str() {
             Some("user") => t!("audit.byYou").into_owned(),
@@ -449,164 +438,152 @@ impl Settings {
         };
         let at = e["at"].as_f64().unwrap_or(0.);
         let toggle = id.clone();
-        div()
-            .flex()
-            .items_start()
-            .gap(px(space::X3))
-            .px(px(space::X3))
-            .py(px(space::X3))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(24.))
-                    .rounded(px(crate::theme::tokens::RADIUS_TAG))
-                    .bg(bg)
-                    .child(icon(glyph, 13.).text_color(fg)),
-            )
+        let outcome = e["outcome"].as_str().unwrap_or("success");
+        let (mark, tone) = match outcome {
+            "success" => (IconName::Check, p.success),
+            "denied" => (IconName::X, p.warning),
+            _ => (IconName::X, p.danger),
+        };
+        let meta = [
+            Some(who),
+            Some(format::clock(at, format::lang())),
+            e["reason"].as_str().map(str::to_string),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        let detail = |label: String, value: Div| {
+            div()
+                .flex()
+                .gap(px(space::X4))
+                .child(div().w(px(112.)).flex_none().text_color(p.text_muted).child(label))
+                .child(value.flex_1().min_w_0().text_color(p.text))
+        };
+        // What it recorded: the fields before → after (the old value struck through), or the target when nothing changed.
+        let rows: Vec<Div> = if changes.is_empty() {
+            vec![detail(
+                t!("audit.target").into_owned(),
+                div().child(format!(
+                    "{} · {}",
+                    e["target"]["type"].as_str().unwrap_or(""),
+                    e["target"]["id"].as_str().unwrap_or("")
+                )),
+            )]
+        } else {
+            changes
+                .iter()
+                .map(|c| {
+                    let before = shown(&c["before"]);
+                    let value = div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(px(space::X1_5))
+                        .when(before != "—", |d| {
+                            d.child(div().text_color(p.danger).line_through().child(before.clone()))
+                                .child(
+                                    crate::ui::icon::icon(IconName::ArrowRight, crate::ui::icon::XS)
+                                        .text_color(p.text_muted),
+                                )
+                        })
+                        .child(shown(&c["after"]));
+                    detail(field_name(c["field"].as_str().unwrap_or("")), value)
+                })
+                .collect()
+        };
+        let details = div()
+            .pt(px(space::X2))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(space::X1))
-                    .child(div().text_color(p.text_secondary).child(sentence))
-                    .when(inline, |d| {
-                        d.children(changes.iter().map(|c| {
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_x(px(space::X1_5))
-                                .type_size(Step::Body)
-                                .child(
-                                    div()
-                                        .text_color(p.text_muted)
-                                        .child(format!("{}:", field_name(c["field"].as_str().unwrap_or("")))),
-                                )
-                                .child(
-                                    div()
-                                        .max_w(px(240.))
-                                        .truncate()
-                                        .text_color(p.text_muted)
-                                        .line_through()
-                                        .child(shown(&c["before"])),
-                                )
-                                .child(icon(IconName::ArrowRight, 12.).text_color(p.text_muted))
-                                .child(
-                                    div()
-                                        .max_w(px(240.))
-                                        .truncate()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(shown(&c["after"])),
-                                )
-                        }))
-                    })
-                    .when_some(e["reason"].as_str(), |d, r| {
-                        d.child(
-                            div()
-                                .type_size(Step::Small)
-                                .text_color(p.text_muted)
-                                .child(r.to_string()),
-                        )
-                    })
+                    .gap(px(space::X1_5))
+                    .px(px(space::X4))
+                    .py(px(space::X3))
+                    .rounded(px(theme::tokens::RADIUS_BLOCK))
+                    .bg(p.bg_control)
+                    .type_size(Step::Small)
+                    .children(rows),
+            )
+            .into_any_element();
+        // Opens and closes in place: the height springs, the details fade with it.
+        let key = format!("audit-{id}");
+        let height = self.audit.collapse.height(&key, open, window, cx);
+        let view = cx.entity().downgrade();
+        let folded = self.audit.collapse.wrap(&key, height, vec![details], move |cx| {
+            let _ = view.update(cx, |_, cx| cx.notify());
+        });
+        div()
+            .id(SharedString::from(format!("audit-row-{id}")))
+            .role(Role::Button)
+            .aria_expanded(open)
+            .cursor_pointer()
+            .flex()
+            .flex_col()
+            .px(px(space::X3))
+            .py(px(space::X3))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.audit.open.remove(&toggle) {
+                    this.audit.open.insert(toggle.clone());
+                }
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
                     .child(
                         div()
                             .flex()
+                            .flex_none()
                             .items_center()
-                            .gap(px(space::X2))
-                            .type_size(Step::Body)
-                            .text_color(p.text_muted)
-                            .child(who)
-                            .child(
-                                Button::new(
-                                    SharedString::from(format!("audit-details-{id}")),
-                                    t!("audit.details").into_owned(),
-                                )
-                                .icon(if open {
-                                    IconName::ChevronUp
-                                } else {
-                                    IconName::ChevronDown
-                                })
-                                .variant(Variant::Ghost)
-                                .size(Size::Xs)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if !this.audit.open.remove(&toggle) {
-                                        this.audit.open.insert(toggle.clone());
-                                    }
-                                    cx.notify();
-                                })),
-                            ),
+                            .justify_center()
+                            .size(px(space::X8))
+                            .rounded_full()
+                            .bg(bg)
+                            .child(crate::ui::icon::icon(glyph, crate::ui::icon::MD).text_color(fg)),
                     )
-                    .child({
-                        let detail = |label: String, value: String| {
-                            div()
-                                .flex()
-                                .gap(px(space::X4))
-                                .child(div().w(px(112.)).flex_none().text_color(p.text_muted).child(label))
-                                .child(div().flex_1().min_w_0().text_color(p.text_secondary).child(value))
-                        };
-                        let details = div()
-                            .pt(px(space::X1))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().font_weight(FontWeight::MEDIUM).child(sentence))
                             .child(
                                 div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(space::X2))
-                                    .p(px(space::X3))
-                                    .rounded(px(theme::tokens::RADIUS_CARD))
-                                    .bg(p.bg_control)
-                                    .type_size(Step::Body)
-                                    .children(changes.iter().map(|c| {
-                                        let before = shown(&c["before"]);
-                                        let value = if before == "—" {
-                                            shown(&c["after"])
-                                        } else {
-                                            format!("{before} → {}", shown(&c["after"]))
-                                        };
-                                        detail(field_name(c["field"].as_str().unwrap_or("")), value)
-                                    }))
-                                    .when_some(e["reason"].as_str(), |d, r| {
-                                        d.child(detail(t!("audit.reason").into_owned(), r.to_string()))
-                                    })
-                                    .child(detail(
-                                        t!("audit.outcome").into_owned(),
-                                        t!(format!("audit.outcomes.{}", e["outcome"].as_str().unwrap_or("success")))
-                                            .into_owned(),
-                                    ))
-                                    .child(detail(
-                                        t!("audit.target").into_owned(),
-                                        format!(
-                                            "{} · {}",
-                                            e["target"]["type"].as_str().unwrap_or(""),
-                                            e["target"]["id"].as_str().unwrap_or("")
-                                        ),
-                                    ))
-                                    .child(detail(
-                                        t!("audit.when").into_owned(),
-                                        format::time(at, format::now_ms(), format::lang()),
-                                    )),
-                            )
-                            .into_any_element();
-                        // Opens and closes in place: the height springs, the details fade with it.
-                        let key = format!("audit-{id}");
-                        let height = self.audit.collapse.height(&key, open, window, cx);
-                        let view = cx.entity().downgrade();
-                        self.audit.collapse.wrap(&key, height, vec![details], move |cx| {
-                            let _ = view.update(cx, |_, cx| cx.notify());
-                        })
-                    }),
+                                    .type_size(Step::Small)
+                                    .text_color(p.text_muted)
+                                    .truncate()
+                                    .child(meta),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(space::X1))
+                            .type_size(Step::Small)
+                            .text_color(tone)
+                            .child(crate::ui::icon::icon(mark, crate::ui::icon::XS))
+                            .child(t!(format!("audit.outcomes.{outcome}")).into_owned()),
+                    )
+                    .child(
+                        crate::ui::icon::icon(
+                            if open {
+                                IconName::ChevronUp
+                            } else {
+                                IconName::ChevronRight
+                            },
+                            crate::ui::icon::SM,
+                        )
+                        .text_color(p.text_muted),
+                    ),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .type_size(Step::Body)
-                    .text_color(p.text_muted)
-                    .child(format::clock(at, format::lang())),
-            )
+            .child(div().pl(px(space::X8 + space::X3)).child(folded))
             .into_any_element()
     }
 }

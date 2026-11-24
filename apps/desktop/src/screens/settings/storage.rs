@@ -129,10 +129,12 @@ impl Settings {
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        let overview = div()
+        let overview = crate::ui::layout::card(p)
+            .px(px(space::X6))
+            .py(px(space::X5))
             .flex()
             .flex_col()
-            .gap(px(space::X5))
+            .gap(px(space::X4))
             .child(
                 div()
                     .flex()
@@ -179,8 +181,8 @@ impl Settings {
                 div()
                     .grid()
                     .grid_cols(2)
-                    .gap_x(px(space::X10))
-                    .gap_y(px(space::X3))
+                    .gap_x(px(space::X6))
+                    .gap_y(px(space::X2))
                     .children(parts.iter().map(|(id, b)| {
                         div()
                             .flex()
@@ -188,29 +190,15 @@ impl Settings {
                             .gap(px(space::X2))
                             .type_size(Step::Body)
                             .child(div().size(px(8.)).flex_none().rounded_full().bg(color(id, p)))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(p.text_secondary)
-                                    .child(t!(format!("storage.categories.{id}")).into_owned()),
-                            )
-                            .child(format::bytes(*b))
-                            .child(
-                                div()
-                                    .w(px(36.))
-                                    .text_right()
-                                    .text_color(p.text_muted)
-                                    .child(format::percent(share(*b))),
-                            )
+                            .child(div().flex_1().min_w_0().truncate().text_color(p.text_secondary).child(
+                                if id == "other" {
+                                    format!("{} · {}", t!("storage.categories.other"), t!("storage.otherShort"))
+                                } else {
+                                    t!(format!("storage.categories.{id}")).into_owned()
+                                },
+                            ))
+                            .child(div().font_weight(FontWeight::MEDIUM).child(format::bytes(*b)))
                     })),
-            )
-            .child(
-                div()
-                    .type_size(Step::Body)
-                    .text_color(p.text_dim)
-                    .child(t!("storage.otherHint").into_owned()),
             );
         // By project: each one's share of everything, as a meter and in numbers.
         let projects: Vec<AnyElement> = r["projects"]
@@ -219,54 +207,20 @@ impl Settings {
             .flatten()
             .map(|pr| {
                 let b = pr["bytes"].as_f64().unwrap_or(0.);
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X4))
-                    .px(px(space::X3))
-                    .py(px(space::X3))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .w(px(200.))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(pr["name"].as_str().unwrap_or("").to_string()),
-                            )
-                            .child(
-                                div()
-                                    .type_size(Step::Small)
-                                    .text_color(p.text_muted)
-                                    .child(tn("storage.chatsIn", pr["chats"].as_i64().unwrap_or(0))),
-                            ),
-                    )
-                    .child(
-                        div().flex_1().h(px(6.)).rounded_full().bg(p.bg_control).child(
-                            div()
-                                .h_full()
-                                .rounded_full()
-                                .bg(p.series_1)
-                                .w(relative(share(b) as f32)),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .w(px(80.))
-                            .child(format::bytes(b))
-                            .child(
-                                div()
-                                    .type_size(Step::Body)
-                                    .text_color(p.text_muted)
-                                    .child(format::percent(share(b))),
-                            ),
-                    )
-                    .into_any_element()
+                let named = pr["id"].as_str().is_some();
+                meter_row(
+                    if named {
+                        IconName::Folder
+                    } else {
+                        IconName::MessageCircle
+                    },
+                    pr["name"].as_str().unwrap_or("").to_string(),
+                    tn("storage.chatsIn", pr["chats"].as_i64().unwrap_or(0)),
+                    format::bytes(b),
+                    format::percent(share(b)),
+                    share(b),
+                    p,
+                )
             })
             .collect();
         let store = self.store.read(cx);
@@ -291,38 +245,25 @@ impl Settings {
                     tn("storage.messages", c["messages"].as_i64().unwrap_or(0)),
                 ]
                 .join(" · ");
+                let b = c["bytes"].as_f64().unwrap_or(0.);
+                let largest = r["chats"][0]["bytes"].as_f64().unwrap_or(b).max(1.);
+                let (project, rest) = hint.split_once(" · ").unwrap_or((hint.as_str(), ""));
                 div()
                     .id(SharedString::from(format!("storage-chat-{id}")))
                     .role(Role::Button)
                     .aria_label(title.clone())
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X3))
-                    .px(px(space::X3))
-                    .py(px(space::X2_5))
-                    .rounded(px(theme::tokens::RADIUS_ROW))
                     .cursor_pointer()
+                    .rounded(px(theme::tokens::RADIUS_ITEM))
                     .hover(|d| d.bg(p.bg_control))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().truncate().child(title))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_size(Step::Body)
-                                    .text_color(p.text_muted)
-                                    .child(hint),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .type_size(Step::Body)
-                            .child(format::bytes(c["bytes"].as_f64().unwrap_or(0.))),
-                    )
+                    .child(meter_row(
+                        IconName::MessageCircle,
+                        title,
+                        rest.to_string(),
+                        format::bytes(b),
+                        project.to_string(),
+                        b / largest,
+                        p,
+                    ))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(super::SettingsEvent::Navigate(Route::Chat {
                             id: id.clone(),
@@ -347,13 +288,12 @@ impl Settings {
                 let b = c["bytes"].as_f64().unwrap_or(0.);
                 let name = t!(format!("storage.cleanups.{id}")).into_owned();
                 Some(row(
-                    name.clone(),
+                    format!("{name} · {}", format::bytes(b)),
                     t!(format!("storage.cleanups.{id}Hint")).into_owned(),
                     div()
                         .flex()
                         .items_center()
                         .gap(px(space::X3))
-                        .child(format::bytes(b))
                         .child(
                             Button::new(
                                 SharedString::from(format!("clean-{id}")),
@@ -436,44 +376,47 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::X8))
+            .gap(px(space::X6))
             .child(overview)
-            .when(!projects.is_empty(), |d| {
-                d.child(list(t!("storage.projects").into_owned(), projects, space::X3, p))
+            .when(!projects.is_empty() || !chats.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(space::X3))
+                        .child(div().flex_1().min_w_0().child(list(
+                            t!("storage.projects").into_owned(),
+                            projects,
+                            space::X3,
+                            p,
+                        )))
+                        .when(!chats.is_empty(), |d| {
+                            d.child(div().flex_1().min_w_0().child(list(
+                                t!("storage.largestChats").into_owned(),
+                                chats,
+                                space::X3,
+                                p,
+                            )))
+                        }),
+                )
             })
-            .when(!chats.is_empty(), |d| {
-                d.child(list(t!("storage.largestChats").into_owned(), chats, space::X3, p))
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X2))
-                    .child(list(t!("storage.cleanUp").into_owned(), cleanups, space::X3, p))
-                    .child(
-                        div()
-                            .type_size(Step::Body)
-                            .text_color(p.text_muted)
-                            .child(if freeable > 0. {
-                                t!("storage.canFree", size = format::bytes(freeable)).into_owned()
-                            } else {
-                                t!("storage.nothing").into_owned()
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X2))
-                    .child(list(t!("storage.move.title").into_owned(), move_rows, space::X3, p))
-                    .child(
-                        div()
-                            .type_size(Step::Body)
-                            .text_color(p.text_dim)
-                            .child(t!("storage.move.hint").into_owned()),
-                    ),
-            )
+            .child(crate::ui::layout::section_note(
+                p,
+                t!("storage.cleanUp").into_owned(),
+                if freeable > 0. {
+                    t!("storage.canFreeNote", size = format::bytes(freeable)).into_owned()
+                } else {
+                    t!("storage.nothing").into_owned()
+                },
+                None,
+                super::card(cleanups, space::X3, p),
+            ))
+            .child(div().flex().flex_col().gap(px(space::X2)).child(list(
+                t!("storage.move.title").into_owned(),
+                move_rows,
+                space::X3,
+                p,
+            )))
             .when_some(self.storage.failed.clone(), |d, e| {
                 d.child(div().type_size(Step::Body).text_color(p.danger).child(e))
             })
@@ -577,4 +520,58 @@ impl Settings {
         })
         .detach();
     }
+}
+
+/// One line of a storage list (the prototype's usage row): an icon, the name over a muted line, the size over a muted
+/// note, and a capsule meter under them, `fill` of the way across (0 to 1).
+fn meter_row(
+    glyph: IconName,
+    name: String,
+    detail: String,
+    size: String,
+    note: String,
+    fill: f64,
+    p: &Palette,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .px(px(space::X3))
+        .py(px(space::X3))
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(space::X3))
+                .child(crate::ui::icon::icon(glyph, crate::ui::icon::MD).text_color(p.text_muted))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().font_weight(FontWeight::MEDIUM).child(name))
+                        .child(div().type_size(Step::Small).text_color(p.text_muted).child(detail)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .items_end()
+                        .child(div().font_weight(FontWeight::MEDIUM).tabular_nums().child(size))
+                        .child(div().type_size(Step::Small).text_color(p.text_muted).child(note)),
+                ),
+        )
+        .child(
+            div().h(px(space::X1_5)).rounded_full().bg(p.bg_control).child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(p.accent)
+                    .w(relative(fill.clamp(0., 1.) as f32)),
+            ),
+        )
+        .into_any_element()
 }

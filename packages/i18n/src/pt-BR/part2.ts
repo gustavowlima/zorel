@@ -270,6 +270,8 @@ export const part2 = {
     measuring: "Medindo…",
     cleanFailed: "Não foi possível limpar {name}. Tente de novo.",
     otherHint: "Outros: logs, caches e arquivos de configuração.",
+    otherShort: "logs, caches, backups",
+    canFreeNote: "· é possível liberar {size}",
     categories: {
       workspaces: "Cópias do projeto",
       attachments: "Anexos",

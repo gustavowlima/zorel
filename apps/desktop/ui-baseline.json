@@ -266,9 +266,8 @@
   "src/screens/settings/audit.rs": {
     "px(112.)": 1,
     "px(220.)": 1,
-    "px(24.)": 1,
-    "px(240.)": 2,
-    "px(theme::tokens::RADIUS_CARD)": 1
+    "px(space::X8 + space::X3)": 1,
+    "px(theme::tokens::RADIUS_BLOCK)": 1
   },
   "src/screens/settings/channels.rs": {
     "px(220.)": 1,
@@ -308,12 +307,8 @@
   "src/screens/settings/storage.rs": {
     "px(0.)": 1,
     "px(2.)": 1,
-    "px(200.)": 1,
-    "px(36.)": 1,
-    "px(6.)": 1,
     "px(8.)": 2,
-    "px(80.)": 1,
-    "px(theme::tokens::RADIUS_ROW)": 1
+    "px(theme::tokens::RADIUS_ITEM)": 1
   },
   "src/screens/sidebar.rs": {
     "px(-0.5)": 1,
