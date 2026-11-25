@@ -1129,7 +1129,7 @@ mod tests {
     fn chat(id: &str, agents: &[&str]) -> Chat {
         serde_json::from_value(json!({
             "id": id, "projectId": null, "agentIds": agents, "title": "Ideas", "parentId": null, "accountId": null,
-            "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "", "modelPinned": false, "summaryUntil": 0,
+            "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "", "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0,
             "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
             "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))

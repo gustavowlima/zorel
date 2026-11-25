@@ -520,10 +520,7 @@ impl FlowEditor {
         let node = e.get("nodeId").and_then(Value::as_str).map(str::to_string);
         let message = match tag {
             "FlowConflict" => t!("flows.conflict").into_owned(),
-            "FlowInvalid" | "RoutineInvalid" => e
-                .get("message")
-                .and_then(Value::as_str)
-                .map_or_else(|| t!("flows.saveFailed").into_owned(), str::to_string),
+            "FlowInvalid" | "RoutineInvalid" => err.message().unwrap_or_else(|| t!("flows.saveFailed").into_owned()),
             _ => t!("flows.saveFailed").into_owned(),
         };
         if node.is_some() {

@@ -30,11 +30,13 @@ pub enum Down {
 }
 
 /// Which shell a socket opens: a new one, a new one that runs a project script (`Run`, the script's name), or a session
-/// the engine already has (`Session`, reattached with its recent screen).
+/// the engine already has (`Session`, reattached with its recent screen), or a new one in an agent's worktree of the
+/// channel (`Worktree`, the agent's id).
 pub enum Attach {
     New,
     Run(String),
     Session(String),
+    Worktree(String),
 }
 
 /// Opens (or reattaches to) a shell of `chat`; frames go up on the sender, what happens comes down on the receiver.
@@ -47,10 +49,11 @@ pub fn connect(
 ) -> (mpsc::UnboundedSender<Up>, mpsc::UnboundedReceiver<Down>) {
     let (up_tx, mut up_rx) = mpsc::unbounded_channel::<Up>();
     let (down_tx, down_rx) = mpsc::unbounded_channel::<Down>();
-    let (mut session, mut run) = match attach {
-        Attach::New => (None, None),
-        Attach::Run(name) => (None, Some(name)),
-        Attach::Session(id) => (Some(id), None),
+    let (mut session, mut run, mut agent) = match attach {
+        Attach::New => (None, None, None),
+        Attach::Run(name) => (None, Some(name), None),
+        Attach::Session(id) => (Some(id), None, None),
+        Attach::Worktree(id) => (None, None, Some(id)),
     };
     runtime::spawn(async move {
         let mut size = size;
@@ -61,6 +64,8 @@ pub fn connect(
                 query.push_str(&format!("&session={id}"));
             } else if let Some(name) = &run {
                 query.push_str(&format!("&run={}", crate::http::uri_encode(name)));
+            } else if let Some(id) = &agent {
+                query.push_str(&format!("&agent={}", crate::http::uri_encode(id)));
             }
             let Ok(req) = http.socket(&query) else { break };
             let socket = match tokio_tungstenite::connect_async(req).await {
@@ -101,6 +106,7 @@ pub fn connect(
                                 tries = 0;
                                 session = Some(id.to_string());
                                 run = None;
+                                agent = None;
                                 let n = v["n"].as_u64().unwrap_or(1) as u32;
                                 let _ = down_tx.send(Down::Attached { id: id.to_string(), n });
                                 let _ = sink

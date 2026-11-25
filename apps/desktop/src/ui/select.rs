@@ -107,11 +107,15 @@ pub struct Select {
     selected: String,
     /// Shown before the choice in the trigger (the project's folder).
     prefix: Option<IconName>,
+    /// Names the choice in the trigger ("Canal:" before "Todos"), so two filters that read the same stay apart.
+    lead: Option<SharedString>,
     /// The combobox field's placeholder when nothing is chosen (default "Search…").
     search: Option<SharedString>,
     on_pick: OnPick,
     /// A form's field (the text fields' wash, hairline and height, the row's width), not a quiet toolbar choice.
     filled: bool,
+    /// A filled field that shares its row with another (Início and Fim): it takes the room it's given, no minimum.
+    shrinks: bool,
     /// A setting's choice (the prototype's pill): the control fill, no line and no chevron, at the small control height.
     pill: bool,
 }
@@ -119,6 +123,13 @@ pub struct Select {
 impl Select {
     pub fn filled(mut self) -> Self {
         self.filled = true;
+        self
+    }
+
+    /// A filled field that may be narrower than a pill (two side by side in a dialog).
+    pub fn shrinks(mut self) -> Self {
+        self.filled = true;
+        self.shrinks = true;
         self
     }
 
@@ -141,15 +152,22 @@ impl Select {
             options,
             selected: selected.into(),
             prefix: None,
+            lead: None,
             search: None,
             on_pick,
             filled: false,
+            shrinks: false,
             pill: false,
         }
     }
 
     pub fn prefix(mut self, icon: IconName) -> Self {
         self.prefix = Some(icon);
+        self
+    }
+
+    pub fn lead(mut self, text: impl Into<SharedString>) -> Self {
+        self.lead = Some(text.into());
         self
     }
 
@@ -418,6 +436,7 @@ impl RenderOnce for Select {
         let pointer = motion::pointer(&lit_id, window, cx);
         let lit = pointer.read(cx).hovered || open;
         let filled = self.filled;
+        let shrinks = self.shrinks;
         // A combobox is a text field: the field's tone and hairline at the select's height.
         let pill = self.pill && !searchable;
         let field_tone = (filled || searchable) && !pill;
@@ -501,7 +520,8 @@ impl RenderOnce for Select {
                 if filled {
                     // Full width of a form; never narrower than a pill, so one in a row's control slot (which sizes to
                     // its content) keeps its shape, closed and open.
-                    return r.w_full().min_w(px(layout::PILL_NARROW_W)).h(px(tokens::FIELD_H));
+                    let r = r.w_full().h(px(tokens::FIELD_H));
+                    return if shrinks { r } else { r.min_w(px(layout::PILL_NARROW_W)) };
                 }
                 // A ghost combobox keeps its closed width while open, so the field doesn't jump.
                 r.h(px(tokens::CONTROL_H_SM)).max_w(px(256.)).when(searchable, |r| {
@@ -518,6 +538,7 @@ impl RenderOnce for Select {
             .type_size(Step::Body)
             .text_color(fg)
             .when_some(self.prefix, |r, icon_name| r.child(icon(icon_name, icon::MD)))
+            .when_some(self.lead, |r, lead| r.child(div().flex_none().child(lead)))
             .child(shown)
             .when(!typed.is_empty(), |r| {
                 let state = state.clone();

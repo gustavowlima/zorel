@@ -70,6 +70,7 @@
     "projects": "Projetos",
     "chats": "Conversas",
     "noChats": "Nenhuma conversa ainda",
+    "noChannels": "Nenhum canal ainda",
     "chatsHint": "Conversas fora de projetos",
     "emptyProjects": "Projetos reúnem conversas, arquivos e uma equipe",
     "addProject": "Adicionar projeto",
@@ -85,7 +86,7 @@
     "usageKey": "Chave de API: cobrada por uso",
     "usageNoLimits": "Nenhum limite lido ainda",
     "showMore": {
-      "one": "Mostrar mais 1",
+      "one": "Mostrar mais %{count}",
       "other": "Mostrar mais %{count}"
     },
     "showLess": "Mostrar menos",
@@ -97,7 +98,12 @@
     "waitingIn": {
       "one": "%{count} conversa aguarda você",
       "other": "%{count} conversas aguardam você"
-    }
+    },
+    "emptyProjectStart": "Nenhuma conversa neste projeto · Comece uma",
+    "tasks": "Tarefas",
+    "notifications": "Notificações",
+    "channels": "Canais",
+    "agenda": "Agenda"
   },
   "task": {
     "open": "Abrir a tarefa",
@@ -261,23 +267,23 @@
         "other": "buscou no código %{count} vezes"
       },
       "read": {
-        "one": "leu 1 arquivo",
+        "one": "leu %{count} arquivo",
         "other": "leu %{count} arquivos"
       },
       "edit": {
-        "one": "editou 1 arquivo",
+        "one": "editou %{count} arquivo",
         "other": "editou %{count} arquivos"
       },
       "run": {
-        "one": "executou 1 comando",
+        "one": "executou %{count} comando",
         "other": "executou %{count} comandos"
       },
       "tool": {
-        "one": "usou 1 ferramenta",
+        "one": "usou %{count} ferramenta",
         "other": "usou %{count} ferramentas"
       },
       "delegate": {
-        "one": "consultou 1 colega",
+        "one": "consultou %{count} colega",
         "other": "consultou %{count} colegas"
       }
     },
@@ -414,7 +420,9 @@
     "seeAttachments": "Veja os anexos.",
     "tooBig": "%{name} tem mais de 20 MB.",
     "uploadFailed": "Não foi possível anexar %{name}.",
-    "dropHere": "Solte os arquivos para anexar"
+    "dropHere": "Solte os arquivos para anexar",
+    "placeholderTeam": "Mensagem para %{name} ou @mencione um colega",
+    "attach": "Anexar arquivos"
   },
   "team": {
     "title": "Quem responde",
@@ -485,16 +493,8 @@
     "card": {
       "inChat": "na conversa %{title}"
     },
-    "intro": {
-      "one": "Um pedido espera você. Os agentes param só nas ações que mudam algo.",
-      "many": "%{count} pedidos esperam você. Os agentes param só nas ações que mudam algo."
-    },
     "emptyDesc": "Aprovações e perguntas dos agentes aparecem aqui assim que surgirem.",
-    "title": "Pendências",
     "subtitle": "Os agentes esperam aqui em vez de adivinhar",
-    "all": "Tudo",
-    "approvals": "Aprovações",
-    "questions": "Perguntas",
     "waiting": {
       "one": "%{count} esperando · o resto segue sozinho",
       "other": "%{count} esperando · o resto segue sozinho"
@@ -504,10 +504,19 @@
     "kind": {
       "approval": "Aprovação",
       "question": "Pergunta",
-      "check": "Conferir"
+      "check": "Conferir",
+      "memory": "Memória"
     },
     "empty": "Nenhuma pendência",
-    "emptyHint": "Pedidos aparecem aqui assim que surgem."
+    "emptyHint": "Pedidos aparecem aqui assim que surgem.",
+    "reviewChange": "Revisar a alteração",
+    "betterSkill": "uma versão melhor de uma habilidade",
+    "updatesMemory": "atualiza uma memória",
+    "memories": "Memórias",
+    "proposed": "Sugerida após um resumo",
+    "aboutYou": "Sobre você",
+    "keep": "Manter",
+    "discard": "Descartar"
   },
   "knowledge": {
     "updatesFact": "Uma atualização de memória, com base no que você disse. Abaixo, o que muda.",
@@ -532,8 +541,16 @@
     "sameText": "Já existe outra memória aqui que diz isso. Reescreva ou esqueça uma delas.",
     "saveFailed": "Não foi possível salvar. Tente de novo.",
     "state": {
-      "forgotten": "Esquecida: nunca é enviada ao modelo nem sugerida de novo."
-    }
+      "forgotten": "Esquecida: nunca é enviada ao modelo nem sugerida de novo.",
+      "pending": "Aguardando sua revisão: só chega ao modelo depois que você aprovar."
+    },
+    "improves": "Uma versão melhor de \"%{title}\", sugerida por um agente. Abaixo, o que muda.",
+    "why": "Motivo: %{reason}",
+    "renamed": "Renomeada de \"%{from}\" para \"%{to}\"",
+    "applyImprovement": "Aplicar a alteração",
+    "notEssential": "Nem sempre no contexto",
+    "essentialHint": "Todo agente recebe isto em todas as conversas, antes das memórias mais recentes.",
+    "approve": "Aprovar"
   },
   "scope": {
     "user": "Todas as conversas",
@@ -573,7 +590,9 @@
     "chart": {
       "byModel": "%{metric} por dia, por modelo",
       "byAgent": "%{metric} por dia, por agente",
-      "agent": "%{metric} por dia de %{agent}, por modelo"
+      "agent": "%{metric} por dia de %{agent}, por modelo",
+      "cost": "Custo estimado por dia, por harness",
+      "tokens": "Tokens por dia, por harness"
     },
     "chartHint": "Use as setas para a esquerda e para a direita para mudar de dia",
     "totals": "Totais",
@@ -629,7 +648,19 @@
     "overLimit": "Acima do limite do mês",
     "noLimitShare": "Sem limite · %{share} do período",
     "colReply": "Resposta",
-    "colWhen": "Quando"
+    "colWhen": "Quando",
+    "unpriced": "preço desconhecido",
+    "breakdown": "Detalhamento",
+    "groupBy": "Agrupar por",
+    "byProject": "Projeto",
+    "byAccount": "Conta",
+    "byDay": "Dia",
+    "share": "Participação",
+    "alert": {
+      "one": "%{count} assinatura está em 80% ou mais de um limite",
+      "other": "%{count} assinaturas estão em 80% ou mais de um limite"
+    },
+    "defaultAccount": "Conta padrão"
   },
   "project": {
     "sharedBrowser": "Navegador dos agentes",
@@ -702,7 +733,21 @@
     "deleteTitle": "Excluir o projeto %{name}?",
     "deleteBody": "Os agentes, as conversas e as memórias dele também serão excluídos.",
     "deleteAction": "Excluir projeto",
-    "unsaved": "Alterações não salvas"
+    "unsaved": "Alterações não salvas",
+    "crew": "Quem participa das conversas",
+    "crewHint": "Entram em toda conversa nova deste projeto. Cada mensagem vai para quem tem a ver com o assunto; mencione alguém com @ para chamar direto.",
+    "crewTeams": "Times",
+    "crewNoTeams": "Nenhum time ainda. Crie um na tela Agentes.",
+    "crewAgents": "Agentes",
+    "crewCount": {
+      "one": "As conversas novas começam com %{count} agente.",
+      "other": "As conversas novas começam com %{count} agentes."
+    },
+    "crewEmpty": "Ninguém escolhido: as conversas novas começam com o agente que você usou por último.",
+    "crewFailed": "Não deu para salvar quem participa. Tente de novo.",
+    "crewFull": "No máximo 8",
+    "onlyHere": "Só neste projeto",
+    "withoutFolder": "Criar sem pasta"
   },
   "agent": {
     "identity": "Identidade",
@@ -859,7 +904,9 @@
       "seenByProject": "Visível para os agentes que trabalham em %{name}",
       "saving": "Salvando…",
       "saved": "Salvo",
-      "failed": "Não foi salvo."
+      "failed": "Não foi salvo.",
+      "learnsReview": "Novas memórias aguardam sua revisão em Memória.",
+      "approvalLink": "Revisar ou Desfazer: defina em Memória"
     },
     "know": {
       "title": "Páginas",
@@ -924,7 +971,7 @@
     "zoneSearch": "Buscar cidade, região ou UTC",
     "start": "Seu dia começa",
     "learned": {
-      "one": "Aprendido em 1 dia: por volta das %{time}",
+      "one": "Aprendido em %{count} dia: por volta das %{time}",
       "other": "Aprendido em %{count} dias: por volta das %{time}"
     },
     "notLearned": "Por volta das %{time}, até o Zorel perceber quando você começa",
@@ -1032,8 +1079,14 @@
       "channels": "Fale com o Zorel pelo Telegram",
       "processes": "O que está rodando em segundo plano agora",
       "accounts": "Assinaturas e chaves de API",
-      "appearance": "Tema, idioma e como as conversas mostram o trabalho"
-    }
+      "appearance": "Tema, idioma e como as conversas mostram o trabalho",
+      "servers": "Seus próprios servidores de ferramentas, locais ou remotos"
+    },
+    "local": "Servidores locais e CLIs de agentes",
+    "customServers": "Servidores que você adicionou · os segredos ficam no chaveiro do sistema, nunca no banco do Zorel",
+    "addLocal": "Adicionar servidor local",
+    "addRemote": "Adicionar servidor remoto",
+    "suggestions": "Sugestões"
   },
   "accounts": {
     "intro": "Cada conta entra pelo app oficial do provedor, em uma pasta própria. O Zorel nunca lê nem guarda o login: só mostra quem está conectado. Usar várias assinaturas para contornar limites pode violar os termos do provedor.",
@@ -1080,7 +1133,7 @@
     "subscriptions": "Assinaturas",
     "subscriptionsNote": "· na ordem em que o Zorel usa",
     "usedBy": {
-      "one": "Usado por 1 agente",
+      "one": "Usado por %{count} agente",
       "other": "Usado por %{count} agentes"
     },
     "apiKeys": "Chaves de API",
@@ -1117,11 +1170,11 @@
     "isConnected": "Conectado",
     "notConnected": "Não conectado",
     "agentsUse": {
-      "one": "Usado por 1 agente",
+      "one": "Usado por %{count} agente",
       "other": "Usado por %{count} agentes"
     },
     "andMore": {
-      "one": "%{name} e mais 1",
+      "one": "%{name} e mais %{count}",
       "other": "%{name} e mais %{count}"
     },
     "signIn": "Login",
@@ -1482,7 +1535,7 @@
       "memory": "Memória",
       "ofMemory": "de %{total} neste computador",
       "cores": {
-        "one": "100% equivale ao seu único núcleo",
+        "one": "100% equivale a %{count} núcleo",
         "other": "100% equivale a um dos seus %{count} núcleos"
       },
       "live": "Ao vivo",
@@ -1742,7 +1795,11 @@
     "proposedBy": "Proposta por %{name}",
     "fromChat": "Aprendida em uma conversa",
     "noneYet": "Nenhuma habilidade ainda",
-    "noneYetHint": "Escreva uma, ative uma que você já usa neste computador ou deixe os agentes proporem enquanto trabalham."
+    "noneYetHint": "Escreva uma, ative uma que você já usa neste computador ou deixe os agentes proporem enquanto trabalham.",
+    "waiting": {
+      "one": "%{count} proposta aguardando você",
+      "other": "%{count} propostas aguardando você"
+    }
   },
   "appearance": {
     "accent": "Cor de ação",
@@ -1809,7 +1866,11 @@
       "network": "está inacessível",
       "timeout": "demorou demais para responder"
     },
-    "limitedUntil": "Limite atingido · volta às %{time}"
+    "limitedUntil": "Limite atingido · volta às %{time}",
+    "menu": "Alternativas…",
+    "useAgent": "Usar a lista do agente",
+    "reorder": "Mover alternativa %{n} (arraste ou use Enter e as setas)",
+    "empty": "Sem alternativas: quando o modelo falha, a resposta falha."
   },
   "diff": {
     "comment": "Comentar nestas linhas",
@@ -1828,7 +1889,7 @@
     "pushedCommit": "Enviado",
     "notPushed": "Ainda não enviado",
     "button": {
-      "one": "Git: %{branch}, 1 arquivo alterado",
+      "one": "Git: %{branch}, %{count} arquivo alterado",
       "other": "Git: %{branch}, %{count} arquivos alterados"
     },
     "detached": "Sem branch",
@@ -1851,12 +1912,12 @@
     "write": "Escrever por mim",
     "writing": "Escrevendo…",
     "commit": {
-      "one": "Commitar 1 arquivo",
+      "one": "Commitar %{count} arquivo",
       "other": "Commitar %{count} arquivos"
     },
     "committed": "Commit feito.",
     "push": {
-      "one": "Enviar 1 commit",
+      "one": "Enviar %{count} commit",
       "other": "Enviar %{count} commits"
     },
     "publish": "Publicar branch",
@@ -1953,13 +2014,14 @@
       "other": "%{count} resultados"
     },
     "findInFiles": {
-      "one": "em 1 arquivo",
+      "one": "em %{count} arquivo",
       "other": "em %{count} arquivos"
     },
     "findTruncated": "Mostrando só os primeiros resultados. Refine a busca para ver o resto.",
     "findNone": "Nenhum resultado.",
     "findBadRegex": "Essa expressão regular não é válida.",
-    "findFailed": "Não foi possível buscar nos arquivos. Tente de novo."
+    "findFailed": "Não foi possível buscar nos arquivos. Tente de novo.",
+    "collapse": "Recolher pastas"
   },
   "update": {
     "ready": "O Zorel %{version} está pronto. Reinicie para atualizar",
@@ -2033,7 +2095,15 @@
     "deleted": "excluído",
     "renamed": "renomeado",
     "loadingDiff": "Carregando as alterações…",
-    "turnBy": "%{agent} · %{time}"
+    "turnBy": "%{agent} · %{time}",
+    "run": "Rodar",
+    "starting": "Iniciando…",
+    "runCommand": "Outro comando…",
+    "command": "Comando",
+    "commandPlaceholder": "python manage.py runserver %{port}",
+    "commandHint": "Roda na pasta do projeto em uma porta livre: %{port} é substituído por ela (e PORT é definida).",
+    "runFailed": "Não foi possível iniciar.",
+    "runFailedTitle": "Não iniciou"
   },
   "memory": {
     "intro": "O que os agentes aprenderam com você e com o trabalho. Você revisa ou esquece qualquer item.",
@@ -2075,7 +2145,7 @@
     "knows": "O que ele sabe",
     "openList": "Abrir na lista",
     "linkedTo": {
-      "one": "Ligado a · 1",
+      "one": "Ligado a · %{count}",
       "other": "Ligado a · %{count}"
     },
     "aboutYou": "Sobre você",
@@ -2140,7 +2210,27 @@
     "forgottenHint": "Uma memória esquecida fica guardada como registro para o Zorel não aprendê-la de novo. Excluir de vez permite que ela seja aprendida de novo.",
     "noneHere": "Nenhuma memória aqui ainda",
     "empty": "Nada guardado ainda",
-    "emptyHint": "Os agentes aprendem com suas conversas (o que você disse, nunca os palpites deles), e você também pode ensiná-los aqui."
+    "emptyHint": "Os agentes aprendem com suas conversas (o que você disse, nunca os palpites deles), e você também pode ensiná-los aqui.",
+    "waitsReview": "Aguardando sua revisão",
+    "approval": "Novas memórias",
+    "approvalTitle": "Quando um agente aprende algo",
+    "reviewTitle": "Revisar memórias",
+    "approvalReview": "Esperar minha revisão",
+    "approvalUndo": "Salvar com Desfazer",
+    "approvalHint": "Vale para todo agente que aprende: um fato novo espera por você ou é salvo na hora, com um aviso e Desfazer na conversa. Correções e habilidades sempre esperam.",
+    "waitingParts": "%{fresh} novas, %{old} para confirmar",
+    "newTitle": "Novas",
+    "newHint": "Só chegam aos agentes se você guardar.",
+    "nothingNew": "Nada novo.",
+    "staleTitle": "Ainda vale?",
+    "allConfirmed": "Todas confirmadas recentemente.",
+    "teach": "Ensine aos agentes algo sobre você. Ex.: Prefere PRs pequenos.",
+    "teachLabel": "Ensinar algo sobre você",
+    "wantsToKeep": "%{name} quer guardar isto",
+    "in": "em",
+    "keep": "Guardar",
+    "chipProposed": "Proposto:",
+    "discarded": "Descartada"
   },
   "pages": {
     "format": "Formatar",
@@ -2658,7 +2748,7 @@
     "quietFromTo": "silêncio %{from} – %{to}",
     "change": "Alterar",
     "sideNeeds": {
-      "one": "Pendências · 1",
+      "one": "Pendências · %{count}",
       "other": "Pendências · %{count}"
     },
     "thisWeekTitle": "Esta semana",
@@ -2738,17 +2828,17 @@
     "hint": "O que chegou desde o seu último resumo e o que precisa de você.",
     "since": "Desde %{when}",
     "needs": {
-      "one": "Pendências · 1",
+      "one": "Pendências · %{count}",
       "other": "Pendências · %{count}"
     },
     "needsHint": "Esperando sua resposta para o agente continuar.",
     "found": {
-      "one": "Das suas rotinas · 1",
+      "one": "Das suas rotinas · %{count}",
       "other": "Das suas rotinas · %{count}"
     },
     "foundHint": "Só o que mudou.",
     "quiet": {
-      "one": "Mais 1 execução não encontrou nada novo",
+      "one": "Mais %{count} execução não encontrou nada novo",
       "other": "Mais %{count} execuções não encontraram nada novo"
     },
     "empty": "Nada chegou desde o seu último resumo."
@@ -2809,7 +2899,7 @@
     "web": "pesquisa na web",
     "browser": "o próprio navegador",
     "fallbacks": {
-      "one": "+1 reserva",
+      "one": "+%{count} reserva",
       "other": "+%{count} reservas"
     },
     "fallbacksHint": "Usadas em ordem quando o modelo principal atinge o limite.",
@@ -2856,7 +2946,8 @@
     },
     "option": "Time · %{count}",
     "global": "Global",
-    "scope": "Onde"
+    "scope": "Onde",
+    "move": "Mover %{name}"
   },
   "agents": {
     "zorelDescription": "Monta e ajusta o seu time",
@@ -2907,7 +2998,13 @@
     "notesOf": "nas anotações de %%{name}",
     "inProject": "para o projeto %%{name}",
     "everyone": "para todos os agentes",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "wants": "Quer guardar",
+    "kept": "Guardado",
+    "fact": "Um fato",
+    "skill": "Um procedimento",
+    "why": "Por quê: %%{reason}",
+    "fromChat": "Da conversa %%{title}"
   },
   "servers": {
     "title": "Servidores",
@@ -3243,7 +3340,8 @@
       "agent": "Primeiro agente",
       "trust": "Confiança",
       "permissions": "Permissões",
-      "ready": "Tudo pronto"
+      "ready": "Tudo pronto",
+      "suggestions": "Sugestões"
     },
     "orPress": "ou aperte",
     "aisTitle": "Prazer, %{name}. Achei suas IAs.",
@@ -3422,13 +3520,13 @@
   },
   "mobile": {
     "connect": {
-      "welcomeTitle": "Use o Zorel no celular",
-      "welcomeBody": "Converse com seu time e aprove pedidos de onde estiver.",
+      "welcomeTitle": "Conecte ao seu time",
+      "welcomeBody": "Aponte a câmera para o QR em Ajustes › Celular, no computador.",
       "scan": "Ler o QR do computador",
       "scanHint": "No computador: Ajustes › Celular",
-      "invite": "Recebi um convite",
+      "invite": "Tenho um link de convite",
       "inviteHint": "Toque no link que mandaram para você",
-      "manual": "Digitar o código à mão",
+      "manual": "Digitar o código",
       "cameraTitle": "Aponte para o QR do computador",
       "cameraBody": "Ele aparece em Ajustes › Celular, no Zorel do computador.",
       "allowCamera": "Permitir a câmera",
@@ -3457,13 +3555,13 @@
       "wordsDifferent": "São diferentes",
       "wordsDiffer": "As palavras não batem: este endereço pode não ser do seu time. O celular não foi conectado. Avise quem enviou o convite.",
       "manualTitle": "Digitar o código",
-      "manualBody": "O link do Zorel no computador mostra o endereço e o código.",
+      "manualBody": "No computador, abra Ajustes › Celular para ver o endereço e o código.",
       "address": "Endereço do Zorel",
-      "addressExample": "ex.: http://192.168.0.10:4318/s/…",
+      "addressExample": "zorel.suaempresa.com.br",
       "addressHint": "O computador mostra junto com o código. Na mesma rede Wi-Fi, começa com http://.",
-      "addressInvalid": "Digite o endereço que o computador mostra, como http://192.168.0.10:4318/s/… nesta rede Wi-Fi, ou zorel.suaempresa.com.br.",
+      "addressInvalid": "Digite o endereço seguro (https) do Zorel, como zorel.suaempresa.com.br.",
       "code": "Código",
-      "codeExample": "ex.: K7Q4-M2XB-9TRD",
+      "codeExample": "K7Q4-M2XB-9TRD",
       "inviteManualTitle": "Entrar no time",
       "inviteManualBody": "Digite o código do convite e o endereço que vem com ele.",
       "missing": "Falta: %{fields}",
@@ -3482,7 +3580,10 @@
       "wait": "Tentar de novo em %{count} s",
       "doneTitle": "Tudo certo, %{name}!",
       "doneTitleNoName": "Tudo certo!",
-      "doneBody": "Seu celular está conectado ao time %{team}.",
+      "tipsHeading": "Para começar",
+      "doneComputer": "seu computador",
+      "connectedNow": "Conectado agora",
+      "doneBody": "Seu celular está conectado a %{team}.",
       "start": "Começar",
       "tips": {
         "askTitle": "Peça qualquer coisa",
@@ -3502,7 +3603,10 @@
         "refused": "O Zorel não aceitou este celular. Peça um novo código e tente de novo.",
         "signed_out": "Este celular foi desconectado. Peça um novo convite.",
         "clock": "O relógio deste celular está errado. Deixe a hora automática e tente de novo."
-      }
+      },
+      "looking": "Procurando o código…",
+      "keyStays": "A chave deste celular nunca sai dele.",
+      "suggestFirst": "Primeira vez"
     },
     "removed": {
       "title": "Este celular foi desconectado",
@@ -3520,26 +3624,44 @@
     "routines": {
       "title": "Rotinas",
       "emptyTitle": "Nenhuma rotina ainda",
-      "emptyBody": "As rotinas rodam em um horário ou quando algo chega. Crie-as no computador.",
+      "emptyBody": "Crie no computador, em Rotinas.",
       "on": "Ligada",
       "paused": "Pausada",
       "toggle": "Ligar ou desligar %{name}",
-      "run": "Executar agora",
-      "started": "%{name} começou. Aparece na conversa dela.",
-      "runFailed": "Não deu para iniciar a rotina. Tente de novo.",
+      "run": "Rodar agora",
+      "started": "%{name} começou.",
+      "runFailed": "Não deu para rodar a rotina. Tente de novo.",
       "onTitle": "Ligar %{name}?",
       "offTitle": "Desligar %{name}?",
-      "onBody": "ela volta a rodar no horário dela",
-      "offBody": "ela para de rodar até você ligar de novo",
+      "onBody": "ela volta a rodar nos horários dela.",
+      "offBody": "ela para de rodar até você ligar de novo.",
       "onVerb": "Ligar",
       "offVerb": "Desligar",
-      "failed": "Não deu para carregar as rotinas. Tente de novo mais tarde.",
-      "loading": "Carregando as rotinas"
+      "failed": "Não deu para carregar as rotinas.",
+      "loading": "Carregando as rotinas",
+      "today": "Hoje",
+      "week": "Semana",
+      "all": "Todas",
+      "morning": "Manhã",
+      "afternoon": "Tarde",
+      "event": "Quando algo acontece",
+      "when": {
+        "once": "em %{date}",
+        "monthly": "dia %{day} do mês",
+        "dayStart": "quando seu dia começa",
+        "arrives": "observa novidades",
+        "script": "chamada por um script",
+        "hand": "só quando você roda"
+      },
+      "off": "desligada",
+      "failedAt": "falhou %{age}",
+      "close": "Fechar",
+      "emptyRange": "Nada neste período"
     },
     "settings": {
       "title": "Ajustes",
       "phone": "Celular",
-      "thisPhone": "Este celular",
+      "thisPhone": "Este telefone",
       "thisPhoneOf": "Este celular · %{team}",
       "devices": "Aparelhos",
       "kindPhone": "Celular",
@@ -3548,43 +3670,79 @@
       "revoked": "Revogado",
       "thisDevice": "este celular",
       "failed": "Não deu para carregar os aparelhos. Tente de novo mais tarde.",
-      "loading": "Carregando os aparelhos"
+      "loading": "Carregando os aparelhos",
+      "connection": "Conexão",
+      "online": "Online",
+      "reconnecting": "Reconectando",
+      "computerSub": "Conectado · %{server}",
+      "security": "Segurança",
+      "lock": {
+        "face": "Face ID para aprovar",
+        "fingerprint": "Digital para aprovar",
+        "passcode": "Código para aprovar",
+        "none": "Sem bloqueio neste telefone"
+      },
+      "lockSub": "Commits, envios e comandos",
+      "lockHint": "Sempre pedido antes de uma decisão",
+      "developer": "Desenvolvedor",
+      "disconnect": "Desconectar deste computador",
+      "version": "Zorel %{version}",
+      "versionBuild": "Zorel %{version} · build %{build}"
     },
     "agents": {
       "title": "Agentes",
       "emptyTitle": "Nenhum agente ainda",
-      "emptyBody": "Os agentes entram no time pelo computador e aparecem aqui.",
+      "emptyBody": "Crie um abaixo ou no computador.",
       "talk": "Conversar",
       "starting": "Iniciando…",
       "talkWith": "Conversar com %{name}",
-      "failed": "Não deu para começar a conversa. Tente de novo."
+      "failed": "Não deu para começar a conversa. Tente de novo.",
+      "working": "Trabalhando agora",
+      "team": "Na equipe",
+      "waiting": "Espera você",
+      "new": "Novo agente",
+      "newHint": "Abre uma conversa com o Zorel para criar um",
+      "newPrompt": "Quero criar um novo agente."
     },
     "memory": {
-      "kept": "Mantidas",
+      "kept": "Guardou · %{age}",
       "forgotten": "Esquecidas",
       "forget": "Esquecer",
-      "keep": "Manter",
+      "keep": "Manter de novo",
       "scopeAll": "Todos os agentes veem",
       "scopeAgent": "Só %{name} vê",
       "scopeProject": "Os agentes de %{name} veem",
       "emptyTitle": "Nada guardado ainda",
       "emptyBody": "O que os agentes aprendem com você e com o trabalho aparece aqui.",
       "loading": "Carregando a memória",
-      "failed": "Não deu para carregar a memória",
+      "failed": "Não deu para carregar a memória.",
       "retry": "Tentar de novo",
-      "refused": "Este celular não pode mudar memórias. Decida no computador.",
-      "offline": "Sem conexão. Tente de novo daqui a pouco."
+      "refused": "Decida isto no computador.",
+      "offline": "Não deu para salvar. Confira a conexão.",
+      "title": "Memória",
+      "facts": "Fatos",
+      "skills": "Habilidades",
+      "search": "Buscar na memória",
+      "aboutYou": "Sobre você",
+      "youWrote": "Você escreveu · %{age}",
+      "agentKept": "%{name} guardou · %{age}",
+      "inChat": "em %{chat}",
+      "pinned": "Sempre no contexto",
+      "undo": "Desfazer",
+      "forgetTitle": "Esquecer isto?",
+      "forgetBody": "Os agentes deixam de usar isto.",
+      "noMatch": "Nada encontrado"
     },
     "menu": {
       "button": {
-        "one": "Menu, %{count} pendência",
-        "other": "Menu, %{count} pendências"
+        "one": "Menu do Zorel, %{count} esperando você",
+        "other": "Menu do Zorel, %{count} esperando você"
       },
-      "buttonNone": "Menu",
+      "buttonNone": "Menu do Zorel",
       "close": "Fechar o menu",
       "home": "Início",
-      "pending": "Pendências",
-      "recent": "Recentes",
+      "pending": "Notificações",
+      "recent": "Canais",
       "browser": "Navegador",
       "agents": "Agentes",
       "routines": "Rotinas",
@@ -3597,11 +3755,55 @@
       "disconnect": "Desconectar este celular",
       "disconnectTitle": "Desconectar este celular?",
       "disconnectBody": "Ele esquece %{team}. Remova também no computador, em Ajustes › Celular.",
-      "disconnectConfirm": "Desconectar"
+      "disconnectConfirm": "Desconectar",
+      "connectedTo": "Conectado ao %{team}",
+      "reconnectingTo": "Reconectando ao %{team}…",
+      "tasks": "Tarefas",
+      "newChannel": "Novo canal",
+      "now": "Agora",
+      "places": "Lugares",
+      "line": {
+        "waiting": {
+          "one": "%{count} esperando você",
+          "other": "%{count} esperando você"
+        },
+        "nothingWaiting": "Nada esperando você",
+        "tasks": {
+          "one": "%{count} aberta",
+          "other": "%{count} abertas"
+        },
+        "noTasks": "Nenhuma tarefa aberta",
+        "working": {
+          "one": "%{count} trabalhando agora",
+          "other": "%{count} trabalhando agora"
+        },
+        "channels": {
+          "one": "%{count} canal",
+          "other": "%{count} canais"
+        },
+        "newChannel": "Comece com um agente",
+        "home": "Seu dia",
+        "agents": {
+          "one": "%{count} agente",
+          "other": "%{count} agentes"
+        },
+        "routines": {
+          "one": "%{count} ligada",
+          "other": "%{count} ligadas"
+        },
+        "memory": {
+          "one": "%{count} para revisar",
+          "other": "%{count} para revisar"
+        },
+        "memoryNone": "O que seus agentes sabem",
+        "browser": "As páginas do computador",
+        "agenda": "Reuniões e rotinas do dia"
+      },
+      "agenda": "Agenda"
     },
     "recent": {
-      "title": "Recentes",
-      "emptyTitle": "Nenhuma conversa ainda",
+      "title": "Canais",
+      "emptyTitle": "Nenhum canal ainda",
       "emptyBody": "Comece uma conversa aqui embaixo ou no computador.",
       "offlineTitle": "Sem conexão",
       "offlineBody": "Mostrando o que já estava aqui. Tentando de novo…",
@@ -3610,7 +3812,14 @@
       "untitled": "Nova conversa",
       "by": "%{name}: %{text}",
       "unread": "não lida",
-      "loading": "Carregando as conversas"
+      "loading": "Carregando as conversas",
+      "yesterday": "ontem",
+      "search": "Buscar canais",
+      "noMatch": "Nenhum canal encontrado.",
+      "waiting": "Esperando você",
+      "working": "Trabalhando",
+      "earlier": "Mais cedo",
+      "placeholder": "Nova conversa"
     },
     "home": {
       "title": "Início",
@@ -3643,13 +3852,15 @@
         "message": "Escrever uma mensagem para um cliente",
         "research": "Pesquisar um assunto",
         "ideaHint": "Coloca a ideia na caixa, para enviar ou mudar"
-      }
+      },
+      "needsYou": "Precisa de você",
+      "placeholder": "Peça qualquer coisa ou chame com @"
     },
     "pending": {
-      "title": "Pendências",
+      "title": "Notificações",
       "summary": {
-        "one": "%{count} esperando você · o resto segue sozinho",
-        "other": "%{count} esperando você · o resto segue sozinho"
+        "one": "%{count} esperando por você · o resto segue sozinho",
+        "other": "%{count} esperando por você · o resto segue sozinho"
       },
       "emptyTitle": "Nada esperando por você",
       "emptyBody": "Seus agentes seguem trabalhando. Avisamos quando alguém precisar.",
@@ -3668,7 +3879,7 @@
         "passcode": "%{action} com o código do celular",
         "none": "%{action}"
       },
-      "deny": "Recusar",
+      "deny": "Negar",
       "denyTitle": "Recusar o pedido?",
       "back": "Voltar",
       "confirmPrompt": "Confirme para aprovar o pedido de %{name}",
@@ -3688,7 +3899,16 @@
       "answerOnComputer": "Por enquanto, responda esta pergunta no computador.",
       "keep": "Guardar",
       "discard": "Descartar",
-      "onComputer": "Decida no computador"
+      "onComputer": "Decida no computador",
+      "ended": "Encerradas",
+      "today": "hoje",
+      "more": {
+        "one": "Mais %{count}…",
+        "other": "Mais %{count}…"
+      },
+      "less": "Mostrar menos",
+      "taskDone": "Concluída: %{title}",
+      "taskDropped": "Descartada: %{title}"
     },
     "md": {
       "image": "Imagem · %{alt} · %{host}",
@@ -3736,6 +3956,9 @@
       "failed": "Falhou · toque para ver"
     },
     "chat": {
+      "someoneElse": "outra pessoa",
+      "waitingOn": "Aguardando %{names}",
+      "author": "Escrito por %{name}",
       "tookOver": "%{to} assumiu a conversa",
       "reasonOf": "%{text}. Motivo: %{reason}",
       "quote": "“%{reason}”",
@@ -3759,8 +3982,8 @@
       "finished": "%{name} terminou de responder",
       "waitingYou": "Esperando você",
       "steps": {
-        "one": "%{count} passo",
-        "other": "%{count} passos"
+        "one": "%{count} etapa",
+        "other": "%{count} etapas"
       },
       "openSteps": "Ver o que foi feito",
       "closeSteps": "Esconder o que foi feito",
@@ -3770,7 +3993,13 @@
       "seeBrowser": "Ver o navegador",
       "whatChanged": "O que mudou",
       "gitHint": "Commit, pull request e branch",
-      "terminalHint": "Um shell no computador do time"
+      "terminalHint": "Um shell no computador do time",
+      "workHint": "Mudanças, arquivos e Git",
+      "asksApproval": "%{name} pede sua aprovação",
+      "asksYou": "%{name} tem uma pergunta",
+      "countOf": "%{at} de %{of}",
+      "prev": "Anterior",
+      "next": "Próxima"
     },
     "confirm": {
       "ifConfirm": "Se você confirmar: %{consequence}",
@@ -3866,7 +4095,8 @@
         "up": "↑",
         "down": "↓",
         "selectAll": "⌘A"
-      }
+      },
+      "usingShort": "%{name} está usando"
     },
     "tabOf": "%{name}, aba %{n} de %{count}",
     "work": {
@@ -3959,7 +4189,7 @@
       "commitVerb": "Fazer commit",
       "commitMessage": "Mensagem",
       "pushTitle": {
-        "one": "Enviar 1 commit para %{remote}?",
+        "one": "Enviar %{count} commit para %{remote}?",
         "other": "Enviar %{count} commits para %{remote}?"
       },
       "pushBody": "eles vão para o %{remote}, onde o time vê.",
@@ -3998,7 +4228,38 @@
         "checkout": "Branch trocada."
       },
       "conflict": "Há conflitos no Git.",
-      "gitRefused": "O Git recusou:"
+      "gitRefused": "O Git recusou:",
+      "askResolveUndo": "desfaça as mudanças da resposta das %{time}. Estes arquivos mudaram depois: %{files}.",
+      "askResolveGit": "resolva os conflitos do Git nesta pasta. O Git disse: %{message}",
+      "whatChanged": "O que mudou",
+      "fromBase": "a partir de %{base}",
+      "notCommitted": "Sem commit",
+      "filesCount": {
+        "one": "%{count} arquivo",
+        "other": "%{count} arquivos"
+      },
+      "notSent": "Não enviado",
+      "toRemote": "para %{remote}",
+      "commitsCount": {
+        "one": "%{count} commit",
+        "other": "%{count} commits"
+      },
+      "prNumber": "Pull request #%{number}",
+      "prState": {
+        "open": "Aberto",
+        "merged": "Juntado",
+        "closed": "Fechado"
+      },
+      "commitFiles": {
+        "one": "Fazer commit de %{count} arquivo",
+        "other": "Fazer commit de %{count} arquivos"
+      },
+      "pushCommits": {
+        "one": "Enviar %{count} commit",
+        "other": "Enviar %{count} commits"
+      },
+      "commitNote": "A mensagem do commit é escrita para você. Confirme com o bloqueio do celular.",
+      "commitNoteIos": "A mensagem do commit é escrita para você. Confirme com o Face ID."
     },
     "terminal": {
       "title": "Terminal",
@@ -4013,7 +4274,7 @@
         "refused": "recusado"
       },
       "devOnlyTitle": "O terminal vem com as ferramentas de dev",
-      "devOnlyBody": "Ligue no menu: Ferramentas de dev.",
+      "devOnlyBody": "Ligue em Ajustes: Ferramentas de dev.",
       "intro": "Um shell no computador do time, na pasta %{folder}.",
       "busy": "algo rodando",
       "idle": "parado",
@@ -4062,9 +4323,100 @@
         "pipe": "|",
         "tilde": "~",
         "slash": "/"
-      }
+      },
+      "command": "Digite um comando"
     },
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "tasks": {
+      "title": "Tarefas",
+      "suggestions": "Com base na sua atividade",
+      "suggestionsNote": "só você vê",
+      "start": "Iniciar",
+      "hide": "Ocultar",
+      "startFailed": "Não deu para iniciar.",
+      "loading": "Carregando as tarefas",
+      "failed": "Não foi possível carregar as tarefas.",
+      "emptyTitle": "Nenhuma tarefa aberta",
+      "emptyBody": "Quando um agente assume um trabalho, ele aparece aqui.",
+      "tab": {
+        "today": "Hoje",
+        "all": "Todas",
+        "scheduled": "Agendados"
+      },
+      "group": {
+        "yourTurn": "Sua vez",
+        "needsYou": "Precisa de você",
+        "blocked": "Bloqueadas",
+        "working": "Trabalhando",
+        "waitingAgent": "Aguardando agente",
+        "queued": "Na fila",
+        "done": "Concluídas"
+      },
+      "review": "Revisar",
+      "conclude": "Concluir",
+      "concludeFailed": "Não foi possível concluir. Tente de novo.",
+      "by": "%{agent} · %{chat}",
+      "scheduledEmpty": "Nenhuma rotina agendada",
+      "next": "Próxima: %{time}"
+    },
+    "channel": {
+      "new": "Novo canal",
+      "newName": "Nome",
+      "newWho": "Quem participa?",
+      "newOnlyMe": "Só eu",
+      "newOnlyMeHint": "Privado. Só você vê e usa.",
+      "newMembers": "Adicionar membros",
+      "newMembersHint": "Compartilhado. Os membros veem e pedem trabalho.",
+      "newPeople": "Membros",
+      "newChosen": "%{count} escolhidos",
+      "newCreate": "Criar canal",
+      "newFailed": "Não deu para criar o canal.",
+      "newNoAgent": "Ainda não há um agente para responder nele.",
+      "options": "Opções do canal",
+      "optionsWaiting": "Opções do canal, algo espera você",
+      "here": "Neste canal",
+      "private": "Privado",
+      "tasks": "Tarefas",
+      "browser": "Navegador",
+      "members": "Membros",
+      "changes": "Alterações",
+      "files": "Arquivos",
+      "terminal": "Terminal",
+      "noFolder": "Sem pasta",
+      "loading": "Carregando o canal",
+      "shared": "Compartilhado"
+    },
+    "agenda": {
+      "title": "Agenda",
+      "sub": {
+        "one": "%{day} · %{count} reunião",
+        "other": "%{day} · %{count} reuniões"
+      },
+      "next": "A seguir",
+      "in": "em %{time}",
+      "now": "agora",
+      "later": "Mais tarde",
+      "earlier": "Mais cedo",
+      "all": "O dia",
+      "join": "Entrar",
+      "empty": "Nada neste dia",
+      "source": "Da sua %{connector} · só você vê",
+      "connectTitle": "Conecte sua agenda",
+      "connectBody": "Entre na sua agenda em Ajustes › Conectores no computador. O Zorel lê só a sua conta.",
+      "failed": "Não consegui ler sua agenda: %{error}",
+      "loadFailed": "Não consegui ler a agenda",
+      "meeting": "Reunião",
+      "people": "Pessoas",
+      "link": "Link da chamada",
+      "notFound": "Esta reunião não está mais na sua agenda.",
+      "answer": {
+        "accepted": "Aceitou",
+        "declined": "Recusou",
+        "tentative": "Talvez",
+        "needsAction": "Sem resposta"
+      },
+      "routine": "Rotina"
+    }
   },
   "phone": {
     "intro": "Aprove pedidos, responda e acompanhe o time de onde estiver.",
@@ -4115,5 +4467,281 @@
     "hexInvalid": "Digite a cor como #rrggbb.",
     "fitted": "Ajustada para %{hex} para os olhos continuarem legíveis.",
     "use": "Usar"
+  },
+  "tasks": {
+    "title": "Tarefas",
+    "tabs": {
+      "today": "Hoje",
+      "all": "Todas",
+      "scheduled": "Agendados"
+    },
+    "view": {
+      "name": "Exibição",
+      "list": "Lista",
+      "board": "Quadro"
+    },
+    "filter": {
+      "channel": "Canal",
+      "agent": "Agente",
+      "everyone": "Todos",
+      "is": "%{name}: %{value}"
+    },
+    "open": {
+      "one": "%{count} aberta",
+      "other": "%{count} abertas"
+    },
+    "group": {
+      "needs": "Precisa de você",
+      "blocked": "Bloqueadas",
+      "yours": "Sua vez",
+      "working": "Trabalhando agora",
+      "waiting": "Aguardando outro agente",
+      "queued": "Na fila",
+      "done": "Concluídas"
+    },
+    "state": {
+      "needs": "Precisa de você",
+      "blocked": "Bloqueada",
+      "yours": "Sua vez",
+      "working": "Trabalhando",
+      "waiting": "Aguardando",
+      "queued": "Na fila",
+      "done": "Concluída"
+    },
+    "yoursNote": "o agente terminou, falta você revisar",
+    "review": "Revisar",
+    "markDone": "Marcar como concluída",
+    "seeRequest": "Ver pedido",
+    "byYou": "pedida por você",
+    "by": "pedida por %{name}",
+    "finished": "terminou há %{age}",
+    "openFor": "aberta há %{age}",
+    "empty": "Nenhuma tarefa aberta",
+    "emptyDesc": "Quando um agente recebe um trabalho, ele aparece aqui.",
+    "scheduledEmpty": "Nenhuma rotina agendada",
+    "nextRun": "próxima execução %{when}",
+    "noNext": "sem próxima execução",
+    "dropDone": "Soltar para concluir",
+    "dropReopen": "Soltar para reabrir",
+    "suggestions": "Com base na sua atividade",
+    "suggestionsNote": "das suas contas, só você vê",
+    "suggestStart": "Iniciar",
+    "suggestHide": "Ocultar",
+    "suggestFailed": "Não deu para iniciar.",
+    "suggestionCount": {
+      "one": "%{count} sugestão",
+      "other": "%{count} sugestões"
+    },
+    "movesAlone": "Muda sozinha",
+    "dropRefused": "As colunas mudam sozinhas conforme o agente trabalha. Arraste para Concluídas para fechar.",
+    "seeAll": "Ver todas"
+  },
+  "notifications": {
+    "title": "Notificações",
+    "tabs": {
+      "all": "Tudo",
+      "unread": "Não lidas"
+    },
+    "waiting": "Esperando você",
+    "waitingNote": "decida aqui ou abra onde pediu",
+    "today": "Hoje",
+    "markAllRead": "Marcar tudo como lido",
+    "unread": "Não lida",
+    "finished": "%{agent} terminou %{title}",
+    "dropped": "%{title} foi descartada",
+    "expired": "O pedido de %{agent} expirou",
+    "empty": "Nada por aqui ainda"
+  },
+  "channel": {
+    "new": "Novo canal",
+    "name": "Nome",
+    "project": "Projeto",
+    "projectNone": "Nenhum",
+    "projectHint": "Os agentes e a pasta do projeto entram no canal.",
+    "noProjectHint": "Sem projeto, os agentes trabalham numa pasta vazia do Zorel.",
+    "who": "Quem participa?",
+    "onlyMe": "Só eu",
+    "onlyMeHint": "Privado. Só você vê e usa.",
+    "addMembers": "Adicionar membros",
+    "addMembersHint": "Compartilhado. Os membros veem e pedem trabalho.",
+    "people": "Membros",
+    "chosen": "%{count} escolhidos",
+    "searchPeople": "Buscar pessoas da equipe",
+    "outside": "Fora do projeto %{name}: verá só este canal",
+    "localNote": "Neste computador os canais são privados: só você. Para canais com outras pessoas, conecte um servidor de equipe.",
+    "create": "Criar canal",
+    "failed": "Não deu para criar o canal.",
+    "noAgent": "Ainda não há um agente para responder nele.",
+    "private": "Privado",
+    "shared": {
+      "one": "Compartilhado · %{count} pessoa",
+      "other": "Compartilhado · %{count} pessoas"
+    },
+    "panel": {
+      "title": "Membros",
+      "people": {
+        "one": "%{count} pessoa",
+        "other": "%{count} pessoas"
+      },
+      "agents": {
+        "one": "%{count} agente",
+        "other": "%{count} agentes"
+      },
+      "addPerson": "Adicionar pessoa",
+      "addHint": "Marque para adicionar. Desmarcar tira do canal.",
+      "peopleHeading": "Pessoas",
+      "agentsHeading": "Agentes",
+      "you": "Você",
+      "owner": "Dono",
+      "member": "Membro",
+      "makeOwner": "Tornar dono",
+      "makeMember": "Tornar membro",
+      "remove": "Tirar do canal",
+      "fromProject": "do projeto %{name}",
+      "note": "Membros veem todo o histórico e pedem trabalho aos agentes. Cada pedido usa as contas de quem pediu, e só essa pessoa decide as aprovações dele.",
+      "failed": "Não deu para mudar as pessoas.",
+      "more": "Mais ações para %{name}",
+      "leave": "Sair do canal"
+    }
+  },
+  "worktrees": {
+    "tab": "Worktrees",
+    "summary": {
+      "one": "%{count} worktree neste canal",
+      "other": "%{count} worktrees neste canal"
+    },
+    "ready": "%{count} pronto para juntar",
+    "base": "Base",
+    "folder": "Pasta do projeto",
+    "fromBase": "de %{base}",
+    "ahead": {
+      "one": "%{count} commit à frente",
+      "other": "%{count} commits à frente"
+    },
+    "behind": {
+      "one": "%{count} commit atrás",
+      "other": "%{count} commits atrás"
+    },
+    "files": {
+      "one": "%{count} arquivo",
+      "other": "%{count} arquivos"
+    },
+    "stateReady": "Pronto para juntar",
+    "stateWorking": "Trabalhando",
+    "stateConflict": "Conflito com %{base}",
+    "stateIdle": "Ainda não juntado",
+    "viewChanges": "Ver alterações",
+    "join": "Juntar",
+    "askResolve": "Pedir para resolver",
+    "askResolveText": "Resolva o conflito entre %{branch} e %{base}.",
+    "joinInBase": "Juntar no %{base}",
+    "discard": "Descartar worktree",
+    "discardTitle": "Descartar este worktree?",
+    "discardBody": "A branch e as alterações dele são jogadas fora.",
+    "copyPath": "Copiar o caminho da pasta",
+    "ownerNote": "Juntar ou descartar um worktree: só quem é dono do canal. Os outros membros veem as alterações e pedem ao dono.",
+    "empty": "Nenhum worktree neste canal",
+    "emptyHint": "Quando um agente trabalha numa cópia da pasta, ela aparece aqui.",
+    "failed": "Não deu para juntar ou descartar.",
+    "all": "Todos os worktrees",
+    "noChanges": "sem alterações",
+    "pick": "Worktree",
+    "channelOwn": "Pasta própria deste canal",
+    "new": "Novo worktree",
+    "openTerminal": "Abrir no Terminal"
+  },
+  "suggest": {
+    "title": "Sugestões das suas contas",
+    "lede": "O Zorel olha suas contas e deixa ideias do que fazer hoje. Nada começa sem você.",
+    "reads": {
+      "title": "Lê as contas em que você entrou",
+      "hint": "E-mail, agenda e issues dos seus conectores."
+    },
+    "when": {
+      "title": "Dias úteis, às 8h",
+      "hint": "Até 5 sugestões em Tarefas › Hoje."
+    },
+    "only": {
+      "title": "Só você vê",
+      "hint": "Inicie como tarefa ou oculte."
+    },
+    "skip": "Agora não",
+    "enable": "Ativar sugestões",
+    "later": "Você pode mudar isso depois em Ajustes › Sugestões.",
+    "mock": {
+      "head": "Tarefas › Hoje",
+      "meta": "seg 08:00 · só você vê",
+      "a": "Responder a Marina sobre o orçamento",
+      "b": "Preparar a pauta da reunião das 14h",
+      "c": "Revisar o issue #482 atribuído a você",
+      "start": "Iniciar",
+      "hide": "Ocultar"
+    },
+    "settings": {
+      "toggle": "Sugerir o que fazer hoje",
+      "toggleHint": "Até 5 sugestões em Tarefas › Hoje. Cada uma vira tarefa só quando você inicia.",
+      "when": "Quando",
+      "whenHint": "Dias úteis, às 8h",
+      "privacy": "Privacidade",
+      "privacyTitle": "Só as suas contas",
+      "privacyHint": "Lê e-mail, agenda e issues dos conectores em que você entrou. Só você vê as sugestões.",
+      "connectors": "Ver conectores"
+    }
+  },
+  "agenda": {
+    "title": "Agenda",
+    "view": "Visão da agenda",
+    "today": "Hoje",
+    "week": "Semana",
+    "prevWeek": "Semana anterior",
+    "nextWeek": "Próxima semana",
+    "prevDay": "Dia anterior",
+    "nextDay": "Próximo dia",
+    "newMeeting": "Nova reunião",
+    "account": "%{name} · só você vê",
+    "accountError": "Sua agenda não respondeu: %{error}",
+    "routinesShown": "Rotinas: visíveis",
+    "routinesHidden": "Rotinas: ocultas",
+    "showRoutines": "Mostrar rotinas",
+    "now": "Agora",
+    "in": "Em %{time}",
+    "prevMeeting": "Reunião anterior",
+    "nextMeeting": "Próxima reunião",
+    "joinShort": "Entrar",
+    "legend": {
+      "meeting": "Reunião da sua agenda",
+      "routine": "Rotina do Zorel",
+      "now": "Agora"
+    },
+    "loadFailed": "Não foi possível ler sua agenda",
+    "starts": "começa em %{time}",
+    "join": "Entrar na chamada",
+    "source": "Da sua %{name} · só você vê",
+    "you": "você",
+    "answer": {
+      "declined": "não vai",
+      "tentative": "talvez"
+    },
+    "newTitle": "Nova reunião",
+    "editTitle": "Editar reunião",
+    "fieldTitle": "Título",
+    "fieldDay": "Dia",
+    "fieldStart": "Início",
+    "fieldEnd": "Fim",
+    "fieldPeople": "Pessoas",
+    "peopleHint": "E-mails, separados por vírgula",
+    "fieldLink": "Link da chamada",
+    "noTitle": "Dê um título à reunião",
+    "badTime": "O fim precisa ser depois do início",
+    "failed": "A agenda não salvou",
+    "connectTitle": "Conecte sua agenda",
+    "connectLede": "Suas reuniões aparecem aqui ao lado das rotinas do Zorel.",
+    "google": "Google Agenda",
+    "googleHint": "Sua conta Google",
+    "outlook": "Outlook",
+    "outlookHint": "Sua conta Microsoft",
+    "connect": "Conectar",
+    "onlyYours": "Usa só a sua conta. Ninguém da equipe vê seus eventos.",
+    "notNow": "Agora não"
   }
 }

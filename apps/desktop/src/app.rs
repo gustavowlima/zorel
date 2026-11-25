@@ -60,6 +60,8 @@ pub(crate) struct Root {
     usage: Option<Entity<crate::screens::usage::Usage>>,
     routines: Option<Entity<crate::screens::routines::Routines>>,
     memory: Option<Entity<crate::screens::memory::MemoryScreen>>,
+    tasks: Option<Entity<crate::screens::tasks::Tasks>>,
+    agenda: Option<Entity<crate::screens::agenda::Agenda>>,
     onboarding: Option<Entity<crate::screens::onboarding::Onboarding>>,
     flow: Option<Entity<crate::screens::routines::flow::FlowEditor>>,
     trace: Option<Entity<crate::screens::routines::flow::RunTrace>>,
@@ -79,6 +81,16 @@ pub(crate) struct Root {
     open_first: Option<String>,
     /// Keyboard actions (⌘K, ⌘B) dispatch from the focused element up: the root holds focus when nothing else does.
     focus: FocusHandle,
+}
+
+/// A screen the app keeps once made and refreshes on every visit (see `Root::mount_screen`).
+pub(crate) trait Screen: Render + EventEmitter<<Self as Screen>::Event> + Sized + 'static {
+    type Event: 'static;
+    fn build(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self;
+    /// Where an event of the screen navigates.
+    fn route(event: &Self::Event) -> &Route;
+    /// Reads the screen's data again (it is being shown).
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>);
 }
 
 impl Root {
@@ -131,6 +143,8 @@ impl Root {
             usage: None,
             routines: None,
             memory: None,
+            tasks: None,
+            agenda: None,
             onboarding: None,
             flow: None,
             trace: None,
@@ -477,6 +491,19 @@ impl Root {
         Some((entity, false))
     }
 
+    /// Mounts a kept screen (made on first visit) and refreshes it: the one policy for these screens is that every
+    /// visit, the first included, reads its data again.
+    fn mount_screen<T: Screen>(
+        &mut self,
+        slot: fn(&mut Self) -> &mut Option<Entity<T>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((screen, _)) = self.mount(slot, T::route, window, cx, T::build) {
+            screen.update(cx, |s, cx| s.refresh(window, cx));
+        }
+    }
+
     /// Makes `route` the open screen (its screen is made or reused), and tells the sidebar which one it is.
     fn show(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         match &route {
@@ -501,6 +528,8 @@ impl Root {
                 }
             }
             Route::Agents => {}
+            Route::Tasks => self.mount_screen(|this| &mut this.tasks, window, cx),
+            Route::Agenda => self.mount_screen(|this| &mut this.agenda, window, cx),
             Route::Memory { owner, pages } => {
                 use crate::screens::memory::{MemoryEvent, MemoryScreen};
                 let (owner, pages) = (owner.clone(), *pages);
@@ -849,6 +878,8 @@ impl Root {
     fn screen(&self) -> Option<AnyElement> {
         match &self.route {
             Route::Inbox => self.inbox.clone().map(|i| i.into_any_element()),
+            Route::Tasks => self.tasks.clone().map(|t| t.into_any_element()),
+            Route::Agenda => self.agenda.clone().map(|a| a.into_any_element()),
             Route::Chat { id, .. } => self
                 .chat
                 .as_ref()
@@ -1235,7 +1266,14 @@ impl Root {
                 .when_some(self.usage.as_ref(), |h, u| {
                     h.tabs(crate::screens::usage::Usage::tabs(u, cx))
                 }),
-            Route::Inbox => Header::new(t!("inbox.title").into_owned())
+            Route::Tasks => Header::new(t!("tasks.title").into_owned()).when_some(self.tasks.as_ref(), |h, t| {
+                h.tabs(crate::screens::tasks::Tasks::tabs(t, cx))
+            }),
+            Route::Agenda => Header::new(t!("agenda.title").into_owned()).when_some(self.agenda.as_ref(), |h, a| {
+                h.tabs(crate::screens::agenda::Agenda::tabs(a, cx))
+                    .trailing(crate::screens::agenda::Agenda::actions(a))
+            }),
+            Route::Inbox => Header::new(t!("notifications.title").into_owned())
                 .when_some(self.inbox.as_ref(), |h, i| h.tabs(Inbox::tabs(i, cx))),
             Route::Agents => unreachable!("drawn above"),
             Route::Agent { .. } | Route::AgentTab { .. } | Route::NewAgent { .. } => {
@@ -2275,7 +2313,7 @@ mod tests {
             "id": id, "title": title, "createdAt": 1, "position": null, "lastAt": null, "parentId": null,
             "projectId": null, "agentIds": [], "model": "claude-cli/sonnet", "accountId": null, "effort": null,
             "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "worktree": null
         })
     }
 

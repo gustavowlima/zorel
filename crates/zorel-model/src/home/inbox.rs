@@ -85,31 +85,12 @@ pub fn context(chat: Option<&str>, project: Option<&str>, age: &str) -> String {
         .join(" · ")
 }
 
-/// What each Needs you tab counts. All is every waiting card; Approvals counts the Check cards too (a routine's write
-/// that may have gone out is a yes-or-no for the person, as the web's inbox.tsx counts it); Questions is the questions.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Counts {
-    pub all: usize,
-    pub approvals: usize,
-    pub questions: usize,
-}
-
-/// The tab counts for the approvals and questions open now, and the Check cards that wait with them.
-pub fn counts(approvals: &[Approval], checks: usize) -> Counts {
-    let questions = approvals.iter().filter(|a| is_question(a)).count();
-    Counts {
-        all: approvals.len() + checks,
-        approvals: approvals.len() - questions + checks,
-        questions,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
     use zorel_wire::types::Approval;
 
-    use super::{Counts, context, counts, is_ask_me, is_question, receipt_title, title};
+    use super::{context, is_ask_me, is_question, receipt_title, title};
 
     fn approval(kind: &str, step: Option<&str>, proposal: serde_json::Value, summary: &str, tool: &str) -> Approval {
         serde_json::from_value(json!({
@@ -204,38 +185,6 @@ mod tests {
         );
         assert_eq!(context(Some("Plan"), None, "2 min ago"), "Plan · 2 min ago");
         assert_eq!(context(None, Some(""), ""), "");
-    }
-
-    #[test]
-    fn the_tabs_count_the_checks_with_the_approvals_but_not_with_the_questions() {
-        let ask = approval("tool", None, json!(null), "Read a note", "Read");
-        let question = approval("question", None, json!(null), "Which one?", "zorel_ask_user");
-        let open = [ask, question];
-        assert_eq!(
-            counts(&open, 0),
-            Counts {
-                all: 2,
-                approvals: 1,
-                questions: 1
-            }
-        );
-        // A Check card is a write to decide, so it joins All and Approvals, never Questions.
-        assert_eq!(
-            counts(&open, 2),
-            Counts {
-                all: 4,
-                approvals: 3,
-                questions: 1
-            }
-        );
-        assert_eq!(
-            counts(&[], 1),
-            Counts {
-                all: 1,
-                approvals: 1,
-                questions: 0
-            }
-        );
     }
 
     #[test]

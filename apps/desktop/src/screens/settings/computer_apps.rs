@@ -242,12 +242,7 @@ impl ComputerApps {
                         this.load(cx);
                     }
                     Ok(Err(e)) => {
-                        this.error = Some(
-                            e.body_json()
-                                .and_then(|v| v["message"].as_str().map(str::to_string))
-                                .filter(|m| !m.is_empty())
-                                .unwrap_or_else(|| t!("computer.installFailed").into_owned()),
-                        );
+                        this.error = Some(e.message().unwrap_or_else(|| t!("computer.installFailed").into_owned()));
                     }
                     Err(_) => this.error = Some(t!("computer.installFailed").into_owned()),
                 }

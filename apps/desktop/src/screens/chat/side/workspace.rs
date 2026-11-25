@@ -276,6 +276,26 @@ impl Render for TitleRow {
         let folder = self.has_folder(cx);
         let shown = chat.read(cx).side.as_ref().and_then(|s| s.current);
         let mut pins: Vec<AnyElement> = Vec::new();
+        // A shared channel says so, with how many people: "Compartilhado · 3 pessoas", opening Membros.
+        let people = self
+            .store
+            .read(cx)
+            .chat(&self.chat_id)
+            .filter(|c| zorel_model::people::is_shared(c))
+            .map(|c| c.people.len());
+        if let Some(n) = people {
+            let chat = self.chat.clone();
+            pins.push(
+                Button::new("title-shared", tn("channel.shared", n as i64))
+                    .icon(IconName::Users)
+                    .variant(Variant::Ghost)
+                    .size(Size::Sm)
+                    .on_click(move |_, _, cx| {
+                        let _ = chat.update(cx, |chat, cx| chat.open_tab(Tab::Members, cx));
+                    })
+                    .into_any_element(),
+            );
+        }
         for id in &memory.side_pins {
             let Some(tab) = Tab::from_id(id) else { continue };
             if tab.folder_only() && !folder {
@@ -412,7 +432,7 @@ mod tests {
         let chat: Chat = serde_json::from_value(json!({
             "id": "chat-1", "projectId": "p1", "agentIds": [], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-            "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": worktree,
+            "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": worktree,
             "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))
         .expect("a chat");

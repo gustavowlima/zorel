@@ -1,20 +1,25 @@
-// Pending (spec 019 T034, the web app's src/features/inbox.tsx): every open approval and question across chats, newest first,
-// filtered by kind. Deciding here is the same as deciding in the chat; a routine's "Ask me" step can be edited before it
-// is approved (approval::ask_card). The list refreshes when a chat's status changes (the Store's StatusChanged), as the
-// web refetches on its key. The cards are a long list (ui/long_list): only the cards in view are built.
-// A routine's write that may have gone out (spec 013) waits here too, as a Check card: it opens the run, where the
-// person decides (parity 5.21, the web app's src/features/inbox.tsx UncertainItem).
+// Notificações (spec 030 T012): on top, what waits on the person ("Esperando você": the approval and question cards,
+// the Check cards and the tasks in Sua vez, with Revisar); below, today's history (tasks closed, requests that expired)
+// with an unread dot and "Marcar tudo como lido" (this session only). Tudo / Não lidas filter the history.
+// Deciding here is the same as deciding in the chat; a routine's "Ask me" step can be edited before it is approved
+// (approval::ask_card), and a routine's write that may have gone out (spec 013) is a Check card that opens its run.
+// The list follows the chats' statuses (the Store's StatusChanged) and is a long list (ui/long_list): only the cards
+// in view are built.
 use gpui_kit::assets::IconName;
 use gpui_kit::{base::input::TextareaState, prelude::FluentBuilder, *};
 use rust_i18n::t;
 
 use std::rc::Rc;
 
-use crate::net::types::{Approval, RoutinesUncertainSuccessItem};
+use crate::net::types::{Approval, RoutinesUncertainSuccessItem, Task, TaskClosed};
 use crate::screens::approval::{self, is_question};
+use crate::state::store::StoreData;
 use crate::ui::button::{Button, Size, Variant};
+use crate::ui::face::{self, AgentFace};
 use crate::ui::long_list::LongList;
+use crate::ui::nav::NavRow;
 use crate::ui::space;
+use crate::ui::task_row;
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     state::store::{StatusChanged, Store},
@@ -22,12 +27,15 @@ use crate::{
     ui::segmented::{self, Segmented},
 };
 use zorel_model::home::inbox;
+use zorel_model::{
+    format, labels,
+    tasks::{self, TaskState},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Filter {
     All,
-    Approvals,
-    Questions,
+    Unread,
 }
 
 pub enum InboxEvent {
@@ -51,16 +59,33 @@ pub struct Inbox {
     answers: std::collections::HashMap<String, Entity<TextareaState>>,
     /// The cards, as a long list: only the cards in view are built.
     cards: LongList,
+    /// "Marcar tudo como lido": history before this time reads as read (this session only).
+    read_before: f64,
 }
 
-/// What the list shows: a card (with its answer box, for a question), a Check card, then the line that closes the list.
-/// The approval and the step are boxed so the closing line doesn't carry their size (clippy's large_enum_variant).
+/// One line of the day's history: a task closed or a request that expired.
+struct Past {
+    key: String,
+    title: String,
+    meta: String,
+    at: f64,
+    tone: usize,
+    chat: String,
+}
+
+/// What the list shows: the waiting section's head, its cards (with the answer box, for a question), Check cards and
+/// tasks in Sua vez, then the history's head and lines, and the line that closes the list. The approval and the step
+/// are boxed so the closing line doesn't carry their size (clippy's large_enum_variant).
 enum Row {
-    /// The line above the cards: how many wait.
-    Intro(usize),
+    /// "Esperando você · N".
+    Waiting(usize),
     /// The card, its answer box, and whether it is the one in focus (the first: only it carries the blue Approve).
     Card(Box<Approval>, Option<Entity<TextareaState>>, bool),
     Check(Box<RoutinesUncertainSuccessItem>),
+    Yours(Box<Task>),
+    /// "Hoje", with Mark all as read when something is unread.
+    History(bool),
+    Past(Box<Past>, bool),
     End,
 }
 
@@ -75,24 +100,70 @@ impl Inbox {
             filter: Filter::All,
             answers: Default::default(),
             cards: LongList::default(),
+            read_before: 0.,
         };
         inbox.refresh(cx);
         inbox
     }
 
-    /// Open approvals and questions (what agents learn is kept at once, with Undo in the chat: nothing waits here).
+    /// The one count (spec 030 D9, SC-002): open approvals and questions of the chats the person sees and the tasks
+    /// in Sua vez. The Check cards are listed but not counted.
     pub fn count(&self, cx: &App) -> usize {
         let store = self.store.read(cx);
-        inbox::counts(&store.needs_you(), store.uncertain.len()).all
+        tasks::waiting_on_you(store.needs_you().len(), &store.tasks)
     }
 
-    /// Re-reads the proposed memories (approvals live in the Store, refreshed with every status change).
+    /// Re-reads the proposed memories and the expired requests (approvals live in the Store, refreshed with every
+    /// status change; tasks with the engine's "tasks" change).
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.store.update(cx, |s, cx| s.reload_memories(cx));
+        self.store.update(cx, |s, cx| {
+            s.reload_memories(cx);
+            s.reload_expired(cx);
+        });
     }
 
     fn decide(&mut self, id: String, outcome: &'static str, reason: Option<String>, cx: &mut Context<Self>) {
         self.store.update(cx, |store, cx| store.decide(id, outcome, reason, cx));
+    }
+
+    /// Today's history, newest first: the tasks closed today and the requests that expired today.
+    fn history(&self, store: &StoreData) -> Vec<Past> {
+        let now = format::now_ms();
+        let today = format::today_at(now, 0.);
+        let chat_title = |id: &str| store.chat(id).map(labels::chat_title).unwrap_or_default();
+        let mut past: Vec<Past> = store
+            .closed_tasks
+            .iter()
+            .filter_map(|t| {
+                let at = t.closed_at.filter(|at| *at >= today)?;
+                let agent = store.agent_name(Some(&t.agent_id));
+                let title = match t.closed {
+                    Some(TaskClosed::Dropped) => t!("notifications.dropped", title = t.title.as_str()),
+                    _ => t!("notifications.finished", agent = agent, title = t.title.as_str()),
+                };
+                Some(Past {
+                    key: format!("past-task-{}", t.id),
+                    title: title.into_owned(),
+                    meta: format!("# {}", t.chat_title),
+                    at,
+                    tone: store.tone(Some(&t.agent_id)),
+                    chat: tasks::work_chat(t).to_string(),
+                })
+            })
+            .collect();
+        past.extend(store.expired.iter().filter(|a| a.expires_at >= today).map(|a| {
+            let agent = store.agent_name(a.agent_id.as_deref());
+            Past {
+                key: format!("past-expired-{}", a.id),
+                title: t!("notifications.expired", agent = agent).into_owned(),
+                meta: [format!("# {}", chat_title(&a.chat_id)), inbox::receipt_title(a)].join(" · "),
+                at: a.expires_at,
+                tone: store.tone(a.agent_id.as_deref()),
+                chat: a.chat_id.clone(),
+            }
+        }));
+        past.sort_by(|a, b| b.at.total_cmp(&a.at));
+        past
     }
 }
 
@@ -103,72 +174,75 @@ impl Render for Inbox {
 }
 
 impl Inbox {
-    /// The filter, for the window's strip: All, Approvals, Questions, each with how many wait.
+    /// The tabs, for the window's strip: Tudo, Não lidas.
     pub fn tabs(inbox: &Entity<Self>, cx: &App) -> Segmented {
         let this = inbox.read(cx);
-        let store = this.store.read(cx);
-        let counts = inbox::counts(&store.needs_you(), store.uncertain.len());
-        let tabs = [
-            (Filter::All, "inbox.all", counts.all),
-            (Filter::Approvals, "inbox.approvals", counts.approvals),
-            (Filter::Questions, "inbox.questions", counts.questions),
+        const TABS: [(Filter, &str); 2] = [
+            (Filter::All, "notifications.tabs.all"),
+            (Filter::Unread, "notifications.tabs.unread"),
         ];
         // The prototype's segmented choice (ui/segmented): its marker slides to the filter picked.
-        let selected = tabs.iter().position(|(f, _, _)| *f == this.filter).unwrap_or(0);
-        let order: Vec<Filter> = tabs.iter().map(|(f, _, _)| *f).collect();
-        let labels = tabs
-            .into_iter()
-            .map(|(_, key, count)| {
-                if count > 0 {
-                    format!("{} · {count}", t!(key)).into()
-                } else {
-                    t!(key).into_owned().into()
-                }
-            })
-            .collect();
+        let selected = TABS.iter().position(|(f, _)| *f == this.filter).unwrap_or(0);
+        let labels = TABS.iter().map(|(_, key)| t!(*key).into_owned().into()).collect();
         let view = inbox.downgrade();
         let pick: segmented::OnPick = Rc::new(move |ix, _, cx| {
             let _ = view.update(cx, |this, cx| {
-                this.filter = order[ix];
+                this.filter = TABS[ix].0;
                 cx.notify();
             });
         });
-        Segmented::new("inbox-filter", t!("inbox.title").into_owned(), labels, selected, pick).quiet()
+        Segmented::new(
+            "inbox-filter",
+            t!("notifications.title").into_owned(),
+            labels,
+            selected,
+            pick,
+        )
+        .quiet()
     }
 
     // The render body, behind Subsecond's reload point (crate::hot).
     fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let approvals = self.store.read(cx).needs_you();
-        let checks = self.store.read(cx).uncertain.clone();
-        let loaded = self.store.read(cx).loaded;
-        let show = |f: Filter, filter: Filter| filter == Filter::All || filter == f;
-        let filter = self.filter;
+        let store = self.store.read(cx);
+        let approvals = store.needs_you();
+        let checks = store.uncertain.clone();
+        let yours: Vec<Task> = store.tasks.iter().filter(|t| tasks::is_yours(t)).cloned().collect();
+        let history = self.history(store);
+        let loaded = store.loaded;
+        let read_before = self.read_before;
 
-        // Newest first, the Check cards among the approvals (the web's inbox.tsx). The answer boxes are made here, where
-        // the window is: a row only reads them.
+        // What waits, newest first, the Check cards among the approvals (the web's inbox.tsx), then Sua vez. The answer
+        // boxes are made here, where the window is: a row only reads them.
         let mut shown: Vec<(f64, String, Row)> = Vec::new();
         for a in approvals {
-            let question = is_question(&a);
-            if !show(if question { Filter::Questions } else { Filter::Approvals }, filter) {
-                continue;
-            }
-            let answer = question.then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
+            let answer = is_question(&a).then(|| approval::answer_box(&mut self.answers, &a.id, 2, window, cx));
             shown.push((a.created_at, a.id.clone(), Row::Card(Box::new(a), answer, false)));
         }
-        if show(Filter::Approvals, filter) {
-            for step in checks {
-                let key = format!("check-{}-{}", step.run_id, step.step_id);
-                shown.push((step.at, key, Row::Check(Box::new(step))));
-            }
+        for step in checks {
+            let key = format!("check-{}-{}", step.run_id, step.step_id);
+            shown.push((step.at, key, Row::Check(Box::new(step))));
         }
         shown.sort_by(|a, b| b.0.total_cmp(&a.0));
+        shown.extend(
+            yours
+                .into_iter()
+                .map(|t| (t.updated_at, format!("yours-{}", t.id), Row::Yours(Box::new(t)))),
+        );
         // The first card in the list is the one in focus.
         if let Some((_, _, Row::Card(_, _, focus))) = shown.iter_mut().find(|(_, _, r)| matches!(r, Row::Card(..))) {
             *focus = true;
         }
+        let past: Vec<(Past, bool)> = history
+            .into_iter()
+            .map(|p| {
+                let unread = p.at > read_before;
+                (p, unread)
+            })
+            .filter(|(_, unread)| self.filter != Filter::Unread || *unread)
+            .collect();
 
         // The title and the filter sit in the window's strip (app.rs › strip, Inbox::tabs).
-        let body = if shown.is_empty() {
+        let body = if shown.is_empty() && past.is_empty() {
             div()
                 .id("inbox")
                 .flex_1()
@@ -186,12 +260,32 @@ impl Inbox {
                         .when(!loaded, |c| {
                             c.child(crate::ui::skeleton::rows("inbox-sk", 3, window, cx))
                         })
-                        .when(loaded, |c| c.child(empty_state(window))),
+                        .when(loaded, |c| {
+                            c.child(div().id("inbox-empty").child(crate::ui::scene::empty(
+                                "inbox-empty-scene",
+                                crate::ui::scene::Moment::AllClear,
+                                t!("inbox.empty").into_owned(),
+                                Some(t!("inbox.emptyDesc").into_owned().into()),
+                                window,
+                                cx,
+                            )))
+                        }),
                 )
                 .into_any_element()
         } else {
-            let mut rows: Vec<(String, Row)> = shown.into_iter().map(|(_, key, row)| (key, row)).collect();
-            rows.insert(0, ("inbox-intro".to_string(), Row::Intro(rows.len())));
+            let mut rows: Vec<(String, Row)> = Vec::new();
+            if !shown.is_empty() {
+                rows.push(("inbox-waiting".to_string(), Row::Waiting(shown.len())));
+                rows.extend(shown.into_iter().map(|(_, key, row)| (key, row)));
+            }
+            if !past.is_empty() {
+                let unread = past.iter().any(|(_, u)| *u);
+                rows.push((format!("inbox-history-{unread}"), Row::History(unread)));
+                rows.extend(
+                    past.into_iter()
+                        .map(|(p, u)| (format!("{}-{u}", p.key), Row::Past(Box::new(p), u))),
+                );
+            }
             rows.push(("inbox-end".to_string(), Row::End));
             let (store, view) = (self.store.clone(), cx.entity().downgrade());
             let list = self.cards.list(rows, move |row, window, cx| match row {
@@ -202,16 +296,92 @@ impl Inbox {
                     .text_color(theme::palette(window).text_muted)
                     .child(t!("inbox.thatsAll").into_owned())
                     .into_any_element(),
-                Row::Intro(count) => div()
-                    .pb(px(space::X4))
-                    .type_size(Step::Body)
-                    .text_color(theme::palette(window).text_muted)
-                    .child(if *count == 1 {
-                        t!("inbox.intro.one").into_owned()
-                    } else {
-                        t!("inbox.intro.many", count = count).into_owned()
-                    })
-                    .into_any_element(),
+                Row::Waiting(count) => task_row::group(
+                    theme::palette(window),
+                    t!("notifications.waiting").into_owned(),
+                    *count,
+                    Some(t!("notifications.waitingNote").into_owned()),
+                    None,
+                    div(),
+                )
+                .pb(px(space::X2))
+                .into_any_element(),
+                Row::History(unread) => {
+                    let mark = unread.then(|| {
+                        let view = view.clone();
+                        Button::new("inbox-mark-read", t!("notifications.markAllRead").into_owned())
+                            .variant(Variant::Link)
+                            .size(Size::Sm)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.read_before = format::now_ms();
+                                    cx.notify();
+                                });
+                            })
+                            .into_any_element()
+                    });
+                    task_row::group(
+                        theme::palette(window),
+                        t!("notifications.today").into_owned(),
+                        0,
+                        None,
+                        mark,
+                        div(),
+                    )
+                    .pt(px(space::X4))
+                    .pb(px(space::X2))
+                    .into_any_element()
+                }
+                Row::Past(past, unread) => {
+                    let p = theme::palette(window);
+                    let open = {
+                        let (view, chat) = (view.clone(), past.chat.clone());
+                        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                            let _ = view.update(cx, |_, cx| cx.emit(InboxEvent::OpenChat(chat.clone())));
+                        }
+                    };
+                    let dot = div()
+                        .id(SharedString::from(format!("{}-dot", past.key)))
+                        .size(px(space::X1_5 + space::X0_5))
+                        .rounded_full()
+                        .when(*unread, |d| {
+                            d.bg(p.accent).aria_label(t!("notifications.unread").into_owned())
+                        });
+                    let row = NavRow::new(SharedString::from(past.key.clone()), past.title.clone())
+                        .in_card()
+                        .leading(
+                            AgentFace::new(SharedString::from(format!("{}-face", past.key)), past.tone)
+                                .size(face::FACE_M),
+                        )
+                        .detail(past.meta.clone(), None)
+                        .trailing(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(space::X3))
+                                .child(
+                                    div()
+                                        .type_size(Step::Small)
+                                        .tabular_nums()
+                                        .text_color(p.text_muted)
+                                        .child(format::clock(past.at, format::lang())),
+                                )
+                                .child(dot),
+                        )
+                        .on_click(open);
+                    div().pb(px(space::X1)).child(row).into_any_element()
+                }
+                Row::Yours(task) => {
+                    let p = theme::palette(window);
+                    let open = task_row::opener(view.clone(), InboxEvent::OpenChat);
+                    let actions = task_row::actions("inbox", task, TaskState::Yours, &open, None);
+                    let row = task_row::row(p, task, TaskState::Yours, store.read(cx), actions, open);
+                    div()
+                        .id(SharedString::from(format!("inbox-yours-{}", task.id)))
+                        .pb(px(space::X4))
+                        .child(row)
+                        .into_any_element()
+                }
                 Row::Card(a, answer, focus) => {
                     let decide: approval::Decide = {
                         let view = view.clone();
@@ -289,44 +459,6 @@ impl Inbox {
         };
         div().flex().flex_col().size_full().child(body)
     }
-}
-
-/// The empty list (the prototype's "Nenhuma pendência"): a 40 px tile with the check-circle, the title and a hint.
-fn empty_state(window: &Window) -> Div {
-    let p = theme::palette(window);
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(space::X2))
-        .py(px(space::X12))
-        .text_center()
-        .child(
-            div()
-                .mb(px(space::X2))
-                .size(px(space::X10))
-                .rounded(px(crate::theme::tokens::RADIUS_CONTROL))
-                .bg(p.bg_control)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(p.text_secondary)
-                .child(crate::ui::icon::icon(IconName::CircleCheck, crate::ui::icon::MD)),
-        )
-        .child(
-            div()
-                .id("inbox-empty")
-                .type_step(Step::Lead)
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(t!("inbox.empty").into_owned()),
-        )
-        .child(
-            div()
-                .max_w(px(crate::ui::layout::LIST_W))
-                .type_size(Step::Body)
-                .text_color(p.text_muted)
-                .child(t!("inbox.emptyDesc").into_owned()),
-        )
 }
 
 /// A Check card (the web's UncertainItem): a warning shield, the routine's name, what happened, and "Open the run",
@@ -471,6 +603,11 @@ mod tests {
         });
         let drawn = harness::frame(cx, window, |w| w.try_find("inbox-check-run-1-step-1").is_some());
         assert!(drawn, "the step that may have sent something is listed as a Check card");
+        assert_eq!(
+            inbox.read_with(cx, |this, cx| this.count(cx)),
+            0,
+            "a Check card is listed but not counted (SC-002)"
+        );
         cx.update_window(window.into(), |_, window, cx| {
             window.click("inbox-check-open-run-1-step-1", cx)
         })

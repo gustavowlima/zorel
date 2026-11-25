@@ -633,7 +633,7 @@ mod tests {
             "id": format!("chat-{i}"), "title": format!("Chat {i}"), "createdAt": 1000.0 - i as f64, "position": null,
             "lastAt": null, "parentId": null, "projectId": null, "agentIds": [], "model": "a/b", "accountId": null,
             "effort": null, "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "worktree": null
         }))
     }
 

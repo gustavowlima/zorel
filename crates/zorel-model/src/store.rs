@@ -5,7 +5,7 @@ use crate::{
     chats::ChatList,
     types::{
         Agent, AgentTeam, Approval, Chat, ChatStatus, ChatStatusState, Memory, MemoryState, ModelInfo, Preferences,
-        Project, ProviderAccount, ProviderAccountKind, Routine, RoutinesUncertainSuccessItem,
+        Project, ProviderAccount, ProviderAccountKind, Routine, RoutinesUncertainSuccessItem, Task,
     },
 };
 
@@ -33,6 +33,15 @@ pub struct StoreData {
     /// Routine steps whose write may have gone out when the server stopped (spec 013). They wait in Needs you as Check
     /// cards, after the approvals (parity 5.21).
     pub uncertain: Vec<RoutinesUncertainSuccessItem>,
+    /// The open tasks (Tarefas, Notificações' Sua vez), read again when the engine says the tasks changed.
+    pub tasks: Vec<Task>,
+    /// The recently closed tasks, newest first (Tarefas › Todas, Notificações' history).
+    pub closed_tasks: Vec<Task>,
+    /// Approvals that expired lately without a decision (Notificações' history, RPC `expiredApprovals`).
+    pub expired: Vec<Approval>,
+    /// A team server's people and who the caller is (empty on this computer; spec 030).
+    pub people: Vec<crate::people::Person>,
+    pub me: Option<String>,
     /// All agents paused (Settings › General, the sidebar's Pause).
     pub paused: bool,
     /// When the person's day usually starts, in minutes after midnight ("when my day starts" routines).
@@ -60,6 +69,11 @@ impl Default for StoreData {
             memories_failed: false,
             approvals: Vec::new(),
             uncertain: Vec::new(),
+            tasks: Vec::new(),
+            closed_tasks: Vec::new(),
+            expired: Vec::new(),
+            people: Vec::new(),
+            me: None,
             paused: false,
             day_start: 9. * 60.,
             quiet: None,
@@ -70,6 +84,11 @@ impl Default for StoreData {
 }
 
 impl StoreData {
+    /// A team person's name by id (None: not on the team list, or one computer).
+    pub fn person_name(&self, id: &str) -> Option<&str> {
+        crate::people::name_of(&self.people, id)
+    }
+
     /// Takes the day's start and the quiet hours the engine holds (the pause is read apart). What a learned fact
     /// becomes is no longer a choice: the engine keeps it at once, with Undo.
     pub fn apply_preferences(&mut self, p: &Preferences) {
@@ -236,7 +255,7 @@ mod tests {
     fn chat(id: &str, project: Option<&str>) -> Chat {
         serde_json::from_value(json!({
             "access": null, "accountId": null, "agentIds": [], "agentWorktrees": {}, "createdAt": 1.0,
-            "effort": null, "id": id, "lastAt": null, "learnedUntil": 0.0, "model": "m", "modelPinned": false,
+            "effort": null, "id": id, "lastAt": null, "learnedUntil": 0.0, "model": "m", "modelPinned": false, "visibility": "private", "people": [],
             "parentId": null, "position": null, "preview": null, "previewAgentId": null, "projectId": project,
             "resumeAt": null, "summary": "", "summaryUntil": 0.0, "title": "", "worktree": null
         }))
@@ -289,8 +308,10 @@ mod tests {
 
     #[test]
     fn a_card_is_open_only_while_the_engine_lists_it() {
-        let mut store = StoreData::default();
-        store.approvals = vec![approval("a1")];
+        let mut store = StoreData {
+            approvals: vec![approval("a1")],
+            ..Default::default()
+        };
         assert!(store.is_open("a1"));
         // Decided: the refresh (or the drop at once) takes it off the list, so the chat stops showing its buttons.
         store.drop_approval("a1");
@@ -300,8 +321,10 @@ mod tests {
 
     #[test]
     fn a_project_scope_lists_only_the_approvals_of_its_chats() {
-        let mut store = StoreData::default();
-        store.approvals = vec![approval("a1")];
+        let mut store = StoreData {
+            approvals: vec![approval("a1")],
+            ..Default::default()
+        };
         store.chats.chats = vec![chat("chat-1", Some("p1"))];
         let ids = |project| -> Vec<String> { store.needs_you_in(project).into_iter().map(|a| a.id).collect() };
         assert_eq!(ids(Some("p1")), vec!["a1"]);

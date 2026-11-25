@@ -3,8 +3,12 @@
 pub enum Route {
     /// Home, for everything or one project.
     Home { project_id: Option<String> },
-    /// Needs you.
+    /// Notificações: what waits on the person, then the day's history.
     Inbox,
+    /// Tarefas: every task, by live state (spec 030).
+    Tasks,
+    /// Agenda: the person's own calendar with the routines as a lighter layer (spec 031).
+    Agenda,
     /// A chat; `at` is the message it opens on (scrolled into view and marked, as the web's deep link does).
     Chat { id: String, at: Option<String> },
     /// The agents: every one, by project.

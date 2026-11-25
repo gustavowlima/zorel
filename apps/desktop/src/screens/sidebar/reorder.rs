@@ -117,12 +117,12 @@ impl Sidebar {
         let mut ids: Vec<String> = Prefs::get(cx)
             .places
             .iter()
-            .filter(|id| PLACES.contains(&id.as_str()))
+            .filter(|id| PLACES.iter().any(|p| p.id == id.as_str()))
             .cloned()
             .collect();
         let missing: Vec<String> = PLACES
             .iter()
-            .map(|p| p.to_string())
+            .map(|p| p.id.to_string())
             .filter(|p| !ids.contains(p))
             .collect();
         ids.extend(missing);

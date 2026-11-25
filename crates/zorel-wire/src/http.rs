@@ -18,6 +18,11 @@ pub struct Credential {
 }
 
 impl Credential {
+    /// Signed in to a team server as a paired device (not this computer's own engine).
+    pub fn is_team(&self) -> bool {
+        self.device.is_some()
+    }
+
     /// This computer's engine: the per-launch secret.
     pub fn secret(token: String) -> Self {
         Self {
@@ -83,6 +88,15 @@ impl HttpError {
             Self::Status(_, body) => serde_json::from_str(body).ok(),
             Self::Network(_) => None,
         }
+    }
+
+    /// The engine's own words for a refusal (its `message`), when it sent some.
+    pub fn message(&self) -> Option<String> {
+        self.body_json()?
+            .get("message")?
+            .as_str()
+            .filter(|m| !m.is_empty())
+            .map(str::to_string)
     }
 
     /// The engine's error tag (its `_tag`, such as "Conflict"), when the answer carries one (parity 8.3).
@@ -230,6 +244,18 @@ pub fn uri_encode(s: &str) -> String {
 mod tests {
     use super::{HttpError, uri_encode};
     use reqwest::StatusCode;
+
+    #[test]
+    fn a_refusal_says_the_engines_words_when_it_has_some() {
+        let said = HttpError::Status(StatusCode::BAD_REQUEST, r#"{"message":"npm is missing."}"#.to_string());
+        assert_eq!(said.message().as_deref(), Some("npm is missing."));
+        let blank = HttpError::Status(StatusCode::BAD_REQUEST, r#"{"message":""}"#.to_string());
+        assert_eq!(blank.message(), None, "an empty message is none");
+        assert_eq!(
+            HttpError::Status(StatusCode::BAD_REQUEST, "oops".into()).message(),
+            None
+        );
+    }
 
     #[test]
     fn a_refusal_says_its_engine_tag_when_it_has_one() {
