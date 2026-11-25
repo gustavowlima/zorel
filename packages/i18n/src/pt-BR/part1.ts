@@ -248,7 +248,7 @@ export const part1 = {
     changesTo: "Mudanças em {name}",
     wantsTo: "{agent} quer usar {tool}",
     wantsAction: "{agent} quer {title}", // title: a server phrase from approval.titles (lower case, no subject)
-    allow: "Permitir",
+    allow: "Aprovar",
     allowAlways: "Permitir sempre",
     allowAlwaysHint: "Permitir isto daqui em diante para este agente (dá para desfazer em Ferramentas e acesso)",
     deny: "Negar",

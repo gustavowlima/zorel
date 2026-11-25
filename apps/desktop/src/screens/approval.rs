@@ -100,6 +100,14 @@ pub fn item(p: &Palette, face: Option<AnyElement>, title: String, meta: Option<S
         )
 }
 
+/// A phrase with its first letter upper-case (the server's phrases are lower case, with no subject).
+fn capitalized(text: String) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or(text.clone(), |c| c.to_uppercase().chain(chars).collect())
+}
+
 /// The ready answers a question offers (its args' `options`), if any.
 fn options_of(a: &Approval) -> Vec<String> {
     serde_json::from_str::<serde_json::Value>(&a.args)
@@ -251,13 +259,27 @@ impl Render for Details {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::palette(window);
         let head = match self.kind {
-            ApprovalKind::Command => code_block(
-                &format!("approval-cmd-{}", self.id),
-                p,
-                "",
-                self.summary.chars().take(2000).collect::<String>(),
-            )
-            .into_any_element(),
+            // The prototype's command: one slim mono line with the command itself (the engine holds it in the args).
+            ApprovalKind::Command => div()
+                .id(SharedString::from(format!("approval-cmd-{}", self.id)))
+                .test_support()
+                .px(px(space::X3_5))
+                .py(px(space::X2_5))
+                .rounded(px(crate::theme::tokens::RADIUS_BLOCK))
+                .bg(p.bg_code)
+                .font_family(crate::ui::code::MONO)
+                .type_size(Step::Small)
+                .child(
+                    if self.args.is_empty() {
+                        &self.summary
+                    } else {
+                        &self.args
+                    }
+                    .chars()
+                    .take(2000)
+                    .collect::<String>(),
+                )
+                .into_any_element(),
             _ => div()
                 .flex()
                 .flex_col()
@@ -291,15 +313,17 @@ impl Render for Details {
             .flex_col()
             .gap(px(space::X2))
             .child(head)
-            .child(
-                div()
-                    .id(SharedString::from(format!("approval-args-slot-{}", self.id)))
-                    .test_support()
-                    .flex()
-                    .self_start()
-                    .child(toggle),
-            )
-            .when(self.open, |col| {
+            .when(self.kind != ApprovalKind::Command, |col| {
+                col.child(
+                    div()
+                        .id(SharedString::from(format!("approval-args-slot-{}", self.id)))
+                        .test_support()
+                        .flex()
+                        .self_start()
+                        .child(toggle),
+                )
+            })
+            .when(self.open && self.kind != ApprovalKind::Command, |col| {
                 col.child(code_block(
                     &format!("approval-args-{}", self.id),
                     p,
@@ -355,7 +379,16 @@ pub fn card_focus(
     };
     let context = open.as_ref().map(|_| context_line(store, a));
     let who_label = who.clone();
-    let card = item(p, face_of(a, tone, face), who, context);
+    // Outside its chat a request is titled by what it does ("Run a command on this computer") and the agent leads the
+    // quiet line under it (the prototype's card); a proposal's own title already names who proposes.
+    let action = (open.is_some() && a.proposal.is_none() && !question)
+        .then(|| a.title.as_ref().map(rules::action_of).map(capitalized))
+        .flatten();
+    let (head, meta) = match action {
+        Some(action) => (action, context.map(|c| format!("{who} · {c}"))),
+        None => (who, context),
+    };
+    let card = item(p, face_of(a, tone, face), head, meta);
     let open_chat = open.map(|open| open_button(a, open));
     match (question, answer) {
         (true, Some(answer)) => {
@@ -457,11 +490,17 @@ pub fn card_focus(
                 )
         }
         _ => {
+            // What approving does, in the server's words; the folder when it has none.
             let folder = a
-                .cwd
-                .as_deref()
-                .filter(|c| !c.is_empty())
-                .map(|c| t!("approval.folder", path = c).into_owned());
+                .consequence
+                .as_ref()
+                .map(|c| capitalized(rules::action_of(c)))
+                .or_else(|| {
+                    a.cwd
+                        .as_deref()
+                        .filter(|c| !c.is_empty())
+                        .map(|c| t!("approval.folder", path = c).into_owned())
+                });
             card.child(details.clone())
                 .when_some(folder, |c, folder| {
                     c.child(div().type_size(Step::Small).text_color(p.text_muted).child(folder))
@@ -654,9 +693,9 @@ mod tests {
         }))
     }
 
-    /// A command approval shows the command as a code block: its Copy button puts the command on the clipboard as it is.
+    /// A command approval shows the command itself on one slim mono line (the prototype's), without a Copy button.
     #[gpui_kit::test]
-    async fn a_command_approval_shows_its_command_as_a_code_block_that_copies(cx: &mut TestAppContext) {
+    async fn a_command_approval_shows_its_command_on_one_slim_line(cx: &mut TestAppContext) {
         harness::globals(cx);
         let window = cx.update(|cx| {
             let command: Approval = harness::wire(json!({
@@ -672,22 +711,14 @@ mod tests {
             .expect("the window opens");
             window.downcast::<gpui_kit::base::Root>().expect("the root")
         });
-        let copyable = harness::frame(cx, window, |w| {
-            w.try_find("approval-cmd-cmd-1-copy-slot".to_string()).is_some()
+        let (shown, copy) = harness::frame(cx, window, |w| {
+            (
+                w.try_find("approval-cmd-cmd-1".to_string()).is_some(),
+                w.try_find("approval-cmd-cmd-1-copy-slot".to_string()).is_some(),
+            )
         });
-        assert!(copyable, "the command has a Copy button");
-
-        cx.update_window(window.into(), |_, window, cx| {
-            window.click("approval-cmd-cmd-1-copy-slot", cx)
-        })
-        .expect("the window is open");
-        cx.run_until_parked();
-        let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()));
-        assert_eq!(
-            copied.as_deref(),
-            Some("cargo test --all"),
-            "Copy takes the command as it is"
-        );
+        assert!(shown, "the command shows");
+        assert!(!copy, "and carries no Copy button");
     }
 
     /// "Edit" opens the step's text; "Approve with this text" sends that text as the answer; "Cancel" keeps the step.

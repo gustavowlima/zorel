@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use rust_i18n::t;
-use zorel_wire::types::{Approval, ApprovalKind, ProposalOf, ProposedAgent};
+use zorel_wire::types::{Approval, ApprovalKind, Phrase, ProposalOf, ProposedAgent};
 
 /// A question in words (zorel_ask_user). A routine's "Ask me" step is not one: it is a yes or no.
 pub fn is_question(a: &Approval) -> bool {
@@ -19,6 +19,17 @@ pub fn is_ask_me(a: &Approval) -> bool {
 /// The names of a proposal's agents, as the cards list them.
 fn names(agents: &[ProposedAgent]) -> String {
     agents.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+/// A server phrase (an approval's title or consequence) in the interface language.
+pub fn action_of(phrase: &Phrase) -> String {
+    let params: Vec<(String, String)> = phrase
+        .params
+        .iter()
+        .flatten()
+        .map(|(name, value)| (name.clone(), value.as_str().to_string()))
+        .collect();
+    crate::i18n::phrase(phrase.key.as_str(), &params)
 }
 
 /// A card's title: a proposal worded from its data, else the server's own words for the request (`title`, in the
@@ -37,14 +48,7 @@ pub fn title(a: &Approval, by: &str) -> String {
         .into_owned(),
         Some(ProposalOf::Update { name }) => t!("approval.proposesChanges", agent = by, name = name).into_owned(),
         None if a.title.is_some() => {
-            let phrase = a.title.as_ref().expect("checked by the guard");
-            let params: Vec<(String, String)> = phrase
-                .params
-                .iter()
-                .flatten()
-                .map(|(name, value)| (name.clone(), value.as_str().to_string()))
-                .collect();
-            let action = crate::i18n::phrase(phrase.key.as_str(), &params);
+            let action = action_of(a.title.as_ref().expect("checked by the guard"));
             t!("approval.wantsAction", agent = by, title = action).into_owned()
         }
         None if !a.summary.is_empty() => a.summary.clone(),
