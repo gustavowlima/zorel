@@ -602,7 +602,10 @@ impl Composer {
         self.menu = None;
         self.text.update(cx, |t, cx| t.set_value("", window, cx));
         cx.notify();
-        (self.on_submit)(Draft { text, files }, window, cx);
+        // After this update ends: the owner may hand the text back (`restore`: nobody to answer), which updates the
+        // composer, and an entity cannot be updated while it is being updated (that closed the app).
+        let on_submit = self.on_submit.clone();
+        window.defer(cx, move |window, cx| on_submit(Draft { text, files }, window, cx));
     }
 
     fn attach(&mut self, cx: &mut Context<Self>) {
@@ -1369,6 +1372,42 @@ mod tests {
             })
             .expect("the window is open");
         assert_eq!(typed, "@");
+    }
+
+    // Send with nobody to answer: the owner hands the text back (`restore`, as the chat and Home do). Send runs inside the
+    // composer's own update (Enter), so the owner must hear of it after that update ends (that closed the app).
+    #[gpui_kit::test]
+    async fn a_send_handed_back_by_its_owner_returns_to_the_box_without_a_nested_update(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Prefs::default()));
+        let slot: Rc<RefCell<Option<Entity<Composer>>>> = Rc::default();
+        let keep = slot.clone();
+        let window = host(cx, move |window, cx| {
+            let me = keep.clone();
+            let on_submit: super::OnSubmit = Rc::new(move |draft, window, cx| {
+                let composer = me.borrow().clone().expect("the composer is made");
+                composer.update(cx, |c, cx| c.restore(draft.text, "nobody".into(), window, cx));
+            });
+            let composer = cx.new(|cx| Composer::new("Message".to_string(), false, on_submit, window, cx));
+            *keep.borrow_mut() = Some(composer.clone());
+            composer
+        });
+        let composer = slot.borrow().clone().expect("the composer is made");
+        let send = composer.clone();
+        cx.update_window(window.into(), move |_, window, cx| {
+            send.update(cx, |c, cx| {
+                c.set_text("oi".into(), window, cx);
+                c.submit(window, cx);
+            });
+        })
+        .expect("the window is open");
+        frame(cx, window);
+        let (typed, error) = cx
+            .update_window(window.into(), move |_, _, cx| {
+                let c = composer.read(cx);
+                (c.text.read(cx).value().to_string(), c.error.clone())
+            })
+            .expect("the window is open");
+        assert_eq!((typed.as_str(), error.as_deref()), ("oi", Some("nobody")));
     }
 
     /// Draws the window now, without the background work a frame would run (what the box shows while files are read).
