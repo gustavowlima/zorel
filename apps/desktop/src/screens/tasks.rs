@@ -22,7 +22,7 @@ use crate::{
     runtime,
     state::{
         prefs::Prefs,
-        store::{StatusChanged, Store, StoreData},
+        store::{StatusChanged, Store, StoreData, TasksChanged},
     },
     theme::{self, tokens::Palette},
     ui::{
@@ -133,6 +133,8 @@ impl Tasks {
     pub fn new(store: Entity<Store>, _: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&store, |_, _, _: &StatusChanged, cx| cx.notify()).detach();
+        cx.subscribe(&store, |this, _, _: &TasksChanged, cx| this.load_suggestions(cx))
+            .detach();
         Self {
             store,
             tab: Tab::Today,
@@ -294,9 +296,18 @@ impl Tasks {
         if self.tab != Tab::Today || self.suggestions.is_empty() {
             return None;
         }
-        let rows: Vec<AnyElement> = self
+        // A suggestion past its expiry is hidden here, on render; the engine drops it on the next read. No timer.
+        let now = format::now_ms();
+        let live: Vec<&Suggestion> = self
             .suggestions
             .iter()
+            .filter(|s| !suggestion_expired(s, now))
+            .collect();
+        if live.is_empty() {
+            return None;
+        }
+        let rows: Vec<AnyElement> = live
+            .into_iter()
             .map(|s| {
                 let (start, hide) = (s.id.clone(), s.id.clone());
                 let actions = div()
@@ -323,8 +334,8 @@ impl Tasks {
                 NavRow::new(SharedString::from(format!("suggestion-{}", s.id)), s.title.clone())
                     .in_card()
                     .emphasis(true)
-                    .leading(crate::screens::settings::connectors::mark_named(&s.connector, 28.))
-                    .detail(format!("{} · {}", s.connector, s.detail), None)
+                    .leading(suggestion_mark(s, p))
+                    .detail(suggestion_detail(s, now), None)
                     .trailing(actions)
                     .into_any_element()
             })
@@ -937,6 +948,50 @@ fn card(
         })
 }
 
+/// What a suggestion's `kind` looks like: its own icon in place of its service's tile. A kind not listed keeps the tile.
+const KIND_ICONS: &[(&str, IconName)] = &[
+    ("meeting_soon", IconName::Calendar),
+    ("meeting_ended", IconName::Calendar),
+];
+
+fn suggestion_mark(s: &Suggestion, p: &Palette) -> AnyElement {
+    let kind = s.kind.as_deref().unwrap_or_default();
+    match KIND_ICONS.iter().find(|(k, _)| *k == kind) {
+        Some((_, name)) => div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(crate::theme::tokens::SUGGEST_MARK))
+            .rounded(px(crate::theme::tokens::SUGGEST_MARK_RADIUS))
+            .bg(p.bg_control)
+            .child(icon(*name, icon::MD).text_color(p.text_muted))
+            .into_any_element(),
+        None => crate::screens::settings::connectors::mark_named(&s.connector, crate::theme::tokens::SUGGEST_MARK),
+    }
+}
+
+fn suggestion_expired(s: &Suggestion, now: f64) -> bool {
+    s.expires_at.is_some_and(|at| at <= now)
+}
+
+/// "Google Calendar · detail", then how long it stays: "some em 12 min" under an hour, "até 14:00" otherwise.
+fn suggestion_detail(s: &Suggestion, now: f64) -> String {
+    let mut parts = vec![s.connector.clone()];
+    if !s.detail.is_empty() {
+        parts.push(s.detail.clone());
+    }
+    if let Some(at) = s.expires_at {
+        let minutes = ((at - now) / 60_000.).ceil() as i64;
+        parts.push(if minutes < 60 {
+            t!("tasks.suggestSoon", minutes = minutes).into_owned()
+        } else {
+            t!("tasks.suggestUntil", time = format::clock(at, format::lang())).into_owned()
+        });
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
@@ -944,7 +999,7 @@ mod tests {
     use gpui_kit::{AppContext as _, TestAppContext, base::Root, test::TestWindowExt as _};
     use serde_json::json;
 
-    use super::Tasks;
+    use super::{Tasks, suggestion_detail, suggestion_expired};
     use crate::{net::types::Task, screens::home::harness};
 
     fn task(id: &str, outcome: Option<&str>) -> Task {
@@ -985,5 +1040,16 @@ mod tests {
             (true, true, true, false),
             "only the Sua vez row carries Revisar and ✓"
         );
+    }
+
+    #[test]
+    fn a_suggestion_expires_by_its_expiry_time() {
+        let s: crate::net::types::Suggestion = harness::wire(json!({
+            "id": "s1", "connector": "Google Calendar", "kind": "meeting_soon", "expiresAt": 1000.0,
+            "title": "Standup at 10:00", "detail": "", "state": "open", "taskId": null, "createdAt": 1.0
+        }));
+        assert!(!suggestion_expired(&s, 999.));
+        assert!(suggestion_expired(&s, 1000.));
+        assert!(suggestion_detail(&s, 1000. - 5. * 60_000.).starts_with("Google Calendar · "));
     }
 }

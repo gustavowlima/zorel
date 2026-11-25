@@ -4331,6 +4331,8 @@
       "title": "Tasks",
       "suggestions": "Based on your activity",
       "suggestionsNote": "only you see",
+      "suggestUntil": "until %{time}",
+      "suggestSoon": "disappears in %{minutes} min",
       "start": "Start",
       "hide": "Hide",
       "startFailed": "Couldn't start it.",
@@ -4565,6 +4567,8 @@
     "dropReopen": "Drop to reopen",
     "suggestions": "Based on your activity",
     "suggestionsNote": "from your accounts, only you see",
+    "suggestUntil": "until %{time}",
+    "suggestSoon": "disappears in %{minutes} min",
     "suggestStart": "Start",
     "suggestHide": "Hide",
     "suggestFailed": "Couldn't start it.",
@@ -4699,8 +4703,8 @@
       "hint": "Email, calendar and issues from your connectors."
     },
     "when": {
-      "title": "Weekdays, at 8",
-      "hint": "Up to 5 suggestions in Tasks › Today."
+      "title": "Through the day",
+      "hint": "Before and after meetings, in Tasks › Today."
     },
     "only": {
       "title": "Only you see it",
@@ -4711,7 +4715,7 @@
     "later": "You can change this later in Settings › Suggestions.",
     "mock": {
       "head": "Tasks › Today",
-      "meta": "Mon 08:00 · only you see it",
+      "meta": "until 2 pm · only you see it",
       "a": "Reply to Marina about the quote",
       "b": "Prepare the agenda for the 2 pm meeting",
       "c": "Review the issue #482 assigned to you",
@@ -4720,9 +4724,9 @@
     },
     "settings": {
       "toggle": "Suggest what to do today",
-      "toggleHint": "Up to 5 suggestions in Tasks › Today. Each one becomes a task only when you start it.",
+      "toggleHint": "Suggestions from your calendar, in Tasks › Today. Each one becomes a task only when you start it.",
       "when": "When",
-      "whenHint": "Weekdays, at 8",
+      "whenHint": "Through the day, from your calendar: before and after meetings.",
       "privacy": "Privacy",
       "privacyTitle": "Only your accounts",
       "privacyHint": "Reads email, calendar and issues from the connectors you signed in to. Only you see the suggestions.",
