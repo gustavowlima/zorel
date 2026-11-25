@@ -19,6 +19,8 @@ export const styles = StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 11, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   pillDot: { width: 7, height: 7, borderRadius: 4 },
   switch: { width: 36, height: 20, padding: 2, borderRadius: radius.round, justifyContent: "center" },
+  box: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: color.borderStrong, alignItems: "center", justifyContent: "center" },
+  boxOn: { backgroundColor: color.accent, borderColor: color.accent },
   knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: color.onAccent },
   field: { gap: space.s },
   input: { minHeight: size.field, borderRadius: radius.card, paddingHorizontal: space.l, backgroundColor: color.surface, color: color.text, borderWidth: 1, borderColor: color.border },

@@ -5,12 +5,11 @@ import { t } from "@zorel/i18n"
 import { useState } from "react"
 import { Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { openChat, useChats } from "./chats.tsx"
-import { Check } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { createChat, renameChat } from "./server.ts"
 import { color, radius, space } from "./theme.ts"
 import { Button } from "./ui-buttons.tsx"
-import { Field } from "./ui-controls.tsx"
+import { Field, Tick } from "./ui-controls.tsx"
 import { Notice, Sheet } from "./ui-feedback.tsx"
 import { Card, Row, Section } from "./ui-lists.tsx"
 import { T } from "./ui-text.tsx"
@@ -93,7 +92,7 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
                       title={p.name}
                       onPress={() => toggle(p.userId)}
                       selected={on}
-                      trailing={<View style={[styles.box, on && styles.boxOn]}>{on && <Check size={12} color={color.onAccent} />}</View>}
+                      trailing={<Tick on={on} />}
                     />
                   )
                 })}
@@ -114,7 +113,5 @@ const styles = StyleSheet.create({
   optionOn: { borderColor: color.accent },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: color.borderStrong, alignItems: "center", justifyContent: "center" },
   radioOn: { borderColor: color.accent },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent },
-  box: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: color.borderStrong, alignItems: "center", justifyContent: "center" },
-  boxOn: { backgroundColor: color.accent, borderColor: color.accent }
+  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.accent }
 })

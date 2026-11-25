@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react"
 import { Animated, Pressable, TextInput, type TextInputProps, View } from "react-native"
 import { t } from "@zorel/i18n"
+import { Check } from "./icons.tsx"
 import { useReducedMotion } from "./motion.ts"
 import { color, size, space, type } from "./theme.ts"
 import { T } from "./ui-text.tsx"
@@ -31,6 +32,9 @@ export function Switch({ value, onValueChange, label, hint, disabled = false }: 
   )
 }
 const SWITCH_TRAVEL = 16
+
+// A round check mark box for a pick-list row's trailing slot.
+export const Tick = ({ on }: { on: boolean }) => <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={12} color={color.onAccent} />}</View>
 
 type FieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & { label: string; error?: string | undefined; hint?: string | undefined }
 export function Field({ label, error, hint, ...input }: FieldProps) {

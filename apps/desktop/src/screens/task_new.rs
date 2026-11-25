@@ -53,17 +53,16 @@ fn project_of(store: &StoreData, place: Option<&TaskPlace>) -> Option<String> {
 }
 
 /// The agents that can take a task from the place.
-fn callable(store: &StoreData, place: Option<&TaskPlace>) -> Vec<String> {
+fn callable<'a>(store: &'a StoreData, place: Option<&TaskPlace>) -> Vec<&'a str> {
     crew::callable(&store.agents, project_of(store, place).as_deref())
         .iter()
-        .map(|a| a.id.clone())
+        .map(|a| a.id.as_str())
         .collect()
 }
 
 /// The agent the place starts with, keeping the one chosen when it can still answer there.
 fn agent_for(store: &StoreData, place: Option<&TaskPlace>, kept: Option<&str>) -> Option<String> {
     let ids = callable(store, place);
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
     if let Some(kept) = kept.filter(|k| ids.contains(k)) {
         return Some(kept.to_string());
     }
@@ -172,9 +171,9 @@ pub fn open(
         let agents: Vec<SelectOption> = callable(st, s.place.as_ref())
             .into_iter()
             .map(|id| SelectOption {
-                label: st.agent_name(Some(&id)).into(),
-                mark: select::Mark::Face(st.tone(Some(&id))),
-                id,
+                label: st.agent_name(Some(id)).into(),
+                mark: select::Mark::Face(st.tone(Some(id))),
+                id: id.to_string(),
                 ..Default::default()
             })
             .collect();

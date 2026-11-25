@@ -14,10 +14,10 @@ import { AppState } from "react-native"
 import { forgetDevice, loadDevice, saveDevice } from "./device-store.ts"
 import type { Cut } from "./cuts.ts"
 import { connect, type Live, type LinkState } from "./live.ts"
-import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
+import { type Device, type Fetch, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
 import { registerPush } from "./push.ts"
 import { isRelayDevice, relayBaseOf } from "./relay.ts"
-import { callFor, dropSession, getTeam, listAgents, session, sessionToken } from "./server.ts"
+import { dropSession, fetchFor, getTeam, listAgents, session, sessionToken } from "./server.ts"
 
 const RENEW_BEFORE = 90_000
 const RETRY_AFTER = 5_000
@@ -174,7 +174,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       if (c.list === "chats") setChatsChanged((n) => n + 1)
     })
     // The team's name, if its admin set or changed it.
-    serverInfo(device.server, callFor(device)).then(
+    serverInfo(device.server, fetchFor(device) as unknown as Fetch).then(
       (info) => {
         const now = deviceRef.current
         if (now && info.name && info.name !== now.team) {

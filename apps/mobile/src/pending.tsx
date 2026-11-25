@@ -14,8 +14,8 @@ import { Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { openChat, useChats } from "./chats.tsx"
 import { useLink } from "./link.tsx"
-import { decideApproval } from "./pairing.ts"
-import { callFor, listMemories, session, setMemoryState, statusOf } from "./server.ts"
+import { decideApproval, type Fetch } from "./pairing.ts"
+import { fetchFor, listMemories, session, setMemoryState, statusOf } from "./server.ts"
 import { color, margin, radius, space } from "./theme.ts"
 import { T } from "./ui-text.tsx"
 import { needsYou, splitMine } from "./view.ts"
@@ -121,7 +121,7 @@ export function PendingProvider({ children }: { children: ReactNode }) {
       const d = deviceRef.current
       if (!d) throw new Error("zorel: no device")
       const s = await session(d)
-      const result = await decideApproval(d, s, a.id, outcome, callFor(d), Base64Url.encode(getRandomBytes(18)))
+      const result = await decideApproval(d, s, a.id, outcome, fetchFor(d) as unknown as Fetch, Base64Url.encode(getRandomBytes(18)))
       setOpen((all) => all.filter((x) => x.id !== a.id))
       if (result === "done") setReceipts((all) => [{ approval: a, outcome, at: Date.now() }, ...all])
       loadRequests()

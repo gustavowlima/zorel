@@ -19,7 +19,6 @@ export const httpCall = http as unknown as Fetch
 // A device's own fetch: a relay device's requests go sealed through the relay (its address answers nothing else), any
 // other device's go straight to its server.
 export const fetchFor = (d: Device): typeof fetch => (isRelayDevice(d) ? relayFetch(d) : http)
-export const callFor = (d: Device) => fetchFor(d) as unknown as Fetch
 
 let current: Session | undefined
 
@@ -27,11 +26,12 @@ let current: Session | undefined
 // team removed this phone, "clock" when the phone's clock is off). A relay device needs no bearer: the sealed session
 // (opened with its key) is its sign-in, and the desktop runs its requests as its own; its session is a placeholder that
 // renews (a new hello) every hour like a real one.
-const RELAY_TOKEN = "relay"
 export async function session(d: Device): Promise<Session> {
   if (current && current.expiresAt - Date.now() > 60_000) return current
-  if (isRelayDevice(d)) await relayHello(d)
-  current = isRelayDevice(d) ? { token: RELAY_TOKEN, expiresAt: Date.now() + 3_600_000 } : await openSession(d, httpCall, Base64Url.encode(getRandomBytes(18)))
+  if (isRelayDevice(d)) {
+    await relayHello(d)
+    current = { token: "relay", expiresAt: Date.now() + 3_600_000 }
+  } else current = await openSession(d, httpCall, Base64Url.encode(getRandomBytes(18)))
   return current
 }
 export const dropSession = () => {

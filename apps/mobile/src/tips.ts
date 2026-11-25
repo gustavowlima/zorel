@@ -17,7 +17,6 @@ export type TipSpec = {
 
 // The example prompts, shared by the composer tip and Início's "Start here" card.
 export const EXAMPLES: readonly ExampleId[] = ["summarize", "message", "research"]
-export const exampleKey = (id: ExampleId): MessageKey => `mobile.home.start.${id}`
 
 export const TIPS: readonly TipSpec[] = [
   { id: "menu", shape: radius.round, title: "mobile.tour.menuTitle", body: "mobile.tour.menuBody" },
@@ -25,15 +24,15 @@ export const TIPS: readonly TipSpec[] = [
 ]
 
 // Where the tour starts: the first tip not seen yet, or undefined when all were.
-export function firstUnseen(seen: ReadonlySet<TipTarget>, tips: readonly TipSpec[] = TIPS): number | undefined {
-  const at = tips.findIndex((tip) => !seen.has(tip.id))
+export function firstUnseen(seen: ReadonlySet<TipTarget>): number | undefined {
+  const at = TIPS.findIndex((tip) => !seen.has(tip.id))
   return at < 0 ? undefined : at
 }
 
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
-export type Size = { readonly width: number; readonly height: number }
+type Size = { readonly width: number; readonly height: number }
 // The usable band of the screen (inside the safe areas).
-export type Band = { readonly top: number; readonly bottom: number }
+type Band = { readonly top: number; readonly bottom: number }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 
@@ -47,7 +46,7 @@ export function spotlight(target: Rect, shape: number, pad: number, screen: Size
   return { x, y, width, height, radius: Math.min(shape + pad, width / 2, height / 2) }
 }
 
-export type Placement = { readonly side: "above" | "below"; readonly top: number; readonly arrowX: number }
+type Placement = { readonly side: "above" | "below"; readonly top: number; readonly arrowX: number }
 
 // The card's place: below the target when it fits, else above, else on the roomier side clamped into the band. The
 // card never covers the target when either side fits. `arrowX` is where the pointer sits, inside the card's own
