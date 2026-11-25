@@ -455,23 +455,30 @@ mod tests {
     }
 }
 
-/// A count kept short: 950, 1.2k, 34k, 1.5M.
-pub fn compact(n: f64) -> String {
-    match n {
-        n if n >= 1_000_000. => format!("{:.1}M", n / 1_000_000.).replace(".0M", "M"),
-        n if n >= 10_000. => format!("{:.0}k", n / 1000.),
-        n if n >= 1000. => format!("{:.1}k", n / 1000.).replace(".0k", "k"),
-        n => format!("{n:.0}"),
+/// A number with the language's decimal mark (a comma in Portuguese).
+fn mark(text: String) -> String {
+    match lang() {
+        Lang::PtBr => text.replace('.', ","),
+        Lang::En => text,
     }
 }
 
-/// Money in dollars: cents below a dollar keep more digits ($0.0042), above it two.
+/// A count kept short: 950, 1.2k, 34k, 1.5M (Portuguese: 1,2k, 34k, 1,5 M).
+pub fn compact(n: f64) -> String {
+    let m = if lang() == Lang::PtBr { " M" } else { "M" };
+    mark(match n {
+        n if n >= 1_000_000. => format!("{:.1}", n / 1_000_000.).replace(".0", "") + m,
+        n if n >= 10_000. => format!("{:.0}k", n / 1000.),
+        n if n >= 1000. => format!("{:.1}k", n / 1000.).replace(".0k", "k"),
+        n => format!("{n:.0}"),
+    })
+}
+
+/// Money in dollars: cents below a dollar keep more digits ($0.0042), above it two (Portuguese: $ 0,0042, $ 1,50).
 pub fn cost(usd: f64) -> String {
-    if usd > 0. && usd < 0.01 {
-        format!("${usd:.4}")
-    } else {
-        format!("${usd:.2}")
-    }
+    let digits = if usd > 0. && usd < 0.01 { 4 } else { 2 };
+    let sign = if lang() == Lang::PtBr { "$ " } else { "$" };
+    mark(format!("{sign}{usd:.digits$}"))
 }
 
 #[cfg(test)]
@@ -484,5 +491,13 @@ mod compact_tests {
         assert_eq!(super::compact(1_500_000.), "1.5M");
         assert_eq!(super::cost(0.0042), "$0.0042");
         assert_eq!(super::cost(1.5), "$1.50");
+
+        // Portuguese in the same test: the language is global, so two tests would race on it.
+        rust_i18n::set_locale("pt-BR");
+        assert_eq!(super::compact(1_500_000.), "1,5 M");
+        assert_eq!(super::compact(1200.), "1,2k");
+        assert_eq!(super::cost(41.93), "$ 41,93");
+        assert_eq!(super::cost(0.0042), "$ 0,0042");
+        rust_i18n::set_locale("en");
     }
 }
