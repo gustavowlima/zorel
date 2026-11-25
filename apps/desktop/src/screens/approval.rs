@@ -100,8 +100,22 @@ pub fn item(p: &Palette, face: Option<AnyElement>, title: String, meta: Option<S
         )
 }
 
+/// The prototype's command: one slim mono line with the command itself (the engine holds it in an approval's args).
+pub fn command_line(p: &Palette, id: &str, command: &str) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("approval-cmd-{id}")))
+        .test_support()
+        .px(px(space::X3_5))
+        .py(px(space::X2_5))
+        .rounded(px(crate::theme::tokens::RADIUS_BLOCK))
+        .bg(p.bg_code)
+        .font_family(crate::ui::code::MONO)
+        .type_size(Step::Small)
+        .child(command.chars().take(2000).collect::<String>())
+}
+
 /// A phrase with its first letter upper-case (the server's phrases are lower case, with no subject).
-fn capitalized(text: String) -> String {
+pub fn capitalized(text: String) -> String {
     let mut chars = text.chars();
     chars
         .next()
@@ -260,26 +274,16 @@ impl Render for Details {
         let p = theme::palette(window);
         let head = match self.kind {
             // The prototype's command: one slim mono line with the command itself (the engine holds it in the args).
-            ApprovalKind::Command => div()
-                .id(SharedString::from(format!("approval-cmd-{}", self.id)))
-                .test_support()
-                .px(px(space::X3_5))
-                .py(px(space::X2_5))
-                .rounded(px(crate::theme::tokens::RADIUS_BLOCK))
-                .bg(p.bg_code)
-                .font_family(crate::ui::code::MONO)
-                .type_size(Step::Small)
-                .child(
-                    if self.args.is_empty() {
-                        &self.summary
-                    } else {
-                        &self.args
-                    }
-                    .chars()
-                    .take(2000)
-                    .collect::<String>(),
-                )
-                .into_any_element(),
+            ApprovalKind::Command => command_line(
+                p,
+                &self.id,
+                if self.args.is_empty() {
+                    &self.summary
+                } else {
+                    &self.args
+                },
+            )
+            .into_any_element(),
             _ => div()
                 .flex()
                 .flex_col()

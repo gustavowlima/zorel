@@ -2,7 +2,7 @@
 // "Premium · Chat"). Questions keep their own card with the answer box (approval.rs); the tray is for yes-or-no asks.
 use super::*;
 
-use crate::net::types::Approval;
+use crate::net::types::{Approval, ApprovalKind};
 use crate::ui::type_scale::{Step as TypeScale, TypeStep};
 
 /// The tray's position after a step by `by` over `n` decisions: it stops at the ends (the arrows disable there).
@@ -49,7 +49,11 @@ impl ChatScreen {
         let a = &decisions[at];
         let p = theme::palette(window);
         let name = self.store.read(cx).agent_name(a.agent_id.as_deref());
-        let title = zorel_model::home::inbox::title(a, &name);
+        // Titled by what it does ("Run a command on this computer"); a proposal's own title names who proposes.
+        let title = match (&a.proposal, &a.title) {
+            (None, Some(phrase)) => approval::capitalized(zorel_model::home::inbox::action_of(phrase)),
+            _ => zorel_model::home::inbox::title(a, &name),
+        };
         let store = self.store.clone();
         let decide: approval::Decide = Rc::new(move |id, outcome, reason, _, cx| {
             store.update(cx, |s, cx| s.decide(id, outcome, reason, cx));
@@ -165,6 +169,13 @@ impl ChatScreen {
                         .text_color(p.text)
                         .child(title),
                 )
+                .when(matches!(a.kind, ApprovalKind::Command), |c| {
+                    c.child(approval::command_line(
+                        p,
+                        &a.id,
+                        if a.args.is_empty() { &a.summary } else { &a.args },
+                    ))
+                })
                 .child(actions),
             SharedString::from(format!("tray-{}", a.id)),
             motion::ENTER_MS,
