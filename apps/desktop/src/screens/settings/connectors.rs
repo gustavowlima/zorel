@@ -154,6 +154,16 @@ fn mark_sized(c: &Connector, size: f32) -> AnyElement {
     crate::ui::brand::tile_on(crate::assets::connector_mark(c.id), c.name, 0xFFFFFF, tint, size)
 }
 
+/// The tile of a service named in words ("Gmail", "Linear"): the catalog's when the name matches one, else its initial
+/// on graphite (a suggestion's source, where the engine only gives a name).
+pub(crate) fn mark_named(name: &str, size: f32) -> AnyElement {
+    let lower = name.to_lowercase();
+    match CATALOG.iter().find(|c| c.id == lower || c.name.to_lowercase() == lower) {
+        Some(c) => mark_sized(c, size),
+        None => crate::ui::brand::tile(None, name, GRAPHITE, size),
+    }
+}
+
 /// A connected server's tile: its brand's when it comes from the catalog, its initial on graphite otherwise.
 pub(crate) fn server_mark(s: &McpServer, size: f32) -> AnyElement {
     match catalog_of(s) {
@@ -381,6 +391,14 @@ impl Settings {
                 let _ = this.update(cx, |this, cx| {
                     this.connectors.signed_in = list("signedIn");
                     this.connectors.refused = list("refused");
+                    this.connectors.accounts = v["accounts"]
+                        .as_object()
+                        .map(|o| {
+                            o.iter()
+                                .filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_string())))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     if this
                         .connectors
                         .waiting
@@ -474,7 +492,14 @@ impl Settings {
                         t!("connectors.notSignedIn").into_owned(),
                     )
                 } else {
-                    (IconName::Check, p.success, t!("connectors.connected").into_owned())
+                    // The account's e-mail when the service gave one, else just "connected".
+                    let text = self
+                        .connectors
+                        .accounts
+                        .get(&s.id)
+                        .cloned()
+                        .unwrap_or_else(|| t!("connectors.connected").into_owned());
+                    (IconName::Check, p.success, text)
                 };
                 let tested = self.connectors.tested.get(&s.id).cloned();
                 let read_only = matches!(s.mode, McpServerMode::Read);

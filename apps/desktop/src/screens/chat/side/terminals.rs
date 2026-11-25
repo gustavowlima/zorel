@@ -119,6 +119,16 @@ impl ChatScreen {
         cx.notify();
     }
 
+    /// "Abrir no Terminal" on a worktree: a new tab whose shell starts in that agent's worktree, shown and focused.
+    pub(super) fn add_worktree_tab(&mut self, agent: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(super::Tab::Terminal, cx);
+        let tab = next_tab(&self.tab_ids(cx));
+        self.shell_at = self.push_shell(tab, Split::Row, None, Attach::Worktree(agent), None, cx);
+        self.focus_shell(window, cx);
+        self.save_layout(cx);
+        cx.notify();
+    }
+
     /// Starts the new tab's shell and shows it (without a window: the engine's shells come in from a read in the
     /// background, and a new tab from there is not focused).
     fn add_shell_tab(&mut self, run: Option<String>, cx: &mut Context<Self>) {

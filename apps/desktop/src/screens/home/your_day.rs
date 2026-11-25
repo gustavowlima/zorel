@@ -367,7 +367,7 @@ impl YourDay {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{AppContext as _, TestAppContext, test::TestWindowExt as _};
+    use gpui_kit::{AppContext as _, TestAppContext};
 
     use super::TimeProfile;
     use crate::{
@@ -387,13 +387,13 @@ mod tests {
     async fn your_day_draws_the_profile_once_it_is_read(cx: &mut TestAppContext) {
         harness::globals(cx);
         let store = harness::store(cx);
-        let (window, view) = cx.update(|cx| {
+        let view = cx.update(|cx| {
             let for_view = store.clone();
-            let (window, view) = gpui_kit::open_window(harness::options(), cx, move |_, cx| {
+            let (_, view) = gpui_kit::open_window(harness::options(), cx, move |_, cx| {
                 cx.new(|_| super::YourDay::new(for_view, None))
             })
             .expect("the window opens");
-            (window.downcast::<gpui_kit::base::Root>().expect("the root"), view)
+            view
         });
         // The time zone is drawn by Settings › General (its language group), so the card's test is the zone select
         // the page asks for: none until the profile is read, then there.

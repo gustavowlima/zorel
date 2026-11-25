@@ -222,6 +222,8 @@ pub struct ChatScreen {
     /// The project's files as "@" offers them (paths; read with the Files tab, see `ensure_mention_files`).
     mention_files: Rc<RefCell<Vec<String>>>,
     git: git::Git,
+    /// The channel parts of the side panel: Members, Worktrees and the Alterações picker (side/channel.rs).
+    channel: side::channel::Channel,
     /// The Terminal tab's shells (alive while the chat is open) and the one shown.
     shells: Vec<Entity<crate::screens::terminal::Shell>>,
     shell_at: usize,
@@ -466,6 +468,7 @@ impl ChatScreen {
             files: files::Files::default(),
             mention_files,
             git: git::Git::default(),
+            channel: Default::default(),
             shells: Vec::new(),
             shell_at: 0,
             browser: None,
@@ -879,7 +882,30 @@ impl ChatScreen {
             .filter(|a| store.is_open(&a.id))
             .cloned()
             .collect();
+        // A shared channel: what waits on someone else reads as one line ("Aguardando Ana"), not as cards to decide.
+        let chat_people = store.chat(&self.chat_id).map(|c| c.people.clone()).unwrap_or_default();
+        let (approvals, waiting) =
+            zorel_model::people::split_waiting(approvals, store.me.as_deref(), &chat_people, &store.people);
+        let waiting: Vec<String> = waiting
+            .into_iter()
+            .map(|name| name.unwrap_or_else(|| t!("mobile.chat.someoneElse").into_owned()))
+            .collect();
         let mut cards: Vec<AnyElement> = Vec::new();
+        if !waiting.is_empty() {
+            cards.push(
+                div()
+                    .id("approvals-waiting-on")
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X2))
+                    .px(px(space::X3))
+                    .type_step(TypeScale::Small)
+                    .text_color(p.text_muted)
+                    .child(icon(IconName::Clock, icon::XS))
+                    .child(t!("mobile.chat.waitingOn", names = waiting.join(", ")).into_owned())
+                    .into_any_element(),
+            );
+        }
         // A question keeps its card with the answer box; the yes-or-no decisions go to the tray, one at a time.
         let (questions, decisions): (Vec<_>, Vec<_>) = approvals.iter().cloned().partition(approval::is_question);
         let tray = self.tray(&decisions, window, cx);
@@ -1333,7 +1359,7 @@ mod draws {
             "id": id, "title": title, "createdAt": 0, "position": null, "lastAt": null, "parentId": null,
             "projectId": null, "agentIds": [], "model": "a/b", "accountId": null, "effort": null, "access": null,
             "agentWorktrees": {}, "learnedUntil": 0, "preview": null, "resumeAt": null,
-            "summary": summary, "modelPinned": false, "summaryUntil": until, "worktree": null
+            "summary": summary, "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": until, "worktree": null
         }))
         .expect("a chat");
         let store = chat.read_with(cx, |c, _| c.store.clone());
@@ -1768,7 +1794,7 @@ mod sign_in {
         serde_json::from_value(json!({
             "id": "chat-1", "projectId": null, "agentIds": ["a1"], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
-            "modelPinned": false, "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
+            "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null, "agentWorktrees": {},
             "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0
         }))
         .expect("a chat")

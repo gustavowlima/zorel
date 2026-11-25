@@ -26,6 +26,7 @@ pub mod meter;
 pub mod motion;
 pub mod nav;
 pub mod orbit;
+pub mod person;
 pub mod quit_dialog;
 pub mod reorder;
 pub mod rich_text;
@@ -40,10 +41,12 @@ pub mod space;
 pub mod splitter;
 pub mod step_tree;
 pub mod switch;
+pub mod task_row;
 pub mod text_menu;
 pub mod text_select;
 pub mod type_scale;
 pub mod update_card;
+pub mod week_grid;
 
 /// A handler with nothing to pass (a click, a close, a toggle, a menu pick): the one callback shape they all share.
 pub type Action = std::rc::Rc<dyn Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + 'static>;

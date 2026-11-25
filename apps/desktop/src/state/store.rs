@@ -16,7 +16,7 @@ use crate::{
         types::{
             AccountsListSuccess, AgentsListSuccess, AgentsTeamsSuccess, Approval, ChatStatus, ChatsListSuccess,
             MemoriesListSuccess, Preferences, ProjectsListSuccess, RoutinesListSuccess, RoutinesUncertainSuccess,
-            SettingsModelsSuccess,
+            SettingsModelsSuccess, TasksListSuccess,
         },
     },
     runtime,
@@ -31,12 +31,81 @@ pub enum Method {
     Delete,
 }
 
+/// The open tasks, and the closed ones (newest first) as far as Todas and the history show them.
+const OPEN_TASKS: &str = "/api/tasks?open=1";
+const CLOSED_TASKS: &str = "/api/tasks?open=0&limit=100";
+
 /// A list fetched by `load`: kept when it came, else the failure is logged and the last one stays.
 fn set<T>(field: &mut T, got: Result<T, HttpError>) {
     match got {
         Ok(v) => *field = v,
         Err(e) => eprintln!("store: {e}"),
     }
+}
+
+/// What one list's answer (or its failure) does to the store.
+type Setter = Box<dyn FnOnce(&mut StoreData) + Send>;
+type Fetch = std::pin::Pin<Box<dyn std::future::Future<Output = Setter> + Send>>;
+
+/// One list `load` reads: its route and its setter.
+fn fetch<T: serde::de::DeserializeOwned + Send + 'static>(
+    http: &Http,
+    path: &'static str,
+    put: fn(&mut StoreData, Result<T, HttpError>),
+) -> Fetch {
+    let http = http.clone();
+    Box::pin(async move {
+        let got = http.get::<T>(path).await;
+        Box::new(move |s: &mut StoreData| put(s, got)) as Setter
+    })
+}
+
+/// Every list `load` reads, each with where its answer goes.
+fn lists(http: &Http) -> Vec<Fetch> {
+    vec![
+        fetch(http, "/api/agents", |s, got: Result<AgentsListSuccess, _>| {
+            set(&mut s.agents, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/projects", |s, got: Result<ProjectsListSuccess, _>| {
+            set(&mut s.projects, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/chats", |s, got: Result<ChatsListSuccess, _>| {
+            set(&mut s.chats.chats, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/routines", |s, got: Result<RoutinesListSuccess, _>| {
+            set(&mut s.routines, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/accounts", |s, got: Result<AccountsListSuccess, _>| {
+            set(&mut s.accounts, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/preferences", |s, got: Result<Preferences, _>| {
+            if let Ok(p) = &got {
+                s.apply_preferences(p);
+            }
+            set(&mut s.paused, got.map(|p| p.paused));
+        }),
+        fetch(http, "/api/teams", |s, got: Result<AgentsTeamsSuccess, _>| {
+            set(&mut s.teams, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/models", |s, got: Result<SettingsModelsSuccess, _>| {
+            set(&mut s.models, got.map(|l| l.0))
+        }),
+        fetch(http, "/api/memories", |s, got: Result<MemoriesListSuccess, _>| {
+            s.memories_failed = got.is_err();
+            set(&mut s.memories, got.map(|l| l.0));
+        }),
+        fetch(
+            http,
+            "/api/routine-steps/uncertain",
+            |s, got: Result<RoutinesUncertainSuccess, _>| set(&mut s.uncertain, got.map(|l| l.0)),
+        ),
+        fetch(http, OPEN_TASKS, |s, got: Result<TasksListSuccess, _>| {
+            set(&mut s.tasks, got.map(|l| l.0))
+        }),
+        fetch(http, CLOSED_TASKS, |s, got: Result<TasksListSuccess, _>| {
+            set(&mut s.closed_tasks, got.map(|l| l.0))
+        }),
+    ]
 }
 
 /// A chat's status changed (for notifications and screens that react to it).
@@ -81,55 +150,67 @@ impl Store {
             data: StoreData::default(),
         };
         store.load(cx);
+        store.load_people(cx);
         store.refresh_approvals(cx);
         store.follow_statuses(cx);
         store.follow_changes(cx);
         store
     }
 
-    /// Reloads everything from REST, every list at once; one that fails keeps what it had.
-    pub fn load(&self, cx: &mut Context<Self>) {
+    /// A team server's people and who the caller is (spec 030); nothing on this computer.
+    pub fn load_people(&self, cx: &mut Context<Self>) {
+        if !self.http.credential.is_team() {
+            return;
+        }
         let http = self.http.clone();
         cx.spawn(async move |this, cx| {
+            let got = runtime::spawn(async move { http.get::<Value>("/api/team").await }).await;
+            if let Ok(Ok(team)) = got {
+                let (me, people) = zorel_model::people::parse_team(&team);
+                let _ = this.update(cx, |this, cx| {
+                    this.me = me;
+                    this.people = people;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Reloads everything from REST, every list at once; one that fails keeps what it had.
+    pub fn load(&self, cx: &mut Context<Self>) {
+        let lists = lists(&self.http);
+        cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move {
-                tokio::join!(
-                    http.get::<AgentsListSuccess>("/api/agents"),
-                    http.get::<ProjectsListSuccess>("/api/projects"),
-                    http.get::<ChatsListSuccess>("/api/chats"),
-                    http.get::<RoutinesListSuccess>("/api/routines"),
-                    http.get::<AccountsListSuccess>("/api/accounts"),
-                    http.get::<Preferences>("/api/preferences"),
-                    http.get::<AgentsTeamsSuccess>("/api/teams"),
-                    http.get::<SettingsModelsSuccess>("/api/models"),
-                    http.get::<MemoriesListSuccess>("/api/memories"),
-                    http.get::<RoutinesUncertainSuccess>("/api/routine-steps/uncertain"),
-                )
+                let mut all = tokio::task::JoinSet::new();
+                for list in lists {
+                    all.spawn(list);
+                }
+                all.join_all().await
             })
             .await;
-            let Ok((agents, projects, chats, routines, accounts, preferences, teams, models, memories, uncertain)) =
-                got
-            else {
+            let Ok(setters) = got else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
-                set(&mut this.agents, agents.map(|l| l.0));
-                set(&mut this.projects, projects.map(|l| l.0));
-                set(&mut this.chats.chats, chats.map(|l| l.0));
-                set(&mut this.routines, routines.map(|l| l.0));
-                set(&mut this.accounts, accounts.map(|l| l.0));
-                if let Ok(p) = &preferences {
-                    this.apply_preferences(p);
+                for put in setters {
+                    put(this);
                 }
-                set(&mut this.paused, preferences.map(|p| p.paused));
-                set(&mut this.teams, teams.map(|l| l.0));
-                set(&mut this.models, models.map(|l| l.0));
-                this.memories_failed = memories.is_err();
-                set(&mut this.memories, memories.map(|l| l.0));
-                set(&mut this.uncertain, uncertain.map(|l| l.0));
                 this.loaded = true;
                 cx.notify();
             });
         })
+        .detach();
+    }
+
+    /// Closes a task as done (`Some("done")`), or reopens it (`None`).
+    pub fn close_task(&self, id: &str, closed: Option<&str>, cx: &mut Context<Self>) {
+        self.write(
+            Method::Patch,
+            format!("/api/tasks/{id}"),
+            serde_json::json!({ "closed": closed }),
+            cx,
+        )
         .detach();
     }
 
@@ -226,6 +307,7 @@ impl Store {
                     }
                     "chats" => this.reload_chats(cx),
                     "memories" => this.reload_memories(cx),
+                    "tasks" => this.reload_tasks(cx),
                     _ => {}
                 });
                 if alive.is_err() {
@@ -300,6 +382,40 @@ impl Store {
                 });
             }
         })
+        .detach();
+    }
+
+    /// Re-reads the open and the recently closed tasks (Tarefas, Notificações).
+    pub fn reload_tasks(&self, cx: &mut Context<Self>) {
+        self.reload(OPEN_TASKS, |s, l: TasksListSuccess| s.tasks = l.0, cx);
+        self.reload(CLOSED_TASKS, |s, l: TasksListSuccess| s.closed_tasks = l.0, cx);
+    }
+
+    /// Re-reads the approvals that expired lately (Notificações' history, RPC `expiredApprovals`).
+    pub fn reload_expired(&self, cx: &mut Context<Self>) {
+        self.reload_rpc("expiredApprovals", |s, l: Vec<Approval>| s.expired = l, cx);
+    }
+
+    /// `reload`, over the RPC: calls `method` (no params) and puts its answer in its field.
+    fn reload_rpc<T: serde::de::DeserializeOwned + Send + 'static>(
+        &self,
+        method: &'static str,
+        put: fn(&mut Self, T),
+        cx: &mut Context<Self>,
+    ) {
+        let rpc = self.rpc.clone();
+        cx.spawn(
+            async move |this, cx| match runtime::spawn(async move { rpc.call::<T>(method, None).await }).await {
+                Ok(Ok(got)) => {
+                    let _ = this.update(cx, |this, cx| {
+                        put(this, got);
+                        cx.notify();
+                    });
+                }
+                Ok(Err(e)) => eprintln!("{method}: {e}"),
+                Err(e) => eprintln!("{method}: {e}"),
+            },
+        )
         .detach();
     }
 

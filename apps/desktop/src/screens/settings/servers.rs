@@ -34,6 +34,8 @@ pub(crate) struct Connectors {
     /// sign-in open in the browser, the row being managed, the connector asking for a token.
     pub(super) signed_in: Vec<String>,
     pub(super) refused: Vec<String>,
+    /// Server id → the signed-in account's e-mail, when the service says (spec 030).
+    pub(super) accounts: std::collections::HashMap<String, String>,
     pub(super) waiting: Option<String>,
     pub(super) asked_signed_in: bool,
 }

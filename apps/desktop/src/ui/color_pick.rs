@@ -566,9 +566,9 @@ mod tests {
 
     #[test]
     fn every_hue_has_a_name_in_the_catalog() {
-        for i in 0..KEYS.len() {
+        for (i, key) in KEYS.iter().enumerate() {
             let n = name(Hue::Named(i));
-            assert!(!n.contains("colorPick"), "{}: {n}", KEYS[i]);
+            assert!(!n.contains("colorPick"), "{key}: {n}");
         }
         assert!(name(Hue::Custom([0x3a, 0x7b, 0xd5])).contains("#3a7bd5"));
     }

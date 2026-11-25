@@ -144,6 +144,15 @@ const SPOTS: &[Spot] = &[
     own(Phone, "phone.devices", "", false),
     // Connectors
     own(Connectors, "settings.customConnectors", "", false),
+    // Suggestions
+    own(Suggestions, "suggest.title", "", true),
+    own(
+        Suggestions,
+        "suggest.settings.toggle",
+        "suggest.settings.toggleHint",
+        true,
+    ),
+    own(Suggestions, "suggest.settings.privacy", "", true),
     // Skills
     own(Skills, "skills.native", "skills.nativeHint", true),
     own(Skills, "settings.zorelSkills", "", false),
@@ -355,7 +364,7 @@ impl Settings {
 
     /// What the nav's search finds (the Team section only on a team server).
     pub(super) fn found(&self, cx: &App) -> Vec<Found> {
-        let team = self.store.read(cx).http.credential.device.is_some();
+        let team = self.store.read(cx).http.credential.is_team();
         find(&self.query(cx), team)
     }
 

@@ -125,8 +125,7 @@ impl Settings {
                     }
                     Ok(Err(e)) => {
                         this.providers.cli_error = Some(
-                            e.body_json()
-                                .and_then(|v| v["message"].as_str().map(str::to_string))
+                            e.message()
                                 .unwrap_or_else(|| t!("providers.installFailed", name = name).into_owned()),
                         )
                     }

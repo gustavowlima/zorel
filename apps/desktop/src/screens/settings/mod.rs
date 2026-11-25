@@ -30,6 +30,7 @@ pub(crate) mod servers;
 mod skill_edit;
 mod skills;
 mod storage;
+mod suggestions;
 mod team;
 
 use std::rc::Rc;
@@ -64,6 +65,7 @@ pub enum Section {
     Phone,
     Providers,
     Connectors,
+    Suggestions,
     Skills,
     Appearance,
     Channels,
@@ -75,12 +77,13 @@ pub enum Section {
 impl Section {
     // The prototype's order. Appearance and Channels are not in it (the app is dark only for now, and the frame has no
     // Channels tab): their code stays, with no way in. Team is a team server's only.
-    pub const ALL: [Section; 9] = [
+    pub const ALL: [Section; 10] = [
         Section::General,
         Section::Team,
         Section::Phone,
         Section::Providers,
         Section::Connectors,
+        Section::Suggestions,
         Section::Skills,
         Section::Processes,
         Section::Storage,
@@ -104,6 +107,7 @@ impl Section {
             Section::Phone => "phone",
             Section::Providers => "providers",
             Section::Connectors => "mcp",
+            Section::Suggestions => "suggestions",
             Section::Skills => "skills",
             Section::Appearance => "appearance",
             Section::Processes => "processes",
@@ -120,6 +124,7 @@ impl Section {
             Section::Team => IconName::Users,
             Section::Providers => IconName::KeyRound,
             Section::Connectors => IconName::Plug,
+            Section::Suggestions => IconName::ListChecks,
             Section::Skills => IconName::Puzzle, // not the Memory's brain: the sidebar already has it
             Section::Appearance => IconName::Sun,
             Section::Processes => IconName::Gauge,
@@ -210,6 +215,8 @@ pub struct Settings {
     notify_on: bool,
     /// The chime is on (notify.rs; saved with the notices' setting).
     notify_sound: bool,
+    /// Suggestions are on (suggestions.rs; none until the engine answers).
+    suggestions: Option<bool>,
     /// About's update check: asked, asking, or what the feed answered.
     about: About,
     /// Whether Zorel opens at login, read from the system once.
@@ -320,6 +327,7 @@ impl Settings {
             installer: Default::default(),
             notify_on: notify::enabled(),
             notify_sound: notify::sound(),
+            suggestions: None,
             about: About::default(),
             open_at_login: None,
             accent: Default::default(),
@@ -331,6 +339,7 @@ impl Settings {
         };
         this.load_connectors(cx);
         this.load_prefs(cx);
+        this.load_suggestions(cx);
         this.watch_logins(cx);
         this
     }
@@ -979,7 +988,7 @@ impl Settings {
             Section::ALL.iter().map(|&s| (s, search::count(&found, s))).collect()
         };
         // Team is a team server's only.
-        let server = self.store.read(cx).http.credential.device.is_some();
+        let server = self.store.read(cx).http.credential.is_team();
         let nav: Vec<AnyElement> = Section::ALL
             .iter()
             .filter(|s| **s != Section::Team || server)
@@ -1035,6 +1044,7 @@ impl Settings {
             Section::Phone => self.phone_view(window, cx),
             Section::Providers => self.providers_view(window, cx),
             Section::Connectors => self.connectors_view(window, cx),
+            Section::Suggestions => self.suggestions_view(window, cx),
             Section::Skills => self.skills_view(window, cx),
             Section::Appearance => self.appearance(window, cx),
             Section::Processes => self.processes_view(window, cx),

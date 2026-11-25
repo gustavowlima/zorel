@@ -251,7 +251,9 @@ impl Palette {
                 IconName::House,
                 Target::Go(Route::Home { project_id: None }),
             ),
-            place("nav.needsYou", IconName::Inbox, Target::Go(Route::Inbox)),
+            place("nav.tasks", IconName::ListChecks, Target::Go(Route::Tasks)),
+            place("nav.agenda", IconName::Calendar, Target::Go(Route::Agenda)),
+            place("nav.notifications", IconName::Bell, Target::Go(Route::Inbox)),
             place("nav.agents", IconName::Orbit, Target::Go(Route::Agents)),
             place(
                 "nav.newAgent",
@@ -323,10 +325,7 @@ impl Palette {
         .filter(|e| has(&e.keywords))
         .collect();
         // Settings' own search, its best matches first: the section names where each lives.
-        let mut settings = settings_search::find(
-            self.query.read(cx).value().as_ref(),
-            store.http.credential.device.is_some(),
-        );
+        let mut settings = settings_search::find(self.query.read(cx).value().as_ref(), store.http.credential.is_team());
         settings.sort_by_key(|f| std::cmp::Reverse(f.rank));
         let settings: Vec<Entry> = settings
             .into_iter()

@@ -9,6 +9,7 @@ rust_i18n::i18n!("../../apps/desktop/locales", fallback = "en");
 /// The wire types the model is made of (zorel-wire, generated from the contract).
 pub use zorel_wire::types;
 
+pub mod agenda;
 pub mod agent_file;
 pub mod agents;
 pub mod calendar;
@@ -23,6 +24,7 @@ pub mod hue;
 pub mod i18n;
 pub mod labels;
 pub mod onboarding;
+pub mod people;
 pub mod prefs;
 pub mod processes;
 pub mod remote;
@@ -30,5 +32,7 @@ pub mod routines;
 pub mod search;
 pub mod steps;
 pub mod store;
+pub mod tasks;
 pub mod workspace;
 pub mod workspaces;
+pub mod worktrees;

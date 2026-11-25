@@ -525,7 +525,7 @@ impl OwnComputer {
     /// server's computer), each listed with a way to take it back.
     fn lent_block(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let remote = self.http.credential.device.is_some();
+        let remote = self.http.credential.is_team();
         let view = cx.entity();
         let lend = if remote {
             None

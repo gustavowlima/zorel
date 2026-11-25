@@ -145,7 +145,7 @@ impl ProjectPage {
     /// The team and this project's members, on a team server only.
     fn load_people(&mut self, cx: &mut Context<Self>) {
         let http = self.store.read(cx).http.clone();
-        if http.credential.device.is_none() {
+        if !http.credential.is_team() {
             return;
         }
         let path = format!("/api/team/projects/{}/members", self.id);

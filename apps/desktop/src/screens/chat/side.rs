@@ -16,6 +16,7 @@ use crate::{
     ui::{diff, menu::Items},
 };
 
+pub mod channel;
 mod terminals;
 pub mod workspace;
 
@@ -33,10 +34,29 @@ pub enum Tab {
     Files,
     Browser,
     Terminal,
+    Worktrees,
+    Members,
+}
+
+/// What a tab's offer depends on: a folder, git found there, files an agent edited, a team server.
+#[derive(Clone, Copy, Default)]
+struct TabContext {
+    folder: bool,
+    repo: bool,
+    edited: bool,
+    team: bool,
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Changes, Tab::Git, Tab::Files, Tab::Browser, Tab::Terminal];
+    const ALL: [Tab; 7] = [
+        Tab::Changes,
+        Tab::Git,
+        Tab::Files,
+        Tab::Browser,
+        Tab::Terminal,
+        Tab::Worktrees,
+        Tab::Members,
+    ];
 
     fn label(self) -> String {
         match self {
@@ -45,6 +65,8 @@ impl Tab {
             Tab::Files => t!("workspace.files").into_owned(),
             Tab::Browser => t!("browser.agents").into_owned(),
             Tab::Terminal => t!("workspace.terminal").into_owned(),
+            Tab::Worktrees => t!("worktrees.tab").into_owned(),
+            Tab::Members => t!("channel.panel.title").into_owned(),
         }
     }
 
@@ -55,6 +77,8 @@ impl Tab {
             Tab::Files => IconName::Folder,
             Tab::Browser => IconName::Globe,
             Tab::Terminal => IconName::SquareTerminal,
+            Tab::Worktrees => IconName::GitBranch,
+            Tab::Members => IconName::Users,
         }
     }
 
@@ -65,11 +89,13 @@ impl Tab {
 
     /// Whether the tab is offered: the folder-only ones with a folder; a pull request when git was found there; Changes
     /// (a diff) when git was found or when an agent has already edited files in this chat.
-    fn offered(self, folder: bool, repo: bool, edited: bool) -> bool {
-        (folder || !self.folder_only())
+    /// Worktrees need git in the folder; Members only a team server has (`team`).
+    fn offered(self, at: TabContext) -> bool {
+        (at.folder || !self.folder_only())
             && match self {
-                Tab::Changes => repo || edited,
-                Tab::Git => repo,
+                Tab::Changes => at.repo || at.edited,
+                Tab::Git | Tab::Worktrees => at.repo,
+                Tab::Members => at.team,
                 _ => true,
             }
     }
@@ -82,6 +108,8 @@ impl Tab {
             Tab::Files => "files",
             Tab::Browser => "browser",
             Tab::Terminal => "terminal",
+            Tab::Worktrees => "worktrees",
+            Tab::Members => "members",
         }
     }
 
@@ -199,6 +227,16 @@ impl ChatScreen {
             .and_then(|c| c.project_id.as_deref())
             .and_then(|id| store.projects.iter().find(|p| p.id == id))
             .is_some_and(|p| p.path.is_some())
+    }
+
+    /// What decides which tabs are offered here (`folder` is read by the caller, who already has it).
+    fn tab_context(&self, folder: bool, cx: &App) -> TabContext {
+        TabContext {
+            folder,
+            repo: self.has_repo(),
+            edited: self.has_edits(),
+            team: self.store.read(cx).http.credential.is_team(),
+        }
     }
 
     /// Whether git was found in the chat's folder (read once the side opens; until then, no).
@@ -457,10 +495,10 @@ impl ChatScreen {
             })
             .collect();
         let folder = self.has_folder(cx);
-        let (repo, edited) = (self.has_repo(), self.has_edits());
+        let at = self.tab_context(folder, cx);
         let items: crate::ui::menu::Items = Rc::new(move || {
             let mut m = crate::ui::menu::Menu::default();
-            for tab in Tab::ALL.into_iter().filter(|t| t.offered(folder, repo, edited)) {
+            for tab in Tab::ALL.into_iter().filter(|t| t.offered(at)) {
                 let view = view.clone();
                 m = m
                     .item(tab.label(), move |_, cx| {
@@ -509,6 +547,8 @@ impl ChatScreen {
             Some(Tab::Git) => self.git_tab(window, cx),
             Some(Tab::Terminal) => self.terminal_tab(window, cx),
             Some(Tab::Browser) => self.browser_tab(window, cx),
+            Some(Tab::Worktrees) => self.worktrees_tab(window, cx),
+            Some(Tab::Members) => self.members_tab(window, cx),
         };
         // The left edge: a hairline that lights on hover, a wider grip to drag, and a splitter for the keyboard (the
         // arrow keys move it by a step; the value is read by assistive technology).
@@ -566,32 +606,29 @@ impl ChatScreen {
     /// No tab open: what can open (folder-only ones only with a folder), as a centred column of buttons.
     fn launcher(&self, folder: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
-        let (repo, edited) = (self.has_repo(), self.has_edits());
-        let options = Tab::ALL
-            .into_iter()
-            .filter(|t| t.offered(folder, repo, edited))
-            .map(|tab| {
-                div()
-                    .id(SharedString::from(format!("side-open-{tab:?}")))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X2_5))
-                    .h(px(tokens::CONTROL_H_LG))
-                    .px(px(space::X3))
-                    .rounded(px(tokens::RADIUS_CONTROL))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.bg_surface)
-                    .type_size(TypeScale::Body)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(p.text)
-                    .cursor_pointer()
-                    .hover(|s| s.bg(p.bg_control).border_color(p.border_strong))
-                    .child(icon(tab.icon(), icon::SM).text_color(p.text_muted))
-                    .child(tab.label())
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
-            });
+        let at = self.tab_context(folder, cx);
+        let options = Tab::ALL.into_iter().filter(|t| t.offered(at)).map(|tab| {
+            div()
+                .id(SharedString::from(format!("side-open-{tab:?}")))
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(space::X2_5))
+                .h(px(tokens::CONTROL_H_LG))
+                .px(px(space::X3))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(p.border)
+                .bg(p.bg_surface)
+                .type_size(TypeScale::Body)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.text)
+                .cursor_pointer()
+                .hover(|s| s.bg(p.bg_control).border_color(p.border_strong))
+                .child(icon(tab.icon(), icon::SM).text_color(p.text_muted))
+                .child(tab.label())
+                .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
+        });
         div()
             .size_full()
             .flex()
@@ -612,13 +649,14 @@ impl ChatScreen {
 
     fn changes_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
+        let picker = self.changes_picker(cx);
         let turns: Vec<Message> = self
             .feed
             .log
             .borrow()
             .messages
             .iter()
-            .filter(|m| !m.changes.is_empty() && m.turn_id.is_some())
+            .filter(|m| !m.changes.is_empty() && m.turn_id.is_some() && self.keeps_turn(m.agent_id.as_deref()))
             .rev()
             .cloned()
             .collect();
@@ -696,7 +734,12 @@ impl ChatScreen {
             }
             sections.push(section.into_any_element());
         }
-        div().flex().flex_col().children(sections).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .children(picker)
+            .children(sections)
+            .into_any_element()
     }
 
     /// An open turn: its files (one narrows the diffs to it), then the diffs.
@@ -1018,7 +1061,7 @@ impl ChatScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tab, comment_paragraph, keyed_width};
+    use super::{Tab, TabContext, comment_paragraph, keyed_width};
     use crate::ui::diff;
 
     #[test]
@@ -1026,7 +1069,14 @@ mod tests {
         let shown = |folder, repo, edited| {
             Tab::ALL
                 .into_iter()
-                .filter(|t| t.offered(folder, repo, edited))
+                .filter(|t| {
+                    t.offered(TabContext {
+                        folder,
+                        repo,
+                        edited,
+                        team: false,
+                    })
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(
@@ -1037,14 +1087,41 @@ mod tests {
         assert_eq!(
             shown(true, false, false),
             [Tab::Files, Tab::Browser, Tab::Terminal],
-            "a plain folder: no diff, no PR"
+            "a plain folder: no diff, no PR, no worktrees"
         );
         assert_eq!(
             shown(true, false, true),
             [Tab::Changes, Tab::Files, Tab::Browser, Tab::Terminal],
             "edited files: the diff"
         );
-        assert_eq!(shown(true, true, false), Tab::ALL, "a git folder offers everything");
+        assert_eq!(
+            shown(true, true, false),
+            [
+                Tab::Changes,
+                Tab::Git,
+                Tab::Files,
+                Tab::Browser,
+                Tab::Terminal,
+                Tab::Worktrees
+            ],
+            "a git folder offers everything but the people"
+        );
+        assert!(
+            Tab::Members.offered(TabContext {
+                team: true,
+                ..TabContext::default()
+            }),
+            "a team server offers Members"
+        );
+        assert!(
+            !Tab::Members.offered(TabContext {
+                folder: true,
+                repo: true,
+                edited: true,
+                team: false
+            }),
+            "this computer never does"
+        );
     }
 
     #[test]

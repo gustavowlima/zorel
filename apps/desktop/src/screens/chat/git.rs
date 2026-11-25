@@ -29,7 +29,7 @@ pub struct Git {
     show_files: bool,
     /// The pull request's form, once drafted; the new-branch form (true: as a worktree).
     pr_form: bool,
-    new_branch: Option<bool>,
+    pub(super) new_branch: Option<bool>,
     /// The changed files' list (a long one stays virtual) and its fold's measured height.
     files: crate::ui::long_list::LongList,
     fold: crate::ui::collapse::Measured,
@@ -53,10 +53,7 @@ fn centred(action: impl IntoElement) -> AnyElement {
 
 /// git's or gh's own words from a refusal (`{"message": …}`), else a generic line.
 fn refusal(e: &crate::net::http::HttpError) -> String {
-    e.body_json()
-        .and_then(|v| v["message"].as_str().map(str::to_string))
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| t!("git.failed").into_owned())
+    e.message().unwrap_or_else(|| t!("git.failed").into_owned())
 }
 
 /// A step on the line: its dot (done ✓, now in the accent, later hollow), its title and hint, what it holds.

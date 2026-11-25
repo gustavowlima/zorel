@@ -199,14 +199,33 @@ fn mark_reverted(log: &mut ChatLog, turn: &str, at: Option<f64>) {
 
 // The row as the list draws it: it reads the chat's shared state (feed.rs), never the chat entity.
 impl Feed {
-    /// Your message: a bubble on the right; copy and time show on hover.
+    /// Your message, or (in a shared channel) someone else's.
     pub(super) fn user_row(&self, m: &Message, window: &mut Window, cx: &mut App) -> AnyElement {
-        let p = theme::palette(window);
         // Mentions show as chips in your own bubble too, as in the replies (each opens the agent's page).
         let mentions = self.mentions(window, cx);
         let mut parsed = self.parsed.borrow_mut();
         let blocks = parsed.entry(m.id.clone()).or_insert_with(|| markdown::parse(&m.text));
         let text = markdown::render_with(&m.id, blocks, Some(&mentions), window);
+        drop(parsed);
+        // A shared channel's message from someone else: their avatar, name and time over the text, on the left (the
+        // person's own stay a bubble on the right). The author is a team person; an unknown id reads as the id.
+        let author = {
+            let store = self.store.read(cx);
+            let shared = store.chat(&self.chat_id).is_some_and(zorel_model::people::is_shared);
+            m.author_person_id
+                .as_deref()
+                .filter(|a| shared && store.me.as_deref() != Some(*a))
+                .map(|a| store.person_name(a).unwrap_or(a).to_string())
+        };
+        match author {
+            Some(name) => foreign_message(&name, m.at, text, window),
+            None => self.own_bubble(m, text, window, cx),
+        }
+    }
+
+    /// Your own message: a bubble on the right; copy and time show on hover.
+    fn own_bubble(&self, m: &Message, text: Div, window: &mut Window, cx: &mut App) -> AnyElement {
+        let p = theme::palette(window);
         let group = SharedString::from(format!("user-{}", m.id));
         let copied = self.copied.borrow().as_deref() == Some(&m.id);
         let (id, body) = (m.id.clone(), m.text.clone());
@@ -348,4 +367,26 @@ impl Feed {
                 .into_any_element(),
         )
     }
+}
+
+/// Someone else's message in a shared channel: their byline over the text, on the left, behind a thin rule.
+fn foreign_message(name: &str, at: f64, text: Div, window: &mut Window) -> AnyElement {
+    let p = theme::palette(window);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X1_5))
+        .child(crate::ui::person::byline(
+            p,
+            name,
+            format::time(at, format::now_ms(), format::lang()),
+        ))
+        .child(
+            div()
+                .flex()
+                .gap(px(space::X3))
+                .child(div().flex_none().w(px(space::X0_5)).rounded_full().bg(p.border_strong))
+                .child(div().flex_1().min_w_0().child(text)),
+        )
+        .into_any_element()
 }

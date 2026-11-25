@@ -9,6 +9,24 @@ use std::{
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+/// How Tarefas lays its tasks out.
+#[derive(Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum TasksView {
+    #[default]
+    List,
+    Board,
+}
+
+/// Whether something optional is drawn.
+#[derive(Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum Shown {
+    #[default]
+    Shown,
+    Hidden,
+}
+
 #[derive(Default, Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
@@ -28,10 +46,16 @@ pub struct Prefs {
     pub live_steps_folded: bool,
     /// Routines shows the agenda list instead of the week.
     pub routines_list: bool,
+    /// Agenda shows one day (Hoje) or the week.
+    pub agenda_span: crate::agenda::Span,
+    /// Whether Agenda draws the routines' blocks (Rotinas menu); they show by default.
+    pub agenda_routines: Shown,
     /// A routine's steps show as a flow (a canvas) instead of a list.
     pub steps_flow: bool,
     /// Memory shows its facts as the map.
     pub memory_map: bool,
+    /// Tarefas shows the list (Lista) or the board (Quadro).
+    pub tasks_view: TasksView,
     /// The first run's opening was seen (it starts at Connect an AI after).
     pub opening_seen: bool,
     /// The first agent is being made from the first run: once it exists, its ready screen shows.

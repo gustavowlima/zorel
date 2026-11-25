@@ -27,11 +27,9 @@ use crate::{
     },
 };
 
-const HOUR_PX: f32 = 44.;
+use crate::ui::week_grid::{self, HOUR_PX};
+
 const BLOCK_PX: f32 = 38.;
-const HOURS_W: f32 = 52.;
-const HEAD_H: f32 = 44.;
-const CASCADE_PX: f32 = 14.;
 /// How far the pointer must move before a press on a coming run is a drag rather than a click.
 const DRAG_PX: f32 = 4.;
 
@@ -82,32 +80,9 @@ pub(super) fn drop_target(d: &Drag, col_w: f32) -> (i64, u32) {
     landing(d.day, d.minutes.max(0.) as u32, dx_days, dy_minutes)
 }
 
-/// Blocks close in time cascade, like a calendar: each takes the first lane free among the ones it overlaps (and
-/// sits that many steps to the right, on top).
-fn lanes(mut blocks: Vec<Block>, span: f64) -> Vec<Block> {
-    blocks.sort_by(|a, b| a.minutes.total_cmp(&b.minutes));
-    let (mut out, mut group): (Vec<Block>, Vec<Block>) = (Vec::new(), Vec::new());
-    let mut end = f64::MIN;
-    for mut b in blocks {
-        if b.minutes >= end {
-            out.append(&mut group);
-        }
-        let busy: Vec<usize> = group
-            .iter()
-            .filter(|g| g.minutes + span > b.minutes)
-            .map(|g| g.lane)
-            .collect();
-        b.lane = (0..).find(|l| !busy.contains(l)).unwrap_or(0);
-        end = end.max(b.minutes + span);
-        group.push(b);
-    }
-    out.append(&mut group);
-    out
-}
-
 /// Where a time sits in the grid, kept inside the day.
 fn top_of(minutes: f64) -> f32 {
-    ((minutes / 60.) as f32 * HOUR_PX).clamp(0., 24. * HOUR_PX - BLOCK_PX)
+    week_grid::top_of(minutes, BLOCK_PX)
 }
 
 impl Routines {
@@ -392,12 +367,7 @@ impl Routines {
 
     /// The week's days, sliding in from the side the person moved to (fading in on the first paint), once per week.
     fn sliding(&self, key: &str, days: impl IntoIterator<Item = impl IntoElement>) -> AnyElement {
-        motion::slide_in(
-            div().flex().flex_1().min_w_0().children(days),
-            SharedString::from(format!("{key}-{}", self.offset)),
-            motion::SLIDE_MS,
-            32. * self.slide,
-        )
+        week_grid::slide(format!("{key}-{}", self.offset), self.slide, days)
     }
 
     pub(super) fn week_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -424,80 +394,9 @@ impl Routines {
         let counts = week.as_ref().map(|w| week_counts(&w.runs)).unwrap_or_default();
         let today = ((now - from) / DAY_MS).floor() as i64;
         let bar = self.week_bar(from, counts, day_start, quiet, p, cx);
-        let head = div()
-            .flex()
-            .flex_none()
-            .h(px(HEAD_H))
-            .border_b_1()
-            .border_color(p.border)
-            .child(div().flex_none().w(px(HOURS_W)))
-            .child(self.sliding(
-                "week-head",
-                (0..7).map(|d| {
-                    let (name, number) = format::weekday_short(from + d as f64 * DAY_MS);
-                    let is_today = d == today;
-                    div()
-                        .flex_1()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(space::X1_5))
-                        .border_l_1()
-                        .border_color(p.border)
-                        .type_size(Step::Body)
-                        .text_color(if is_today { p.text } else { p.text_muted })
-                        .child(name)
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(22.))
-                                .rounded_full()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .map(|n| match (is_today, d > 4) {
-                                    (true, _) => n.bg(p.accent).text_color(p.on_accent),
-                                    (false, true) => n.text_color(p.text_dim),
-                                    _ => n.text_color(p.text),
-                                })
-                                .child(number.to_string()),
-                        )
-                }),
-            ));
+        let head = week_grid::head(self.sliding("week-head", week_grid::head_cells(from, 7, today, p)), p);
         let now_minutes = format::minutes_of(now);
-        let hours = div()
-            .relative()
-            .flex_none()
-            .w(px(HOURS_W))
-            .h(px(24. * HOUR_PX))
-            .children((1..24).filter_map(|h| {
-                let top = h as f32 * HOUR_PX - 7.;
-                // The now label takes the place of an hour it would cover.
-                (!((0..7).contains(&today) && (top + 7. - top_of(now_minutes)).abs() < 14.)).then(|| {
-                    div()
-                        .absolute()
-                        .right(px(space::X2))
-                        .top(px(top))
-                        .type_size(Step::Small)
-                        .text_color(p.text_dim)
-                        .child(format!("{h:02}:00"))
-                })
-            }))
-            .when((0..7).contains(&today), |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .right(px(space::X1))
-                        .top(px(top_of(now_minutes) - 8.))
-                        .px(px(space::X1))
-                        .rounded(px(crate::theme::tokens::RADIUS_TAG))
-                        .bg(p.accent)
-                        .type_size(Step::Small)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.on_accent)
-                        .child(format::clock(now, format::lang())),
-                )
-            });
+        let hours = week_grid::hours((0..7).contains(&today), now_minutes, p);
         let columns = (0..7).map(|d| self.day_column(d, today, now_minutes, &blocks, day_start, quiet, window, cx));
         let grid = div()
             .id("week-scroll")
@@ -506,16 +405,7 @@ impl Routines {
             .overflow_y_scroll()
             .track_scroll(&self.week_scroll)
             .child(div().flex().child(hours).child(self.sliding("week-cols", columns)));
-        let card = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .rounded(px(theme::tokens::RADIUS_CARD))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.bg_surface)
-            .overflow_hidden()
+        let card = week_grid::card(p)
             // A coming run's drag follows the pointer over the whole week and drops where the pointer is released.
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.drag_move(e, cx)))
             .on_mouse_up(
@@ -587,26 +477,14 @@ impl Routines {
                 )
                 .on_click(move |_, window, cx| Routines::new_dialog(&view, Some((weekday, minutes)), window, cx))
         });
-        let quiet_bands = quiet.map(|(a, b)| {
-            let spans = if a < b {
-                vec![(a, b)]
-            } else {
-                vec![(a, 24. * 60.), (0., b)]
-            };
-            spans.into_iter().filter(|(s, e)| e > s).map(|(s, e)| {
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(px((s / 60.) as f32 * HOUR_PX))
-                    .h(px(((e - s) / 60.) as f32 * HOUR_PX))
-                    .bg(crate::ui::motion::fade(p.bg_canvas, 0.6))
-            })
-        });
-        let mine = lanes(
-            blocks.iter().filter(|b| b.day == d).cloned().collect(),
-            f64::from(BLOCK_PX / HOUR_PX) * 60.,
-        );
+        // Blocks close in time cascade (each takes the first lane free among the ones it overlaps), in time order.
+        let mut mine: Vec<Block> = blocks.iter().filter(|b| b.day == d).cloned().collect();
+        mine.sort_by(|a, b| a.minutes.total_cmp(&b.minutes));
+        let tall = f64::from(BLOCK_PX / HOUR_PX) * 60.;
+        let spans: Vec<(f64, f64)> = mine.iter().map(|b| (b.minutes, b.minutes + tall)).collect();
+        for (b, lane) in mine.iter_mut().zip(zorel_model::agenda::lanes(&spans)) {
+            b.lane = lane;
+        }
         // Each block's routine menu (right-click), the same as the list's ⋯.
         let menus: Vec<Option<crate::ui::menu::Items>> = mine
             .iter()
@@ -661,7 +539,7 @@ impl Routines {
                     .absolute()
                     .top(px(top + dy))
                     .h(px(BLOCK_PX))
-                    .left(px(4. + b.lane as f32 * CASCADE_PX + dx))
+                    .left(px(4. + b.lane as f32 * week_grid::CASCADE_PX + dx))
                     .right(px(4.))
                     .flex()
                     .flex_col()
@@ -739,84 +617,10 @@ impl Routines {
                     .into_any_element()
             })
             .collect();
-        div()
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .h(px(24. * HOUR_PX))
-            .border_l_1()
-            .border_color(p.border)
-            .when(d > 4, |c| c.bg(crate::ui::motion::fade(p.bg_canvas, 0.5)))
-            .when(d == 0, |c| {
-                c.child(
-                    canvas(
-                        move |bounds, _, _| col_w.set(f32::from(bounds.size.width)),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .size_full(),
-                )
-            })
-            .children((0..24).map(|h| {
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(px(h as f32 * HOUR_PX))
-                    .h(px(1.))
-                    .bg(crate::ui::motion::fade(p.border, 0.5))
-            }))
-            .children(quiet_bands.into_iter().flatten())
-            .when(d < 5, |c| {
-                c.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(px(top_of(day_start)))
-                        .h_0()
-                        .border_t_1()
-                        .border_dashed()
-                        .border_color(p.border_strong),
-                )
-            })
+        week_grid::column(d, d == 0, day_start, quiet, Some(col_w), p)
             .children(slots)
             .children(cards)
-            .when(d == today, |c| {
-                c.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(px(top_of(now_minutes) - 1.))
-                        .h(px(2.))
-                        .bg(p.accent)
-                        .child(
-                            // A soft ring breathing out of the now dot (still under reduced motion).
-                            div()
-                                .absolute()
-                                .left(px(-9.))
-                                .top(px(-8.))
-                                .size(px(18.))
-                                .rounded_full()
-                                .bg(p.accent)
-                                .with_animation(
-                                    "week-now-pulse",
-                                    Animation::new(motion::ms(2000)).repeat(),
-                                    |el, t| el.opacity(0.35 * (1. - t)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(-5.))
-                                .top(px(-4.))
-                                .size(px(10.))
-                                .rounded_full()
-                                .bg(p.accent),
-                        ),
-                )
-            })
+            .when(d == today, |c| c.child(week_grid::now_line(now_minutes, p)))
             .into_any_element()
     }
 }
@@ -848,30 +652,7 @@ pub fn view_switch(page: &Entity<Routines>, cx: &App) -> crate::ui::segmented::S
 
 #[cfg(test)]
 mod tests {
-    use super::{Block, Drag, Look, drop_target, lanes};
-
-    fn at(key: &str, minutes: f64) -> Block {
-        Block {
-            key: key.into(),
-            run: None,
-            day: 0,
-            minutes,
-            title: String::new(),
-            meta: String::new(),
-            look: Look::Nothing,
-            agent: String::new(),
-            routine: String::new(),
-            lane: 0,
-            movable: false,
-        }
-    }
-
-    #[test]
-    fn overlapping_blocks_share_lanes_and_apart_ones_dont() {
-        let out = lanes(vec![at("b", 545.), at("a", 540.), at("c", 560.), at("d", 900.)], 52.);
-        let of = |k: &str| out.iter().find(|b| b.key == k).map(|b| b.lane).unwrap();
-        assert_eq!((of("a"), of("b"), of("c"), of("d")), (0, 1, 2, 0));
-    }
+    use super::{Drag, drop_target};
 
     #[test]
     fn a_drag_lands_where_the_pointer_is_released() {

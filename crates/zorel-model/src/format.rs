@@ -236,6 +236,11 @@ pub fn weekday_short(at: f64) -> (String, u32) {
     (name, d.day() as u32)
 }
 
+/// The weekday of a timestamp, 0 = Monday.
+pub fn weekday_index(at: f64) -> i64 {
+    i64::from(local(at).weekday().to_monday_zero_offset())
+}
+
 /// Minutes after midnight as a 24-hour clock: 9:30 → "09:30".
 pub fn hm(minutes: u32) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)

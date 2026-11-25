@@ -45,8 +45,62 @@ use crate::{
 };
 
 pub(crate) const OPEN_WIDTH: f32 = 268.;
-/// The sidebar's places, in their default order.
-const PLACES: [&str; 5] = ["nav-home", "nav-inbox", "nav-agents", "nav-routines", "nav-memory"];
+/// A place on the sidebar: its row id, name key, icon and the screen it opens.
+struct Place {
+    id: &'static str,
+    label: &'static str,
+    icon: IconName,
+    route: Route,
+}
+
+/// The sidebar's places, in their default order: the rows, their looks and the open-place mark all read this.
+const PLACES: [Place; 7] = [
+    Place {
+        id: "nav-home",
+        label: "nav.homeScreen",
+        icon: IconName::House,
+        route: Route::Home { project_id: None },
+    },
+    Place {
+        id: "nav-tasks",
+        label: "nav.tasks",
+        icon: IconName::ListChecks,
+        route: Route::Tasks,
+    },
+    Place {
+        id: "nav-agenda",
+        label: "nav.agenda",
+        icon: IconName::Calendar,
+        route: Route::Agenda,
+    },
+    Place {
+        id: "nav-inbox",
+        label: "nav.notifications",
+        icon: IconName::Bell,
+        route: Route::Inbox,
+    },
+    Place {
+        id: "nav-agents",
+        label: "nav.agents",
+        icon: IconName::Orbit,
+        route: Route::Agents,
+    },
+    Place {
+        id: "nav-routines",
+        label: "nav.routines",
+        icon: IconName::AlarmClock,
+        route: Route::Routines,
+    },
+    Place {
+        id: "nav-memory",
+        label: "nav.memory",
+        icon: IconName::Brain,
+        route: Route::Memory {
+            owner: None,
+            pages: false,
+        },
+    },
+];
 const RAIL_WIDTH: f32 = 56.; // RAIL_ITEM + 2 × space::X3
 /// Below this window width the sidebar stays folded.
 const NARROW: f32 = 900.;
@@ -406,34 +460,25 @@ impl Sidebar {
 /// The places' route for the open-place mark and the keyboard's place: Agents stays current while building an agent
 /// (the web's agents/agent/new-agent/builder).
 fn place_of(route: &Route) -> Option<&'static str> {
-    Some(match route {
-        Route::Inbox => "nav-inbox",
-        Route::Home { project_id: None } => "nav-home",
-        Route::Agents
-        | Route::Builder { .. }
-        | Route::Agent { .. }
-        | Route::AgentTab { .. }
-        | Route::NewAgent { .. } => "nav-agents",
-        Route::Routines => "nav-routines",
-        Route::Memory { .. } => "nav-memory",
-        _ => return None,
-    })
+    let route = match route {
+        Route::Builder { .. } | Route::Agent { .. } | Route::AgentTab { .. } | Route::NewAgent { .. } => &Route::Agents,
+        Route::Home { project_id: Some(_) } => return None,
+        r => r,
+    };
+    let kind = std::mem::discriminant(route);
+    PLACES
+        .iter()
+        .find(|p| std::mem::discriminant(&p.route) == kind)
+        .map(|p| p.id)
 }
 
-/// The same ids, in any order (a held order still fits the list).
 /// A place's name and icon (its ghost while dragged).
 fn place_look(id: &str) -> (String, IconName) {
-    const LOOK: [(&str, &str, IconName); 5] = [
-        ("nav-home", "nav.homeScreen", IconName::House),
-        ("nav-inbox", "nav.needsYou", IconName::Inbox),
-        ("nav-agents", "nav.agents", IconName::Orbit),
-        ("nav-routines", "nav.routines", IconName::AlarmClock),
-        ("nav-memory", "nav.memory", IconName::Brain),
-    ];
-    LOOK.iter()
-        .find(|(i, _, _)| *i == id)
-        .map_or((id.to_string(), IconName::House), |(_, key, icon)| {
-            (t!(*key).into_owned(), *icon)
+    PLACES
+        .iter()
+        .find(|p| p.id == id)
+        .map_or((id.to_string(), IconName::House), |p| {
+            (t!(p.label).into_owned(), p.icon)
         })
 }
 
@@ -541,96 +586,38 @@ impl Sidebar {
         let store_entity = self.store.clone();
         let store = store_entity.read(cx);
         let statuses = lifted(&store.chats.chats, &store.chats.statuses);
-        let place =
-            |this: &Self, id: &'static str, icon: IconName, label: String, route: Option<Route>, cx: &Context<Self>| {
-                let row = NavRow::new(id, label)
-                    .icon(icon)
-                    .rail(folded)
-                    .active(place_of(&this.route) == Some(id))
-                    .disabled(route.is_none())
-                    .tree(&this.tree_row(id, cx), 1);
-                match route {
-                    Some(route) => row.on_click(cx.listener(move |this, _, _, cx| this.go(route.clone(), cx))),
-                    None => row, // a place without a screen stays disabled (none today)
-                }
-            };
         let pending = self.pending;
-        let inbox = place(
-            self,
-            "nav-inbox",
-            IconName::Inbox,
-            t!("nav.needsYou").into_owned(),
-            Some(Route::Inbox),
-            cx,
-        )
-        // The web's Count: an accent pill with the number (the folded rail puts it on the item's corner).
-        .when(pending > 0, |r| {
-            r.trailing(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .h(px(18.))
-                    .min_w(px(18.))
-                    .px(px(space::X1_5))
-                    .rounded_full()
-                    .bg(p.accent)
-                    .type_size(Step::Label)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.on_accent)
-                    .child(pending.to_string()),
-            )
-        });
         let mut by_id: HashMap<&'static str, NavRow> = HashMap::new();
-        by_id.insert(
-            "nav-home",
-            place(
-                self,
-                "nav-home",
-                IconName::House,
-                t!("nav.homeScreen").into_owned(),
-                Some(Route::Home { project_id: None }),
-                cx,
-            ),
-        );
-        by_id.insert("nav-inbox", inbox);
-        by_id.insert(
-            "nav-agents",
-            place(
-                self,
-                "nav-agents",
-                IconName::Orbit,
-                t!("nav.agents").into_owned(),
-                Some(Route::Agents),
-                cx,
-            ),
-        );
-        by_id.insert(
-            "nav-routines",
-            place(
-                self,
-                "nav-routines",
-                IconName::AlarmClock,
-                t!("nav.routines").into_owned(),
-                Some(Route::Routines),
-                cx,
-            ),
-        );
-        by_id.insert(
-            "nav-memory",
-            place(
-                self,
-                "nav-memory",
-                IconName::Brain,
-                t!("nav.memory").into_owned(),
-                Some(Route::Memory {
-                    owner: None,
-                    pages: false,
-                }),
-                cx,
-            ),
-        );
+        for place in &PLACES {
+            let route = place.route.clone();
+            let row = NavRow::new(place.id, t!(place.label).into_owned())
+                .icon(place.icon)
+                .rail(folded)
+                .active(place_of(&self.route) == Some(place.id))
+                .tree(&self.tree_row(place.id, cx), 1)
+                .on_click(cx.listener(move |this, _, _, cx| this.go(route.clone(), cx)));
+            // Only Notificações carries a count (what waits on the person is counted once): the web's Count, an accent
+            // pill with the number (the folded rail puts it on the item's corner).
+            let row = row.when(place.id == "nav-inbox" && pending > 0, |r| {
+                r.trailing(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .h(px(18.))
+                        .min_w(px(18.))
+                        .px(px(space::X1_5))
+                        .rounded_full()
+                        .bg(p.accent)
+                        .type_size(Step::Label)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.on_accent)
+                        .child(pending.to_string()),
+                )
+            });
+            by_id.insert(place.id, row);
+        }
         // The places tree's items, in visual order: the folded rail's search square leads them.
         let mut place_items: Vec<TreeItem> = Vec::new();
         // Folded, the search is one more rail square (same shape, wash and hover as the places).
@@ -921,19 +908,26 @@ impl Sidebar {
                 .filter(|c| statuses.get(&c.id).is_some_and(|s| s.state == ChatStatusState::Waiting))
                 .count();
             let loose_open = !Prefs::get(cx).collapsed_sections.contains(LOOSE);
-            let add = Button::icon_only("new-chat", IconName::Plus, t!("nav.newChat").into_owned())
+            let add = Button::icon_only("new-chat", IconName::Plus, t!("channel.new").into_owned())
                 .size(Size::Xs)
                 .tab_stop(false)
-                .on_click(cx.listener(|this, _, _, cx| this.go(Route::Home { project_id: None }, cx)))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    // Novo canal: the dialog asks for a name, a project and who takes part, then opens the channel.
+                    let (store, view) = (this.store.clone(), cx.entity().downgrade());
+                    let opened: super::channel_new::Opened = std::rc::Rc::new(move |id, _, cx| {
+                        let _ = view.update(cx, |this, cx| this.go(Route::Chat { id, at: None }, cx));
+                    });
+                    super::channel_new::open(store, None, opened, window, cx);
+                }))
                 .into_any_element();
             list.push(self.section(
                 LOOSE,
-                (t!("nav.chats").into_owned(), loose_waiting),
+                (t!("nav.channels").into_owned(), loose_waiting),
                 Some(add),
                 loose_turn,
                 cx,
             ));
-            list_items.push(self.section_item(LOOSE, t!("nav.chats").into_owned(), loose_open, cx));
+            list_items.push(self.section_item(LOOSE, t!("nav.channels").into_owned(), loose_open, cx));
             let mut loose_rows: Vec<AnyElement> = Vec::new();
             {
                 let list = &mut loose_rows;
@@ -944,7 +938,7 @@ impl Sidebar {
                             .py(px(space::X1_5))
                             .type_size(Step::Body)
                             .text_color(p.text_muted)
-                            .child(t!("nav.noChats").into_owned())
+                            .child(t!("nav.noChannels").into_owned())
                             .into_any_element(),
                     );
                 }
@@ -1175,7 +1169,9 @@ mod tests {
     const NO_ENGINE: &str = "http://127.0.0.1:9";
 
     /// The places, in their default order.
-    const PLACE_IDS: [&str; 5] = ["nav-home", "nav-inbox", "nav-agents", "nav-routines", "nav-memory"];
+    fn place_ids() -> [&'static str; 7] {
+        super::PLACES.map(|p| p.id)
+    }
 
     /// The globals the sidebar reads, as the app has them (with this computer as the place).
     fn globals(cx: &mut TestAppContext) {
@@ -1203,7 +1199,7 @@ mod tests {
             "id": id, "title": title, "createdAt": 1, "position": null, "lastAt": null, "parentId": null,
             "projectId": project, "agentIds": [], "model": "claude-cli/sonnet", "accountId": null, "effort": null,
             "access": null, "agentWorktrees": {}, "learnedUntil": 0, "preview": null,
-            "resumeAt": null, "summary": "", "modelPinned": false, "summaryUntil": 0, "worktree": null
+            "resumeAt": null, "summary": "", "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "worktree": null
         })
     }
 
@@ -1332,14 +1328,14 @@ mod tests {
         // The places: Down and Up move one place at a time; Up stops at the top, End and Home jump to the ends.
         click(cx, window, "nav-home");
         press(cx, window, "down");
-        assert_eq!(focused_row(cx, window, &PLACE_IDS), Some("nav-inbox".to_string()));
+        assert_eq!(focused_row(cx, window, &place_ids()), Some("nav-tasks".to_string()));
         press(cx, window, "end");
-        assert_eq!(focused_row(cx, window, &PLACE_IDS), Some("nav-memory".to_string()));
+        assert_eq!(focused_row(cx, window, &place_ids()), Some("nav-memory".to_string()));
         press(cx, window, "home");
-        assert_eq!(focused_row(cx, window, &PLACE_IDS), Some("nav-home".to_string()));
+        assert_eq!(focused_row(cx, window, &place_ids()), Some("nav-home".to_string()));
         press(cx, window, "up");
         assert_eq!(
-            focused_row(cx, window, &PLACE_IDS),
+            focused_row(cx, window, &place_ids()),
             Some("nav-home".to_string()),
             "Up stops at the top"
         );
@@ -1439,7 +1435,9 @@ mod tests {
         click(cx, window, "nav-home");
         press(cx, window, "down");
         press(cx, window, "down");
-        assert_eq!(focused_row(cx, window, &PLACE_IDS), Some("nav-agents".to_string()));
+        press(cx, window, "down");
+        press(cx, window, "down");
+        assert_eq!(focused_row(cx, window, &place_ids()), Some("nav-agents".to_string()));
         let before = routes.borrow().len();
         press(cx, window, "enter");
         assert_eq!(routes.borrow().len(), before + 1, "Enter opens the row once");
@@ -1453,7 +1451,7 @@ mod tests {
         click(cx, window, "nav-home");
         type_text(cx, window, "m");
         assert_eq!(
-            focused_row(cx, window, &PLACE_IDS),
+            focused_row(cx, window, &place_ids()),
             Some("nav-memory".to_string()),
             "M jumps to Memory"
         );
@@ -1531,7 +1529,15 @@ mod tests {
 
     /// The places after the Pending row moves below Agents: what a drag over Agents' lower half and a drop make, and
     /// what Alt+Down on Pending makes too.
-    const MOVED: [&str; 5] = ["nav-home", "nav-agents", "nav-inbox", "nav-routines", "nav-memory"];
+    const MOVED: [&str; 7] = [
+        "nav-home",
+        "nav-tasks",
+        "nav-agenda",
+        "nav-agents",
+        "nav-inbox",
+        "nav-routines",
+        "nav-memory",
+    ];
 
     #[gpui_kit::test]
     async fn alt_down_reorders_a_row_as_a_drag_over_the_row_below_and_a_drop_does(cx: &mut TestAppContext) {
@@ -1544,7 +1550,10 @@ mod tests {
             "the keyboard moves the row below its neighbour, as a drop does"
         );
         // The focus stays on the row that moved.
-        assert_eq!(focused_row(cx, open.window, &PLACE_IDS), Some("nav-inbox".to_string()));
+        assert_eq!(
+            focused_row(cx, open.window, &place_ids()),
+            Some("nav-inbox".to_string())
+        );
     }
 
     #[gpui_kit::test]
@@ -1576,7 +1585,7 @@ mod tests {
         // first row, as no row there is open), and Shift+Tab comes back to the places' cursor.
         click(cx, window, "nav-agents");
         press(cx, window, "down");
-        assert_eq!(focused_row(cx, window, &PLACE_IDS), Some("nav-routines".to_string()));
+        assert_eq!(focused_row(cx, window, &place_ids()), Some("nav-routines".to_string()));
         press(cx, window, "tab");
         assert_eq!(
             focused_row(cx, window, &LISTS),
@@ -1585,9 +1594,22 @@ mod tests {
         );
         press(cx, window, "shift-tab");
         assert_eq!(
-            focused_row(cx, window, &PLACE_IDS),
+            focused_row(cx, window, &place_ids()),
             Some("nav-routines".to_string()),
             "Shift+Tab returns to the places' cursor"
+        );
+    }
+
+    #[test]
+    fn every_place_is_marked_open_on_its_own_screen() {
+        for place in super::PLACES {
+            assert_eq!(super::place_of(&place.route), Some(place.id));
+            assert_eq!(super::place_look(place.id).1, place.icon);
+        }
+        assert_eq!(
+            super::place_of(&Route::Builder { project_id: None }),
+            Some("nav-agents"),
+            "building stays on Agents"
         );
     }
 

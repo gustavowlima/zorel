@@ -1,8 +1,10 @@
+pub mod agenda;
 pub mod agent_page;
 pub mod agents;
 pub mod approval;
 pub mod browser;
 pub mod builder;
+pub mod channel_new;
 pub mod chat;
 pub mod chat_actions;
 pub mod composer;
@@ -23,6 +25,7 @@ pub mod settings;
 pub mod sidebar;
 mod sidebar_actions;
 mod sidebar_foot;
+pub mod tasks;
 pub mod terminal;
 pub mod usage;
 pub mod workspaces;
