@@ -101,7 +101,7 @@ pub fn item(p: &Palette, face: Option<AnyElement>, title: String, meta: Option<S
 }
 
 /// The prototype's command: one slim mono line with the command itself (the engine holds it in an approval's args).
-pub fn command_line(p: &Palette, id: &str, command: &str) -> Stateful<Div> {
+pub fn command_line(p: &Palette, id: &str, command: &str) -> impl IntoElement {
     div()
         .id(SharedString::from(format!("approval-cmd-{id}")))
         .test_support()

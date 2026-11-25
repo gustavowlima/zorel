@@ -466,7 +466,7 @@
   },
   "src/ui/nav.rs": {
     "px(-2.)": 2,
-    "px(if self.in_card || self.concentric { tokens::RADIUS_ITEM } else { tokens::RADIUS_ROW })": 1,
+    "px(if self.in_card || self.concentric || self.detail.is_some() { tokens::RADIUS_ITEM } else { tokens::RADIUS_ROW })": 1,
     "px(match (self.in_card, tall) { (true, _) => tokens::ROW_H, (false, true) => tokens::NAV_H_TALL, (false, false) => tokens::NAV_H, })": 1,
     "px(space::X3 + self.indent)": 1
   },
