@@ -7,7 +7,7 @@ import type { PhoneLink } from "./relay-start.ts"
 function link(over: Partial<Record<"pairing" | "phones" | "revoke", unknown>> = {}) {
   return {
     pairing: () => ({ code: "XXXX-XXXX-XXXX", expiresAt: 1_700_000_600_000, qr: "{}", link: "zorel://pair?x=1" }),
-    phones: () => [{ id: "p1", name: "Celular da Ana", kind: "phone", state: "active", createdAt: 1 }],
+    phones: () => [{ id: "p1", name: "Celular da Ana", kind: "phone", state: "active", createdAt: 1, model: null, os: null, usedAt: null }],
     revoke: (id: string) => id === "p1",
     ...over
   } as unknown as PhoneLink
@@ -34,7 +34,7 @@ describe("the desktop's phone pairing answers", () => {
     const answer = devicesAnswer(link())
     expect(answer.status).toBe(200)
     expect(answer.body).toEqual({
-      devices: [{ id: "p1", name: "Celular da Ana", kind: "phone", state: "active", createdAt: 1, personId: LOCAL_ACTOR.id, usedAt: null }]
+      devices: [{ id: "p1", name: "Celular da Ana", kind: "phone", state: "active", createdAt: 1, model: null, os: null, personId: LOCAL_ACTOR.id, usedAt: null }]
     })
   })
 

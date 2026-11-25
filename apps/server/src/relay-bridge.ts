@@ -5,8 +5,7 @@
 // as the server's own guard apply: a signature that is wrong is refused; a request that decides for everyone needs the
 // phone's signature (the lock's proof); a browser socket drives only when it was opened signed.
 // Frames match apps/relay/src/protocol.ts.
-import { SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
-import { adminCheck } from "./server-routes.ts"
+import { adminCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
 
@@ -26,7 +25,7 @@ const HOP_BY_HOP = new Set(["host", "connection", "content-length", "origin"])
 const SIGNED_RPC = new Set(["decide"]) // the RPC call that decides for everyone: a phone's socket that isn't signed is closed on it
 const BROWSER = "/api/browser" // the browser socket: a phone drives it only from a socket it opened signed
 
-export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone" }
+export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone"; readonly model?: string | undefined; readonly os?: string | undefined }
 // "valid": signed by an active device and fresh; "invalid": signed, but wrong, stale, replayed or from an unknown device; "absent": not signed.
 export type Signature = "absent" | "valid" | "invalid"
 
@@ -37,6 +36,7 @@ export type BridgeKeys = {
   readonly sign: (text: string) => Promise<Uint8Array>
   readonly deviceKeyOf: (deviceId: string) => Uint8Array | undefined
   readonly claim: (claim: PairingClaim) => boolean // stores the device when the code is good; false otherwise
+  readonly seen?: (deviceId: string) => void // a phone signed in: its last use is now
   readonly signature: (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array) => Promise<Signature>
   readonly serve: (request: Request) => Promise<Response>
   readonly local: { readonly base: string; readonly headers: () => Record<string, string> } // this server's own loopback, with the session secret
@@ -113,14 +113,17 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
 
   // The claim: a pairing code and the name of the phone. Its answer is the only thing a claim session carries.
   async function claimRequest(r: RelayRequest, s: { readonly claim: NonNullable<Session["claim"]> }): Promise<Uint8Array> {
-    let body: { code?: unknown; name?: unknown; kind?: unknown }
+    let body: { code?: unknown; name?: unknown; kind?: unknown; model?: unknown; os?: unknown }
     try {
       body = JSON.parse(new TextDecoder().decode(r.body))
     } catch {
       return json(400, { error: "bad_claim" })
     }
-    if (typeof body.code !== "string" || typeof body.name !== "string" || body.kind !== "phone") return json(400, { error: "bad_claim" })
-    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone" })
+    if (typeof body.code !== "string" || typeof body.name !== "string" || body.kind !== "phone") {
+      return json(400, { error: "bad_claim" })
+    }
+    const short = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : undefined)
+    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone", model: short(body.model), os: short(body.os) })
     return claimed ? json(201, { deviceId: s.claim.deviceId }) : json(403, { error: "code_refused" })
   }
 
@@ -132,6 +135,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
       const accepted = await acceptHandshake(body, keys)
       if (!accepted) return REFUSED
       sessions.set(accepted.channel.id, { deviceId: accepted.deviceId, channel: accepted.channel, used: t })
+      keys.seen?.(accepted.deviceId)
       return accepted.reply
     }
     if (body[0] === CLAIM) {
@@ -146,6 +150,11 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     const plain = session?.channel.open(body) // refuses a replayed or altered frame
     const request = plain ? decodeRequest(plain) : undefined
     if (!session || !request) return REFUSED
+    // A phone removed on this computer loses its open session at once, not when the session runs out.
+    if (!session.claim && !keys.deviceKeyOf(session.deviceId)) {
+      sessions.delete(key)
+      return REFUSED
+    }
     session.used = t
     if (session.claim) {
       // A claim session carries one request: the claim. It is spent whatever the answer.

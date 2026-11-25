@@ -38,7 +38,7 @@ test("file vault: values sealed on disk, readable again with the key, the key fi
 })
 
 test("admin routes: members refused, admins through", async () => {
-  const { adminCheck } = await import("./server-routes.ts")
+  const { adminCheck } = await import("@zorel/contracts/capabilities")
   expect(adminCheck("GET", "/api/projects", { role: "member" })).toBeUndefined()
   expect(adminCheck("GET", "/api/audit", { role: "member" })).toBe("admins_only")
   expect(adminCheck("PUT", "/api/keys/OPENAI_API_KEY", { role: "admin" })).toBeUndefined()

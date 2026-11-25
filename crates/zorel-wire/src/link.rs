@@ -235,6 +235,12 @@ pub struct DeviceSummary {
     /// When it last signed in (epoch ms); None before its first time.
     #[serde(default)]
     pub used_at: Option<f64>,
+    /// The phone's model as it reports it ("iPhone 15 Pro"), when it sent one.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The phone's system ("iOS 18.2"), when it sent one.
+    #[serde(default)]
+    pub os: Option<String>,
 }
 
 /// GET /api/devices: a member's own devices; an admin's answer holds everyone's.

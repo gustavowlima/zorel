@@ -194,3 +194,22 @@ export const SIGNATURE_HEADERS = { signature: "x-zorel-signature", signedAt: "x-
 // there's none); `path` with its query string, as sent.
 export const signedRequestText = (r: { deviceId: string; method: string; path: string; bodySha256: string; signedAt: number; nonce: string }) =>
   ["zorel-request", r.deviceId, r.method.toUpperCase(), r.path, r.bodySha256, String(r.signedAt), r.nonce].join("\n")
+
+// The methods that read and never change anything.
+export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
+
+// The team's settings (FR-006): admins only. Reading: the activity log, the keys, an export. Changing: AI accounts,
+// keys, connectors, the computer apps program, CLIs, storage, preferences, skills found on this server, channels,
+// pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
+// separate "confirm it's you" step.
+// The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
+const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
+const ADMIN_WRITE = ["/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
+const under = (path: string, prefixes: ReadonlyArray<string>) => prefixes.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`))
+// A member may still list a connector's options for a routine step they build (read-only).
+const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)
+export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
+  const write = !SAFE_METHODS.has(method)
+  if (!(write ? under(path, ADMIN_WRITE) : under(path, ADMIN_READ)) || memberMay(method, path)) return undefined
+  return p.role === "member" ? "admins_only" : undefined
+}

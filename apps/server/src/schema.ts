@@ -561,7 +561,9 @@ export const devices = sqliteTable(
     publicKey: text("public_key").notNull(), // JWK (P-256), as the device sent it
     state: text({ enum: ["active", "revoked"] }).notNull(),
     createdAt: integer("created_at").notNull(),
-    usedAt: integer("used_at")
+    usedAt: integer("used_at"),
+    model: text(), // the phone's model as it reports it ("iPhone 15 Pro"), when it sent one
+    os: text() // the phone's system ("iOS 18.2", "Android 15"), when it sent one
   },
   (t) => [index("devices_person").on(t.personId)]
 )
