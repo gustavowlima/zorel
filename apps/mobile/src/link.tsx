@@ -7,12 +7,14 @@
 // reconnects, a removed phone shows as removed).
 import type { Agent } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
+import { t } from "@zorel/i18n"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { AppState } from "react-native"
 import { forgetDevice, loadDevice, saveDevice } from "./device-store.ts"
 import type { Cut } from "./cuts.ts"
 import { connect, type Live, type LinkState } from "./live.ts"
 import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
+import { relayBaseOf } from "./relay.ts"
 import { dropSession, httpCall, listAgents, session, sessionToken } from "./server.ts"
 
 const RENEW_BEFORE = 90_000
@@ -42,7 +44,10 @@ export function useLink(): LinkValue {
   return v
 }
 
-export const teamOf = (d: Pick<Device, "server" | "team">) => d.team || d.server.replace(/^https?:\/\//, "")
+// The name a screen shows for the computer or team a phone reaches: a team's name, "your computer" for a computer
+// reached through the relay (its address is not for people), otherwise the address without the scheme and the path.
+export const teamOf = (d: Pick<Device, "server" | "team">) =>
+  d.team || (relayBaseOf(d.server) ? t("mobile.connect.doneComputer") : d.server.replace(/^https?:\/\//, "").replace(/\/s\/.*$/, ""))
 
 export function LinkProvider({ children }: { children: ReactNode }) {
   const [device, setDevice] = useState<Device | null | undefined>(undefined)
@@ -51,6 +56,10 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<Live | null>(null)
   const [state, setState] = useState<LinkState>("connecting")
   const [removed, setRemoved] = useState(false)
+  // A phone that never got live (a pairing that did not really finish) forgets its computer after a few failed tries,
+  // instead of retrying forever.
+  const everLive = useRef(false)
+  const failures = useRef(0)
   const [problem, setProblem] = useState<PairingErrorCode | undefined>(undefined)
   const [statuses, setStatuses] = useState<Readonly<Record<string, ChatStatus>>>({})
   const [agents, setAgents] = useState<ReadonlyArray<Agent>>([])
@@ -100,7 +109,11 @@ export function LinkProvider({ children }: { children: ReactNode }) {
         current = connect(device, s.token, (st) => {
           if (cancelled) return
           setState(st)
-          if (st === "live") wasLive = true
+          if (st === "live") {
+            wasLive = true
+            everLive.current = true
+            failures.current = 0
+          }
           else if (wasLive) {
             wasLive = false
             void probe()
@@ -115,6 +128,12 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       (e: unknown) => {
         if (cancelled) return
         if (e instanceof PairingError && e.code === "signed_out") return setRemoved(true)
+        failures.current += 1
+        if (!everLive.current && failures.current >= 3) {
+          void forgetDevice()
+          setDevice(null)
+          return
+        }
         setProblem(e instanceof PairingError ? e.code : "unreachable")
         setState("reconnecting")
         timer = setTimeout(() => setGeneration((g) => g + 1), RETRY_AFTER)

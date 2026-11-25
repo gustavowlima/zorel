@@ -13,7 +13,8 @@ import { Chevron, Dot } from "./icons.tsx"
 import { Markdown } from "./markdown.tsx"
 import { useReducedMotion } from "./motion.ts"
 import { agentHues, color, face, radius, size, space } from "./theme.ts"
-import { T, styles as ui } from "./ui.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 import { endingOf, liveLine, savedLine, savedTitle } from "./view.ts"
 
 const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)

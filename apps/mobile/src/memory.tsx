@@ -15,7 +15,12 @@ import { PlaceTop } from "./nav.tsx"
 import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { listMemories, listProjects, setMemoryState, statusOf } from "./server.ts"
 import { color, face, radius, size, space, type } from "./theme.ts"
-import { Button, Card, Empty, Notice, Section, Segments, SkeletonRows, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Segments } from "./ui-controls.tsx"
+import { Empty, Notice, SkeletonRows } from "./ui-feedback.tsx"
+import { Card, Section } from "./ui-lists.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 
 type Data = { readonly memories: ReadonlyArray<Memory>; readonly projects: ReadonlyArray<Project> }
 type Settled = "done" | "refused"

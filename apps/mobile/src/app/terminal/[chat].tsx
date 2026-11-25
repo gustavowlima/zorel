@@ -29,7 +29,11 @@ import { closeTerminal, listProjects, listTerminals, session } from "../../serve
 import { type Confirmation, signedAction, socketSignature } from "../../signed.ts"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term.ts"
 import { agentHues, color, margin, radius, size, space, type } from "../../theme.ts"
-import { Button, Card, Empty, IconButton, MONO, Notice, Row, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
+import { Button, IconButton } from "../../ui-buttons.tsx"
+import { Empty, Notice, Sheet, SkeletonRows } from "../../ui-feedback.tsx"
+import { Card, Row } from "../../ui-lists.tsx"
+import { styles as ui } from "../../ui-styles.ts"
+import { MONO, T } from "../../ui-text.tsx"
 
 const SIZES = [type.label, type.small, type.body] as const // A− A+: 11.5 · 12.5 · 14
 const INK: Readonly<Record<Ansi, string>> = {

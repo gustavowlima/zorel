@@ -14,7 +14,10 @@ import { PlaceTop } from "./nav.tsx"
 import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { createChat } from "./server.ts"
 import { color, face, space } from "./theme.ts"
-import { Button, Card, Empty, Notice, Row, Section, T } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Empty, Notice } from "./ui-feedback.tsx"
+import { Card, Row, Section } from "./ui-lists.tsx"
+import { T } from "./ui-text.tsx"
 
 // The text column after a 34 face: the row's padding, the face and the gap.
 const INSET = space.l + face.l + space.m

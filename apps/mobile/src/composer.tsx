@@ -12,7 +12,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Face, toneOf } from "./face.tsx"
 import { ArrowUp, Chevron, Plus, StopSquare } from "./icons.tsx"
 import { color, face, radius, size, space, type } from "./theme.ts"
-import { IconButton, T, styles as ui, type ViewRef } from "./ui.tsx"
+import { IconButton } from "./ui-buttons.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T, type ViewRef } from "./ui-text.tsx"
 import { applyMention, mentionables, mentionAt } from "./view.ts"
 
 const MENTION_ROWS = 5

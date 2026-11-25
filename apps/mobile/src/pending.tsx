@@ -16,7 +16,7 @@ import { useLink } from "./link.tsx"
 import { decideApproval } from "./pairing.ts"
 import { httpCall, listMemories, session, setMemoryState, statusOf } from "./server.ts"
 import { color, margin, radius, space } from "./theme.ts"
-import { T } from "./ui.tsx"
+import { T } from "./ui-text.tsx"
 import { needsYou, pendingCount } from "./view.ts"
 
 const SETTLE_MS = 400

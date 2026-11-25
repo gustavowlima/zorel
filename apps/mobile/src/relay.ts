@@ -83,13 +83,17 @@ export async function relayCall(d: Device, url: string, init: { method?: string;
 
 // A new phone's pairing through the relay: its key is proven in the hello, and the code travels only inside the sealed
 // session. `deviceId` and `secretKey` are the phone's own (made at the start of pairing).
-export async function claimThroughRelay(server: string, p: { code: string; name: string; deviceId: string; secretKey: string }, fetchRaw: Fetch = fetch): Promise<Device> {
+export async function claimThroughRelay(
+  server: string,
+  p: { code: string; name: string; deviceId: string; secretKey: string; model?: string | undefined; os?: string | undefined },
+  fetchRaw: Fetch = fetch
+): Promise<Device> {
   const base = relayBaseOf(server)
   if (!base) throw new PairingError("wrong_server")
   const hs = startClaim({ deviceId: p.deviceId, deviceSecret: unb64u(p.secretKey), serverId: base.serverId })
   const channel = hs.finish(await post(fetchRaw, base, hs.bytes))
   if (!channel) throw new PairingError("wrong_server")
-  const claim = encodeRequest({ method: "POST", path: "/relay/claim", headers: { "content-type": "application/json" }, body: enc.encode(JSON.stringify({ code: p.code, name: p.name, kind: "phone" })) })
+  const claim = encodeRequest({ method: "POST", path: "/relay/claim", headers: { "content-type": "application/json" }, body: enc.encode(JSON.stringify({ code: p.code, name: p.name, kind: "phone", model: p.model, os: p.os })) })
   const answer = await sendSealed(channel, base, fetchRaw, claim)
   if (!answer || answer.status === 403) throw new PairingError("code_invalid")
   if (answer.status !== 201) throw new PairingError("refused")

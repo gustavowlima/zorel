@@ -10,7 +10,9 @@ import { Face, toneOf } from "./face.tsx"
 import { useLink } from "./link.tsx"
 import { usePending } from "./pending.tsx"
 import { color, face, radius, space } from "./theme.ts"
-import { Button, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 import { memoryAgent, type NoteLine } from "./view.ts"
 
 const REASON_LINES = 2

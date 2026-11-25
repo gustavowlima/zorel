@@ -6,7 +6,9 @@ import { router } from "expo-router"
 import { Chevron, Dots } from "./icons.tsx"
 import { useDevTools } from "./prefs.ts"
 import { color, margin } from "./theme.ts"
-import { Card, IconButton, Row, Sheet } from "./ui.tsx"
+import { IconButton } from "./ui-buttons.tsx"
+import { Sheet } from "./ui-feedback.tsx"
+import { Card, Row } from "./ui-lists.tsx"
 
 export function ChatMoreButton({ onPress }: { onPress: () => void }) {
   return (

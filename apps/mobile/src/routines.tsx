@@ -16,7 +16,12 @@ import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { type DayWords, inRange, type Part, partOf, type Schedule, type ScheduleKind, scheduleOf } from "./routine-schedule.ts"
 import { listRoutines, runRoutine, setRoutineEnabled } from "./server.ts"
 import { face, space } from "./theme.ts"
-import { Button, Card, Empty, Notice, Row, Section, Segments, Sheet, SkeletonRows, Switch, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Segments, Switch } from "./ui-controls.tsx"
+import { Empty, Notice, Sheet, SkeletonRows } from "./ui-feedback.tsx"
+import { Card, Row, Section } from "./ui-lists.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 
 type Range = "today" | "week" | "all"
 const DAY = 86_400_000

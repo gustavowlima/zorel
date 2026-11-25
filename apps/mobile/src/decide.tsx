@@ -12,11 +12,15 @@ import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
 import { Face, toneOf } from "./face.tsx"
+import { AlertGlyph } from "./icons.tsx"
 import { type From, openChat } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { type Receipt, usePending } from "./pending.tsx"
 import { color, face, margin, radius, size, space } from "./theme.ts"
-import { Button, MONO, Notice, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Notice } from "./ui-feedback.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { MONO, T } from "./ui-text.tsx"
 import { requestWords } from "./view.ts"
 
 const nameOf = (agentId: string | null | undefined, agents: ReadonlyArray<Agent>) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
@@ -31,16 +35,6 @@ type Where = { chatTitle?: string | undefined; withFace?: boolean }
 type Count = { readonly at: number; readonly of: number }
 
 // The ring with a bar and a dot of what waits on the person (frame 06's card head), drawn with views.
-const GLYPH = 14
-function AlertGlyph() {
-  return (
-    <View style={styles.glyph}>
-      <View style={styles.glyphBar} />
-      <View style={styles.glyphDot} />
-    </View>
-  )
-}
-
 // What waits on the person inside a conversation (frame 06): an amber head ("{agent} asks for your approval") with
 // "1 of 2" when more wait, then the card's body. With more than one, the next card peeks out behind it.
 export function WaitCard({ head, count, children }: { head: string; count?: Count | undefined; children: ReactNode }) {
@@ -381,9 +375,6 @@ const styles = StyleSheet.create({
   behind: { position: "absolute", left: space.m + 2, right: space.m + 2, top: 0, height: size.cardButton, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong, opacity: 0.7 },
   wait: { gap: space.s + 2, paddingVertical: space.m + 2, paddingHorizontal: margin.card, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong },
   waitHead: { flexDirection: "row", alignItems: "center", gap: space.s },
-  glyph: { width: GLYPH, height: GLYPH, borderRadius: GLYPH / 2, borderWidth: 1.5, borderColor: color.warning, alignItems: "center", justifyContent: "center", gap: 1 },
-  glyphBar: { width: 1.5, height: 4, borderRadius: 1, backgroundColor: color.warning },
-  glyphDot: { width: 1.5, height: 1.5, borderRadius: 1, backgroundColor: color.warning },
   sheet: { flex: 1, backgroundColor: color.raised },
   sheetBody: { gap: space.l, padding: margin.list, paddingTop: space.xxl },
   confirm: { gap: space.s },
