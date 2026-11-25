@@ -1062,7 +1062,6 @@
     "archive": "Archive",
     "modelsTitle": "Memory",
     "memoryHint": "Zorel learns from your chats (the summary, the memories and the map) after a chat goes quiet or its window fills.",
-    "advanced": "Advanced",
     "memoryModel": "Memory model",
     "memoryModelAuto": "Automatic: the small model of each chat's provider (Haiku for Claude, Flash for Gemini), falling back to the chat's own. Choose one only to keep learning on a local model (privacy) or a cheaper one (API cost).",
     "memoryModelChosen": "Every chat learns with this model. If it fails, the chat's own model takes over.",
@@ -1703,7 +1702,8 @@
       "context7": "Up-to-date library docs",
       "figma": "Designs, from the Figma desktop app",
       "playwright": "A browser agents can drive"
-    }
+    },
+    "yourAccounts": "Your accounts"
   },
   "mcp": {
     "intro": "Connectors you added. Secrets live in the system keychain, never in Zorel's database.",
@@ -3008,11 +3008,9 @@
   },
   "servers": {
     "title": "Servers",
-    "hint": "This computer, and the team servers this app opens, each in a window of its own. A team server's agents and files stay on that server.",
     "thisComputer": "This computer",
     "thisComputerHint": "Zorel running here, only for you",
     "here": "Open now",
-    "open": "Open",
     "forget": "Forget this server (signs out on this computer)",
     "placeholder": "https://zorel.example.com",
     "addTitle": "Connect to a server",
@@ -3049,10 +3047,7 @@
     "lastSeen": "Not answering · last seen %{time}",
     "onServer": "On %{name}",
     "back": "This computer",
-    "install": "Install on another computer",
-    "installHint": "A Linux computer you reach over SSH: Zorel's Installer sets it up there one command at a time, each one shown for your OK.",
-    "installNoModel": "Connect an AI first (Providers): the Installer needs one to talk to you.",
-    "installStart": "Start",
+    "install": "Install on another computer…",
     "installFailed": "The Installer couldn't start. Try again.",
     "signInHint": "This computer isn't connected to %{name} (or it was removed there). Paste an invite or type a code to come in.",
     "signInCode": "Sign in with an invite or a code",
@@ -3619,7 +3614,10 @@
       "menuBody": "Pending, conversations, the browser and settings. The orange dot tells you when someone needs you.",
       "composerTitle": "Write as in a chat",
       "composerBody": "Ask anything. The team decides who does it.",
-      "gotIt": "Got it"
+      "gotIt": "Got it",
+      "back": "Back",
+      "next": "Next",
+      "tryOne": "Try one, it fills the box:"
     },
     "routines": {
       "title": "Routines",
@@ -3797,9 +3795,11 @@
         },
         "memoryNone": "What your agents know",
         "browser": "The computer's pages",
-        "agenda": "Meetings and routines of the day"
+        "agenda": "Meetings and routines of the day",
+        "newTask": "By hand"
       },
-      "agenda": "Agenda"
+      "agenda": "Agenda",
+      "newTask": "New task"
     },
     "recent": {
       "title": "Channels",
@@ -4357,7 +4357,17 @@
       "concludeFailed": "Couldn't mark it done. Try again.",
       "by": "%{agent} · %{chat}",
       "scheduledEmpty": "No routine scheduled",
-      "next": "Next: %{time}"
+      "next": "Next: %{time}",
+      "new": "New task",
+      "fieldTitle": "Title",
+      "fieldDetail": "Detail",
+      "fieldAgent": "Agent",
+      "fieldChannel": "Channel",
+      "startNow": "Start now",
+      "startNowHint": "Off: it stays planned until you start it.",
+      "create": "Create task",
+      "createFailed": "Couldn't create the task. Try again.",
+      "noAgent": "Add an agent first."
     },
     "channel": {
       "new": "New channel",
@@ -4443,7 +4453,12 @@
     "noAddress": "For your phone to reach this computer, Zorel needs an internet address: a team server, or access from outside set up.",
     "qrAlt": "QR to connect the phone. If you can't use the camera, use Type the code.",
     "failed": "Couldn't make the QR right now.",
-    "loading": "Making the QR"
+    "loading": "Making the QR",
+    "newDevice": "Connect new device",
+    "nameLabel": "Device name",
+    "namePlaceholder": "e.g. Work phone",
+    "nameHint": "The name shows in your list of devices.",
+    "next": "Continue"
   },
   "colorPick": {
     "hues": {
@@ -4470,6 +4485,31 @@
   },
   "tasks": {
     "title": "Tasks",
+    "new": {
+      "button": "New task",
+      "titleField": "Title",
+      "titlePlaceholder": "What should be done?",
+      "detail": "Detail",
+      "detailHint": "Optional. The agent reads it as your first message.",
+      "agent": "Agent",
+      "where": "Where",
+      "whereChannels": "Channels",
+      "whereProjects": "Projects · a new private channel",
+      "startNow": "Start now",
+      "startNowHint": "Off: it waits in Queued until you start it.",
+      "create": "Create",
+      "failed": "Couldn't create the task.",
+      "titleProblem": "Write a title of up to 200 characters.",
+      "detailProblem": "The detail holds up to 8,000 characters.",
+      "agentProblem": "Choose an agent.",
+      "placeProblem": "Choose where it comes from.",
+      "noAgent": "No agent can take it there.",
+      "started": "Task started",
+      "planned": "Task added to Queued",
+      "open": "Open",
+      "addQueued": "New planned task"
+    },
+    "begin": "Start",
     "tabs": {
       "today": "Today",
       "all": "All",
@@ -4533,6 +4573,7 @@
       "other": "%{count} suggestions"
     },
     "movesAlone": "Moves by itself",
+    "columnEmpty": "No tasks",
     "dropRefused": "Columns follow what the agent is doing. Drag to Done to close.",
     "seeAll": "See all"
   },
@@ -4742,6 +4783,19 @@
     "outlookHint": "Your Microsoft account",
     "connect": "Connect",
     "onlyYours": "Uses only your account. No one on the team sees your events.",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "soon": "Coming soon"
+  },
+  "google": {
+    "client": "Google client",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "redirect": "Redirect URI to register in Google Cloud",
+    "guide": "How to create it (guide)",
+    "setupTitle": "Your Google client",
+    "setupLede": "Zorel signs in to Google Calendar with your own Google Cloud OAuth client. Paste its Client ID and Client secret.",
+    "saveFailed": "Couldn't save the Google client",
+    "askAdmin": "Ask an admin to set up Google for the team.",
+    "setupLedeTeam": "This Google client applies to the whole team: each person then connects their own Google account with it. Paste its Client ID and Client secret."
   }
 }

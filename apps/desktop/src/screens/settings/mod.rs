@@ -210,7 +210,6 @@ pub struct Settings {
     team: team::Team,
     phone: phone::Phone,
     memory: memory::Memory,
-    installer: places::Installer,
     /// Desktop notices are on (notify.rs; read once, saved as the switch changes).
     notify_on: bool,
     /// The chime is on (notify.rs; saved with the notices' setting).
@@ -324,7 +323,6 @@ impl Settings {
             team: Default::default(),
             phone: Default::default(),
             memory: Default::default(),
-            installer: Default::default(),
             notify_on: notify::enabled(),
             notify_sound: notify::sound(),
             suggestions: None,
@@ -685,7 +683,6 @@ impl Settings {
             .child(self.backups_group(window, cx))
             .child(self.memory_group(window, cx))
             .child(self.your_day_group(cx))
-            .child(self.places_group(window, cx))
             .child(self.about_group(window, cx))
             // The last card ends well above the panel's bottom edge.
             .pb(px(space::X5))

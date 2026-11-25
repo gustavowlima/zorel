@@ -164,9 +164,11 @@ impl Device {
     /// A one-time code for another device of the same person (10 minutes), signed "<id>.pair.<timestamp>.<nonce>" (a
     /// session alone can't make one): the code, when it ends (epoch ms), the QR's text (`{v, url, code, fp}`, the
     /// server's key fingerprint in it) that Settings › Phone draws, and the same as an invite link.
-    pub async fn pairing(&self, bearer: (&'static str, String)) -> Result<Pairing, LinkError> {
+    /// `name`: what the person called the new device; its claim takes that name.
+    pub async fn pairing(&self, bearer: (&'static str, String), name: Option<&str>) -> Result<Pairing, LinkError> {
         let (timestamp, nonce) = (now_ms(), super::random_hex(16));
         let body = json!({
+            "name": name,
             "timestamp": timestamp,
             "nonce": nonce,
             "signature": self.sign(&format!("{}.pair.{timestamp}.{nonce}", self.id)),

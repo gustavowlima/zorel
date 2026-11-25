@@ -1062,7 +1062,6 @@
     "archive": "Arquivar",
     "modelsTitle": "Memória",
     "memoryHint": "O Zorel aprende com suas conversas (o resumo, as memórias e o mapa) quando uma conversa fica parada ou a janela de contexto dela enche.",
-    "advanced": "Avançado",
     "memoryModel": "Modelo da memória",
     "memoryModelAuto": "Automático: o modelo pequeno do provedor de cada conversa (Haiku no Claude, Flash no Gemini), com o modelo da própria conversa como reserva. Escolha um modelo fixo para aprender com um modelo local (privacidade) ou um mais barato (custo de API).",
     "memoryModelChosen": "Todas as conversas aprendem com este modelo. Se ele falhar, o modelo da própria conversa assume.",
@@ -1703,7 +1702,8 @@
       "context7": "Documentação atualizada de bibliotecas",
       "figma": "Designs, pelo app desktop do Figma",
       "playwright": "Um navegador controlado pelos agentes"
-    }
+    },
+    "yourAccounts": "Suas contas"
   },
   "mcp": {
     "intro": "Conectores que você adicionou. Os segredos ficam no chaveiro do sistema, nunca no banco de dados do Zorel.",
@@ -3008,11 +3008,9 @@
   },
   "servers": {
     "title": "Servidores",
-    "hint": "Este computador e os servidores da equipe que este app abre, cada um em sua janela. Os agentes e arquivos de um servidor da equipe ficam nele.",
     "thisComputer": "Este computador",
     "thisComputerHint": "O Zorel rodando aqui, só para você",
     "here": "Aberto agora",
-    "open": "Abrir",
     "forget": "Esquecer este servidor (sai da conta neste computador)",
     "placeholder": "https://zorel.exemplo.com",
     "addTitle": "Conectar a um servidor",
@@ -3049,10 +3047,7 @@
     "lastSeen": "Não está respondendo · visto às %{time}",
     "onServer": "Em %{name}",
     "back": "Este computador",
-    "install": "Instalar em outro computador",
-    "installHint": "Um computador Linux que você alcança por SSH: o Instalador do Zorel prepara tudo lá, um comando por vez, cada um mostrado para o seu OK.",
-    "installNoModel": "Conecte uma IA antes (Provedores): o Instalador precisa de uma para conversar com você.",
-    "installStart": "Começar",
+    "install": "Instalar em outro computador…",
     "installFailed": "O Instalador não conseguiu começar. Tente de novo.",
     "signInHint": "Este computador não está conectado a %{name} (ou foi removido lá). Cole um convite ou digite um código para entrar.",
     "signInCode": "Entrar com convite ou código",
@@ -3619,7 +3614,10 @@
       "menuBody": "Pendências, conversas, o navegador e os ajustes. O ponto laranja avisa quando alguém precisa de você.",
       "composerTitle": "Escreva como numa conversa",
       "composerBody": "Peça qualquer coisa. O time decide quem faz.",
-      "gotIt": "Entendi"
+      "gotIt": "Entendi",
+      "back": "Voltar",
+      "next": "Próxima",
+      "tryOne": "Experimente, preenche a caixa:"
     },
     "routines": {
       "title": "Rotinas",
@@ -3797,9 +3795,11 @@
         },
         "memoryNone": "O que seus agentes sabem",
         "browser": "As páginas do computador",
-        "agenda": "Reuniões e rotinas do dia"
+        "agenda": "Reuniões e rotinas do dia",
+        "newTask": "À mão"
       },
-      "agenda": "Agenda"
+      "agenda": "Agenda",
+      "newTask": "Nova tarefa"
     },
     "recent": {
       "title": "Canais",
@@ -4357,7 +4357,17 @@
       "concludeFailed": "Não foi possível concluir. Tente de novo.",
       "by": "%{agent} · %{chat}",
       "scheduledEmpty": "Nenhuma rotina agendada",
-      "next": "Próxima: %{time}"
+      "next": "Próxima: %{time}",
+      "new": "Nova tarefa",
+      "fieldTitle": "Título",
+      "fieldDetail": "Detalhe",
+      "fieldAgent": "Agente",
+      "fieldChannel": "Canal",
+      "startNow": "Começar agora",
+      "startNowHint": "Desligado: fica planejada até você iniciar.",
+      "create": "Criar tarefa",
+      "createFailed": "Não foi possível criar a tarefa. Tente de novo.",
+      "noAgent": "Adicione um agente antes."
     },
     "channel": {
       "new": "Novo canal",
@@ -4443,7 +4453,12 @@
     "noAddress": "Para o celular alcançar este computador, o Zorel precisa de um endereço na internet: um servidor de equipe, ou o acesso de fora configurado.",
     "qrAlt": "QR para conectar o celular. Se não puder usar a câmera, use Digitar o código.",
     "failed": "Não deu para gerar o QR agora.",
-    "loading": "Gerando o QR"
+    "loading": "Gerando o QR",
+    "newDevice": "Conectar novo dispositivo",
+    "nameLabel": "Nome do dispositivo",
+    "namePlaceholder": "ex.: Celular do trabalho",
+    "nameHint": "O nome aparece na sua lista de dispositivos.",
+    "next": "Continuar"
   },
   "colorPick": {
     "hues": {
@@ -4470,6 +4485,31 @@
   },
   "tasks": {
     "title": "Tarefas",
+    "new": {
+      "button": "Nova tarefa",
+      "titleField": "Título",
+      "titlePlaceholder": "O que deve ser feito?",
+      "detail": "Detalhe",
+      "detailHint": "Opcional. O agente lê como sua primeira mensagem.",
+      "agent": "Agente",
+      "where": "Onde",
+      "whereChannels": "Canais",
+      "whereProjects": "Projetos · um novo canal privado",
+      "startNow": "Começar agora",
+      "startNowHint": "Desligado: ela espera em Na fila até você iniciar.",
+      "create": "Criar",
+      "failed": "Não deu para criar a tarefa.",
+      "titleProblem": "Escreva um título de até 200 caracteres.",
+      "detailProblem": "O detalhe cabe até 8.000 caracteres.",
+      "agentProblem": "Escolha um agente.",
+      "placeProblem": "Escolha de onde ela vem.",
+      "noAgent": "Nenhum agente pode assumir ali.",
+      "started": "Tarefa iniciada",
+      "planned": "Tarefa adicionada a Na fila",
+      "open": "Abrir",
+      "addQueued": "Nova tarefa na fila"
+    },
+    "begin": "Iniciar",
     "tabs": {
       "today": "Hoje",
       "all": "Todas",
@@ -4533,6 +4573,7 @@
       "other": "%{count} sugestões"
     },
     "movesAlone": "Muda sozinha",
+    "columnEmpty": "Nenhuma tarefa",
     "dropRefused": "As colunas mudam sozinhas conforme o agente trabalha. Arraste para Concluídas para fechar.",
     "seeAll": "Ver todas"
   },
@@ -4742,6 +4783,19 @@
     "outlookHint": "Sua conta Microsoft",
     "connect": "Conectar",
     "onlyYours": "Usa só a sua conta. Ninguém da equipe vê seus eventos.",
-    "notNow": "Agora não"
+    "notNow": "Agora não",
+    "soon": "Em breve"
+  },
+  "google": {
+    "client": "Cliente Google",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "redirect": "URI de redirecionamento para registrar no Google Cloud",
+    "guide": "Como criar (guia)",
+    "setupTitle": "Seu cliente Google",
+    "setupLede": "O Zorel entra no Google Agenda com o seu próprio cliente OAuth do Google Cloud. Cole o Client ID e o Client secret.",
+    "saveFailed": "Não foi possível salvar o cliente Google",
+    "askAdmin": "Peça a um admin para configurar o Google.",
+    "setupLedeTeam": "Este cliente Google vale para a equipe toda: depois cada pessoa conecta a própria conta Google com ele. Cole o Client ID e o Client secret."
   }
 }

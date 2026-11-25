@@ -1,5 +1,4 @@
-// Settings › General › Servers: this computer and the team servers this app opens (shell/servers.rs). Each row opens
-// its place in the window (or says it is open now); a server can be forgotten, which signs this computer out of it.
+// The add-a-server dialog (the place picker's "Connect to a server…"; the sidebar foot lists, forgets and installs).
 // "Add a server…" takes the invite link (crates/zorel-wire/src/invite.rs), or by hand the address and a one-time code
 // (crates/zorel-wire/src/link.rs): an invite's code also asks the person's name.
 use gpui_kit::{
@@ -14,18 +13,12 @@ use gpui_kit::{
 use rust_i18n::t;
 use std::{cell::RefCell, rc::Rc};
 
-use serde_json::json;
-
-use super::{Settings, SettingsEvent, confirm_text, group_with, row, row_in};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     net::{
         invite::{Invite, parse_invite},
         link::{self, LinkError, Verdict},
-        types::Chat,
     },
-    route::Route,
-    runtime,
     shell::servers::{Servers, host_of, server_from},
     theme,
     ui::{
@@ -33,151 +26,6 @@ use crate::{
         space,
     },
 };
-
-/// Zorel on another computer (Settings › Servers): the Installer chat's start, busy while it starts, failed if it didn't.
-#[derive(Default)]
-pub struct Installer {
-    busy: bool,
-    failed: bool,
-}
-
-impl Settings {
-    /// Starts the Installer chat (POST /api/installer, with the model that builds agents) and opens it.
-    fn start_installer(&mut self, cx: &mut Context<Self>) {
-        let Some(model) = crate::screens::builder::builder_model(&self.store.read(cx).models) else {
-            return;
-        };
-        if self.installer.busy {
-            return;
-        }
-        self.installer.busy = true;
-        self.installer.failed = false;
-        cx.notify();
-        let http = self.store.read(cx).http.clone();
-        cx.spawn(async move |this, cx| {
-            let got =
-                runtime::spawn(async move { http.post::<_, Chat>("/api/installer", &json!({ "model": model })).await })
-                    .await;
-            let _ = this.update(cx, |this, cx| {
-                this.installer.busy = false;
-                match got {
-                    Ok(Ok(chat)) => cx.emit(SettingsEvent::Navigate(Route::Chat { id: chat.id, at: None })),
-                    _ => this.installer.failed = true,
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Zorel on another computer (spec 017): the Installer works over SSH, one approved command at a time, and ends with
-    /// the setup link to paste above. Start is disabled, with the reason, while no AI is connected.
-    fn install_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        let ready = crate::screens::builder::builder_model(&self.store.read(cx).models).is_some();
-        let busy = self.installer.busy;
-        let control = Button::new("server-install", t!("servers.installStart").into_owned())
-            .icon(IconName::Server)
-            .variant(Variant::Secondary)
-            .size(Size::Sm)
-            .disabled(!ready || busy)
-            .on_click(cx.listener(|this, _, _, cx| this.start_installer(cx)))
-            .into_any_element();
-        // A failed start says so in the row's own line, in the danger tone.
-        let (hint, tone) = if self.installer.failed {
-            (t!("servers.installFailed"), p.danger)
-        } else if ready {
-            (t!("servers.installHint"), p.text_muted)
-        } else {
-            (t!("servers.installNoModel"), p.text_muted)
-        };
-        row_in(
-            None,
-            t!("servers.install").into_owned(),
-            hint.into_owned(),
-            control,
-            space::X3,
-            tone,
-        )
-    }
-}
-
-impl Settings {
-    pub(super) fn places_group(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        let current = crate::app::current_place(cx);
-        let servers = cx.global::<Servers>().clone();
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for place in crate::shell::workspaces::places(cx) {
-            let place = place.as_str();
-            let local = crate::shell::workspaces::is_local(place);
-            let (title, hint) = if local {
-                (
-                    crate::app::place_name(place, cx),
-                    t!("workspaces.onThisComputer").into_owned(),
-                )
-            } else {
-                (
-                    servers.name_of(place).unwrap_or(host_of(place)).to_string(),
-                    place.to_string(),
-                )
-            };
-            let target = place.to_string();
-            let open: AnyElement = if place == current {
-                div()
-                    .type_size(Step::Body)
-                    .text_color(p.text_muted)
-                    .child(t!("servers.here").into_owned())
-                    .into_any_element()
-            } else {
-                Button::new(format!("place-open-{place}"), t!("servers.open").into_owned())
-                    .variant(Variant::Secondary)
-                    .size(Size::Sm)
-                    .on_click(move |_, _, cx| crate::app::switch_place(target.clone(), cx))
-                    .into_any_element()
-            };
-            let forget = (!local).then(|| {
-                let (origin, name) = (place.to_string(), title.clone());
-                Button::icon_only(
-                    format!("place-forget-{place}"),
-                    IconName::Trash,
-                    t!("servers.forget").into_owned(),
-                )
-                .variant(Variant::Ghost)
-                .size(Size::Sm)
-                .on_click(move |_, window, cx| {
-                    let origin = origin.clone();
-                    confirm_text(
-                        window,
-                        cx,
-                        t!("servers.forgetTitle", name = name).into_owned(),
-                        t!("servers.forgetBody").into_owned(),
-                        t!("servers.forgetConfirm").into_owned(),
-                        move |cx| crate::app::forget_place(origin.clone(), cx),
-                    );
-                })
-            });
-            let control = div()
-                .flex()
-                .items_center()
-                .gap(px(space::X1))
-                .child(open)
-                .children(forget)
-                .into_any_element();
-            rows.push(row(title, hint, control, p));
-        }
-
-        // Zorel on another computer is one more place: its row ends the card. Add is the section's action, on its title.
-        rows.push(self.install_row(window, cx));
-        let add = Button::new("place-add", t!("servers.add").into_owned())
-            .icon(IconName::Plus)
-            .variant(Variant::Ghost)
-            .size(Size::Sm)
-            .on_click(|_, window, cx| add_dialog(window, cx))
-            .into_any_element();
-        group_with(t!("servers.title").into_owned(), None, Some(add), rows, p).into_any_element()
-    }
-}
 
 /// "Add a server…" (the place picker's, Settings'): an empty dialog.
 pub fn add_dialog(window: &mut Window, cx: &mut App) {
@@ -527,29 +375,4 @@ fn open_dialog(address: Option<String>, invite: Option<String>, window: &mut Win
             },
         )
     });
-}
-
-#[cfg(test)]
-mod ui_tests {
-    use gpui_kit::TestAppContext;
-
-    use crate::screens::settings::harness;
-
-    fn draw(
-        s: &mut crate::screens::settings::Settings,
-        window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::Context<crate::screens::settings::Settings>,
-    ) -> gpui_kit::AnyElement {
-        s.install_row(window, cx)
-    }
-
-    #[gpui_kit::test]
-    async fn the_installer_waits_for_an_ai_to_be_connected(cx: &mut TestAppContext) {
-        let open = harness::open_part(cx, draw);
-        assert_eq!(
-            open.disabled(cx, "server-install"),
-            Some(true),
-            "no AI connected: the Installer can't start, and says why"
-        );
-    }
 }

@@ -380,6 +380,7 @@ impl Settings {
     }
 
     pub(super) fn load_signed_in(&mut self, cx: &mut Context<Self>) {
+        self.load_google(cx);
         let http = self.store.read(cx).http.clone();
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(v)) = runtime::spawn(async move { http.get::<Value>("/api/mcp/signed-in").await }).await {
@@ -412,6 +413,99 @@ impl Settings {
             }
         })
         .detach();
+    }
+
+    /// Zorel's own Google Calendar sign-in (spec 032), shown under Suas contas.
+    fn load_google(&mut self, cx: &mut Context<Self>) {
+        let http = self.store.read(cx).http.clone();
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(v)) = runtime::spawn(async move { http.get::<Value>("/api/agenda/google").await }).await {
+                let _ = this.update(cx, |this, cx| {
+                    this.connectors.google =
+                        (v["connected"] == true).then(|| v["email"].as_str().unwrap_or_default().to_string());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn disconnect_google(&mut self, cx: &mut Context<Self>) {
+        let http = self.store.read(cx).http.clone();
+        cx.spawn(async move |this, cx| {
+            let gone = runtime::spawn(async move { http.delete("/api/agenda/google").await }).await;
+            let _ = this.update(cx, |this, cx| {
+                match gone {
+                    Ok(Ok(_)) => this.connectors.google = None,
+                    _ => this.connectors.error = Some(t!("connectors.failed").into_owned()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Suas contas: the person's own accounts that are not connectors (Google Agenda): Conectar or Desconectar, and
+    /// Cliente Google (the OAuth client to set, change or remove).
+    fn your_accounts(&self, p: &theme::tokens::Palette, cx: &mut Context<Self>) -> AnyElement {
+        let email = self.connectors.google.clone();
+        let name = t!("agenda.google").into_owned();
+        let label = match email.as_deref() {
+            Some("") | None => name,
+            Some(e) => format!("{name} · {e}"),
+        };
+        let http = self.store.read(cx).http.clone();
+        let client_http = http.clone();
+        let view = cx.entity().downgrade();
+        let main = if email.is_some() {
+            Button::new("google-disconnect", t!("connectors.disconnect").into_owned())
+                .variant(Variant::Secondary)
+                .size(Size::Sm)
+                .on_click(cx.listener(|this, _, _, cx| this.disconnect_google(cx)))
+        } else {
+            Button::new("google-connect", t!("connectors.connect").into_owned())
+                .variant(Variant::Secondary)
+                .size(Size::Sm)
+                .on_click(move |_, window, cx| {
+                    let view = view.clone();
+                    crate::screens::agenda::google::connect(
+                        http.clone(),
+                        window,
+                        cx,
+                        std::rc::Rc::new(move |_, cx| {
+                            let _ = view.update(cx, |this, cx| this.load_google(cx));
+                        }),
+                    )
+                })
+        };
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(space::X3))
+            .min_h(px(crate::theme::tokens::CONN_ROW_H))
+            .px(px(space::X3))
+            .py(px(space::X2))
+            .child(icon(IconName::Calendar, icon::MD).text_color(p.text_muted))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .type_size(TypeScale::Body)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(label),
+            )
+            .child(
+                Button::new("google-client", t!("google.client").into_owned())
+                    .variant(Variant::Ghost)
+                    .size(Size::Sm)
+                    .on_click(move |_, window, cx| {
+                        crate::screens::agenda::google::edit_client(client_http.clone(), window, cx)
+                    }),
+            )
+            .child(main)
+            .into_any_element();
+        super::list(t!("connectors.yourAccounts").into_owned(), vec![row], space::X5, p).into_any_element()
     }
 
     /// While a sign-in is open in the browser: look again every 2 s, for up to 5 minutes.
@@ -676,6 +770,7 @@ impl Settings {
             .when_some(self.connectors.error.clone(), |d, e| {
                 d.child(div().type_size(TypeScale::Body).text_color(p.danger).child(e))
             })
+            .child(self.your_accounts(p, cx))
             .when(!connected_rows.is_empty(), |d| {
                 d.child(super::list(
                     format!("{} · {}", t!("connectors.groupConnected"), connected_rows.len()),

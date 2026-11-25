@@ -1,8 +1,7 @@
 // Settings › General › Memory (the web app's src/features/settings.tsx, MemorySettings): the model that learns from the chats
 // (the summary, the memories and the map). Automatic is each chat's provider's small model; a chosen one learns for every
 // chat, and "Use automatic" goes back. Nothing waits for an approval: what is learned is kept at once, with Undo in the
-// chat. What memory does is the group's hint; the model's row is folded under an "Advanced" row of the card until a
-// model is chosen, as the web does.
+// chat. What memory does is the group's hint; the model's row always shows (no Advanced fold: owner, 2026-11-25).
 use std::rc::Rc;
 
 use super::*;
@@ -17,12 +16,10 @@ const DEFAULT_CHOICE: &str = "claude-cli/haiku";
 pub struct Memory {
     /// The picker of the chosen model, made the first time one is chosen; it shows what the engine holds.
     picker: Option<Entity<ModelPicker>>,
-    /// "Advanced" is open (it opens by itself once a model is chosen).
-    advanced: bool,
 }
 
 impl Settings {
-    /// The memory group: what it does as its hint, and the model row (automatic, or the one chosen) under an Advanced row.
+    /// The memory group: what it does as its hint, and the model row (automatic, or the one chosen) .
     pub(super) fn memory_group(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let Some(model) = self.prefs.as_ref().map(|prefs| prefs.memory_model.clone()) else {
@@ -35,12 +32,7 @@ impl Settings {
             .into_any_element();
         };
         let chosen = !model.is_empty();
-        let mut rows = Vec::new();
-        // Automatic: the choice waits behind the Advanced row, the card's first row.
-        if !chosen {
-            rows.push(self.memory_fold(window, cx));
-        }
-        if chosen || self.memory.advanced {
+        let rows = {
             let control = if chosen {
                 let picker = self.memory_picker(&model, window, cx);
                 div()
@@ -71,13 +63,13 @@ impl Settings {
             } else {
                 t!("settings.memoryModelAuto")
             };
-            rows.push(row(
+            vec![row(
                 t!("settings.memoryModel").into_owned(),
                 hint.into_owned(),
                 control,
                 p,
-            ));
-        }
+            )]
+        };
         group_with(
             t!("settings.modelsTitle").into_owned(),
             Some(t!("settings.memoryHint").into_owned()),
@@ -86,48 +78,6 @@ impl Settings {
             p,
         )
         .into_any_element()
-    }
-
-    /// The Advanced row: a chevron and the label, the whole row a button (Enter or Space on it
-    /// too) that opens the model's row under it, in place.
-    fn memory_fold(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        let open = self.memory.advanced;
-        let pointer = crate::ui::motion::pointer(&ElementId::from("memory-advanced"), window, cx);
-        let hovered = pointer.read(cx).hovered;
-        // gpui-base's button: a tab stop that Enter and Space press, as every other control on the page.
-        let row = gpui_kit::base::Button::new("memory-advanced")
-            .accessibility_label(t!("settings.advanced").into_owned())
-            .aria_expanded(open)
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_start()
-            .gap(px(space::X2))
-            .min_h(px(crate::theme::tokens::CONTROL_H))
-            .px(px(space::X3))
-            .rounded(px(crate::theme::tokens::RADIUS_ITEM))
-            .when(hovered, |d| d.bg(p.bg_control))
-            .type_size(Step::Body)
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(if hovered { p.text } else { p.text_secondary })
-            .child(
-                icon(
-                    if open {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    },
-                    icon::SM,
-                )
-                .text_color(p.text_muted),
-            )
-            .child(t!("settings.advanced").into_owned())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.memory.advanced = !this.memory.advanced;
-                cx.notify();
-            }));
-        crate::ui::motion::track(row, &pointer).into_any_element()
     }
 
     /// The picker of the chosen model: made once, then kept in step with the preferences (`sync_memory_picker`).
@@ -210,24 +160,17 @@ mod ui_tests {
     }
 
     #[gpui_kit::test]
-    async fn the_memory_model_is_folded_until_a_model_is_chosen(cx: &mut TestAppContext) {
+    async fn the_memory_model_row_always_shows(cx: &mut TestAppContext) {
         let open = harness::open_part(cx, draw);
         open.edit(cx, |s, _| s.prefs = Some(preferences("")));
         assert!(
-            open.shows(cx, "memory-advanced"),
-            "automatic: the choice is under Advanced"
+            open.shows(cx, "memory-choose"),
+            "automatic: the choice is right there, no Advanced fold"
         );
-        assert!(!open.shows(cx, "memory-choose"));
-        open.click(cx, "memory-advanced");
-        assert!(open.shows(cx, "memory-choose"), "Advanced opens the choice");
         open.edit(cx, |s, _| s.prefs = Some(preferences("claude-cli/haiku")));
         assert!(
             open.shows(cx, "memory-use-auto"),
             "a chosen model can go back to automatic"
-        );
-        assert!(
-            !open.shows(cx, "memory-advanced"),
-            "the fold is left out once a model is chosen"
         );
     }
 }

@@ -34,6 +34,7 @@ use crate::{
 };
 
 mod dialogs;
+pub(crate) mod google;
 
 /// A routine's block: one short line.
 const ROUTINE_PX: f32 = 24.;
@@ -132,6 +133,20 @@ impl Agenda {
             });
         })
         .detach();
+    }
+
+    /// Spec 032: Zorel's own Google sign-in (google.rs); once connected the agenda reads again.
+    pub(crate) fn connect_google(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let http = self.store.read(cx).http.clone();
+        let view = cx.entity().downgrade();
+        google::connect(
+            http,
+            window,
+            cx,
+            Rc::new(move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.load(window, cx));
+            }),
+        );
     }
 
     fn move_by(&mut self, delta: i64, window: &mut Window, cx: &mut Context<Self>) {
