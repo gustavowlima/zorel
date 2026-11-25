@@ -5,14 +5,14 @@
 // (ARCHITECTURE §9.2); `canUseTool` applies the agent's access level and asks the person through Zorel.
 // The SDK runs the user's installed `claude` (pathToClaudeCodeExecutable): its bundled binary is never
 // used and never shipped, and Zorel never reads the CLI login (CLAUDE_CONFIG_DIR only picks the account).
-import { type CanUseTool, type Query, query, type SDKMessage, type SDKUserMessage, type SpawnedProcess } from "@anthropic-ai/claude-agent-sdk"
+import { type CanUseTool, type HookInput, type HookJSONOutput, type Query, query, type SDKMessage, type SDKUserMessage, type SpawnedProcess } from "@anthropic-ai/claude-agent-sdk"
 import type { Access, AccountWindow } from "@zorel/contracts"
 import { Effect, Queue, Stream } from "effect"
 import { spawn } from "node:child_process"
-import { existsSync, mkdirSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines.ts"
-import { approvalFor, decideCommand, decideEdit, decideRead } from "#server/engines/policy.ts"
+import { approvalFor, decideCommand, decideEdit, decideRead, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
 
@@ -28,6 +28,22 @@ const kindOf = (tool: string): NativeStep["kind"] =>
 
 // A path as the step shows it: relative to the folder the agent works in.
 const relTo = (cwd: string, p: unknown) => (typeof p === "string" ? relative(cwd, p) || p : "")
+
+// The line an Edit starts at: where its old text is in the file as it is before the edit. No line when the text isn't
+// there (a file that changed) or the file can't be read; a line is a hint, so that is logged and the step shows the file.
+const EDIT_LINE_MAX_BYTES = 2 * 1024 * 1024
+export function editLine(file: unknown, oldText: unknown): { line?: number } {
+  if (typeof file !== "string" || typeof oldText !== "string" || !oldText) return {}
+  try {
+    if (statSync(file).size > EDIT_LINE_MAX_BYTES) return {}
+    const text = readFileSync(file, "utf8")
+    const at = text.indexOf(oldText)
+    return at < 0 ? {} : { line: text.slice(0, at).split("\n").length }
+  } catch (e) {
+    console.warn(`[claude] no line for an edit of ${file}:`, e instanceof Error ? e.message : e)
+    return {}
+  }
+}
 
 // A URL without its query and fragment (signed links and `?token=` stay out of the saved step); an unparsable one is
 // cut at its first `?` or `#` and at 80 characters.
@@ -71,7 +87,8 @@ export function describeTool(name: string, input: Record<string, any>, cwd: stri
 }
 
 // Native tool calls as steps: `tool_use` in an assistant message starts one, its `tool_result` ends it.
-function stepTracker(cwd: string) {
+// lineOf reads an edit's line from the file (editLine); a test passes its own.
+function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
   const open = new Map<string, NativeStep>()
   const rel = (p: unknown) => relTo(cwd, p)
   return (m: SDKMessage): EngineEvent[] => {
@@ -79,7 +96,7 @@ function stepTracker(cwd: string) {
     const out: EngineEvent[] = []
     for (const block of content) {
       if (block.type === "tool_use" && !String(block.name).startsWith("mcp__")) {
-        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, block.input ?? {}, cwd), files: block.input?.file_path ? [rel(block.input.file_path)] : [], status: "running", output: "" }
+        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, block.input ?? {}, cwd), files: block.input?.file_path ? [rel(block.input.file_path)] : [], ...(block.name === "Edit" ? lineOf(block.input?.file_path, block.input?.old_string) : {}), status: "running", output: "" }
         open.set(block.id, step)
         out.push({ type: "step", step })
       } else if (block.type === "tool_result" && open.has(block.tool_use_id)) {
@@ -156,7 +173,7 @@ function inbox() {
 // Below full access the shell runs in Claude Code's OS sandbox where there is one (Seatbelt on macOS; bubblewrap and
 // socat on Linux): writes only inside the folder (and temp), no network, and no way for the model to step out of it.
 // Without one (Windows) the shell is held by decideCommand's read-only rule instead.
-const canSandbox = (platform = process.platform, which = Bun.which) => platform === "darwin" || (platform === "linux" && !!which("bwrap") && !!which("socat"))
+export const canSandbox = (platform = process.platform, which = Bun.which) => platform === "darwin" || (platform === "linux" && !!which("bwrap") && !!which("socat"))
 // Two layers, because the SDK filters `managedSettings` to restrictions only (what would widen is dropped without a
 // word): the policy tier holds what the user's own settings must never loosen; the flag layer (`sandbox` option)
 // carries what is a choice of Zorel's. `allowLocalBinding` (dev servers on localhost, tests that open a port) and
@@ -172,11 +189,42 @@ export const SANDBOX_FLAG = {
   autoAllowBashIfSandboxed: false,
   network: { allowLocalBinding: true }
 }
+// The sites an agent was granted go in the policy tier too, and not the flag layer: `strictAllowlist` (set there) makes
+// the SDK ignore allowedDomains from every source but managed settings. The tier is written per session from the agent's
+// own list, which the user's settings can't change. Checked with the SDK's resolveSettings: the policy keeps the hosts.
+// The sandbox allows hosts, not ports: a site's :port is left out here, so a port-only grant allows the whole host.
+export const sandboxPolicy = (hosts: ReadonlyArray<string>) => ({ ...SANDBOX_POLICY, network: { ...SANDBOX_POLICY.network, allowedDomains: [...new Set(hosts.map((h) => h.replace(/:\d+$/, "")))] } })
 // The settings layers a session opens with. Without a sandbox (full access, or Windows) only the policy lock remains.
-export const settingsLayers = (confined: boolean) => ({
-  managedSettings: { ...SETTINGS.managedSettings, ...(confined && { sandbox: SANDBOX_POLICY }) },
+export const settingsLayers = (confined: boolean, hosts: ReadonlyArray<string> = []) => ({
+  managedSettings: { ...SETTINGS.managedSettings, ...(confined && { sandbox: sandboxPolicy(hosts) }) },
   ...(confined && { sandbox: SANDBOX_FLAG })
 })
+
+// Shell output the sandbox stopped (policy.ts sandboxBlock) gets a note for the model: the output itself is left as it
+// is. A command that exits with an error comes as PostToolUseFailure (its text is `error`, not `tool_response`), so both
+// events are read. Only a sandboxed session can be stopped by it.
+// A Bash result is { stdout, stderr }; anything else is read as the text it is, or as JSON.
+const outputText = (response: unknown): string => {
+  if (typeof response === "string") return response
+  if (!response || typeof response !== "object") return ""
+  const { stdout, stderr } = response as { stdout?: unknown; stderr?: unknown }
+  return typeof stdout === "string" || typeof stderr === "string" ? [stdout, stderr].filter((s): s is string => typeof s === "string").join("\n") : JSON.stringify(response)
+}
+export const sandboxNotice = (response: unknown): string | undefined => {
+  const block = sandboxBlock(outputText(response))
+  return block ? sandboxNoticeText(block) : undefined
+}
+export const sandboxHook = async (input: HookInput): Promise<HookJSONOutput> => {
+  if (input.hook_event_name === "PostToolUse") {
+    const notice = sandboxNotice(input.tool_response)
+    return notice ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: notice } } : {}
+  }
+  if (input.hook_event_name === "PostToolUseFailure") {
+    const notice = sandboxNotice(input.error)
+    return notice ? { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: notice } } : {}
+  }
+  return {}
+}
 
 // If a steered turn stays silent this long after a `result` that was held back, it is closed with what it has. The
 // uuid rule decides everything on the normal path; this only keeps a message the CLI dropped from freezing the turn.
@@ -355,6 +403,7 @@ interface ClaudeSessionOptions {
   readonly access: Access
   readonly web: boolean
   readonly nativeSkills: boolean
+  readonly hosts?: ReadonlyArray<string> | undefined // sites the sandbox lets the shell reach (granted to the agent)
   readonly approve: Approver
 }
 
@@ -392,7 +441,9 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
       canUseTool: permissions(o.access, o.cwd, o.approve, o.web, o.nativeSkills, confined),
       ...SETTINGS,
       // Policy tier (the user's own settings can't loosen it) plus the flag layer for what the tier would drop.
-      ...settingsLayers(confined),
+      ...settingsLayers(confined, o.hosts ?? []),
+      // Only a sandboxed shell can be stopped by the sandbox, so only then is its refusal noted for the model.
+      ...(confined && { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [sandboxHook] }] } }),
       mcpServers: { [GATEWAY]: { type: "http", url: o.gatewayUrl, timeout: GATEWAY_TOOL_TIMEOUT_MS } }, // also the idle-abort floor
       strictMcpConfig: true,
       persistSession: false, // Zorel's context is the source of truth; resuming uses the checkpoint

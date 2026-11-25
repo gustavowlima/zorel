@@ -1,7 +1,7 @@
 // Local database: SQLite via Drizzle over Effect's SqliteClient (D9). Every method returns an Effect;
 // a database error is a defect (orDie): the caller can do nothing but fail the request.
 import { SqliteClient } from "@effect/sql-sqlite-bun"
-import { type Access, type Agent, type AgentPermissions, type AgentTeam, type AgentWorktree, type AccountUsage, DEFAULT_PERMISSIONS, type Attachment, type Chat, type Effort, type FailoverTarget, type FileChange, type FlowGraph, type McpServer, type Memory, type Message, PREVIEW_CHARS, type Project, type RoutineDelivery, type RoutineTell, type RoutineWatch, type Step, type Switch } from "@zorel/contracts"
+import { type Access, type Agent, type AgentPermissions, type AgentTeam, type AgentWorktree, type AccountUsage, DEFAULT_PERMISSIONS, type Attachment, type Chat, type Effort, type FailoverTarget, type FileChange, type FlowGraph, type McpServer, type Memory, type Message, PREVIEW_CHARS, type Project, type RoutineDelivery, type RoutineRunIn, type RoutineTell, type RoutineWatch, type Step, type Switch } from "@zorel/contracts"
 import type { Approval, ApprovalOutcome, Turn, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm"
 import * as Drizzle from "drizzle-orm/effect-sqlite-bun"
@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns } from "./schema.ts"
+import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns, tasks } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -105,7 +105,8 @@ const toTurn = (r: typeof turns.$inferSelect): Turn => ({
   startedAt: r.startedAt, endedAt: r.endedAt, firstTokenAt: r.firstTokenAt, error: r.error,
   usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens, cachedTokens: r.cachedTokens }
 })
-const toStep = (r: typeof steps.$inferSelect): WorkStep => ({ ...r, files: JSON.parse(r.files), changes: JSON.parse(r.changes) })
+// A step's line is absent when unknown (the contract's optional field), not null.
+const toStep = ({ line, ...r }: typeof steps.$inferSelect): WorkStep => ({ ...r, files: JSON.parse(r.files), changes: JSON.parse(r.changes), ...(line !== null && { line }) })
 const toApproval = (r: typeof approvals.$inferSelect): Approval => ({
   id: r.id, chatId: r.chatId, turnId: r.turnId, runStepId: r.runStepId, stepId: r.stepId, agentId: r.agentId, kind: r.kind, tool: r.tool,
   summary: r.summary, args: r.args, cwd: r.cwd, alwaysKey: r.alwaysKey, proposal: r.proposal ?? null, createdAt: r.createdAt, expiresAt: r.expiresAt,
@@ -122,13 +123,16 @@ export type TurnRow = typeof turns.$inferSelect
 export type RunRow = typeof routineRuns.$inferSelect
 export type RoutineRow = typeof routines.$inferSelect
 export type StepRow = typeof routineRunSteps.$inferSelect
-type RoutineSettings = { onDayStart: boolean; lookFirst: boolean; delivery: RoutineDelivery; tell: RoutineTell; urgent: boolean }
-const ROUTINE_DEFAULTS: RoutineSettings = { onDayStart: false, lookFirst: false, delivery: { channels: ["notify"] }, tell: "something", urgent: false }
+type RoutineSettings = { onDayStart: boolean; lookFirst: boolean; delivery: RoutineDelivery; tell: RoutineTell; urgent: boolean; runIn: RoutineRunIn; runChatId: string | null }
+const ROUTINE_DEFAULTS: RoutineSettings = { onDayStart: false, lookFirst: false, delivery: { channels: ["notify"] }, tell: "something", urgent: false, runIn: "own", runChatId: null }
 export type AccountRow = typeof providerAccounts.$inferSelect
 const defined = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
 
 const makeDb = Drizzle.makeWithDefaults()
 type Db = Effect.Success<typeof makeDb>
+
+// A task row as the API returns it: its project and the title of the chat it came from.
+const taskView = (r: { task: typeof tasks.$inferSelect; projectId: string | null; chatTitle: string }) => ({ ...r.task, projectId: r.projectId, chatTitle: r.chatTitle })
 
 export const repository = (db: Db, pagesDir?: string) => {
   const orDie = <A, E>(e: Effect.Effect<A, E>) => Effect.orDie(e)
@@ -139,7 +143,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     routines: (id) => db.select({ chatId: routines.chatId }).from(routines).where(eq(routines.id, id)),
     memories: (id) => db.select({ scope: memories.scope, owner: memories.owner }).from(memories).where(eq(memories.id, id)),
     pages: (id) => db.select({ scope: pages.scope }).from(pages).where(eq(pages.id, id)),
-    agents: (id) => db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, id))
+    agents: (id) => db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, id)),
+    tasks: (id) => db.select({ chatId: tasks.chatId }).from(tasks).where(eq(tasks.id, id))
   }
 
   // ---------- knowledge pages as files (page-files.ts) ----------
@@ -284,7 +289,47 @@ export const repository = (db: Db, pagesDir?: string) => {
       yield* db.insert(agentVersions).values({ id: crypto.randomUUID(), agentId: a.id, n: n + 1, profile: profileOf(a), by, at: now() })
     })
 
+  const addMemory = (input: { scope: string; kind?: Memory["kind"]; title?: string; text: string; state: Memory["state"]; origin: Memory["origin"]; chatId: string | null; agentId?: string | null; owner?: string; replaces?: string | null; reason?: string | null; keywords?: string; agents?: ReadonlyArray<string> | undefined }) =>
+    Effect.gen(function* () {
+      const at = now()
+      const { owner = LOCAL_ACTOR.id, keywords = "", agents: only = [], ...rest } = input
+      // Only a skill can be limited to some agents.
+      const m: Memory = { id: crypto.randomUUID(), kind: "fact", title: "", replaces: null, reason: null, agentId: null, ...rest, agents: rest.kind === "skill" ? only : [], createdAt: at, confirmedAt: at }
+      const audience = m.scope === "user" ? "owner" : "project"
+      // Said again in other small words: the active fact of the same scope and owner is confirmed instead.
+      // ponytail: scans the scope's active facts (~1 ms at 1k); add an indexed canonical column past ~10k per scope.
+      if (m.kind === "fact") {
+        const key = canonical(m.text)
+        const rows = yield* db.select({ id: memories.id, text: memories.text }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact"), eq(memories.state, "active")))
+        const same = rows.find((r) => canonical(r.text) === key)
+        if (same) {
+          yield* db.update(memories).set({ confirmedAt: at }).where(eq(memories.id, same.id))
+          return undefined
+        }
+      }
+      const inserted = yield* db.insert(memories).values({ ...m, owner, audience, keywords, normalized: normalize(m.text) }).onConflictDoNothing().returning({ id: memories.id })
+      // Said again: the existing active one is confirmed (it ranks first for the prompt's budget).
+      if (!inserted.length)
+        yield* db.update(memories).set({ confirmedAt: at }).where(and(eq(memories.scope, m.scope), eq(memories.normalized, normalize(m.text)), eq(memories.state, "active")))
+      return inserted.length ? m : undefined
+    }).pipe(orDie)
+  const keep = (input: { scope: string; kind: Memory["kind"]; title?: string; text: string; origin: Memory["origin"]; chatId: string | null; agentId?: string | null; owner?: string; replaces?: string | null; reason?: string | null; keywords?: string }, by = "zorel") =>
+    Effect.gen(function* () {
+      const target = input.replaces ? yield* memory(input.replaces) : undefined
+      if (input.kind === "skill" && target && target.state === "active") {
+        yield* db.insert(memoryVersions).values({ id: crypto.randomUUID(), memoryId: target.id, title: target.title, text: target.text, by, at: now() })
+        yield* db.update(memories).set({ title: input.title ?? target.title, text: input.text, normalized: normalize(input.text), confirmedAt: now() }).where(eq(memories.id, target.id))
+        return yield* memory(target.id)
+      }
+      const kept = yield* addMemory({ ...input, replaces: target?.state === "active" ? target.id : null, state: "active" })
+      if (kept && target?.state === "active") yield* db.update(memories).set({ state: "forgotten" }).where(eq(memories.id, target.id))
+      return kept
+    }).pipe(orDie)
+
   return {
+    // Everything `e` does through this store in one transaction (the SQL client keeps the fiber on the transaction's
+    // connection): it all lands, or a defect rolls it all back (spec 023's import).
+    atomically: <A, R>(e: Effect.Effect<A, never, R>) => Effect.orDie(db.transaction(() => e)),
     // ---------- projects ----------
     // Placed projects in their manual order; new ones (no position yet) first, newest on top.
     projects: (): Effect.Effect<Project[]> =>
@@ -334,14 +379,14 @@ export const repository = (db: Db, pagesDir?: string) => {
     // ---------- agents ----------
     agents: (): Effect.Effect<Agent[]> => orDie(db.select().from(agents).orderBy(asc(agents.createdAt))),
     agent,
-    createAgent: (input: { projectId: string | null; name: string; title?: string | undefined; description?: string | undefined; instructions: string; model: string; accountId?: string | null | undefined; effort?: Effort | null | undefined; failover?: ReadonlyArray<FailoverTarget> | undefined; access?: Access | undefined; permissions?: AgentPermissions | undefined; builtin?: "builder" | "installer" | undefined; memory?: Agent["memory"] | undefined; knowledge?: Agent["knowledge"] | undefined }, by = "you") =>
+    createAgent: (input: { projectId: string | null; name: string; title?: string | undefined; description?: string | undefined; instructions: string; model: string; accountId?: string | null | undefined; effort?: Effort | null | undefined; failover?: ReadonlyArray<FailoverTarget> | undefined; access?: Access | undefined; permissions?: AgentPermissions | undefined; builtin?: "zorel" | "installer" | undefined; memory?: Agent["memory"] | undefined; knowledge?: Agent["knowledge"] | undefined; color?: string | null | undefined }, by = "you") =>
       Effect.gen(function* () {
-        const a: Agent = { id: crypto.randomUUID(), archivedAt: null, monthlyTokens: null, replyTokens: null, ...input, title: input.title ?? "", description: input.description ?? "", accountId: input.accountId ?? null, effort: input.effort ?? null, failover: input.failover ?? [], access: input.access ?? "workspace", permissions: input.permissions ?? DEFAULT_PERMISSIONS, builtin: input.builtin ?? null, memory: input.memory ?? "ask", knowledge: input.knowledge ?? "write", createdAt: now() }
+        const a: Agent = { id: crypto.randomUUID(), archivedAt: null, monthlyTokens: null, replyTokens: null, ...input, title: input.title ?? "", description: input.description ?? "", accountId: input.accountId ?? null, effort: input.effort ?? null, failover: input.failover ?? [], access: input.access ?? "workspace", permissions: input.permissions ?? DEFAULT_PERMISSIONS, builtin: input.builtin ?? null, memory: input.memory ?? "ask", knowledge: input.knowledge ?? "write", color: input.color ?? null, createdAt: now() }
         yield* db.insert(agents).values(a)
         yield* addVersion(a, by)
         return a
       }).pipe(orDie),
-    updateAgent: (id: string, input: { name?: string | undefined; title?: string | undefined; description?: string | undefined; instructions?: string | undefined; model?: string | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; failover?: ReadonlyArray<FailoverTarget> | undefined; access?: Access | undefined; permissions?: AgentPermissions | undefined; archivedAt?: number | null | undefined; monthlyTokens?: number | null | undefined; replyTokens?: number | null | undefined; memory?: Agent["memory"] | undefined; knowledge?: Agent["knowledge"] | undefined }, by = "you") =>
+    updateAgent: (id: string, input: { name?: string | undefined; title?: string | undefined; description?: string | undefined; instructions?: string | undefined; model?: string | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; failover?: ReadonlyArray<FailoverTarget> | undefined; access?: Access | undefined; permissions?: AgentPermissions | undefined; archivedAt?: number | null | undefined; monthlyTokens?: number | null | undefined; replyTokens?: number | null | undefined; memory?: Agent["memory"] | undefined; knowledge?: Agent["knowledge"] | undefined; color?: string | null | undefined }, by = "you") =>
       Effect.gen(function* () {
         const before = yield* agent(id)
         const set = defined(input)
@@ -454,6 +499,9 @@ export const repository = (db: Db, pagesDir?: string) => {
                 yield* tx.delete(memories).where(eq(memories.scope, `agent:${id}`))
                 yield* tx.delete(pages).where(eq(pages.scope, `agent:${id}`))
                 yield* tx.delete(agents).where(eq(agents.id, id))
+                // A projects' list of agents keeps no id of a deleted agent (the app would count it and the API would 404).
+                const inProjects = (yield* tx.select({ id: projects.id, agentIds: projects.agentIds }).from(projects)).filter((p) => p.agentIds.includes(id))
+                for (const p of inProjects) yield* tx.update(projects).set({ agentIds: p.agentIds.filter((a) => a !== id) }).where(eq(projects.id, p.id))
                 return files
               })
             )
@@ -580,7 +628,7 @@ export const repository = (db: Db, pagesDir?: string) => {
         yield* db.insert(routines).values(r)
         return r
       }).pipe(orDie),
-    updateRoutine: (id: string, input: { [K in "name" | "prompt" | "cron" | "token" | "watch" | "watchSeen" | "watchAt" | "enabled" | "nextRunAt" | "lastRunAt" | "lastStatus" | "onDayStart" | "dayRanOn" | "lookFirst" | "delivery" | "tell" | "urgent" | "version" | "schedule" | "watchEvery"]?: (typeof routines.$inferInsert)[K] | undefined }) =>
+    updateRoutine: (id: string, input: { [K in "name" | "prompt" | "cron" | "token" | "watch" | "watchSeen" | "watchAt" | "enabled" | "nextRunAt" | "lastRunAt" | "lastStatus" | "onDayStart" | "dayRanOn" | "lookFirst" | "delivery" | "tell" | "urgent" | "version" | "schedule" | "watchEvery" | "runIn" | "runChatId"]?: (typeof routines.$inferInsert)[K] | undefined }) =>
       Effect.gen(function* () {
         const set = defined(input)
         if (Object.keys(set).length) yield* db.update(routines).set(set).where(eq(routines.id, id))
@@ -599,7 +647,7 @@ export const repository = (db: Db, pagesDir?: string) => {
         const row: RunRow = {
           id: crypto.randomUUID(), routineId: input.routineId, trigger: input.trigger, payload: input.payload ?? null, label: input.label ?? null, state: input.state,
           outcome: null, summary: "", report: "", turnId: null, messageId: null, triageTokens: 0, cost: null, held: false, deliveredAt: null, deliveryNote: null, readAt: null,
-          createdAt: now(), startedAt: input.state === "running" ? now() : null, endedAt: null, version: input.version ?? null
+          createdAt: now(), startedAt: input.state === "running" ? now() : null, endedAt: null, version: input.version ?? null, chatId: null
         }
         yield* db.insert(routineRuns).values(row)
         return row
@@ -611,8 +659,9 @@ export const repository = (db: Db, pagesDir?: string) => {
         return (yield* db.select().from(routineRuns).where(eq(routineRuns.id, id)))[0]
       }).pipe(orDie),
     routineRun: (id: string) => orDie(db.select().from(routineRuns).where(eq(routineRuns.id, id)).pipe(Effect.map(first))),
-    runByTurn: (turnId: string) => orDie(db.select().from(routineRuns).where(eq(routineRuns.turnId, turnId)).pipe(Effect.map(first))),
     routineRunsIn: (state: RunRow["state"]) => orDie(db.select().from(routineRuns).where(eq(routineRuns.state, state)).orderBy(asc(routineRuns.createdAt))),
+    // The run going on in a chat (a routine that runs in a picked or a new chat): at most one per routine.
+    runningRunInChat: (chatId: string) => orDie(db.select().from(routineRuns).where(and(eq(routineRuns.chatId, chatId), eq(routineRuns.state, "running"))).pipe(Effect.map(first))),
     runningRun: (routineId: string) => orDie(db.select().from(routineRuns).where(and(eq(routineRuns.routineId, routineId), eq(routineRuns.state, "running"))).pipe(Effect.map(first))),
     countQueued: (routineId: string) =>
       orDie(db.select({ n: sql<number>`count(*)` }).from(routineRuns).where(and(eq(routineRuns.routineId, routineId), eq(routineRuns.state, "queued"))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
@@ -689,12 +738,12 @@ export const repository = (db: Db, pagesDir?: string) => {
         )
       ),
     chat,
-    createChat: (input: { projectId: string | null; agentIds: ReadonlyArray<string>; model: string; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; hidden?: boolean | undefined; title?: string | undefined; taskOf?: string | null | undefined; taskBy?: string | null | undefined; parentId?: string | null | undefined; ownerId?: string | null | undefined }) =>
+    createChat: (input: { projectId: string | null; agentIds: ReadonlyArray<string>; model: string; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; hidden?: boolean | undefined; title?: string | undefined; taskOf?: string | null | undefined; taskBy?: string | null | undefined; parentId?: string | null | undefined; ownerId?: string | null | undefined }) =>
       Effect.gen(function* () {
         const id = crypto.randomUUID()
         yield* db.transaction((tx) =>
           Effect.gen(function* () {
-            yield* tx.insert(chats).values({ id, projectId: input.projectId, title: input.title ?? "New chat", model: input.model, accountId: input.accountId ?? null, effort: input.effort ?? null, access: input.access ?? null, hidden: input.hidden ?? false, taskOf: input.taskOf ?? null, taskBy: input.taskBy ?? null, parentId: input.parentId ?? null, ownerId: input.ownerId ?? null, createdAt: now() })
+            yield* tx.insert(chats).values({ id, projectId: input.projectId, title: input.title ?? "New chat", model: input.model, modelPinned: input.modelPinned ?? false, accountId: input.accountId ?? null, effort: input.effort ?? null, access: input.access ?? null, hidden: input.hidden ?? false, taskOf: input.taskOf ?? null, taskBy: input.taskBy ?? null, parentId: input.parentId ?? null, ownerId: input.ownerId ?? null, createdAt: now() })
             yield* setMembers(tx, id, input.agentIds)
           })
         )
@@ -703,11 +752,67 @@ export const repository = (db: Db, pagesDir?: string) => {
     // Tasks still owing a result (zorel_start_task), and closing one once its result went back.
     openTasks: () => orDie(db.select({ id: chats.id, taskOf: chats.taskOf, taskBy: chats.taskBy }).from(chats).where(sql`${chats.taskOf} is not null`)),
     closeTask: (id: string) => orDie(db.update(chats).set({ taskOf: null }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
-    updateChat: (id: string, input: { resumeAt?: null | undefined; title?: string | undefined; model?: string | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; failover?: ReadonlyArray<FailoverTarget> | null | undefined; agentIds?: ReadonlyArray<string> | undefined }) =>
+    // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
+    createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string }) =>
+      Effect.gen(function* () {
+        const at = now()
+        const row = { id: crypto.randomUUID(), ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
+        yield* db.insert(tasks).values(row)
+        return row
+      }).pipe(orDie),
+    // Open tasks (newest first), or closed ones (newest closed first, `before` pages them). Filters: a project, a chat.
+    // hidden: chats the person doesn't see, left out in the query (before the limit), so a page is full of what they see.
+    tasks: (q: { open: boolean; projectId?: string | undefined; chatId?: string | undefined; before?: number | undefined; limit: number; hidden?: ReadonlyArray<string> | undefined }) =>
+      orDie(
+        db
+          .select({ task: tasks, projectId: chats.projectId, chatTitle: chats.title })
+          .from(tasks)
+          .innerJoin(chats, eq(chats.id, tasks.chatId))
+          .where(
+            and(
+              q.open ? isNull(tasks.closed) : isNotNull(tasks.closed),
+              q.open || q.before === undefined ? undefined : lt(tasks.closedAt, q.before),
+              q.projectId === undefined ? undefined : eq(chats.projectId, q.projectId),
+              q.chatId === undefined ? undefined : eq(tasks.chatId, q.chatId),
+              q.hidden?.length ? notInArray(tasks.chatId, [...q.hidden]) : undefined
+            )
+          )
+          .orderBy(...(q.open ? [desc(tasks.createdAt)] : [desc(tasks.closedAt)]))
+          .limit(q.limit)
+          .pipe(Effect.map((rows) => rows.map(taskView)))
+      ),
+    task: (id: string) =>
+      orDie(
+        db
+          .select({ task: tasks, projectId: chats.projectId, chatTitle: chats.title })
+          .from(tasks)
+          .innerJoin(chats, eq(chats.id, tasks.chatId))
+          .where(eq(tasks.id, id))
+          .pipe(Effect.map((rows) => (rows[0] ? taskView(rows[0]) : undefined)))
+      ),
+    // A hand-off's report came back: its outcome on the open task. "done" closes it; partial and blocked keep it open.
+    reportTask: (taskChatId: string, outcome: "done" | "partial" | "blocked") =>
+      orDie(
+        Effect.gen(function* () {
+          const at = now()
+          const set = outcome === "done" ? { outcome, closed: "done" as const, closedAt: at, updatedAt: at } : { outcome, updatedAt: at }
+          yield* db.update(tasks).set(set).where(and(eq(tasks.taskChatId, taskChatId), isNull(tasks.closed)))
+        })
+      ),
+    setTaskTitle: (id: string, title: string) => orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
+    // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
+    setTaskClosed: (id: string, closed: "done" | "dropped" | null) =>
+      orDie(
+        Effect.gen(function* () {
+          const at = now()
+          yield* db.update(tasks).set({ closed, closedAt: closed === null ? null : at, updatedAt: at }).where(eq(tasks.id, id))
+        })
+      ),
+    updateChat: (id: string, input: { resumeAt?: null | undefined; title?: string | undefined; model?: string | undefined; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; agentIds?: ReadonlyArray<string> | undefined }) =>
       Effect.gen(function* () {
         yield* db.transaction((tx) =>
           Effect.gen(function* () {
-            const set = defined({ title: input.title, model: input.model, accountId: input.accountId, effort: input.effort, access: input.access, failover: input.failover, resumeAt: input.resumeAt })
+            const set = defined({ title: input.title, model: input.model, modelPinned: input.modelPinned, accountId: input.accountId, effort: input.effort, access: input.access, resumeAt: input.resumeAt })
             if (Object.keys(set).length) yield* tx.update(chats).set(set).where(eq(chats.id, id))
             if (input.agentIds) yield* setMembers(tx, id, input.agentIds)
           })
@@ -729,6 +834,17 @@ export const repository = (db: Db, pagesDir?: string) => {
         })
       ),
     setSummary: (id: string, summary: string, until: number) => orDie(db.update(chats).set({ summary, summaryUntil: until, learnedUntil: sql`max(${chats.learnedUntil}, ${until})` }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
+    // Chats with something the person said that no learning has read yet (after both the summary and the last quiet
+    // learning): a start schedules their quiet learning, so closing the app doesn't lose it.
+    chatsToLearn: () =>
+      orDie(
+        db
+          .selectDistinct({ id: chats.id })
+          .from(chats)
+          .innerJoin(messages, eq(messages.chatId, chats.id))
+          .where(and(eq(messages.role, "user"), sql`${messages.at} > max(${chats.summaryUntil}, ${chats.learnedUntil})`))
+          .pipe(Effect.map((r) => r.map((x) => x.id)))
+      ),
     setLearned: (id: string, until: number) => orDie(db.update(chats).set({ learnedUntil: until }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
     // Messages containing the words (newest first). ponytail: LIKE scan; FTS5 like memory_index when chats grow large.
     searchMessages: (q: string, limit = 30) => {
@@ -748,15 +864,15 @@ export const repository = (db: Db, pagesDir?: string) => {
     messages: (chatId: string) => withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(asc(messages.at))),
     messagesAfter: (chatId: string, at: number) =>
       withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at))).orderBy(asc(messages.at))),
-    // Whether any message in (after, until] came from outside (spec 011): learning from it waits for review.
-    hasOutside: (chatId: string, after = 0, until = Number.MAX_SAFE_INTEGER) =>
+    // The messages in (after, until] that came from outside (a webhook's body, a watched connector's items): never
+    // a memory's proof (spec 011).
+    outsideIds: (chatId: string, after = 0, until = Number.MAX_SAFE_INTEGER) =>
       orDie(
         db
           .select({ id: messages.id })
           .from(messages)
           .where(and(eq(messages.chatId, chatId), eq(messages.outside, true), gt(messages.at, after), lte(messages.at, until)))
-          .limit(1)
-          .pipe(Effect.map((r) => r.length > 0))
+          .pipe(Effect.map((r) => new Set(r.map((x) => x.id))))
       ),
     // attachmentIds: files uploaded to this chat beforehand; linked to the message here.
     addMessage: (
@@ -794,8 +910,6 @@ export const repository = (db: Db, pagesDir?: string) => {
         return { id: input.id, name: input.name, mime: input.mime, size: input.size } satisfies Attachment
       }).pipe(orDie),
     attachment: (id: string) => orDie(db.select().from(attachments).where(eq(attachments.id, id)).pipe(Effect.map(first))),
-    attachmentsOf: (messageIds: ReadonlyArray<string>) =>
-      orDie(db.select().from(attachments).where(inArray(attachments.messageId, [...messageIds])).orderBy(asc(attachments.createdAt))),
 
     // ---------- memories and skills ----------
     // All, including forgotten ones (the UI offers restore): pending, active, forgotten.
@@ -820,11 +934,6 @@ export const repository = (db: Db, pagesDir?: string) => {
           .limit(limit)
           .pipe(Effect.map((r) => r.map(toMemory)))
       ),
-    pendingCount: (scopes: ReadonlyArray<string>, owner = LOCAL_ACTOR.id) =>
-      orDie(db.$count(memories, and(eq(memories.state, "pending"), heard(scopes, owner)))),
-    // Waiting for review in these scopes (consolidation checks new proposals against them).
-    pendingMemories: (scopes: ReadonlyArray<string>, owner = LOCAL_ACTOR.id) =>
-      orDie(db.select().from(memories).where(and(eq(memories.state, "pending"), heard(scopes, owner))).pipe(Effect.map((r) => r.map(toMemory)))),
     memory,
     // forAgent: the agent reading skills (the ones restricted to other agents stay out); undefined: no filter.
     activeMemories: (scopes: ReadonlyArray<string>, kind: Memory["kind"] = "fact", owner = LOCAL_ACTOR.id, forAgent?: string | null) =>
@@ -839,30 +948,7 @@ export const repository = (db: Db, pagesDir?: string) => {
     // Already exists (same normalized text in scope): returns undefined and doesn't duplicate or revive a forgotten one.
     // owner: the Actor who created it (or the chat owner, in consolidation). About the person (user scope): only the owner hears.
     // keywords: other words for the same idea, indexed for search only.
-    addMemory: (input: { scope: string; kind?: Memory["kind"]; title?: string; text: string; state: Memory["state"]; origin: Memory["origin"]; chatId: string | null; agentId?: string | null; owner?: string; replaces?: string | null; reason?: string | null; keywords?: string; agents?: ReadonlyArray<string> | undefined }) =>
-      Effect.gen(function* () {
-        const at = now()
-        const { owner = LOCAL_ACTOR.id, keywords = "", agents: only = [], ...rest } = input
-        // Only a skill can be limited to some agents.
-        const m: Memory = { id: crypto.randomUUID(), kind: "fact", title: "", replaces: null, reason: null, agentId: null, ...rest, agents: rest.kind === "skill" ? only : [], createdAt: at, confirmedAt: at }
-        const audience = m.scope === "user" ? "owner" : "project"
-        // Said again in other small words: the active fact of the same scope and owner is confirmed instead.
-        // ponytail: scans the scope's active facts (~1 ms at 1k); add an indexed canonical column past ~10k per scope.
-        if (m.kind === "fact") {
-          const key = canonical(m.text)
-          const rows = yield* db.select({ id: memories.id, text: memories.text }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact"), eq(memories.state, "active")))
-          const same = rows.find((r) => canonical(r.text) === key)
-          if (same) {
-            yield* db.update(memories).set({ confirmedAt: at }).where(eq(memories.id, same.id))
-            return undefined
-          }
-        }
-        const inserted = yield* db.insert(memories).values({ ...m, owner, audience, keywords, normalized: normalize(m.text) }).onConflictDoNothing().returning({ id: memories.id })
-        // Said again: the existing active one is confirmed (it ranks first for the prompt's budget).
-        if (!inserted.length)
-          yield* db.update(memories).set({ confirmedAt: at }).where(and(eq(memories.scope, m.scope), eq(memories.normalized, normalize(m.text)), eq(memories.state, "active")))
-        return inserted.length ? m : undefined
-      }).pipe(orDie),
+    addMemory,
     // Still true (consolidation saw it again): ranks first for the prompt's budget.
     confirmMemories: (ids: ReadonlyArray<string>) =>
       ids.length ? orDie(db.update(memories).set({ confirmedAt: now() }).where(and(inArray(memories.id, [...ids]), eq(memories.state, "active"))).pipe(Effect.asVoid)) : Effect.void,
@@ -1050,6 +1136,27 @@ export const repository = (db: Db, pagesDir?: string) => {
     memoryVersions: (memoryId: string) =>
       orDie(db.select({ id: memoryVersions.id, title: memoryVersions.title, text: memoryVersions.text, by: memoryVersions.by, at: memoryVersions.at }).from(memoryVersions).where(eq(memoryVersions.memoryId, memoryId)).orderBy(desc(memoryVersions.at))),
     memoryVersion: (id: string) => orDie(db.select().from(memoryVersions).where(eq(memoryVersions.id, id)).pipe(Effect.map((r) => r[0]))),
+    // What a chat learned, kept at once (no review queue; the chat shows it with Undo). A fact that corrects another
+    // is a new active fact pointing at the old one (`replaces`), the old one forgotten: Undo (forgetting the new one)
+    // brings the old one back. A skill's improvement is written onto the skill, its old text kept as a version.
+    keep,
+    // Undo of a correction: the fact it replaced comes back (when it's still only forgotten).
+    restoreReplaced: (id: string) =>
+      Effect.gen(function* () {
+        const m = yield* memory(id)
+        if (m?.replaces) yield* db.update(memories).set({ state: "active", confirmedAt: now() }).where(and(eq(memories.id, m.replaces), eq(memories.state, "forgotten")))
+      }).pipe(orDie, Effect.asVoid),
+    // Proposals left from when learning waited for review: kept as if learned now (a correction or an improvement
+    // applied the same way). Runs at start; none are made any more.
+    adoptPending: () =>
+      Effect.gen(function* () {
+        const rows = yield* db.select().from(memories).where(eq(memories.state, "pending"))
+        for (const r of rows) {
+          yield* db.delete(memories).where(eq(memories.id, r.id))
+          yield* keep({ scope: r.scope, kind: r.kind, title: r.title, text: r.text, origin: r.origin, chatId: r.chatId, agentId: r.agentId, owner: r.owner, replaces: r.replaces, reason: r.reason }, "zorel")
+        }
+        return rows.length
+      }).pipe(orDie),
     // An approved improvement: its text goes onto the skill it replaces (the old one becomes a version) and the
     // proposal itself goes away. Undefined when the skill it pointed at is gone.
     applyImprovement: (pendingId: string, by: string) =>
@@ -1117,10 +1224,22 @@ export const repository = (db: Db, pagesDir?: string) => {
         yield* db.insert(mcpServers).values({ ...s, args: JSON.stringify(s.args), envKeys: JSON.stringify(s.envKeys) })
         return s
       }).pipe(orDie),
-    updateMcpServer: (id: string, input: { mode?: McpServer["mode"] | undefined; enabled?: boolean | undefined; envKeys?: ReadonlyArray<string> | undefined }) =>
+    updateMcpServer: (
+      id: string,
+      input: {
+        name?: string | undefined
+        command?: string | undefined
+        args?: ReadonlyArray<string> | undefined
+        url?: string | undefined
+        auth?: McpServer["auth"] | undefined
+        mode?: McpServer["mode"] | undefined
+        enabled?: boolean | undefined
+        envKeys?: ReadonlyArray<string> | undefined
+      }
+    ) =>
       Effect.gen(function* () {
-        const { envKeys, ...rest } = defined(input)
-        const set = { ...rest, ...(envKeys && { envKeys: JSON.stringify(envKeys) }) }
+        const { envKeys, args, ...rest } = defined(input)
+        const set = { ...rest, ...(args && { args: JSON.stringify(args) }), ...(envKeys && { envKeys: JSON.stringify(envKeys) }) }
         if (Object.keys(set).length) yield* db.update(mcpServers).set(set).where(eq(mcpServers.id, id))
         return yield* mcpServer(id)
       }).pipe(orDie),
@@ -1162,10 +1281,6 @@ export const repository = (db: Db, pagesDir?: string) => {
     chatAccess: (id: string) => orDie(db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId }).from(chats).where(eq(chats.id, id)).pipe(Effect.map(first))),
     chatAccessAll: () => orDie(db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId }).from(chats)),
     projectsOf: (personId: string) => orDie(db.select({ projectId: projectMembers.projectId }).from(projectMembers).where(eq(projectMembers.personId, personId)).pipe(Effect.map((r) => r.map((x) => x.projectId)))),
-    membersOf: (projectId: string) => orDie(db.select({ personId: projectMembers.personId }).from(projectMembers).where(eq(projectMembers.projectId, projectId)).pipe(Effect.map((r) => r.map((x) => x.personId)))),
-    addProjectMember: (projectId: string, personId: string) => orDie(db.insert(projectMembers).values({ projectId, personId, addedAt: now() }).onConflictDoNothing()),
-    removeProjectMember: (projectId: string, personId: string) => orDie(db.delete(projectMembers).where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.personId, personId)))),
-    forgetPerson: (personId: string) => orDie(db.delete(projectMembers).where(eq(projectMembers.personId, personId))),
     // What a chat runs next: your own messages (depth 0) before the replies that agents handed to one another (depth > 0),
     // each group in order of arrival. A message of yours never waits behind a chain it didn't start.
     // A chat's queued turns in the order they start: a person's messages before hand-offs, oldest first.
@@ -1340,7 +1455,7 @@ export const repository = (db: Db, pagesDir?: string) => {
   }
 }
 
-export type RefKind = "turns" | "approvals" | "routines" | "memories" | "pages" | "agents"
+export type RefKind = "turns" | "approvals" | "routines" | "memories" | "pages" | "agents" | "tasks"
 export type Ref = { chatId?: string | null; scope?: string; owner?: string; projectId?: string | null }
 export type Repository = ReturnType<typeof repository>
 

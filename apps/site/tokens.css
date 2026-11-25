@@ -38,7 +38,7 @@
   --color-wait: oklch(78% 0.12 80);
   --color-wait-bg: oklch(78% 0.12 80 / 0.12);
   /* agent identity: one lightness and chroma, four hues clear of the status colors (no red, no green) */
-  --color-agent-1: #918ddf; /* the app's agent palette (apps/web/src/styles.css) */
+  --color-agent-1: #918ddf; /* the app's agent palette (the web app's styles.css before the cutover) */
   --color-agent-2: #00afa9;
   --color-agent-3: #d47795;
   --color-agent-4: #aa9935;

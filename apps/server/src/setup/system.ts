@@ -73,7 +73,7 @@ const releaseFile = (name: string) => `https://github.com/${REPO}/releases/lates
 /** Where this program runs from, when that is an unpacked server bundle (the bootstrap's download): installed as is. */
 function ownBundle(): string | undefined {
   const dir = dirname(process.execPath)
-  return dir !== OPT && existsSync(join(dir, "web")) && existsSync(join(dir, "drizzle")) ? dir : undefined
+  return dir !== OPT && existsSync(join(dir, "drizzle")) && existsSync(join(dir, "playwright-core")) ? dir : undefined
 }
 
 /**

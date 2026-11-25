@@ -1,20 +1,19 @@
 # Contributing to Zorel
 
 Thanks for wanting to help. Zorel is a local app where AI agents work on your projects: a Bun server (Effect, SQLite),
-a React web app, an Electron shell for the desktop, and the coding-agent CLIs people already use (Claude Code, Codex,
+a native desktop app (Rust, GPUI), and the coding-agent CLIs people already use (Claude Code, Codex,
 OpenCode, Gemini CLI). This guide gets you from clone to pull request.
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.4+ on macOS, Linux or Windows, and at least one harness signed in
-(`claude auth login` is the quickest).
+You need [Bun](https://bun.sh) 1.4+ and a Rust toolchain (rustup reads `rust-toolchain.toml`) on macOS, Linux or Windows,
+and at least one harness signed in (`claude auth login` is the quickest).
 
 ```bash
 git clone https://github.com/gustavowlima/zorel.git
 cd zorel
 bun install
-bun run dev        # server on :4317, web on :5173: open the login link the server prints
-bun run desktop    # or the desktop app (Electron) in dev mode
+bun run dev        # the desktop app from source; it starts the server itself
 ```
 
 Handy environment variables:
@@ -32,8 +31,9 @@ Handy environment variables:
 bun run typecheck
 bun run lint
 bun run test
-bun run check:ui     # screens use the design system's primitives and tokens
 bun run check:i18n   # every string a person reads is in the catalog
+bun run desktop:check  # the desktop app: fmt, clippy, typos, cargo deny, and its size ratchet
+cargo test -p zorel-native --lib  # the desktop app's unit and UI tests
 bun apps/server/bench/memory-recall.bench.ts 1000 --check
 ```
 
@@ -46,11 +46,12 @@ in the server comes with a test. For UI changes, attach a screenshot.
 apps/
   server/     Bun + Effect: HTTP/RPC API, SQLite (Drizzle), turns, engines (CLIs, ACP, APIs), MCP gateway,
               memory and knowledge, routines, the agents' browser
-  web/        React UI (React Aria, Tailwind tokens), talking to the server over HTTP and RPC
-  desktop/    Electron: the window, the server as a child process, updates, install.sh
+  desktop/    the desktop app (Rust, GPUI): the only interface; it starts the server as a child process,
+              talks to it over HTTP and RPC, and carries the updates and install.sh
   site/       zorel.dev, a static page
+crates/       the desktop app's pure core, with no GPUI: wire client, models, signals, markdown, flow canvas
 packages/
-  contracts/  The API contract (Effect Schema), shared by server and web
+  contracts/  The API contract (Effect Schema), shared by the server and the desktop app
   i18n/       The string catalog
 docs/         ARCHITECTURE.md: decisions, the target architecture and the phases
 .agent/       Engineering memory: read .agent/memory/index.md before a task, update it after
@@ -65,8 +66,9 @@ docs/         ARCHITECTURE.md: decisions, the target architecture and the phases
 - **Small and direct.** The simple version that works over infrastructure for cases that don't exist yet.
   Comments say why, not what.
 - **Dependencies** need a reason in the pull request, and a version published at least two weeks ago.
-- **Design system.** Screens use the primitives in `apps/web/src/ui` and the theme tokens (`apps/web/DESIGN.md`);
-  `check:ui` refuses literal colors, arbitrary sizes and raw controls.
+- **Design system.** Views use the components in `apps/desktop/src/ui` and the theme tokens
+  (`apps/desktop/DESIGN.md`); `check:native-ui` refuses sizes written by hand (the scales are in `ui/space`,
+  `theme/tokens`, `layout`, `face` and `icon`).
 - **Commits** are small and focused, with a message in the imperative ("Add …", "Fix …").
 
 ## Pull requests

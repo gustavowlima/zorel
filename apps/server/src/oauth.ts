@@ -76,6 +76,11 @@ export class McpOAuth implements OAuthClientProvider {
 
 export const isSignedIn = (secrets: SecretStore, serverId: string) => !!new McpOAuth(secrets, serverId).tokens()?.access_token
 
+// Tokens belong to one address and one sign-in method. Editing a connector to another address, or away from OAuth,
+// forgets them, so they never travel to a different service. Staying on OAuth at the same address keeps them.
+export const forgetsTokens = (before: { url: string; auth: "none" | "oauth" }, after: { url: string; auth: "none" | "oauth" }) =>
+  after.url !== before.url || (before.auth === "oauth" && after.auth !== "oauth")
+
 // Start (or refresh) the sign-in: the URL to open, or null when Zorel already holds a working token.
 export async function startSignIn(secrets: SecretStore, serverId: string, serverUrl: string): Promise<string | null> {
   const provider = new McpOAuth(secrets, serverId)

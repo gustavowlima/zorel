@@ -1,12 +1,13 @@
 // The plain words on approval cards (approval-words.ts): picked from what the server knows, in the catalog of both
 // languages, never carrying the agent's text; the preview masks secrets and stays short.
 import { expect, test } from "bun:test"
+import { DEFAULT_PERMISSIONS } from "@zorel/contracts"
 import type { Phrase } from "@zorel/contracts/events"
 import { type MessageKey, setLocale, t } from "@zorel/i18n"
 import { actionOf, type ApprovalRequest, describe, PREVIEW_MAX, previewOf, wordsFor } from "./approval-words.ts"
 import { DESKTOP_TOOL_NAMES } from "./desktop-apps.ts"
 import { registerSecret } from "./observability.ts"
-import { REQUEST_ACCESS_TOOL } from "./permissions.ts"
+import { accessChange, REQUEST_ACCESS_TOOL } from "./permissions.ts"
 import { PREVIEW_TOOL } from "./preview.ts"
 import { ROUTINES_TOOL, TASK_TOOL } from "./team.ts"
 
@@ -132,4 +133,30 @@ test("a new card's args and summary are stored masked, in full: every client get
   expect(card.args.length).toBeGreaterThan(PREVIEW_MAX) // masked, not cut: the computer still shows it all
   const plain = await describe({ kind: "question", tool: "zorel_ask_user", summary: "Which port?", args: '{"options":["3000","8080"]}' })
   expect([plain.summary, plain.args]).toEqual(["Which port?", '{"options":["3000","8080"]}'])
+})
+
+// An access request's card in Portuguese: the title is the catalog's words, never the English summary the model reads.
+test("an access request's card says what changes in the person's language, never 'asks to'", () => {
+  const servers = [{ id: "s1", name: "GitHub", mode: "approve" as const }]
+  const agent = { access: "workspace" as const, permissions: { ...DEFAULT_PERMISSIONS, web: false, browser: false } }
+  const changes = [
+    accessChange(agent, { what: "web" }, servers),
+    accessChange(agent, { what: "browser" }, servers),
+    accessChange({ ...agent, access: "workspace" }, { what: "full" }, servers),
+    accessChange(agent, { what: "github", level: "write" }, servers),
+    accessChange(agent, { what: "hosts", hosts: ["registry.npmjs.org"] }, servers)
+  ]
+  for (const change of changes) {
+    if (typeof change === "string") throw new Error(change)
+    const words = wordsFor({ kind: "tool", tool: REQUEST_ACCESS_TOOL.name, summary: "Ana asks to use the web", args: "", about: { what: "zorel", tool: "access", change: change.phrase } })
+    setLocale("pt-BR")
+    try {
+      const title = t(words.title!.key as MessageKey, words.title!.params)
+      expect(title).not.toContain("asks to")
+      expect(title).not.toMatch(/\bwants? to\b/)
+      expect(title).toBe(t(change.phrase.key, change.phrase.params))
+    } finally {
+      setLocale("en")
+    }
+  }
 })

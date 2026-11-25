@@ -51,7 +51,7 @@ function AgentList() {
   const working = atWork(statuses)
   const busy = team.filter((a) => working.has(a.id))
   const rest = team.filter((a) => !working.has(a.id))
-  const builder = agents.find((a) => a.builtin === "builder" && !a.archivedAt)
+  const builder = agents.find((a) => a.builtin === "zorel" && !a.archivedAt)
   const lastAt = (a: Agent) => Math.max(0, ...(chats ?? []).filter((c) => c.agentIds.includes(a.id)).map((c) => c.lastAt ?? 0))
   const chatTitle = (id: string) => chats?.find((c) => c.id === id)?.title
   // Talking to an agent starts its conversation, as the box on Recentes does, and opens it.

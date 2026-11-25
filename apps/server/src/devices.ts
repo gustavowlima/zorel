@@ -24,6 +24,9 @@ const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const SIGN = { name: "ECDSA", hash: "SHA-256" } as const
 const b64u = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url")
 
+// The vault entry that holds the server's identity key (main.ts makes it; `zorel-server pair` reads it for the link).
+export const SERVER_KEY = "server-identity-key"
+
 // The server's identity: a P-256 key kept in the vault, made once. Its fingerprint (SHA-256 of the public key, SPKI)
 // goes in every pairing QR.
 export async function serverIdentity(stored: string | undefined, save: (jwk: string) => Promise<void>) {

@@ -1,10 +1,10 @@
 // The Linux server release (curl -fsSL https://zorel.dev/server | sh): for x64 and arm64, built from any machine (Bun
 // compiles for another system; onnxruntime-node ships every platform's binary):
 //   dist/zorel-server-linux-<arch>.tar.gz  zorel-server/ with the compiled server (whose `setup` is the wizard), the
-//                                          web app, the migrations, playwright-core and onnxruntime-node (the layout
+//                                          migrations, playwright-core and onnxruntime-node (the layout
 //                                          src/setup/plan.ts envFile reads)
 //   dist/SHA256SUMS                        what the bootstrap checks the download against
-// Needs the web app built first (bun run build). `--arch x64` builds one.
+// The server has no UI of its own (D11), so there is no web build to ship. `--arch x64` builds one.
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -17,7 +17,6 @@ async function sh(cmd: string[], env: Record<string, string> = {}) {
   if ((await p.exited) !== 0) throw new Error(`${cmd.join(" ")} failed`)
 }
 
-if (!existsSync(join(root, "apps/web/dist/index.html"))) throw new Error("build the web app first: bun run build")
 mkdirSync(dist, { recursive: true })
 for (const arch of archs) {
   const target = `bun-linux-${arch}`
@@ -26,10 +25,9 @@ for (const arch of archs) {
   rmSync(stage, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const env = { ZOREL_BUILD_DIR: dir, ZOREL_TARGET: target, ZOREL_PLATFORM: "linux", ZOREL_ARCH: arch }
-  await sh(["bun", "apps/desktop/scripts/server.ts"], env)
-  await sh(["bun", "apps/desktop/scripts/playwright.ts"], env)
-  await sh(["bun", "apps/desktop/scripts/onnx.ts"], env)
-  cpSync(join(root, "apps/web/dist"), join(dir, "web"), { recursive: true })
+  await sh(["bun", "apps/server/scripts/server.ts"], env)
+  await sh(["bun", "apps/server/scripts/playwright.ts"], env)
+  await sh(["bun", "apps/server/scripts/onnx.ts"], env)
   cpSync(join(root, "apps/server/drizzle"), join(dir, "drizzle"), { recursive: true })
   for (const f of ["LICENSE", "NOTICE"]) if (existsSync(join(root, f))) cpSync(join(root, f), join(dir, f))
   // macOS's tar adds its own metadata (xattrs, ._ files) that GNU tar then warns about: none of it.

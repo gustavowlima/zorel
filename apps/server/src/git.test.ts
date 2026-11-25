@@ -1,8 +1,50 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { addWorktree, branchFor, commit, commitDraftPrompt, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch } from "./git.ts"
+import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch } from "./git.ts"
+
+test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
+  const sh = (...cmd: string[]) => Bun.spawnSync(cmd, { cwd: dir })
+  sh("git", "init", "-q", "-b", "main")
+  sh("git", "config", "user.email", "t@t")
+  sh("git", "config", "user.name", "t")
+  writeFileSync(join(dir, "a.ts"), "export const a = 1\n")
+  writeFileSync(join(dir, "gone.ts"), "export const g = 1\n")
+  sh("git", "add", "-A")
+  sh("git", "commit", "-qm", "feat: first")
+  sh("git", "branch", "feat/y")
+  // The branches, and the one the folder is on.
+  expect(await branches(dir)).toEqual([
+    { name: "feat/y", current: false },
+    { name: "main", current: true }
+  ])
+  await checkout(dir, "feat/y")
+  expect((await branches(dir)).find((b) => b.current)?.name).toBe("feat/y")
+  await expect(checkout(dir, "bad..name")).rejects.toThrow() // not a branch name
+  // A commit that edits, adds and deletes a file: each shows with its own status.
+  writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
+  writeFileSync(join(dir, "new.ts"), "export const n = 1\n")
+  rmSync(join(dir, "gone.ts"))
+  await commit(dir, "feat: edit")
+  const sha = (await status(dir)).commits[0]!.sha
+  expect(await commitFiles(dir, sha)).toEqual([
+    { path: "a.ts", status: "modified" },
+    { path: "gone.ts", status: "deleted" },
+    { path: "new.ts", status: "added" }
+  ])
+  // A merge that edits the same line on both sides leaves that file as a conflict, and a clean tree has none.
+  expect((await status(dir)).conflicts).toEqual([])
+  sh("git", "checkout", "-q", "main")
+  writeFileSync(join(dir, "a.ts"), "export const a = 3\n")
+  await commit(dir, "feat: main edit")
+  sh("git", "checkout", "-q", "feat/y")
+  sh("git", "merge", "-q", "main")
+  expect((await status(dir)).conflicts).toEqual(["a.ts"])
+  sh("git", "merge", "--abort")
+  expect((await status(dir)).conflicts).toEqual([])
+})
 
 test("parsePorcelain reads the branch line and the files", () => {
   expect(parsePorcelain("## main...origin/main [ahead 2, behind 1]\n M a.ts\n?? b.ts\n D c.ts\nR  d.ts -> e.ts\n")).toEqual({
@@ -82,4 +124,40 @@ test("a worktree on its own branch, removed only when clean", async () => {
   expect(Bun.spawnSync(["git", "branch", "--list", "zorel/x"], { cwd: dir }).stdout.toString()).toContain("zorel/x") // the branch stays
   await addWorktree(dir, wt, "zorel/x") // back on the same branch
   expect((await status(wt)).branch).toBe("zorel/x")
+})
+
+test("an agent's copy holds work only when it has a change or a commit the project lacks", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-git-copy-"))
+  const copy = join(repo, "..", `${repo.split("/").pop()}-copy`)
+  const sh = (cwd: string, ...cmd: string[]) => Bun.spawnSync(cmd, { cwd })
+  sh(repo, "git", "init", "-q", "-b", "main")
+  sh(repo, "git", "config", "user.email", "t@t")
+  sh(repo, "git", "config", "user.name", "t")
+  writeFileSync(join(repo, "a.ts"), "export const a = 1\n")
+  writeFileSync(join(repo, ".gitignore"), "local.env\n")
+  sh(repo, "git", "add", "-A")
+  sh(repo, "git", "commit", "-qm", "feat: first")
+  await addWorktree(repo, copy, "zorel/copy-test")
+  // Fresh copy: nothing in it.
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(false)
+  // A new file counts, even untracked.
+  writeFileSync(join(copy, "spec.md"), "# new\n")
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
+  rmSync(join(copy, "spec.md"))
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(false)
+  // A git-ignored file counts too: a local .env the agent wrote must not go with a copy that looks empty.
+  writeFileSync(join(copy, "local.env"), "API_KEY=local-only\n")
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
+  rmSync(join(copy, "local.env"))
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(false)
+  // A commit on its branch counts until the project's HEAD has it.
+  writeFileSync(join(copy, "b.ts"), "export const b = 2\n")
+  sh(copy, "git", "add", "-A")
+  sh(copy, "git", "commit", "-qm", "feat: b")
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
+  sh(repo, "git", "merge", "-q", "--ff-only", "zorel/copy-test")
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(false)
+  // A missing copy is an error, which counts as work: nothing is thrown away on a guess.
+  rmSync(copy, { recursive: true, force: true })
+  expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
 })

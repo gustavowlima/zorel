@@ -92,6 +92,16 @@ export function readText(root: string, path: string): { contents: string | null;
   return { contents: bytes.subarray(0, 8000).includes(0) ? null : bytes.toString("utf8"), size }
 }
 
+// A file's path inside the folder, for sending its own bytes (the phone shows pictures this way). Throws when the path
+// leaves the folder, names no file, or the file is larger than the phone can load.
+const MAX_RAW_BYTES = 10 * 1024 * 1024
+export function rawPath(root: string, path: string): string {
+  const abs = inside(root, path)
+  const info = statSync(abs)
+  if (!info.isFile() || info.size > MAX_RAW_BYTES) throw new FsError("not a file the phone can load")
+  return abs
+}
+
 // The Files panel's editor saving a file it opened: only a file that already exists inside the folder (a new one is
 // the "create" op), only text, never larger than what the panel can open.
 export function writeText(root: string, path: string, contents: string): { size: number } {

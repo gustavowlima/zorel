@@ -3,7 +3,13 @@ import { Effect, Stream } from "effect"
 import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { acpRun, commandFor, gitCommonDir, kindOf, opencodeEnv, permission, writableRoots } from "./acp.ts"
+import { acpRun, commandFor, gitCommonDir, kindOf, lineOfLocations, opencodeEnv, permission, writableRoots } from "./acp.ts"
+
+test("a tool call's line: the first location that gives one; none when no location has a line", () => {
+  expect(lineOfLocations([{ path: "/w/a.ts" }, { path: "/w/b.ts", line: 42 }, { path: "/w/c.ts", line: 7 }])).toEqual({ line: 42 })
+  expect(lineOfLocations([{ path: "/w/a.ts" }])).toEqual({})
+  expect(lineOfLocations(undefined)).toEqual({})
+})
 
 describe("acp", () => {
   test("maps ACP tool kinds to step kinds", () => {

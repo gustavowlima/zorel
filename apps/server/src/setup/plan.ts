@@ -114,7 +114,6 @@ export function envFile(url: string, method: Method, language: Language): string
     ZOREL_HOME: DATA,
     ZOREL_LISTEN: `127.0.0.1:${PORT}`,
     ZOREL_TRUSTED_PROXIES: trustedProxy(method),
-    ZOREL_WEB_DIR: `${OPT}/web`,
     ZOREL_MIGRATIONS: `${OPT}/drizzle`,
     ZOREL_PLAYWRIGHT: `${OPT}/playwright-core`,
     ZOREL_ONNX: `${OPT}/onnxruntime-node/dist/index.cjs`,

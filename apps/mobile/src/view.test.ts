@@ -96,7 +96,7 @@ describe("Recentes", () => {
 describe("who answers", () => {
   test("the chat's teammates in its order; archived and Zorel's own agents left out", () => {
     const gone = agent("a3", "Rex", { archivedAt: 5 })
-    const builder = agent("a4", "Builder", { builtin: "builder" })
+    const builder = agent("a4", "Builder", { builtin: "zorel" })
     expect(membersOf({ agentIds: ["a2", "a3", "a1", "a4", "zz"] }, [ana, leo, gone, builder]).map((a) => a.id)).toEqual(["a2", "a1"])
   })
   test("a new chat offers the agent used last first", () => {
@@ -170,7 +170,7 @@ const request = (id: string, over: Partial<Approval> = {}): Approval => ({
 
 describe("Pendências", () => {
   test("the Agent creator's proposals stay in its conversation; a teammate's proposal waits here", () => {
-    const builder = agent("b", "Criador", { builtin: "builder" })
+    const builder = agent("b", "Criador", { builtin: "zorel" })
     const list = [request("1"), request("2", { tool: "zorel_create_agent", agentId: "b" }), request("3", { tool: "zorel_create_agent", agentId: "a1" })]
     expect(needsYou(list, [ana, builder]).map((a) => a.id)).toEqual(["1", "3"])
   })

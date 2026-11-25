@@ -7,7 +7,10 @@
     "./browser": "./src/browser.ts",
     "./chat-state": "./src/chat-state.ts",
     "./events": "./src/events.ts",
+    "./files": "./src/files.ts",
     "./routes": "./src/routes.ts",
+    "./seal": "./src/seal.ts",
+    "./relay-http": "./src/relay-http.ts",
     "./capabilities": "./src/capabilities.ts",
     "./security-words": "./src/security-words.ts",
     "./session": "./src/session.ts",
@@ -15,6 +18,8 @@
     "./terminal": "./src/terminal.ts"
   },
   "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "effect": "4.1.2"
   }

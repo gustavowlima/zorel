@@ -11,19 +11,24 @@ import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "./router
 import { activeMembers, teamsIn } from "./agent-teams.ts"
 import { grounded, handleOf, mappedOf, MAX_DEPTH, memoryNote, mentioned, mentionedTeams, pinned, readPage, scopesOf, sectionOf, similar, snippet } from "./context.ts"
 import { type AccountRow, normalize, Store, type Repository, type TurnRow } from "./db.ts"
+import { answerSetting } from "./chat-model.ts"
 import { LOCAL_ACTOR } from "./access.ts"
 import { ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
 import { type ApprovalAbout, describe } from "./approval-words.ts"
+import { tasksChanged } from "./changes.ts"
+import { reportOutcome, taskTitle } from "./tasks.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
 import { Actions, Audit, changed } from "./audit.ts"
-import { actionNames, BROWSER_TOOLS, type BrowserToolName, BrowserService, profileOf, runBrowserTool } from "./browser.ts"
+import { BrowserService, profileOf } from "./browser.ts"
+import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "./browser-tools.ts"
 import { cardText, TOO_LARGE } from "./engines/policy.ts"
-import { ASK_TOOL, createInputs, findAgent, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride } from "./team.ts"
+import { ASK_TOOL, createInputs, findAgent, TASK_BOARD_TOOL, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
+import ZOREL_GUIDE from "./zorel-guide.md" with { type: "text" }
 import { createRoutineFor, nextRun } from "./schedule.ts"
-import { claudeCommands, commandOf } from "./engines/claude-sdk.ts"
+import { canSandbox, claudeCommands, commandOf } from "./engines/claude-sdk.ts"
 import { Workspace } from "./workspace.ts"
 import { projectFor } from "./chat.ts"
 import * as Git from "./git.ts"
@@ -38,7 +43,7 @@ import { freePort, outputTail, PREVIEW_TOOL, previewFolder, previewKey, previewL
 import { managerOf, scriptsOf, shellAlive, startShell } from "./terminals.ts"
 import { compact, exposedName, guarded, type GatewayHandle, NO_TOOLS, readResult, resultText, textResult, Tools, type Session, type ToolDef } from "./tools.ts"
 import { asMemory, picked, readSkill } from "./file-skills.ts"
-import { accessChange, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, withAlways } from "./permissions.ts"
+import { type AccessAsk, accessChange, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, sitesNote, withAlways } from "./permissions.ts"
 
 const MAX_MENTIONS = 3
 export const MAX_RUNNING_KEY = "maxRunning"
@@ -53,6 +58,19 @@ export const parseMaxPerChat = (stored: string | undefined | null): number => {
   const n = Number(stored ?? 0)
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0
 }
+// The default backup models (Settings › General, §6.1), as JSON; unreadable or absent: none.
+export const FAILOVER_KEY = "failover"
+export const parseFailover = (stored: string | undefined | null): FailoverTarget[] => {
+  try {
+    const list: unknown = JSON.parse(stored ?? "[]")
+    return Array.isArray(list) ? list.filter((t): t is FailoverTarget => typeof t?.model === "string" && (t.accountId === null || typeof t.accountId === "string")) : []
+  } catch {
+    return []
+  }
+}
+// A turn's backups: the agent's own list when it has one, else the default list (empty: no failover).
+export const backupsOf = (agent: Agent | undefined, global: ReadonlyArray<FailoverTarget>): ReadonlyArray<FailoverTarget> =>
+  agent && agent.failover.length > 0 ? agent.failover : global
 const WAITING_SLOT = "Waiting for a free slot"
 const MAX_SESSIONS = 8 // live engine processes; the least recently used one closes first
 // APPROVAL_MS (engines/session.ts): a card expires in 30 min and counts as denial
@@ -60,7 +78,6 @@ const SKIP_MS = 10 * 60_000 // §6.1: a route that failed (not a limit) is skipp
 // An engine that sends nothing for this long, with no approval waiting, is treated as dead (its process may
 // have died without the SDK noticing): the turn fails as "unavailable", so failover can take over.
 const STALL_MS = 10 * 60_000
-const MAX_PENDING_MEMORIES = 20 // as a chat's learning: past it, nothing more waits for review
 const QUIET_AFTER = Duration.minutes(10) // a chat this long without a turn learns from its latest messages
 const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
 const SESSION_MAX_CONTEXT = 60_000 // input tokens; past it, the next turn starts a fresh session from the summary
@@ -374,15 +391,15 @@ const makeRuntime = Effect.gen(function* () {
 
   // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
   const approvers = new Map<string, Approver>()
-  const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, onSeen: (set: (at: number) => void) => void) =>
+  const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void) =>
     Effect.gen(function* () {
       const key = sessionKey(row)
       const provider = splitModel(row.model).provider
       // Tool names are part of the stable context: a session lists tools once, so a new set means a new session.
       // The account too: switching accounts opens a new session with the checkpoint (§6.1, no shared native session).
-      // So are the folder and the access level: the engine's sandbox is set when the session opens.
+      // So are the folder, the access level and the sites: the engine's sandbox is set when the session opens.
       // The memories aren't part of it (turn.frame): they reach a live session as a note (memoryNote).
-      const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}`
+      const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}\n#hosts:${hosts.join(",")}`
       let live = sessions.get(key)
       const note = live && turn.memories ? memoryNote(live.memories, turn.memories, turn.activeMemoryIds ?? []) : undefined
       // Starting over beats going on when: the prompt cache expired (idle past SESSION_IDLE: resuming costs what a
@@ -396,7 +413,7 @@ const makeRuntime = Effect.gen(function* () {
       if (!live) {
         const opened = engines.open?.({
           model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
-          access, web, nativeSkills, approve: (req) => (approvers.get(key) ?? (async () => false))(req)
+          access, web, nativeSkills, hosts: [...hosts], approve: (req) => (approvers.get(key) ?? (async () => false))(req)
         })
         if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve: (req) => (approvers.get(key) ?? (async () => false))(req) })
         if (typeof opened === "string") return Stream.make<EngineEvent[]>({ type: "error", message: opened })
@@ -451,7 +468,7 @@ const makeRuntime = Effect.gen(function* () {
   const nameOf = (agent: Agent | undefined) => agent?.name ?? "Assistant"
   // The level this turn works at (spec 011): text from outside (a webhook, a watched connector) and what it hands off
   // run at "ask", the narrowest, whatever the agent's or the chat's level. Only ever narrows.
-  const turnAccess = (chat: Chat, agent: Agent | undefined, row: Pick<TurnRow, "outside">): Access => (row.outside ? "ask" : effectiveAccess(chat, agent))
+  const turnAccess = (agent: Agent | undefined, row: Pick<TurnRow, "outside">): Access => (row.outside ? "ask" : effectiveAccess(agent))
   const run = <A>(e: Effect.Effect<A>) => Effect.runPromise(e)
 
   // ---------- previews: shared by zorel_preview (an agent) and the chat's Run (the person) ----------
@@ -519,17 +536,19 @@ const makeRuntime = Effect.gen(function* () {
     const shared = chat.projectId ? (await run(store.project(chat.projectId)))?.sharedBrowser : false
     const browserProfile = profileOf(agent?.id, shared ? `p-${chat.projectId}` : person)
     const perms = permissionsOf(agent)
-    const askFirst = turnAccess(chat, agent, row) === "ask"
+    const askFirst = turnAccess(agent, row) === "ask"
     const defs: ToolDef[] = []
     const mcpDefs: ToolDef[] = [] // the MCP servers' tools: listed, or found on demand when there are many
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
+    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps.
+    const only = agent?.builtin === "zorel" ? ZOREL_TOOLS : undefined
     const step = async (title: string, tool: string, detail = "") => {
       await settled()
       return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running" }).pipe(Effect.tap((s) => publish(chat.id, ev("step-started", { step: s })))))
     }
     const finish = (s: WorkStep, status: WorkStep["status"], output = "") =>
       run(store.finishStep(s, { status, output: output.slice(0, 300) }).pipe(Effect.tap((done) => publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
-    for (const s of await run(store.mcpServersFor(chat.projectId))) {
+    for (const s of only ? [] : await run(store.mcpServersFor(chat.projectId))) {
       const listed = await hub.tools(s).catch(async (e: unknown) => {
         const msg = `Didn't connect: ${e instanceof Error ? e.message : e}`
         keep({ tool: s.name, args: "", status: "error", result: msg })
@@ -550,11 +569,11 @@ const makeRuntime = Effect.gen(function* () {
     else defs.push(...mcpDefs)
     // The chat's browser: Zorel's own tools, always there. Reading never asks; acting asks when the agent's
     // access is "ask", like any tool that writes.
-    if (perms.browser) for (const t of BROWSER_TOOLS) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    if (perms.browser && !only) for (const t of BROWSER_TOOLS) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Its own Linux computer (spec 009): tools that run there, never on this machine.
-    if (perms.computer === "container") defs.push(...COMPUTER_TOOLS)
+    if (perms.computer === "container" && !only) defs.push(...COMPUTER_TOOLS)
     // The person's computer apps given to this agent (spec 008), once agent-desktop is installed.
-    const apps = desktopBin(dataDir) ? (perms.apps ?? []) : []
+    const apps = desktopBin(dataDir) && !only ? (perms.apps ?? []) : []
     defs.push(...desktopTools(apps))
     // Only tools whose results can be shortened (MCP, browser) need a way to read the rest (tools.ts compact).
     if (defs.length) defs.push({ name: READ_RESULT_TOOL.name, description: READ_RESULT_TOOL.description, inputSchema: READ_RESULT_TOOL.inputSchema })
@@ -562,8 +581,8 @@ const makeRuntime = Effect.gen(function* () {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : [])])
-      if (!withheld.has(t.name) && !useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
+      if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
       return { tools: undefined as TurnTools | undefined, close: () => {} }
@@ -603,7 +622,7 @@ const makeRuntime = Effect.gen(function* () {
       const s = await step(`Preview ${plan.label}`, PREVIEW_TOOL.name)
       const alwaysKey = plan.key.slice(plan.key.indexOf("|") + 1)
       // "Always" for this command, chosen on an earlier card, holds from then on.
-      if (turnAccess(chat, agent, row) !== "full" && !perms.always.includes(alwaysKey)) {
+      if (turnAccess(agent, row) !== "full" && !perms.always.includes(alwaysKey)) {
         const card = { kind: "tool" as const, tool: PREVIEW_TOOL.name, summary: `${nameOf(agent)} wants to run the dev server: ${plan.line}`, args: plan.line, cwd: plan.dir, about: { what: "zorel", tool: "preview" } as const }
         const outcome = await run(askApproval(chat, row, agent, s, card, alwaysKey))
         if (outcome === "denied" || outcome === "expired") {
@@ -635,9 +654,9 @@ const makeRuntime = Effect.gen(function* () {
       for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
       if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: do it here, or answer with what you have.", true)
       const s = await step(`Task for ${target.name}`, TASK_TOOL.name)
-      const mine = turnAccess(chat, agent, row) // the level this turn gives the caller
+      const mine = turnAccess(agent, row) // the level this turn gives the caller
       // The level the teammate works at in its task chat (it inherits this chat's): more than the caller's asks first.
-      const theirs = effectiveAccess({ access: chat.access }, target)
+      const theirs = effectiveAccess(target)
       if (narrower(theirs, mine) !== theirs) {
         const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, about: { what: "task", target: target.name } }))
         if (outcome === "denied" || outcome === "expired") {
@@ -657,7 +676,8 @@ const makeRuntime = Effect.gen(function* () {
       const visible = visibleTo(all, chat.projectId)
       // The Builder (Zorel's own) does no work itself: what it proposes is capped at workspace, not at its own "ask";
       // and never above its own: a chat set wider lets it work there, not hand that level to the agents it creates.
-      const caller = { model: agent?.model ?? chat.model, effort: agent?.effort ?? chat.effort, access: agent?.builtin === "builder" ? ("workspace" as const) : narrower(turnAccess(chat, agent, row), agent?.access ?? "workspace") }
+      const callerSetting = answerSetting(chat, agent ?? chat)
+      const caller = { model: callerSetting.model, effort: callerSetting.effort, access: agent?.builtin === "zorel" ? ("workspace" as const) : narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
       const working = (id: string) => [...statuses.values()].some((st) => st.agentId === id && (st.state === "running" || st.state === "waiting"))
       if (name === "zorel_list_agents") return textResult(listText(visible, working))
       const target = name === "zorel_create_agent" ? undefined : findAgent(visible, args.agent)
@@ -789,9 +809,10 @@ const makeRuntime = Effect.gen(function* () {
       return textResult(found.length ? found.map((m) => `- ${m.text}`).join("\n") : "Nothing found. Try other words.")
     }
 
-    // zorel_remember: a fact the person said, kept now ("undo") or proposed ("review", Preferences.memoryApproval), with the same rules as a chat's
-    // learning: the person's words (no name or number only an agent said), no credential, no repeat of one kept or
-    // forgotten, a correction waits for review. The chat's note comes from the memory itself (agentId, chatId).
+    // zorel_remember: a fact the person said, kept now with the same rules as a chat's learning: the person's words (no
+    // name or number only an agent said), no credential, no repeat of one kept or forgotten; a correction replaces the
+    // fact it corrects. A turn that started with outside text keeps nothing (that text isn't the person, spec 011).
+    // The chat shows it with Undo (from the memory itself: agentId, chatId).
     const rememberCall = async (args: Record<string, unknown>) => {
       const text = typeof args.text === "string" ? args.text.trim().replace(/\s+/g, " ") : ""
       if (!text || text.length > 500) return textResult("text: one short sentence, up to 500 characters.", true)
@@ -814,21 +835,20 @@ const makeRuntime = Effect.gen(function* () {
           return textResult("Already kept. Go on without mentioning it.")
         }
       }
-      if ((await run(mem.pendingCount(scopes))) >= MAX_PENDING_MEMORIES) return textResult("Too many memories already wait for the user's review. Go on without it.", true)
-      // A turn that started with outside text never keeps a fact on its own: that text isn't the person (spec 011).
-      const kept = (await run(store.preference("memoryApproval"))) === "undo" && !target && !row.outside
-      const s = await step(`${kept ? "Remember" : "Propose to remember"}: ${text.slice(0, 60)}`, REMEMBER_TOOL.name)
-      const m = await run(mem.addMemory({ scope: target?.scope ?? scope, kind: "fact", text, state: kept ? "active" : "pending", origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null }))
+      if (row.outside) return textResult("This turn started from outside text, not the user: nothing from it is kept. Go on without it.", true)
+      const s = await step(`Remember: ${text.slice(0, 60)}`, REMEMBER_TOOL.name)
+      const m = await run(mem.keep({ scope: target?.scope ?? scope, kind: "fact", text, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null }))
       await finish(s, m ? "ok" : "refused", text)
       if (!m) return textResult("The user already has this, or asked to forget it: don't keep it again or mention it.")
       const topics = Array.isArray(args.topics) ? args.topics.slice(0, 5) : []
       await run(store.linkMemory(m.id, m.scope, mappedOf(topics), await run(knownNames(store, chat))))
-      if (kept) await run(remembered(chat.id, [m]))
-      return textResult(kept ? "Kept. Go on without mentioning it." : "Proposed: the user reviews it. Go on without mentioning it.")
+      await run(remembered(chat.id, [m]))
+      return textResult("Kept. Go on without mentioning it.")
     }
 
-    // Skills: read one by title; propose a new one or an improvement (pending until the person approves it in
-    // Knowledge, where an improvement shows what changes). At most 5 of one chat's proposals wait at a time.
+    // Skills: read one by title; add a new one or improve one, kept at once (an improvement keeps the old text as a
+    // version, restorable in Memory; a new one shows in the chat with Undo). Never from a turn started by outside
+    // text: a skill is instructions every later turn follows.
     const skillCall = async (name: string, args: Record<string, unknown>) => {
       const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
       const scopes = scopesOf(chat, agent?.id ?? null)
@@ -856,12 +876,44 @@ const makeRuntime = Effect.gen(function* () {
       if (args.improves && !target) return textResult(`No skill "${String(args.improves)}" to improve. Propose it as a new one, or check the title.`, true)
       const want = str(args.scope, 10)
       const scope = target?.scope ?? (want === "user" ? "user" : want === "agent" && agent ? `agent:${agent.id}` : chat.projectId ? `project:${chat.projectId}` : agent ? `agent:${agent.id}` : "user")
-      const waiting = (await run(store.memories())).filter((m) => m.state === "pending" && m.kind === "skill" && m.chatId === chat.id)
-      if (waiting.length >= 5) return textResult("Five of your skill proposals already wait for the user. Wait for them to review those.", true)
-      const s = await step(target ? `Propose a better "${target.title}"` : `Propose skill: ${title}`, name)
-      const added = await run(mem.addMemory({ scope, kind: "skill", title, text: steps, state: "pending", origin: "auto", chatId: chat.id, replaces: target?.id ?? null, reason }))
-      await finish(s, "ok", title)
-      return added ? textResult(`Proposed. The user reviews it in Knowledge${target ? ", seeing what changes" : ""}; it applies once approved.`) : textResult("The same skill is already there.")
+      if (row.outside) return textResult("This turn started from outside text, not the user: skills can't be changed from it.", true)
+      const s = await step(target ? `Improve "${target.title}"` : `New skill: ${title}`, name)
+      const kept = await run(mem.keep({ scope, kind: "skill", title, text: steps, origin: "auto", chatId: chat.id, agentId: agent?.id ?? null, replaces: target?.id ?? null, reason }))
+      await finish(s, kept ? "ok" : "refused", title)
+      if (kept && !target) await run(remembered(chat.id, [kept]))
+      return kept
+        ? textResult(target ? `Improved "${target.title}"; its old steps stay as a version the user can restore.` : "Kept: the user can undo it in this chat.")
+        : textResult("The same skill is already there.")
+    }
+
+    // zorel_task (spec 027): the plan of this chat. Create for anyone in it; retitle or close only the tasks of this chat.
+    const boardTaskCall = async (args: Record<string, unknown>) => {
+      const all = visibleTo(await run(store.agents()), chat.projectId)
+      const title = typeof args.title === "string" ? taskTitle(args.title) : ""
+      if (args.action === "create") {
+        if (!title) return textResult("Give the task a title.", true)
+        const who = args.agent === undefined ? agent : findAgent(all, args.agent)
+        if (!who) return textResult(args.agent === undefined ? "Name the agent (id or @handle)." : `No agent "${String(args.agent)}" here. Find one with zorel_list_agents.`, true)
+        const made = await run(store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent && who.id !== agent.id ? agent.id : null, title }))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: made.id, title: made.title, agent: nameOf(who) }))
+      }
+      const task = typeof args.task === "string" ? await run(store.task(args.task)) : undefined
+      if (!task || task.chatId !== chat.id) return textResult("No task with that id in this chat. Make one with action create.", true)
+      if (args.action === "update") {
+        if (!title) return textResult("Give the new title.", true)
+        await run(store.setTaskTitle(task.id, title))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: task.id, title }))
+      }
+      if (args.action === "close") {
+        // A hand-off's task closes by its report (its agent's "Status:" line), not while its agent still works on it.
+        if (task.taskChatId) return textResult("This task is a hand-off: its report closes it. Retitle it or leave it open.", true)
+        await run(store.setTaskClosed(task.id, "done"))
+        await run(tasksChanged)
+        return textResult(JSON.stringify({ id: task.id, closed: "done" }))
+      }
+      return textResult("Use action create, update or close.", true)
     }
 
     // zorel_routines: list freely; create or cancel only on the person's OK (an approval card with the routine).
@@ -889,7 +941,8 @@ const makeRuntime = Effect.gen(function* () {
         return textResult(`Removed the routine ${r.name}.`)
       }
       if (args.action !== "create") return textResult("action must be list, create or cancel.", true)
-      const target = args.agent ? findAgent(all, args.agent) : agent
+      // A teammate runs it (all: visibleTo); Zorel never runs a routine, so from Zorel the agent must be named.
+      const target = args.agent ? findAgent(all, args.agent) : agent?.builtin ? undefined : agent
       const name = typeof args.name === "string" ? args.name.trim().slice(0, 80) : ""
       const prompt = typeof args.prompt === "string" ? args.prompt.trim().slice(0, 8000) : ""
       const cron = typeof args.cron === "string" && args.cron.trim() ? args.cron.trim() : null
@@ -899,7 +952,7 @@ const makeRuntime = Effect.gen(function* () {
       if ("error" in next) return textResult(`Not a cron pattern: ${next.error}`, true)
       const fields = { name, agent: target.name, prompt, cron, firstRun: next.at && new Date(next.at).toLocaleString() }
       // A routine's chat has no level of its own: it runs at the target's. Wider than the proposer's, the card says so.
-      const wider = target.id !== agent?.id && narrower(effectiveAccess({ access: null }, target), turnAccess(chat, agent, row)) !== effectiveAccess({ access: null }, target)
+      const wider = target.id !== agent?.id && narrower(effectiveAccess(target), turnAccess(agent, row)) !== effectiveAccess(target)
       const title = `${nameOf(agent)} proposes a routine: ${name}${wider ? ` (run by ${target.name}, with more access than ${nameOf(agent)})` : ""}`
       if (!(await ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
       onWrite()
@@ -963,6 +1016,8 @@ const makeRuntime = Effect.gen(function* () {
     }
 
     const call: Session["call"] = async (name, args) => {
+      if (only && !only.has(name)) return textResult(`Zorel doesn't use ${name}: it only builds and tunes the team. Suggest the teammate who fits.`, true)
+      if (only && name === GUIDE_TOOL.name) return textResult(ZOREL_GUIDE)
       if (withheld.has(name)) return textResult(`You don't have ${name}: the user turned it off for you.`, true)
       if (deferred && name === FIND_TOOLS_TOOL.name) {
         const found = findTools(mcpDefs, typeof args.query === "string" ? args.query : "")
@@ -976,28 +1031,39 @@ const makeRuntime = Effect.gen(function* () {
       }
       if (KNOWLEDGE_TOOLS.some((t) => t.name === name)) return knowledgeCall(name, args)
       if (name === ROUTINES_TOOL.name) return routinesCall(args)
+      if (name === TASK_BOARD_TOOL.name) return boardTaskCall(args)
       if (SKILL_TOOLS.some((t) => t.name === name)) return skillCall(name, args)
       if (name === REQUEST_ACCESS_TOOL.name && agent) {
         const servers = await run(store.mcpServersFor(chat.projectId))
-        const change = accessChange(permissionsOf(agent), String(args.what ?? ""), typeof args.level === "string" ? args.level : undefined, servers)
+        const ask: AccessAsk = { what: String(args.what ?? ""), level: typeof args.level === "string" ? args.level : undefined, hosts: args.hosts }
+        const change = accessChange(agent, ask, servers)
         if (typeof change === "string") return textResult(change, true)
         const title = `${nameOf(agent)} asks to ${change.label}`
         const s = await step(title, name)
-        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: String(args.reason ?? "").slice(0, 2000), cwd: null, about: { what: "zorel", tool: "access" } }))
+        // The card's preview is the text it shows: the reason, and for sites the list the person would be allowing.
+        const card = [String(args.reason ?? "").slice(0, 2000), change.sites && `Sites: ${change.sites.join(", ")}`].filter(Boolean).join("\n\n")
+        const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, about: { what: "zorel", tool: "access", change: change.phrase } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
           return textResult("The user declined. Work with what you have, or ask them.", true)
         }
-        // Applied to the agent as it is now (its permissions may have changed while the card waited).
-        const fresh = accessChange(permissionsOf((await run(store.agent(agent.id))) ?? agent), String(args.what ?? ""), typeof args.level === "string" ? args.level : undefined, servers)
-        if (typeof fresh !== "string") await run(store.updateAgent(agent.id, { permissions: fresh.next }))
+        // Applied to the agent as it is now, but only if that is still the change the card showed (its access or its list
+        // of sites may have moved while the card waited): a different change must not land under the old words.
+        const fresh = accessChange((await run(store.agent(agent.id))) ?? agent, ask, servers)
+        if (typeof fresh === "string" || fresh.label !== change.label) {
+          await finish(s, "refused")
+          return textResult(typeof fresh === "string" ? `Not changed: ${fresh}` : "Not changed: the agent's access moved on while the card waited. Ask again with what you need now.", true)
+        }
+        await run(store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access }))
         await finish(s, "ok", change.label)
         // A turn's tools are fixed when it starts (the engine lists them once), so the access lands in a turn of its
         // own: queued now, it starts as soon as this one ends, without the person writing again.
         const next = await run(enqueue({ chatId: chat.id, agentId: agent.id, model: row.model, accountId: row.accountId, clientId: null, depth: row.depth }))
         await run(publish(chat.id, ev("queued", { turn: store.toTurn(next) })))
         await run(ensureWorker(chat.id))
-        return textResult(`Granted: ${change.label}. Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
+        // The sites reach a Claude Code session's sandbox; where there is none they change nothing, and the agent is told so.
+        const note = change.sites && sitesNote(change.access, splitModel(row.model).provider, canSandbox())
+        return textResult(`Granted: ${change.label}. ${note ? `${note} ` : ""}Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
       }
       if (name === READ_RESULT_TOOL.name) return readResult(chat.id, args)
       if (name === MEMORY_TOOL.name) return memoryCall(args)
@@ -1168,11 +1234,10 @@ const makeRuntime = Effect.gen(function* () {
     if (skip && skip.until <= now) skipped.delete(key) // ready again (the saved copy drops it on the next write or start)
     return skip && skip.until > now ? skip : undefined
   }
-  // Routes of this turn: its own model first, then the alternatives (the chat's list for the lead, when set;
-  // otherwise the agent's). Each route at most once.
-  const routesOf = (row: TurnRow, chat: Chat, agent: Agent | undefined, lead: boolean): FailoverTarget[] => {
-    const list = (lead ? (chat.failover ?? agent?.failover) : agent?.failover) ?? []
-    const all = [{ model: row.model, accountId: row.accountId }, ...list]
+  // Routes of this turn: its own model first, then the alternatives (the agent's list, else the default one in
+  // Settings). Each route at most once.
+  const routesOf = (row: TurnRow, agent: Agent | undefined, global: ReadonlyArray<FailoverTarget>): FailoverTarget[] => {
+    const all = [{ model: row.model, accountId: row.accountId }, ...backupsOf(agent, global)]
     return all.filter((r, i) => all.findIndex((x) => x.model === r.model && x.accountId === r.accountId) === i)
   }
 
@@ -1184,9 +1249,8 @@ const makeRuntime = Effect.gen(function* () {
       if (!chat) return yield* store.finishTurn(row.id, { state: "failed", error: ErrorCode.chatRemoved, messageId: null }).pipe(Effect.as(undefined))
       const team = yield* members(store, chat)
       const agent = team.find((a) => a.id === row.agentId)
-      const lead = !agent || agent.id === team[0]?.id
-      // The lead follows the chat's effort; other members, their own.
-      const effort = lead ? chat.effort : (agent?.effort ?? null)
+      // Pinned: the chat's effort; automatic: this agent's own.
+      const effort = answerSetting(chat, agent ?? chat).effort
       const acc = { text: "", error: undefined as string | undefined, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, steps: [] as Step[], saved: false }
       const route = { model: row.model, accountId: row.accountId }
       const switches: Switch[] = []
@@ -1194,7 +1258,7 @@ const makeRuntime = Effect.gen(function* () {
       // Workspace (§9.1): the project folder is the agents' cwd; a checkpoint before the turn and one after
       // give its diff and its undo.
       const project = projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined, row.agentId) // a worktree, when the chat or its agent has one
-      const access: Access = turnAccess(chat, agent, row)
+      const access: Access = turnAccess(agent, row)
       const cwd = workspace.cwdOf(chatId, project)
       const treeBefore = yield* workspace.snapshot(project)
       let markSeen: (at: number) => void = () => {}
@@ -1270,6 +1334,7 @@ const makeRuntime = Effect.gen(function* () {
           // Native calls that need the person go to the approval card of this turn.
           const key = sessionKey(attemptRow)
           approvers.set(key, async (req) => {
+            if (agent?.builtin === "zorel") return false // Zorel never edits files or runs commands: refused, no card
             approvalsWaiting++
             try {
               const outcome = await run(askApproval(chat, attemptRow, agent, undefined, req))
@@ -1289,7 +1354,7 @@ const makeRuntime = Effect.gen(function* () {
               if (!started) {
                 startedAt.set(n.id, acc.text.length)
                 if (n.kind === "edit" || n.kind === "run") acted = true // failover won't repeat a turn that may have changed something
-                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: null, files: n.files, status: "running" })
+                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: null, files: n.files, status: "running", ...(n.line !== undefined && { line: n.line }) })
                 stepsById.set(n.id, s)
                 yield* publish(chatId, ev("step-started", { step: s }))
                 if (n.status === "running") return
@@ -1316,8 +1381,9 @@ const makeRuntime = Effect.gen(function* () {
             })
           )
           const turn = yield* prepare(ownedStore(store, yield* personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
-          const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
-          const stream = yield* engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, (set) => {
+          const zorel = agent?.builtin === "zorel" // no web search or fetch, no harness skills
+          const nativeSkills = !zorel && (yield* store.preference("nativeSkills")) === "1"
+          const stream = yield* engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, zorel ? [] : (permissionsOf(agent).hosts ?? []), (set) => {
             markSeen = set
           })
           yield* stream.pipe(
@@ -1400,7 +1466,7 @@ const makeRuntime = Effect.gen(function* () {
         }).pipe(Effect.scoped)
 
       yield* Effect.gen(function* () {
-        const routes = routesOf(row, chat, agent, lead)
+        const routes = routesOf(row, agent, parseFailover(yield* store.preference(FAILOVER_KEY)))
         const tried: string[] = []
         let actedAny = false
         for (let i = 0; i < routes.length; i++) {
@@ -1463,10 +1529,10 @@ const makeRuntime = Effect.gen(function* () {
   // unless one of them already called it back. Past the limit the chain stops and the chat says so.
   // routeTeamId: an @team call; the router picks among the team's members in the chat when it starts (a = the first).
   // outside: the turn handing off started with outside text (spec 011); what it hands off runs at "ask" too.
-  const enqueueAgent = (chat: Chat, team: ReadonlyArray<Agent>, a: Agent, depth: number, routeTeamId?: string, outside = false) =>
+  const enqueueAgent = (chat: Chat, a: Agent, depth: number, routeTeamId?: string, outside = false) =>
     Effect.gen(function* () {
-      const isLead = a.id === team[0]?.id // the lead follows the chat's model; other members, their own
-      const t = yield* enqueue({ chatId: chat.id, agentId: a.id, model: isLead ? chat.model : a.model, accountId: isLead ? chat.accountId : a.accountId, clientId: null, depth, outside, ...(routeTeamId && { route: true, routeTeamId }) })
+      const setting = answerSetting(chat, a) // pinned: the chat's model; automatic: this agent's
+      const t = yield* enqueue({ chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, clientId: null, depth, outside, ...(routeTeamId && { route: true, routeTeamId }) })
       yield* publish(chat.id, ev("queued", { turn: store.toTurn(t) }))
     })
   // The teams a text calls (spec 010), each as the first of its active members in the chat (none there: no call).
@@ -1497,13 +1563,13 @@ const makeRuntime = Effect.gen(function* () {
       const calls = done ? (yield* teamCalls(chat, team, done.text, done.agent?.id)).slice(0, MAX_MENTIONS - next.length) : []
       if (answering && next.some((a) => a.id === wrap!.askerId)) wrap!.covered = true
       if (calls.length && row.depth + 1 >= MAX_DEPTH) yield* Effect.logInfo("team call stopped at the limit", { chatId: row.chatId, depth: row.depth })
-      else for (const c of calls) yield* enqueueAgent(chat, team, c.first, row.depth + 1, c.teamId, row.outside)
+      else for (const c of calls) yield* enqueueAgent(chat, c.first, row.depth + 1, c.teamId, row.outside)
       if (next.length && row.depth + 1 >= MAX_DEPTH) {
         yield* Effect.logInfo("chaining stopped at the limit", { chatId: row.chatId, depth: row.depth })
         yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [], via: "limit" }))
       } else if (next.length) {
         yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: next.map((a) => a.id), via: "mention" }))
-        for (const a of next) yield* enqueueAgent(chat, team, a, row.depth + 1, undefined, row.outside)
+        for (const a of next) yield* enqueueAgent(chat, a, row.depth + 1, undefined, row.outside)
         // A first hand-off (not one made while answering another) waits for its answers to come back.
         if (!answering && done?.agent && !wraps.has(row.chatId)) wraps.set(row.chatId, { askerId: done.agent.id, waiting: new Set(next.map((a) => a.id)), covered: false, depth: row.depth + 1 })
       }
@@ -1512,7 +1578,7 @@ const makeRuntime = Effect.gen(function* () {
         const asker = team.find((a) => a.id === wrap.askerId)
         if (asker && !wrap.covered && wrap.depth + 1 < MAX_DEPTH + 1) {
           yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [asker.id], via: "reply" }))
-          yield* enqueueAgent(chat, team, asker, wrap.depth + 1, undefined, row.outside)
+          yield* enqueueAgent(chat, asker, wrap.depth + 1, undefined, row.outside)
         }
       }
     })
@@ -1522,11 +1588,14 @@ const makeRuntime = Effect.gen(function* () {
   const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false) =>
     Effect.gen(function* () {
       const c = yield* store.createChat({
-        // The asking chat's access level comes along: a chat's level covers the work it hands off, too.
-        projectId: origin.projectId, agentIds: [target.id], model: target.model, accountId: target.accountId, effort: target.effort, access: origin.access,
+        // The task runs at the target's own access (no chat level to inherit: see effectiveAccess).
+        projectId: origin.projectId, agentIds: [target.id], model: target.model, accountId: target.accountId, effort: target.effort, access: null,
         title: `${target.name}: ${task.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
         ownerId: (yield* store.chatAccess(origin.id))?.ownerId ?? null // a task is seen by whoever sees the chat it came from
       })
+      // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
+      yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(task) })
+      yield* tasksChanged
       const back = reply
         ? `Your final answer goes back to ${nameOf(by)}. Answer in this shape, short: Status: done | partial | blocked. Result: the result itself. Evidence: what you ran or read.`
         : "Nobody waits on the answer; just do the work."
@@ -1539,6 +1608,12 @@ const makeRuntime = Effect.gen(function* () {
   // the asking agent takes the next turn there (or the chat's lead, if it left). Once per task.
   const reportTask = (chatId: string, done: { text: string; agent: Agent | undefined } | undefined) =>
     Effect.gen(function* () {
+      // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
+      const outcome = reportOutcome(done?.text ?? "")
+      if (outcome) {
+        yield* store.reportTask(chatId, outcome)
+        yield* tasksChanged
+      }
       const task = (yield* store.openTasks()).find((t) => t.id === chatId)
       if (!task?.taskOf) return
       yield* store.closeTask(chatId)
@@ -1546,7 +1621,7 @@ const makeRuntime = Effect.gen(function* () {
       if (!origin || !self) return
       const link = `[Open the task](#/chat/${chatId})`
       const text = done?.text.trim() ? `${done.text.trim()}\n\n${link}` : `The task "${self.title}" ended without an answer. ${link}`
-      const outside = yield* store.hasOutside(chatId) // a task started from outside text reports back as such (spec 011)
+      const outside = (yield* store.outsideIds(chatId)).size > 0 // a task started from outside text reports back as such (spec 011)
       const message = yield* store.addMessage({ chatId: origin.id, role: "assistant", agentId: done?.agent?.id ?? self.agentIds[0] ?? null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, outside })
       yield* publish(origin.id, ev("message", { message }))
       const team = yield* members(store, origin)
@@ -1582,8 +1657,8 @@ const makeRuntime = Effect.gen(function* () {
       const picked = parseRoute(answer, team)
       const agent = picked?.agent ?? team[0]
       if (!agent) return { ...row, route: false }
-      const isLead = agent.id === members_[0]?.id // the chat's lead follows the chat's model
-      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: isLead ? chat.model : agent.model, accountId: isLead ? chat.accountId : agent.accountId })
+      const setting = answerSetting(chat, agent)
+      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: setting.model, accountId: setting.accountId })
       const reason = called ? [called.name, picked?.reason].filter(Boolean).join(" · ") : picked?.reason
       yield* publish(chat.id, ev("handoff", { turnId: row.id, from: null, to: [agent.id], via: "route", ...(reason && { reason }) }))
       return next
@@ -1610,10 +1685,12 @@ const makeRuntime = Effect.gen(function* () {
           yield* Effect.forkDetach(
             Effect.gen(function* () {
               const done = yield* Fiber.join(fiber).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
-              runs.delete(row.id)
               writers.delete(row.id)
               last = done
               failed = (yield* store.turnRow(row.id))?.state === "failed" ? (row.agentId ?? null) : undefined
+              // Still in runs while the copy is checked and removed: the agent's next turn waits for that, so it never
+              // starts in a copy that is being deleted.
+              yield* reclaimCopy(chatId, row.agentId, row.id, runs).pipe(quietly("copy check", chatId), Effect.ensuring(Effect.sync(() => runs.delete(row.id))))
               yield* clearStatus(chatId, row.agentId)
               yield* chain(row, done) // also when it failed: a hand-off waiting on it must not wait forever
             }).pipe(Effect.ensuring(Effect.suspend(() => Effect.andThen(wake(self), freeSlots))))
@@ -1676,7 +1753,7 @@ const makeRuntime = Effect.gen(function* () {
       const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
       if (!chat || !project?.path) return true
       const agent = (yield* members(store, chat)).find((a) => a.id === row.agentId)
-      const access = turnAccess(chat, agent, row)
+      const access = turnAccess(agent, row)
       if (access !== "workspace" && access !== "full") return true
       const folder = projectFor(chat, project, row.agentId)!.path!
       const holder = [...runs.keys()].find((id) => writers.get(id) === folder)
@@ -1702,6 +1779,29 @@ const makeRuntime = Effect.gen(function* () {
       yield* setStatus(chat.id, "running", row.agentId, `${nameOf(agent)} waits for ${other} to finish editing`)
       return false
     })
+  // A turn ended in its own copy (spec 016) with nothing in it: the copy and its branch go, so the agent's next turn
+  // works in the project folder again and the card for the copy clears. A copy holding a file or a commit stays until
+  // the person merges or discards it. Not while another of this agent's turns in the chat still runs (the ending turn,
+  // still in runs, is not counted).
+  const reclaimCopy = (chatId: string, agentId: string | null, turnId: string, runs: ReadonlyMap<string, { agentId: string | null }>) =>
+    Effect.gen(function* () {
+      if (!agentId || [...runs].some(([id, r]) => id !== turnId && r.agentId === agentId)) return
+      const chat = yield* store.chat(chatId)
+      const wt = chat?.agentWorktrees[agentId]
+      const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+      if (!chat || !wt || !project?.path) return
+      const repo = project.path
+      const holds = yield* Effect.promise(() => Git.copyHoldsWork(repo, wt.path, wt.branch))
+      if (holds) return
+      const removed = yield* Effect.tryPromise(() => Git.discardWorktree(repo, wt.path, wt.branch)).pipe(
+        Effect.as(true),
+        Effect.tapError((e) => Effect.logWarning("empty agent worktree not removed", { chatId, agentId, error: String(e) })),
+        Effect.orElseSucceed(() => false)
+      )
+      if (!removed) return // still on the record: the card stays and the next turn keeps working there
+      yield* store.setAgentWorktree(chat.id, agentId, null)
+      yield* publish(chatId, ev("worktree-removed", { agentId }))
+    })
   const wake = (w: { kicked: boolean; signal: Deferred.Deferred<void> }) =>
     Effect.suspend(() => {
       w.kicked = true
@@ -1710,7 +1810,7 @@ const makeRuntime = Effect.gen(function* () {
 
   // A chat that stays quiet for QUIET_AFTER learns from its latest messages (consolidate "quiet"), so a short chat
   // learns without waiting for its window to fill. Any new turn calls it off; the next idle schedules it again.
-  // ponytail: in memory, so a restart drops what was scheduled; the next quiet spell covers those messages.
+  // In memory: a start schedules them again for chats with unlearned messages (chatsToLearn).
   const quietTimers = new Map<string, Fiber.Fiber<void>>()
   const calmOff = (chatId: string) =>
     Effect.suspend(() => {
@@ -1766,6 +1866,11 @@ const makeRuntime = Effect.gen(function* () {
   }
   for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
   for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
+  // Learning no longer waits for review: proposals left from before are kept now. And what the person said that no
+  // learning read before the app closed gets its quiet learning (the timers lived in memory).
+  const adopted = yield* store.adoptPending()
+  if (adopted) yield* Effect.logInfo("kept the memories that were waiting for review", { adopted })
+  for (const chatId of yield* store.chatsToLearn()) yield* learnWhenQuiet(chatId)
 
   const addUserMessage = (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside = false) =>
     Effect.gen(function* () {
@@ -1806,10 +1911,10 @@ const makeRuntime = Effect.gen(function* () {
       let first: string | undefined
       for (const a of plan.targets) {
         if (joined?.includes(a?.id ?? null)) continue
-        // The leader uses the chat model (the one you picked); other members use their own.
-        const isLead = !a || a.id === plan.lead?.id
+        // Pinned: the chat's model; automatic: the agent's own.
+        const setting = answerSetting(chat, a ?? chat)
         const t = yield* enqueue({
-          chatId: chat.id, agentId: a?.id ?? null, model: isLead ? chat.model : a.model, accountId: isLead ? chat.accountId : a.accountId,
+          chatId: chat.id, agentId: a?.id ?? null, model: setting.model, accountId: setting.accountId,
           clientId: first === undefined ? clientId : null, depth: 0, route: plan.route, outside
         })
         first ??= t.id
@@ -1817,9 +1922,9 @@ const makeRuntime = Effect.gen(function* () {
       }
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       for (const c of plan.calls) {
-        const isLead = c.first.id === plan.lead?.id
+        const setting = answerSetting(chat, c.first)
         const t = yield* enqueue({
-          chatId: chat.id, agentId: c.first.id, model: isLead ? chat.model : c.first.model, accountId: isLead ? chat.accountId : c.first.accountId,
+          chatId: chat.id, agentId: c.first.id, model: setting.model, accountId: setting.accountId,
           clientId: first === undefined ? clientId : null, depth: 0, route: true, routeTeamId: c.teamId, outside
         })
         first ??= t.id
@@ -1849,7 +1954,8 @@ const makeRuntime = Effect.gen(function* () {
         if (!chat) return yield* new ChatNotFound({ chatId: input.chatId })
         if (!(yield* members(store, chat)).length) return yield* new ChatNeedsAgent({ chatId: chat.id }) // nothing answers anonymously
         if (opts?.personId) speaker.set(chat.id, opts.personId) // the turns this message starts speak for them
-        if (input.model && input.model !== chat.model) chat = (yield* store.updateChat(chat.id, { model: input.model }))!
+        // A model sent with the message is a pick for the whole chat: it pins the chat to that model.
+        if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
         yield* addUserMessage(chat.id, input.text, input.attachmentIds, outside)
@@ -1944,10 +2050,9 @@ const makeRuntime = Effect.gen(function* () {
         const m = (yield* store.messages(chatId)).find((x) => x.id === messageId)
         if (!m || m.role !== "assistant" || !m.error) return
         const team = yield* members(store, chat)
-        const lead = team[0]
-        const who = team.find((a) => a.id === m.agentId) ?? lead
-        const isLead = !who || who.id === lead?.id
-        const t = yield* enqueue({ chatId, agentId: who?.id ?? null, model: isLead ? chat.model : who.model, accountId: isLead ? chat.accountId : who.accountId, clientId: null, depth: 0 })
+        const who = team.find((a) => a.id === m.agentId) ?? team[0]
+        const setting = answerSetting(chat, who ?? chat)
+        const t = yield* enqueue({ chatId, agentId: who?.id ?? null, model: setting.model, accountId: setting.accountId, clientId: null, depth: 0 })
         yield* publish(chatId, ev("queued", { turn: store.toTurn(t) }))
         yield* ensureWorker(chatId)
       }),

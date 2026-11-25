@@ -9,12 +9,13 @@
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import type { MessageKey } from "@zorel/i18n"
 import type { NativeApproval } from "./engines/session.ts"
+import type { AccessPhrase } from "./permissions.ts"
 import { redact } from "./observability.ts"
 import type { ApprovalWords } from "./schema.ts"
 
 // What the call site knows beyond the tool's name (the runtime fills it; the agent and the engines never do).
 export type ApprovalAbout =
-  | { readonly what: "zorel"; readonly tool: ZorelTool } // one of Zorel's own tools, marked where the runtime handles it
+  | { readonly what: "zorel"; readonly tool: ZorelTool; readonly change?: AccessPhrase | undefined } // one of Zorel's own tools, marked where the runtime handles it; an access request says what it changes
   | { readonly what: "connector"; readonly connector: string; readonly tool: string } // an MCP server's tool, as configured
   | { readonly what: "host"; readonly host: string } // another computer over SSH: trusting its key, or a command there
   | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
@@ -83,6 +84,8 @@ function zorelWords(tool: ZorelTool, proposal: ProposalOf | null | undefined): A
 export function wordsFor(req: ApprovalRequest): ApprovalWords {
   const { kind, about, proposal } = req
   if (kind === "question") return words("approval.titles.question")
+  if (about?.what === "zorel" && about.tool === "access" && about.change)
+    return { title: phrase(about.change.key, about.change.params), consequence: phrase("approval.consequences.access"), actionLabel: phrase("approval.actions.allow") }
   if (about?.what === "zorel") return zorelWords(about.tool, proposal)
   // A connector (S9): it names its own tools and Zorel can't check what they do (name, description and hints all come
   // from it), so the title quotes the action as the connector's name for it and the button stays the plain approve

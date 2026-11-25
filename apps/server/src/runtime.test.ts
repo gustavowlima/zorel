@@ -4,7 +4,7 @@ import { expect, test } from "bun:test"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Accounts } from "./accounts.ts"
@@ -13,7 +13,7 @@ import { BrowserService } from "./browser.ts"
 import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat.ts"
 import { type Repository, Store } from "./db.ts"
 import { Engines, type EngineEvent } from "./engines.ts"
-import { quietly, Runtime, replyTiming, runawayGuard } from "./runtime.ts"
+import { backupsOf, parseFailover, quietly, Runtime, replyTiming, runawayGuard } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
@@ -384,7 +384,7 @@ test("accounts: the chat's account reaches the session as its login folder; swit
     const runtime = yield* Runtime
     yield* store.ensureAccount({ id: "work", label: "Claude work", kind: "subscription", provider: "claude", home: "/tmp/zorel-acc-work", secret: null, baseUrl: null, identity: null })
     yield* store.ensureAccount({ id: "cdx", label: "Codex 2", kind: "subscription", provider: "codex", home: "/tmp/zorel-acc-cdx", secret: null, baseUrl: null, identity: null })
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", accountId: "work" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", accountId: "work", modelPinned: true })
     const turnOnce = (text: string) =>
       Effect.gen(function* () {
         const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
@@ -492,16 +492,67 @@ test("steering with images: the running turn is stopped too, the message is not 
     expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ role: "assistant", text: "ok" })
   })))
 
-test("effort: the chat's level reaches the session on every turn", () =>
+test("effort: a pinned chat's level reaches the session on every turn", () =>
   runWith(":memory:", Sessions, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", effort: "high" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", effort: "high", modelPinned: true })
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "think" })
     yield* c.done
     expect(sessionLog.efforts.at(-1)).toBe("high")
   })))
+
+test("effort: automatic, each agent answers with its own level; the chat's level is ignored", () =>
+  runWith(":memory:", Sessions, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const agent = yield* store.createAgent({ projectId: null, name: "Tester", instructions: "", model: "claude-cli/haiku", effort: "low" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "claude-cli/haiku", effort: "high" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "think" })
+    yield* c.done
+    expect(sessionLog.efforts.at(-1)).toBe("low")
+  })))
+
+// Model choice (chat.modelPinned): automatic = each agent answers with its own model; pinned = all with the chat's.
+// The replies' models are read from the messages: the chat also runs its own side work on chat.model.
+const repliesOf = (store: Repository, chatId: string) =>
+  Effect.gen(function* () {
+    return (yield* store.messages(chatId)).filter((m) => m.role === "assistant").map((m) => m.model)
+  })
+test("model: automatic, each agent answers with its own model; a pinned chat answers with its model for everyone", () => {
+  const calls: string[] = []
+  return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "b/m" })
+    const auto = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "z/chat" })
+    yield* sendAndWait(auto.id, "hi")
+    yield* sendAndWait(auto.id, "@helper hi")
+    expect(yield* repliesOf(store, auto.id)).toEqual(["a/m", "b/m"])
+
+    const pinned = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "z/chat", modelPinned: true })
+    yield* sendAndWait(pinned.id, "hi")
+    yield* sendAndWait(pinned.id, "@helper hi")
+    expect(yield* repliesOf(store, pinned.id)).toEqual(["z/chat", "z/chat"])
+  }))
+})
+
+test("model: a model sent with a message pins the chat to it", () => {
+  const calls: string[] = []
+  return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "z/chat" })
+    const runtime = yield* Runtime
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi", model: "y/pick" })
+    yield* c.done
+    expect(calls).toEqual(["y/pick"])
+    expect((yield* store.chat(chat.id))).toMatchObject({ model: "y/pick", modelPinned: true })
+  }))
+})
 
 test("switching Claude → Codex → Claude: the Claude session survives and gets only what is new on return", () =>
   runWith(":memory:", Sessions, Effect.gen(function* () {
@@ -580,7 +631,7 @@ test("failover: errors another model would repeat, or a turn without alternative
     expect(calls).toEqual(["a/m"]) // content error: no switch
     expect((yield* store.messages(withList.id)).at(-1)).toMatchObject({ error: "prompt too long", switches: [] })
 
-    const noList = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
+    const noList = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     yield* sendAndWait(noList.id, "hi")
     expect(calls).toEqual(["a/m", "a/m"]) // failover off: empty list
   }))
@@ -591,8 +642,8 @@ test("failover: a subscription limit holds the account until its reset, then the
   const until = Date.now() + 400
   return runWith(":memory:", scripted({ "claude-cli/sonnet": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/sonnet" })
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] }) // the chat's own list
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/sonnet", modelPinned: true })
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }])) // the default list (Settings)
 
     yield* sendAndWait(chat.id, "one")
     expect(calls).toEqual(["claude-cli/sonnet", "b/m"])
@@ -617,9 +668,9 @@ test("failover (spec 011): a limit on a route without an account holds until its
   let chatId = ""
   await runWith(db, scripted({ "a/m": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     chatId = chat.id
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] })
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     yield* sendAndWait(chat.id, "one")
     expect(calls).toEqual(["a/m", "b/m"])
     expect(JSON.parse((yield* store.preference("setAsideRoutes"))!)).toEqual({ "provider:a": { until, reason: "limit" } })
@@ -638,13 +689,45 @@ test("failover (spec 011): a limit on a route without an account holds until its
   rmSync(dir, { recursive: true, force: true })
 })
 
+test("failover: the agent's own list first, else the default list in Settings, else none", () => {
+  const calls: string[] = []
+  const down = { message: "529", failure: { reason: "unavailable" as const } }
+  return runWith(":memory:", scripted({ "a/m": [down, down] }, calls), Effect.gen(function* () {
+    const store = yield* Store
+    // No list anywhere: failover off.
+    const plain = yield* plainAgent(store)
+    const bare = yield* store.createChat({ projectId: null, agentIds: [plain.id], model: "a/m", modelPinned: true })
+    yield* sendAndWait(bare.id, "hi")
+    expect(calls).toEqual(["a/m"])
+
+    // The default list: an agent with an empty list of its own falls back to it.
+    yield* store.setPreference("failover", JSON.stringify([{ model: "g/m", accountId: null }]))
+    expect(backupsOf(plain, parseFailover(yield* store.preference("failover")))).toEqual([{ model: "g/m", accountId: null }])
+    yield* sendAndWait(bare.id, "again")
+    expect(calls).toEqual(["a/m", "a/m", "g/m"])
+
+    // The agent's own list wins over the default one (a/m is set aside by now, so the turn starts on the backup).
+    const own = yield* store.createAgent({ projectId: null, name: "Own", instructions: "", model: "a/m", failover: [{ model: "o/m", accountId: null }] })
+    expect(backupsOf(own, [{ model: "g/m", accountId: null }])).toEqual([{ model: "o/m", accountId: null }])
+    const mine = yield* store.createChat({ projectId: null, agentIds: [own.id], model: "a/m" })
+    yield* sendAndWait(mine.id, "hi")
+    expect(calls.at(-1)).toBe("o/m")
+  }))
+})
+
+test("failover: the default list as stored: unreadable or malformed reads as none", () => {
+  expect(parseFailover(undefined)).toEqual([])
+  expect(parseFailover("not json")).toEqual([])
+  expect(parseFailover(JSON.stringify([{ model: "b/m", accountId: "acc" }, { model: 3 }]))).toEqual([{ model: "b/m", accountId: "acc" }])
+})
+
 test("failover: when every route fails, the turn fails once and lists each attempt", () => {
   const calls: string[] = []
   const down = { message: "fetch failed", failure: { reason: "network" as const } }
   return runWith(":memory:", scripted({ "a/m": [down], "b/m": [down] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m" })
-    yield* store.updateChat(chat.id, { failover: [{ model: "b/m", accountId: null }] })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
+    yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     const events = yield* sendAndWait(chat.id, "hi")
     expect(calls).toEqual(["a/m", "b/m"])
     expect(events.filter((e) => e._tag === "turn-failed")).toHaveLength(1)
@@ -710,7 +793,7 @@ test("timing steps: Thought before the tools, Replied after, both for the reader
   })
   return runWith(":memory:", thinking, Effect.gen(function* () {
     const store = yield* Store
-    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/opus", modelPinned: true })
     yield* sendAndWait(chat.id, "status?")
     const reply = (yield* store.messages(chat.id)).at(-1)!
     expect(reply.steps.map((s) => s.tool)).toEqual(["thought", "run", "reply"])
@@ -842,10 +925,114 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     // While the task ran, the chat said the lead waits for the helper; once it reported back, nobody waits.
     expect(seen.some((s) => s.waits?.[0]?.agentId === lead.id && s.waits[0].on[0] === helper.id && s.waits[0].taskChatId !== null)).toBe(true)
     expect(seen.at(-1)?.waits).toEqual([])
-    expect((yield* store.chats()).find((c) => c.id !== chat.id)?.access).toBe("workspace") // the chat's level carries over
+    expect((yield* store.chats()).find((c) => c.id !== chat.id)?.access).toBeNull() // no chat level to carry: the teammate works at its own
     expect((yield* store.chats()).find((c) => c.id !== chat.id)?.parentId).toBe(chat.id) // still under the asking chat after it reported back
     const runs = yield* store.agentRuns(lead.id) // its sessions' runs, newest first: the wrap-up, then the delegation
     expect(runs.map((r) => [r.chatId, r.state, r.preview])).toEqual([[chat.id, "completed", "thanks, got it"], [chat.id, "completed", "started"]])
+  })))
+
+// Spec 027: a hand-off is a task. Its report's "Status:" line sets the outcome; "done" closes it, "blocked" keeps it open.
+const Reporting = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const last = t.messages.at(-1)!.text
+        let text = "thanks, got it"
+        if (last.startsWith("Task from")) {
+          await new Promise((r) => setTimeout(r, 50))
+          text = last.includes("blocked please") ? "Status: blocked\nResult: waiting on the API key" : "Status: done\nResult: the answer is 42"
+        } else if (last.startsWith("delegate")) {
+          const r = await t.tools!.call("zorel_start_task", { agent: "@helper", task: last.includes("blocked") ? "blocked please" : "work out the answer" })
+          text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "started"
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("start_task keeps a task: 'Status: done' closes it, 'Status: blocked' keeps it open with the outcome", () =>
+  runWith(":memory:", Reporting, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    yield* runtime.send({ chatId: chat.id, clientId: "task-done", text: "delegate" })
+    yield* waitFor(() => Effect.map(store.tasks({ open: false, limit: 50 }), (ts) => ts.length === 1))
+    const [done] = yield* store.tasks({ open: false, limit: 50 })
+    expect(done).toMatchObject({ chatId: chat.id, agentId: helper.id, byAgentId: lead.id, title: "work out the answer", closed: "done", outcome: "done" })
+    expect(done!.taskChatId).not.toBeNull()
+
+    yield* runtime.send({ chatId: chat.id, clientId: "task-blocked", text: "delegate blocked" })
+    yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.title === "blocked please" && t.outcome === "blocked")))
+    const [blocked] = (yield* store.tasks({ open: true, limit: 50 })).filter((t) => t.title === "blocked please")
+    expect(blocked).toMatchObject({ closed: null, outcome: "blocked" })
+    expect((yield* store.tasks({ open: false, limit: 50 })).map((t) => t.id)).toEqual([done!.id])
+  })))
+
+// Spec 027, zorel_task: an agent keeps its plan on its chat's board: it creates, retitles and closes tasks of this chat,
+// and is refused for a task of another chat.
+let foreignTask = ""
+const Planning = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        let text = "noted"
+        if (t.messages.at(-1)!.text === "plan") {
+          const made = await t.tools!.call("zorel_task", { action: "create", title: "Write the spec" })
+          const id = JSON.parse((made.content[0] as { text: string }).text).id as string
+          const up = await t.tools!.call("zorel_task", { action: "update", task: id, title: "Write the spec for 027" })
+          const close = await t.tools!.call("zorel_task", { action: "close", task: id })
+          const other = await t.tools!.call("zorel_task", { action: "close", task: foreignTask })
+          text = `${up.isError ? "failed" : "retitled"} ${close.isError ? "failed" : "closed"} ${other.isError ? "refused" : "closed"}`
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("zorel_task: the agent keeps its plan in its own chat, and is refused for another chat's task", () =>
+  runWith(":memory:", Planning, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const elsewhere = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    foreignTask = (yield* store.createTask({ chatId: elsewhere.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Not here" })).id
+    yield* runtime.send({ chatId: chat.id, clientId: "plan-1", text: "plan" })
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (ms) => ms.some((m) => m.text === "retitled closed refused")))
+    const [mine] = yield* store.tasks({ open: false, chatId: chat.id, limit: 50 })
+    expect(mine).toMatchObject({ chatId: chat.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Write the spec for 027", closed: "done" })
+    expect(yield* store.task(foreignTask)).toMatchObject({ closed: null, title: "Not here" })
+  })))
+
+// Spec 027: a hand-off's task closes by its report, so the agent's own close is refused while it stays open.
+let handOffTask = ""
+const HandOffClose = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        let text = "noted"
+        if (t.messages.at(-1)!.text === "close hand-off") {
+          const close = await t.tools!.call("zorel_task", { action: "close", task: handOffTask })
+          text = close.isError ? "refused" : "closed"
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("zorel_task: a hand-off's task is not closed by the agent's close (its report closes it)", () =>
+  runWith(":memory:", HandOffClose, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const hand = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    handOffTask = (yield* store.createTask({ chatId: chat.id, taskChatId: hand.id, agentId: lead.id, byAgentId: null, title: "Hand-off" })).id
+    yield* runtime.send({ chatId: chat.id, clientId: "hand-off-close-1", text: "close hand-off" })
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (ms) => ms.some((m) => m.text === "refused")))
+    expect(yield* store.task(handOffTask)).toMatchObject({ taskChatId: hand.id, closed: null })
   })))
 
 // zorel_ask_user: the agent waits on a question card; the person's answer comes back as the tool's result.
@@ -1110,7 +1297,7 @@ test("quiet learning: a short chat learns on the small model; the summary stays;
         expect(after.summary).toBe("")
         expect(after.summaryUntil).toBe(0)
         expect(after.learnedUntil).toBeGreaterThan(0)
-        expect((yield* store.memories()).map((m) => [m.text, m.state])).toEqual([["Prefers tabs over spaces", "pending"]])
+        expect((yield* store.memories()).map((m) => [m.text, m.state])).toEqual([["Prefers tabs over spaces", "active"]]) // kept at once
         yield* consolidate(chat.id, "quiet") // nothing new since: no call
         expect(learnerModels.length).toBe(1)
         yield* say("assistant", "Anything else?")
@@ -1400,3 +1587,74 @@ test("ssh: a declined command never runs; an agent that isn't the Installer can'
       expect((yield* store.messages(plain.id)).at(-1)!.text).toBe("Not available here.")
     }))
   ))
+
+// An agent's own copy (spec 016) that ends its turn with nothing in it goes away with its branch, so the next turn
+// works in the project folder; a copy with a new file stays until the person decides.
+test("a copy left empty when its turn ends is removed; a copy with a new file stays", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-reclaim-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const [, wt] = Object.entries((yield* store.chat(chat.id))!.agentWorktrees)[0]!
+    // Nothing written: the copy goes when the turns stop.
+    yield* runtime.interrupt(chat.id)
+    yield* waitFor(() => Effect.map(store.chat(chat.id), (c) => Object.keys(c!.agentWorktrees).length === 0))
+    expect(existsSync(wt.path)).toBe(false)
+    expect(Bun.spawnSync(["git", "branch", "--list", wt.branch], { cwd: repo }).stdout.toString().trim()).toBe("")
+  }))
+})
+
+test("a copy with an untracked file when its turn ends is kept", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-reclaim-keep-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const [, wt] = Object.entries((yield* store.chat(chat.id))!.agentWorktrees)[0]!
+    writeFileSync(join(wt.path, "spec.md"), "# kept\n")
+    yield* runtime.interrupt(chat.id)
+    yield* Effect.sleep("100 millis")
+    expect(Object.keys((yield* store.chat(chat.id))!.agentWorktrees)).toHaveLength(1)
+    expect(existsSync(join(wt.path, "spec.md"))).toBe(true)
+  }))
+})
+
+// R6: the agent's next turn is queued behind its ending turn. It must not start while the old copy is being removed:
+// once it runs, whatever copy the agent has on record is a folder that exists and works (a fresh copy, or none).
+test("an agent's next turn never starts in a copy that is being removed", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-r6-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds), Effect.gen(function* () {
+    const { store, runtime, chat, bee } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    const beeTurn = (yield* store.activeTurns(chat.id)).find((t) => t.agentId === bee.id && t.state === "running")!
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "@bee next" })
+    yield* runtime.interrupt(chat.id, beeTurn.id)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.some((t) => t.agentId === bee.id && t.id !== beeTurn.id && t.state === "running")))
+    const now = (yield* store.chat(chat.id))!.agentWorktrees[bee.id]
+    if (now) {
+      expect(existsSync(now.path)).toBe(true)
+      expect(Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], { cwd: now.path }).exitCode).toBe(0)
+    }
+  }))
+})
+
+// R13: at the end of a turn, a copy that can't be checked is logged and the turn still ends: it leaves runs, clears its
+// status and chains its hand-offs (quietly keeps the failure from stopping the steps after it).
+test("a copy check that dies at the end of a turn is logged, and the turn still ends", async () => {
+  const steps: string[] = []
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* Effect.die("copy check broke").pipe(quietly("copy check"), Effect.ensuring(Effect.sync(() => steps.push("left runs"))))
+      steps.push("cleared status")
+    })
+  )
+  expect(steps).toEqual(["left runs", "cleared status"])
+})
