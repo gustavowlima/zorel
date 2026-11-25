@@ -46,6 +46,10 @@ export const membersOf = (c: Pick<Chat, "agentIds">, agents: ReadonlyArray<Agent
     return a && isTeammate(a) ? [a] : []
   })
 
+// Nobody can answer: no agent at all, or (once the agents are known) none of them still a teammate. Sending is off.
+export const nobodyAnswers = (c: Pick<Chat, "agentIds">, agents: ReadonlyArray<Agent>) =>
+  c.agentIds.length === 0 || (agents.length > 0 && membersOf(c, agents).length === 0)
+
 // For a new chat: the agent of the newest chat first (the one used last), then the other teammates.
 export function newChatChoices(chats: ReadonlyArray<Chat>, agents: ReadonlyArray<Agent>): Agent[] {
   const team = agents.filter((a) => isTeammate(a) && a.projectId === null)

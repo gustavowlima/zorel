@@ -423,6 +423,13 @@ test("errors at the boundary: invalid input 400, missing chat 404, another proje
   expect(res.status).toBe(404)
 })
 
+test("a channel may start with no agent, but nothing is sent to it until one is added", async () => {
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "ollama/llama3" } }))
+  expect(chat.agentIds).toEqual([])
+  const sent = await rpc((c) => Effect.exit(c.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" })))
+  expect(JSON.stringify(sent)).toContain("ChatNeedsAgent")
+})
+
 test("an agent's colour: a named hue or #rrggbb, null goes back to its place's hue, anything else 400", async () => {
   const plain = await api((c) => c.agents.create({ payload: { projectId: null, name: "Uncoloured", instructions: "", model: "ollama/llama3" } }))
   expect(plain.color ?? null).toBeNull() // absent: the client derives it from the agent's place
@@ -1476,9 +1483,8 @@ test("routine flows P2 (spec 013): schedules from the trigger, a connector desti
   expect(await api((c) => c.routines.update({ params: { id: r.id }, payload: { enabled: true } })).catch((e: unknown) => e)).toMatchObject({ _tag: "RoutineInvalid" })
 }, 20_000)
 
-test("every chat has an agent (spec 015): none is refused at create and update", async () => {
+test("a chat keeps its agents (spec 015): taking the last one away is refused (creating with none is allowed, spec 030)", async () => {
   const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
-  expect(await err(api((c) => c.chats.create({ payload: { projectId: null, agentIds: [], model: "claude-cli/sonnet" } })))).toBe("ChatNeedsAgentError")
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   expect(await err(api((c) => c.chats.update({ params: { id: chat.id }, payload: { agentIds: [] } })))).toBe("ChatNeedsAgentError")
 })

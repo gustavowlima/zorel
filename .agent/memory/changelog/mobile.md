@@ -18,3 +18,5 @@
 2026-11-25 | new task page, Iniciar on planned tasks, menu row Nova tarefa | spec 030 US10 / T082
 2026-11-25 | tour.tsx replaced by tips.ts (registry + placement math) and coachmark.tsx (useTips, Coachmark, ExampleChips); examples are Chips | owner: tips unrefined, ring was an off-screen ellipse, examples wrong format
 2026-11-25 | Tarefas Hoje suggestions: kind icon, expiry line, hidden when expired, reload on "tasks" change; pairing suggestions copy calendar-based | spec 033 event-driven suggestions
+2026-11-25 | Novo canal: Agentes checked list, default last used, may be empty | owner: suggest agents, allow none
+2026-11-25 | no-agent chat: Empty + Adicionar agente replaces the Composer (nobodyAnswers) | owner request

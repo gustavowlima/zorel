@@ -14,7 +14,7 @@ import { Base64Url } from "effect/encoding"
 import { getRandomBytes } from "expo-crypto"
 import * as DocumentPicker from "expo-document-picker"
 import * as ImagePicker from "expo-image-picker"
-import { useLocalSearchParams } from "expo-router"
+import { router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native"
 import { ChannelOptionsButton } from "../../chat-menu.tsx"
@@ -31,8 +31,9 @@ import { consolidateChat, createChat, listChats, listMemories, listMessages, typ
 import { color, margin, radius, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows } from "../../ui-feedback.tsx"
 import { styles as ui } from "../../ui-styles.ts"
+import { Button } from "../../ui-buttons.tsx"
 import { T } from "../../ui-text.tsx"
-import { addressed, agentName, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, personName, questionOptions, skillsFor, skillToken, unechoed, waitingOn } from "../../view.ts"
+import { addressed, agentName, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteLine, type Outgoing, personName, questionOptions, skillsFor, skillToken, unechoed, waitingOn } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
@@ -256,7 +257,12 @@ export default function Conversation() {
           </T>
         )}
         {!gone && mine.length > 0 && <Tray approvals={mine} agents={agents} />}
-        {!gone && (
+        {!gone && chat && nobodyAnswers(chat, agents) ? (
+          // Nobody to answer: no send, only the way to add an agent (the channel's options page).
+          <Empty title={t("chat.noAgent")} body={t("chat.noAgentHint")}>
+            <Button label={t("chat.addAgent")} onPress={() => router.push({ pathname: "/channel/[id]", params: { id: chat.id } })} />
+          </Empty>
+        ) : !gone && (
           <Composer
             placeholder={t("mobile.chat.placeholder", { name: chosen?.name ?? t("common.assistant") })}
             who={chosen}

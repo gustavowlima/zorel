@@ -1,7 +1,8 @@
 // Novo canal (spec 030, the Doop frames "Novo canal"): a name, a project, and who takes part. On a team server the
 // person chooses Só eu (private) or Adicionar membros (shared, a checked list of the team's people); on this computer a
-// channel is private and a note says how to get shared ones. Creating asks the engine for a chat (the project's crew, or
-// the agent used last, leads), names it, and opens it. The engine decides who may see it: it ignores people on a private chat.
+// channel is private and a note says how to get shared ones. Agentes suggests who answers (the project's crew, or the
+// agent used last) and may be cleared: a channel with no agent exists but can't be sent to until one is added. Creating
+// asks the engine for the chat, names it, and opens it. The engine decides who may see it: it ignores people on a private chat.
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::{
@@ -32,7 +33,7 @@ use crate::{
     },
 };
 
-/// The tallest the checked list of people grows before it scrolls.
+/// The tallest a checked list (agents, people) grows before it scrolls.
 const PEOPLE_LIST_H: f32 = 220.;
 
 /// Opens a chat by its id once it exists.
@@ -43,13 +44,14 @@ struct Form {
     project: Option<String>,
     shared: bool,
     picked: Vec<String>,
+    /// The agents the person picked; None until they touch the list (the suggestion stands).
+    agents: Option<Vec<String>>,
     busy: bool,
     problem: Option<String>,
 }
 
-/// The agents a new channel starts with and the model it takes: the project's crew, or the agent used last outside a
-/// project. None when nobody can answer.
-fn lead(store: &StoreData, project: Option<&str>) -> Option<(Vec<String>, String)> {
+/// The agents suggested for a new channel: the project's crew, or the agent used last outside a project.
+fn suggested(store: &StoreData, project: Option<&str>) -> Vec<String> {
     let mut ids: Vec<String> = match project.and_then(|id| store.projects.iter().find(|p| p.id == id)) {
         Some(p) => crew::project_crew(&p.id, &p.agent_ids, &store.agents, &store.teams),
         None => {
@@ -62,8 +64,24 @@ fn lead(store: &StoreData, project: Option<&str>) -> Option<(Vec<String>, String
         }
     };
     ids.truncate(crew::CHAT_MEMBERS_MAX);
-    let model = store.agent(ids.first()?)?.model.clone();
-    Some((ids, model))
+    ids
+}
+
+/// The agents the channel starts with: the person's pick, else the suggestion.
+fn chosen(form: &Form, store: &StoreData) -> Vec<String> {
+    form.agents
+        .clone()
+        .unwrap_or_else(|| suggested(store, form.project.as_deref()))
+}
+
+/// The model the chat takes: its lead's, or with no agent any usable agent's (the engine needs one; adding an agent
+/// later gives the chat its lead's). None only when there is no agent at all.
+fn model_for(store: &StoreData, agents: &[String], project: Option<&str>) -> Option<String> {
+    agents
+        .first()
+        .and_then(|id| store.agent(id))
+        .or_else(|| crew::callable(&store.agents, project).into_iter().next())
+        .map(|a| a.model.clone())
 }
 
 /// The body of POST /api/chats for the form: people only for a shared channel with someone ticked.
@@ -150,7 +168,9 @@ pub fn open(store: Entity<Store>, project: Option<String>, opened: Opened, windo
         let pick_project: OnPick = {
             let form = form.clone();
             Rc::new(move |id, window, _| {
-                form.borrow_mut().project = (!id.is_empty()).then(|| id.to_string());
+                let mut f = form.borrow_mut();
+                f.project = (!id.is_empty()).then(|| id.to_string());
+                f.agents = None; // another place, another suggestion
                 window.refresh();
             })
         };
@@ -188,7 +208,8 @@ pub fn open(store: Entity<Store>, project: Option<String>, opened: Opened, windo
                     )
                     .child(field::hint(t!(hint).into_owned(), p))
                     .into_any_element(),
-            ));
+            ))
+            .child(agents_section(&form, &s, st, p));
         if team {
             body = body.child(who_section(&form, &s, st, &query, p, cx));
         } else {
@@ -208,7 +229,7 @@ pub fn open(store: Entity<Store>, project: Option<String>, opened: Opened, windo
                     .child(div().flex_1().min_w_0().child(t!("channel.localNote").into_owned())),
             );
         }
-        let ready = lead(st, s.project.as_deref()).is_some();
+        let ready = model_for(st, &chosen(&s, st), s.project.as_deref()).is_some();
         body = body.when(!ready, |b| b.child(field::hint(t!("channel.noAgent").into_owned(), p)));
         body = body.when_some(s.problem.clone(), |b, text| {
             b.child(div().type_size(Step::Small).text_color(p.danger).child(text))
@@ -236,6 +257,71 @@ pub fn open(store: Entity<Store>, project: Option<String>, opened: Opened, windo
             },
         )
     });
+}
+
+/// A boxed, scrolling list of check rows (agents, people).
+fn checked_list(id: &'static str, rows: Vec<AnyElement>, p: &theme::tokens::Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .max_h(px(PEOPLE_LIST_H))
+        .overflow_y_scroll()
+        .p(px(space::X1))
+        .rounded(px(tokens::RADIUS_CARD))
+        .bg(p.bg_surface)
+        .border_1()
+        .border_color(p.border)
+        .children(rows)
+}
+
+/// "Agentes": a checked list of the agents usable here, the suggestion ticked until the person changes it.
+fn agents_section(form: &Rc<RefCell<Form>>, s: &Form, store: &StoreData, p: &theme::tokens::Palette) -> Div {
+    let on_now = chosen(s, store);
+    let rows: Vec<AnyElement> = crew::callable(&store.agents, s.project.as_deref())
+        .into_iter()
+        .map(|a| {
+            let on = on_now.contains(&a.id);
+            let (form, id, start) = (form.clone(), a.id.clone(), on_now.clone());
+            person::pick_row(
+                p,
+                SharedString::from(format!("channel-agent-{}", a.id)),
+                &a.name,
+                None,
+                on,
+            )
+            .on_click(move |_, window, _| {
+                let mut f = form.borrow_mut();
+                let list = f.agents.get_or_insert_with(|| start.clone());
+                match list.iter().position(|x| *x == id) {
+                    Some(at) => {
+                        list.remove(at);
+                    }
+                    None if list.len() < crew::CHAT_MEMBERS_MAX => list.push(id.clone()),
+                    None => {}
+                }
+                window.refresh();
+            })
+            .into_any_element()
+        })
+        .collect();
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(space::X2))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(field::label(t!("channel.agents").into_owned(), p))
+                .child(
+                    div()
+                        .type_size(Step::Small)
+                        .text_color(p.text_muted)
+                        .child(t!("channel.chosen", count = on_now.len()).into_owned()),
+                ),
+        )
+        .when(!rows.is_empty(), |d| d.child(checked_list("channel-agents", rows, p)))
+        .child(field::hint(t!("channel.agentsLater").into_owned(), p))
 }
 
 /// "Quem participa?": the two choices, and for Adicionar membros the team's people to check.
@@ -359,18 +445,7 @@ fn who_section(
                 ),
         )
         .child(field::search_sm(Input::new(query).appearance(false), p))
-        .child(
-            div()
-                .id("channel-people")
-                .max_h(px(PEOPLE_LIST_H))
-                .overflow_y_scroll()
-                .p(px(space::X1))
-                .rounded(px(tokens::RADIUS_CARD))
-                .bg(p.bg_surface)
-                .border_1()
-                .border_color(p.border)
-                .children(rows),
-        );
+        .child(checked_list("channel-people", rows, p));
     section
 }
 
@@ -383,14 +458,19 @@ fn create(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (project, shared, picked) = {
+    let (project, shared, picked, agents) = {
         let f = form.borrow();
         if f.busy {
             return;
         }
-        (f.project.clone(), f.shared, f.picked.clone())
+        (
+            f.project.clone(),
+            f.shared,
+            f.picked.clone(),
+            chosen(&f, store.read(cx)),
+        )
     };
-    let Some((agents, model)) = lead(store.read(cx), project.as_deref()) else {
+    let Some(model) = model_for(store.read(cx), &agents, project.as_deref()) else {
         form.borrow_mut().problem = Some(t!("channel.noAgent").into_owned());
         return window.refresh();
     };
@@ -454,5 +534,10 @@ mod tests {
             "Só eu: private, whoever was ticked is left out"
         );
         assert!(create_body(&agents, "m", None, true, &[]).get("people").is_none());
+        assert_eq!(
+            create_body(&[], "m", None, false, &[])["agentIds"],
+            json!([]),
+            "a channel may start with no agent"
+        );
     }
 }

@@ -128,9 +128,10 @@ export const getTeam = (d: Device): Promise<TeamView | undefined> =>
 
 // A new chat with one agent on its own model (the box of Home and Recentes, or + › New chat in a project's chat): the
 // same call the web's Home makes. `people`: the team's people it is shared with (none: private).
-export type NewChatOptions = { readonly agent: Pick<Agent, "id" | "model">; readonly projectId?: string | null; readonly people?: ReadonlyArray<string> | undefined }
-export const createChat = (d: Device, { agent, projectId = null, people }: NewChatOptions): Promise<Chat> =>
-  request(d, (api) => api.chats.create({ payload: { projectId, agentIds: [agent.id], model: agent.model, ...(people && people.length > 0 ? { people } : {}) } }))
+// `agentIds` replaces the lead as the chat's agents (a channel may start with none); the lead still gives the model.
+export type NewChatOptions = { readonly agent: Pick<Agent, "id" | "model">; readonly agentIds?: ReadonlyArray<string>; readonly projectId?: string | null; readonly people?: ReadonlyArray<string> | undefined }
+export const createChat = (d: Device, { agent, agentIds = [agent.id], projectId = null, people }: NewChatOptions): Promise<Chat> =>
+  request(d, (api) => api.chats.create({ payload: { projectId, agentIds, model: agent.model, ...(people && people.length > 0 ? { people } : {}) } }))
 export const renameChat = (d: Device, chatId: string, title: string): Promise<Chat> => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { title } }))
 // + › Summarize the chat: older messages folded into its summary.
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))

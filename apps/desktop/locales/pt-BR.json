@@ -200,6 +200,9 @@
     "replyLimit": "Parou no limite da resposta",
     "monthlyLimit": "Limite de uso do mês atingido: não foi iniciado",
     "continue": "Continuar",
+    "noAgent": "Adicione um agente para conversar",
+    "noAgentHint": "Este canal ainda não tem quem responda.",
+    "addAgent": "Adicionar agente",
     "whoContinues": "Quem continua esta conversa?",
     "whoContinuesHint": "O agente dela foi arquivado ou excluído.",
     "needsAgent": "Escolha antes quem continua esta conversa.",
@@ -4379,6 +4382,8 @@
       "newOnlyMeHint": "Privado. Só você vê e usa.",
       "newMembers": "Adicionar membros",
       "newMembersHint": "Compartilhado. Os membros veem e pedem trabalho.",
+      "newAgents": "Agentes",
+      "newAgentsHint": "Escolha quem responde. Você pode adicionar depois.",
       "newPeople": "Membros",
       "newChosen": "%{count} escolhidos",
       "newCreate": "Criar canal",
@@ -4598,6 +4603,8 @@
     "empty": "Nada por aqui ainda"
   },
   "channel": {
+    "agents": "Agentes",
+    "agentsLater": "Você pode adicionar depois. Um canal sem agente só recebe mensagens depois que você adicionar um.",
     "new": "Novo canal",
     "name": "Nome",
     "project": "Projeto",
