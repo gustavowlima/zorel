@@ -35,6 +35,9 @@ const bytesOfKey = (hex: string): Bytes => {
   for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex.slice(2 * i, 2 * i + 2), 16)
   return out
 }
+// The one place a socket's attachment is read back: it is written by serializeAttachment with an Attachment.
+const attachOf = (ws: WebSocket): Attachment | undefined => (ws.deserializeAttachment() ?? undefined) as Attachment | undefined
+
 function parseAuth(raw: string): { jwk: JsonWebKey; sig: string } | undefined {
   try {
     const m = JSON.parse(raw)
@@ -116,7 +119,7 @@ export class Room extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const a = ws.deserializeAttachment() as Attachment | null
+    const a = attachOf(ws)
     if (!a) return ws.close(1011, "no state")
     if (a.role === "server") return this.fromServer(ws, a, message)
     return this.fromPhone(ws, a, message)
@@ -159,7 +162,7 @@ export class Room extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    const a = ws.deserializeAttachment() as Attachment | null
+    const a = attachOf(ws)
     if (a?.role === "phone") {
       this.signedServer()?.send(encodeFrame(bytesOfKey(a.channel), Kind.CLOSE))
     } else if (a?.role === "server" && a.id !== undefined && !this.signedServers().some((s) => s !== ws)) {
@@ -178,19 +181,25 @@ export class Room extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     for (const ws of this.ctx.getWebSockets("server")) {
-      const a = ws.deserializeAttachment() as Attachment | null
+      const a = attachOf(ws)
       if (a?.role === "server" && a.id === undefined) ws.close(4408, "not signed in in time")
     }
   }
 
   private signedServers(): WebSocket[] {
-    return this.ctx.getWebSockets("server").filter((ws) => (ws.deserializeAttachment() as Attachment | null)?.role === "server" && (ws.deserializeAttachment() as { id?: string }).id !== undefined)
+    return this.ctx.getWebSockets("server").filter((ws) => {
+      const a = attachOf(ws)
+      return a?.role === "server" && a.id !== undefined
+    })
   }
   private signedServer(): WebSocket | undefined {
     return this.signedServers()[0]
   }
   private phoneOn(channelKey: string): WebSocket | undefined {
-    return this.ctx.getWebSockets("phone").find((ws) => (ws.deserializeAttachment() as Attachment | null)?.role === "phone" && (ws.deserializeAttachment() as { channel: string }).channel === channelKey)
+    return this.ctx.getWebSockets("phone").find((ws) => {
+      const a = attachOf(ws)
+      return a?.role === "phone" && a.channel === channelKey
+    })
   }
 }
 
