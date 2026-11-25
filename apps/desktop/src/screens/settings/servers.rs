@@ -38,6 +38,9 @@ pub(crate) struct Connectors {
     pub(super) accounts: std::collections::HashMap<String, String>,
     pub(super) waiting: Option<String>,
     pub(super) asked_signed_in: bool,
+    /// Zorel's own Google Calendar sign-in (spec 032): the account's e-mail ("" when Google sent none); none: not
+    /// connected.
+    pub(crate) google: Option<String>,
 }
 
 pub(crate) const MODES: [(McpServerMode, &str); 3] = [

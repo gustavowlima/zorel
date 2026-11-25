@@ -11,7 +11,7 @@ use zorel_model::{
     types::Task,
 };
 
-use crate::state::store::{Store, StoreData};
+use crate::state::store::{Method, Store, StoreData};
 use crate::theme::tokens::Palette;
 use crate::ui::button::{Button, Size, Variant};
 use crate::ui::{
@@ -33,7 +33,8 @@ pub fn opener<V: EventEmitter<E> + 'static, E: 'static>(view: WeakEntity<V>, eve
     })
 }
 
-/// The row's actions for its state: Ver pedido (Precisa de você); Revisar and, when `close` is given, ✓ (Sua vez).
+/// The row's actions for its state: Ver pedido (Precisa de você); Revisar and, when `close` is given, ✓ (Sua vez)
+/// and Iniciar (a planned task).
 /// `prefix` names the buttons (`{prefix}-review-{task}`).
 pub fn actions(
     prefix: &str,
@@ -77,6 +78,24 @@ pub fn actions(
             });
             [Some(review), done].into_iter().flatten().collect()
         }
+        // Planned (made by hand, not started): Iniciar starts it; the engine's tasks change brings it back running.
+        TaskState::Queued if task.task_chat_id.is_none() => close
+            .map(|store| {
+                let path = format!("/api/tasks/{}/start", task.id);
+                Button::new(
+                    SharedString::from(format!("{prefix}-start-{}", task.id)),
+                    t!("tasks.begin").into_owned(),
+                )
+                .size(Size::Sm)
+                .on_click(move |_, _, cx| {
+                    store.update(cx, |s, cx| {
+                        s.write(Method::Post, path.clone(), serde_json::json!({}), cx).detach()
+                    })
+                })
+                .into_any_element()
+            })
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     }
 }

@@ -1,22 +1,29 @@
-// Settings › Phone (design spec phase 3 §3): connect the person's phone with a QR this computer makes (POST
-// /api/devices/:id/pair, signed by its key, as Team's "Connect another computer", or without a team server this computer's
-// own phone link (POST /api/phone/pairing, on its network address); the answer carries the QR's
-// text with its key fingerprint), the code typed by hand as the fallback, and the person's devices with Disconnect.
+// Settings › Phone (design spec phase 3 §3; owner, 2026-11-25): the person's connected devices with Disconnect, an
+// empty state, and one action, "Connect new device". It opens a dialog that first asks the device's name, then shows a
+// QR this computer makes (POST /api/devices/:id/pair, signed by its key, as Team's "Connect another computer", or
+// without a team server this computer's own phone link (POST /api/phone/pairing, on its network address); both take
+// the name, and the claim names the device with it), the code typed by hand as the fallback, and waits for the phone.
 // The QR is drawn here (crate qrcode, only its matrix): dark squares on a white tile, so it reads on the dark theme.
-// While it shows, the devices are read every 3 s; a new one means the phone got in. Without a team server (no device
-// key, no public address) the page says what's missing.
-// Each device shows the Designer's phone or computer by its `kind` (a computer from servers before it); the phone that
-// just connected shows in the accent.
+// While it shows, the devices are read every 3 s; a new one means the phone got in: the dialog closes and the list
+// shows it in the accent. Without an address a phone reaches, the dialog says what's missing.
+// Each device shows the Designer's phone or computer by its `kind` (a computer from servers before it).
 // ponytail: the safety words (S5) and the WhatsApp invite wait on the Back-end (a shared word list; the invitation's
 // QR with `fp`).
 use std::{collections::HashSet, time::Duration};
 
-use gpui_kit::{prelude::FluentBuilder, *};
+use gpui_kit::{
+    component::{
+        WindowExt as _,
+        input::{Input, InputEvent, InputState},
+    },
+    prelude::FluentBuilder,
+    *,
+};
 use qrcode::{Color, QrCode};
 use rust_i18n::t;
 use serde_json::Value;
 
-use super::{Section, Settings, confirm_text, group, note, search, status, titled};
+use super::{Section, Settings, confirm_text, group_with, note, search, status};
 use crate::ui::type_scale::{Step, TypeStep};
 use crate::{
     format,
@@ -29,7 +36,7 @@ use crate::{
     theme::{self, tokens},
     ui::{
         button::{Button, Size, Variant},
-        space,
+        dialog, space,
     },
 };
 
@@ -50,12 +57,12 @@ pub struct Phone {
     devices: Option<Remote<DeviceList>>,
     /// The device ids when the QR was made: a new one is the phone that read it.
     known: Option<HashSet<String>>,
-    /// The phone that just connected.
+    /// The phone that just connected (its row shows in the accent).
     connected: Option<DeviceSummary>,
-    /// "Done!" takes the focus once when it appears, so screen readers say it: GPUI has no live regions yet (AccessKit
-    /// has `live`, GPUI doesn't set it), and a status that takes the focus is read at once.
-    announce: bool,
-    done_focus: Option<FocusHandle>,
+    /// The new device's name, while the dialog is open.
+    name: Option<Entity<InputState>>,
+    /// The window whose dialog is open: the poll closes it when the phone gets in, and stops once it is closed.
+    dialog: Option<AnyWindowHandle>,
     /// The typed code shown instead of only the QR.
     typing: bool,
     polling: bool,
@@ -76,7 +83,7 @@ impl Phone {
     /// theirs, and the QR keeps waiting. Without this computer's row nobody can tell whose a device is, so none counts.
     /// `local`: the phones of this computer's own phone link, which are all this person's, so any new one counts.
     fn seen(&mut self, devices: DeviceList, here: Option<&str>, local: bool) {
-        // The banner says what is connected now: a phone that was removed takes its banner away with it.
+        // The accent marks what is connected now: a phone that was removed takes it away with it.
         if let Some(connected) = &self.connected
             && !devices.devices.iter().any(|d| d.id == connected.id)
         {
@@ -97,7 +104,6 @@ impl Phone {
             };
             if let Some(new) = new {
                 self.connected = Some(new.clone());
-                self.announce = true;
             }
         }
         self.devices = Some(Remote::Ready(devices));
@@ -196,6 +202,38 @@ impl Settings {
         Some((device, (name, value.to_str().unwrap_or_default().to_string())))
     }
 
+    /// "Connect new device": the dialog, on its name step.
+    fn phone_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("phone.namePlaceholder").into_owned()));
+        let view = cx.entity().downgrade();
+        window
+            .subscribe(&input, cx, move |_, e: &InputEvent, _, cx| {
+                if let InputEvent::PressEnter { .. } = e {
+                    let _ = view.update(cx, |this, cx| this.phone_pair(cx));
+                }
+            })
+            .detach();
+        input.focus_handle(cx).focus(window, cx);
+        self.phone = Phone {
+            devices: self.phone.devices.take(),
+            name: Some(input),
+            dialog: Some(window.window_handle()),
+            ..Default::default()
+        };
+        dialog::open_live(
+            &cx.entity(),
+            |this, window, cx| this.phone_dialog(window, cx),
+            window,
+            cx,
+        );
+    }
+
+    /// The name typed in the dialog, when there is one.
+    fn phone_name(&self, cx: &App) -> Option<String> {
+        let typed = self.phone.name.as_ref()?.read(cx).value().trim().to_string();
+        (!typed.is_empty()).then_some(typed)
+    }
+
     /// A new QR (and the devices as they are now, to tell the phone that reads it).
     fn phone_pair(&mut self, cx: &mut Context<Self>) {
         // A team server's device makes the code (signed by it); without one, this computer's own phone link does, on
@@ -204,16 +242,22 @@ impl Settings {
         let local = team.is_none();
         self.phone.pairing = Some(Remote::Loading);
         self.phone.connected = None;
-        self.phone.announce = false;
         self.phone.known = None;
         self.phone.no_address = false;
         let http = self.store.read(cx).http.clone();
+        let name = self.phone_name(cx);
         cx.spawn(async move |this, cx| {
             let got = runtime::spawn(async move {
                 let devices = http.get::<DeviceList>(devices_path(local)).await.ok();
                 let pairing = match team {
-                    Some((device, bearer)) => device.pairing(bearer).await.map_err(|_| PairFailure::Failed),
-                    None => match http.post::<Value, Value>("/api/phone/pairing", &Value::Null).await {
+                    Some((device, bearer)) => device
+                        .pairing(bearer, name.as_deref())
+                        .await
+                        .map_err(|_| PairFailure::Failed),
+                    None => match http
+                        .post::<Value, Value>("/api/phone/pairing", &serde_json::json!({ "name": name }))
+                        .await
+                    {
                         Ok(answer) => Pairing::from_answer(&answer).ok_or(PairFailure::Failed),
                         Err(HttpError::Status(status, _)) if status.as_u16() == 409 => Err(PairFailure::NoAddress),
                         Err(_) => Err(PairFailure::Failed),
@@ -271,10 +315,21 @@ impl Settings {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(POLL).await;
+                // The dialog closed (Esc, Cancel): nothing waits any more.
+                let open = match this.update(cx, |this, _| this.phone.dialog).ok().flatten() {
+                    Some(handle) => handle
+                        .update(cx, |_, window, cx| window.has_active_dialog(cx))
+                        .unwrap_or(false),
+                    None => false,
+                };
                 let keep = this
                     .update(cx, |this, cx| {
+                        if !open {
+                            this.phone.dialog = None;
+                            this.phone.pairing = None;
+                        }
                         cx.notify(); // the "valid until" may have passed
-                        this.section == Section::Phone && this.phone.waiting()
+                        open && this.section == Section::Phone && this.phone.waiting()
                     })
                     .unwrap_or(false);
                 if !keep {
@@ -296,102 +351,95 @@ impl Settings {
                     break;
                 }
             }
-            let _ = this.update(cx, |this, _| this.phone.polling = false);
+            // The phone got in: the dialog closes, and the list (read just now) shows it in the accent.
+            let joined = this
+                .update(cx, |this, _| {
+                    this.phone.polling = false;
+                    this.phone
+                        .connected
+                        .is_some()
+                        .then(|| this.phone.dialog.take())
+                        .flatten()
+                })
+                .ok()
+                .flatten();
+            if let Some(handle) = joined {
+                let _ = handle.update(cx, |_, window, cx| window.close_dialog(cx));
+            }
         })
         .detach();
     }
 
     pub(super) fn phone_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::palette(window);
-        // This computer has no address a phone on its network reaches: say what's missing, no QR.
-        if self.phone.no_address {
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X3))
-                .child(group(
-                    t!("phone.connect").into_owned(),
-                    vec![note(t!("phone.noAddress").into_owned(), p)],
-                    p,
-                ))
-                .into_any_element();
-        }
-        if self.phone.pairing.is_none() {
-            self.phone_pair(cx);
-        }
         if self.phone.devices.is_none() {
             self.phone.devices = Some(Remote::Loading);
             self.phone_devices(cx);
         }
-        if self.phone.waiting() {
-            self.phone_poll(cx);
-        }
-        let card = self.phone_card(window, cx);
-        let devices = self.phone_list(window, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(space::X3))
             .pb(px(space::X5))
-            .child(card)
-            .child(devices)
+            .child(self.phone_list(window, cx))
             .into_any_element()
     }
 
-    /// Connect your phone: the QR and its three steps, when it ends, the typed code; or "Done!" once it's in.
-    /// The group's title is outside the card (the prototype's muted label), the link to the typed code under it.
+    /// The dialog's body: the name first, then the QR and the code while it waits for the phone.
+    fn phone_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette(window);
+        let title = div().type_step(Step::Lead).child(t!("phone.newDevice").into_owned());
+        let cancel = Button::new("phone-dialog-cancel", t!("common.cancel").into_owned())
+            .variant(Variant::Secondary)
+            .size(Size::Sm)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        let actions = |extra: Option<Button>| {
+            div()
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap(px(space::X2))
+                .child(cancel)
+                .children(extra)
+        };
+        let body = if self.phone.no_address {
+            note(t!("phone.noAddress").into_owned(), p)
+        } else if self.phone.pairing.is_none() {
+            let Some(input) = self.phone.name.clone() else {
+                return div().into_any_element();
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::X2))
+                .child(crate::ui::field::label(t!("phone.nameLabel").into_owned(), p))
+                .child(dialog::field(window, Input::new(&input).appearance(false)))
+                .child(crate::ui::field::hint(t!("phone.nameHint").into_owned(), p))
+                .into_any_element()
+        } else {
+            self.phone_card(window, cx)
+        };
+        let next = self.phone.pairing.is_none().then(|| {
+            Button::new("phone-dialog-next", t!("phone.next").into_owned())
+                .variant(Variant::Primary)
+                .size(Size::Sm)
+                .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx)))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::X4))
+            .text_color(p.text)
+            .child(title)
+            .child(body)
+            .child(actions(next.filter(|_| !self.phone.no_address)))
+            .into_any_element()
+    }
+
+    /// The QR and its three steps, when it ends, the typed code.
     fn phone_card(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let origin = self.store.read(cx).http.base().to_string();
-        let card = |body: AnyElement| {
-            let body = div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X4))
-                .p(px(space::X6))
-                .rounded(px(tokens::RADIUS_CARD))
-                .bg(p.bg_surface)
-                .border_1()
-                .border_color(p.border)
-                .child(body);
-            titled(t!("phone.connect").into_owned(), None, None, body, p).into_any_element()
-        };
-        if let Some(name) = self.phone.connected.as_ref().map(|d| d.name.clone()) {
-            let done = t!("phone.connected", name = name).into_owned();
-            let focus = self.phone.done_focus.get_or_insert_with(|| cx.focus_handle()).clone();
-            if std::mem::take(&mut self.phone.announce) {
-                focus.focus(window, cx);
-            }
-            return card(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(space::X3))
-                    .child(
-                        div()
-                            .id("phone-done")
-                            .track_focus(&focus)
-                            .role(Role::Status)
-                            .aria_label(done.clone())
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X2))
-                            .child(
-                                crate::ui::icon::icon(gpui_kit::assets::IconName::CircleCheck, crate::ui::icon::MD)
-                                    .text_color(p.success),
-                            )
-                            .child(div().type_size(Step::Body).child(done)),
-                    )
-                    .child(
-                        Button::new("phone-another", t!("phone.another").into_owned())
-                            .variant(Variant::Secondary)
-                            .size(Size::Sm)
-                            .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx))),
-                    )
-                    .into_any_element(),
-            );
-        }
+        let card = |body: AnyElement| body;
         let pairing = match self.phone.pairing.clone() {
             Some(Remote::Ready(pairing)) => pairing,
             Some(Remote::Failed) => {
@@ -598,19 +646,32 @@ impl Settings {
 
     /// Your devices: icon tile, name, when it connected and was last used, its status and Disconnect ("this computer"
     /// for this computer's own row). Disconnect asks first, in the dialog.
+    /// The section's one action, "Connect new device", stays on the title's line whatever the list's state.
     fn phone_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = theme::palette(window);
+        let rows = self.phone_rows(window, cx);
+        // The section's one action, on its title's line, quiet like every group action in Settings.
+        let add = Button::new("phone-new-device", t!("phone.newDevice").into_owned())
+            .icon(gpui_kit::assets::IconName::Plus)
+            .variant(Variant::Ghost)
+            .size(Size::Sm)
+            .on_click(cx.listener(|this, _, window, cx| this.phone_open(window, cx)));
+        group_with(
+            t!("phone.devices").into_owned(),
+            None,
+            Some(add.into_any_element()),
+            rows,
+            p,
+        )
+        .into_any_element()
+    }
+
+    fn phone_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = theme::palette(window);
         let devices = match self.phone.devices.clone() {
             Some(Remote::Ready(v)) => v,
-            Some(Remote::Failed) => {
-                return group(
-                    t!("phone.devices").into_owned(),
-                    vec![note(t!("common.loadFailed").into_owned(), p)],
-                    p,
-                )
-                .into_any_element();
-            }
-            _ => return crate::ui::skeleton::rows("phone-devices-sk", 2, window, cx),
+            Some(Remote::Failed) => return vec![note(t!("common.loadFailed").into_owned(), p)],
+            _ => return vec![crate::ui::skeleton::rows("phone-devices-sk", 2, window, cx)],
         };
         let here = self.phone_here(cx);
         let local = self.phone_bearer(cx).is_none();
@@ -719,7 +780,7 @@ impl Settings {
         if mine.iter().all(|d| Some(d.id.as_str()) == here.as_deref()) {
             rows.push(note(t!("phone.none").into_owned(), p));
         }
-        group(t!("phone.devices").into_owned(), rows, p).into_any_element()
+        rows
     }
 }
 
@@ -795,7 +856,6 @@ mod tests {
             true,
         );
         assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone"));
-        assert!(phone.announce);
     }
 
     #[test]
@@ -827,7 +887,6 @@ mod tests {
             false,
         );
         assert_eq!(phone.connected.as_ref().map(|d| d.name.as_str()), Some("iPhone de Bia"));
-        assert!(phone.announce, "\"Done!\" takes the focus once, for screen readers");
         assert!(!phone.waiting());
     }
 
@@ -849,7 +908,6 @@ mod tests {
             false,
         );
         assert_eq!(phone.connected, None);
-        assert!(!phone.announce);
         assert!(phone.waiting(), "Bia's QR still works and nobody used it");
         // Without this computer's row, nobody can tell whose a new device is.
         phone.seen(

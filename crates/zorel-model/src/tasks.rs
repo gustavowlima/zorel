@@ -2,7 +2,7 @@
 // approvals, the chats' statuses and the task's last report), so it never goes stale. Pure: no GPUI, tested here.
 use std::collections::HashMap;
 
-use crate::types::{Approval, ChatStatus, ChatStatusState, Task, TaskOutcome};
+use crate::types::{Approval, Chat, ChatStatus, ChatStatusState, NewTask, Task, TaskOutcome};
 
 /// One live state per open task, in priority order (027 design, "Live states"); `Done` is the board's closed column.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -83,6 +83,65 @@ pub fn state(task: &Task, approvals: &[Approval], statuses: &HashMap<String, Cha
     }
 }
 
+/// Where a task made by hand comes from (POST /api/tasks): a channel the person sees, or a project (a new private
+/// channel there).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TaskPlace {
+    Chat(String),
+    Project(String),
+}
+
+/// Why a new task can't be sent yet; the dialog says which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewTaskProblem {
+    Title,
+    Detail,
+    Agent,
+    Place,
+}
+
+/// The body of POST /api/tasks: the title and the detail trimmed (an empty detail is left out), the contract's limits
+/// checked here so a refusal never leaves the dialog.
+pub fn new_task(
+    title: &str,
+    detail: &str,
+    agent: Option<&str>,
+    place: Option<&TaskPlace>,
+    start: bool,
+) -> Result<NewTask, NewTaskProblem> {
+    let title = title.trim().parse().map_err(|_| NewTaskProblem::Title)?;
+    let detail = detail.trim();
+    let detail = if detail.is_empty() {
+        None
+    } else {
+        Some(detail.parse().map_err(|_| NewTaskProblem::Detail)?)
+    };
+    let agent_id = agent
+        .filter(|a| !a.is_empty())
+        .ok_or(NewTaskProblem::Agent)?
+        .to_string();
+    let (chat_id, project_id) = match place.ok_or(NewTaskProblem::Place)? {
+        TaskPlace::Chat(id) => (Some(id.clone()), None),
+        TaskPlace::Project(id) => (None, Some(id.clone())),
+    };
+    Ok(NewTask {
+        agent_id,
+        chat_id,
+        detail,
+        project_id,
+        start,
+        title,
+    })
+}
+
+/// The agent a new task starts with: the lead (first callable agent) of the channel it comes from, else the agent used
+/// last among those that can take it there.
+pub fn default_agent(channel: Option<&Chat>, chats: &[&Chat], callable: &[&str]) -> Option<String> {
+    channel
+        .and_then(|c| c.agent_ids.iter().find(|id| callable.contains(&id.as_str())).cloned())
+        .or_else(|| crate::crew::last_used(chats, callable))
+}
+
 /// The count on Notificações: what waits on the person (open approvals and questions of the chats they see, plus the
 /// tasks in Sua vez).
 pub fn waiting_on_you(needs_you: usize, tasks: &[Task]) -> usize {
@@ -144,6 +203,58 @@ mod tests {
             TaskState::Waiting
         );
         assert_eq!(state(&task(None), &[], &none), TaskState::Queued);
+    }
+
+    #[test]
+    fn a_new_task_is_trimmed_checked_and_comes_from_one_place() {
+        let chat = TaskPlace::Chat("c1".into());
+        let body = new_task("  Fix it ", "  ", Some("a1"), Some(&chat), true).expect("valid");
+        assert_eq!(
+            serde_json::to_value(&body).expect("json"),
+            json!({ "agentId": "a1", "chatId": "c1", "start": true, "title": "Fix it" }),
+            "an empty detail is left out"
+        );
+        let project = TaskPlace::Project("p1".into());
+        let body = new_task("T", " why ", Some("a1"), Some(&project), false).expect("valid");
+        assert_eq!(
+            serde_json::to_value(&body).expect("json"),
+            json!({ "agentId": "a1", "detail": "why", "projectId": "p1", "start": false, "title": "T" })
+        );
+        let err = |t: &str, d: &str, a: Option<&str>, p: Option<&TaskPlace>| new_task(t, d, a, p, true).err();
+        assert_eq!(err("   ", "", Some("a1"), Some(&chat)), Some(NewTaskProblem::Title));
+        assert_eq!(
+            err(&"x".repeat(201), "", Some("a1"), Some(&chat)),
+            Some(NewTaskProblem::Title)
+        );
+        assert_eq!(
+            err("T", &"x".repeat(8001), Some("a1"), Some(&chat)),
+            Some(NewTaskProblem::Detail)
+        );
+        assert_eq!(err("T", "", None, Some(&chat)), Some(NewTaskProblem::Agent));
+        assert_eq!(err("T", "", Some("a1"), None), Some(NewTaskProblem::Place));
+    }
+
+    #[test]
+    fn the_default_agent_is_the_channels_lead_else_the_last_used() {
+        let chat = |id: &str, agents: &[&str], last: f64| -> Chat {
+            serde_json::from_value(json!({
+                "id": id, "projectId": null, "agentIds": agents, "title": "", "parentId": null, "accountId": null,
+                "effort": null, "access": null, "model": "m", "modelPinned": false, "visibility": "private", "people": [],
+                "summary": "", "summaryUntil": 0, "learnedUntil": 0, "failover": null, "position": null, "worktree": null,
+                "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": last, "createdAt": 0
+            }))
+            .expect("a chat")
+        };
+        let (old, recent) = (chat("c1", &["a2", "a1"], 1.), chat("c2", &["a3"], 9.));
+        let chats = [&old, &recent];
+        let callable = ["a1", "a2", "a3"];
+        assert_eq!(default_agent(Some(&old), &chats, &callable).as_deref(), Some("a2"));
+        assert_eq!(default_agent(None, &chats, &callable).as_deref(), Some("a3"));
+        assert_eq!(
+            default_agent(Some(&old), &chats, &["a1", "a3"]).as_deref(),
+            Some("a1"),
+            "a lead that can't answer there is skipped"
+        );
     }
 
     #[test]

@@ -418,42 +418,14 @@ impl Routines {
     fn toast(&self, id: String, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let view = cx.entity().downgrade();
-        div()
-            .absolute()
-            .bottom(px(crate::theme::tokens::TOAST_BOTTOM))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::X3))
-                    .pl(px(space::X4))
-                    .pr(px(space::X2))
-                    .py(px(space::X2))
-                    .bg(p.bg_raised)
-                    .border_1()
-                    .border_color(p.border_strong)
-                    .rounded(px(tokens::RADIUS_MENU))
-                    .child(icon(IconName::CircleCheck, icon::MD).text_color(p.success))
-                    .child(
-                        div()
-                            .type_size(Step::Body)
-                            .text_color(p.text)
-                            .child(t!("routines.toast.paused").into_owned()),
-                    )
-                    .child(
-                        Button::new("routines-undo", t!("routines.toast.undo").into_owned())
-                            .variant(crate::ui::button::Variant::Link)
-                            .size(Size::Sm)
-                            .on_click(move |_, _, cx| {
-                                let _ = view.update(cx, |this, cx| this.toggled(&id, true, cx));
-                            }),
-                    ),
-            )
-            .into_any_element()
+        crate::ui::layout::toast(
+            p,
+            t!("routines.toast.paused").into_owned(),
+            Button::new("routines-undo", t!("routines.toast.undo").into_owned()).on_click(move |_, _, cx| {
+                let _ = view.update(cx, |this, cx| this.toggled(&id, true, cx));
+            }),
+        )
+        .into_any_element()
     }
 
     /// What a routine's controls and menu do on the agenda, and on the week (which shares its menu).

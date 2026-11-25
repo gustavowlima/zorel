@@ -126,6 +126,21 @@ fn action_icon(key: &str) -> Option<IconName> {
     ACTIONS.iter().find(|(k, _)| *k == key).map(|(_, i)| *i)
 }
 
+/// The items' labels with their secondary action's label, if any (tests read a menu through this).
+#[cfg(test)]
+pub fn labels(entries: &[Entry]) -> Vec<(String, Option<String>)> {
+    entries
+        .iter()
+        .filter_map(|e| match e {
+            Entry::Item { label, more, .. } => Some((
+                label.to_string(),
+                more.secondary.as_ref().map(|(name, _)| name.to_string()),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A menu's entries, built when it opens (so they read the state of that moment).
 pub type Items = Rc<dyn Fn() -> Vec<Entry> + 'static>;
 

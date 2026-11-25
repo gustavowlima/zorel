@@ -330,3 +330,31 @@ pub const CONTENT_PAD: f32 = space::X5;
 pub fn rows(p: &Palette) -> Div {
     card(p).flex().flex_col().gap(px(space::X0_5))
 }
+
+/// A notice at the foot of a panel (the parent is `relative`): a check, what happened, and its one action. Centred.
+pub fn toast(p: &Palette, text: String, action: Button) -> Div {
+    use crate::ui::icon::{self, icon};
+    div()
+        .absolute()
+        .bottom(px(tokens::TOAST_BOTTOM))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::X3))
+                .pl(px(space::X4))
+                .pr(px(space::X2))
+                .py(px(space::X2))
+                .bg(p.bg_raised)
+                .border_1()
+                .border_color(p.border_strong)
+                .rounded(px(tokens::RADIUS_MENU))
+                .child(icon(gpui_kit::assets::IconName::CircleCheck, icon::MD).text_color(p.success))
+                .child(div().type_size(Step::Body).text_color(p.text).child(text))
+                .child(action.variant(Variant::Link).size(Size::Sm)),
+        )
+}

@@ -110,8 +110,6 @@ const SPOTS: &[Spot] = &[
     own(General, "day.zone", "", false),
     own(General, "day.start", "", false),
     own(General, "day.quiet", "day.quietHint", false),
-    own(General, "servers.title", "", true),
-    own(General, "servers.install", "servers.installHint", true),
     own(General, "settings.general.startup.group", "", true),
     own(
         General,
@@ -140,8 +138,7 @@ const SPOTS: &[Spot] = &[
     own(Team, "people.devices", "", false),
     under(Team, "people.another", "people.anotherHint", "people.devices"),
     // Phone
-    own(Phone, "phone.connect", "phone.intro", true),
-    own(Phone, "phone.devices", "", false),
+    own(Phone, "phone.devices", "phone.intro", true),
     // Connectors
     own(Connectors, "settings.customConnectors", "", false),
     // Suggestions

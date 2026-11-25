@@ -159,7 +159,7 @@ impl Settings {
         let bearer = (name, value.to_str().unwrap_or_default().to_string());
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let got = runtime::spawn(async move { device.pairing(bearer).await }).await;
+            let got = runtime::spawn(async move { device.pairing(bearer, None).await }).await;
             match got {
                 Ok(Ok(made)) => {
                     let _ = handle.update(cx, |_, window, cx| {

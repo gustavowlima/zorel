@@ -19,13 +19,11 @@ use zorel_model::{
     calendar,
 };
 
-use super::{Agenda, AgendaEvent};
+use super::Agenda;
 use crate::{
     format,
     net::{http::HttpError, types::AgendaItem},
-    route::Route,
     runtime,
-    screens::settings::Section,
     theme::{self, tokens},
     ui::{
         button::{Button, Size, Variant},
@@ -486,13 +484,13 @@ fn save(
 
 // ---- Sem conta -------------------------------------------------------------------------------------------------
 
-/// "Conecte sua agenda": the calendars that can be connected. Conectar goes to Settings › Connectors, where a
-/// calendar connector signs in with the person's own account.
+/// "Conecte sua agenda": the calendars that can be connected. Google's Conectar starts Zorel's own Google sign-in
+/// in the browser (spec 032); Outlook is not there yet.
 pub fn connect(view: &Entity<Agenda>, window: &mut Window, cx: &mut App) {
     let view = view.clone();
     window.open_dialog(cx, move |dialog, window, _| {
         let p = theme::palette(window);
-        let row = |id: &'static str, name: String, hint: String| {
+        let row = |id: &'static str, name: String, hint: String, soon: bool| {
             let view = view.clone();
             div()
                 .flex()
@@ -525,21 +523,25 @@ pub fn connect(view: &Entity<Agenda>, window: &mut Window, cx: &mut App) {
                         )
                         .child(div().type_size(Step::Small).text_color(p.text_muted).child(hint)),
                 )
-                .child(
-                    Button::new(id, t!("agenda.connect").into_owned())
-                        .variant(Variant::Secondary)
-                        .size(Size::Sm)
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            view.update(cx, |_, cx| {
-                                cx.emit(AgendaEvent::Navigate(Route::Settings {
-                                    section: Section::Connectors,
-                                    provider: None,
-                                    skill: None,
-                                }))
-                            });
-                        }),
-                )
+                .when(soon, |d| {
+                    d.child(
+                        div()
+                            .type_size(Step::Small)
+                            .text_color(p.text_muted)
+                            .child(t!("agenda.soon").into_owned()),
+                    )
+                })
+                .when(!soon, |d| {
+                    d.child(
+                        Button::new(id, t!("agenda.connect").into_owned())
+                            .variant(Variant::Secondary)
+                            .size(Size::Sm)
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                view.update(cx, |this, cx| this.connect_google(window, cx));
+                            }),
+                    )
+                })
         };
         let bar = |w: f32, strong: bool| {
             div()
@@ -587,12 +589,14 @@ pub fn connect(view: &Entity<Agenda>, window: &mut Window, cx: &mut App) {
                         "connect-google",
                         t!("agenda.google").into_owned(),
                         t!("agenda.googleHint").into_owned(),
+                        false,
                     ))
                     .child(div().h(px(tokens::HAIRLINE)).mx(px(space::X3)).bg(p.border))
                     .child(row(
                         "connect-outlook",
                         t!("agenda.outlook").into_owned(),
                         t!("agenda.outlookHint").into_owned(),
+                        true,
                     )),
             )
             .child(

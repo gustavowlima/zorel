@@ -211,16 +211,10 @@ impl Sidebar {
         }
     }
 
-    /// The foot's switcher (spec 023): the workspaces (swatch, name, "On this computer", ⌘N, the open one checked; a
-    /// right-click edits one), then the team servers (whether each answers), then New workspace… and Connect to a
-    /// server….
-    pub(crate) fn place_picker(&mut self, folded: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The picker's entries, built when it opens: see `place_picker`.
+    pub(crate) fn place_items(&self, p: &theme::tokens::Palette, cx: &Context<Self>) -> crate::ui::menu::Items {
         use crate::shell::servers::{Servers, host_of};
         let servers = cx.global::<Servers>().clone();
-        if !servers.servers.is_empty() {
-            self.ask_servers(false, cx);
-        }
-        let p = theme::palette(window);
         let workspaces = crate::shell::workspaces::Workspaces::get(cx).workspaces.clone();
         let swatch_colors: Vec<Rgba> = workspaces
             .iter()
@@ -231,6 +225,8 @@ impl Sidebar {
         let seen = self.seen.clone();
         let mac = cfg!(target_os = "macos");
         let key = move |i: usize| format!("{}{}", if mac { "⌘" } else { "Ctrl " }, i + 1);
+        let view = cx.entity().downgrade();
+        let installable = crate::screens::builder::builder_model(&self.store.read(cx).models).is_some();
         let items: crate::ui::menu::Items = std::rc::Rc::new(move || {
             let mut menu = crate::ui::menu::Menu::default();
             for (i, w) in workspaces.iter().enumerate() {
@@ -268,7 +264,7 @@ impl Sidebar {
                 } else {
                     offline_hint(seen.get(origin).copied())
                 };
-                let target = origin.to_string();
+                let (target, forget, name) = (origin.to_string(), origin.to_string(), s.name.clone());
                 menu = menu
                     .item(s.name.clone(), move |_, cx| {
                         crate::app::switch_place(target.clone(), cx)
@@ -276,7 +272,24 @@ impl Sidebar {
                     .icon(IconName::Server)
                     .hint(hint, !online)
                     .checked(here)
-                    .online(online);
+                    .online(online)
+                    .secondary(t!("servers.forget").into_owned(), move |window, cx| {
+                        let (origin, name) = (forget.clone(), name.clone());
+                        // The menu has closed; the dialog opens on the next turn, as the workspace edit does.
+                        let handle = window.window_handle();
+                        cx.defer(move |cx| {
+                            let _ = handle.update(cx, |_, window, cx| {
+                                crate::screens::settings::confirm_text(
+                                    window,
+                                    cx,
+                                    t!("servers.forgetTitle", name = name).into_owned(),
+                                    t!("servers.forgetBody").into_owned(),
+                                    t!("servers.forgetConfirm").into_owned(),
+                                    move |cx| crate::app::forget_place(origin.clone(), cx),
+                                )
+                            });
+                        });
+                    });
                 if i < 9 {
                     menu = menu.shortcut(key(i));
                 }
@@ -298,9 +311,30 @@ impl Sidebar {
                         crate::screens::settings::places::add_dialog,
                     )
                     .icon(IconName::Server);
+                // The Installer needs an AI to talk to you: without one the item isn't offered.
+                if installable {
+                    let view = view.clone();
+                    menu = menu
+                        .item(t!("servers.install").into_owned(), move |window, cx| {
+                            crate::screens::installer::start(view.clone(), window, cx)
+                        })
+                        .icon(IconName::Server);
+                }
             }
             menu.build()
         });
+        items
+    }
+
+    /// The foot's switcher (spec 023): the workspaces (swatch, name, "On this computer", ⌘N, the open one checked; a
+    /// right-click edits one), then the team servers (whether each answers), then New workspace… and Connect to a
+    /// server….
+    pub(crate) fn place_picker(&mut self, folded: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if !cx.global::<crate::shell::servers::Servers>().servers.is_empty() {
+            self.ask_servers(false, cx);
+        }
+        let p = theme::palette(window);
+        let items = self.place_items(p, cx);
         // Where you work now: the workspace's swatch and name, or the team server's mark and name; the list opens upward.
         let here = crate::app::current_place(cx);
         let name = crate::app::place_name(&here, cx);
@@ -1095,7 +1129,7 @@ impl Sidebar {
             } else {
                 space::X3
             }))
-            .pt(px(crate::ui::header::TOP)) // clears the traffic lights; the title strip shares it
+            .pt(px(crate::ui::header::TOP + space::X3)) // clears the traffic lights with room to breathe (owner, 2026-11-25)
             .bg(theme::frame(p))
             .text_color(p.text_secondary)
             .child(
@@ -1317,6 +1351,36 @@ mod tests {
             })
         });
         open
+    }
+
+    #[gpui_kit::test]
+    async fn the_picker_offers_forget_for_a_server_and_install_on_this_computer(cx: &mut TestAppContext) {
+        let open = open(cx, vec![], vec![]);
+        let model: crate::net::types::ModelInfo = serde_json::from_value(json!({
+            "id": "claude-cli/sonnet", "provider": "claude-cli", "kind": "subscription", "available": true,
+            "hint": "", "name": null, "note": null
+        }))
+        .expect("a model");
+        let sidebar = open.sidebar.clone();
+        let labels = cx.update(|cx| {
+            Servers::update(cx, |s| s.add("https://team.example.com"));
+            sidebar.update(cx, |s, cx| {
+                s.store.update(cx, |st, _| st.models = vec![model.clone()]);
+            });
+            let items = sidebar.update(cx, |s, cx| s.place_items(crate::theme::current(), cx));
+            crate::ui::menu::labels(&items())
+        });
+        let forget = rust_i18n::t!("servers.forget").into_owned();
+        assert!(
+            labels
+                .iter()
+                .any(|(l, s)| l.contains("team.example.com") && s.as_deref() == Some(forget.as_str())),
+            "a server row carries Forget: {labels:?}"
+        );
+        assert!(
+            labels.iter().any(|(l, _)| *l == rust_i18n::t!("servers.install")),
+            "this computer is offered the Installer: {labels:?}"
+        );
     }
 
     #[gpui_kit::test]

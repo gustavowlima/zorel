@@ -45,15 +45,16 @@ const CLOSED_DAYS: f64 = 7.;
 const COLUMN_CAP: usize = 20;
 /// How long the "columns move by themselves" hint stays after a refused drop.
 const REFUSED_HINT_SECS: u64 = 4;
+/// How long the "task created" notice stays.
+const CREATED_TOAST_SECS: u64 = 6;
 
 pub enum TasksEvent {
     Navigate(Route),
 }
 
 /// The chat a row opens.
-/// A board column (Quadro), and an empty one folded to a strip.
+/// A board column (Quadro): always this wide, empty or not.
 const BOARD_COL_W: f32 = 280.;
-const BOARD_STRIP_W: f32 = 40.;
 
 fn to_chat(id: String) -> TasksEvent {
     TasksEvent::Navigate(Route::Chat { id, at: None })
@@ -69,7 +70,9 @@ impl crate::app::Screen for Tasks {
     fn route(TasksEvent::Navigate(route): &TasksEvent) -> &Route {
         route
     }
-    fn refresh(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The screen takes the keys (N: Nova tarefa) when it opens.
+        self.focus.focus(window, cx);
         self.refresh(cx);
     }
 }
@@ -101,6 +104,10 @@ pub struct Tasks {
     drag_from: Option<bool>,
     /// The last refused drop: the card that springs back, and a count that replays its spring and times the hint.
     refused: Option<(String, u32)>,
+    /// The screen's own focus: N opens Nova tarefa only when it holds it (not in a field or a dialog).
+    focus: FocusHandle,
+    /// The last task made by hand, and a count that times its notice.
+    created: Option<(Task, u32)>,
 }
 
 /// A card being dragged on the board: the task and whether it comes from Concluídas.
@@ -135,7 +142,77 @@ impl Tasks {
             suggest_failed: false,
             drag_from: None,
             refused: None,
+            focus: cx.focus_handle(),
+            created: None,
         }
+    }
+
+    /// Nova tarefa: the dialog, from the Canal filter's channel; `start` is Começar agora.
+    fn new_task(&mut self, start: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.entity().downgrade();
+        let created: crate::screens::task_new::Created = Rc::new(move |task, _, cx| {
+            let _ = view.update(cx, |this, cx| this.created(task, cx));
+        });
+        crate::screens::task_new::open(self.store.clone(), self.channel.clone(), start, created, window, cx);
+    }
+
+    /// The notice after a task was made: "started" with Abrir (its chat), or "added to Na fila" with Iniciar. It goes
+    /// by itself; nothing navigates unasked.
+    fn created(&mut self, task: Task, cx: &mut Context<Self>) {
+        let n = self.created.as_ref().map_or(0, |(_, n)| n + 1);
+        self.created = Some((task, n));
+        self.store.update(cx, |s, cx| s.reload_tasks(cx));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(CREATED_TOAST_SECS))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.created.as_ref().is_some_and(|(_, at)| *at == n) {
+                    this.created = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn created_toast(&self, p: &Palette, cx: &mut Context<Self>) -> Option<Div> {
+        let (task, _) = self.created.clone()?;
+        let (text, action) = match task.task_chat_id {
+            Some(chat) => (
+                t!("tasks.new.started").into_owned(),
+                Button::new("task-created-open", t!("tasks.new.open").into_owned()).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.created = None;
+                        cx.emit(to_chat(chat.clone()));
+                    },
+                )),
+            ),
+            None => (
+                t!("tasks.new.planned").into_owned(),
+                Button::new("task-created-start", t!("tasks.begin").into_owned()).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.created = None;
+                        let path = format!("/api/tasks/{}/start", task.id);
+                        this.store.update(cx, |s, cx| {
+                            s.write(crate::state::store::Method::Post, path, json!({}), cx).detach()
+                        });
+                        cx.notify();
+                    },
+                )),
+            ),
+        };
+        Some(layout::toast(p, text, action))
+    }
+
+    /// The primary "Nova tarefa" button (the top bar and the empty state).
+    fn new_button(id: &'static str, cx: &mut Context<Self>) -> Button {
+        Button::new(id, t!("tasks.new.button").into_owned())
+            .icon(IconName::Plus)
+            .variant(Variant::Primary)
+            .size(Size::Sm)
+            .on_click(cx.listener(|this, _, window, cx| this.new_task(true, window, cx)))
     }
 
     /// Reads the tasks and the suggestions again (the screen was opened).
@@ -359,7 +436,22 @@ impl Tasks {
             .children(filters)
             .child(body)
             .children(suggestions);
-        div().id("tasks").size_full().overflow_y_scroll().child(column)
+        let toast = self.created_toast(p, cx);
+        div()
+            .id("tasks-screen")
+            .relative()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                let m = &e.keystroke.modifiers;
+                let plain = !(m.control || m.alt || m.platform || m.function);
+                if e.keystroke.key == "n" && plain && this.focus.is_focused(window) {
+                    cx.stop_propagation();
+                    this.new_task(true, window, cx);
+                }
+            }))
+            .child(div().id("tasks").size_full().overflow_y_scroll().child(column))
+            .children(toast)
     }
 
     /// Canal and Agente, then how many are open and Lista / Quadro.
@@ -466,6 +558,7 @@ impl Tasks {
                     }),
             )
             .child(switch)
+            .child(Self::new_button("tasks-new", cx))
     }
 
     /// The list: one card of rows per state that has any, in priority order; Todas adds the closed ones.
@@ -492,6 +585,7 @@ impl Tasks {
                     window,
                     cx,
                 )
+                .child(Self::new_button("tasks-empty-new", cx))
                 .into_any_element()
             } else {
                 crate::ui::skeleton::rows("tasks-sk", 3, window, cx).into_any_element()
@@ -546,8 +640,8 @@ impl Tasks {
             .into_any_element()
     }
 
-    /// The board: a column per open state and Concluídas; an empty one is a thin strip with its name written down
-    /// it. Cards move only to and from Concluídas (the live columns follow what the agents do): while a card is dragged
+    /// The board: a column per open state and Concluídas; every one shows at full width, an empty one with a dashed
+    /// "Nenhuma tarefa". Cards move only to and from Concluídas (the live columns follow what the agents do): while a card is dragged
     /// the column that takes it is outlined and the others dim with "Muda sozinha"; a drop on one of those springs the
     /// card back and shows why for a few seconds. A column draws at most 20 cards, then "Ver todas" (the list).
     fn board(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -590,33 +684,7 @@ impl Tasks {
             let title = t!(format!("tasks.group.{}", state.key())).into_owned();
             // While dragging: this column takes the card (outlined) or moves by itself (dimmed).
             let takes = drag_from.map(|from| from != done);
-            let column = if cards.is_empty() {
-                // A strip: the dot, the count and its name written down it, a letter a line.
-                div()
-                    .id(id)
-                    .aria_label(title.clone())
-                    .flex_none()
-                    .w(px(BOARD_STRIP_W))
-                    .py(px(space::X2))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(space::X2))
-                    .rounded(px(crate::theme::tokens::RADIUS_CARD))
-                    .bg(p.bg_surface)
-                    .child(task_row::state_dot(p, state))
-                    .child(div().type_step(Step::Label).text_color(p.text_muted).child("0"))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .type_step(Step::Label)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.text_muted)
-                            .children(title.chars().map(|c| div().child(c.to_string()))),
-                    )
-            } else {
+            let column = {
                 div()
                     .id(id)
                     .flex_none()
@@ -639,6 +707,21 @@ impl Tasks {
                                     .child(title),
                             )
                             .child(layout::count_pill(p, total))
+                            // Na fila alone takes a new task by hand: planned, Começar agora off.
+                            .when(state == TaskState::Queued, |d| {
+                                d.child(
+                                    div().ml_auto().child(
+                                        Button::icon_only(
+                                            "tasks-col-queued-new",
+                                            IconName::Plus,
+                                            t!("tasks.new.addQueued").into_owned(),
+                                        )
+                                        .variant(Variant::Ghost)
+                                        .size(Size::Sm)
+                                        .on_click(cx.listener(|this, _, window, cx| this.new_task(false, window, cx))),
+                                    ),
+                                )
+                            })
                             .when(takes == Some(false), |d| {
                                 d.child(
                                     div()
@@ -650,6 +733,21 @@ impl Tasks {
                             }),
                     )
                     .children(cards)
+                    .when(total == 0, |d| {
+                        d.child(
+                            div()
+                                .py(px(space::X5))
+                                .flex()
+                                .justify_center()
+                                .rounded(px(crate::theme::tokens::RADIUS_CARD))
+                                .border_1()
+                                .border_dashed()
+                                .border_color(p.border)
+                                .type_size(Step::Small)
+                                .text_color(p.text_dim)
+                                .child(t!("tasks.columnEmpty").into_owned()),
+                        )
+                    })
                     .when(total > COLUMN_CAP, |d| {
                         d.child(
                             Button::new(

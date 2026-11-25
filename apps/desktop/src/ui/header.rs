@@ -91,8 +91,8 @@ impl RenderOnce for Header {
             .items_center()
             .gap(px(space::X2_5))
             .h(px(HEIGHT))
-            .px(px(space::X3)) // set back from the card's edge
-            .pl(px(space::X3 + self.inset))
+            .pr(px(space::X3))
+            .pl(px(self.inset)) // the card's left edge (the sidebar ends there)
             .when_some(self.nav, |h, nav| h.child(div().flex_none().child(nav)))
             .child(
                 div()

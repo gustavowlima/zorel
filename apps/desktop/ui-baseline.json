@@ -329,7 +329,7 @@
     "px(crate::ui::collapse::GUTTER)": 1,
     "px(crate::ui::header::LOGO)": 1,
     "px(crate::ui::header::ROW)": 1,
-    "px(crate::ui::header::TOP)": 1,
+    "px(crate::ui::header::TOP + space::X3)": 1,
     "px(if closed { -90. } else { 0. })": 1,
     "px(if folded { (RAIL_WIDTH - RAIL_ITEM) / 2. } else { space::X3 })": 1,
     "px(if folded { RAIL_WIDTH } else { OPEN_WIDTH })": 1,
@@ -350,8 +350,7 @@
     "px(8.)": 1
   },
   "src/screens/tasks.rs": {
-    "px(BOARD_COL_W)": 2,
-    "px(BOARD_STRIP_W)": 1
+    "px(BOARD_COL_W)": 2
   },
   "src/screens/terminal.rs": {
     "px(cell_w * (cols.end - cols.start) as f32)": 1,
@@ -431,7 +430,7 @@
   "src/ui/header.rs": {
     "px(420.)": 1,
     "px(HEIGHT)": 1,
-    "px(space::X3 + self.inset)": 1
+    "px(self.inset)": 1
   },
   "src/ui/icon.rs": {
     "px(size)": 1

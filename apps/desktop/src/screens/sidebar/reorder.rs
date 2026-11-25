@@ -112,26 +112,53 @@ impl Sidebar {
         cx.notify();
     }
 
-    /// The places' ids in the person's order (new places at the end).
+    /// The places' ids in the person's order (a place the saved order lacks sits after its default predecessor).
     pub(super) fn place_order(&self, cx: &App) -> Vec<String> {
-        let mut ids: Vec<String> = Prefs::get(cx)
-            .places
-            .iter()
-            .filter(|id| PLACES.iter().any(|p| p.id == id.as_str()))
-            .cloned()
-            .collect();
-        let missing: Vec<String> = PLACES
-            .iter()
-            .map(|p| p.id.to_string())
-            .filter(|p| !ids.contains(p))
-            .collect();
-        ids.extend(missing);
-        ids
+        let defaults: Vec<&str> = PLACES.iter().map(|p| p.id).collect();
+        merge_places(&Prefs::get(cx).places, &defaults)
     }
 
     pub(super) fn put_order(store: &WeakEntity<Store>, path: &'static str, body: serde_json::Value, cx: &mut App) {
         let _ = store.update(cx, |s, cx| {
             s.write(crate::state::store::Method::Put, path, body, cx).detach()
         });
+    }
+}
+
+/// The saved order without unknown ids, with each missing place inserted right after the place that precedes it in
+/// `defaults` (at the start when nothing precedes it), so a new place shows where it belongs and not at the end.
+pub(super) fn merge_places(saved: &[String], defaults: &[&str]) -> Vec<String> {
+    let mut ids: Vec<String> = saved
+        .iter()
+        .filter(|id| defaults.contains(&id.as_str()))
+        .cloned()
+        .collect();
+    for (i, id) in defaults.iter().enumerate() {
+        if ids.iter().any(|s| s == id) {
+            continue;
+        }
+        let at = defaults[..i]
+            .iter()
+            .rev()
+            .find_map(|prev| ids.iter().position(|s| s == prev))
+            .map_or(0, |p| p + 1);
+        ids.insert(at, id.to_string());
+    }
+    ids
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::merge_places;
+
+    #[test]
+    fn a_place_missing_from_the_saved_order_lands_after_its_default_predecessor() {
+        let defaults = ["home", "tasks", "agenda", "inbox", "agents"];
+        let saved: Vec<String> = ["home", "inbox", "agents", "gone"].map(String::from).to_vec();
+        assert_eq!(
+            merge_places(&saved, &defaults),
+            ["home", "tasks", "agenda", "inbox", "agents"]
+        );
+        assert_eq!(merge_places(&[], &defaults), defaults);
     }
 }
