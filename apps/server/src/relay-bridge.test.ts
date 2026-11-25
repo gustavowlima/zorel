@@ -139,6 +139,12 @@ describe("the signature of a phone's request", () => {
     const channel = await open(w)
     expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)?.status).toBe(200)
   })
+  test("a phone is a member of this computer: an admin route is refused, even as a read", async () => {
+    const w = world()
+    const channel = await open(w)
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/keys"))))!)?.status).toBe(403)
+    expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(get("/api/chats"))))!)?.status).toBe(200)
+  })
 })
 
 describe("a new phone's claim", () => {
