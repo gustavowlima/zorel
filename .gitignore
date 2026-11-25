@@ -21,3 +21,6 @@ apps/mobile/.expo/web/
 
 # Rust (spec 019)
 target/
+
+# Wrangler local variables (may hold secrets)
+.dev.vars
