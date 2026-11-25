@@ -9,7 +9,7 @@ type Leaf = string | Plural
 type Tree = { readonly [key: string]: Leaf | Tree }
 export type Messages = typeof en
 
-// "chat.send", "inbox.title"… only keys that exist compile.
+// "chat.send", "inbox.empty"… only keys that exist compile.
 type Paths<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends Leaf ? `${P}${K}` : Paths<T[K], `${P}${K}.`>
 }[keyof T & string]

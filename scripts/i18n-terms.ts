@@ -38,10 +38,19 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
       "mobile.work.prTitle",
       "mobile.work.pushTitle.",
       "mobile.work.switchBody",
-      "mobile.work.uncommitted."
+      "mobile.work.uncommitted.",
+      "mobile.work.commitFiles.",
+      "mobile.work.commitNote",
+      "mobile.work.commitNoteIos",
+      "mobile.work.commitsCount.",
+      "mobile.work.notCommitted",
+      "mobile.work.prNumber",
+      "mobile.work.pushCommits.",
+      "worktrees.ahead.",
+      "worktrees.behind."
     ],
     terms: ["commit", "pull request"],
-    why: "the phone's Git sheet (Work › Git, and the menu entry that opens it): the desktop's Git panel on the phone"
+    why: "the phone's Git sheet (Work › Git, and the menu entry that opens it) and the channel's Worktrees tab: Git's own words, shown only with Git"
   },
   {
     keys: ["providers.names.gemini", "model.providers.gemini-cli", "providers.cliInstallHints.gemini"],
@@ -49,6 +58,11 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
     why: "a product's name (Gemini CLI) and its install command"
   },
   { keys: ["skills.nativeHint"], terms: ["skill"], why: "a file path (~/.claude/skills)" },
+  {
+    keys: ["mobile.menu.pending", "mobile.pending.", "notifications.", "nav.notifications", "nav.needsYou"],
+    terms: ["notificações"],
+    why: "the place that replaced Pendências is named Notificações (spec 030, owner decision D9)"
+  },
   { keys: ["workspaces."], terms: ["workspace"], why: "the feature's own name (spec 023, owner decision 1: Workspace)" },
   { keys: ["mcp.urlHint"], terms: ["mcp"], why: "inside the custom connector form (dev tools), where the address is an MCP server's" },
   {
@@ -70,7 +84,8 @@ export const KEPT: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonl
       "usage.tokens",
       "usage.tokensInOut",
       "usage.totalTokens",
-      "usage.unpricedTokens"
+      "usage.unpricedTokens",
+      "usage.chart.tokens"
     ],
     terms: ["token"],
     why: "the provider's unit next to a number (Usage's details, Context, a run's size)"
@@ -86,7 +101,7 @@ export function terms(catalog: Record<string, unknown>): Terms {
     if (typeof node === "string") {
       const text = node.replace(/%?\{[^}]*\}/g, " ")
       const found = new Set([...text.matchAll(JARGON)].map((m) => term(m[0])).filter((t) => !kept(path, t)))
-      if (!/notif/i.test(path)) for (const m of text.matchAll(NOTICES)) found.add(term(m[0]))
+      if (!/notif/i.test(path)) for (const m of text.matchAll(NOTICES)) if (!kept(path, term(m[0]))) found.add(term(m[0]))
       if (found.size) out[path] = [...found].sort()
     } else if (node && typeof node === "object") {
       for (const [k, v] of Object.entries(node)) walk(v, path ? `${path}.${k}` : k)
