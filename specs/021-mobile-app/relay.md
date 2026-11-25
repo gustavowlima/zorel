@@ -46,7 +46,7 @@ it was given, which is how the server-mode claim already checks a server. So the
 - At the start of each socket the phone and the server run an ECDH handshake on P-256 (the curve the phone's device key
   already uses, `apps/mobile/src/pairing.ts`). The server proves itself with its identity key, which the phone checks
   against `fp` from the invite. The phone is the device the server already knows (`devices.ts`).
-- Every frame after the handshake is sealed with AES-256-GCM under the session key. The relay forwards ciphertext.
+- Every frame after the handshake is sealed with ChaCha20-Poly1305 under the session key (`seal.ts`). The relay forwards ciphertext.
 - Without this the relay reads every API body (chats, approvals). `spec.md` says the relay carries no content; this is
   what keeps that true for live traffic.
 
