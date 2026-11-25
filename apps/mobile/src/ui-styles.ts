@@ -27,6 +27,8 @@ export const styles = StyleSheet.create({
   noticeAction: { minHeight: size.touch, justifyContent: "center" },
   sheetBack: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
   sheet: { backgroundColor: color.raised, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingHorizontal: margin.list, paddingTop: space.s, gap: space.m },
+  sheetHead: { alignItems: "center", justifyContent: "center", minHeight: 28 },
+  sheetLead: { position: "absolute", left: 0 },
   grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: color.borderStrong, marginBottom: space.s },
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: space.m },
   skeletonFace: { width: face.xl, height: face.xl, borderRadius: face.xl / 2, backgroundColor: color.surface },

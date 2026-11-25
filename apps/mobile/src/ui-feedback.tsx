@@ -30,7 +30,8 @@ export function Notice({ text, tone = "warning", action }: { text: string; tone?
 const NOTICE = { danger: color.danger, warning: color.warning, info: color.accentText } as const
 
 // A sheet from the bottom: the screen behind dims, a tap outside or the Android Back closes it, focus stays inside.
-export function Sheet({ open, onClose, title, closeLabel, children }: { open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode }) {
+// `leading` is an optional text action at the header's left (the "Cancelar" of a form sheet); the title then centers.
+export function Sheet({ open, onClose, title, closeLabel, leading, children }: { open: boolean; onClose: () => void; title: string; closeLabel: string; leading?: { label: string; onPress: () => void }; children: ReactNode }) {
   const insets = useSafeAreaInsets()
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -38,9 +39,18 @@ export function Sheet({ open, onClose, title, closeLabel, children }: { open: bo
         <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + space.l }]}>
           <View style={styles.grabber} />
-          <T kind="title" strong="semibold" accessibilityRole="header">
-            {title}
-          </T>
+          <View style={leading && styles.sheetHead}>
+            {leading && (
+              <Pressable accessibilityRole="button" accessibilityLabel={leading.label} hitSlop={space.m} onPress={leading.onPress} style={styles.sheetLead}>
+                <T kind="body" tone="accentText">
+                  {leading.label}
+                </T>
+              </Pressable>
+            )}
+            <T kind="title" strong="semibold" accessibilityRole="header">
+              {title}
+            </T>
+          </View>
           {children}
         </View>
       </View>

@@ -8,7 +8,7 @@ import type { WorkStep } from "@zorel/contracts/events"
 import { formatDuration, formatTime, type MessageKey, t } from "@zorel/i18n"
 import { type ReactNode, useState } from "react"
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native"
-import { Face, type FaceState, toneOf } from "./face.tsx"
+import { Face, toneOf } from "./face.tsx"
 import { Chevron, Dot } from "./icons.tsx"
 import { Markdown } from "./markdown.tsx"
 import { useReducedMotion } from "./motion.ts"
@@ -27,9 +27,14 @@ const hueOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => {
 }
 
 // The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.
-export function Bubble({ text, files, failed = false, onRetry }: { text: string; files?: ReadonlyArray<string> | undefined; failed?: boolean; onRetry?: () => void }) {
+export function Bubble({ text, files, failed = false, onRetry, author }: { text: string; files?: ReadonlyArray<string> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined }) {
   return (
-    <View style={styles.mine}>
+    <View style={[styles.mine, author !== undefined && styles.theirs]}>
+      {author !== undefined && (
+        <T kind="small" strong="medium" tone="secondary" accessibilityLabel={t("mobile.chat.author", { name: author })}>
+          {author}
+        </T>
+      )}
       <View style={[styles.bubble, failed && styles.faded]}>
         <T kind="body" selectable>
           {text}
@@ -166,30 +171,9 @@ function Fold({ label, tail, failed, working = false, rows }: { label: string; t
   )
 }
 
-// The top's crew: the chat's faces overlapped, with an amber dot when someone waits on the person and a blue one while
-// someone works. The screen reader hears who and what.
-const CREW_DOT: Record<Exclude<FaceState, "done">, string | undefined> = { idle: undefined, working: color.accent, waiting: color.warning }
-const CREW_MAX = 3
-export function Crew({ members, agents, state }: { members: ReadonlyArray<Agent>; agents: ReadonlyArray<Agent>; state: "idle" | "working" | "waiting" }) {
-  if (!members.length) return null
-  const dot = CREW_DOT[state]
-  const word = state === "idle" ? "" : `, ${t(state === "waiting" ? "mobile.chat.waitingYou" : "activity.working")}`
-  return (
-    <View style={styles.crew} accessible accessibilityLabel={`${members.map((a) => a.name).join(", ")}${word}`}>
-      {members.slice(0, CREW_MAX).map((a, i) => (
-        <View key={a.id} style={[styles.crewFace, i > 0 && styles.crewOverlap]}>
-          <Face tone={toneOf(a, agents)} size={face.m} />
-        </View>
-      ))}
-      {dot && <View style={[styles.crewDot, { backgroundColor: dot }]} />}
-    </View>
-  )
-}
-
-const RING = 1.5
-const DOT = 9
 const styles = StyleSheet.create({
   mine: { alignItems: "flex-end", gap: space.xs },
+  theirs: { alignItems: "flex-start" }, // another person's message in a shared channel: on the left, named
   bubble: { maxWidth: "92%", paddingHorizontal: space.m + 2, paddingVertical: space.s + 2, backgroundColor: color.controlActive, borderRadius: radius.bubble, borderBottomRightRadius: radius.bubbleTail },
   faded: { opacity: 0.6 },
   files: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s, maxWidth: "92%" },
@@ -205,9 +189,5 @@ const styles = StyleSheet.create({
   foldWrap: { gap: space.s, alignItems: "flex-start", marginTop: space.xs },
   fold: { flexDirection: "row", alignItems: "center", gap: 6, height: FOLD_H, maxWidth: "100%", paddingLeft: space.s, paddingRight: space.s + 2, marginLeft: -space.s, borderRadius: radius.round },
   steps: { gap: space.xs, paddingLeft: space.m, paddingVertical: space.xs, borderLeftWidth: 1, borderLeftColor: color.borderStrong, marginLeft: space.xs },
-  step: { flexDirection: "row", alignItems: "center", gap: space.s },
-  crew: { flexDirection: "row", alignItems: "center", height: size.touch, paddingHorizontal: 6 },
-  crewFace: { borderRadius: radius.round, borderWidth: RING, borderColor: color.canvas },
-  crewOverlap: { marginLeft: -space.s },
-  crewDot: { position: "absolute", left: face.m - space.xs, top: space.s, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: color.canvas }
+  step: { flexDirection: "row", alignItems: "center", gap: space.s }
 })

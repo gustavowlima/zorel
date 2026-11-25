@@ -55,12 +55,12 @@ function SettingsList() {
   const version = versionLine()
   return (
     <PlaceScreen>
-      <PlaceTop title={t("mobile.settings.title")} place="settings" />
+      <PlaceTop title={t("mobile.settings.title")} />
       <PlaceScroll>
         <Section title={t("mobile.settings.connection")} />
         <Card divided inset={space.l}>
           <Row
-            title={team}
+            title={team.name}
             sub={t("mobile.settings.computerSub", { server })}
             trailing={
               <>

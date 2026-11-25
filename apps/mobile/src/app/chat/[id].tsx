@@ -1,7 +1,10 @@
 // A conversation, live (frame 06; design spec §5.5; plan M2): the history, then `subscribeChat` folded with the same reducer as
 // the web (@zorel/contracts/chat-state). Replies come in with a blue cursor and their work folded into one line; the
 // box says "Message {name}", "Who answers?" picks someone else, and while someone works the button stops their reply
-// (`interrupt`). What waits on the person sits over the box as one card, "1 of 2", the next one peeking behind it. Coming back to the front reconnects (link.tsx) and the snapshot replaces the state; a message the
+// (`interrupt`). What waits on the person sits over the box as one stacked tray, "1 of 2" with arrows, the next one
+// peeking behind it (spec 030), never as cards in the timeline. The top is icons only (D14): back, the Zorel mark (the
+// menu page) and the channel's options (an amber dot when something here waits on you). Coming back to the front
+// reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
 import { type Agent, type Chat, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
@@ -14,22 +17,22 @@ import * as ImagePicker from "expo-image-picker"
 import { useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native"
-import { ChatMenu, ChatMoreButton } from "../../chat-menu.tsx"
-import { Bubble, Crew, LiveReply, Reply } from "../../chat-message.tsx"
+import { ChannelOptionsButton } from "../../chat-menu.tsx"
+import { Bubble, LiveReply, Reply } from "../../chat-message.tsx"
 import { openChat, placeName } from "../../chats.tsx"
 import { type Attaching, Composer } from "../../composer.tsx"
-import { MemoryCard, RequestCard, WaitCard } from "../../decide.tsx"
+import { MemoryCard, RequestCard, type TrayNav, WaitCard } from "../../decide.tsx"
 import { type MoreAction, MoreSheet, SkillsSheet } from "../../more.tsx"
 import { KeptCard, NoteLineView } from "../../notes.tsx"
-import { usePending } from "../../pending.tsx"
+import { usePending, useWhoDecides } from "../../pending.tsx"
 import { useLink } from "../../link.tsx"
-import { BackTop } from "../../nav.tsx"
-import { consolidateChat, createChat, listChats, listMemories, listMessages, listProjects, type Picked, TooBig, uploadAttachment } from "../../server.ts"
+import { BackTop, MarkButton } from "../../nav.tsx"
+import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, TooBig, uploadAttachment } from "../../server.ts"
 import { color, margin, radius, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows } from "../../ui-feedback.tsx"
 import { styles as ui } from "../../ui-styles.ts"
 import { T } from "../../ui-text.tsx"
-import { addressed, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, questionOptions, skillsFor, skillToken, unechoed } from "../../view.ts"
+import { addressed, agentName, membersOf, mergeMessages, type NoteLine, noteLine, type Outgoing, personName, questionOptions, skillsFor, skillToken, unechoed, waitingOn } from "../../view.ts"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
@@ -37,7 +40,6 @@ const SEND_TIMEOUT_MS = 15_000
 type Item =
   | { key: string; kind: "message"; message: Message }
   | { key: string; kind: "outgoing"; out: Outgoing }
-  | { key: string; kind: "approvals"; approvals: ReadonlyArray<Approval> }
   | { key: string; kind: "live"; live: LiveTurn }
   | { key: string; kind: "note"; line: NoteLine }
   | { key: string; kind: "kept"; memory: { id: string; scope: string; text: string } }
@@ -45,7 +47,7 @@ type Item =
 
 export default function Conversation() {
   const { id, first, from, fill } = useLocalSearchParams<{ id: string; first?: string; from?: string; fill?: string }>()
-  const { device, live, agents, state: link, report, chatsChanged } = useLink()
+  const { device, live, agents, team, state: link, report, chatsChanged } = useLink()
   const pending = usePending()
   const [chat, setChat] = useState<Chat | undefined>(undefined)
   const [history, setHistory] = useState<ReadonlyArray<Message>>([])
@@ -60,8 +62,6 @@ export default function Conversation() {
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [skills, setSkills] = useState<ReadonlyArray<Memory>>([])
   const [notice, setNotice] = useState<string | undefined>(undefined)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [project, setProject] = useState<{ name: string; hasFolder: boolean } | undefined>(undefined)
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
@@ -75,18 +75,6 @@ export default function Conversation() {
     }, report)
     listMessages(device, id).then(setHistory, report)
   }, [device, id, report, chatsChanged])
-
-  // The project: its name under the title, and Work (the •••) only when it has a folder.
-  useEffect(() => {
-    if (!device || !chat?.projectId) return setProject(undefined)
-    listProjects(device).then(
-      (all) => {
-        const found = all.find((p) => p.id === chat.projectId)
-        setProject(found ? { name: found.name, hasFolder: !!found.path } : undefined)
-      },
-      () => setProject(undefined)
-    )
-  }, [device, chat?.projectId])
 
   // Opened from Work ("Ask {agent} …"): the box starts with it, not sent.
   useEffect(() => {
@@ -106,7 +94,7 @@ export default function Conversation() {
   // Say when a reply finished (the screen reader, politely): the replies that just stopped being live.
   const lives = useRef<ReadonlyArray<LiveTurn>>([])
   useEffect(() => {
-    for (const l of lives.current) if (!fold.lives.some((x) => x.turnId === l.turnId)) AccessibilityInfo.announceForAccessibility(t("mobile.chat.finished", { name: nameOf(l.agentId, agents) }))
+    for (const l of lives.current) if (!fold.lives.some((x) => x.turnId === l.turnId)) AccessibilityInfo.announceForAccessibility(t("mobile.chat.finished", { name: agentName(agents, l.agentId) }))
     lives.current = fold.lives
   }, [fold.lives, agents])
 
@@ -116,7 +104,7 @@ export default function Conversation() {
   const chosen = picked && members.some((a) => a.id === picked.id) ? picked : lead
   const working = fold.lives.length > 0 || fold.pending > 0
   const newest = fold.lives[fold.lives.length - 1]
-  const busyName = nameOf(newest?.agentId ?? chosen?.id ?? null, agents)
+  const busyName = agentName(agents, newest?.agentId ?? chosen?.id)
 
   const send = useCallback(
     (out: Outgoing) => {
@@ -135,7 +123,7 @@ export default function Conversation() {
   const compose = useCallback(
     (text: string) => {
       // The files that finished uploading go with it; files alone still say something.
-      const ready = files.filter((f) => f.state === "ready" && f.id)
+      const ready = files.flatMap((f) => (f.state === "ready" && f.id ? [{ id: f.id, name: f.name }] : []))
       const body = text || (ready.length ? t("composer.seeAttachments") : "")
       if (!body) return
       send({
@@ -144,7 +132,7 @@ export default function Conversation() {
         at: Date.now(),
         state: "sending",
         seen: messages.filter((m) => m.role === "user").map((m) => m.id),
-        attachmentIds: ready.map((f) => f.id as string),
+        attachmentIds: ready.map((f) => f.id),
         files: ready.map((f) => f.name)
       })
       setFiles([])
@@ -189,7 +177,7 @@ export default function Conversation() {
     else if (action === "skill") setSkillsOpen(true)
     else if (action === "summarize" && device && id) consolidateChat(device, id).then(() => setNotice(t("mobile.box.summarized")), report)
     else if (action === "newChat" && device && lead && chat?.projectId)
-      createChat(device, lead, chat.projectId).then((c) => openChat(c.id, "recent"), report)
+      createChat(device, { agent: lead, projectId: chat.projectId }).then((c) => openChat(c.id, "recent"), report)
   }
   const openMore = () => {
     setMoreOpen(true)
@@ -220,28 +208,26 @@ export default function Conversation() {
     })
     const out = timeline.sort((a, b) => a.at - b.at).map((x) => x.item)
     for (const o of unechoed(outbox, messages)) out.push({ key: o.clientId, kind: "outgoing", out: o })
-    // Everything waiting on the person is one stack: the first card, "1 of N".
-    if (fold.approvals.length) out.push({ key: `approvals-${fold.approvals[0]!.id}`, kind: "approvals", approvals: fold.approvals })
     for (const m of proposed) out.push({ key: `proposed-${m.id}`, kind: "proposed", memory: m })
     for (const l of fold.lives) out.push({ key: l.turnId, kind: "live", live: l })
     return out.reverse() // the list is inverted: newest at the bottom, by the box
-  }, [messages, fold.notes, agents, outbox, fold.approvals, proposed, fold.lives])
+  }, [messages, fold.notes, agents, outbox, proposed, fold.lives])
 
-  const title = chat?.title || t("mobile.recent.untitled")
-  const people = members.map((a) => a.name).join(", ")
   const reconnecting = fold.ready && link !== "live"
-  const crew = fold.approvals.length ? "waiting" : working ? "working" : "idle"
+  // Only what this person may decide sits in the tray; the rest is a quiet line (spec 030 D5, D6).
+  const here = useMemo(() => (chat ? [chat] : undefined), [chat])
+  const { mine, others } = useWhoDecides(fold.approvals, here)
+  // A name on each message of another person, only in a shared channel.
+  const authorOf = (m: Message) => (chat?.visibility === "shared" && m.authorPersonId && m.authorPersonId !== team.me ? (personName(team.people, m.authorPersonId) ?? t("mobile.chat.someoneElse")) : undefined)
 
   return (
     <View style={styles.screen}>
       <BackTop
         place={placeName(from)}
-        title={title}
-        sub={project?.name ?? people}
         actions={
           <>
-            <Crew members={members} agents={agents} state={crew} />
-            {!gone && id ? <ChatMoreButton onPress={() => setMenuOpen(true)} /> : null}
+            <MarkButton />
+            {!gone && id ? <ChannelOptionsButton chatId={id} waiting={mine.length > 0} /> : null}
           </>
         }
       />
@@ -259,11 +245,17 @@ export default function Conversation() {
             inverted
             data={items}
             keyExtractor={(i) => i.key}
-            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} />}
+            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} authorOf={authorOf} />}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
         )}
+        {!gone && others.length > 0 && (
+          <T kind="small" tone="muted" style={styles.others} accessibilityLiveRegion="polite">
+            {t("mobile.chat.waitingOn", { names: waitingOn(others, team.people).join(", ") })}
+          </T>
+        )}
+        {!gone && mine.length > 0 && <Tray approvals={mine} agents={agents} />}
         {!gone && (
           <Composer
             placeholder={t("mobile.chat.placeholder", { name: chosen?.name ?? t("common.assistant") })}
@@ -283,22 +275,17 @@ export default function Conversation() {
       </KeyboardAvoidingView>
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={members} agents={agents} recommended={lead} chosen={chosen} onChoose={setPicked} />
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onPick={onMore} hasSkills={skills.length > 0} inProject={!!chat?.projectId} canAttach={files.length < MAX_ATTACHMENTS} />
-      {id ? <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} chatId={id} hasFolder={!!project?.hasFolder} /> : null}
       <SkillsSheet open={skillsOpen} onClose={() => setSkillsOpen(false)} skills={skills} onPick={(m) => setAppend({ text: `${skillToken(m)} ` })} />
     </View>
   )
 }
 
-const nameOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
-
-function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void }) {
+function Entry({ item, agents, lead, onRetry, authorOf }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void; authorOf: (m: Message) => string | undefined }) {
   switch (item.kind) {
     case "message":
-      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments.map((a) => a.name)} /> : <Reply message={item.message} agents={agents} />
+      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments.map((a) => a.name)} author={authorOf(item.message)} /> : <Reply message={item.message} agents={agents} />
     case "outgoing":
       return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
-    case "approvals":
-      return <Request approval={item.approvals[0]!} count={{ at: 1, of: item.approvals.length }} agents={agents} />
     case "note":
       return <NoteLineView line={item.line} />
     case "kept":
@@ -310,14 +297,27 @@ function Entry({ item, agents, lead, onRetry }: { item: Item; agents: ReadonlyAr
   }
 }
 
+// The stacked tray over the box: one decision at a time, "1 of N", arrows to the others. It keeps its place when one is
+// decided (the next slides into the same index).
+function Tray({ approvals, agents }: { approvals: ReadonlyArray<Approval>; agents: ReadonlyArray<Agent> }) {
+  const [at, setAt] = useState(0)
+  const i = Math.min(at, approvals.length - 1)
+  const tray: TrayNav = { at: i, of: approvals.length, go: setAt }
+  return (
+    <View style={styles.tray}>
+      <Request key={approvals[i]!.id} approval={approvals[i]!} tray={tray} agents={agents} />
+    </View>
+  )
+}
+
 // What waits on the person, inside the conversation: a request with Decline · Approve opening the decision sheet; a
 // question shows what was asked. Answering from the phone needs the server's signed answer (spec 021 M3, Back-end),
 // so it says to answer on the computer meanwhile.
-function Request({ approval: a, count, agents }: { approval: Approval; count: { at: number; of: number }; agents: ReadonlyArray<Agent> }) {
-  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} count={count} />
+function Request({ approval: a, tray, agents }: { approval: Approval; tray: TrayNav; agents: ReadonlyArray<Agent> }) {
+  if (a.kind !== "question") return <RequestCard approval={a} withFace={false} tray={tray} />
   const options = questionOptions(a)
   return (
-    <WaitCard head={t("mobile.chat.asksYou", { name: nameOf(a.agentId, agents) })} count={count}>
+    <WaitCard head={t("mobile.chat.asksYou", { name: agentName(agents, a.agentId) })} tray={tray}>
       <T kind="lead" strong="semibold" selectable>
         {a.preview ?? a.summary}
       </T>
@@ -341,6 +341,8 @@ function Request({ approval: a, count, agents }: { approval: Approval; count: { 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
+  tray: { paddingHorizontal: margin.list, paddingBottom: space.s },
+  others: { paddingHorizontal: margin.list, paddingBottom: space.s },
   list: { paddingHorizontal: margin.list, paddingVertical: space.s, gap: space.m },
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
   option: { paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border }

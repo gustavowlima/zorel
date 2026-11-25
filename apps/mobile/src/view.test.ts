@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message } from "@zorel/contracts"
+import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message, type Task } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, pendingCount, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, mayDecide, memberNames, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -174,9 +174,11 @@ describe("Pendências", () => {
     const list = [request("1"), request("2", { tool: "zorel_create_agent", agentId: "b" }), request("3", { tool: "zorel_create_agent", agentId: "a1" })]
     expect(needsYou(list, [ana, builder]).map((a) => a.id)).toEqual(["1", "3"])
   })
-  test("the menu counts requests, questions and memories waiting", () => {
-    expect(pendingCount([request("1"), request("2", { kind: "question" })], [{ state: "pending" }, { state: "active" }, { state: "pending" }])).toBe(4)
-    expect(pendingCount([], [])).toBe(0)
+  test("what waits lists requests and Sua vez tasks together, newest first", () => {
+    const task = { id: "t1", updatedAt: 5 } as unknown as Task
+    const items = waitingItems([request("1", { createdAt: 3 }), request("2", { createdAt: 9 })], [task])
+    expect(items.map((i) => `${i.kind}:${i.key}`)).toEqual(["approval:2", "yourTurn:t1", "approval:1"])
+    expect(waitingItems([], [])).toEqual([])
   })
   test("the server's words in the person's language, the summary when the catalog doesn't know them", () => {
     expect(phrase(undefined)).toBeUndefined()
@@ -255,5 +257,41 @@ describe("the box: @ and skills", () => {
     const list = [skill("u", "user"), skill("p", "project:p1"), skill("o", "project:p2"), skill("a", "agent:a1"), skill("f", "user", "forgotten"), skill("m", "user", "active", "fact")]
     expect(skillsFor(list, { projectId: "p1", agentIds: ["a1"] }).map((m: { id: string }) => m.id)).toEqual(["u", "p", "a"])
     expect(skillToken({ title: "Post de lançamento" })).toBe("$post-de-lancamento")
+  })
+})
+
+describe("shared channels", () => {
+  const owners = { people: [{ personId: "p1", role: "owner" as const }, { personId: "p2", role: "member" as const }] }
+  test("an approval goes to its requester", () => {
+    expect(mayDecide({ personId: "p2" }, "p2", owners)).toBe(true)
+    expect(mayDecide({ personId: "p1" }, "p2", owners)).toBe(false)
+  })
+  test("a routine's approval goes to the owners; one computer decides everything", () => {
+    expect(mayDecide({ personId: null }, "p1", owners)).toBe(true)
+    expect(mayDecide({ personId: null }, "p2", owners)).toBe(false)
+    expect(mayDecide({ personId: "p1" }, undefined, undefined)).toBe(true)
+  })
+  test("members list the people by name, then the agents", () => {
+    const people = [{ userId: "p1", name: "Ana" }, { userId: "p2", name: "Rui" }]
+    expect(memberNames(owners, people, ["Rex"])).toEqual(["Ana", "Rui", "Rex"])
+    expect(memberNames({ people: [] }, [], ["Rex"])).toEqual(["Rex"])
+  })
+  test("an agent's name, the assistant when it is gone", () => {
+    expect(agentName([{ id: "a1", name: "Ana" }], "a1")).toBe("Ana")
+    expect(agentName([], null)).toBe(agentName([], "x"))
+  })
+})
+
+describe("approvals that wait on me", () => {
+  const chats = [{ id: "c1", people: [{ personId: "p1", role: "owner" as const }] }] as unknown as Chat[]
+  const ap = (personId: string | null, chatId = "c1") => ({ personId, chatId })
+  test("mine = my own, or a routine's in a channel I own; the rest are others'", () => {
+    const list = [ap("p1"), ap("p2"), ap(null)]
+    expect(splitMine(list, "p1", chats)).toEqual({ mine: [list[0], list[2]], others: [list[1]] })
+    expect(splitMine(list, "p2", chats)).toEqual({ mine: [list[1]], others: [list[0], list[2]] })
+  })
+  test("a local server counts everything", () => {
+    const list = [ap("p1"), ap("p2")]
+    expect(splitMine(list, undefined, undefined)).toEqual({ mine: list, others: [] })
   })
 })

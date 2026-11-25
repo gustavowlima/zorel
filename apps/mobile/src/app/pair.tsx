@@ -16,11 +16,11 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { teamOf, useLink } from "../link.tsx"
 import { Logo } from "../logo.tsx"
-import { BubbleGlyph, Check, InboxGlyph } from "../icons.tsx"
-import { BackButton } from "../nav.tsx"
+import { BubbleGlyph, Check, ClockGlyph, InboxGlyph } from "../icons.tsx"
+import { BackButton, BackTop } from "../nav.tsx"
 import { claim, type Device, newSecretKey, type Pairing, PairingError, type PairingErrorCode, pairingCode, parseInviteLink, parsePairing, serverInfo, serverOrigin } from "../pairing.ts"
 import { needsWords, wordsFor } from "../pairing-words.ts"
-import { httpCall } from "../server.ts"
+import { httpCall, setSuggestionsSetting } from "../server.ts"
 import { color, logoSize, margin, radius, size, space } from "../theme.ts"
 
 // The scanner's square and its corner marks (frame 01).
@@ -34,7 +34,7 @@ import { Notice } from "../ui-feedback.tsx"
 import { styles as ui } from "../ui-styles.ts"
 import { MONO, T } from "../ui-text.tsx"
 
-type Step = "welcome" | "manual" | "check" | "invite" | "connecting" | "words" | "done"
+type Step = "welcome" | "manual" | "check" | "invite" | "connecting" | "words" | "done" | "suggest"
 type Problem = PairingErrorCode | "not_zorel" | "words_differ"
 const WAIT_S = 60
 
@@ -54,6 +54,15 @@ function phoneFacts(): { model?: string | undefined; os?: string | undefined } {
   } catch {
     return {}
   }
+}
+// The answer of the suggestions step goes to the computer, then Home opens either way.
+async function answerSuggestions(device: Device, enabled: boolean) {
+  try {
+    await setSuggestionsSetting(device, enabled)
+  } catch (e) {
+    console.warn("zorel: saving the suggestions choice failed", e)
+  }
+  router.replace("/")
 }
 const newDeviceId = () => [...getRandomBytes(12)].map((b) => b.toString(16).padStart(2, "0")).join("")
 const words = (p: Problem) => (p === "not_zorel" ? t("mobile.connect.notZorel") : p === "words_differ" ? t("mobile.connect.wordsDiffer") : t(`mobile.connect.error.${p}`))
@@ -245,7 +254,48 @@ export default function Connect() {
             ))}
           </ScrollView>
           <View style={styles.footer}>
-            <Button label={t("mobile.connect.start")} onPress={() => router.replace("/")} />
+            <Button label={t("mobile.connect.start")} onPress={() => setStep("suggest")} />
+          </View>
+        </View>
+      ),
+
+    // Frame 18b: the last question after "All set". Both answers go to the computer and on to Home; a failed write is
+    // only logged, because it can be changed later in Settings › Suggestions.
+    suggest: () =>
+      done && (
+        <View style={[styles.screen, { paddingBottom: insets.bottom + space.l }]}>
+          <BackTop place={t("mobile.connect.doneTitleNoName")} title={t("mobile.connect.suggestFirst")} sub={t("suggest.title")} onBack={() => setStep("done")} />
+          <ScrollView contentContainerStyle={styles.page}>
+            <T kind="display" strong="bold" accessibilityRole="header">
+              {t("suggest.title")}
+            </T>
+            <T kind="lead" tone="muted">
+              {t("suggest.lede")}
+            </T>
+            {[
+              { id: "reads" as const, icon: <InboxGlyph size={18} color={color.accentText} /> },
+              { id: "when" as const, icon: <ClockGlyph size={18} color={color.secondary} /> },
+              { id: "only" as const, icon: <LockGlyph size={18} color={color.secondary} /> }
+            ].map((row) => (
+              <View key={row.id} style={styles.tip}>
+                <View style={styles.tipTile}>{row.icon}</View>
+                <View style={ui.grow}>
+                  <T kind="lead" strong="semibold">
+                    {t(`suggest.${row.id}.title`)}
+                  </T>
+                  <T kind="body" tone="muted">
+                    {t(`suggest.${row.id}.hint`)}
+                  </T>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+          <View style={styles.footer}>
+            <Button label={t("suggest.enable")} onPress={() => void answerSuggestions(done, true)} />
+            <Button variant="ghost" label={t("suggest.skip")} onPress={() => void answerSuggestions(done, false)} />
+            <T kind="small" tone="dim" style={ui.center}>
+              {t("suggest.later")}
+            </T>
           </View>
         </View>
       ),
@@ -460,7 +510,7 @@ const styles = StyleSheet.create({
   summary: { flexDirection: "row", alignItems: "center", gap: space.m, padding: space.l, borderRadius: radius.card, backgroundColor: color.surface },
   summaryDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.success },
   sectionLabel: { marginTop: space.s },
-  footer: { paddingHorizontal: margin.connect },
+  footer: { gap: space.s, paddingHorizontal: margin.connect },
   address: { padding: space.l, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.warning },
   mono: { fontFamily: MONO },
   words: { flexDirection: "row", flexWrap: "wrap", gap: space.s },

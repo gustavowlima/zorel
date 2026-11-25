@@ -5,12 +5,14 @@ import { useFocusEffect } from "expo-router"
 import { useCallback, useState } from "react"
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native"
 import { ChatRow, NewChatBox, PlaceGate, useChats } from "../chats.tsx"
+import { Plus } from "../icons.tsx"
 import { useLink } from "../link.tsx"
+import { NewChannelSheet } from "../new-channel.tsx"
 import { PlaceTop } from "../nav.tsx"
 import { SearchGlyph } from "../work-glyphs.tsx"
 import { groupRecent, type RecentGroup } from "../rows.ts"
 import { color, margin, radius, size, space, type } from "../theme.ts"
-import { Button } from "../ui-buttons.tsx"
+import { Button, IconButton } from "../ui-buttons.tsx"
 import { Empty, Notice, SkeletonRows } from "../ui-feedback.tsx"
 import { Card, Section } from "../ui-lists.tsx"
 import { styles as ui } from "../ui-styles.ts"
@@ -36,13 +38,21 @@ function RecentList() {
   const { statuses, agents, problem } = useLink()
   const { chats, failed, reload } = useChats()
   const [query, setQuery] = useState("")
+  const [creating, setCreating] = useState(false)
   useFocusEffect(useCallback(() => reload(), [reload]))
   const needle = query.trim().toLocaleLowerCase()
   const rows = orderRecent(chats ?? [], statuses).filter((c) => !needle || (c.title || t("mobile.recent.untitled")).toLocaleLowerCase().includes(needle))
   const groups = groupRecent(rows, statuses)
   return (
     <View style={styles.screen}>
-      <PlaceTop title={t("mobile.recent.title")} place="recent" count={chats?.length} />
+      <PlaceTop
+        title={t("mobile.recent.title")}
+        actions={
+          <IconButton label={t("mobile.channel.new")} onPress={() => setCreating(true)}>
+            <Plus size={18} color={color.secondary} />
+          </IconButton>
+        }
+      />
       {problem === "clock" ? (
         <Notice tone="danger" text={t("mobile.connect.error.clock")} />
       ) : failed && chats !== undefined ? (
@@ -94,6 +104,7 @@ function RecentList() {
         )}
         <NewChatBox from="recent" />
       </KeyboardAvoidingView>
+      <NewChannelSheet open={creating} onClose={() => setCreating(false)} />
     </View>
   )
 }

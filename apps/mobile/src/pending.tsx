@@ -1,9 +1,10 @@
-// What waits on the person, shared by Pendências, Home, the conversation and the menu button (design spec §5.6, §11.1):
-// the open requests and questions of every chat they see, the ones that ended unanswered in the last 24 h, and the
-// memories an agent wants to keep. Read again when a chat's "waiting" changes, when someone changed the memories, and
+// What waits on the person, shared by Notificações, Home, the conversation and the Zorel mark (design spec §5.6, §11.1;
+// spec 030 FR-002): the open requests and questions of every chat they see, the ones that ended unanswered in the last
+// 24 h and the memories an agent wants to keep. The tasks live in TasksProvider (tasks-live.tsx), which also gives the
+// one count (requests + questions + Sua vez). Read again when a chat's "waiting" changes, when someone changed the memories, and
 // after each decision. Approving is signed by this phone's key (decideApproval) after the system's lock; this file
 // only sends; the screens ask for the lock and the confirmation.
-import type { Memory } from "@zorel/contracts"
+import type { Chat, Memory } from "@zorel/contracts"
 import type { Approval } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
 import { Base64Url } from "effect/encoding"
@@ -11,13 +12,13 @@ import { getRandomBytes } from "expo-crypto"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { openChat } from "./chats.tsx"
+import { openChat, useChats } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { decideApproval } from "./pairing.ts"
 import { httpCall, listMemories, session, setMemoryState, statusOf } from "./server.ts"
 import { color, margin, radius, space } from "./theme.ts"
 import { T } from "./ui-text.tsx"
-import { needsYou, pendingCount } from "./view.ts"
+import { needsYou, splitMine } from "./view.ts"
 
 const SETTLE_MS = 400
 const TOAST_MS = 5000
@@ -28,11 +29,11 @@ type Toast = { readonly text: string; readonly chatId: string }
 type PendingValue = {
   readonly loaded: boolean
   readonly failed: boolean
-  readonly approvals: ReadonlyArray<Approval> // open, newest first
+  readonly approvals: ReadonlyArray<Approval> // open, newest first, only the ones that wait on me
+  readonly others: ReadonlyArray<Approval> // open ones another person decides: read-only status
   readonly expired: ReadonlyArray<Approval>
   readonly memories: ReadonlyArray<Memory> // proposed (state "pending")
   readonly receipts: ReadonlyArray<Receipt> // decided from this phone, this session
-  readonly count: number
   readonly refresh: () => void
   // Signed by this phone. "gone": decided elsewhere, expired, or not the person's to see. Throws when it couldn't send.
   readonly decide: (a: Approval, outcome: "approved" | "denied") => Promise<"done" | "gone">
@@ -49,8 +50,16 @@ export function usePending(): PendingValue {
   return v
 }
 
+// Of these approvals, the ones I decide and the ones another person does (spec 030 D5, D6): the one rule for the tray,
+// Notificações and the count. `chats` gives each approval's channel (its owners); on a local server all are mine.
+export function useWhoDecides<A extends Approval>(approvals: ReadonlyArray<A>, chats: ReadonlyArray<Chat> | undefined): { mine: A[]; others: A[] } {
+  const { me } = useLink().team
+  return useMemo(() => splitMine(approvals, me, chats), [approvals, me, chats])
+}
+
 export function PendingProvider({ children }: { children: ReactNode }) {
   const { device, live, statuses, agents, report } = useLink()
+  const { chats } = useChats()
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<ReadonlyArray<Approval>>([])
@@ -143,22 +152,23 @@ export function PendingProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [shown])
 
-  const approvals = useMemo(() => needsYou(open, agents), [open, agents])
+  const requests = useMemo(() => needsYou(open, agents), [open, agents])
+  const { mine: approvals, others } = useWhoDecides(requests, chats)
   const value = useMemo<PendingValue>(
     () => ({
       loaded,
       failed,
       approvals,
+      others,
       expired,
       memories,
       receipts,
-      count: pendingCount(approvals, memories),
       refresh,
       decide,
       settleMemory,
       toast
     }),
-    [loaded, failed, approvals, expired, memories, receipts, refresh, decide, settleMemory, toast]
+    [loaded, failed, approvals, others, expired, memories, receipts, refresh, decide, settleMemory, toast]
   )
   return (
     <Ctx.Provider value={value}>

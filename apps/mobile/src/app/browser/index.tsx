@@ -33,7 +33,6 @@ function Place() {
   const top = (
     <PlaceTop
       title={t("mobile.browser.title")}
-      place="browser"
       actions={
         rows.length > 1 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.browser.otherChat")} onPress={() => setPicking(true)} hitSlop={(size.touch - size.pill) / 2} style={({ pressed }) => [styles.pick, { opacity: pressed ? 0.8 : 1 }]}>

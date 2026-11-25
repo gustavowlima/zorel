@@ -62,7 +62,7 @@ function AgentList() {
     if (!device || starting) return
     setStarting(agent.id)
     setFailed(false)
-    createChat(device, agent).then(
+    createChat(device, { agent }).then(
       (chat) => {
         setStarting(undefined)
         open(chat.id, first)
@@ -77,7 +77,7 @@ function AgentList() {
   const chevron = <Chevron direction="right" size={14} color={color.dim} />
   return (
     <PlaceScreen>
-      <PlaceTop title={t("mobile.agents.title")} place="agents" />
+      <PlaceTop title={t("mobile.agents.title")} />
       {failed ? <Notice tone="danger" text={t("mobile.agents.failed")} /> : null}
       {team.length === 0 && !builder ? (
         <Empty title={t("mobile.agents.emptyTitle")} body={t("mobile.agents.emptyBody")} />

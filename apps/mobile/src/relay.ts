@@ -17,6 +17,12 @@ const unb64u = (text: string) => Result.getOrThrow(Base64Url.decode(text))
 
 export const isRelayDevice = (d: Device) => relayBaseOf(d.server) !== undefined
 
+// Why push can't be set up for this phone, or undefined when it can: the app needs an EAS project id, and the push token
+// travels to the computer through the relay.
+export type PushBlocker = "noProjectId" | "notRelay"
+export const pushBlocker = (d: Pick<Device, "server">, projectId: string | undefined): PushBlocker | undefined =>
+  !projectId ? "noProjectId" : relayBaseOf(d.server) === undefined ? "notRelay" : undefined
+
 // The relay address of a server: https://<relay>/s/<server id>. undefined for any other address (a server reached directly).
 export function relayBaseOf(server: string): RelayBase | undefined {
   try {

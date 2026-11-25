@@ -1,10 +1,14 @@
 // What the phone's screens show, as pure functions of the server's data (no business rules: the order of a list, who
 // a line names, how a reply is laid out). Tested in view.test.ts.
-import { type Agent, type Chat, isTeammate, type Memory, type Message, skillHandle, workSteps } from "@zorel/contracts"
+import { type Agent, type Chat, isTeammate, type Memory, type Message, skillHandle, type Task, workSteps } from "@zorel/contracts"
+import type { TeamMember } from "@zorel/contracts/routes"
 import { type Approval, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
 import { savedStep, summarize } from "@zorel/contracts/steps"
 import type { Note } from "@zorel/contracts/chat-state"
 import { formatTime, locale, type MessageKey, t } from "@zorel/i18n"
+
+// An agent's name by id, "Assistant" when it is gone or none is given.
+export const agentName = (agents: ReadonlyArray<Pick<Agent, "id" | "name">>, id: string | null | undefined): string => agents.find((a) => a.id === id)?.name ?? t("common.assistant")
 
 // ---------- Recentes ----------
 
@@ -121,9 +125,22 @@ export const savedTitle = (s: Message["steps"][number]) => s.title || s.detail |
 export const needsYou = (approvals: ReadonlyArray<Approval>, agents: ReadonlyArray<Pick<Agent, "id" | "builtin">>) =>
   approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "zorel"))
 
-// The menu button's count: the requests, the questions and the memories waiting on the person.
-export const pendingCount = (approvals: ReadonlyArray<Approval>, memories: ReadonlyArray<Pick<Memory, "state">>) =>
-  approvals.length + memories.filter((m) => m.state === "pending").length
+// Of the open approvals, the ones that wait on me and the ones that wait on someone else (spec 030 D5/D6).
+export function splitMine<A extends Pick<Approval, "personId" | "chatId">>(approvals: ReadonlyArray<A>, me: string | undefined, chats: ReadonlyArray<Chat> | undefined) {
+  const mine = (a: A) => mayDecide(a, me, chats?.find((c) => c.id === a.chatId))
+  return { mine: approvals.filter(mine), others: approvals.filter((a) => !mine(a)) }
+}
+
+// What waits on the person in Notificações, newest first whatever its kind: requests and questions, and tasks in Sua vez.
+export type WaitingItem =
+  | { readonly kind: "approval"; readonly key: string; readonly at: number; readonly approval: Approval }
+  | { readonly kind: "yourTurn"; readonly key: string; readonly at: number; readonly task: Task }
+export function waitingItems(approvals: ReadonlyArray<Approval>, yourTurn: ReadonlyArray<Task>): WaitingItem[] {
+  return [
+    ...approvals.map((approval): WaitingItem => ({ kind: "approval", key: approval.id, at: approval.createdAt, approval })),
+    ...yourTurn.map((task): WaitingItem => ({ kind: "yourTurn", key: task.id, at: task.updatedAt, task }))
+  ].sort((a, b) => b.at - a.at)
+}
 
 // The server's words for a card, in the person's language; none when the catalog doesn't know the key (an older app).
 export function phrase(p: Phrase | undefined): string | undefined {
@@ -185,7 +202,7 @@ export const modelName = (id: string) => id.slice(id.lastIndexOf("/") + 1)
 // kept memory). The faces are who passes and who takes.
 export type NoteLine = { readonly from: string | null; readonly to: ReadonlyArray<string>; readonly text: string; readonly reason: string | undefined; readonly switch: boolean }
 export function noteLine(note: Note, agents: ReadonlyArray<Pick<Agent, "id" | "name">>): NoteLine | undefined {
-  const nameOf = (id: string | null) => agents.find((a) => a.id === id)?.name ?? t("common.assistant")
+  const nameOf = (id: string | null) => agentName(agents, id)
   if (note.kind === "handoff") {
     const to = names(note.to.map(nameOf))
     const text =
@@ -249,3 +266,30 @@ export function skillsFor(memories: ReadonlyArray<Memory>, chat: Pick<Chat, "pro
 
 // "$handle" for a skill (its title), as the server reads skills in a message.
 export const skillToken = (m: Pick<Memory, "title">) => `$${skillHandle(m.title)}`
+
+// ---------- shared channels (spec 030) ----------
+
+// The team's people as the phone knows them (GET /api/team); none on a local server.
+type People = ReadonlyArray<Pick<TeamMember, "userId" | "name">>
+
+export const personName = (people: People, id: string | null | undefined): string | undefined => (id ? people.find((p) => p.userId === id)?.name : undefined)
+
+// Who may decide an approval: its requester; a routine's (no requester) goes to the channel's owners. Without a team
+// (one computer) or a person, everything is mine.
+export function mayDecide(a: Pick<Approval, "personId">, me: string | undefined, chat: Pick<Chat, "people"> | undefined): boolean {
+  if (!me) return true
+  if (a.personId) return a.personId === me
+  const owners = (chat?.people ?? []).filter((p) => p.role === "owner")
+  return owners.length === 0 || owners.some((p) => p.personId === me)
+}
+
+// "Waiting on Ana" for the approvals another person has to decide (the names, once each).
+export function waitingOn(others: ReadonlyArray<Pick<Approval, "personId">>, people: People): string[] {
+  return [...new Set(others.map((a) => personName(people, a.personId) ?? t("mobile.chat.someoneElse")))]
+}
+
+// The channel's members for its options page: its people (named when the team is known), then its agents.
+export const memberNames = (chat: Pick<Chat, "people">, people: People, agentNames: ReadonlyArray<string>): string[] => [
+  ...chat.people.flatMap((p) => personName(people, p.personId) ?? []),
+  ...agentNames
+]

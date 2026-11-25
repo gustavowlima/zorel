@@ -1,0 +1,176 @@
+// Tarefas (spec 030 D10, US3; Doop "Mobile · Tarefas"): list only on the phone. Hoje (open tasks), Todas (open plus the
+// last days' done ones) and Agendados (routines with their next run). Open tasks are grouped by live state (tasks.ts):
+// Sua vez with Revisar · Concluir, Precisa de você, Bloqueadas, Trabalhando… A row opens the task's channel. Opened from a
+// channel's options page with `chat`, it shows that channel's tasks only.
+import type { Suggestion, Task } from "@zorel/contracts"
+import { formatTime, t } from "@zorel/i18n"
+import { useFocusEffect, useLocalSearchParams } from "expo-router"
+import { useCallback, useMemo, useState } from "react"
+import { Alert, Pressable, StyleSheet, View } from "react-native"
+import { openChat, PlaceGate, useChats } from "../chats.tsx"
+import { YourTurnRow } from "../decide.tsx"
+import { useLink } from "../link.tsx"
+import { BackTop, PlaceTop } from "../nav.tsx"
+import { PlaceScroll } from "../place-scroll.tsx"
+import { usePending } from "../pending.tsx"
+import { hideSuggestion, listSuggestions, startSuggestion } from "../server.ts"
+import { doneInDays, groupTasks, taskChat, type TaskState } from "../tasks.ts"
+import { useTasks } from "../tasks-live.tsx"
+import { useLoad, useRoutines } from "../use-load.ts"
+import { color, space } from "../theme.ts"
+import { Button } from "../ui-buttons.tsx"
+import { Segments } from "../ui-controls.tsx"
+import { Empty, SkeletonRows } from "../ui-feedback.tsx"
+import { Card, Row, Section } from "../ui-lists.tsx"
+import { T, type Tone } from "../ui-text.tsx"
+import { agentName, newChatChoices } from "../view.ts"
+
+type Tab = "today" | "all" | "scheduled"
+const DONE_DAYS = 7
+
+const GROUP: Record<TaskState, { title: () => string; tone: Tone }> = {
+  yourTurn: { title: () => t("mobile.tasks.group.yourTurn"), tone: "accentText" },
+  needsYou: { title: () => t("mobile.tasks.group.needsYou"), tone: "warning" },
+  blocked: { title: () => t("mobile.tasks.group.blocked"), tone: "danger" },
+  working: { title: () => t("mobile.tasks.group.working"), tone: "accentText" },
+  waitingAgent: { title: () => t("mobile.tasks.group.waitingAgent"), tone: "muted" },
+  queued: { title: () => t("mobile.tasks.group.queued"), tone: "dim" }
+}
+
+export default function Tasks() {
+  return (
+    <PlaceGate>
+      <TaskList />
+    </PlaceGate>
+  )
+}
+
+function TaskList() {
+  const { chat } = useLocalSearchParams<{ chat?: string }>()
+  const { device, statuses, agents } = useLink()
+  const pending = usePending()
+  const tasks = useTasks()
+  const { chats } = useChats()
+  const [tab, setTab] = useState<Tab>("today")
+  const routines = useRoutines()
+  const offered = useLoad(listSuggestions, [], { focus: true })
+  const suggestions = useMemo(() => (offered.data ?? []).filter((x) => x.state === "open"), [offered.data])
+  useFocusEffect(
+    useCallback(() => {
+      pending.refresh()
+      tasks.reload()
+    }, [pending.refresh, tasks.reload])
+  )
+  // Iniciar: the agent used last takes it in a new private channel, which opens. Ocultar: never comes back.
+  const start = (x: Suggestion) => {
+    const agent = newChatChoices(chats ?? [], agents)[0]
+    if (!device || !agent) return
+    startSuggestion(device, x.id, agent.id).then(
+      (r) => {
+        tasks.reload()
+        openChat(r.chatId, "tasks")
+      },
+      () => Alert.alert(t("mobile.tasks.startFailed"))
+    )
+  }
+  const hide = (x: Suggestion) => {
+    if (device) hideSuggestion(device, x.id).then(offered.reload, offered.reload)
+  }
+
+  const mine = (x: Task) => !chat || x.chatId === chat || x.taskChatId === chat
+  const asking = useMemo(() => new Set(pending.approvals.map((a) => a.chatId)), [pending.approvals])
+  const groups = groupTasks(tasks.open.filter(mine), statuses, asking)
+  const done = doneInDays(tasks.closed.filter(mine), DONE_DAYS)
+  const sub = (x: Task) => t("mobile.tasks.by", { agent: agentName(agents, x.agentId), chat: x.chatTitle || t("mobile.recent.untitled") })
+  const open = (x: Task) => openChat(taskChat(x), "tasks")
+
+  const tabs = [
+    { id: "today" as const, label: t("mobile.tasks.tab.today") },
+    { id: "all" as const, label: t("mobile.tasks.tab.all") },
+    { id: "scheduled" as const, label: t("mobile.tasks.tab.scheduled") }
+  ]
+  const showSuggestions = tab === "today" && !chat && suggestions.length > 0
+  const scheduled = (routines.data ?? []).filter((r) => r.enabled && r.nextRunAt !== null).sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0))
+
+  return (
+    <View style={styles.screen}>
+      {chat ? <BackTop place={t("mobile.channel.options")} title={t("mobile.tasks.title")} /> : <PlaceTop title={t("mobile.tasks.title")} />}
+      <View style={styles.tabs}>
+        <Segments items={tabs} value={tab} onChange={setTab} />
+      </View>
+      {tab === "scheduled" ? (
+        routines.data === undefined && !routines.failed ? (
+          <SkeletonRows count={3} label={t("mobile.tasks.loading")} />
+        ) : scheduled.length === 0 ? (
+          <Empty title={t("mobile.tasks.scheduledEmpty")} />
+        ) : (
+          <PlaceScroll>
+            <Card divided>
+              {scheduled.map((r) => (
+                <Row key={r.id} title={r.name} sub={t("mobile.tasks.next", { time: formatTime(r.nextRunAt ?? 0) })} />
+              ))}
+            </Card>
+          </PlaceScroll>
+        )
+      ) : !pending.loaded && !pending.failed ? (
+        <SkeletonRows count={4} label={t("mobile.tasks.loading")} />
+      ) : groups.length === 0 && (tab === "today" || done.length === 0) && !showSuggestions ? (
+        <Empty title={t("mobile.tasks.emptyTitle")} body={t("mobile.tasks.emptyBody")} />
+      ) : (
+        <PlaceScroll>
+          {groups.map((g) => (
+            <View key={g.state} style={styles.group}>
+              <Section title={GROUP[g.state].title()} count={g.tasks.length} />
+              <Card divided>
+                {g.tasks.map((x) =>
+                  g.state === "yourTurn" ? <YourTurnRow key={x.id} task={x} sub={sub(x)} from="tasks" /> : <Row key={x.id} title={x.title} sub={sub(x)} subTone={GROUP[g.state].tone} onPress={() => open(x)} />
+                )}
+              </Card>
+            </View>
+          ))}
+          {showSuggestions && (
+            <View style={styles.group}>
+              <Section title={`${t("mobile.tasks.suggestions")} · ${t("mobile.tasks.suggestionsNote")}`} />
+              <Card divided>
+                {suggestions.map((x) => (
+                  <Row
+                    key={x.id}
+                    title={x.title}
+                    sub={x.detail ? `${x.connector} · ${x.detail}` : x.connector}
+                    trailing={
+                      <View style={styles.suggest}>
+                        <Button compact variant="secondary" label={t("mobile.tasks.start")} onPress={() => start(x)} />
+                        <Pressable accessibilityRole="button" accessibilityLabel={`${t("mobile.tasks.hide")}, ${x.title}`} hitSlop={space.s} onPress={() => hide(x)}>
+                          <T kind="small" tone="muted">
+                            {t("mobile.tasks.hide")}
+                          </T>
+                        </Pressable>
+                      </View>
+                    }
+                  />
+                ))}
+              </Card>
+            </View>
+          )}
+          {tab === "all" && done.length > 0 && (
+            <View style={styles.group}>
+              <Section title={t("mobile.tasks.group.done")} count={done.length} />
+              <Card divided>
+                {done.map((x) => (
+                  <Row key={x.id} title={x.title} sub={sub(x)} time={formatTime(x.closedAt ?? x.updatedAt)} onPress={() => open(x)} />
+                ))}
+              </Card>
+            </View>
+          )}
+        </PlaceScroll>
+      )}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.canvas },
+  tabs: { paddingHorizontal: space.l, paddingBottom: space.s },
+  group: { gap: space.s + 2 },
+  suggest: { alignItems: "center", gap: space.xs }
+})

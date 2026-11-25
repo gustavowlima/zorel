@@ -2,14 +2,14 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Routine, type Today, type WorkspaceFile } from "@zorel/contracts"
-import { ATTACHMENT_NAME_HEADER } from "@zorel/contracts/routes"
+import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type WorkspaceFile } from "@zorel/contracts"
+import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
-import { type Device, type Fetch, openSession, type Session, sameOriginFetch } from "./pairing.ts"
+import { type Device, type Fetch, openSession, PairingError, type Session, sameOriginFetch } from "./pairing.ts"
 import { type Confirmation, signingFetch, statusOf } from "./signed.ts"
 
 // Every request from the phone (FR-005: never redirected to another origin).
@@ -37,18 +37,20 @@ export const newNonce = () => Base64Url.encode(getRandomBytes(18))
 // Every request of a device goes through its signing fetch (signed.ts): with a confirmed action's Confirmation it signs
 // what must be signed; without one (every other request) it never signs and doesn't send what must be.
 const layerFor = (d: Device, c?: Confirmation) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, http, newNonce, c))))
-const makeApi = (d: Device, token: string) => HttpApiClient.make(Api, { baseUrl: d.server, transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)) })
+const withBearer = (token: string) => ({ transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)) })
+const makeApi = (d: Device, token: string) => HttpApiClient.make(Api, { baseUrl: d.server, ...withBearer(token) })
+const makeTeamApi = (d: Device, token: string) => HttpApiClient.make(TeamApi, { baseUrl: d.server, ...withBearer(token) })
 type ApiClient = Effect.Success<ReturnType<typeof makeApi>>
+// What the contracts answer without exporting a type for it.
+type TerminalSession = { readonly id: string; readonly n: number; readonly label: string | null; readonly ended: boolean; readonly busy: boolean }
+type TurnDiff = { readonly turnId: string; readonly files: ReadonlyArray<FileDiff>; readonly revertedAt: number | null }
 
 export { statusOf }
 
-// One request with this phone's session. A 401 mid-session (an expired or revoked bearer) drops the session and signs
+// One effect with this phone's session. A 401 mid-session (an expired or revoked bearer) drops the session and signs
 // a new one once; a removed phone then fails with PairingError "signed_out".
-async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>, c?: Confirmation): Promise<A> {
-  const once = async () => {
-    const s = await session(d)
-    return makeApi(d, s.token).pipe(Effect.flatMap(f), Effect.provide(layerFor(d, c)), Effect.runPromise)
-  }
+async function withSession<A>(d: Device, run: (token: string) => Effect.Effect<A, unknown, HttpClient.HttpClient>, c?: Confirmation): Promise<A> {
+  const once = async () => run((await session(d)).token).pipe(Effect.provide(layerFor(d, c)), Effect.runPromise)
   try {
     return await once()
   } catch (e) {
@@ -57,6 +59,8 @@ async function request<A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unk
     return once()
   }
 }
+const request = <A>(d: Device, f: (api: ApiClient) => Effect.Effect<A, unknown>, c?: Confirmation): Promise<A> =>
+  withSession(d, (token) => makeApi(d, token).pipe(Effect.flatMap(f)), c)
 
 export const listChats = (d: Device): Promise<ReadonlyArray<Chat>> => request(d, (api) => api.chats.list())
 export const listAgents = (d: Device): Promise<ReadonlyArray<Agent>> => request(d, (api) => api.agents.list())
@@ -65,20 +69,47 @@ export const listMessages = (d: Device, chatId: string): Promise<ReadonlyArray<M
 export const getToday = (d: Device): Promise<Today> => request(d, (api) => api.routines.today())
 export const listRoutines = (d: Device): Promise<ReadonlyArray<Routine>> => request(d, (api) => api.routines.list())
 // Runs a routine now: work, not a decision, so no lock; it starts in the routine's own chat.
-export const runRoutine = (d: Device, id: string) => request(d, (api) => api.routines.run({ params: { id } }))
+export const runRoutine = (d: Device, id: string): Promise<void> => request(d, (api) => api.routines.run({ params: { id } }))
 // Turns a routine on or off: a decision, so it runs signed with the confirmation the person gave on this phone.
-export const setRoutineEnabled = (d: Device, id: string, enabled: boolean, c: Confirmation) =>
+export const setRoutineEnabled = (d: Device, id: string, enabled: boolean, c: Confirmation): Promise<Routine> =>
   request(d, (api) => api.routines.update({ params: { id }, payload: { enabled } }), c)
+// Spec 031: the person's own agenda for a range (meetings from their calendar account, routines' next runs).
+export const getAgenda = (d: Device, from: number, to: number): Promise<Agenda> => request(d, (api) => api.agenda.list({ query: { from, to } }))
 export const listMemories = (d: Device): Promise<ReadonlyArray<Memory>> => request(d, (api) => api.memories.list())
 // Keep a proposed memory, or let one go (Discard, Undo): its state. A phone's session may be refused this (the
 // card then says to decide on the computer).
 export const setMemoryState = (d: Device, id: string, state: "active" | "forgotten"): Promise<Memory> =>
   request(d, (api) => api.memories.update({ params: { id }, payload: { state } }))
 
+// Tasks (spec 027): the open ones, or the closed ones newest first. Concluding one (Sua vez) is work, not a decision.
+export const listOpenTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "1" } }))
+export const listClosedTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "0", limit: 50 } }))
+export const concludeTask = (d: Device, id: string): Promise<Task> => request(d, (api) => api.tasks.update({ params: { id }, payload: { closed: "done" } }))
+
+// Suggestions from the person's own accounts (spec 030 D11): Iniciar makes a task in a new private channel.
+export const listSuggestions = (d: Device): Promise<ReadonlyArray<Suggestion>> => request(d, (api) => api.suggestions.list())
+export const startSuggestion = (d: Device, id: string, agentId: string): Promise<{ readonly chatId: string; readonly taskId: string }> =>
+  request(d, (api) => api.suggestions.start({ params: { id }, payload: { agentId } }))
+// The person's choice about suggestions from their own accounts (null: never answered).
+export const setSuggestionsSetting = (d: Device, enabled: boolean): Promise<typeof SuggestionsSetting.Type> =>
+  request(d, (api) => api.suggestions.setSetting({ payload: { enabled } }))
+export const hideSuggestion = (d: Device, id: string): Promise<void> => request(d, (api) => api.suggestions.hide({ params: { id } }))
+
+// The team (GET /api/team, TeamApi): who I am and the people's names. A local server has no team (it answers 404 or
+// its web page), so any failure but a removed phone means "no team" (undefined), logged.
+export const getTeam = (d: Device): Promise<TeamView | undefined> =>
+  withSession(d, (token) => makeTeamApi(d, token).pipe(Effect.flatMap((api) => api.team.get()))).catch((e: unknown) => {
+    if (e instanceof PairingError) throw e
+    if (statusOf(e) !== 404) console.warn("zorel: reading the team failed", e)
+    return undefined
+  })
+
 // A new chat with one agent on its own model (the box of Home and Recentes, or + › New chat in a project's chat): the
-// same call the web's Home makes.
-export const createChat = (d: Device, agent: Pick<Agent, "id" | "model">, projectId: string | null = null): Promise<Chat> =>
-  request(d, (api) => api.chats.create({ payload: { projectId, agentIds: [agent.id], model: agent.model } }))
+// same call the web's Home makes. `people`: the team's people it is shared with (none: private).
+export type NewChatOptions = { readonly agent: Pick<Agent, "id" | "model">; readonly projectId?: string | null; readonly people?: ReadonlyArray<string> | undefined }
+export const createChat = (d: Device, { agent, projectId = null, people }: NewChatOptions): Promise<Chat> =>
+  request(d, (api) => api.chats.create({ payload: { projectId, agentIds: [agent.id], model: agent.model, ...(people && people.length > 0 ? { people } : {}) } }))
+export const renameChat = (d: Device, chatId: string, title: string): Promise<Chat> => request(d, (api) => api.chats.update({ params: { id: chatId }, payload: { title } }))
 // + › Summarize the chat: older messages folded into its summary.
 export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => request(d, (api) => api.chats.consolidate({ params: { id: chatId } }))
 
@@ -88,22 +119,22 @@ export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => req
 export const listProjects = (d: Device): Promise<ReadonlyArray<Project>> => request(d, (api) => api.projects.list())
 export const turnDiff = (d: Device, turnId: string): Promise<{ readonly files: ReadonlyArray<FileDiff>; readonly revertedAt: number | null }> =>
   request(d, (api) => api.chats.diff({ params: { id: turnId } }))
-export const undoTurn = (d: Device, turnId: string, c: Confirmation) => request(d, (api) => api.chats.undo({ params: { id: turnId } }), c)
+export const undoTurn = (d: Device, turnId: string, c: Confirmation): Promise<TurnDiff> => request(d, (api) => api.chats.undo({ params: { id: turnId } }), c)
 export const projectFiles = (d: Device, projectId: string, chatId: string): Promise<ReadonlyArray<WorkspaceFile>> =>
   request(d, (api) => api.projects.files({ params: { id: projectId }, query: { chatId } }))
 export const readFile = (d: Device, chatId: string, path: string): Promise<{ readonly contents: string | null; readonly size: number }> =>
   request(d, (api) => api.chats.readFile({ params: { id: chatId }, query: { path } }))
 export const gitStatus = (d: Device, chatId: string): Promise<GitStatus> => request(d, (api) => api.chats.git({ params: { id: chatId } }))
-export const gitDraft = (d: Device, chatId: string, kind: "commit" | "pr") => request(d, (api) => api.chats.gitDraft({ params: { id: chatId }, payload: { kind } }))
-export const gitCommit = (d: Device, chatId: string, message: string, c: Confirmation) =>
+export const gitDraft = (d: Device, chatId: string, kind: "commit" | "pr"): Promise<{ readonly title: string; readonly body: string }> => request(d, (api) => api.chats.gitDraft({ params: { id: chatId }, payload: { kind } }))
+export const gitCommit = (d: Device, chatId: string, message: string, c: Confirmation): Promise<{ readonly sha: string }> =>
   request(d, (api) => api.chats.gitCommit({ params: { id: chatId }, payload: { message } }), c)
-export const gitPush = (d: Device, chatId: string, c: Confirmation) => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }), c)
-export const gitPr = (d: Device, chatId: string, title: string, body: string, c: Confirmation) =>
+export const gitPush = (d: Device, chatId: string, c: Confirmation): Promise<void> => request(d, (api) => api.chats.gitPush({ params: { id: chatId } }), c)
+export const gitPr = (d: Device, chatId: string, title: string, body: string, c: Confirmation): Promise<{ readonly url: string }> =>
   request(d, (api) => api.chats.gitPr({ params: { id: chatId }, payload: { title, body } }), c)
-export const gitBranch = (d: Device, chatId: string, name: string, c: Confirmation) => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }), c)
+export const gitBranch = (d: Device, chatId: string, name: string, c: Confirmation): Promise<void> => request(d, (api) => api.chats.gitBranch({ params: { id: chatId }, payload: { name } }), c)
 // The chat's shells (they outlive the screen); closing one is work.
-export const listTerminals = (d: Device, chatId: string) => request(d, (api) => api.chats.terminals({ params: { id: chatId } }))
-export const closeTerminal = (d: Device, chatId: string, terminal: string) => request(d, (api) => api.chats.closeTerminal({ params: { id: chatId, terminal } }))
+export const listTerminals = (d: Device, chatId: string): Promise<ReadonlyArray<TerminalSession>> => request(d, (api) => api.chats.terminals({ params: { id: chatId } }))
+export const closeTerminal = (d: Device, chatId: string, terminal: string): Promise<void> => request(d, (api) => api.chats.closeTerminal({ params: { id: chatId, terminal } }))
 
 // A file the person picked (a photo or a document), as the pickers describe it.
 export type Picked = { readonly uri: string; readonly name: string; readonly mime: string; readonly size: number | undefined }

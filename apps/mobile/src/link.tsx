@@ -7,6 +7,7 @@
 // reconnects, a removed phone shows as removed).
 import type { Agent } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
+import type { TeamMember, TeamView } from "@zorel/contracts/routes"
 import { t } from "@zorel/i18n"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { AppState } from "react-native"
@@ -14,15 +15,20 @@ import { forgetDevice, loadDevice, saveDevice } from "./device-store.ts"
 import type { Cut } from "./cuts.ts"
 import { connect, type Live, type LinkState } from "./live.ts"
 import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
+import { registerPush } from "./push.ts"
 import { relayBaseOf } from "./relay.ts"
-import { dropSession, httpCall, listAgents, session, sessionToken } from "./server.ts"
+import { dropSession, getTeam, httpCall, listAgents, session, sessionToken } from "./server.ts"
 
 const RENEW_BEFORE = 90_000
 const RETRY_AFTER = 5_000
 
+// The team behind the server: its name (else the address), and on a team server who I am and its people. On a local
+// server `me` is undefined and `people` empty: channels are private and nothing names a person.
+export type LinkTeam = { readonly name: string; readonly me: string | undefined; readonly people: ReadonlyArray<TeamMember> }
+
 type LinkValue = {
   readonly device: Device | null | undefined // undefined: still reading the keychain; null: not connected yet
-  readonly team: string // the team's name, else its address
+  readonly team: LinkTeam
   readonly live: Live | null
   readonly state: LinkState
   readonly removed: boolean // the team no longer accepts this phone
@@ -63,6 +69,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   const [problem, setProblem] = useState<PairingErrorCode | undefined>(undefined)
   const [statuses, setStatuses] = useState<Readonly<Record<string, ChatStatus>>>({})
   const [agents, setAgents] = useState<ReadonlyArray<Agent>>([])
+  const [teamView, setTeamView] = useState<TeamView | undefined>(undefined)
   const [chatsChanged, setChatsChanged] = useState(0)
   const deviceRef = useRef(device)
   deviceRef.current = device
@@ -155,10 +162,13 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     const device = deviceRef.current
     if (!live || !device) return
     const loadAgents = () => listAgents(device).then(setAgents, report)
+    const loadTeam = () => getTeam(device).then(setTeamView, report)
     loadAgents()
+    loadTeam()
     const stopStatuses = live.statuses((s) => setStatuses((all) => ({ ...all, [s.chatId]: s })))
     const stopChanges = live.changes((c) => {
       if (c.list === "agents" || c.list === "teams") loadAgents()
+      if (c.list === "teams") loadTeam()
       if (c.list === "chats") setChatsChanged((n) => n + 1)
     })
     // The team's name, if its admin set or changed it.
@@ -179,6 +189,16 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     }
   }, [live, report])
 
+  // Paired (just now or at start): hand the computer the push token (once per device and token), and again whenever
+  // the OS changes it. Only another device id runs it again, not a new name for the team.
+  const deviceId = device?.deviceId
+  useEffect(() => {
+    const d = deviceRef.current
+    if (!deviceId || !d) return
+    const stopping = registerPush(d)
+    return () => void stopping.then((stop) => stop())
+  }, [deviceId])
+
   const cut = useCallback((c: Cut) => {
     if (c === "device_removed") return setRemoved(true)
     if (c === "session_ended") dropSession()
@@ -193,6 +213,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     setProblem(undefined)
     setStatuses({})
     setAgents([])
+    setTeamView(undefined)
     setDevice(d)
   }, [])
 
@@ -203,13 +224,15 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     setLive(null)
     setStatuses({})
     setAgents([])
+    setTeamView(undefined)
     setRemoved(false)
     setDevice(null)
   }, [live])
 
+  const team = useMemo<LinkTeam>(() => ({ name: device ? teamOf(device) : "", me: teamView?.me.id, people: teamView?.members ?? [] }), [device, teamView])
   const value = useMemo<LinkValue>(
-    () => ({ device, team: device ? teamOf(device) : "", live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut }),
-    [device, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut]
+    () => ({ device, team, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut }),
+    [device, team, live, state, removed, problem, statuses, agents, chatsChanged, signIn, forget, report, cut]
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
