@@ -317,8 +317,9 @@ impl RenderOnce for NavRow {
             .flex_none()
             .items_center()
             .relative()
-            // A row in a card follows the card's corner (concentric); a sidebar row is a pill.
-            .rounded(px(if self.in_card || self.concentric {
+            // A row in a card follows the card's corner (concentric); a one-line sidebar row is a pill, but a taller one
+            // (a second line of status) would turn into a capsule, so it takes the item corner too.
+            .rounded(px(if self.in_card || self.concentric || self.detail.is_some() {
                 tokens::RADIUS_ITEM
             } else {
                 tokens::RADIUS_ROW
