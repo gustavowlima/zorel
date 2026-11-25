@@ -10,6 +10,9 @@ export function reportOutcome(text: string): TaskOutcome | null {
   return m ? (m[1]!.toLowerCase() as TaskOutcome) : null
 }
 
+// The answer's shape a task asks for, so its outcome can be read back (reportOutcome).
+export const TASK_SHAPE = "Answer in this shape, short: Status: done | partial | blocked. Result: the result itself. Evidence: what you ran or read."
+
 // A hand-off's title: the task's first line, cut at 80 characters (spec 027, "Hand-off").
 export const TASK_TITLE_MAX = 80
 export function taskTitle(task: string): string {

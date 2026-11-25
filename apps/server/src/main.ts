@@ -1,10 +1,11 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
+import { GOOGLE_CALLBACK, googleFor } from "./google.ts"
 import { accountOf, finishSignIn, forgetsTokens, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
 import { ApprovalNotFound, ChatNotFound, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
-import { changes } from "./changes.ts"
+import { changes, tasksChanged } from "./changes.ts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
 import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, Layer, PubSub, Schedule, Schema, Semaphore, Stream } from "effect"
@@ -1492,6 +1493,24 @@ const OAuthCallback = HttpRouter.add(
   })
 )
 
+// Spec 032: Google sends the person back here after they allow Zorel's own Google sign-in (google.ts).
+const GoogleCallback = HttpRouter.add(
+  "GET",
+  GOOGLE_CALLBACK,
+  Effect.gen(function* () {
+    const req = yield* HttpServerRequest.HttpServerRequest
+    const q = new URL(req.url, "http://x").searchParams
+    const code = q.get("code")
+    const state = q.get("state")
+    if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? "Google didn't send a sign-in code.", 400)
+    const google = googleFor(yield* Secrets)
+    return yield* Effect.tryPromise(() => google.finish(state, code)).pipe(
+      Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
+      Effect.catch((e) => Effect.logWarning("google callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
+    )
+  })
+)
+
 // A team server has no web app: people use the Zorel app, with the server's address and a code.
 const AppOnly = HttpRouter.add("GET", "/*", (req) =>
   Effect.succeed(
@@ -1522,7 +1541,7 @@ delete process.env[SESSION_ENV]
 delete process.env[SESSION_STDIN_ENV]
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 // Open without the secret: the OAuth return (state-bound) and routine webhooks (token-bound).
-const open = (path: string) => path === "/api/oauth/callback" || path.startsWith("/api/hooks/")
+const open = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
 const signedIn = (headers: Readonly<Record<string, string | undefined>>, session = SESSION) => same(headers[SESSION_HEADER] ?? "", session)
 export function isLocalRequest(headers: Readonly<Record<string, string | undefined>>, path = "/", session = SESSION): boolean {
   const host = hostname(headers.host)
@@ -1628,6 +1647,7 @@ const WorkspaceGroup = HttpApiBuilder.group(Api, "workspace", (h) =>
 const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
+    const runtime = yield* Runtime
     return h
       .handle("list", ({ query }) =>
         Effect.gen(function* () {
@@ -1643,6 +1663,41 @@ const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           const access = task ? yield* store.chatAccess(task.chatId) : undefined
           if (!task || !access || !v.chat(access)) return yield* notFound()
           yield* store.setTaskClosed(task.id, payload.closed)
+          return (yield* store.task(task.id))!
+        })
+      )
+      // By hand (spec 030): from a chat the person sees, or a new private channel in a project they see. The agent must
+      // be usable there (global or the project's).
+      .handle("create", ({ payload }) =>
+        Effect.gen(function* () {
+          const me = (yield* Actor).id
+          const v = yield* seen
+          const agent = yield* store.agent(payload.agentId)
+          const projectId = payload.chatId ? undefined : payload.projectId!
+          const access = payload.chatId ? yield* store.chatAccess(payload.chatId) : undefined
+          const chat = payload.chatId && access && v.chat(access) ? yield* store.chat(payload.chatId) : undefined
+          const place = chat ? chat.projectId : projectId !== undefined && v.project(projectId) && (yield* projectOk(store, projectId)) ? projectId : undefined
+          if (!agent || place === undefined || !(yield* validAgents(store, [agent.id], place))) return yield* notFound()
+          const origin = chat ?? (yield* store.createChat({ projectId: place, agentIds: [agent.id], model: agent.model, ownerId: me, title: payload.title }))
+          const text = payload.detail?.trim() || payload.title
+          if (payload.start) return (yield* store.task(yield* runtime.startOwnTask({ origin, target: agent, title: payload.title, text, personId: me })))!
+          const task = yield* store.createTask({ chatId: origin.id, taskChatId: null, agentId: agent.id, byAgentId: null, title: payload.title, detail: text !== payload.title ? text : null })
+          yield* tasksChanged
+          return (yield* store.task(task.id))!
+        })
+      )
+      // A planned task starts: its chat, the message, the turn. Already started: answered as it is.
+      .handle("start", ({ params }) =>
+        Effect.gen(function* () {
+          const v = yield* seen
+          const task = yield* store.task(params.id)
+          const access = task ? yield* store.chatAccess(task.chatId) : undefined
+          if (!task || !access || !v.chat(access)) return yield* notFound()
+          if (task.taskChatId || task.closed) return task
+          const [origin, agent] = [yield* store.chat(task.chatId), yield* store.agent(task.agentId)]
+          if (!origin || !agent) return yield* notFound()
+          const text = (yield* store.taskDetail(task.id)) || task.title
+          yield* runtime.startOwnTask({ origin, target: agent, title: task.title, text, personId: (yield* Actor).id, taskId: task.id })
           return (yield* store.task(task.id))!
         })
       )
@@ -1942,6 +1997,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     WorkspaceExport,
     WorkspaceImport,
     OAuthCallback,
+    GoogleCallback,
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,

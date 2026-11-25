@@ -28,7 +28,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Effect.gen(function* () {
       const store = yield* Store
       const servers = yield* store.mcpServers()
-      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id))]
+      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), `google-calendar:${LOCAL_ACTOR.id}`, "google-client"] // the last two: google.ts googleKey, GOOGLE_CLIENT_KEY
       return yield* Effect.promise(async () => {
         const cache = new Map<string, string>()
         await Promise.all(

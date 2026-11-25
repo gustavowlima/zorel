@@ -208,6 +208,15 @@ const rpcCall = (headers: Record<string, string>, tag: string, payload: unknown)
     setTimeout(() => reject(new Error("no answer")), 5000)
   })
 
+test("a task by hand (spec 030): another person's chat and its planned task answer as missing", async () => {
+  const chat = await ownChat(owner)
+  const agentId = ((await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>)[0]!.id
+  const planned = (await (await post("/api/tasks", { title: "Planned", agentId, chatId: chat.id, start: false }, owner)).json()) as { id: string; taskChatId: string | null }
+  expect(planned.taskChatId).toBeNull()
+  expect((await post("/api/tasks", { title: "Mine now", agentId, chatId: chat.id, start: false }, bia)).status).toBe(404)
+  expect((await post(`/api/tasks/${planned.id}/start`, {}, bia)).status).toBe(404)
+})
+
 test("the chat socket (M3): a person sends to their own chat; another person's chat answers as missing", async () => {
   const agent = (await (await fetch(`${base}/api/agents`, { headers: owner })).json()) as Array<{ id: string }>
   const chat = (await (await post("/api/chats", { projectId: null, agentIds: [agent[0]!.id], model: "claude-cli/sonnet" }, owner)).json()) as { id: string }

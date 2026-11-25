@@ -168,10 +168,10 @@ describe("a new phone's claim", () => {
     })
     const hs = startClaim({ deviceId: "phone-2", deviceSecret: p256.utils.randomSecretKey(), serverId: w.serverId })
     const channel = hs.finish(await w.bridge.answer(hs.bytes))!
-    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(claimRequest({ code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone" }))))!)
+    const res = decodeResponse(channel.open(await w.bridge.answer(channel.seal(claimRequest({ code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone", installationId: "install-1" }))))!)
     expect(res?.status).toBe(201)
     expect(claims).toHaveLength(1)
-    expect(claims[0]).toMatchObject({ deviceId: "phone-2", code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone" })
+    expect(claims[0]).toMatchObject({ deviceId: "phone-2", code: "ABCD-1234", name: "Gustavo's iPhone", kind: "phone", installationId: "install-1" })
     expect(claims[0]!.publicKey.length).toBe(65)
     expect(w.bridge.sessionCount()).toBe(0)
   })

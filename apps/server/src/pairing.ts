@@ -31,14 +31,17 @@ export const codeHash = (typed: string) => createHash("sha256").update(codeKey(t
 
 /** What a code is for: a new device of someone already in the team, or an invite that makes a new person. */
 export type For = { personId: string; role?: undefined } | { personId?: undefined; role: Role }
-type Row = { person_id: string | null; role: Role | null }
+type Row = { person_id: string | null; role: Role | null; device_name?: string | null }
 const forOf = (row: Row): For => (row.role ? { role: row.role } : { personId: row.person_id ?? "" })
 
-/** Stores a code for `to`, working for `lasts` ms. */
-export function issueCode(db: Database, to: For, lasts = CODE_MS): { code: string; expiresAt: number } {
+/** A device's name as the person typed it: trimmed, at most 60 characters; nothing when empty. */
+export const deviceName = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : undefined)
+
+/** Stores a code for `to`, working for `lasts` ms; `name` names the device it pairs (the claim uses it). */
+export function issueCode(db: Database, to: For, lasts = CODE_MS, name?: string): { code: string; expiresAt: number } {
   const code = newCode()
   const expiresAt = Date.now() + lasts
-  db.query("INSERT INTO pairing_codes (hash, person_id, role, expires_at, used) VALUES (?, ?, ?, ?, 0)").run(codeHash(code), to.personId ?? null, to.role ?? null, expiresAt)
+  db.query("INSERT INTO pairing_codes (hash, person_id, role, device_name, expires_at, used) VALUES (?, ?, ?, ?, ?, 0)").run(codeHash(code), to.personId ?? null, to.role ?? null, name ?? null, expiresAt)
   return { code, expiresAt }
 }
 
@@ -48,12 +51,12 @@ export function peekCode(db: Database, typed: string): For | undefined {
   return row ? forOf(row) : undefined
 }
 
-/** Uses a code (whatever happens next, it works once): what it was for. */
-export function useCode(db: Database, typed: string): For | undefined {
+/** Uses a code (whatever happens next, it works once): what it was for, and the device's name when one was given. */
+export function useCode(db: Database, typed: string): (For & { name?: string | undefined }) | undefined {
   const row = db
-    .query("UPDATE pairing_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ? RETURNING person_id, role")
+    .query("UPDATE pairing_codes SET used = 1 WHERE hash = ? AND used = 0 AND expires_at > ? RETURNING person_id, role, device_name")
     .get(codeHash(typed), Date.now()) as Row | null
-  return row ? forOf(row) : undefined
+  return row ? { ...forOf(row), name: row.device_name ?? undefined } : undefined
 }
 
 /** What a screen shows for a code: the code and until when, the QR's text with the server key's fingerprint (so the

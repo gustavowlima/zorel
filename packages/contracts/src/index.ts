@@ -1,6 +1,6 @@
 // Single contract between server and clients: everything crossing the network is typed here.
 import { Schema, Struct } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { FlowGraph, RoutineSchedule, Text, TriggerConfig } from "./flow.ts"
 
 export * from "./flow.ts"
@@ -1045,6 +1045,20 @@ export const TasksQuery = {
   limit: Schema.optionalKey(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 200 })))
 }
 export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
+// Spec 030: a task the person writes by hand, the same path as a hand-off with the person as its author. Where it comes
+// from: a chat they see (chatId) or a project (projectId: a new private channel there), exactly one. start: false
+// keeps it planned ("Na fila"), with no chat of its own until POST /api/tasks/:id/start.
+export const NewTask = Schema.Struct({
+  title: Short(200),
+  detail: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8000))), // the text the agent gets; the title when absent
+  agentId: Id,
+  chatId: Schema.optionalKey(Id),
+  projectId: Schema.optionalKey(Id),
+  start: Schema.Boolean
+})
+  .check(Schema.makeFilter((t: { readonly chatId?: string; readonly projectId?: string }) => (t.chatId === undefined) !== (t.projectId === undefined), { title: "a chat or a project, exactly one" }))
+  .annotate({ identifier: "NewTask" })
+export type NewTask = typeof NewTask.Type
 
 // Spec 030 (D11): a suggestion from the person's own connector accounts. Only its owner sees it; Iniciar makes it a task.
 export const Suggestion = Schema.Struct({
@@ -1101,6 +1115,11 @@ export type MeetingPatch = typeof MeetingPatch.Type
 export const AgendaQuery = Schema.Struct({ from: Schema.NumberFromString, to: Schema.NumberFromString })
   .check(Schema.makeFilter(({ from, to }) => to > from && to - from <= 31 * 24 * 60 * 60_000, { title: "a window of at most 31 days" }))
   .annotate({ identifier: "AgendaQuery" })
+// Spec 032: the caller's Google Calendar sign-in; email null when Google sent none. configured: this Zorel has a client id.
+export const GoogleClientInfo = Schema.Struct({ configured: Schema.Boolean, clientId: Schema.NullOr(Schema.String), redirectUri: Schema.String, fromEnv: Schema.Boolean, team: Schema.Boolean, canEdit: Schema.Boolean }).annotate({ identifier: "GoogleClientInfo" })
+const ClientText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))
+export const GoogleClientInput = Schema.Struct({ clientId: ClientText, clientSecret: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))) }).annotate({ identifier: "GoogleClientInput" })
+export const GoogleAccount = Schema.Struct({ configured: Schema.Boolean, connected: Schema.Boolean, email: Schema.NullOr(Schema.String) }).annotate({ identifier: "GoogleAccount" })
 // The calendar refused or failed the write; the message is what it said.
 export class AgendaFailed extends Schema.Error<AgendaFailed>("zorel/AgendaFailed")({ _tag: Schema.tag("AgendaFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 
@@ -1142,6 +1161,10 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("list", "/api/tasks", { query: TasksQuery, success: Schema.Array(Task), error: HttpApiError.BadRequest }))
       // Closing or reopening (the person's own choice): the agent's turn is not stopped.
       .add(HttpApiEndpoint.patch("update", "/api/tasks/:id", { params: idParam, payload: TaskPatch, success: Task, error: HttpApiError.NotFound }))
+      // By hand (spec 030): started (its chat, the message, the turn) or planned; a planned one starts later. Starting
+      // one already started answers it as it is.
+      .add(HttpApiEndpoint.post("create", "/api/tasks", { payload: NewTask, success: Task.pipe(HttpApiSchema.status(201)), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
+      .add(HttpApiEndpoint.post("start", "/api/tasks/:id/start", { params: idParam, success: Task, error: HttpApiError.NotFound }))
   )
   // Spec 030 (D11): the person's own suggestions.
   .add(
@@ -1158,6 +1181,15 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("list", "/api/agenda", { query: AgendaQuery, success: Agenda, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.post("create", "/api/agenda/meetings", { payload: NewMeeting, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
       .add(HttpApiEndpoint.patch("update", "/api/agenda/meetings/:id", { params: idParam, payload: MeetingPatch, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
+      // Spec 032: Zorel's own Google sign-in. connect → the URL to open (AgendaFailed when no client id is configured).
+      .add(HttpApiEndpoint.get("google", "/api/agenda/google", { success: GoogleAccount }))
+      .add(HttpApiEndpoint.post("googleConnect", "/api/agenda/google/connect", { success: Schema.Struct({ authorizeUrl: Schema.String }), error: AgendaFailed }))
+      .add(HttpApiEndpoint.delete("googleDisconnect", "/api/agenda/google", { success: GoogleAccount }))
+      // The Google OAuth client, one per Zorel (a team server's: set by an owner/admin, every person then connects their own
+      // account with it); the secret is never returned. team: a team server; canEdit: the caller may set it.
+      .add(HttpApiEndpoint.get("googleClient", "/api/agenda/google/client", { success: GoogleClientInfo }))
+      .add(HttpApiEndpoint.put("setGoogleClient", "/api/agenda/google/client", { payload: GoogleClientInput, success: GoogleClientInfo, error: HttpApiError.BadRequest }))
+      .add(HttpApiEndpoint.delete("clearGoogleClient", "/api/agenda/google/client", { success: GoogleClientInfo }))
   )
   .add(
     HttpApiGroup.make("pages")

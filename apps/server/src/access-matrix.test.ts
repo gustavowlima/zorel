@@ -19,12 +19,15 @@ const SHARED = [
   "GET /api/routine-steps/uncertain", "GET /api/today", "POST /api/today/read", "POST /api/activity", "GET /api/accounts", "GET /api/mcp",
   "GET /api/mcp/signed-in", "GET /api/mcp/:id/catalog", "GET /api/mcp/:id/tools", "POST /api/mcp/:id/options", "GET /api/preferences",
   "GET /api/skills/files", "GET /api/channels/telegram", "GET /api/computer", "GET /api/computer/:id/state", "POST /api/computer/:id/open",
-  "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order", "GET /api/tasks",
+  "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order", "GET /api/tasks", "POST /api/tasks",
   // Spec 030: a suggestion is checked against its owner in the handler (anyone else: not found).
   "GET /api/suggestions", "POST /api/suggestions/:id/start", "POST /api/suggestions/:id/hide",
   "GET /api/suggestions/setting", "PUT /api/suggestions/setting",
   // Spec 031: the agenda reads and writes only the caller's own calendar sign-in; routines are filtered per person.
-  "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id"
+  "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id",
+  // Spec 032: the caller's own Google sign-in.
+  "GET /api/agenda/google", "POST /api/agenda/google/connect", "DELETE /api/agenda/google",
+  "GET /api/agenda/google/client" // the client id and the redirect URI only (never the secret); setting it is admins'
 ]
 
 const member = { role: "member", sessionAt: Date.now() }
@@ -53,6 +56,12 @@ test("the server machine and its money are admins' (processes, folders, desktop,
   for (const [method, path] of [["GET", "/api/processes"], ["DELETE", "/api/processes/servers/1"], ["GET", "/api/folders"], ["GET", "/api/desktop/apps"], ["GET", "/api/usage"], ["POST", "/api/computer/erase/a1"], ["POST", "/api/installer"]] as const)
     expect(adminCheck(method, path, member)).toBe("admins_only")
   expect(adminCheck("POST", "/api/installer", { role: "admin" })).toBeUndefined()
+})
+
+test("spec 032: only admins set or clear the team's Google client", () => {
+  for (const m of ["PUT", "DELETE"]) expect(adminCheck(m, "/api/agenda/google/client", member)).toBe("admins_only")
+  expect(adminCheck("PUT", "/api/agenda/google/client", { role: "admin" })).toBeUndefined()
+  expect(adminCheck("POST", "/api/agenda/google/connect", member)).toBeUndefined()
 })
 
 test("ids of other kinds name what they belong to; words in those paths don't", () => {

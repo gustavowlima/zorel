@@ -12,11 +12,12 @@ import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } fr
 import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
+import { GOOGLE_CALLBACK } from "./google.ts"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks (token-bound) and whether this is a server.
 export const openPath = (path: string) =>
-  (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || path === "/api/oauth/callback" || path.startsWith("/api/hooks/")
+  (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
 

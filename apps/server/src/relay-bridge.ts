@@ -26,7 +26,7 @@ const HOP_BY_HOP = new Set(["host", "connection", "content-length", "origin"])
 const SIGNED_RPC = new Set(["decide"]) // the RPC call that decides for everyone: a phone's socket that isn't signed is closed on it
 const BROWSER = "/api/browser" // the browser socket: a phone drives it only from a socket it opened signed
 
-export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone"; readonly model?: string | undefined; readonly os?: string | undefined }
+export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone"; readonly model?: string | undefined; readonly os?: string | undefined; readonly installationId?: string | undefined }
 // "valid": signed by an active device and fresh; "invalid": signed, but wrong, stale, replayed or from an unknown device; "absent": not signed.
 export type Signature = "absent" | "valid" | "invalid"
 
@@ -115,7 +115,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
 
   // The claim: a pairing code and the name of the phone. Its answer is the only thing a claim session carries.
   async function claimRequest(r: RelayRequest, s: { readonly claim: NonNullable<Session["claim"]> }): Promise<Uint8Array> {
-    let body: { code?: unknown; name?: unknown; kind?: unknown; model?: unknown; os?: unknown }
+    let body: { code?: unknown; name?: unknown; kind?: unknown; model?: unknown; os?: unknown; installationId?: unknown }
     try {
       body = JSON.parse(new TextDecoder().decode(r.body))
     } catch {
@@ -125,7 +125,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
       return json(400, { error: "bad_claim" })
     }
     const short = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : undefined)
-    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone", model: short(body.model), os: short(body.os) })
+    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone", model: short(body.model), os: short(body.os), installationId: short(body.installationId) })
     return claimed ? json(201, { deviceId: s.claim.deviceId }) : json(403, { error: "code_refused" })
   }
 

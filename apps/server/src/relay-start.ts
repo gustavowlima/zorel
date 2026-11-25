@@ -115,9 +115,9 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     },
     // What Settings › Phone draws: a new code with its QR and link for this computer's network address. Undefined when
     // the computer has none: a phone can't reach a loopback address, so there is nothing to show.
-    pairing() {
+    pairing(name?: string) {
       if (!address) return undefined
-      return pairingOffer(phoneCode(db), { url: at(address), fp: identity.fingerprint })
+      return pairingOffer(phoneCode(db, name), { url: at(address), fp: identity.fingerprint })
     },
     // The phones Settings › Phone lists: those not taken back (as the team's devices list keeps them).
     phones: () => listPhones(db).filter((p) => p.state !== "revoked"),

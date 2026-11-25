@@ -768,7 +768,9 @@ export const repository = (db: Db, pagesDir?: string) => {
     openTasks: () => orDie(db.select({ id: chats.id, taskOf: chats.taskOf, taskBy: chats.taskBy }).from(chats).where(sql`${chats.taskOf} is not null`)),
     closeTask: (id: string) => orDie(db.update(chats).set({ taskOf: null }).where(eq(chats.id, id)).pipe(Effect.asVoid)),
     // Tasks (spec 027): stored are open or closed and the last report's outcome; the live state is derived by the clients.
-    createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string }) =>
+    // A planned task's text (made by hand, not started): read when it starts.
+    taskDetail: (id: string) => orDie(db.select({ detail: tasks.detail }).from(tasks).where(eq(tasks.id, id)).pipe(Effect.map((r) => r[0]?.detail ?? null))),
+    createTask: (input: { chatId: string; taskChatId: string | null; agentId: string; byAgentId: string | null; title: string; detail?: string | null }) =>
       Effect.gen(function* () {
         const at = now()
         const row = { id: crypto.randomUUID(), ...input, closed: null, outcome: null, createdAt: at, updatedAt: at, closedAt: null }
@@ -849,6 +851,9 @@ export const repository = (db: Db, pagesDir?: string) => {
           .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "phone"), isNotNull(devices.pushToken)))
           .pipe(Effect.map((rows) => rows.map((r) => r.token!)))
       ),
+    // A planned task (no chat of its own) starts: its chat, once. Answers whether it was still planned.
+    setTaskChat: (id: string, taskChatId: string) =>
+      orDie(db.update(tasks).set({ taskChatId, updatedAt: now() }).where(and(eq(tasks.id, id), isNull(tasks.taskChatId))).returning({ id: tasks.id }).pipe(Effect.map((rows) => rows.length > 0))),
     setTaskTitle: (id: string, title: string) => orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
     // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
     setTaskClosed: (id: string, closed: "done" | "dropped" | null) =>
