@@ -30,7 +30,7 @@ import { claudeCommands } from "./engines/claude-sdk.ts"
 import { API_KEYS, fileVault, mcpEnv, mcpEnvName, mergeMcpEnv, oauthKey, Secrets } from "./secrets.ts"
 import { hasOwner, makeAuth, migrateAuth } from "./auth.ts"
 import { type ServerMode, serverModeFrom } from "./server-mode.ts"
-import { serverRoutes } from "./server-routes.ts"
+import { isReturnPath, serverRoutes } from "./server-routes.ts"
 import { SERVER_KEY, serverIdentity } from "./devices.ts"
 import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
 import { startPhoneLink } from "./relay-start.ts"
@@ -58,7 +58,7 @@ import { INSTALLER, ZOREL, zorelModel } from "./team.ts"
 import { handleClash, holds, invalidMembers, teamHandle } from "./agent-teams.ts"
 import { resultText, Tools } from "./tools.ts"
 import { AgendaGroup } from "./agenda-routes.ts"
-import { SuggestionsGroup } from "./suggestions.ts"
+import { SuggestionRunner, SuggestionsGroup } from "./suggestions.ts"
 import { notFound, projectOk, seen, validAgents, visibleRoutines } from "./route-helpers.ts"
 import { billingOf, Pricing } from "./pricing.ts"
 import { clean, measure } from "./storage.ts"
@@ -1473,41 +1473,38 @@ const page = (title: string, text: string, status = 200, close = true) =>
     `<!doctype html><meta charset="utf-8"><title>Zorel</title><body style="font:15px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;margin:0"><div style="text-align:center"><h1 style="font-size:20px;font-weight:600">${Bun.escapeHTML(title)}</h1><p style="opacity:.7">${Bun.escapeHTML(text.slice(0, 300))}</p></div>${close ? "<script>setTimeout(()=>window.close(),1500)</script>" : ""}`,
     { status, contentType: "text/html; charset=utf-8" }
   )
-const OAuthCallback = HttpRouter.add(
-  "GET",
-  "/api/oauth/callback",
+// Shared by both callbacks: the page for an error, a missing code, or the finished sign-in.
+const callbackPage = <R>(path: `/${string}`, service: string, run: (state: string, code: string) => Effect.Effect<unknown, { readonly cause?: unknown }, R>) =>
+  HttpRouter.add(
+    "GET",
+    path,
+    Effect.gen(function* () {
+      const req = yield* HttpServerRequest.HttpServerRequest
+      const q = new URL(req.url, "http://x").searchParams
+      const code = q.get("code")
+      const state = q.get("state")
+      if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? `${service} didn't send a sign-in code.`, 400)
+      return yield* run(state, code).pipe(
+        Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
+        Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
+      )
+    })
+  )
+const OAuthCallback = callbackPage("/api/oauth/callback", "The service", (state, code) =>
   Effect.gen(function* () {
-    const req = yield* HttpServerRequest.HttpServerRequest
-    const q = new URL(req.url, "http://x").searchParams
-    const code = q.get("code")
-    const state = q.get("state")
-    if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? "The service didn't send a sign-in code.", 400)
     const store = yield* Store
     const secrets = yield* Secrets
     const { hub } = yield* Tools
     return yield* Effect.tryPromise(() => finishSignIn(secrets, state, code, (id) => Effect.runPromise(store.mcpServer(id)).then((s) => s?.url ?? undefined))).pipe(
-      Effect.tap(({ serverId, personId }) => Effect.promise(() => hub.close(serverId, personId))),
-      Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
-      Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
+      Effect.tap(({ serverId, personId }) => Effect.promise(() => hub.close(serverId, personId)))
     )
   })
 )
-
 // Spec 032: Google sends the person back here after they allow Zorel's own Google sign-in (google.ts).
-const GoogleCallback = HttpRouter.add(
-  "GET",
-  GOOGLE_CALLBACK,
+const GoogleCallback = callbackPage(GOOGLE_CALLBACK, "Google", (state, code) =>
   Effect.gen(function* () {
-    const req = yield* HttpServerRequest.HttpServerRequest
-    const q = new URL(req.url, "http://x").searchParams
-    const code = q.get("code")
-    const state = q.get("state")
-    if (!code || !state) return page("Not connected", q.get("error_description") ?? q.get("error") ?? "Google didn't send a sign-in code.", 400)
     const google = googleFor(yield* Secrets)
-    return yield* Effect.tryPromise(() => google.finish(state, code)).pipe(
-      Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
-      Effect.catch((e) => Effect.logWarning("google callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
-    )
+    return yield* Effect.tryPromise(() => google.finish(state, code))
   })
 )
 
@@ -1541,7 +1538,6 @@ delete process.env[SESSION_ENV]
 delete process.env[SESSION_STDIN_ENV]
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 // Open without the secret: the OAuth return (state-bound) and routine webhooks (token-bound).
-const open = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
 const signedIn = (headers: Readonly<Record<string, string | undefined>>, session = SESSION) => same(headers[SESSION_HEADER] ?? "", session)
 export function isLocalRequest(headers: Readonly<Record<string, string | undefined>>, path = "/", session = SESSION): boolean {
   const host = hostname(headers.host)
@@ -1553,7 +1549,7 @@ export function isLocalRequest(headers: Readonly<Record<string, string | undefin
       return false
     }
   }
-  return open(path) || signedIn(headers, session)
+  return isReturnPath(path) || signedIn(headers, session)
 }
 
 // Lists changed through the API (any person, any device): the `changes` stream tells every client which one, by the
@@ -1989,6 +1985,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     Changes,
     HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup])),
     RoutineScheduler,
+    SuggestionRunner,
     TelegramChannel,
     RpcRoute,
     AttachmentUpload,

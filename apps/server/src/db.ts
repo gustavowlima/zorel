@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chatPeople, chats, devices, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, suggestions, turns, tasks } from "./schema.ts"
+import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chatPeople, chats, devices, mcpServers, memories, messages, preferences, projects, providerAccounts, signals, steps, suggestions, turns, tasks } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -807,9 +807,31 @@ export const repository = (db: Db, pagesDir?: string) => {
           .where(eq(tasks.id, id))
           .pipe(Effect.map((rows) => (rows[0] ? taskView(rows[0]) : undefined)))
       ),
-    // ---------- suggestions (spec 030) ----------
+    // ---------- signals (spec 033): the central log sources normalize into ----------
+    // One row per person + source + kind + key; reading the same item again updates when and what. Answers the row.
+    recordSignal: (input: { personId: string; source: string; kind: string; key: string; at: number; payload: Record<string, unknown> }) =>
+      orDie(
+        db
+          .insert(signals)
+          .values({ id: crypto.randomUUID(), ...input, payload: JSON.stringify(input.payload), createdAt: now() })
+          .onConflictDoUpdate({ target: [signals.personId, signals.source, signals.kind, signals.key], set: { at: input.at, payload: JSON.stringify(input.payload) } })
+          .returning()
+          .pipe(Effect.map((rows) => ({ ...rows[0]!, payload: JSON.parse(rows[0]!.payload) as Record<string, unknown> })))
+      ),
+    // A person's signals at or after `since`, oldest first.
+    signalsOf: (personId: string, since: number) =>
+      orDie(
+        db
+          .select()
+          .from(signals)
+          .where(and(eq(signals.personId, personId), gte(signals.at, since)))
+          .orderBy(asc(signals.at))
+          .pipe(Effect.map((rows) => rows.map((r) => ({ ...r, payload: JSON.parse(r.payload) as Record<string, unknown> }))))
+      ),
+    pruneSignals: (before: number) => orDie(db.delete(signals).where(lt(signals.at, before)).pipe(Effect.asVoid)),
+    // ---------- suggestions (spec 030, 033) ----------
     // A suggestion for a person; the same item again (open, started or hidden) is ignored. Answers whether it was new.
-    addSuggestion: (input: { ownerId: string; connector: string; sourceKey: string; title: string; detail: string }) =>
+    addSuggestion: (input: { ownerId: string; connector: string; source: string; kind: string; sourceKey: string; signalId?: string | null; title: string; detail: string; brief?: string; expiresAt?: number | null }) =>
       orDie(
         db
           .insert(suggestions)
@@ -818,16 +840,19 @@ export const repository = (db: Db, pagesDir?: string) => {
           .returning({ id: suggestions.id })
           .pipe(Effect.map((rows) => rows.length > 0))
       ),
-    // A person's open suggestions, newest first, the five the Hoje list shows.
+    // A person's open, unexpired suggestions, newest first, the five the Hoje list shows.
     suggestionsOf: (ownerId: string) =>
       orDie(
         db
-          .select({ id: suggestions.id, connector: suggestions.connector, title: suggestions.title, detail: suggestions.detail, state: suggestions.state, taskId: suggestions.taskId, createdAt: suggestions.createdAt })
+          .select({ id: suggestions.id, connector: suggestions.connector, kind: suggestions.kind, title: suggestions.title, detail: suggestions.detail, state: suggestions.state, taskId: suggestions.taskId, expiresAt: suggestions.expiresAt, createdAt: suggestions.createdAt })
           .from(suggestions)
-          .where(and(eq(suggestions.ownerId, ownerId), eq(suggestions.state, "open")))
+          .where(and(eq(suggestions.ownerId, ownerId), eq(suggestions.state, "open"), or(isNull(suggestions.expiresAt), gt(suggestions.expiresAt, now()))))
           .orderBy(desc(suggestions.createdAt))
           .limit(5)
       ),
+    // Who turned suggestions on (preference `suggestions:<person>` = "1").
+    suggestionsOn: () =>
+      orDie(db.select().from(preferences).where(and(sql`${preferences.key} like 'suggestions:%'`, eq(preferences.value, "1"))).pipe(Effect.map((rows) => rows.map((r) => r.key.slice("suggestions:".length))))),
     suggestion: (id: string) => orDie(db.select().from(suggestions).where(eq(suggestions.id, id)).pipe(Effect.map(first))),
     setSuggestion: (id: string, set: { state: "started" | "hidden"; taskId?: string | null | undefined }) => orDie(db.update(suggestions).set(set).where(eq(suggestions.id, id)).pipe(Effect.asVoid)),
     // A hand-off's report came back: its outcome on the open task. The task stays open whatever the outcome: "done" puts

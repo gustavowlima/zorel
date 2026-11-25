@@ -5,10 +5,10 @@
 // uses the Web client. Nothing here runs without ZOREL_GOOGLE_CLIENT_ID (or the Web pair on a server).
 import { createHash, randomBytes } from "node:crypto"
 import type { AgendaItem, MeetingPatch } from "@zorel/contracts"
-import { toItem } from "./agenda.ts"
+import { toItem, zone } from "./agenda.ts"
 import type { SecretStore } from "./secrets.ts"
 
-export const GOOGLE_SCOPES = "openid email https://www.googleapis.com/auth/calendar.events"
+const GOOGLE_SCOPES = "openid email https://www.googleapis.com/auth/calendar.events"
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 const TOKEN_URL = "https://oauth2.googleapis.com/token"
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -29,8 +29,8 @@ const pastedOf = (secrets: SecretStore): Pasted | undefined => {
     return undefined
   }
 }
-export const googleOrigin = (env: Record<string, string | undefined> = process.env) => env.ZOREL_ORIGIN ?? "http://127.0.0.1:4317"
-export const googleRedirect = (env: Record<string, string | undefined> = process.env) => `${googleOrigin(env)}${GOOGLE_CALLBACK}`
+const googleOrigin = (env: Record<string, string | undefined> = process.env) => env.ZOREL_ORIGIN ?? "http://127.0.0.1:4317"
+const googleRedirect = (env: Record<string, string | undefined> = process.env) => `${googleOrigin(env)}${GOOGLE_CALLBACK}`
 // The pasted client first; else the environment (a dev override): loopback origin → the Desktop client (Google
 // accepts any loopback port), a public origin → the Web client.
 export function googleClient(env: Record<string, string | undefined> = process.env, secrets?: SecretStore): Client | undefined {
@@ -54,7 +54,7 @@ const emailOf = (idToken: unknown): string | null => {
   }
 }
 
-export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 const PENDING_MS = 10 * 60_000
 
 export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?: Record<string, string | undefined>; now?: () => number } = {}) {
@@ -106,7 +106,6 @@ export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?
     return j
   }
 
-  const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
   const eventBody = (m: MeetingPatch) => ({
     ...(m.title !== undefined && { summary: m.title }),
     ...(m.start !== undefined && { start: { dateTime: new Date(m.start).toISOString(), timeZone: zone() } }),
@@ -120,7 +119,7 @@ export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?
     // What the settings show: never the secret.
     clientInfo: () => {
       const c = client()
-      return { configured: !!c, clientId: c?.id ?? null, redirectUri: googleRedirect(opts.env), fromEnv: c?.fromEnv ?? false }
+      return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(opts.env), fromEnv: c?.fromEnv ?? false }
     },
     setClient: (id: string, secret?: string) => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) })),
     clearClient: () => secrets.set(GOOGLE_CLIENT_KEY, ""),
@@ -128,6 +127,11 @@ export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?
     account: (personId: string): string | undefined => {
       const s = read(personId)
       return s ? (s.email ?? "") : undefined
+    },
+    // What the app shows for a person: is it set up, are they connected, with which e-mail.
+    status(personId: string) {
+      const email = this.account(personId)
+      return { configured: !!client(), connected: email !== undefined, email: email || null }
     },
     start(personId: string): string {
       const c = client()
@@ -171,7 +175,9 @@ export type GoogleCalendar = ReturnType<typeof googleCalendar>
 // One per secret store, so the agenda's connect and the callback share the pending sign-ins.
 const instances = new WeakMap<SecretStore, GoogleCalendar>()
 export const googleFor = (secrets: SecretStore): GoogleCalendar => {
-  let g = instances.get(secrets)
-  if (!g) instances.set(secrets, (g = googleCalendar(secrets)))
+  const kept = instances.get(secrets)
+  if (kept) return kept
+  const g = googleCalendar(secrets)
+  instances.set(secrets, g)
   return g
 }

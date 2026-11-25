@@ -1,89 +1,97 @@
-// Spec 030 (D11): suggestions from a person's own connector accounts. Their routine "Sugestões das suas contas" reads
-// those accounts and leaves suggestions with zorel_suggest; they start one as a task in a new private channel, or hide
-// it. Only their owner ever sees them.
+// Spec 030 (D11) + 033: suggestions are event-driven. Sources normalize the person's data into the signals log
+// (recordSignal, db.ts); detectors (./detectors, pure rules, no AI) read the signals and make suggestions; the AI only
+// works once the person presses Iniciar, with the suggestion's brief as its first message. Only the owner sees them.
+import type { AgendaItem } from "@zorel/contracts"
 import { Api, ChatNeedsAgentError } from "@zorel/contracts"
-import { Effect } from "effect"
+import { Effect, Layer, Schedule } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Actor } from "./access.ts"
+import { GOOGLE_CONNECTOR, readerFor } from "./agenda.ts"
+import { tasksChanged } from "./changes.ts"
 import { type Repository, Store } from "./db.ts"
+import { meetingEnded } from "./detectors/meeting-ended.ts"
+import { meetingSoon } from "./detectors/meeting-soon.ts"
+import { type Detector, HOUR, type Meeting } from "./detectors/types.ts"
+import { googleFor } from "./google.ts"
 import { notFound, projectOk, validAgents } from "./route-helpers.ts"
 import { Runtime } from "./runtime.ts"
-import { createRoutineFor, nextRun } from "./schedule.ts"
+import { Secrets } from "./secrets.ts"
 import { profileOf } from "./time-profile.ts"
-import { textResult } from "./tools.ts"
-import { accountOwner } from "./visibility.ts"
+import { Tools } from "./tools.ts"
 
-const SUGGEST_ROUTINE = "Sugestões das suas contas"
-const SUGGEST_PROMPT =
-  "Look through the connector accounts you can reach (mail, calendar, issues) for things the user will likely want done today: an e-mail waiting for an answer, a meeting to prepare, an issue assigned to them. For each one, call zorel_suggest. Suggest at most 5, only things worth doing; nothing found is a fine outcome."
-// Offered only in that routine's chat (suggestionsIn); the same item (connector + key) twice is kept once.
-export const SUGGEST_TOOL = {
-  name: "zorel_suggest",
-  description:
-    "Leave the user a suggestion on their Tarefas › Hoje list, which they can start as a task or hide. connector: the service it came from (e.g. Gmail). key: a stable id of the item there (message or issue id), so it isn't suggested twice. title: what to do, short. detail: one or two lines of why.",
-  inputSchema: {
-    properties: { connector: { type: "string" }, key: { type: "string" }, title: { type: "string" }, detail: { type: "string" } },
-    required: ["connector", "key", "title"]
-  },
-  writes: false
-} as const
-
-// Preferences: the person's choice (onboarding, Ajustes › Sugestões; absent until they answer) and their routine's id.
+// The person's choice (onboarding, Ajustes › Sugestões; absent until they answer). On: the runner looks for them.
 const settingKey = (me: string) => `suggestions:${me}`
-const routineKey = (me: string) => `suggestionsRoutine:${me}`
 const settingOf = (store: Repository, me: string) => Effect.map(store.preference(settingKey(me)), (v) => ({ enabled: v === undefined ? null : v === "1" }))
 
-// Their routine (weekdays at 8) follows that choice: made with Zorel as them once they turn it on (so its runs read
-// their own accounts), paused when they turn it off. Nothing is made before they say yes.
-const ensureRoutine = (store: Repository, me: string) =>
+export const DETECTORS: ReadonlyArray<Detector> = [meetingSoon, meetingEnded]
+const CALENDAR = "google-calendar"
+const RETENTION = 30 * 24 * HOUR
+
+// Calendar source: a meeting becomes "event.upcoming" (at its start) before it starts and "event.ended" (at its end)
+// after. People are the others (not the account's own e-mail); one the person declined is left out.
+export function calendarSignals(items: ReadonlyArray<AgendaItem>, own: string | null, now: number) {
+  return items.flatMap((i) => {
+    if (i.kind !== "meeting") return []
+    const all = i.people ?? []
+    if (all.some((p) => p.email === own && p.answer === "declined")) return []
+    const people = all.filter((p) => p.email !== own).map((p) => ({ email: p.email, ...(p.name && { name: p.name }) }))
+    const payload: Meeting = { title: i.title, start: i.start, end: i.end, ...(i.link && { link: i.link }), people }
+    const kind = i.start > now ? "event.upcoming" : i.end <= now ? "event.ended" : undefined
+    return kind ? [{ source: CALENDAR, kind, key: i.id, at: kind === "event.upcoming" ? i.start : i.end, payload }] : []
+  })
+}
+
+type Calendar = { status: (p: string) => { connected: boolean; email: string | null }; meetings: (p: string, from: number, to: number) => Promise<{ account: { error?: string } | null; items: AgendaItem[] }> }
+
+// One pass for one person: read their calendar window into the signals, then run the detectors. Answers whether a
+// suggestion was made.
+export const scanPerson = (store: Repository, cal: Calendar, personId: string, now: number) =>
   Effect.gen(function* () {
-    const { enabled } = yield* settingOf(store, me)
-    const id = yield* store.preference(routineKey(me))
-    const own = id ? yield* store.routine(id) : undefined
-    if (own) {
-      if (own.enabled !== (enabled === true)) {
-        const next = enabled && own.cron ? nextRun(own.cron, new Date(), (yield* profileOf(store)).zone) : null
-        yield* store.updateRoutine(own.id, { enabled: enabled === true, ...(next && "at" in next && { nextRunAt: next.at }) })
-      }
-      return
-    }
-    if (enabled !== true) return
-    const zorel = (yield* store.agents()).find((a) => a.builtin === "zorel")
-    if (!zorel) return
-    yield* createRoutineFor(store, zorel, { name: SUGGEST_ROUTINE, prompt: SUGGEST_PROMPT, cron: "0 8 * * 1-5", webhook: false }, (yield* profileOf(store)).zone).pipe(
-      Effect.tap((r) => store.setPreference(routineKey(me), r.id)),
-      Effect.catch((e) => Effect.logWarning("suggestions routine not made", e))
-    )
+    const status = cal.status(personId)
+    if (!status.connected) return false
+    const { account, items } = yield* Effect.promise(() => cal.meetings(personId, now - 2 * HOUR, now + 2 * HOUR))
+    if (account?.error) return yield* Effect.logWarning("suggestions: calendar read failed", account.error).pipe(Effect.as(false))
+    for (const sig of calendarSignals(items, status.email, now)) yield* store.recordSignal({ personId, ...sig })
+    const ctx = { now, zone: (yield* profileOf(store)).zone }
+    const signals = yield* store.signalsOf(personId, now - 2 * HOUR)
+    let fresh = false
+    for (const c of DETECTORS.flatMap((d) => d(signals, ctx))) if (yield* store.addSuggestion({ ownerId: personId, connector: GOOGLE_CONNECTOR, ...c })) fresh = true
+    return fresh
   })
 
-// Whether a chat is the one its owner's suggestions routine runs in: whose suggestions zorel_suggest leaves there.
-export const suggestionsIn = (store: Repository, chatId: string) =>
+// Everyone with suggestions on (and Google connected); nobody qualifying = nothing read.
+export const scanAll = (store: Repository, cal: Calendar, now: number) =>
   Effect.gen(function* () {
-    const ownerId = yield* accountOwner(store, chatId)
-    const id = yield* store.preference(routineKey(ownerId))
-    const routine = id ? yield* store.routine(id) : undefined
-    return routine?.chatId === chatId ? { ownerId } : undefined
+    let fresh = false
+    for (const p of yield* store.suggestionsOn()) if (yield* scanPerson(store, cal, p, now).pipe(Effect.catchCause((c) => Effect.logWarning("suggestions scan failed", String(c)).pipe(Effect.as(false))))) fresh = true
+    yield* store.pruneSignals(now - RETENTION)
+    if (fresh) yield* tasksChanged // the clients read the Hoje list (suggestions ride on "tasks") again
   })
 
-// What the built-in Zorel gets beyond ZOREL_TOOLS in a chat (suggestionsIn's answer): in its owner's suggestions
-// routine, the owner's connector accounts, read tools only, and zorel_suggest. Elsewhere, nothing.
-export const zorelExtra = (s: { ownerId: string } | undefined) => s && { connectorsOf: s.ownerId, readOnly: true as const, tools: new Set<string>([SUGGEST_TOOL.name]) }
+const calendarOf = Effect.gen(function* () {
+  const google = googleFor(yield* Secrets)
+  const reader = readerFor((yield* Tools).hub, google)
+  return { status: (p: string) => google.status(p), meetings: (p: string, from: number, to: number) => reader.meetings([], p, from, to) } satisfies Calendar
+})
 
-// zorel_suggest: one suggestion for the routine's owner.
-export const suggestCall = (store: Repository, ownerId: string, args: Record<string, unknown>) =>
+// Iniciar's first message: the title, then the brief (facts + what to do) or, without one, the detail.
+export const startText = (s: { title: string; detail: string; brief: string }) => `${s.title}\n\n${s.brief || s.detail}`.trim()
+
+// Every 10 minutes, in the server's scope.
+export const SuggestionRunner = Layer.effectDiscard(
   Effect.gen(function* () {
-    const str = (k: string, max: number) => (typeof args[k] === "string" ? (args[k] as string).trim().slice(0, max) : "")
-    const [connector, sourceKey, title] = [str("connector", 80), str("key", 200), str("title", 200)]
-    if (!connector || !sourceKey || !title) return textResult("Give connector, key and title.", true)
-    const fresh = yield* store.addSuggestion({ ownerId, connector, sourceKey, title, detail: str("detail", 500) })
-    return textResult(fresh ? "Suggested." : "Already suggested before.")
+    const store = yield* Store
+    const cal = yield* calendarOf
+    yield* Effect.forkScoped(Effect.suspend(() => scanAll(store, cal, Date.now())).pipe(Effect.catchCause((c) => Effect.logWarning("suggestions pass failed", String(c))), Effect.repeat(Schedule.spaced("10 minutes"))))
   })
+)
 
 // Suggestions are their owner's alone; anyone else gets "not found".
 export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
   Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
+    const cal = yield* calendarOf
     return h
       .handle("list", () => Effect.flatMap(Actor, (me) => store.suggestionsOf(me.id)))
       .handle("setting", () => Effect.flatMap(Actor, (me) => settingOf(store, me.id)))
@@ -91,7 +99,7 @@ export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
           yield* store.setPreference(settingKey(me), payload.enabled ? "1" : "0")
-          yield* ensureRoutine(store, me)
+          if (payload.enabled) yield* scanPerson(store, cal, me, Date.now()).pipe(Effect.flatMap((f) => (f ? tasksChanged : Effect.void)), Effect.catchCause((c) => Effect.logWarning("suggestions scan failed", String(c))))
           return yield* settingOf(store, me)
         })
       )
@@ -102,7 +110,8 @@ export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
           yield* store.setSuggestion(s.id, { state: "hidden" })
         })
       )
-      // Iniciar: a new private channel with the picked agent, a task for it, and the suggestion as the first message.
+      // Iniciar: a new private channel with the picked agent, a task for it, and the suggestion's brief (the facts and what
+      // to do, spec 033) as the first message. The agent works with the person's own connectors as in any chat.
       .handle("start", ({ params, payload }) =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
@@ -114,7 +123,7 @@ export const SuggestionsGroup = HttpApiBuilder.group(Api, "suggestions", (h) =>
           const chat = yield* store.createChat({ projectId, agentIds: [agent.id], model: agent.model, ownerId: me, title: s.title })
           const task = yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: agent.id, byAgentId: null, title: s.title })
           yield* store.setSuggestion(s.id, { state: "started", taskId: task.id })
-          yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: `${s.title}\n\n${s.detail}`.trim() }, { personId: me }).pipe(Effect.catch(() => new ChatNeedsAgentError()))
+          yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: startText(s) }, { personId: me }).pipe(Effect.catch(() => new ChatNeedsAgentError()))
           return { chatId: chat.id, taskId: task.id }
         })
       )

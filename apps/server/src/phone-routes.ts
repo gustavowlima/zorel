@@ -5,7 +5,7 @@
 import { Effect, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { LOCAL_ACTOR } from "./access.ts"
-import { deviceName } from "./pairing.ts"
+import { clip } from "./pairing.ts"
 import type { PhoneLink } from "./relay-start.ts"
 
 /** The phone link once main.ts has started it (until then the routes say so, with 503). */
@@ -20,7 +20,7 @@ const notReady: Answer = { status: 503, body: { error: "phone_link_not_ready" } 
 export function pairingAnswer(link: PhoneLink | undefined, body: unknown = {}): Answer {
   if (!link) return notReady
   // The name the person gave the phone in the dialog: the claim names the device with it.
-  const pairing = link.pairing(deviceName((body as { name?: unknown } | null)?.name))
+  const pairing = link.pairing(clip((body as { name?: unknown } | null)?.name, 60))
   return pairing ? { status: 200, body: pairing } : { status: 409, body: { error: "no_network" } }
 }
 

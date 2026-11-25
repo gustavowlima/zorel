@@ -16,8 +16,8 @@ import { GOOGLE_CALLBACK } from "./google.ts"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks (token-bound) and whether this is a server.
-export const openPath = (path: string) =>
-  (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
+export const isReturnPath = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
+export const openPath = (path: string) => (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || isReturnPath(path)
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
 

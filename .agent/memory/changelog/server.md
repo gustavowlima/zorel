@@ -181,3 +181,4 @@
 2026-11-25 | pairing codes carry a device name; claims dedupe by installationId | re-pairs piled up duplicate devices
 2026-11-25 | spec 032: Google Calendar through Zorel's own Google OAuth (connect/callback/disconnect, preferred agenda source) | owner decision: no Composio/MCP for the agenda
 2026-11-25 | spec 032: the Google OAuth client is pasted in the app (secrets google-client), env only a dev fallback | owner: no .env, each person/admin brings their own client
+2026-11-25 | suggestions event-driven: signals log + detectors + SuggestionRunner; routine and zorel_suggest removed (spec 033) | owner decision: no AI scanning, AI only on Iniciar

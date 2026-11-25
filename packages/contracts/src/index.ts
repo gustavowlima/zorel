@@ -1060,10 +1060,13 @@ export const NewTask = Schema.Struct({
   .annotate({ identifier: "NewTask" })
 export type NewTask = typeof NewTask.Type
 
-// Spec 030 (D11): a suggestion from the person's own connector accounts. Only its owner sees it; Iniciar makes it a task.
+// Spec 030 (D11) + 033: a suggestion a detector made from the person's own data (signals). Only its owner sees it;
+// Iniciar makes it a task. kind: the detector ("meeting_soon", "meeting_ended"); expiresAt: it leaves the list then.
 export const Suggestion = Schema.Struct({
   id: Id,
   connector: Schema.String,
+  kind: Schema.optionalKey(Schema.String),
+  expiresAt: Schema.optionalKey(Schema.NullOr(Millis)),
   title: Schema.String,
   detail: Schema.String,
   state: Schema.Literals(["open", "started", "hidden"]),
