@@ -45,3 +45,15 @@ test("pt-BR has exactly en's keys, plurals where en has them, and the same {plac
   const off = [...a].filter(([k, v]) => JSON.stringify(holes(v)) !== JSON.stringify(holes(b.get(k)!))).map(([k]) => k)
   expect(off).toEqual([])
 })
+
+// The phone's Hermes may lack Intl.PluralRules: the catalog still picks one/other.
+test("t: plurals without Intl.PluralRules", () => {
+  const rules = Intl.PluralRules
+  ;(Intl as { PluralRules?: unknown }).PluralRules = undefined
+  try {
+    expect(t("select.total", { count: 1 })).toBe("1 option")
+    expect(t("select.total", { count: 3 })).toBe("3 options")
+  } finally {
+    ;(Intl as { PluralRules?: unknown }).PluralRules = rules
+  }
+})
