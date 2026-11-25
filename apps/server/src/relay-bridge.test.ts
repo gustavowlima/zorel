@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
 import { decodeResponse, encodeRequest } from "@zorel/contracts/relay-http"
 import { fingerprintOfPoint, startClaim, startHandshake } from "@zorel/contracts/seal"
-import { createRelay, LIMITS } from "../../relay/src/relay.ts"
+import { startRelay } from "../../relay/src/test-relay.ts"
 import { type BridgeKeys, connectRelay, createBridge, type PairingClaim } from "./relay-bridge.ts"
 
 const enc = new TextEncoder()
@@ -202,10 +202,10 @@ describe("through the relay", () => {
     const imported = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"])
     const serverId = Buffer.from(await crypto.subtle.digest("SHA-256", await crypto.subtle.exportKey("spki", imported))).toString("base64url")
 
-    const relay = createRelay(LIMITS, () => {})
-    const srv = Bun.serve({ port: 0, fetch: relay.fetch, websocket: relay.websocket })
+    const relay = await startRelay()
+    const port = new URL(relay.url).port
     const bridge = connectRelay(
-      `ws://127.0.0.1:${srv.port}`,
+      `ws://127.0.0.1:${port}`,
       {
         serverId,
         publicPoint: serverKey,
@@ -220,7 +220,7 @@ describe("through the relay", () => {
       () => {}
     )
     try {
-      const phone = `http://127.0.0.1:${srv.port}/s/${serverId}/msg`
+      const phone = `http://127.0.0.1:${port}/s/${serverId}/msg`
       const hs = startHandshake({ deviceId: "phone-1", deviceSecret, serverId })
       // The server connects in the background: until it has signed in, the relay answers 503.
       let reply = new Response(null, { status: 503 })
@@ -236,7 +236,7 @@ describe("through the relay", () => {
       expect(JSON.parse(dec.decode(res!.body)).query).toBe("?via=relay")
     } finally {
       bridge.stop()
-      srv.stop(true)
+      await relay.dispose()
     }
   })
 })

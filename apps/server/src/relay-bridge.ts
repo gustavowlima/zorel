@@ -295,7 +295,7 @@ export function connectRelay(url: string, keys: BridgeKeys, log: (line: string) 
   }
 
   const open = () => {
-    const ws = new WebSocket(`${url}/register`)
+    const ws = new WebSocket(`${url}/register/${keys.serverId}`)
     ws.binaryType = "arraybuffer"
     current = ws
     ws.addEventListener("message", (e) => {

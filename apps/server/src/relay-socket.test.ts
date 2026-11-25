@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { p256 } from "@noble/curves/nist.js"
 import { SocketKind, decodeSocket, encodeSocket } from "@zorel/contracts/relay-http"
 import { startHandshake } from "@zorel/contracts/seal"
-import { createRelay, LIMITS } from "../../relay/src/relay.ts"
+import { startRelay } from "../../relay/src/test-relay.ts"
 import { connectRelay, withoutControl } from "./relay-bridge.ts"
 
 const enc = new TextEncoder()
@@ -32,10 +32,10 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
   const imported = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"])
   const serverId = b64u(await crypto.subtle.digest("SHA-256", await crypto.subtle.exportKey("spki", imported)))
   const echo = echoServer()
-  const relay = createRelay(LIMITS, () => {})
-  const srv = Bun.serve({ port: 0, fetch: relay.fetch, websocket: relay.websocket })
+  const relay = await startRelay()
+  const port = new URL(relay.url).port
   const link = connectRelay(
-    `ws://127.0.0.1:${srv.port}`,
+    `ws://127.0.0.1:${port}`,
     {
       serverId,
       publicPoint: serverKey,
@@ -50,7 +50,7 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
     () => {}
   )
   // Until the server has signed in, the relay answers 503 to a phone.
-  const url = `http://127.0.0.1:${srv.port}/s/${serverId}/msg`
+  const url = `http://127.0.0.1:${port}/s/${serverId}/msg`
   const hs = startHandshake({ deviceId: "phone-1", deviceSecret, serverId })
   let up = await fetch(url, { method: "POST", body: new Uint8Array(hs.bytes) })
   for (let i = 0; i < 60 && up.status === 503; i++) {
@@ -61,10 +61,10 @@ async function rig(localHeaders: Record<string, string> = {}, signature: () => P
   if (!channel) throw new Error("the session should have opened")
   return {
     channel,
-    socketUrl: `ws://127.0.0.1:${srv.port}/s/${serverId}/ws`,
-    stop() {
+    socketUrl: `ws://127.0.0.1:${port}/s/${serverId}/ws`,
+    async stop() {
       link.stop()
-      srv.stop(true)
+      await relay.dispose()
       echo.stop(true)
     }
   }
@@ -112,7 +112,7 @@ describe("signatures on sockets", () => {
       expect(await Promise.race([phone.next().then(() => "answered"), Bun.sleep(400).then(() => "silence")])).toBe("silence")
       phone.close()
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -126,7 +126,7 @@ describe("signatures on sockets", () => {
       expect(dec.decode(decodeSocket(r.channel.open(await phone.next())!)!.payload)).toBe("echo:hi")
       phone.close()
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -139,7 +139,7 @@ describe("signatures on sockets", () => {
       phone.send(r.channel.seal(encodeSocket(SocketKind.TEXT, enc.encode(JSON.stringify({ _tag: "Request", id: "1", tag: "decide", payload: {} })))))
       expect((await phone.closed).code).toBe(1000)
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -151,7 +151,7 @@ describe("signatures on sockets", () => {
       phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "/rpc" })))))
       expect((await phone.closed).code).toBe(1000)
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 })
@@ -168,7 +168,7 @@ describe("sockets through the relay", () => {
       expect(dec.decode(decodeSocket(r.channel.open(await phone.next())!)!.payload)).toBe("from-phone|server-secret")
       phone.close()
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -186,7 +186,7 @@ describe("sockets through the relay", () => {
       expect([second?.kind, dec.decode(second!.payload)]).toEqual([SocketKind.TEXT, "echo:again"])
       phone.close()
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -198,7 +198,7 @@ describe("sockets through the relay", () => {
       phone.send(enc.encode("not sealed at all, and not a session"))
       expect((await phone.closed).code).toBe(1000)
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 
@@ -210,7 +210,7 @@ describe("sockets through the relay", () => {
       phone.send(r.channel.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path: "//evil.example/steal" })))))
       expect((await phone.closed).code).toBe(1000)
     } finally {
-      r.stop()
+      await r.stop()
     }
   })
 })
