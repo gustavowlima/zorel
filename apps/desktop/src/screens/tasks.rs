@@ -194,10 +194,7 @@ impl Tasks {
                 Button::new("task-created-start", t!("tasks.begin").into_owned()).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.created = None;
-                        let path = format!("/api/tasks/{}/start", task.id);
-                        this.store.update(cx, |s, cx| {
-                            s.write(crate::state::store::Method::Post, path, json!({}), cx).detach()
-                        });
+                        crate::ui::task_row::start(&this.store, &task.id, cx);
                         cx.notify();
                     },
                 )),

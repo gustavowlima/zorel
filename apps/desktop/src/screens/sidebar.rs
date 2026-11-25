@@ -227,7 +227,7 @@ impl Sidebar {
         let key = move |i: usize| format!("{}{}", if mac { "⌘" } else { "Ctrl " }, i + 1);
         let view = cx.entity().downgrade();
         let installable = crate::screens::builder::builder_model(&self.store.read(cx).models).is_some();
-        let items: crate::ui::menu::Items = std::rc::Rc::new(move || {
+        std::rc::Rc::new(move || {
             let mut menu = crate::ui::menu::Menu::default();
             for (i, w) in workspaces.iter().enumerate() {
                 let (target, edit) = (w.id.clone(), w.id.clone());
@@ -322,8 +322,7 @@ impl Sidebar {
                 }
             }
             menu.build()
-        });
-        items
+        })
     }
 
     /// The foot's switcher (spec 023): the workspaces (swatch, name, "On this computer", ⌘N, the open one checked; a

@@ -9,7 +9,7 @@ import { AccessibilityInfo, findNodeHandle, Modal, Pressable, StyleSheet, useWin
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useReducedMotion } from "./motion.ts"
 import { color, margin, radius, size, space } from "./theme.ts"
-import { type ExampleId, exampleKey, firstUnseen, placeCard, type Rect, spotlight, TIPS, type TipSpec, type TipTarget } from "./tips.ts"
+import { type ExampleId, firstUnseen, placeCard, type Rect, spotlight, TIPS, type TipSpec, type TipTarget } from "./tips.ts"
 import { Button } from "./ui-buttons.tsx"
 import { styles as ui } from "./ui-styles.ts"
 import { T, type ViewRef } from "./ui-text.tsx"
@@ -21,9 +21,8 @@ const GAP = space.m + 6 // between the ring and the card (room for the pointer)
 const ARROW = 12
 const CHIP = 32
 
-function mark(index: number) {
-  const tip = TIPS[index]
-  if (tip) SecureStore.setItemAsync(keyOf(tip.id), "1").catch((e) => console.warn("tips: could not save", e))
+function mark(id: TipTarget) {
+  SecureStore.setItemAsync(keyOf(id), "1").catch((e) => console.warn("tips: could not save", e))
 }
 
 // The tour: starts at the first unseen tip once `ready`; next/back walk the registry, each tip passed is marked seen.
@@ -42,14 +41,17 @@ export function useTips(ready: boolean) {
   const next = useCallback(() => {
     setAt((i) => {
       if (i === undefined) return i
-      mark(i)
+      const tip = TIPS[i]
+      if (tip) mark(tip.id)
       return i + 1 < TIPS.length ? i + 1 : undefined
     })
   }, [])
   const back = useCallback(() => setAt((i) => (i ? i - 1 : i)), [])
   // Closing early (the system back): every tip counts as seen.
   const finish = useCallback(() => {
-    for (let i = 0; i < TIPS.length; i++) mark(i)
+    TIPS.forEach((tip) => {
+      mark(tip.id)
+    })
     setAt(undefined)
   }, [])
   return { at, tip: at === undefined ? undefined : TIPS[at], total: TIPS.length, next, back, finish }
@@ -60,7 +62,7 @@ export function ExampleChips({ ids, onPick }: { ids: readonly ExampleId[]; onPic
   return (
     <View style={styles.chips}>
       {ids.map((id) => {
-        const text = t(exampleKey(id))
+        const text = t(`mobile.home.start.${id}`)
         return (
           <Pressable
             key={id}

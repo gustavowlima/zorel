@@ -44,7 +44,9 @@ async function post(fetchRaw: Fetch, base: RelayBase, body: Uint8Array): Promise
   return new Uint8Array(await res.arrayBuffer())
 }
 
-async function sessionOf(d: Device, base: RelayBase, fetchRaw: Fetch): Promise<Channel> {
+export async function relayHello(d: Device, fetchRaw: Fetch = fetch): Promise<Channel> {
+  const base = relayBaseOf(d.server)
+  if (!base) throw new Error("zorel: not a relay device")
   const known = sessions.get(base.serverId)
   if (known) return known
   const hs = startHandshake({ deviceId: d.deviceId, deviceSecret: unb64u(d.secretKey), serverId: base.serverId })
@@ -78,10 +80,10 @@ export async function relayCall(d: Device, url: string, init: { method?: string;
   // A picked file (an attachment) comes as a Blob: its bytes go sealed like any body.
   const body = typeof init.body === "string" ? enc.encode(init.body) : init.body instanceof Blob ? new Uint8Array(await init.body.arrayBuffer()) : (init.body ?? new Uint8Array())
   const request = encodeRequest({ method: init.method ?? "GET", path, headers, body })
-  let answer = await sendSealed(await sessionOf(d, base, fetchRaw), base, fetchRaw, request)
+  let answer = await sendSealed(await relayHello(d, fetchRaw), base, fetchRaw, request)
   if (!answer) {
     sessions.delete(base.serverId)
-    answer = await sendSealed(await sessionOf(d, base, fetchRaw), base, fetchRaw, request)
+    answer = await sendSealed(await relayHello(d, fetchRaw), base, fetchRaw, request)
   }
   if (!answer) throw new Error("zorel: the desktop refused the request")
   return new Response(NO_BODY.has(answer.status) ? null : new Uint8Array(answer.body), { status: answer.status, headers: answer.headers })
@@ -96,12 +98,6 @@ export const relayFetch =
 
 // Opens (or keeps) the sealed session with the desktop: the relay device's sign-in. PairingError "signed_out" when the
 // desktop no longer knows this phone, "wrong_server" when another server answers.
-export async function relayHello(d: Device, fetchRaw: Fetch = fetch): Promise<void> {
-  const base = relayBaseOf(d.server)
-  if (!base) throw new Error("zorel: not a relay device")
-  await sessionOf(d, base, fetchRaw)
-}
-
 // A new phone's pairing through the relay: its key is proven in the hello, and the code travels only inside the sealed
 // session. `deviceId` and `secretKey` are the phone's own (made at the start of pairing).
 export async function claimThroughRelay(
@@ -156,7 +152,7 @@ export function relaySocket(d: Device, path: string, deps: { WebSocket?: new (ur
   const queued: Uint8Array[] = [] // plain messages sent before the session opened, sealed in order when it does
 
   ws.addEventListener("open", () => {
-    sessionOf(d, base, fetchRaw).then(
+    relayHello(d, fetchRaw).then(
       (ch) => {
         channel = ch
         ws.send(new Uint8Array(ch.seal(encodeSocket(SocketKind.OPEN, enc.encode(JSON.stringify({ path, headers: deps.headers ?? {} }))))))

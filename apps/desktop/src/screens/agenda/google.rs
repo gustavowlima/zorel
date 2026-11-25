@@ -31,8 +31,13 @@ pub const GUIDE_URL: &str = "https://github.com/gustavowlima/zorel/blob/main/doc
 /// Called once the account is connected (the agenda reads again, the settings row updates).
 pub type OnConnected = Rc<dyn Fn(&mut Window, &mut App)>;
 
-fn fail(text: String, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::error(text), cx);
+/// The Google client the engine has now (None when the request fails).
+async fn client_info(http: &Http) -> Option<Value> {
+    let h = http.clone();
+    runtime::spawn(async move { h.get::<Value>("/api/agenda/google/client").await })
+        .await
+        .ok()
+        .and_then(Result::ok)
 }
 
 /// Conectar: the setup dialog when no client is configured, else Google in the browser, then a look every 2 s (up to
@@ -40,11 +45,7 @@ fn fail(text: String, window: &mut Window, cx: &mut App) {
 pub fn connect(http: Http, window: &mut Window, cx: &mut App, done: OnConnected) {
     window
         .spawn(cx, async move |cx| {
-            let h = http.clone();
-            let info = runtime::spawn(async move { h.get::<Value>("/api/agenda/google/client").await })
-                .await
-                .ok()
-                .and_then(Result::ok);
+            let info = client_info(&http).await;
             if info.as_ref().is_some_and(|v| v["configured"] != true) {
                 let _ = cx.update(|window, cx| setup(http, info.unwrap_or_default(), Some(done), window, cx));
                 return;
@@ -56,7 +57,7 @@ pub fn connect(http: Http, window: &mut Window, cx: &mut App, done: OnConnected)
                 Ok(Ok(v)) => v["authorizeUrl"].as_str().map(str::to_string),
                 Ok(Err(e)) => {
                     let text = e.message().unwrap_or_else(|| t!("agenda.failed").into_owned());
-                    let _ = cx.update(|window, cx| fail(text, window, cx));
+                    let _ = cx.update(|window, cx| window.push_notification(Notification::error(text), cx));
                     return;
                 }
                 Err(_) => None,
@@ -211,7 +212,8 @@ pub fn setup(http: Http, info: Value, then: Option<OnConnected>, window: &mut Wi
                                 .and_then(Result::ok)
                                 .is_some();
                             let _ = cx.update(|window, cx| match (saved, then) {
-                                (false, _) => fail(t!("google.saveFailed").into_owned(), window, cx),
+                                (false, _) => window
+                                    .push_notification(Notification::error(t!("google.saveFailed").into_owned()), cx),
                                 (true, Some(then)) => connect(http, window, cx, then),
                                 (true, None) => {}
                             });
@@ -238,12 +240,7 @@ pub fn setup(http: Http, info: Value, then: Option<OnConnected>, window: &mut Wi
 pub fn edit_client(http: Http, window: &mut Window, cx: &mut App) {
     window
         .spawn(cx, async move |cx| {
-            let h = http.clone();
-            let info = runtime::spawn(async move { h.get::<Value>("/api/agenda/google/client").await })
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default();
+            let info = client_info(&http).await.unwrap_or_default();
             let _ = cx.update(|window, cx| setup(http, info, None, window, cx));
         })
         .detach();

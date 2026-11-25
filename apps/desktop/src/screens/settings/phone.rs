@@ -220,8 +220,9 @@ impl Settings {
             dialog: Some(window.window_handle()),
             ..Default::default()
         };
-        dialog::open_live(
+        dialog::open_live_sheet(
             &cx.entity(),
+            t!("phone.newDevice").into_owned(),
             |this, window, cx| this.phone_dialog(window, cx),
             window,
             cx,
@@ -384,28 +385,19 @@ impl Settings {
             .into_any_element()
     }
 
-    /// The dialog's body: the name first, then the QR and the code while it waits for the phone.
-    fn phone_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The dialog's body and actions: the name first, then the QR and the code while it waits for the phone.
+    fn phone_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, Vec<AnyElement>) {
         let p = theme::palette(window);
-        let title = div().type_step(Step::Lead).child(t!("phone.newDevice").into_owned());
         let cancel = Button::new("phone-dialog-cancel", t!("common.cancel").into_owned())
             .variant(Variant::Secondary)
             .size(Size::Sm)
-            .on_click(|_, window, cx| window.close_dialog(cx));
-        let actions = |extra: Option<Button>| {
-            div()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(px(space::X2))
-                .child(cancel)
-                .children(extra)
-        };
+            .on_click(|_, window, cx| window.close_dialog(cx))
+            .into_any_element();
         let body = if self.phone.no_address {
             note(t!("phone.noAddress").into_owned(), p)
         } else if self.phone.pairing.is_none() {
             let Some(input) = self.phone.name.clone() else {
-                return div().into_any_element();
+                return (div().into_any_element(), vec![cancel]);
             };
             div()
                 .flex()
@@ -418,63 +410,54 @@ impl Settings {
         } else {
             self.phone_card(window, cx)
         };
-        let next = self.phone.pairing.is_none().then(|| {
-            Button::new("phone-dialog-next", t!("phone.next").into_owned())
-                .variant(Variant::Primary)
-                .size(Size::Sm)
-                .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx)))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(space::X4))
-            .text_color(p.text)
-            .child(title)
-            .child(body)
-            .child(actions(next.filter(|_| !self.phone.no_address)))
-            .into_any_element()
+        let mut actions = vec![cancel];
+        if self.phone.pairing.is_none() && !self.phone.no_address {
+            actions.push(
+                Button::new("phone-dialog-next", t!("phone.next").into_owned())
+                    .variant(Variant::Primary)
+                    .size(Size::Sm)
+                    .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx)))
+                    .into_any_element(),
+            );
+        }
+        (body, actions)
     }
 
     /// The QR and its three steps, when it ends, the typed code.
     fn phone_card(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let origin = self.store.read(cx).http.base().to_string();
-        let card = |body: AnyElement| body;
         let pairing = match self.phone.pairing.clone() {
             Some(Remote::Ready(pairing)) => pairing,
             Some(Remote::Failed) => {
-                return card(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(space::X3))
-                        .child(
-                            div()
-                                .type_size(Step::Body)
-                                .text_color(p.text_muted)
-                                .child(t!("phone.failed").into_owned()),
-                        )
-                        .child(
-                            Button::new("phone-retry", t!("common.retry").into_owned())
-                                .variant(Variant::Secondary)
-                                .size(Size::Sm)
-                                .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx))),
-                        )
-                        .into_any_element(),
-                );
+                return div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(space::X3))
+                    .child(
+                        div()
+                            .type_size(Step::Body)
+                            .text_color(p.text_muted)
+                            .child(t!("phone.failed").into_owned()),
+                    )
+                    .child(
+                        Button::new("phone-retry", t!("common.retry").into_owned())
+                            .variant(Variant::Secondary)
+                            .size(Size::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| this.phone_pair(cx))),
+                    )
+                    .into_any_element();
             }
             _ => {
-                return card(
-                    div()
-                        .id("phone-qr-loading")
-                        .role(Role::Status)
-                        .aria_label(t!("phone.loading").into_owned())
-                        .size(px(crate::theme::tokens::PHONE_QR_SIZE))
-                        .rounded(px(space::X3))
-                        .bg(p.bg_control)
-                        .into_any_element(),
-                );
+                return div()
+                    .id("phone-qr-loading")
+                    .role(Role::Status)
+                    .aria_label(t!("phone.loading").into_owned())
+                    .size(px(crate::theme::tokens::PHONE_QR_SIZE))
+                    .rounded(px(space::X3))
+                    .bg(p.bg_control)
+                    .into_any_element();
             }
         };
         let expired = pairing.expires_at > 0. && pairing.expires_at <= format::now_ms();
@@ -639,18 +622,17 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(px(space::X2))
-            .child(card(body))
+            .child(body)
             .children(link)
             .into_any_element()
     }
 
     /// Your devices: icon tile, name, when it connected and was last used, its status and Disconnect ("this computer"
-    /// for this computer's own row). Disconnect asks first, in the dialog.
-    /// The section's one action, "Connect new device", stays on the title's line whatever the list's state.
+    /// for this computer's own row; Disconnect asks first, in the dialog). The section's one action, "Connect new
+    /// device", stays on the title's line whatever the list's state, quiet like every group action in Settings.
     fn phone_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::palette(window);
         let rows = self.phone_rows(window, cx);
-        // The section's one action, on its title's line, quiet like every group action in Settings.
         let add = Button::new("phone-new-device", t!("phone.newDevice").into_owned())
             .icon(gpui_kit::assets::IconName::Plus)
             .variant(Variant::Ghost)

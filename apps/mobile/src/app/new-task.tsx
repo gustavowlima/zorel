@@ -6,16 +6,15 @@ import { router, useLocalSearchParams } from "expo-router"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { openChat, PlaceGate, useChats } from "../chats.tsx"
-import { Check } from "../icons.tsx"
 import { useLink } from "../link.tsx"
 import { BackTop } from "../nav.tsx"
 import { PlaceScreen, PlaceScroll } from "../place-scroll.tsx"
 import { createTask } from "../server.ts"
 import { draftDefaults, newTaskOf, TITLE_MAX } from "../tasks.ts"
 import { useTasks } from "../tasks-live.tsx"
-import { color, space } from "../theme.ts"
+import { space } from "../theme.ts"
 import { Button } from "../ui-buttons.tsx"
-import { Field, Switch } from "../ui-controls.tsx"
+import { Field, Switch, Tick } from "../ui-controls.tsx"
 import { Notice } from "../ui-feedback.tsx"
 import { Card, Row, Section } from "../ui-lists.tsx"
 import { T } from "../ui-text.tsx"
@@ -29,20 +28,19 @@ export default function NewTask() {
   )
 }
 
-const Tick = ({ on }: { on: boolean }) => <View style={[styles.box, on && styles.boxOn]}>{on && <Check size={12} color={color.onAccent} />}</View>
-
 function Page() {
   const { chat } = useLocalSearchParams<{ chat?: string }>()
   const { device, agents, report } = useLink()
   const { chats } = useChats()
   const tasks = useTasks()
   const choices = newChatChoices(chats ?? [], agents)
-  const [draft, setDraft] = useState(() => draftDefaults(choices, chats ?? [], chat))
+  const defaults = draftDefaults(choices, chats ?? [], chat)
+  const [draft, setDraft] = useState(defaults)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const set = (over: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...over }))
   // The lists may arrive after the page opens: until the person picks, the defaults fill in.
-  const filled = { ...draft, agentId: draft.agentId ?? choices[0]?.id, chatId: draft.chatId ?? chats?.[0]?.id }
+  const filled = { ...draft, agentId: draft.agentId ?? defaults.agentId, chatId: draft.chatId ?? defaults.chatId }
   const body = newTaskOf(filled)
 
   const save = async () => {
@@ -101,7 +99,5 @@ function Page() {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  start: { flexDirection: "row", alignItems: "center", gap: space.m, paddingVertical: space.s },
-  box: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: color.borderStrong, alignItems: "center", justifyContent: "center" },
-  boxOn: { backgroundColor: color.accent, borderColor: color.accent }
+  start: { flexDirection: "row", alignItems: "center", gap: space.m, paddingVertical: space.s }
 })

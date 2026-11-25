@@ -81,23 +81,27 @@ pub fn actions(
         // Planned (made by hand, not started): Iniciar starts it; the engine's tasks change brings it back running.
         TaskState::Queued if task.task_chat_id.is_none() => close
             .map(|store| {
-                let path = format!("/api/tasks/{}/start", task.id);
+                let id = task.id.clone();
                 Button::new(
                     SharedString::from(format!("{prefix}-start-{}", task.id)),
                     t!("tasks.begin").into_owned(),
                 )
                 .size(Size::Sm)
-                .on_click(move |_, _, cx| {
-                    store.update(cx, |s, cx| {
-                        s.write(Method::Post, path.clone(), serde_json::json!({}), cx).detach()
-                    })
-                })
+                .on_click(move |_, _, cx| start(&store, &id, cx))
                 .into_any_element()
             })
             .into_iter()
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// Starts a planned task; the engine's tasks change brings it back running.
+pub fn start(store: &Entity<Store>, task_id: &str, cx: &mut App) {
+    let path = format!("/api/tasks/{task_id}/start");
+    store.update(cx, |s, cx| {
+        s.write(Method::Post, path, serde_json::json!({}), cx).detach()
+    });
 }
 
 /// The state's colour (027 design, "Live states").
