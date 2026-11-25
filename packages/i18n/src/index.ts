@@ -60,7 +60,10 @@ const lookup = (key: string): Leaf | undefined => {
 }
 
 let plurals: Intl.PluralRules | undefined
-const pluralOf = (count: number) => {
+// Hermes (the phone's JS engine) may ship without Intl.PluralRules: then the two catalogs' own rule (CLDR: pt-BR says
+// "one" for 0 and 1, en only for 1).
+const pluralOf = (count: number): string => {
+  if (typeof Intl.PluralRules !== "function") return (locale() === "pt-BR" ? count >= 0 && count < 2 : count === 1) ? "one" : "other"
   plurals ??= new Intl.PluralRules(locale())
   return plurals.select(count)
 }
