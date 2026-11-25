@@ -10,7 +10,10 @@ import { PlaceGate, useChats } from "../chats.tsx"
 import { PlaceTop } from "../nav.tsx"
 import { usePending } from "../pending.tsx"
 import { color, margin, space } from "../theme.ts"
-import { Button, Empty, Notice, Section, SkeletonRows, T } from "../ui.tsx"
+import { Button } from "../ui-buttons.tsx"
+import { Empty, Notice, SkeletonRows } from "../ui-feedback.tsx"
+import { Section } from "../ui-lists.tsx"
+import { T } from "../ui-text.tsx"
 
 export default function Pending() {
   return (

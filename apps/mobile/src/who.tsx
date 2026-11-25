@@ -7,7 +7,9 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { Face, toneOf } from "./face.tsx"
 import { Check } from "./icons.tsx"
 import { color, face, radius, space } from "./theme.ts"
-import { Sheet, T, styles as ui } from "./ui.tsx"
+import { Sheet } from "./ui-feedback.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 
 type Props = { open: boolean; onClose: () => void; choices: ReadonlyArray<Agent>; agents: ReadonlyArray<Agent>; recommended: Agent | undefined; chosen: Agent | undefined; onChoose: (a: Agent) => void }
 

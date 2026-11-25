@@ -17,7 +17,10 @@ import { usePending } from "../pending.tsx"
 import { getToday } from "../server.ts"
 import { color, face, margin, radius, size, space } from "../theme.ts"
 import { Tip, useTour } from "../tour.tsx"
-import { Card, Notice, Pill, Row, Section, SkeletonRows, T, styles as ui, type ViewRef } from "../ui.tsx"
+import { Notice, SkeletonRows } from "../ui-feedback.tsx"
+import { Card, Pill, Row, Section } from "../ui-lists.tsx"
+import { styles as ui } from "../ui-styles.ts"
+import { T, type ViewRef } from "../ui-text.tsx"
 import { homeFeed, orderRecent, partOfDay, workingNow } from "../view.ts"
 
 const IDEAS = ["summarize", "message", "research"] as const

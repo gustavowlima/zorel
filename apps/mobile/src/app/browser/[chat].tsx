@@ -7,7 +7,7 @@ import { BrowserView } from "../../browser-view.tsx"
 import { PlaceGate, useChats } from "../../chats.tsx"
 import { BackTop } from "../../nav.tsx"
 import { color } from "../../theme.ts"
-import { Empty, SkeletonRows } from "../../ui.tsx"
+import { Empty, SkeletonRows } from "../../ui-feedback.tsx"
 
 export default function ChatBrowser() {
   return (

@@ -1,6 +1,6 @@
 // The few glyphs the phone draws, made of views (no icon font or SVG library to install). Decorative: the control
 // around each one carries its name for the screen reader.
-import { View } from "react-native"
+import { StyleSheet, View } from "react-native"
 import { color as palette } from "./theme.ts"
 
 type Glyph = { size?: number; color?: string }
@@ -159,3 +159,19 @@ export function GearGlyph({ size = 18, color = palette.secondary }: Glyph) {
     </View>
   )
 }
+
+// A warning mark: a ring with an exclamation mark, in the amber of "waiting on you".
+export function AlertGlyph() {
+  return (
+    <View style={styles.alert}>
+      <View style={styles.alertBar} />
+      <View style={styles.alertDot} />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  alert: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: palette.warning, alignItems: "center", justifyContent: "center", gap: 1 },
+  alertBar: { width: 1.5, height: 4, borderRadius: 1, backgroundColor: palette.warning },
+  alertDot: { width: 1.5, height: 1.5, borderRadius: 1, backgroundColor: palette.warning }
+})

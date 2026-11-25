@@ -10,7 +10,9 @@ import { PlaceGate, useChats } from "../../chats.tsx"
 import { useLink } from "../../link.tsx"
 import { PlaceTop } from "../../nav.tsx"
 import { color, radius, size, space } from "../../theme.ts"
-import { Empty, Sheet, SkeletonRows, T, styles as ui } from "../../ui.tsx"
+import { Empty, Sheet, SkeletonRows } from "../../ui-feedback.tsx"
+import { styles as ui } from "../../ui-styles.ts"
+import { T } from "../../ui-text.tsx"
 import { orderRecent } from "../../view.ts"
 
 export default function BrowserPlace() {

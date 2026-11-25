@@ -1,4 +1,5 @@
 import "../phone-language.ts"
+import "../crypto-polyfill.ts"
 import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import { StatusBar } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"

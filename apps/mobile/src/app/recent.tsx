@@ -10,7 +10,11 @@ import { PlaceTop } from "../nav.tsx"
 import { SearchGlyph } from "../work-glyphs.tsx"
 import { groupRecent, type RecentGroup } from "../rows.ts"
 import { color, margin, radius, size, space, type } from "../theme.ts"
-import { Button, Card, Empty, Notice, Section, SkeletonRows, T, styles as ui } from "../ui.tsx"
+import { Button } from "../ui-buttons.tsx"
+import { Empty, Notice, SkeletonRows } from "../ui-feedback.tsx"
+import { Card, Section } from "../ui-lists.tsx"
+import { styles as ui } from "../ui-styles.ts"
+import { T } from "../ui-text.tsx"
 import { orderRecent } from "../view.ts"
 
 export default function Recent() {

@@ -9,7 +9,9 @@ import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
 import { useLink } from "./link.tsx"
 import { type Confirmation, type ConfirmProblem, problemOf, signedAction } from "./signed.ts"
 import { space } from "./theme.ts"
-import { Button, Notice, Sheet, T } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Notice, Sheet } from "./ui-feedback.tsx"
+import { T } from "./ui-text.tsx"
 
 // The button names the phone's lock ("Take over with Face ID").
 export const withLock = (verb: string, unlock: Unlock | undefined) => (unlock && unlock !== "none" ? t(`mobile.pending.with.${unlock}`, { action: verb }) : verb)

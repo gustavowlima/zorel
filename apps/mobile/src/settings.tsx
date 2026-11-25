@@ -12,7 +12,11 @@ import { PlaceTop, useDisconnect } from "./nav.tsx"
 import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { useDevTools } from "./prefs.ts"
 import { color, space } from "./theme.ts"
-import { Button, Card, Row, Section, Switch, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Switch } from "./ui-controls.tsx"
+import { Card, Row, Section } from "./ui-lists.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { T } from "./ui-text.tsx"
 
 // The lock's name for each kind the phone has.
 const LOCK = {

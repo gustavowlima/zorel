@@ -9,7 +9,10 @@ import { Fragment, useEffect, useMemo, useState } from "react"
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { type Block, codePreview, hostOf, type Inline, inlineText, isWebLink, parse } from "./markdown.ts"
 import { color, radius, space, type, weight } from "./theme.ts"
-import { Button, MONO, Sheet, T, styles as ui } from "./ui.tsx"
+import { Button } from "./ui-buttons.tsx"
+import { Sheet } from "./ui-feedback.tsx"
+import { styles as ui } from "./ui-styles.ts"
+import { MONO, T } from "./ui-text.tsx"
 
 const LIVE_MS = 100
 const INDENT = space.xl
