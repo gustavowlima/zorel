@@ -7,6 +7,7 @@ import { Deferred, Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import type { Device } from "./pairing.ts"
+import { isRelayDevice, relaySocket } from "./relay.ts"
 
 export type LinkState = "connecting" | "live" | "reconnecting"
 
@@ -16,6 +17,14 @@ const NativeWebSocketLayer = Layer.succeed(Socket.WebSocketConstructor)((url, op
   const o = typeof options === "object" && !Array.isArray(options) ? options : { protocols: options, headers: undefined }
   return new (globalThis.WebSocket as unknown as NativeWebSocket)(url, o.protocols as string | string[] | undefined, { headers: o.headers as Record<string, string> | undefined })
 })
+
+// A relay device's socket goes sealed through the relay to /rpc (the only socket made here), with the same headers in its
+// open message.
+const RelayWebSocketLayer = (d: Device) =>
+  Layer.succeed(Socket.WebSocketConstructor)((_url, options) => {
+    const headers = typeof options === "object" && !Array.isArray(options) ? (options.headers as Record<string, string> | undefined) : undefined
+    return relaySocket(d, "/rpc", { headers: headers ?? {} }) as unknown as Socket.WebSocketLike
+  })
 
 const makeClient = RpcClient.make(ZorelRpc)
 type Client = Effect.Success<typeof makeClient>
@@ -47,7 +56,7 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
   })
   const protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
     Layer.provide(Socket.layerWebSocket(`${d.server.replace(/^http/, "ws")}/rpc`, { headers: { authorization: `Bearer ${token}` } })),
-    Layer.provide(NativeWebSocketLayer),
+    Layer.provide(isRelayDevice(d) ? RelayWebSocketLayer(d) : NativeWebSocketLayer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(hooks)
   )

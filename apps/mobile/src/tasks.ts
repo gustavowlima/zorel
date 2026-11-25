@@ -1,6 +1,6 @@
 // Tasks on the phone (spec 027 live states, spec 030 FR-003): the live state is derived here from the task, its chat's
 // ChatStatus and the chats with an open approval, never stored. One state per task, by priority.
-import type { Task } from "@zorel/contracts"
+import type { Agent, Chat, NewTask, Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { addDays, startOfDay } from "./agenda.ts"
 
@@ -40,3 +40,26 @@ export const closedSince = (tasks: ReadonlyArray<Task>, since: number): Task[] =
 // Todas: the ones done in the last `days` days, today included.
 export const doneInDays = (tasks: ReadonlyArray<Task>, days: number, now = Date.now()): Task[] =>
   closedSince(tasks, addDays(startOfDay(now), -(days - 1))).filter((t) => t.closed === "done")
+
+// A task made by hand (spec 030 US10, FR-012). A planned one has no chat of its own yet; Iniciar gives it one.
+export const isPlanned = (t: Pick<Task, "closed" | "taskChatId">) => t.closed === null && t.taskChatId === null
+
+export const TITLE_MAX = 200
+export type TaskDraft = { readonly title: string; readonly detail: string; readonly agentId: string | undefined; readonly chatId: string | undefined; readonly start: boolean }
+
+// The agent is the one used last (the first choice given) and the channel the one the page was opened from, when it exists.
+export const draftDefaults = (choices: ReadonlyArray<Pick<Agent, "id">>, chats: ReadonlyArray<Pick<Chat, "id">>, from?: string): TaskDraft => ({
+  title: "",
+  detail: "",
+  agentId: choices[0]?.id,
+  chatId: chats.find((c) => c.id === from)?.id ?? chats[0]?.id,
+  start: true
+})
+
+// The body to send, or undefined while the draft can't be saved (no title, no agent, no channel, a title too long).
+export function newTaskOf(d: TaskDraft): NewTask | undefined {
+  const title = d.title.trim()
+  if (!title || title.length > TITLE_MAX || !d.agentId || !d.chatId) return undefined
+  const detail = d.detail.trim()
+  return { title, ...(detail ? { detail } : {}), agentId: d.agentId, chatId: d.chatId, start: d.start }
+}

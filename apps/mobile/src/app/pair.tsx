@@ -7,6 +7,7 @@
 // invite, or a code typed by hand: QA revision 5, P2) shows the safety words after joining, to compare with the
 // computer's, and the phone is kept only if they match. The QR carries the fingerprint and checks it: no words there.
 import { locale, t } from "@zorel/i18n"
+import { installationId } from "../device-store.ts"
 import { claimThroughRelay, relayBaseOf } from "../relay.ts"
 import { CameraView, useCameraPermissions } from "expo-camera"
 import { getRandomBytes } from "expo-crypto"
@@ -124,8 +125,8 @@ export default function Connect() {
       const phoneName = phone.trim() || t("mobile.connect.defaultPhoneName")
       const secretKey = newSecretKey(getRandomBytes(48))
       const claimed = computer
-        ? await claimThroughRelay(p.url, { code: p.code, name: phoneName, deviceId: newDeviceId(), secretKey, ...phoneFacts() })
-        : await claim(p, phoneName, secretKey, httpCall, name)
+        ? await claimThroughRelay(p.url, { code: p.code, name: phoneName, deviceId: newDeviceId(), secretKey, installationId: await installationId(), ...phoneFacts() })
+        : await claim(p, phoneName, secretKey, httpCall, name, await installationId())
       const device: Device = { ...claimed, team: info?.name, person: name?.trim() || undefined }
       // Without the team's fingerprint (an invite without it, a code typed by hand): kept only once the person sees the
       // same words as the computer.

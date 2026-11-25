@@ -25,6 +25,7 @@ import { useLink } from "../../link.tsx"
 import { Dots, Plus } from "../../icons.tsx"
 import { BackTop } from "../../nav.tsx"
 import { useDevTools } from "../../prefs.ts"
+import { isRelayDevice, relaySocket } from "../../relay.ts"
 import { closeTerminal, listProjects, listTerminals, session } from "../../server.ts"
 import { type Confirmation, signedAction, socketSignature } from "../../signed.ts"
 import { type Ansi, EMPTY_TERM, feed, gridOf, KEY_BYTES, lastOutput, spansOf, type Term, TERM_KEYS, type TermKey, terminalPath, textOf, withCtrl } from "../../term.ts"
@@ -114,8 +115,10 @@ function Screen() {
       const s = await session(device)
       const path = terminalPath(chat.id, grid, attach?.id)
       const headers = { authorization: `Bearer ${s.token}`, ...socketSignature(device, path, c, Base64Url.encode(getRandomBytes(18))) }
-      const Ctor = globalThis.WebSocket as unknown as NativeWebSocket
-      const ws = new Ctor(`${device.server.replace(/^http/, "ws")}${path}`, undefined, { headers })
+      // A relay device's shell goes sealed through the relay, with the same headers in its open message.
+      const ws = isRelayDevice(device)
+        ? (relaySocket(device, path, { headers }) as unknown as WebSocket)
+        : new (globalThis.WebSocket as unknown as NativeWebSocket)(`${device.server.replace(/^http/, "ws")}${path}`, undefined, { headers })
       ws.binaryType = "arraybuffer"
       decoder.current = new TextDecoder()
       if (!attach) setTerm(EMPTY_TERM)

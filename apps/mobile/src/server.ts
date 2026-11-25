@@ -2,7 +2,7 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type WorkspaceFile } from "@zorel/contracts"
+import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
@@ -10,19 +10,28 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
 import { type Device, type Fetch, openSession, PairingError, type Session, sameOriginFetch } from "./pairing.ts"
+import { isRelayDevice, relayFetch, relayHello } from "./relay.ts"
 import { type Confirmation, signingFetch, statusOf } from "./signed.ts"
 
 // Every request from the phone (FR-005: never redirected to another origin).
 export const http = sameOriginFetch(globalThis.fetch.bind(globalThis))
 export const httpCall = http as unknown as Fetch
+// A device's own fetch: a relay device's requests go sealed through the relay (its address answers nothing else), any
+// other device's go straight to its server.
+export const fetchFor = (d: Device): typeof fetch => (isRelayDevice(d) ? relayFetch(d) : http)
+export const callFor = (d: Device) => fetchFor(d) as unknown as Fetch
 
 let current: Session | undefined
 
 // A session that still has a minute left, or a new one signed by this phone's key (PairingError "signed_out" when the
-// team removed this phone, "clock" when the phone's clock is off).
+// team removed this phone, "clock" when the phone's clock is off). A relay device needs no bearer: the sealed session
+// (opened with its key) is its sign-in, and the desktop runs its requests as its own; its session is a placeholder that
+// renews (a new hello) every hour like a real one.
+const RELAY_TOKEN = "relay"
 export async function session(d: Device): Promise<Session> {
   if (current && current.expiresAt - Date.now() > 60_000) return current
-  current = await openSession(d, httpCall, Base64Url.encode(getRandomBytes(18)))
+  if (isRelayDevice(d)) await relayHello(d)
+  current = isRelayDevice(d) ? { token: RELAY_TOKEN, expiresAt: Date.now() + 3_600_000 } : await openSession(d, httpCall, Base64Url.encode(getRandomBytes(18)))
   return current
 }
 export const dropSession = () => {
@@ -36,7 +45,7 @@ export const newNonce = () => Base64Url.encode(getRandomBytes(18))
 
 // Every request of a device goes through its signing fetch (signed.ts): with a confirmed action's Confirmation it signs
 // what must be signed; without one (every other request) it never signs and doesn't send what must be.
-const layerFor = (d: Device, c?: Confirmation) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, http, newNonce, c))))
+const layerFor = (d: Device, c?: Confirmation) => FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(signingFetch(d, fetchFor(d), newNonce, c))))
 const withBearer = (token: string) => ({ transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)) })
 const makeApi = (d: Device, token: string) => HttpApiClient.make(Api, { baseUrl: d.server, ...withBearer(token) })
 const makeTeamApi = (d: Device, token: string) => HttpApiClient.make(TeamApi, { baseUrl: d.server, ...withBearer(token) })
@@ -47,10 +56,19 @@ type TurnDiff = { readonly turnId: string; readonly files: ReadonlyArray<FileDif
 
 export { statusOf }
 
+// The PairingError a relay call failed with (a removed phone), out of the HttpClientError that carries it.
+const pairingErrorOf = (e: unknown): PairingError | undefined => {
+  const cause = (e as { reason?: { cause?: unknown } } | null)?.reason?.cause
+  return cause instanceof PairingError ? cause : undefined
+}
+
 // One effect with this phone's session. A 401 mid-session (an expired or revoked bearer) drops the session and signs
 // a new one once; a removed phone then fails with PairingError "signed_out".
 async function withSession<A>(d: Device, run: (token: string) => Effect.Effect<A, unknown, HttpClient.HttpClient>, c?: Confirmation): Promise<A> {
-  const once = async () => run((await session(d)).token).pipe(Effect.provide(layerFor(d, c)), Effect.runPromise)
+  const once = async () =>
+    run((await session(d)).token).pipe(Effect.provide(layerFor(d, c)), Effect.runPromise).catch((e: unknown) => {
+      throw pairingErrorOf(e) ?? e
+    })
   try {
     return await once()
   } catch (e) {
@@ -85,6 +103,10 @@ export const setMemoryState = (d: Device, id: string, state: "active" | "forgott
 export const listOpenTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "1" } }))
 export const listClosedTasks = (d: Device): Promise<ReadonlyArray<Task>> => request(d, (api) => api.tasks.list({ query: { open: "0", limit: 50 } }))
 export const concludeTask = (d: Device, id: string): Promise<Task> => request(d, (api) => api.tasks.update({ params: { id }, payload: { closed: "done" } }))
+
+// A task made by hand: started (its own chat opens) or planned; Iniciar starts a planned one.
+export const createTask = (d: Device, body: NewTask): Promise<Task> => request(d, (api) => api.tasks.create({ payload: body }))
+export const startTask = (d: Device, id: string): Promise<Task> => request(d, (api) => api.tasks.start({ params: { id } }))
 
 // Suggestions from the person's own accounts (spec 030 D11): Iniciar makes a task in a new private channel.
 export const listSuggestions = (d: Device): Promise<ReadonlyArray<Suggestion>> => request(d, (api) => api.suggestions.list())
@@ -149,7 +171,7 @@ export async function uploadAttachment(d: Device, chatId: string, file: Picked):
   if (body.size > MAX_ATTACHMENT_BYTES) throw new TooBig(file.name)
   const once = async () => {
     const s = await session(d)
-    return http(`${d.server}/api/chats/${chatId}/attachments`, {
+    return fetchFor(d)(`${d.server}/api/chats/${chatId}/attachments`, {
       method: "POST",
       headers: { authorization: `Bearer ${s.token}`, "content-type": file.mime || "application/octet-stream", [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name) },
       body

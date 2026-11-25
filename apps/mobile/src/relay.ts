@@ -87,11 +87,26 @@ export async function relayCall(d: Device, url: string, init: { method?: string;
   return new Response(NO_BODY.has(answer.status) ? null : new Uint8Array(answer.body), { status: answer.status, headers: answer.headers })
 }
 
+// A relay device's fetch: every call (the API client's, an upload, a session's) goes sealed through relayCall, never as
+// plain HTTP to the relay address (it answers only /msg and /ws).
+export const relayFetch =
+  (d: Device, fetchRaw: Fetch = fetch): typeof fetch =>
+  (input, init) =>
+    relayCall(d, typeof input === "string" ? input : input instanceof URL ? input.href : input.url, init as Parameters<typeof relayCall>[2], fetchRaw)
+
+// Opens (or keeps) the sealed session with the desktop: the relay device's sign-in. PairingError "signed_out" when the
+// desktop no longer knows this phone, "wrong_server" when another server answers.
+export async function relayHello(d: Device, fetchRaw: Fetch = fetch): Promise<void> {
+  const base = relayBaseOf(d.server)
+  if (!base) throw new Error("zorel: not a relay device")
+  await sessionOf(d, base, fetchRaw)
+}
+
 // A new phone's pairing through the relay: its key is proven in the hello, and the code travels only inside the sealed
 // session. `deviceId` and `secretKey` are the phone's own (made at the start of pairing).
 export async function claimThroughRelay(
   server: string,
-  p: { code: string; name: string; deviceId: string; secretKey: string; model?: string | undefined; os?: string | undefined },
+  p: { code: string; name: string; deviceId: string; secretKey: string; model?: string | undefined; os?: string | undefined; installationId?: string | undefined },
   fetchRaw: Fetch = fetch
 ): Promise<Device> {
   const base = relayBaseOf(server)
@@ -99,7 +114,7 @@ export async function claimThroughRelay(
   const hs = startClaim({ deviceId: p.deviceId, deviceSecret: unb64u(p.secretKey), serverId: base.serverId })
   const channel = hs.finish(await post(fetchRaw, base, hs.bytes))
   if (!channel) throw new PairingError("wrong_server")
-  const claim = encodeRequest({ method: "POST", path: "/relay/claim", headers: { "content-type": "application/json" }, body: enc.encode(JSON.stringify({ code: p.code, name: p.name, kind: "phone", model: p.model, os: p.os })) })
+  const claim = encodeRequest({ method: "POST", path: "/relay/claim", headers: { "content-type": "application/json" }, body: enc.encode(JSON.stringify({ code: p.code, name: p.name, kind: "phone", model: p.model, os: p.os, installationId: p.installationId })) })
   const answer = await sendSealed(channel, base, fetchRaw, claim)
   if (!answer || answer.status === 403) throw new PairingError("code_invalid")
   if (answer.status !== 201) throw new PairingError("refused")

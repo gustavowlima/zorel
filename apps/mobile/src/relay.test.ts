@@ -5,7 +5,7 @@ import { type Channel, acceptClaim, acceptHandshake, fingerprintOfPoint } from "
 import { Base64Url } from "effect/encoding"
 import type { Device } from "./pairing.ts"
 import { PairingError, serverOrigin } from "./pairing.ts"
-import { claimThroughRelay, pushBlocker, relayBaseOf, relayCall, relayPicture, relaySocket } from "./relay.ts"
+import { claimThroughRelay, pushBlocker, relayBaseOf, relayCall, relayFetch, relayHello, relayPicture, relaySocket } from "./relay.ts"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -248,6 +248,30 @@ describe("the phone's relay device", () => {
     const res = await relayCall(deviceOf(d.server, p), `${d.server}/api/chats?x=1`, { method: "GET" }, d.fetchRaw)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ method: "GET", path: "/api/chats?x=1" })
+  })
+
+  test("a relay device's fetch (the API client's) goes sealed to the desktop's app, never to the relay address", async () => {
+    const d = desktop()
+    const p = phone("phone-api")
+    d.paired.set("phone-api", p.point)
+    const device = deviceOf(d.server, p)
+    const plain: string[] = []
+    const raw = (url: string, init: { method: string; body: Uint8Array }) => {
+      plain.push(url)
+      return d.fetchRaw(url, init)
+    }
+    await relayHello(device, raw)
+    const res = await relayFetch(device, raw)(new URL(`${d.server}/api/agents`), { method: "GET", headers: { authorization: "Bearer relay" } })
+    expect(await res.json()).toEqual({ method: "GET", path: "/api/agents" })
+    const post = await relayFetch(device, raw)(`${d.server}/api/chats`, { method: "POST", body: "{}" })
+    expect(await post.json()).toEqual({ method: "POST", path: "/api/chats" })
+    expect(d.counts.hellos).toBe(1) // the sign-in's session serves the calls after it
+    expect(new Set(plain)).toEqual(new Set([`${d.server}/msg`])) // only the sealed endpoint is ever asked
+  })
+
+  test("a relay device's sign-in says signed_out when the desktop doesn't know it", async () => {
+    const d = desktop()
+    await expect(relayHello(deviceOf(d.server, phone("gone")), d.fetchRaw)).rejects.toMatchObject({ code: "signed_out" })
   })
 
   test("one session serves many requests", async () => {
