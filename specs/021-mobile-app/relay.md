@@ -11,7 +11,7 @@ Date: 2026-11-18. Status: decided direction (option A), not built. The open poin
 - Server mode needs `ZOREL_PUBLIC_URL` and `ZOREL_LISTEN`. A person who runs the desktop should not have to set either.
 
 Goal: the person pairs the phone from the desktop's Phone screen, with no environment variable, no open port, and no
-address typed, the way Tucano's phone link works (it reaches out from the computer, it is not reached into).
+address typed: the computer reaches out to the relay, it is never reached into.
 
 ## Shape
 

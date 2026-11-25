@@ -66,6 +66,11 @@ Zorel menu page, channel header and options page, Notificações and Tarefas on 
 ### US9 — Push (P3)
 Minimal push for Precisa de você and Sua vez.
 
+### US10 — Create a task by hand (P2, owner-approved 2026-11-25)
+The person writes a task (title, optional detail), picks the agent and where it comes from (a channel they see, or a
+project: a new private channel there), and either starts it now or leaves it planned in Na fila to start later. Same
+path as an agent hand-off, with the person as its author. Desktop: dialog, `N` shortcut, "+" on the Na fila column.
+
 ## Requirements
 
 - **FR-001** (D8): a `done` report sets `outcome = done` and leaves the task open; only the person (PATCH) closes it.
@@ -87,6 +92,11 @@ Minimal push for Precisa de você and Sua vez.
 - **FR-010** (D15): `devices.push_token`; push sends only the reason word.
 - **FR-011**: all copy in `packages/i18n` (pt-BR and en); no MCP or model names in the UI; desktop follows the Doop
   prototype (memory: prototype is the source of the look).
+- **FR-012** (US10): `POST /api/tasks` `{ title 1–200, detail? ≤8000, agentId, chatId? | projectId? (exactly one),
+  start }` → 201 Task. Started: the task chat, the person's message (detail or title, plus the answer's Status shape)
+  and the turn, `byAgentId` null. Planned: `taskChatId` null, no turn, until `POST /api/tasks/:id/start` (idempotent; only
+  someone who sees the task's chat). The agent must be usable in the place (global or that project's); a chat or
+  project the person doesn't see answers 404. Capability `work`; both emit the tasks list change.
 
 ## Out of scope
 Outside channels (Telegram, Slack, WhatsApp), light theme, data migration (development: a fresh database is fine).

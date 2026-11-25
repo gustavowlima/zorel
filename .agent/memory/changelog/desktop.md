@@ -172,3 +172,10 @@
 2026-11-25 | Quadro drag polish, Notificações count drops Check cards, shared badge / Sair do canal / read-only waits, worktree Terminal/PR/Novo worktree | spec 030 T011/T033/T061 leftovers, SC-002
 2026-11-25 | icon bundle rule, Select lead/shrinks, agenda first scroll | Tarefas/filters/agenda fixes
 2026-11-25 | structural refactor: onboarding/ split + Step footer config, PLACES table, Credential::is_team, person_name/split_waiting, task_row actions/opener + Store::close_task, Screen trait/mount_screen (Tasks refresh on first visit too), lists/fetch + reload_rpc, enum prefs, TabContext, HttpError::message, Menções tab dropped, scene empties | review cleanup, same behaviour except noted
+2026-11-25 | Settings Servers group removed; forget and install-on-another-computer moved into the sidebar place picker (screens/installer.rs) | owner: the group duplicated the picker
+2026-11-25 | header left padding removed (aligned with the card); missing sidebar places inserted at their default position, not appended | owner feedback on the real profile
+2026-11-25 | Quadro: empty columns no longer fold to a vertical-letter strip; all columns full width with a dashed empty placeholder | owner feedback (looked broken)
+2026-11-25 | Settings › Phone: devices list + "Connect new device" dialog (name, then QR); banner removed | owner feedback: duplicate "Meu celular" rows, fixed banner
+2026-11-25 | Nova tarefa dialog (T081), N shortcut, "+" on Na fila, Iniciar on planned rows, shared layout::toast | spec 030 US10 / FR-012
+2026-11-25 | spec 032: Google Calendar through Zorel's own Google OAuth (connect/callback/disconnect, preferred agenda source) | owner decision: no Composio/MCP for the agenda
+2026-11-25 | spec 032: Google client setup dialog + Cliente Google in Suas contas | owner: no .env

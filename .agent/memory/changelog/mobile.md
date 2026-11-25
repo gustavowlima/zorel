@@ -14,3 +14,6 @@
 2026-11-25 | Agenda screens (list + meeting page) and push token registration after pairing added | spec 031 T120, spec 030 T070 phone side
 2026-11-25 | approvals count only mine (splitMine), Sheet leading action, push re-registers on start and token change | spec 030 D5/D6/D9, SC-002, D15
 2026-11-25 | mobile structural refactor: TasksProvider split, link.team via typed TeamApi (team.ts gone), useLoad/useRoutines, useWhoDecides, waitingItems, pushBlocker + push sent once per device/token, meeting page from list cache, createChat options, listOpen/ClosedTasks, suggestions group | contracts changed and review cleanup
+2026-11-25 | relay devices route all HTTP and sockets through the sealed channel; session = relay hello + placeholder bearer; forget-after-3 skips relay devices | phone paired via LAN relay failed session (plain POST to /s/<id>/api/...) and got forgotten
+2026-11-25 | new task page, Iniciar on planned tasks, menu row Nova tarefa | spec 030 US10 / T082
+2026-11-25 | tour.tsx replaced by tips.ts (registry + placement math) and coachmark.tsx (useTips, Coachmark, ExampleChips); examples are Chips | owner: tips unrefined, ring was an off-screen ellipse, examples wrong format
