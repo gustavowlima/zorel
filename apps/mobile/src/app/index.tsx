@@ -14,6 +14,7 @@ import { Face, toneOf } from "../face.tsx"
 import { useLink } from "../link.tsx"
 import { PlaceTop } from "../nav.tsx"
 import { usePending } from "../pending.tsx"
+import { useTasks, useWaitingCount } from "../tasks-live.tsx"
 import { getToday } from "../server.ts"
 import { color, face, margin, radius, size, space } from "../theme.ts"
 import { Tip, useTour } from "../tour.tsx"
@@ -38,6 +39,8 @@ function HomeView() {
   const { device, statuses, agents, problem, live } = useLink()
   const { chats, failed, reload } = useChats()
   const pending = usePending()
+  const tasks = useTasks()
+  const count = useWaitingCount()
   const [ready, setReady] = useState<number | undefined>(undefined)
   const [fill, setFill] = useState<{ readonly text: string } | undefined>(undefined)
   const menuRef = useRef<ViewRef>(null)
@@ -48,7 +51,8 @@ function HomeView() {
     useCallback(() => {
       reload()
       pending.refresh()
-    }, [reload, pending.refresh])
+      tasks.reload()
+    }, [reload, pending.refresh, tasks.reload])
   )
   // What came in today (the routines' brief); the badge stays out when it can't be read.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the link comes back
@@ -69,7 +73,7 @@ function HomeView() {
 
   return (
     <View style={styles.screen}>
-      <PlaceTop title={t("mobile.home.title")} place="home" menuRef={menuRef} />
+      <PlaceTop title={t("mobile.home.title")} menuRef={menuRef} />
       {problem === "clock" ? (
         <Notice tone="danger" text={t("mobile.connect.error.clock")} />
       ) : failed && chats !== undefined ? (
@@ -80,9 +84,9 @@ function HomeView() {
           <T kind="body" tone="muted" style={styles.greet}>
             {greeting}
           </T>
-          {(pending.count > 0 || working.length > 0 || (ready ?? 0) > 0) && (
+          {(count > 0 || working.length > 0 || (ready ?? 0) > 0) && (
             <View style={styles.badges}>
-              {pending.count > 0 && <Pill dot={color.warning} label={t("mobile.home.badge.pending", { count: pending.count })} />}
+              {count > 0 && <Pill dot={color.warning} label={t("mobile.home.badge.pending", { count: count })} />}
               {working.length > 0 && <Pill dot={color.accent} label={t("mobile.home.badge.working", { count: working.length })} />}
               {ready !== undefined && ready > 0 && <Pill dot={color.success} label={t("mobile.home.badge.ready", { count: ready })} />}
             </View>

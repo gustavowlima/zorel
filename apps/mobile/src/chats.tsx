@@ -25,9 +25,15 @@ import { WhoAnswers } from "./who.tsx"
 const RETRY_MS = 5000
 
 // Where a conversation was opened from: its back button says so ("Back to Home").
-export type From = "home" | "recent" | "pending" | "agents"
-export const placeName = (from: string | undefined) =>
-  from === "home" ? t("mobile.home.title") : from === "pending" ? t("mobile.pending.title") : from === "agents" ? t("mobile.agents.title") : t("mobile.recent.title")
+export type From = "home" | "recent" | "pending" | "agents" | "tasks"
+const PLACE: Record<From, () => string> = {
+  home: () => t("mobile.home.title"),
+  recent: () => t("mobile.recent.title"),
+  pending: () => t("mobile.pending.title"),
+  agents: () => t("mobile.agents.title"),
+  tasks: () => t("mobile.tasks.title")
+}
+export const placeName = (from: string | undefined) => (PLACE[from as From] ?? PLACE.recent)()
 export const openChat = (id: string, from: From, first?: string) =>
   router.push({ pathname: "/chat/[id]", params: first === undefined ? { id, from } : { id, from, first } })
 
@@ -77,7 +83,7 @@ export function PlaceGate({ children }: { children: ReactNode }) {
   if (removed)
     return (
       <View style={styles.screen}>
-        <Empty title={t("mobile.removed.title")} body={t("mobile.removed.body", { team })}>
+        <Empty title={t("mobile.removed.title")} body={t("mobile.removed.body", { team: team.name })}>
           <Button label={t("mobile.removed.again")} onPress={() => forget().then(() => router.replace("/pair"))} />
         </Empty>
       </View>
@@ -134,7 +140,8 @@ const PLACEHOLDER: Record<From, () => string> = {
   home: () => t("mobile.home.placeholder"),
   recent: () => t("mobile.recent.placeholder"),
   pending: () => t("mobile.chat.placeholderNew"),
-  agents: () => t("mobile.chat.placeholderNew")
+  agents: () => t("mobile.chat.placeholderNew"),
+  tasks: () => t("mobile.chat.placeholderNew")
 }
 
 // The box at the bottom of Home and Recentes: a new conversation with the agent used last, or the one chosen in "Who
@@ -152,7 +159,7 @@ export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly te
     if (!chosen || starting || !device) return
     setStarting(true)
     setFailed(false)
-    createChat(device, chosen).then(
+    createChat(device, { agent: chosen }).then(
       (chat) => {
         setStarting(false)
         openChat(chat.id, from, first)

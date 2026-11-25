@@ -138,6 +138,17 @@ export function ClockGlyph({ size = 18, color = palette.secondary }: Glyph) {
   )
 }
 
+// Agenda: a page with a bar across the top.
+export function CalendarGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ width: size * 0.86, height: size * 0.8, borderWidth: s, borderColor: color, borderRadius: size * 0.16 }} />
+      <View style={{ position: "absolute", width: size * 0.86, height: s, backgroundColor: color, transform: [{ translateY: -size * 0.14 }] }} />
+    </View>
+  )
+}
+
 // Memory: two lobes side by side, split down the middle.
 export function MemoryGlyph({ size = 18, color = palette.secondary }: Glyph) {
   const s = line(size)

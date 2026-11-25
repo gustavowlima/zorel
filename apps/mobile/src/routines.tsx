@@ -130,7 +130,7 @@ function RoutineList() {
   const opening = opened ? scheduleOf(opened, locale, words) : undefined
   return (
     <PlaceScreen>
-      <PlaceTop title={t("mobile.routines.title")} place="routines" />
+      <PlaceTop title={t("mobile.routines.title")} />
       {failed ? <Notice tone="danger" text={t("mobile.routines.failed")} /> : null}
       {notice ? <Notice tone={notice.tone} text={notice.text} /> : null}
       {routines === undefined && !failed ? (

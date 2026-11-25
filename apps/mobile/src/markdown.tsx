@@ -6,7 +6,8 @@
 import { t } from "@zorel/i18n"
 import * as Clipboard from "expo-clipboard"
 import { Fragment, useEffect, useMemo, useState } from "react"
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { openLink } from "./open-link.ts"
 import { type Block, codePreview, hostOf, type Inline, inlineText, isWebLink, parse } from "./markdown.ts"
 import { color, radius, space, type, weight } from "./theme.ts"
 import { Button } from "./ui-buttons.tsx"
@@ -256,7 +257,7 @@ export function LinkSheet({ href, onClose }: { href: string | undefined; onClose
         <Button
           label={t("mobile.md.open")}
           onPress={() => {
-            if (href && isWebLink(href)) Linking.openURL(href).catch(() => {})
+            if (href && isWebLink(href)) void openLink(href)
             onClose()
           }}
         />

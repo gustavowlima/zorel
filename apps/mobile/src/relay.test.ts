@@ -5,7 +5,7 @@ import { type Channel, acceptClaim, acceptHandshake, fingerprintOfPoint } from "
 import { Base64Url } from "effect/encoding"
 import type { Device } from "./pairing.ts"
 import { PairingError, serverOrigin } from "./pairing.ts"
-import { claimThroughRelay, relayBaseOf, relayCall, relayPicture, relaySocket } from "./relay.ts"
+import { claimThroughRelay, pushBlocker, relayBaseOf, relayCall, relayPicture, relaySocket } from "./relay.ts"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -302,5 +302,14 @@ describe("the phone's relay device", () => {
     await expect(claim).rejects.toBeInstanceOf(PairingError)
     await expect(claim).rejects.toMatchObject({ code: "code_invalid" })
     expect(d.paired.has("phone-3")).toBe(false)
+  })
+})
+
+describe("push", () => {
+  test("needs a project id and a computer reached through the relay", () => {
+    const relayed = { server: "https://relay.example/s/abc" }
+    expect(pushBlocker(relayed, undefined)).toBe("noProjectId")
+    expect(pushBlocker({ server: "http://192.168.0.2:4000" }, "p1")).toBe("notRelay")
+    expect(pushBlocker(relayed, "p1")).toBeUndefined()
   })
 })

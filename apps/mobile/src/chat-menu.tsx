@@ -1,50 +1,21 @@
-// The conversation's ••• (frame 06; design spec M4–M6 §1.2 and §1.3): See the browser, then Work (its changes, files
-// and Git) when the project has a folder, and the terminal with the dev tools on. Only what this version has; never an
-// item "coming soon".
+// A channel's options button (spec 030 D14): the top's last icon, opening the channel's options page (app/channel/[id].tsx).
+// An amber dot on it when something in this channel waits on the person.
 import { t } from "@zorel/i18n"
 import { router } from "expo-router"
-import { Chevron, Dots } from "./icons.tsx"
-import { useDevTools } from "./prefs.ts"
-import { color, margin } from "./theme.ts"
+import { StyleSheet, View } from "react-native"
+import { Dots } from "./icons.tsx"
+import { color } from "./theme.ts"
 import { IconButton } from "./ui-buttons.tsx"
-import { Sheet } from "./ui-feedback.tsx"
-import { Card, Row } from "./ui-lists.tsx"
 
-export function ChatMoreButton({ onPress }: { onPress: () => void }) {
+export function ChannelOptionsButton({ chatId, waiting }: { chatId: string; waiting: boolean }) {
   return (
-    <IconButton label={t("mobile.chat.more")} onPress={onPress}>
+    <IconButton label={waiting ? t("mobile.channel.optionsWaiting") : t("mobile.channel.options")} onPress={() => router.push({ pathname: "/channel/[id]", params: { id: chatId } })}>
       <Dots size={18} color={color.secondary} />
+      {waiting && <View style={styles.dot} />}
     </IconButton>
   )
 }
 
-type Item = { readonly id: string; readonly label: string; readonly hint?: string | undefined; readonly go: () => void }
-
-export function ChatMenu({ open, onClose, chatId, hasFolder }: { open: boolean; onClose: () => void; chatId: string; hasFolder: boolean }) {
-  const [devTools] = useDevTools()
-  const items: Item[] = [
-    { id: "browser", label: t("mobile.chat.seeBrowser"), go: () => router.push({ pathname: "/browser/[chat]", params: { chat: chatId } }) },
-    // Work (changes, files and Git), only for a conversation whose project has a folder.
-    ...(hasFolder ? [{ id: "work", label: t("mobile.work.title"), hint: t("mobile.chat.workHint"), go: () => router.push({ pathname: "/work/[chat]", params: { chat: chatId } }) }] : []),
-    // The terminal, only with the dev tools on (as on the desktop).
-    ...(hasFolder && devTools ? [{ id: "terminal", label: t("mobile.terminal.title"), hint: t("mobile.chat.terminalHint"), go: () => router.push({ pathname: "/terminal/[chat]", params: { chat: chatId } }) }] : [])
-  ]
-  return (
-    <Sheet open={open} onClose={onClose} title={t("mobile.chat.more")} closeLabel={t("mobile.cancel")}>
-      <Card divided inset={margin.card}>
-        {items.map((r) => (
-          <Row
-            key={r.id}
-            title={r.label}
-            sub={r.hint}
-            onPress={() => {
-              onClose()
-              r.go()
-            }}
-            trailing={<Chevron direction="right" size={14} color={color.dim} />}
-          />
-        ))}
-      </Card>
-    </Sheet>
-  )
-}
+const styles = StyleSheet.create({
+  dot: { position: "absolute", top: 5, right: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: color.warning, borderWidth: 1.5, borderColor: color.canvas }
+})

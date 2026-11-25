@@ -20,3 +20,8 @@ export async function loadDevice(): Promise<Device | undefined> {
 
 export const saveDevice = (d: Device) => SecureStore.setItemAsync(KEY, JSON.stringify(d), OPTIONS)
 export const forgetDevice = () => SecureStore.deleteItemAsync(KEY, OPTIONS)
+
+// The last push token this phone handed its computer (per device id), so each start sends it again only when it changed.
+const PUSH_KEY = "zorel.push"
+export const sameSentPush = async (deviceId: string, token: string): Promise<boolean> => (await SecureStore.getItemAsync(PUSH_KEY, OPTIONS)) === `${deviceId} ${token}`
+export const savePushSent = (deviceId: string, token: string) => SecureStore.setItemAsync(PUSH_KEY, `${deviceId} ${token}`, OPTIONS)

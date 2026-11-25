@@ -21,6 +21,7 @@ import { styles as ui } from "./ui-styles.ts"
 import { MONO, T, type Tone } from "./ui-text.tsx"
 import { Tile, TILE } from "./work-glyphs.tsx"
 import { skillHandle } from "@zorel/contracts"
+import { agentName } from "./view.ts"
 import { askAgent, BADGE, baseName, type ChangeGroup, changeGroups, type DiffBlock, type DiffLine, folderOf, parsePatch, shortFolder } from "./work.ts"
 
 type Open = { readonly group: ChangeGroup; readonly path: string }
@@ -47,7 +48,7 @@ export function ChangesPane({ chat, messages, onReload, onAsk }: { chat: Chat; m
   const [undoing, setUndoing] = useState<ChangeGroup | undefined>(undefined)
   const [menu, setMenu] = useState<ChangeGroup | undefined>(undefined)
   const [conflict, setConflict] = useState<{ group: ChangeGroup; files: ReadonlyArray<string> } | undefined>(undefined)
-  const nameOf = (agentId: string | null) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
+  const nameOf = (agentId: string | null) => agentName(agents, agentId)
 
   if (messages === undefined) return <SkeletonRows count={4} label={t("mobile.work.loading")} />
   if (groups.length === 0) return <Empty title={t("mobile.work.noChangesTitle")} body={t("mobile.work.noChangesBody")} />

@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { ChatsProvider } from "../chats.tsx"
 import { LinkProvider } from "../link.tsx"
 import { PendingProvider } from "../pending.tsx"
+import { TasksProvider } from "../tasks-live.tsx"
 import { color } from "../theme.ts"
 
 // Dark only until the light theme (design spec §9). Screens draw their own tops (title and menu, or back); the
@@ -20,7 +21,9 @@ export default function Layout() {
         <LinkProvider>
           <ChatsProvider>
             <PendingProvider>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
+              <TasksProvider>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas }, gestureEnabled: true }} />
+              </TasksProvider>
             </PendingProvider>
           </ChatsProvider>
         </LinkProvider>

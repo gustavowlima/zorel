@@ -128,7 +128,7 @@ function MemoryList() {
   const now = Date.now()
   return (
     <PlaceScreen>
-      <PlaceTop title={t("mobile.memory.title")} place="memory" />
+      <PlaceTop title={t("mobile.memory.title")} />
       {refused ? <Notice tone="warning" text={t("mobile.memory.refused")} /> : null}
       {offline ? <Notice tone="danger" text={t("mobile.memory.offline")} /> : null}
       {data === undefined && !failed ? (

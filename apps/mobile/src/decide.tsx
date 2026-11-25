@@ -4,26 +4,28 @@
 // - a question: what was asked and "Reply in the conversation";
 // - a memory an agent wants to keep: Discard · Keep, no lock (it only keeps or drops a fact);
 // - what ended: a request that expired unanswered, and a receipt for what this phone decided.
-import type { Agent, Memory } from "@zorel/contracts"
+import type { Memory, Task } from "@zorel/contracts"
 import type { Approval } from "@zorel/contracts/events"
 import { formatAge, formatTime, t } from "@zorel/i18n"
 import { type ReactNode, useEffect, useState } from "react"
-import { Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
+import { Alert, Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { confirmIdentity, type Unlock, unlockKind } from "./biometric.ts"
 import { Face, toneOf } from "./face.tsx"
-import { AlertGlyph } from "./icons.tsx"
+import { AlertGlyph, Chevron } from "./icons.tsx"
 import { type From, openChat } from "./chats.tsx"
 import { useLink } from "./link.tsx"
 import { type Receipt, usePending } from "./pending.tsx"
 import { color, face, margin, radius, size, space } from "./theme.ts"
-import { Button } from "./ui-buttons.tsx"
+import { Button, IconButton } from "./ui-buttons.tsx"
 import { Notice } from "./ui-feedback.tsx"
+import { Row } from "./ui-lists.tsx"
 import { styles as ui } from "./ui-styles.ts"
+import { taskChat } from "./tasks.ts"
+import { useTasks } from "./tasks-live.tsx"
 import { MONO, T } from "./ui-text.tsx"
-import { requestWords } from "./view.ts"
+import { agentName, requestWords } from "./view.ts"
 
-const nameOf = (agentId: string | null | undefined, agents: ReadonlyArray<Agent>) => agents.find((a) => a.id === agentId)?.name ?? t("common.assistant")
 
 // The approve button names the phone's lock ("Approve with Face ID"); its verb is the server's when it has one.
 function approveLabel(action: string | undefined, unlock: Unlock | undefined) {
@@ -32,26 +34,37 @@ function approveLabel(action: string | undefined, unlock: Unlock | undefined) {
 }
 
 type Where = { chatTitle?: string | undefined; withFace?: boolean }
-type Count = { readonly at: number; readonly of: number }
+// The stacked tray's place (spec 030: "1 of N" over the box, arrows to the others): `at` counts from 0.
+export type TrayNav = { readonly at: number; readonly of: number; readonly go: (at: number) => void }
 
 // The ring with a bar and a dot of what waits on the person (frame 06's card head), drawn with views.
 // What waits on the person inside a conversation (frame 06): an amber head ("{agent} asks for your approval") with
 // "1 of 2" when more wait, then the card's body. With more than one, the next card peeks out behind it.
-export function WaitCard({ head, count, children }: { head: string; count?: Count | undefined; children: ReactNode }) {
-  const stacked = !!count && count.of > 1
+export function WaitCard({ head, tray, children }: { head: string; tray?: TrayNav | undefined; children: ReactNode }) {
+  const stacked = !!tray && tray.of > 1
   return (
     <View style={stacked && styles.tray}>
       {stacked && <View style={styles.behind} />}
       <View style={styles.wait}>
-        <View style={styles.waitHead} accessible accessibilityRole="header" accessibilityLabel={stacked ? `${head}, ${t("mobile.chat.countOf", { at: count.at, of: count.of })}` : head}>
+        <View style={styles.waitHead} accessible accessibilityRole="header" accessibilityLabel={stacked ? `${head}, ${t("mobile.chat.countOf", { at: tray.at + 1, of: tray.of })}` : head}>
           <AlertGlyph />
           <T kind="section" strong="medium" tone="warning" numberOfLines={1} style={ui.grow}>
             {head}
           </T>
           {stacked && (
             <T kind="section" tone="muted">
-              {t("mobile.chat.countOf", { at: count.at, of: count.of })}
+              {t("mobile.chat.countOf", { at: tray.at + 1, of: tray.of })}
             </T>
+          )}
+          {stacked && (
+            <>
+              <IconButton label={t("mobile.chat.prev")} onPress={() => tray.go(tray.at - 1)} disabled={tray.at === 0}>
+                <Chevron direction="left" size={14} color={color.secondary} />
+              </IconButton>
+              <IconButton label={t("mobile.chat.next")} onPress={() => tray.go(tray.at + 1)} disabled={tray.at >= tray.of - 1}>
+                <Chevron direction="right" size={14} color={color.secondary} />
+              </IconButton>
+            </>
           )}
         </View>
         {children}
@@ -71,10 +84,10 @@ function Preview({ text }: { text: string }) {
   )
 }
 
-export function RequestCard({ approval: a, chatTitle, withFace = true, count }: { approval: Approval; count?: Count | undefined } & Where) {
+export function RequestCard({ approval: a, chatTitle, withFace = true, tray }: { approval: Approval; tray?: TrayNav | undefined } & Where) {
   const { agents } = useLink()
   const [sheet, setSheet] = useState<"ask" | "deny" | undefined>(undefined)
-  const who = nameOf(a.agentId, agents)
+  const who = agentName(agents, a.agentId)
   const agent = agents.find((x) => x.id === a.agentId)
   const words = requestWords(a)
   const actions = (
@@ -87,7 +100,7 @@ export function RequestCard({ approval: a, chatTitle, withFace = true, count }: 
   // In the conversation (frame 06): the amber head names who asks; the reply above has the face.
   if (!withFace)
     return (
-      <WaitCard head={t("mobile.chat.asksApproval", { name: who })} count={count}>
+      <WaitCard head={t("mobile.chat.asksApproval", { name: who })} tray={tray}>
         <T kind="lead" strong="semibold">
           {words.title ?? words.summary}
         </T>
@@ -135,7 +148,7 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<"failed" | "none" | "offline" | "gone" | undefined>(undefined)
   const [unlock, setUnlock] = useState<Unlock | undefined>(undefined)
-  const who = nameOf(a.agentId, agents)
+  const who = agentName(agents, a.agentId)
   const agent = agents.find((x) => x.id === a.agentId)
   const words = requestWords(a)
 
@@ -248,7 +261,7 @@ export function QuestionCard({ approval: a, chatTitle, from = "pending" }: { app
         <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
-            {t("mobile.pending.asks", { name: nameOf(a.agentId, agents) })}
+            {t("mobile.pending.asks", { name: agentName(agents, a.agentId) })}
           </T>
           <T kind="lead" selectable>
             {a.preview ?? a.summary}
@@ -330,7 +343,7 @@ export function ExpiredCard({ approval: a }: { approval: Approval }) {
     <View style={[styles.card, styles.quiet]} accessible>
       <T kind="body" tone="secondary">
         <T kind="body" strong="semibold" tone="secondary">
-          {nameOf(a.agentId, agents)}
+          {agentName(agents, a.agentId)}
         </T>
         {` ${words.title ?? words.summary}`}
       </T>
@@ -344,7 +357,7 @@ export function ExpiredCard({ approval: a }: { approval: Approval }) {
 // What this phone decided: "Ana will publish · Approved at 14:05", in green.
 export function ReceiptCard({ receipt: r }: { receipt: Receipt }) {
   const { agents } = useLink()
-  const who = nameOf(r.approval.agentId, agents)
+  const who = agentName(agents, r.approval.agentId)
   const action = requestWords(r.approval).action
   const time = formatTime(r.at)
   const text =
@@ -362,6 +375,33 @@ export function ReceiptCard({ receipt: r }: { receipt: Receipt }) {
   )
 }
 
+// A task in Sua vez (spec 030 D8): the agent reported done; Revisar opens its channel, Concluir closes it (PATCH closed
+// "done"). Used in Tarefas and in Notificações, inside a card.
+export function YourTurnRow({ task, sub, from }: { task: Task; sub: string; from: From }) {
+  const { conclude } = useTasks()
+  const [busy, setBusy] = useState(false)
+  const open = () => openChat(taskChat(task), from)
+  const done = () => {
+    setBusy(true)
+    conclude(task).then(
+      () => setBusy(false),
+      () => {
+        setBusy(false)
+        Alert.alert(t("mobile.tasks.concludeFailed"))
+      }
+    )
+  }
+  return (
+    <View>
+      <Row title={task.title} sub={sub} onPress={open} />
+      <View style={styles.turn}>
+        <Button compact grow variant="secondary" label={t("mobile.tasks.review")} onPress={open} />
+        <Button compact grow label={t("mobile.tasks.conclude")} onPress={done} busy={busy} />
+      </View>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   card: { gap: space.m, padding: margin.card, borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
   quiet: { backgroundColor: color.canvas },
@@ -369,6 +409,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "flex-start", gap: space.m },
   well: { padding: space.m, borderRadius: radius.control, backgroundColor: color.raised },
   actions: { flexDirection: "row", gap: space.s },
+  turn: { flexDirection: "row", gap: space.s, paddingHorizontal: space.l, paddingBottom: space.m },
   code: { paddingVertical: space.s + 1, paddingHorizontal: space.m, borderRadius: radius.control, backgroundColor: color.code, borderWidth: 1, borderColor: color.border },
   mono: { fontFamily: MONO },
   tray: { paddingTop: space.s },

@@ -2,21 +2,20 @@
 // ("14:21", "ontem", "seg.", "12 nov.") and Recentes' three groups (waiting on you, working, earlier).
 import type { Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { locale, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
+import { formatDay, startOfDay } from "./agenda.ts"
 
 const DAY = 86_400_000
 const WEEK_DAYS = 6
-
-const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
 // Today: the clock time; yesterday: the word; this week: the weekday; older: day and month.
 export function rowTime(at: number | undefined, now = Date.now()): string {
   if (!at) return ""
   const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY)
-  if (days <= 0) return new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit" }).format(at)
+  if (days <= 0) return formatDay(at, { hour: "2-digit", minute: "2-digit" })
   if (days === 1) return t("mobile.recent.yesterday")
-  if (days <= WEEK_DAYS) return new Intl.DateTimeFormat(locale(), { weekday: "short" }).format(at)
-  return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(at)
+  if (days <= WEEK_DAYS) return formatDay(at, { weekday: "short" })
+  return formatDay(at, { day: "numeric", month: "short" })
 }
 
 export type RecentGroup = "waiting" | "working" | "earlier"
