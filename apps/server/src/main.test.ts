@@ -1534,25 +1534,14 @@ test("Zorel: always there, can't be deleted or reshaped, persists its direct cha
   expect(dones(r.events)[0]!.text).toContain("Tool not allowed: zorel_start_task")
 })
 
-test("suggestions (spec 030): in its routine's chat Zorel gets the owner's read connector tools and zorel_suggest; elsewhere neither", async () => {
-  const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "auto" } }))
+test("suggestions (spec 033): the setting makes no routine and Zorel gets no zorel_suggest", async () => {
   await api((c) => c.suggestions.setSetting({ payload: { enabled: true } }))
-  const routine = (await api((c) => c.routines.list())).find((r) => r.name === "Sugestões das suas contas")!
-  const names = async (chatId: string) => {
-    await send(chatId, { text: "tool:zorel_guide {}" })
-    return turns.at(-1)!.tools!.defs.map((d) => d.name)
-  }
-  const there = await names(routine.chatId)
-  expect(there).toEqual(expect.arrayContaining(["docs__search_docs", "zorel_suggest"]))
-  expect(there).not.toContain("docs__delete_page")
+  expect((await api((c) => c.routines.list())).some((r) => r.name === "Sugestões das suas contas")).toBe(false)
   const zorel = (await api((c) => c.agents.list())).find((a) => a.builtin === "zorel")!
-  const other = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
-  const elsewhere = await names(other.id)
-  expect(elsewhere.some((n) => n.startsWith("docs__") || n === "zorel_suggest")).toBe(false)
-  // Zorel's direct chat is never the routine's chat.
-  expect((await api((c) => c.agents.builder({ payload: { projectId: null, model: "claude-cli/sonnet" } }))).id).not.toBe(routine.chatId)
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
+  await send(chat.id, { text: "tool:zorel_guide {}" })
+  expect(turns.at(-1)!.tools!.defs.map((d) => d.name)).not.toContain("zorel_suggest")
   await api((c) => c.suggestions.setSetting({ payload: { enabled: false } }))
-  await api((c) => c.tools.remove({ params: { id: server.id } }))
 })
 
 test("model choice: a new chat is automatic; picking a model pins it, Automatic (modelPinned: false) unpins it", async () => {

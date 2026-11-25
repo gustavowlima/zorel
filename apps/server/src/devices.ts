@@ -11,7 +11,7 @@ import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
 import { hashOf } from "./page-files.ts"
-import { deviceName, issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
+import { clip, issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
 import { replaceInstall } from "./relay-devices.ts"
 import { Store } from "./db.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
@@ -124,7 +124,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const signature = typeof body.signature === "string" ? body.signature : ""
       if (!me || d?.state !== "active" || d.person_id !== me.id) return reply({ error: "not_allowed" }, 403)
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.pair.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
-      const { code, expiresAt } = issueCode(a.db, { personId: me.id }, undefined, deviceName(body.name))
+      const { code, expiresAt } = issueCode(a.db, { personId: me.id }, undefined, clip(body.name, 60))
       auditRaw(a.db, { action: "device.code_made", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply(pairingOffer({ code, expiresAt }, { url: mode.publicUrl.origin, fp: identity.fingerprint }))
     })
@@ -158,7 +158,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const publicKey = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y })
       const id = crypto.randomUUID()
       const named = used.name ?? name
-      const installationId = typeof body.installationId === "string" && body.installationId.trim() ? body.installationId.trim().slice(0, 80) : null
+      const installationId = clip(body.installationId, 80) ?? null
       a.db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)").run(id, row.person_id, named, kind, publicKey, Date.now(), installationId)
       auditRaw(a.db, { action: "device.paired", actorId: row.person_id, target: { type: "device", id, name: named } })
       // A re-pair from the same install replaces the device it was: the older one is taken back, as Revoke does.

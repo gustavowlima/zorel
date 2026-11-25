@@ -8,6 +8,7 @@
 import { adminCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
+import { clip } from "./pairing.ts"
 import { isPushToken } from "./push.ts"
 
 const HELLO = 0x01
@@ -124,8 +125,7 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     if (typeof body.code !== "string" || typeof body.name !== "string" || body.kind !== "phone") {
       return json(400, { error: "bad_claim" })
     }
-    const short = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : undefined)
-    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone", model: short(body.model), os: short(body.os), installationId: short(body.installationId) })
+    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone", model: clip(body.model, 80), os: clip(body.os, 80), installationId: clip(body.installationId, 80) })
     return claimed ? json(201, { deviceId: s.claim.deviceId }) : json(403, { error: "code_refused" })
   }
 

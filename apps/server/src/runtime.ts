@@ -18,7 +18,6 @@ import { type ApprovalAbout, describe } from "./approval-words.ts"
 import { tasksChanged } from "./changes.ts"
 import { reportOutcome, TASK_SHAPE, taskTitle } from "./tasks.ts"
 import { notifyPerson } from "./push.ts"
-import { SUGGEST_TOOL, suggestCall, suggestionsIn, zorelExtra } from "./suggestions.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
@@ -536,12 +535,9 @@ const makeRuntime = Effect.gen(function* () {
   const openTools = async (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished: (s: WorkStep) => void = () => {}, settled: () => Promise<void> = async () => {}) => {
     const routes = new Map<string, { server: string; tool: string; approve: boolean; writes: boolean; alwaysKey: string }>()
     const person = await run(personOfTurn(chat.id, row))
-    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps;
-    // suggestions.ts may add some for this chat (its owner's suggestions routine: their read tools and zorel_suggest).
+    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps.
     const only = agent?.builtin === "zorel" ? ZOREL_TOOLS : undefined
-    const suggest = await run(suggestionsIn(store, chat.id)) // this chat runs its owner's suggestions routine (spec 030)
-    const extra = only ? zorelExtra(suggest) : undefined
-    const connectors = hub.as(extra?.connectorsOf ?? person) // the accounts of whoever asked (spec 030)
+    const connectors = hub.as(person) // the accounts of whoever asked (spec 030)
     const mem = ownedStore(store, person) // the memory tools hear and keep this person's facts
     // Whose site logins the agent's browser holds: this person's, or the project's when it shares one (spec 014).
     const shared = chat.projectId ? (await run(store.project(chat.projectId)))?.sharedBrowser : false
@@ -557,7 +553,7 @@ const makeRuntime = Effect.gen(function* () {
     }
     const finish = (s: WorkStep, status: WorkStep["status"], output = "") =>
       run(store.finishStep(s, { status, output: output.slice(0, 300) }).pipe(Effect.tap((done) => publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
-    for (const s of only && !extra ? [] : await run(store.mcpServersFor(chat.projectId))) {
+    for (const s of only ? [] : await run(store.mcpServersFor(chat.projectId))) {
       const listed = await connectors.tools(s).catch(async (e: unknown) => {
         const msg = `Didn't connect: ${e instanceof Error ? e.message : e}`
         keep({ tool: s.name, args: "", status: "error", result: msg })
@@ -565,7 +561,6 @@ const makeRuntime = Effect.gen(function* () {
         return []
       })
       for (const t of listed) {
-        if (extra?.readOnly && t.cls !== "read") continue
         const r = mcpRoute(perms, s, t, askFirst)
         if (!r.expose) continue
         const name = exposedName(s.name, t.name)
@@ -591,8 +586,8 @@ const makeRuntime = Effect.gen(function* () {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...(suggest ? [SUGGEST_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
-      if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name) || extra?.tools.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
+      if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
       return { tools: undefined as TurnTools | undefined, close: () => {} }
@@ -1042,7 +1037,6 @@ const makeRuntime = Effect.gen(function* () {
       if (KNOWLEDGE_TOOLS.some((t) => t.name === name)) return knowledgeCall(name, args)
       if (name === ROUTINES_TOOL.name) return routinesCall(args)
       if (name === TASK_BOARD_TOOL.name) return boardTaskCall(args)
-      if (name === SUGGEST_TOOL.name && suggest) return run(suggestCall(store, suggest.ownerId, args))
       if (SKILL_TOOLS.some((t) => t.name === name)) return skillCall(name, args)
       if (name === REQUEST_ACCESS_TOOL.name && agent) {
         const servers = await run(store.mcpServersFor(chat.projectId))

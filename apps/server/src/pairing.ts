@@ -34,8 +34,8 @@ export type For = { personId: string; role?: undefined } | { personId?: undefine
 type Row = { person_id: string | null; role: Role | null; device_name?: string | null }
 const forOf = (row: Row): For => (row.role ? { role: row.role } : { personId: row.person_id ?? "" })
 
-/** A device's name as the person typed it: trimmed, at most 60 characters; nothing when empty. */
-export const deviceName = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : undefined)
+/** Text as the person typed it: trimmed, at most `n` characters; nothing when empty or not text. */
+export const clip = (v: unknown, n: number): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined)
 
 /** Stores a code for `to`, working for `lasts` ms; `name` names the device it pairs (the claim uses it). */
 export function issueCode(db: Database, to: For, lasts = CODE_MS, name?: string): { code: string; expiresAt: number } {

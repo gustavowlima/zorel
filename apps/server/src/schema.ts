@@ -622,20 +622,43 @@ export const tasks = sqliteTable(
   (t) => [index("tasks_by_chat").on(t.chatId, t.closed, t.createdAt), index("tasks_by_task_chat").on(t.taskChatId)]
 )
 
-// Spec 030 (D11): what the routine "Sugestões das suas contas" found in a person's own connector accounts. Not a task
-// until Iniciar; Ocultar hides it for good (the same source item is never proposed again: unique per owner and item).
+// Spec 033: suggestions are made by detectors (deterministic rules, no AI) reading the signals log. Not a task until
+// Iniciar; Ocultar hides it for good (the same item is never proposed again: unique per owner, source and key).
 export const suggestions = sqliteTable(
   "suggestions",
   {
     id: text().primaryKey(),
     ownerId: text("owner_id").notNull(), // only this person sees it
-    connector: text().notNull(), // the connector's name as the person reads it ("Google Agenda")
-    sourceKey: text("source_key").notNull(), // the item it came from (an event id, a file id)
+    connector: text().notNull(), // the source's name as the person reads it ("Google Agenda")
+    source: text().notNull(), // "google-calendar"
+    kind: text().notNull(), // the detector: "meeting_soon", "meeting_ended"
+    sourceKey: text("source_key").notNull(), // the signal's key + kind: never re-created
+    signalId: text("signal_id"), // what it came from (signals.id)
     title: text().notNull(),
     detail: text().notNull().default(""),
+    brief: text().notNull().default(""), // the message Iniciar sends the agent (English, server template)
     state: text({ enum: ["open", "started", "hidden"] }).notNull().default("open"),
     taskId: text("task_id"), // the task Iniciar made
+    expiresAt: integer("expires_at"), // drops out of the list after this
     createdAt: integer("created_at").notNull()
   },
-  (t) => [unique("suggestions_owner_item").on(t.ownerId, t.connector, t.sourceKey), index("suggestions_by_owner").on(t.ownerId, t.state, t.createdAt)]
+  (t) => [unique("suggestions_owner_item").on(t.ownerId, t.source, t.sourceKey), index("suggestions_by_owner").on(t.ownerId, t.state, t.createdAt)]
+)
+
+// Spec 033: the central log every source's data passes through, per person (sources normalize into it with
+// recordSignal; detectors read only this). One row per person + source + kind + key; a re-read updates at/payload.
+// Pruned after 30 days.
+export const signals = sqliteTable(
+  "signals",
+  {
+    id: text().primaryKey(),
+    personId: text("person_id").notNull(),
+    source: text().notNull(), // "google-calendar", later "mcp:<server>", "zorel"
+    kind: text().notNull(), // "event.upcoming", "event.ended", later "mail.received", "task.done"
+    key: text().notNull(), // stable id at the source (an event id)
+    at: integer().notNull(), // when it happened or will happen
+    payload: text().notNull().default("{}"), // small JSON: title, people, link, start, end
+    createdAt: integer("created_at").notNull()
+  },
+  (t) => [unique("signals_item").on(t.personId, t.source, t.kind, t.key), index("signals_by_person").on(t.personId, t.at)]
 )

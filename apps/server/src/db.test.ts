@@ -767,7 +767,7 @@ test("tasks: hidden chats are left out before the limit", () =>
 test("suggestions: once per item, per owner; started and hidden leave the list", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const s = { connector: "Gmail", sourceKey: "m1", title: "Answer Ana", detail: "", routineId: null }
+      const s = { connector: "Gmail", source: "gmail", kind: "mail", sourceKey: "m1", title: "Answer Ana", detail: "" }
       expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(true)
       expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(false)
       expect(yield* r.addSuggestion({ ownerId: "bia", ...s })).toBe(true)

@@ -9,6 +9,7 @@ import { registerSecret } from "./observability.ts"
 import { Context, Effect, Layer } from "effect"
 import { Store } from "./db.ts"
 import { LOCAL_ACTOR } from "./access.ts"
+import { GOOGLE_CLIENT_KEY, googleKey } from "./google.ts"
 
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE
@@ -28,7 +29,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Effect.gen(function* () {
       const store = yield* Store
       const servers = yield* store.mcpServers()
-      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), `google-calendar:${LOCAL_ACTOR.id}`, "google-client"] // the last two: google.ts googleKey, GOOGLE_CLIENT_KEY
+      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
       return yield* Effect.promise(async () => {
         const cache = new Map<string, string>()
         await Promise.all(
