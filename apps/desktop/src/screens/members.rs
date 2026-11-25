@@ -197,6 +197,8 @@ pub struct Picker {
     store: Entity<Store>,
     chat_id: String,
     on_session: OnSession,
+    /// Opened from this button instead of the faces (a chat nobody answers: its "Add agent").
+    button: Option<crate::ui::button::Button>,
 }
 
 impl Picker {
@@ -205,23 +207,35 @@ impl Picker {
             store,
             chat_id: chat_id.into(),
             on_session,
+            button: None,
         }
+    }
+
+    /// The same list, opened from a button.
+    pub fn from_button(mut self, button: crate::ui::button::Button) -> Self {
+        self.button = Some(button);
+        self
     }
 }
 
 impl RenderOnce for Picker {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let (store, chat_id, on_session) = (self.store, self.chat_id, self.on_session);
-        gpui_kit::component::popover::Popover::new(SharedString::from(format!("team-picker-{chat_id}")))
-            .anchor(Anchor::TopRight)
-            .offset(px(6.))
-            .appearance(false)
-            .trigger(Faces::trigger(store.clone(), chat_id.clone()))
-            .content(move |_, window, cx| {
-                let popover = cx.entity();
-                let dismiss: Action = Rc::new(move |window, cx| popover.update(cx, |s, cx| s.dismiss(window, cx)));
-                list(&store, &chat_id, on_session.clone(), dismiss, window, cx)
-            })
+        let popover = match self.button {
+            Some(button) => {
+                gpui_kit::component::popover::Popover::new(SharedString::from(format!("team-add-{chat_id}")))
+                    .anchor(Anchor::BottomCenter)
+                    .trigger(button)
+            }
+            None => gpui_kit::component::popover::Popover::new(SharedString::from(format!("team-picker-{chat_id}")))
+                .anchor(Anchor::TopRight)
+                .trigger(Faces::trigger(store.clone(), chat_id.clone())),
+        };
+        popover.offset(px(6.)).appearance(false).content(move |_, window, cx| {
+            let popover = cx.entity();
+            let dismiss: Action = Rc::new(move |window, cx| popover.update(cx, |s, cx| s.dismiss(window, cx)));
+            list(&store, &chat_id, on_session.clone(), dismiss, window, cx)
+        })
     }
 }
 

@@ -366,7 +366,7 @@ mod tests {
     fn the_composers_meter_counts_tokens_checks(cx: &mut TestAppContext) {
         let (url, _sent) = recording_engine_with(context_answer);
         let chat: Chat = serde_json::from_value(json!({
-            "id": "chat-1", "projectId": null, "agentIds": [], "title": "Ideas", "parentId": null,
+            "id": "chat-1", "projectId": null, "agentIds": ["a1"], "title": "Ideas", "parentId": null,
             "accountId": null, "effort": null, "access": null, "model": "claude-cli/sonnet", "summary": "",
             "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "learnedUntil": 0, "position": null, "worktree": null,
             "agentWorktrees": {}, "resumeAt": null, "preview": null, "lastAt": 5, "createdAt": 0

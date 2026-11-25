@@ -180,3 +180,6 @@
 2026-11-25 | spec 032: Google Calendar through Zorel's own Google OAuth (connect/callback/disconnect, preferred agenda source) | owner decision: no Composio/MCP for the agenda
 2026-11-25 | spec 032: Google client setup dialog + Cliente Google in Suas contas | owner: no .env
 2026-11-25 | suggestion cards: kind icon, expiry line, hidden when expired, reload on "tasks" change; Sugestões copy now calendar-based (no "dias úteis às 8h") | spec 033 event-driven suggestions
+2026-11-25 | composer: on_submit runs in window.defer, never inside the composer's update | Enter in a chat with nobody to answer aborted the app (restore re-entered the composer)
+2026-11-25 | Novo canal: Agentes checked list, suggestion preselected, may be empty | owner: suggest agents, allow none
+2026-11-25 | no-agent chat: empty state + Add agent replaces the composer; set_team unpins the model on first agent | owner request

@@ -417,7 +417,7 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* projectOk(store, payload.projectId)) || !(yield* validAgents(store, payload.agentIds, payload.projectId))) return yield* notFound()
-          if (!payload.agentIds.length) return yield* new ChatNeedsAgentError()
+          // A channel may start with no agent (spec 030): it can't be sent to until one is added (runtime send refuses).
           const { people = [], ...input } = payload
           const directory = yield* People
           if (people.some((id) => !directory.exists(id))) return yield* notFound() // only the team's people (none besides you locally)

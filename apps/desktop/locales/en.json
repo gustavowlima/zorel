@@ -200,6 +200,9 @@
     "replyLimit": "Stopped at its reply limit",
     "monthlyLimit": "Over its monthly usage limit: it didn't start",
     "continue": "Continue",
+    "noAgent": "Add an agent to talk",
+    "noAgentHint": "This channel has no one to answer yet.",
+    "addAgent": "Add agent",
     "whoContinues": "Who continues this chat?",
     "whoContinuesHint": "Its agent was archived or deleted.",
     "needsAgent": "Pick who continues this chat first.",
@@ -4379,6 +4382,8 @@
       "newOnlyMeHint": "Private. Only you see and use it.",
       "newMembers": "Add members",
       "newMembersHint": "Shared. Members see it and ask for work.",
+      "newAgents": "Agents",
+      "newAgentsHint": "Pick who answers. You can add them later.",
       "newPeople": "Members",
       "newChosen": "%{count} chosen",
       "newCreate": "Create channel",
@@ -4598,6 +4603,8 @@
     "empty": "Nothing here yet"
   },
   "channel": {
+    "agents": "Agents",
+    "agentsLater": "You can add them later. A channel with no agent can't be sent to until you add one.",
     "new": "New channel",
     "name": "Name",
     "project": "Project",

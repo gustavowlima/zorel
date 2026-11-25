@@ -1086,9 +1086,11 @@ impl ChatScreen {
             .children(waits)
             .children(sent)
             .children(queue)
-            .children(self.who_continues(window, cx))
-            .children(tray)
-            .child(self.composer.clone())
+            // Nobody to answer: the scene with "Add agent" stands in for the composer (and the tray it feeds).
+            .map(|c| match self.who_continues(window, cx) {
+                Some(none) => c.child(none),
+                None => c.children(tray).child(self.composer.clone()),
+            })
     }
 }
 
@@ -1880,5 +1882,47 @@ mod sign_in {
     #[gpui_kit::test]
     async fn the_composers_sign_in_opens_the_provider_page(cx: &mut TestAppContext) {
         the_composers_sign_in_opens_the_provider_page_checks(cx);
+    }
+}
+
+/// A chat nobody can answer: the "Add agent" scene stands in for the composer, so there is no send; once an agent
+/// joins, the composer is back.
+#[cfg(test)]
+mod no_agent {
+    use gpui_kit::TestAppContext;
+    use serde_json::json;
+
+    use super::draws::{add_chat, drawn, full_frame, settled_chat};
+
+    #[gpui_kit::test]
+    async fn a_chat_with_no_agent_offers_add_agent_and_no_send(cx: &mut TestAppContext) {
+        let (window, chat) = settled_chat(cx, 0);
+        add_chat(cx, &chat, "chat-1", "", "", 0.);
+        let agent: crate::net::types::Agent = serde_json::from_value(json!({
+            "id": "a", "projectId": null, "name": "Atlas", "title": "", "description": "", "instructions": "",
+            "model": "claude-cli/sonnet", "accountId": null, "effort": null, "failover": [], "access": "workspace",
+            "permissions": { "web": true, "browser": true, "grants": {}, "always": [] }, "archivedAt": null,
+            "monthlyTokens": null, "replyTokens": null, "memory": "ask", "knowledge": "read", "createdAt": 0
+        }))
+        .expect("an agent");
+        let store = chat.read_with(cx, |c, _| c.store.clone());
+        cx.update(|cx| store.update(cx, |s, _| s.agents.push(agent)));
+        full_frame(cx, window);
+        assert!(drawn(cx, window, "chat-add-agent"), "the chat offers Add agent");
+        assert!(!drawn(cx, window, "send"), "and has no send");
+
+        cx.update(|cx| {
+            store.update(cx, |s, cx| {
+                s.chats
+                    .chats
+                    .iter_mut()
+                    .for_each(|c| c.agent_ids = vec!["a".to_string()]);
+                cx.notify();
+            })
+        });
+        cx.update(|cx| chat.update(cx, |_, cx| cx.notify()));
+        full_frame(cx, window);
+        assert!(!drawn(cx, window, "chat-add-agent"), "an agent joined");
+        assert!(drawn(cx, window, "send"), "the composer is back");
     }
 }

@@ -104,16 +104,23 @@ pub fn delete(store: Entity<Store>, id: String, after: Action, window: &mut Wind
 
 /// Who is in the chat (the first leads); `model` when the chat follows a new lead's model.
 pub fn set_team(store: &Entity<Store>, id: &str, agent_ids: Vec<String>, model: Option<String>, cx: &mut App) {
-    store.update(cx, |s, cx| {
+    // A chat that had nobody takes its first lead's model and account: it unpins.
+    let first = store.update(cx, |s, cx| {
+        let mut first = false;
         if let Some(c) = s.chats.chats.iter_mut().find(|c| c.id == id) {
+            first = c.agent_ids.is_empty() && !agent_ids.is_empty();
             c.agent_ids = agent_ids.clone();
             if let Some(m) = &model {
                 c.model = m.clone();
             }
         }
         cx.notify();
+        first
     });
     let mut body = json!({ "agentIds": agent_ids });
+    if first {
+        body["modelPinned"] = json!(false);
+    }
     if let Some(m) = model {
         body["model"] = json!(m);
     }

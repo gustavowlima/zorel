@@ -1,6 +1,7 @@
 // Novo canal (spec 030 D2, D3; Doop "Mobile · Novo canal"): a name, then "Quem participa?" (Só eu / Adicionar membros)
 // and the team's people to check. The question and the list show only on a team server (the link knows who I am); on one computer a
-// channel is private. The lead is the agent used last, as in the new-chat box.
+// channel is private. Agentes suggests the agent used last (as in the new-chat box) and may be cleared: a channel with no
+// agent exists but can't be sent to until one is added.
 import { t } from "@zorel/i18n"
 import { useState } from "react"
 import { Pressable, ScrollView, StyleSheet, View } from "react-native"
@@ -29,7 +30,11 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
   const [checked, setChecked] = useState<ReadonlyArray<string>>([])
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const lead = newChatChoices(chats ?? [], agents)[0]
+  const choices = newChatChoices(chats ?? [], agents)
+  const [picked, setPicked] = useState<ReadonlyArray<string> | undefined>() // undefined: the suggestion stands
+  const crew = picked ?? (choices[0] ? [choices[0].id] : [])
+  const lead = choices.find((a) => a.id === crew[0]) ?? choices[0] // gives the model, even with no agent picked
+  const toggleAgent = (id: string) => setPicked(crew.includes(id) ? crew.filter((x) => x !== id) : crew.length < 8 ? [...crew, id] : crew) // the engine takes 8 at most
   const shared = team.me !== undefined // a team server: channels may be shared
   const others = team.people.filter((p) => p.userId !== team.me)
   const toggle = (id: string) => setChecked((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))
@@ -39,7 +44,7 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
     setBusy(true)
     setFailed(false)
     try {
-      const chat = await createChat(device, { agent: lead, people: shared && who === "members" ? checked : undefined })
+      const chat = await createChat(device, { agent: lead, agentIds: crew, people: shared && who === "members" ? checked : undefined })
       const title = name.trim()
       if (title) await renameChat(device, chat.id, title).catch(report)
       reload()
@@ -47,6 +52,7 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
       setName("")
       setWho("me")
       setChecked([])
+      setPicked(undefined)
       onClose()
       openChat(chat.id, "recent")
     } catch (e) {
@@ -61,6 +67,16 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
       {!lead ? <Notice tone="info" text={t("mobile.channel.newNoAgent")} /> : null}
       {failed && <Notice tone="danger" text={t("mobile.channel.newFailed")} />}
       <Field label={t("mobile.channel.newName")} value={name} onChangeText={setName} maxLength={80} autoCorrect={false} returnKeyType="done" />
+      <Section title={t("mobile.channel.newAgents")} count={t("mobile.channel.newChosen", { count: crew.length })} />
+      <Card divided>
+        {choices.map((a) => {
+          const on = crew.includes(a.id)
+          return <Row key={a.id} title={a.name} onPress={() => toggleAgent(a.id)} selected={on} trailing={<Tick on={on} />} />
+        })}
+      </Card>
+      <T kind="small" tone="muted">
+        {t("mobile.channel.newAgentsHint")}
+      </T>
       {shared && (
         <ScrollView contentContainerStyle={styles.who} keyboardShouldPersistTaps="handled">
           <Section title={t("mobile.channel.newWho")} />

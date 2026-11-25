@@ -119,64 +119,40 @@ impl ChatScreen {
         let teammate = |a: &crate::net::types::Agent| {
             (a.builtin.is_none() || crate::state::crew::is_zorel(a)) && a.archived_at.is_none()
         };
-        !store.agents.is_empty() && !chat.agent_ids.iter().filter_map(|id| store.agent(id)).any(teammate)
+        // No agent at all, or (once the agents are known) none of them still here.
+        chat.agent_ids.is_empty()
+            || !store.agents.is_empty() && !chat.agent_ids.iter().filter_map(|id| store.agent(id)).any(teammate)
     }
 
-    /// Who continues an orphaned chat, picked before the next message.
+    /// A chat nobody can answer (no agent, or all of them archived or deleted): in the composer's place, a scene saying
+    /// so and "Add agent", which opens the header's list of who can join (screens/members.rs). Sending is unreachable.
     pub(super) fn who_continues(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let p = theme::palette(window);
         if !self.orphaned(cx) {
             return None;
         }
-        let store = self.store.read(cx);
-        let chat = store.chat(&self.chat_id)?;
-        let picks: Vec<(String, String, String, usize)> =
-            crate::state::crew::callable(&store.agents, chat.project_id.as_deref())
-                .into_iter()
-                .take(8)
-                .map(|a| (a.id.clone(), a.name.clone(), a.model.clone(), store.tone(Some(&a.id))))
-                .collect();
-        let buttons = picks.into_iter().map(|(id, name, model, tone)| {
-            let (store, chat_id) = (self.store.clone(), self.chat_id.clone());
-            Button::new(SharedString::from(format!("continue-{id}")), name)
-                .leading(AgentFace::new(SharedString::from(format!("continue-face-{id}")), tone).size(16.))
-                .variant(Variant::Secondary)
-                .size(Size::Sm)
-                .on_click(move |_, _, cx| {
-                    crate::screens::chat_actions::set_team(&store, &chat_id, vec![id.clone()], Some(model.clone()), cx)
-                })
+        let view = cx.entity().downgrade();
+        // Deferred like any owner callback: the list's press runs inside the popover's update, never this entity's.
+        let on_session: crate::screens::members::OnSession = std::rc::Rc::new(move |agent, _, cx| {
+            let _ = view.update(cx, |s, cx| s.open_session(agent, cx));
         });
+        let add = Button::new("chat-add-agent", t!("chat.addAgent").into_owned())
+            .icon(IconName::Plus)
+            .variant(Variant::Primary)
+            .size(Size::Sm);
         Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(space::X2))
-                .px(px(space::X3))
-                .py(px(space::X2_5))
-                .rounded(px(tokens::RADIUS_CARD))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.bg_surface)
-                .child(
-                    div().type_size(TypeScale::Body).child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(space::X1))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(t!("chat.whoContinues").into_owned()),
-                            )
-                            .child(
-                                div()
-                                    .text_color(p.text_muted)
-                                    .child(t!("chat.whoContinuesHint").into_owned()),
-                            ),
-                    ),
-                )
-                .child(div().flex().flex_wrap().gap(px(space::X1_5)).children(buttons))
-                .into_any_element(),
+            crate::ui::scene::inset(
+                "chat-no-agent",
+                crate::ui::scene::Moment::Team,
+                t!("chat.noAgent").into_owned(),
+                Some(t!("chat.noAgentHint").into_owned().into()),
+                window,
+                cx,
+            )
+            .child(
+                crate::screens::members::Picker::new(self.store.clone(), self.chat_id.clone(), on_session)
+                    .from_button(add),
+            )
+            .into_any_element(),
         )
     }
 }

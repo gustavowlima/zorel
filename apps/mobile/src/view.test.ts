@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message, type Task } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, mayDecide, memberNames, membersOf, mergeMessages, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -98,6 +98,13 @@ describe("who answers", () => {
     const gone = agent("a3", "Rex", { archivedAt: 5 })
     const builder = agent("a4", "Builder", { builtin: "zorel" })
     expect(membersOf({ agentIds: ["a2", "a3", "a1", "a4", "zz"] }, [ana, leo, gone, builder]).map((a) => a.id)).toEqual(["a2", "a1"])
+  })
+  test("a chat with no agent, or only gone ones, has nobody to answer", () => {
+    const gone = agent("a3", "Rex", { archivedAt: 5 })
+    expect(nobodyAnswers({ agentIds: [] }, [])).toBe(true)
+    expect(nobodyAnswers({ agentIds: ["a3"] }, [ana, gone])).toBe(true)
+    expect(nobodyAnswers({ agentIds: ["a1"] }, [])).toBe(false)
+    expect(nobodyAnswers({ agentIds: ["a3", "a1"] }, [ana, gone])).toBe(false)
   })
   test("a new chat offers the agent used last first", () => {
     const local = agent("a5", "Proj", { projectId: "p1" })

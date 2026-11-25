@@ -43,7 +43,6 @@
     "px(PEOPLE_LIST_H)": 1
   },
   "src/screens/chat/attachments.rs": {
-    ".size(16.)": 1,
     "px(200.)": 1,
     "px(240.)": 1,
     "px(THUMB_H)": 2
