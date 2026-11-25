@@ -1018,8 +1018,34 @@ impl ChatScreen {
 
 #[cfg(test)]
 mod tests {
-    use super::{comment_paragraph, keyed_width};
+    use super::{Tab, comment_paragraph, keyed_width};
     use crate::ui::diff;
+
+    #[test]
+    fn changes_and_pull_request_appear_only_with_git_or_edits() {
+        let shown = |folder, repo, edited| {
+            Tab::ALL
+                .into_iter()
+                .filter(|t| t.offered(folder, repo, edited))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shown(false, false, false),
+            [Tab::Browser],
+            "a chat without a folder only has the browser"
+        );
+        assert_eq!(
+            shown(true, false, false),
+            [Tab::Files, Tab::Browser, Tab::Terminal],
+            "a plain folder: no diff, no PR"
+        );
+        assert_eq!(
+            shown(true, false, true),
+            [Tab::Changes, Tab::Files, Tab::Browser, Tab::Terminal],
+            "edited files: the diff"
+        );
+        assert_eq!(shown(true, true, false), Tab::ALL, "a git folder offers everything");
+    }
 
     #[test]
     fn a_comment_names_its_lines_and_the_side_its_pick_ends_on() {
