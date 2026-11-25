@@ -76,6 +76,12 @@ impl Phone {
     /// theirs, and the QR keeps waiting. Without this computer's row nobody can tell whose a device is, so none counts.
     /// `local`: the phones of this computer's own phone link, which are all this person's, so any new one counts.
     fn seen(&mut self, devices: DeviceList, here: Option<&str>, local: bool) {
+        // The banner says what is connected now: a phone that was removed takes its banner away with it.
+        if let Some(connected) = &self.connected
+            && !devices.devices.iter().any(|d| d.id == connected.id)
+        {
+            self.connected = None;
+        }
         if let Some(known) = &self.known
             && self.connected.is_none()
         {
@@ -113,9 +119,11 @@ fn origin_of(url: &str) -> &str {
 }
 
 /// The address a phone reaches this computer at, from the QR's text (`{v, url, code, fp}`), when the pairing has one.
+/// The whole address, path included: the path names this computer (`/s/<fingerprint>`), and a phone can't reach it
+/// without it, so the origin alone fails on the phone with "not a Zorel at this address".
 fn phone_address(pairing: &Pairing) -> Option<String> {
     let qr: Value = serde_json::from_str(pairing.qr.as_deref()?).ok()?;
-    qr["url"].as_str().map(|url| origin_of(url).to_string())
+    qr["url"].as_str().map(str::to_string)
 }
 
 fn ids(devices: &DeviceList) -> HashSet<String> {
@@ -636,7 +644,7 @@ impl Settings {
                     } else {
                         p.text_secondary
                     }));
-                let hint = match (d.created_at, d.used_at) {
+                let when = match (d.created_at, d.used_at) {
                     (Some(made), Some(used)) => t!(
                         "settings.phone.meta",
                         date = format::day_month(made, format::lang()),
@@ -649,6 +657,13 @@ impl Settings {
                     (None, Some(used)) => t!("phone.used", when = format::time(used, now, format::lang())).into_owned(),
                     _ => String::new(),
                 };
+                // The model and system first, then when it was made and last used: what the person needs to tell phones apart.
+                let hint = [d.model.clone(), d.os.clone(), Some(when)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
                 let control = if here.as_deref() == Some(id.as_str()) {
                     div()
                         .px(px(space::X2))
@@ -748,7 +763,7 @@ fn device_row(tile: Div, name: String, hint: String, control: AnyElement, p: &th
 mod tests {
     use serde_json::json;
 
-    use super::{Phone, ids, origin_of, qr_module, qr_tile};
+    use super::{Phone, ids, origin_of, phone_address, qr_module, qr_tile};
     use crate::{
         format,
         net::link::{DeviceKind, DeviceList, Pairing},
@@ -793,13 +808,20 @@ mod tests {
     }
 
     #[test]
-    fn the_address_shown_is_the_origin_the_qr_names() {
+    fn the_origin_of_a_url_drops_its_path() {
         assert_eq!(origin_of("http://192.168.0.3:4318/s/abc"), "http://192.168.0.3:4318");
         assert_eq!(
             origin_of("https://team.example.com/s/abc?x=1"),
             "https://team.example.com"
         );
         assert_eq!(origin_of("http://10.0.0.2:4318"), "http://10.0.0.2:4318");
+    }
+
+    #[test]
+    fn the_address_shown_keeps_the_path_that_names_this_computer() {
+        let qr = json!({ "v": 1, "url": "http://192.168.0.3:4318/s/abc", "code": "8Y8C-HEAS-X5NN", "fp": "abc" });
+        let pairing = Pairing { qr: Some(qr.to_string()), ..pairing(0.) };
+        assert_eq!(phone_address(&pairing).as_deref(), Some("http://192.168.0.3:4318/s/abc"));
     }
 
     #[test]
