@@ -4,21 +4,22 @@
 // channel's options page with `chat`, it shows that channel's tasks only.
 import type { Suggestion, Task } from "@zorel/contracts"
 import { formatTime, t } from "@zorel/i18n"
-import { useFocusEffect, useLocalSearchParams } from "expo-router"
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { useCallback, useMemo, useState } from "react"
 import { Alert, Pressable, StyleSheet, View } from "react-native"
 import { openChat, PlaceGate, useChats } from "../chats.tsx"
+import { Plus } from "../icons.tsx"
 import { YourTurnRow } from "../decide.tsx"
 import { useLink } from "../link.tsx"
 import { BackTop, PlaceTop } from "../nav.tsx"
 import { PlaceScroll } from "../place-scroll.tsx"
 import { usePending } from "../pending.tsx"
-import { hideSuggestion, listSuggestions, startSuggestion } from "../server.ts"
-import { doneInDays, groupTasks, taskChat, type TaskState } from "../tasks.ts"
+import { hideSuggestion, listSuggestions, startSuggestion, startTask } from "../server.ts"
+import { doneInDays, groupTasks, isPlanned, taskChat, type TaskState } from "../tasks.ts"
 import { useTasks } from "../tasks-live.tsx"
 import { useLoad, useRoutines } from "../use-load.ts"
 import { color, space } from "../theme.ts"
-import { Button } from "../ui-buttons.tsx"
+import { Button, IconButton } from "../ui-buttons.tsx"
 import { Segments } from "../ui-controls.tsx"
 import { Empty, SkeletonRows } from "../ui-feedback.tsx"
 import { Card, Row, Section } from "../ui-lists.tsx"
@@ -73,6 +74,17 @@ function TaskList() {
       () => Alert.alert(t("mobile.tasks.startFailed"))
     )
   }
+  // Iniciar on a planned task: it gets its own chat, which opens.
+  const startPlanned = (x: Task) => {
+    if (!device) return
+    startTask(device, x.id).then(
+      (r) => {
+        tasks.reload()
+        openChat(taskChat(r), "tasks")
+      },
+      () => Alert.alert(t("mobile.tasks.startFailed"))
+    )
+  }
   const hide = (x: Suggestion) => {
     if (device) hideSuggestion(device, x.id).then(offered.reload, offered.reload)
   }
@@ -84,6 +96,11 @@ function TaskList() {
   const sub = (x: Task) => t("mobile.tasks.by", { agent: agentName(agents, x.agentId), chat: x.chatTitle || t("mobile.recent.untitled") })
   const open = (x: Task) => openChat(taskChat(x), "tasks")
 
+  const add = (
+    <IconButton label={t("mobile.tasks.new")} onPress={() => router.push({ pathname: "/new-task", params: chat ? { chat } : {} })}>
+      <Plus size={18} color={color.secondary} />
+    </IconButton>
+  )
   const tabs = [
     { id: "today" as const, label: t("mobile.tasks.tab.today") },
     { id: "all" as const, label: t("mobile.tasks.tab.all") },
@@ -94,7 +111,7 @@ function TaskList() {
 
   return (
     <View style={styles.screen}>
-      {chat ? <BackTop place={t("mobile.channel.options")} title={t("mobile.tasks.title")} /> : <PlaceTop title={t("mobile.tasks.title")} />}
+      {chat ? <BackTop place={t("mobile.channel.options")} title={t("mobile.tasks.title")} actions={add} /> : <PlaceTop title={t("mobile.tasks.title")} actions={add} />}
       <View style={styles.tabs}>
         <Segments items={tabs} value={tab} onChange={setTab} />
       </View>
@@ -123,7 +140,16 @@ function TaskList() {
               <Section title={GROUP[g.state].title()} count={g.tasks.length} />
               <Card divided>
                 {g.tasks.map((x) =>
-                  g.state === "yourTurn" ? <YourTurnRow key={x.id} task={x} sub={sub(x)} from="tasks" /> : <Row key={x.id} title={x.title} sub={sub(x)} subTone={GROUP[g.state].tone} onPress={() => open(x)} />
+                  g.state === "yourTurn" ? <YourTurnRow key={x.id} task={x} sub={sub(x)} from="tasks" /> : (
+                    <Row
+                      key={x.id}
+                      title={x.title}
+                      sub={sub(x)}
+                      subTone={GROUP[g.state].tone}
+                      onPress={() => open(x)}
+                      trailing={isPlanned(x) ? <Button compact variant="secondary" label={t("mobile.tasks.start")} onPress={() => startPlanned(x)} /> : undefined}
+                    />
+                  )
                 )}
               </Card>
             </View>

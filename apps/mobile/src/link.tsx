@@ -16,8 +16,8 @@ import type { Cut } from "./cuts.ts"
 import { connect, type Live, type LinkState } from "./live.ts"
 import { type Device, PairingError, type PairingErrorCode, serverInfo } from "./pairing.ts"
 import { registerPush } from "./push.ts"
-import { relayBaseOf } from "./relay.ts"
-import { dropSession, getTeam, httpCall, listAgents, session, sessionToken } from "./server.ts"
+import { isRelayDevice, relayBaseOf } from "./relay.ts"
+import { callFor, dropSession, getTeam, listAgents, session, sessionToken } from "./server.ts"
 
 const RENEW_BEFORE = 90_000
 const RETRY_AFTER = 5_000
@@ -136,7 +136,9 @@ export function LinkProvider({ children }: { children: ReactNode }) {
         if (cancelled) return
         if (e instanceof PairingError && e.code === "signed_out") return setRemoved(true)
         failures.current += 1
-        if (!everLive.current && failures.current >= 3) {
+        // Not for a relay device: its sign-in (the sealed hello) says signed_out when the desktop forgot it, so a failure
+        // here is the desktop being off or out of reach, and it is kept.
+        if (!everLive.current && failures.current >= 3 && !isRelayDevice(device)) {
           void forgetDevice()
           setDevice(null)
           return
@@ -172,7 +174,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       if (c.list === "chats") setChatsChanged((n) => n + 1)
     })
     // The team's name, if its admin set or changed it.
-    serverInfo(device.server, httpCall).then(
+    serverInfo(device.server, callFor(device)).then(
       (info) => {
         const now = deviceRef.current
         if (now && info.name && info.name !== now.team) {

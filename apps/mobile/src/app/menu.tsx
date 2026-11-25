@@ -57,6 +57,7 @@ function MenuPage() {
       line: working ? t("mobile.menu.line.working", { count: working }) : t("mobile.menu.line.channels", { count: chats?.length ?? 0 }),
       Glyph: BubbleGlyph
     },
+    { id: "newTask", href: "/new-task", label: t("mobile.menu.newTask"), line: t("mobile.menu.line.newTask"), Glyph: Plus },
     { id: "new", href: "/recent", label: t("mobile.menu.newChannel"), line: t("mobile.menu.line.newChannel"), Glyph: Plus }
   ]
   const on = routines?.filter((r) => r.enabled).length

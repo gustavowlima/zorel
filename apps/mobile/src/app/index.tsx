@@ -1,13 +1,14 @@
 // Início (frame 02), where the app opens: the greeting, pill badges for what's pending, at work and come in today
 // (each only when it isn't zero), then "Needs you" with one request from Pendências ("See all {n}" when there are
 // more), the chats at work now in one card, the two latest conversations in one card, and the box. A new account sees one "Start here" block with three ideas
-// that fill the box. First-time tips point at the menu and at the box.
+// that fill the box. First-time tips (coachmark.tsx, tips.ts) point at the menu and at the box.
 import type { Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { formatAge, t } from "@zorel/i18n"
 import { router, useFocusEffect } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native"
+import { Coachmark, ExampleChips, useTips } from "../coachmark.tsx"
 import { ChatRow, NewChatBox, openChat, PlaceGate, useChats } from "../chats.tsx"
 import { MemoryCard, QuestionCard, RequestCard } from "../decide.tsx"
 import { Face, toneOf } from "../face.tsx"
@@ -16,15 +17,14 @@ import { PlaceTop } from "../nav.tsx"
 import { usePending } from "../pending.tsx"
 import { useTasks, useWaitingCount } from "../tasks-live.tsx"
 import { getToday } from "../server.ts"
-import { color, face, margin, radius, size, space } from "../theme.ts"
-import { Tip, useTour } from "../tour.tsx"
+import { color, face, margin, space } from "../theme.ts"
 import { Notice, SkeletonRows } from "../ui-feedback.tsx"
 import { Card, Pill, Row, Section } from "../ui-lists.tsx"
 import { styles as ui } from "../ui-styles.ts"
 import { T, type ViewRef } from "../ui-text.tsx"
+import { EXAMPLES } from "../tips.ts"
 import { homeFeed, orderRecent, partOfDay, workingNow } from "../view.ts"
 
-const IDEAS = ["summarize", "message", "research"] as const
 const RECENT_ROWS = 2
 
 export default function Home() {
@@ -45,7 +45,8 @@ function HomeView() {
   const [fill, setFill] = useState<{ readonly text: string } | undefined>(undefined)
   const menuRef = useRef<ViewRef>(null)
   const composerRef = useRef<ViewRef>(null)
-  const tour = useTour(chats !== undefined)
+  const tips = useTips(chats !== undefined)
+  const targets = { menu: menuRef, composer: composerRef } as const
 
   useFocusEffect(
     useCallback(() => {
@@ -102,23 +103,7 @@ function HomeView() {
                 {t("mobile.home.start.hint")}
               </T>
               <View style={styles.ideas}>
-                {IDEAS.map((idea) => {
-                  const text = t(`mobile.home.start.${idea}`)
-                  return (
-                    <Pressable
-                      key={idea}
-                      accessibilityRole="button"
-                      accessibilityLabel={text}
-                      accessibilityHint={t("mobile.home.start.ideaHint")}
-                      onPress={() => setFill({ text })}
-                      style={({ pressed }) => [styles.idea, pressed && ui.selected]}
-                    >
-                      <T kind="small" tone="secondary">
-                        {text}
-                      </T>
-                    </Pressable>
-                  )
-                })}
+                <ExampleChips ids={EXAMPLES} onPick={(text) => setFill({ text })} />
               </View>
             </Card>
           ) : (
@@ -162,7 +147,18 @@ function HomeView() {
         </ScrollView>
         <NewChatBox ref={composerRef} from="home" fill={fill} />
       </KeyboardAvoidingView>
-      {tour.next && <Tip id={tour.next} target={tour.next === "menu" ? menuRef : composerRef} onDone={() => tour.next && tour.done(tour.next)} />}
+      {tips.tip && tips.at !== undefined && (
+        <Coachmark
+          tip={tips.tip}
+          at={tips.at}
+          total={tips.total}
+          target={targets[tips.tip.id]}
+          onNext={tips.next}
+          onBack={tips.back}
+          onClose={tips.finish}
+          onExample={(text) => setFill({ text })}
+        />
+      )}
     </View>
   )
 }
@@ -190,6 +186,5 @@ const styles = StyleSheet.create({
   greet: { paddingHorizontal: space.xs },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: space.s, paddingHorizontal: space.xs },
   start: { gap: space.s, padding: margin.card },
-  ideas: { flexDirection: "row", flexWrap: "wrap", gap: space.s, marginTop: space.xs },
-  idea: { minHeight: size.touch, justifyContent: "center", paddingHorizontal: space.l, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border }
+  ideas: { marginVertical: space.xs }
 })

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { closedSince, doneInDays, groupTasks, isYourTurn, taskState } from "./tasks.ts"
+import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, TITLE_MAX, taskState } from "./tasks.ts"
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,
@@ -51,5 +51,25 @@ describe("closed tasks by day", () => {
   test("the last days' done ones, today included, dropped ones left out", () => {
     const list = [task("a", { closed: "done", closedAt: at(19) }), task("b", { closed: "done", closedAt: at(18) }), task("c", { closed: "dropped", closedAt: at(25) })]
     expect(doneInDays(list, 7, now).map((t) => t.id)).toEqual(["a"])
+  })
+  test("a planned task is open with no chat of its own", () => {
+    expect(isPlanned(task("x", { taskChatId: null }))).toBe(true)
+    expect(isPlanned(task("x"))).toBe(false)
+    expect(isPlanned(task("x", { taskChatId: null, closed: "done" }))).toBe(false)
+  })
+  test("draft defaults: the agent used last, the channel it was opened from", () => {
+    const chats = [{ id: "c1" }, { id: "c2" }]
+    expect(draftDefaults([{ id: "a2" }, { id: "a1" }], chats, "c2")).toMatchObject({ agentId: "a2", chatId: "c2", start: true })
+    expect(draftDefaults([], chats, "gone")).toMatchObject({ agentId: undefined, chatId: "c1" })
+    expect(draftDefaults([], [], undefined).chatId).toBeUndefined()
+  })
+  test("newTaskOf validates and trims", () => {
+    const ok = { title: "  Ship it ", detail: "  ", agentId: "a1", chatId: "c1", start: false }
+    expect(newTaskOf(ok)).toEqual({ title: "Ship it", agentId: "a1", chatId: "c1", start: false })
+    expect(newTaskOf({ ...ok, detail: " why " })?.detail).toBe("why")
+    expect(newTaskOf({ ...ok, title: "   " })).toBeUndefined()
+    expect(newTaskOf({ ...ok, title: "x".repeat(TITLE_MAX + 1) })).toBeUndefined()
+    expect(newTaskOf({ ...ok, agentId: undefined })).toBeUndefined()
+    expect(newTaskOf({ ...ok, chatId: undefined })).toBeUndefined()
   })
 })
