@@ -38,13 +38,19 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/activity", "work"],
   ["POST", "/api/today/read", "work"],
   ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
+  ["POST", "/api/tasks", "work"], // a task by hand, the person's own work in a chat they see (spec 030)
+  ["POST", "/api/tasks/:id/start", "work"],
   ["PATCH", "/api/tasks/:id", "work"], // closing or reopening a task is the person's own choice; no turn stops (spec 027)
   ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
   ["POST", "/api/suggestions/:id/hide", "work"],
-  ["PUT", "/api/suggestions/setting", "decide"], // turns on a routine that runs later, unwatched (as POST /api/routines)
+  ["PUT", "/api/suggestions/setting", "work"], // the person's own choice about their own accounts (asked in the phone's pairing, unsigned)
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/agenda/meetings", "decide"], // writes to the person's calendar and invites other people (spec 031)
   ["PATCH", "/api/agenda/meetings/:id", "decide"],
+  ["POST", "/api/agenda/google/connect", "work"], // the person's own Google sign-in (spec 032)
+  ["DELETE", "/api/agenda/google", "work"],
+  ["PUT", "/api/agenda/google/client", "global"], // Zorel's Google OAuth client for everyone here (spec 032; admins only)
+  ["DELETE", "/api/agenda/google/client", "global"],
   ["PATCH", "/api/chats/:id", chatAccess], // title, model, members; its agents' access, account or backups: global
   ["PUT", "/api/chats/order", "work"],
   ["PUT", "/api/projects/order", "work"],
@@ -210,7 +216,7 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
 const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
-const ADMIN_WRITE = ["/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
+const ADMIN_WRITE = ["/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 const under = (path: string, prefixes: ReadonlyArray<string>) => prefixes.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`))
 // A member may still list a connector's options for a routine step they build (read-only).
 const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)

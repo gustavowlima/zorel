@@ -3,7 +3,7 @@ import type { McpServer } from "@zorel/contracts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { AgendaQuery, MeetingPatch, NewMeeting } from "@zorel/contracts"
 import { Schema } from "effect"
-import { agendaReader, calendarTools, type CalendarHub, meetingArgs } from "./agenda.ts"
+import { agendaReader, calendarTools, type CalendarHub, listArgs, meetingArgs } from "./agenda.ts"
 import { plannedRuns } from "./routine-runs.ts"
 
 const server = (id: string, name: string): McpServer => ({ id, projectId: null, name, command: "", args: [], url: "https://x", envKeys: [], mode: "approve", auth: "oauth", enabled: true, createdAt: 0 })
@@ -94,4 +94,11 @@ test("routine items: enabled routines' runs in the range (the handler's expansio
   const r = { id: "r1", cron: "0 9 * * *", schedule: null, onDayStart: false, enabled: true }
   const runs = plannedRuns([r, { ...r, id: "r2", enabled: false }], "UTC", 480, FROM, FROM + 3 * 24 * H)
   expect(runs.map((x) => [x.routineId, new Date(x.at).toISOString()])).toEqual([["r1", "2026-11-23T09:00:00.000Z"], ["r1", "2026-11-24T09:00:00.000Z"], ["r1", "2026-11-25T09:00:00.000Z"]])
+})
+
+// Notion Calendar's list tool requires a time zone; one that doesn't ask gets none.
+test("a calendar that asks for the time zone gets this computer's zone", () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  expect(listArgs(tool("notion-calendar-list-events", { timeZone: {}, startTime: {}, endTime: {} }), 0, 1000)).toEqual({ timeZone: zone, startTime: new Date(0).toISOString(), endTime: new Date(1000).toISOString() })
+  expect("timeZone" in listArgs(tool("list_events", { timeMin: {}, timeMax: {} }), 0, 1000)).toBe(false)
 })

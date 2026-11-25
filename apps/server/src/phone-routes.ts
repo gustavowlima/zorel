@@ -3,8 +3,9 @@
 // these routes only hand them to the screen. A team server pairs phones through devices.ts instead, so these routes are
 // mounted in desktop mode only.
 import { Effect, Schema } from "effect"
-import { HttpRouter, HttpServerResponse } from "effect/http"
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { LOCAL_ACTOR } from "./access.ts"
+import { deviceName } from "./pairing.ts"
 import type { PhoneLink } from "./relay-start.ts"
 
 /** The phone link once main.ts has started it (until then the routes say so, with 503). */
@@ -16,9 +17,10 @@ const notReady: Answer = { status: 503, body: { error: "phone_link_not_ready" } 
 
 /** A new code for a phone on this network: the code, when it ends, its QR and its link. 409 when this computer has no
  * network address (a phone couldn't reach it). */
-export function pairingAnswer(link: PhoneLink | undefined): Answer {
+export function pairingAnswer(link: PhoneLink | undefined, body: unknown = {}): Answer {
   if (!link) return notReady
-  const pairing = link.pairing()
+  // The name the person gave the phone in the dialog: the claim names the device with it.
+  const pairing = link.pairing(deviceName((body as { name?: unknown } | null)?.name))
   return pairing ? { status: 200, body: pairing } : { status: 409, body: { error: "no_network" } }
 }
 
@@ -40,7 +42,11 @@ const send = (answer: Answer) => HttpServerResponse.jsonUnsafe(answer.body, { st
 export const PhonePairing = HttpRouter.add(
   "POST",
   "/api/phone/pairing",
-  Effect.sync(() => send(pairingAnswer(phoneLink.current)))
+  Effect.gen(function* () {
+    const req = yield* HttpServerRequest.HttpServerRequest
+    const body = yield* Effect.orElseSucceed(req.json, () => ({}))
+    return send(pairingAnswer(phoneLink.current, body))
+  })
 )
 
 export const PhoneDevices = HttpRouter.add(

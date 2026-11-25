@@ -74,4 +74,22 @@ describe("the desktop's paired phones", () => {
     expect(claimPhone(db, { ...claimOf(phoneCode(db).code), publicKey: point })).toBe(true)
     expect(pointOf(JSON.stringify({ kty: "EC", crv: "P-256", x: Buffer.from(point.slice(1, 33)).toString("base64url"), y: Buffer.from(point.slice(33, 65)).toString("base64url") }))).toEqual(point)
   })
+
+  test("the name given when the code was made names the phone, not the one the phone sends", () => {
+    const db = memoryDb()
+    expect(claimPhone(db, claimOf(phoneCode(db, "Work iPhone").code))).toBe(true)
+    expect(listPhones(db).map((p) => p.name)).toEqual(["Work iPhone"])
+  })
+
+  test("a re-pair from the same install replaces the older phone; another install or none stays", () => {
+    const db = memoryDb()
+    const claim = (id: string, installationId?: string) => claimPhone(db, { ...claimOf(phoneCode(db).code, id), installationId })
+    expect(claim("old", "install-a")).toBe(true)
+    expect(claim("other", "install-b")).toBe(true)
+    expect(claim("bare")).toBe(true)
+    expect(claim("new", "install-a")).toBe(true)
+    const states = Object.fromEntries(listPhones(db).map((p) => [p.id, p.state]))
+    expect(states).toEqual({ old: "revoked", other: "active", bare: "active", new: "active" })
+    expect(deviceKeys(db)("old")).toBeUndefined()
+  })
 })

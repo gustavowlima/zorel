@@ -5180,6 +5180,48 @@
       ],
       "additionalProperties": true
     },
+    "TasksCreateSuccess": {
+      "$ref": "#/$defs/Task"
+    },
+    "NewTask": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "start": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "title",
+        "agentId",
+        "start"
+      ],
+      "additionalProperties": true
+    },
+    "TasksCreatePayload": {
+      "$ref": "#/$defs/NewTask"
+    },
+    "TasksStartSuccess": {
+      "$ref": "#/$defs/Task"
+    },
     "Suggestion": {
       "type": "object",
       "properties": {
@@ -5581,6 +5623,120 @@
     },
     "AgendaUpdatePayload": {
       "$ref": "#/$defs/MeetingPatch"
+    },
+    "GoogleAccount": {
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "configured",
+        "connected",
+        "email"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaGoogleSuccess": {
+      "$ref": "#/$defs/GoogleAccount"
+    },
+    "AgendaGoogleConnectSuccess": {
+      "type": "object",
+      "properties": {
+        "authorizeUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorizeUrl"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaGoogleDisconnectSuccess": {
+      "$ref": "#/$defs/GoogleAccount"
+    },
+    "GoogleClientInfo": {
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "clientId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "redirectUri": {
+          "type": "string"
+        },
+        "fromEnv": {
+          "type": "boolean"
+        },
+        "team": {
+          "type": "boolean"
+        },
+        "canEdit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "configured",
+        "clientId",
+        "redirectUri",
+        "fromEnv",
+        "team",
+        "canEdit"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaGoogleClientSuccess": {
+      "$ref": "#/$defs/GoogleClientInfo"
+    },
+    "AgendaSetGoogleClientSuccess": {
+      "$ref": "#/$defs/GoogleClientInfo"
+    },
+    "GoogleClientInput": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "clientSecret": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaSetGoogleClientPayload": {
+      "$ref": "#/$defs/GoogleClientInput"
+    },
+    "AgendaClearGoogleClientSuccess": {
+      "$ref": "#/$defs/GoogleClientInfo"
     },
     "Page": {
       "type": "object",

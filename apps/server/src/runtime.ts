@@ -16,7 +16,7 @@ import { accountOwner, ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
 import { type ApprovalAbout, describe } from "./approval-words.ts"
 import { tasksChanged } from "./changes.ts"
-import { reportOutcome, taskTitle } from "./tasks.ts"
+import { reportOutcome, TASK_SHAPE, taskTitle } from "./tasks.ts"
 import { notifyPerson } from "./push.ts"
 import { SUGGEST_TOOL, suggestCall, suggestionsIn, zorelExtra } from "./suggestions.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
@@ -228,6 +228,9 @@ export interface RuntimeService {
   // A chat was deleted (spec 011): its engine sessions close, its open event streams end, and what the server kept
   // live for it goes.
   readonly release: (chatId: string) => Effect.Effect<void>
+  // A task by hand (spec 030): the hand-off path with the person as its author and nobody waiting on the answer. A new
+  // task row, or `taskId`'s planned one (false: it had started meanwhile). Answers the task's id.
+  readonly startOwnTask: (input: { readonly origin: Chat; readonly target: Agent; readonly title: string; readonly text: string; readonly personId: string; readonly taskId?: string }) => Effect.Effect<string>
   // Engine sessions kept open between turns (Claude Code, Codex: a process each), and closing one to free it; the
   // chat's next turn opens a new one from the resume point.
   readonly liveSessions: () => ReadonlyArray<{ key: string; chatId: string; agentId: string | null; provider: string; usedAt: number; pid: number | undefined }>
@@ -1593,22 +1596,24 @@ const makeRuntime = Effect.gen(function* () {
 
   // ---------- tasks between agents (zorel_start_task) ----------
   // outside (spec 011): asked from a turn that started with outside text; the task's turns run at "ask" too.
-  const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false) =>
+  const taskChat = (origin: Chat, by: Agent | undefined, target: Agent, label: string, reply: boolean) =>
     Effect.gen(function* () {
       const from = yield* store.chatAccess(origin.id)
-      const c = yield* store.createChat({
+      return yield* store.createChat({
         // The task runs at the target's own access (no chat level to inherit: see effectiveAccess).
         projectId: origin.projectId, agentIds: [target.id], model: target.model, accountId: target.accountId, effort: target.effort, access: null,
-        title: `${target.name}: ${task.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
+        title: `${target.name}: ${label.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
         ownerId: from?.ownerId ?? null, // a task is seen by whoever sees the chat it came from
         people: from?.visibility === "shared" ? from.people : undefined // spec 030: a shared channel's task, with its people
       })
+    })
+  const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false) =>
+    Effect.gen(function* () {
+      const c = yield* taskChat(origin, by, target, task, reply)
       // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
       yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(task) })
       yield* tasksChanged
-      const back = reply
-        ? `Your final answer goes back to ${nameOf(by)}. Answer in this shape, short: Status: done | partial | blocked. Result: the result itself. Evidence: what you ran or read.`
-        : "Nobody waits on the answer; just do the work."
+      const back = reply ? `Your final answer goes back to ${nameOf(by)}. ${TASK_SHAPE}` : "Nobody waits on the answer; just do the work."
       yield* addUserMessage(c.id, `Task from ${nameOf(by)}, in "${origin.title}":\n\n${task}\n\n${back}`, undefined, outside)
       yield* enqueueFor(c, task, null, outside)
       return c.id
@@ -1950,6 +1955,18 @@ const makeRuntime = Effect.gen(function* () {
 
   // ---------- API ----------
   const service: RuntimeService = {
+    startOwnTask: ({ origin, target, title, text, personId, taskId }) =>
+      Effect.gen(function* () {
+        const c = yield* taskChat(origin, undefined, target, title, false)
+        let id = taskId
+        if (id === undefined) id = (yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: null, title })).id
+        else if (!(yield* store.setTaskChat(id, c.id))) return yield* Effect.as(store.removeChat(c.id), id) // started by another request meanwhile
+        yield* tasksChanged
+        speaker.set(c.id, personId) // the task's turns speak for the person
+        yield* addUserMessage(c.id, `${text}\n\n${TASK_SHAPE}`, undefined, false, personId)
+        yield* enqueueFor(c, text, null)
+        return id
+      }),
     liveSessions: () =>
       [...sessions.entries()].map(([key, live]) => {
         const [chatId = "", agentId = "-"] = key.split(":")

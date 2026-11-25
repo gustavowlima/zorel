@@ -24,11 +24,17 @@ const calendarArg = (props: Record<string, unknown>) => {
   const k = pick(props, ["calendarId", "calendar_id"])
   return k ? { [k]: "primary" } : {}
 }
+// A calendar that asks for the time zone (Notion Calendar requires it) gets this computer's IANA zone.
+const zoneArg = (props: Record<string, unknown>) => {
+  const k = pick(props, ["timeZone", "timezone", "time_zone"])
+  return k ? { [k]: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}
+}
 
 export function listArgs(t: Tool, from: number, to: number): Record<string, unknown> {
   const p = propsOf(t)
   return {
     ...calendarArg(p),
+    ...zoneArg(p),
     [pick(p, ["timeMin", "startTime"]) ?? "timeMin"]: iso(from),
     [pick(p, ["timeMax", "endTime"]) ?? "timeMax"]: iso(to)
   }
@@ -36,7 +42,7 @@ export function listArgs(t: Tool, from: number, to: number): Record<string, unkn
 
 export function meetingArgs(t: Tool, m: MeetingPatch, eventId?: string): Record<string, unknown> {
   const p = propsOf(t)
-  const out: Record<string, unknown> = { ...calendarArg(p) }
+  const out: Record<string, unknown> = { ...calendarArg(p), ...zoneArg(p) }
   if (eventId !== undefined) out[pick(p, ["eventId", "id"]) ?? "eventId"] = eventId
   const time = (names: ReadonlyArray<string>, ms: number) => {
     const k = pick(p, names) ?? names[0]!
@@ -116,8 +122,20 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).s
 export type AgendaAccount = { connector: string; email: string | null; error?: string }
 export type Signed = { readonly server: McpServer; readonly email: string | null }
 
-export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.now) {
+// Spec 032: Zorel's own Google sign-in (google.ts), preferred over calendar connectors when the person connected it.
+export type GoogleSource = {
+  readonly account: (personId: string) => string | undefined
+  readonly list: (personId: string, from: number, to: number) => Promise<AgendaItem[]>
+  readonly write: (personId: string, m: MeetingPatch, eventId?: string) => Promise<AgendaItem>
+}
+export const GOOGLE_CONNECTOR = "Google Agenda"
+
+export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.now, google?: GoogleSource) {
   const cache = new Map<string, { at: number; value: { account: AgendaAccount | null; items: AgendaItem[] } }>()
+  const googleOf = (personId: string) => {
+    const email = google?.account(personId)
+    return email === undefined ? undefined : { connector: GOOGLE_CONNECTOR, email: email || null }
+  }
 
   // The person's first signed-in connector with a calendar read; the last listing failure when none answered.
   async function find(signed: ReadonlyArray<Signed>, personId: string) {
@@ -134,12 +152,19 @@ export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.no
   }
 
   async function meetings(signed: ReadonlyArray<Signed>, personId: string, from: number, to: number) {
-    const key = `${personId}\n${from}\n${to}\n${signed.map((s) => s.server.id).join(",")}` // a new sign-in reads again
+    const g = googleOf(personId)
+    const key = `${personId}\n${from}\n${to}\n${g ? "google" : signed.map((s) => s.server.id).join(",")}` // a new sign-in reads again
     const hit = cache.get(key)
     if (hit && now() - hit.at < ttlMs) return hit.value
-    const found = await find(signed, personId)
     let value: { account: AgendaAccount | null; items: AgendaItem[] }
-    if (!found) value = { account: null, items: [] }
+    const found = g ? undefined : await find(signed, personId)
+    if (g) {
+      try {
+        value = { account: g, items: (await google!.list(personId, from, to)).filter((i) => i.end > from && i.start < to) }
+      } catch (e) {
+        value = { account: { ...g, error: messageOf(e) }, items: [] }
+      }
+    } else if (!found) value = { account: null, items: [] }
     else if (!("tools" in found)) value = { account: found.account, items: [] }
     else {
       const account: AgendaAccount = { connector: found.s.server.name, email: found.s.email }
@@ -158,6 +183,11 @@ export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.no
 
   // A write through the connector's create or update tool. Throws the calendar's own message when it fails.
   async function write(signed: ReadonlyArray<Signed>, personId: string, m: MeetingPatch, eventId?: string): Promise<AgendaItem> {
+    if (googleOf(personId)) {
+      const item = await google!.write(personId, m, eventId)
+      forget(personId)
+      return item
+    }
     const found = await find(signed, personId)
     if (!found || !("tools" in found)) throw new Error(found?.account.error ?? "no calendar account")
     const tool = eventId === undefined ? found.tools.create : found.tools.update
@@ -165,10 +195,15 @@ export function agendaReader(hub: CalendarHub, ttlMs = 5 * 60_000, now = Date.no
     const r = await hub.call(found.s.server, tool.name, meetingArgs(tool, m, eventId), personId)
     const error = failure(r)
     if (error) throw new Error(error)
-    for (const k of cache.keys()) if (k.startsWith(`${personId}\n`)) cache.delete(k)
+    forget(personId)
     const j = jsonOf(r)
     return toItem(isObj(j) && isObj(j.event) ? j.event : j) ?? { id: eventId ?? "", kind: "meeting", title: m.title ?? "", start: m.start ?? 0, end: m.end ?? 0, ...(m.link && { link: m.link }), ...(m.people && { people: m.people.map((email) => ({ email })) }) }
   }
 
-  return { meetings, write }
+  // A person's cached reads, dropped on a write, a connect or a disconnect.
+  function forget(personId: string) {
+    for (const k of cache.keys()) if (k.startsWith(`${personId}\n`)) cache.delete(k)
+  }
+
+  return { meetings, write, forget }
 }

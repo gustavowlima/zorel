@@ -581,7 +581,9 @@ export const devices = sqliteTable(
     usedAt: integer("used_at"),
     model: text(), // the phone's model as it reports it ("iPhone 15 Pro"), when it sent one
     os: text(), // the phone's system ("iOS 18.2", "Android 15"), when it sent one
-    pushToken: text("push_token") // spec 030 (D15): its Expo push token, once the phone registered one
+    pushToken: text("push_token"), // spec 030 (D15): its Expo push token, once the phone registered one
+    // The app's install on the phone, as it reports it: a re-pair from the same install replaces the older device.
+    installationId: text("installation_id")
   },
   (t) => [index("devices_person").on(t.personId)]
 )
@@ -592,6 +594,8 @@ export const pairingCodes = sqliteTable("pairing_codes", {
   // Whose new device it pairs; none for an invite, whose claim makes the person (with `role`).
   personId: text("person_id"),
   role: text(),
+  // The name the person gave the new device when making the code; the claim uses it instead of the one the device sends.
+  deviceName: text("device_name"),
   expiresAt: integer("expires_at").notNull(),
   used: integer({ mode: "boolean" }).notNull().default(false)
 })
@@ -608,6 +612,7 @@ export const tasks = sqliteTable(
     agentId: text("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }), // the assignee
     byAgentId: text("by_agent_id").references(() => agents.id, { onDelete: "set null" }), // who handed it over (null: the person)
     title: text().notNull(),
+    detail: text(), // a task made by hand and not started yet: the text its first message will carry
     closed: text({ enum: ["done", "dropped"] }), // null: open
     outcome: text({ enum: ["done", "partial", "blocked"] }), // the last report's "Status:" line
     createdAt: integer("created_at").notNull(),

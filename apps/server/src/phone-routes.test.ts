@@ -26,6 +26,15 @@ describe("the desktop's phone pairing answers", () => {
     expect(answer.body).toEqual({ code: "XXXX-XXXX-XXXX", expiresAt: 1_700_000_600_000, qr: "{}", link: "zorel://pair?x=1" })
   })
 
+  test("the name typed in the dialog reaches the code, trimmed; an empty one is none", () => {
+    const names: Array<string | undefined> = []
+    const named = link({ pairing: (n?: string) => (names.push(n), { code: "C", expiresAt: 1, qr: "{}", link: "l" }) })
+    pairingAnswer(named, { name: "  Work iPhone " })
+    pairingAnswer(named, { name: "  " })
+    pairingAnswer(named, null)
+    expect(names).toEqual(["Work iPhone", undefined, undefined])
+  })
+
   test("a computer with no network address gives no code (409): a phone couldn't reach it", () => {
     expect(pairingAnswer(link({ pairing: () => undefined }))).toEqual({ status: 409, body: { error: "no_network" } })
   })

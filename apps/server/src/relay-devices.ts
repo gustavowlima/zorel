@@ -19,7 +19,17 @@ export const pointOf = (jwk: string): Uint8Array | undefined => {
 }
 
 // The code the desktop shows for a new phone.
-export const phoneCode = (db: Database) => issueCode(db, { personId: LOCAL_ACTOR.id })
+export const phoneCode = (db: Database, name?: string) => issueCode(db, { personId: LOCAL_ACTOR.id }, undefined, name)
+
+/** A re-pair from the same install replaces the phone it was: the person's other active devices with that install are
+ * revoked (failed or repeated pairings no longer pile up as copies of one phone). */
+export function replaceInstall(db: Database, personId: string, deviceId: string, installationId: string | undefined): string[] {
+  if (!installationId) return []
+  const old = db
+    .query("UPDATE devices SET state = 'revoked' WHERE person_id = ? AND installation_id = ? AND state = 'active' AND id != ? RETURNING id")
+    .all(personId, installationId, deviceId) as { id: string }[]
+  return old.map((r) => r.id)
+}
 
 // The claim: the code must be the local owner's and unused. The code is spent once it is used, even if the store then
 // fails (the phone asks for a new one).
@@ -27,16 +37,18 @@ export function claimPhone(db: Database, c: PairingClaim): boolean {
   const who = useCode(db, c.code)
   if (!who || who.personId !== LOCAL_ACTOR.id) return false
   try {
-    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, model, os) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)").run(
+    db.query("INSERT INTO devices (id, person_id, name, kind, public_key, state, created_at, model, os, installation_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)").run(
       c.deviceId,
       LOCAL_ACTOR.id,
-      c.name,
+      who.name ?? c.name,
       c.kind,
       jwkOf(c.publicKey),
       Date.now(),
       c.model ?? null,
-      c.os ?? null
+      c.os ?? null,
+      c.installationId ?? null
     )
+    replaceInstall(db, LOCAL_ACTOR.id, c.deviceId, c.installationId)
     return true
   } catch {
     return false

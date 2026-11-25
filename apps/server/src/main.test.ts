@@ -1596,3 +1596,65 @@ test("agenda API: a window past 31 days and a meeting that ends before it starts
   const meeting = (body: object) => fetch(`${base}/api/agenda/meetings`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   expect((await meeting({ title: "Sync", start: 2 * day, end: day })).status).toBe(400)
 })
+
+// Spec 032: without a Google client id, connect says so; the callback is open but only takes a state Zorel issued.
+test("google calendar: not configured answers a clear error; a forged callback connects nothing", async () => {
+  const saved = process.env.ZOREL_GOOGLE_CLIENT_ID
+  delete process.env.ZOREL_GOOGLE_CLIENT_ID
+  try {
+    const r = await fetch(`${base}/api/agenda/google/connect`, { method: "POST" })
+    expect(r.status).toBe(400)
+    expect(((await r.json()) as { message: string }).message).toMatch(/isn't configured/)
+    expect(await (await fetch(`${base}/api/agenda/google`)).json()).toEqual({ configured: false, connected: false, email: null })
+    const cb = await rawFetch(`${base}/api/oauth/google/callback?code=c&state=forged`)
+    expect(cb.status).toBe(400)
+    expect(await cb.text()).toContain("expired")
+    const put = await fetch(`${base}/api/agenda/google/client`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: "pasted-id", clientSecret: "pasted-secret" }) })
+    const shown = await put.text()
+    expect(shown).toContain("pasted-id")
+    expect(shown).not.toContain("pasted-secret")
+    expect(JSON.parse(shown)).toMatchObject({ clientId: "pasted-id", team: false, canEdit: true })
+    const url = new URL(((await (await fetch(`${base}/api/agenda/google/connect`, { method: "POST" })).json()) as { authorizeUrl: string }).authorizeUrl)
+    expect(url.searchParams.get("client_id")).toBe("pasted-id")
+    expect(((await (await fetch(`${base}/api/agenda/google/client`, { method: "DELETE" })).json()) as { configured: boolean }).configured).toBe(false)
+  } finally {
+    if (saved !== undefined) process.env.ZOREL_GOOGLE_CLIENT_ID = saved
+  }
+})
+
+test("a task by hand: started gets its chat, the person's message and a turn; planned waits for /start; a chat or a project, exactly one", async () => {
+  const origin = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  const answered = async (chatId: string) => {
+    for (let i = 0; i < 50 && !(await api((c) => c.chats.messages({ params: { id: chatId } }))).some((m) => m.role === "assistant"); i++) await Bun.sleep(50)
+    return api((c) => c.chats.messages({ params: { id: chatId } }))
+  }
+
+  const started = await post("/api/tasks", { title: "Check the deploy", detail: "Look at the last deploy log", agentId: PLAIN, chatId: origin.id, start: true })
+  expect(started.status).toBe(201)
+  const task = (await started.json()) as { id: string; chatId: string; taskChatId: string | null; byAgentId: string | null; title: string }
+  expect(task).toMatchObject({ chatId: origin.id, byAgentId: null, title: "Check the deploy" })
+  const said = await answered(task.taskChatId!)
+  expect(said[0]).toMatchObject({ role: "user" })
+  expect(said[0]!.text).toStartWith("Look at the last deploy log")
+  expect(said.some((m) => m.role === "assistant")).toBe(true) // the turn was queued and ran
+
+  // Planned: a task with no chat until it starts; starting it twice keeps the one chat. Its own private channel in a project.
+  const project = await api((c) => c.projects.create({ payload: { name: "Tasks by hand", brief: "" } }))
+  const planned = (await (await post("/api/tasks", { title: "Write the notes", detail: "Release notes for 1.2", agentId: PLAIN, projectId: project.id, start: false })).json()) as typeof task
+  expect(planned.taskChatId).toBeNull()
+  expect(planned.chatId).not.toBe(origin.id)
+  const first = (await (await post(`/api/tasks/${planned.id}/start`, {})).json()) as typeof task
+  expect(first.taskChatId).not.toBeNull()
+  expect((await answered(first.taskChatId!))[0]!.text).toStartWith("Release notes for 1.2")
+  expect(((await (await post(`/api/tasks/${planned.id}/start`, {})).json()) as typeof task).taskChatId).toBe(first.taskChatId)
+
+  // Both or neither place: 400. A chat or project that doesn't exist, or an agent from another project: 404.
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, chatId: origin.id, projectId: project.id, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "", agentId: PLAIN, chatId: origin.id, start: false })).status).toBe(400)
+  expect((await post("/api/tasks", { title: "x", agentId: PLAIN, chatId: crypto.randomUUID(), start: false })).status).toBe(404)
+  const foreign = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Local", instructions: "", model: "claude-cli/sonnet" } }))
+  expect((await post("/api/tasks", { title: "x", agentId: foreign.id, chatId: origin.id, start: false })).status).toBe(404)
+  expect((await post(`/api/tasks/${crypto.randomUUID()}/start`, {})).status).toBe(404)
+})
