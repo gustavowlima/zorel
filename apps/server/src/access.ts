@@ -14,6 +14,12 @@ interface ActorInfo {
 
 export const LOCAL_ACTOR: ActorInfo = { id: "local", role: "owner" }
 
+// Who the team is (spec 030), to check the people named for a channel. Locally only the one owner exists; on a team
+// server ServerGuard provides the team's own directory.
+export const People = Context.Reference<{ readonly exists: (personId: string) => boolean }>("People", {
+  defaultValue: () => ({ exists: (personId: string) => personId === LOCAL_ACTOR.id })
+})
+
 export const Actor = Object.assign(Context.Reference<ActorInfo>("Actor", { defaultValue: () => LOCAL_ACTOR }), {
   local: Layer.empty // kept for the layers that named it: the default already is the local owner
 })

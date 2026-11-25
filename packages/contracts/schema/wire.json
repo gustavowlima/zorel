@@ -1712,6 +1712,16 @@
             }
           ]
         },
+        "authorPersonId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "at": {
           "anyOf": [
             {
@@ -2207,6 +2217,16 @@
           "type": "string"
         },
         "turnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "personId": {
           "anyOf": [
             {
               "type": "string"
@@ -4351,6 +4371,26 @@
       },
       "additionalProperties": true
     },
+    "ChatPerson": {
+      "type": "object",
+      "properties": {
+        "personId": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "member"
+          ]
+        }
+      },
+      "required": [
+        "personId",
+        "role"
+      ],
+      "additionalProperties": true
+    },
     "Chat": {
       "type": "object",
       "properties": {
@@ -4559,6 +4599,19 @@
             }
           ]
         },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "private",
+            "shared"
+          ]
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatPerson"
+          }
+        },
         "createdAt": {
           "anyOf": [
             {
@@ -4595,6 +4648,8 @@
         "resumeAt",
         "preview",
         "lastAt",
+        "visibility",
+        "people",
         "createdAt"
       ],
       "additionalProperties": true
@@ -5124,6 +5179,408 @@
         "closed"
       ],
       "additionalProperties": true
+    },
+    "Suggestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "connector": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "started",
+            "hidden"
+          ]
+        },
+        "taskId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "connector",
+        "title",
+        "detail",
+        "state",
+        "taskId",
+        "createdAt"
+      ],
+      "additionalProperties": true
+    },
+    "SuggestionsListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Suggestion"
+      }
+    },
+    "SuggestionsSetting": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": true
+    },
+    "SuggestionsSettingSuccess": {
+      "$ref": "#/$defs/SuggestionsSetting"
+    },
+    "SuggestionsSetSettingSuccess": {
+      "$ref": "#/$defs/SuggestionsSetting"
+    },
+    "SuggestionsSetSettingPayload": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": true
+    },
+    "SuggestionsStartSuccess": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "chatId",
+        "taskId"
+      ],
+      "additionalProperties": true
+    },
+    "SuggestionStart": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agentId"
+      ],
+      "additionalProperties": true
+    },
+    "SuggestionsStartPayload": {
+      "$ref": "#/$defs/SuggestionStart"
+    },
+    "AgendaItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "meeting",
+            "routine"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "link": {
+          "type": "string"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "routineId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "start",
+        "end"
+      ],
+      "additionalProperties": true
+    },
+    "Agenda": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "connector": {
+                  "type": "string"
+                },
+                "email": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "connector",
+                "email"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgendaItem"
+          }
+        }
+      },
+      "required": [
+        "account",
+        "items"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaListSuccess": {
+      "$ref": "#/$defs/Agenda"
+    },
+    "AgendaCreateSuccess": {
+      "$ref": "#/$defs/AgendaItem"
+    },
+    "NewMeeting": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "maxItems": 100
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "title",
+        "start",
+        "end"
+      ],
+      "additionalProperties": true
+    },
+    "AgendaCreatePayload": {
+      "$ref": "#/$defs/NewMeeting"
+    },
+    "AgendaUpdateSuccess": {
+      "$ref": "#/$defs/AgendaItem"
+    },
+    "MeetingPatch": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "maxItems": 100
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": true
+    },
+    "AgendaUpdatePayload": {
+      "$ref": "#/$defs/MeetingPatch"
     },
     "Page": {
       "type": "object",
@@ -7663,6 +8120,20 @@
     "NewChat": {
       "type": "object",
       "properties": {
+        "people": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "projectId": {
           "anyOf": [
             {
@@ -7900,6 +8371,28 @@
         "ids"
       ],
       "additionalProperties": true
+    },
+    "ChatsPeopleSuccess": {
+      "$ref": "#/$defs/Chat"
+    },
+    "ChatPeoplePut": {
+      "type": "object",
+      "properties": {
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatPerson"
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "people"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsPeoplePayload": {
+      "$ref": "#/$defs/ChatPeoplePut"
     },
     "ChatsMessagesSuccess": {
       "type": "array",
@@ -8518,6 +9011,134 @@
         }
       },
       "additionalProperties": true
+    },
+    "ChannelWorktree": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ahead": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "behind": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "files": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "added": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "removed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "conflict": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agentId",
+        "path",
+        "branch",
+        "base",
+        "ahead",
+        "behind",
+        "files",
+        "added",
+        "removed",
+        "conflict"
+      ],
+      "additionalProperties": true
+    },
+    "ChatsWorktreesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChannelWorktree"
+      }
     },
     "ChatsRewindSuccess": {
       "type": "object",
@@ -9929,11 +10550,18 @@
           "items": {
             "type": "string"
           }
+        },
+        "accounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "signedIn",
-        "refused"
+        "refused",
+        "accounts"
       ],
       "additionalProperties": true
     },

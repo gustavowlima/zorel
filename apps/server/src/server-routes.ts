@@ -3,8 +3,8 @@
 import type { ServerInfo } from "@zorel/contracts/routes"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Actor } from "./access.ts"
-import { hasOwner, personOf, teamName, type ZorelAuth } from "./auth.ts"
+import { Actor, People } from "./access.ts"
+import { hasOwner, personOf, roleOf, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
 import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
@@ -81,7 +81,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const device = person.deviceId ? yield* deviceCheck(req, person.deviceId) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(FolderRoots, folderLimit))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined }), Effect.provideService(FolderRoots, folderLimit))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.

@@ -22,6 +22,7 @@ import type { Secrets } from "./secrets.ts"
 import { sayToPaired } from "./telegram.ts"
 import { activeOn, briefFrom, profileOf } from "./time-profile.ts"
 import { resultText, Tools } from "./tools.ts"
+import { accountOwner } from "./visibility.ts"
 
 const TICK = "30 seconds"
 const QUEUE_MAX = 20 // outside events waiting per routine; past it, refused
@@ -342,15 +343,16 @@ export const watches = Effect.gen(function* () {
     const w = r.watch
     yield* store.updateRoutine(r.id, { watchAt: now })
     const server = yield* store.mcpServer(w.serverId)
+    const connectors = hub.as(yield* accountOwner(store, r.chatId)) // the routine creator's accounts (spec 030)
     // Every channel it watches (spec 013: the same tool with other inputs), read in turn.
     const polled = yield* Effect.promise(async () => {
       if (!server?.enabled) return { error: "connector missing or off" }
-      const tool = (await hub.tools(server)).find((t) => t.name === w.tool)
+      const tool = (await connectors.tools(server)).find((t) => t.name === w.tool)
       if (!tool) return { error: `no tool ${w.tool}` }
       if (tool.cls !== "read") return { error: `${w.tool} isn't read-only` }
       const items: unknown[] = []
       for (const args of [w.args, ...(w.more ?? [])]) {
-        const res = await hub.call(server, w.tool, { ...args })
+        const res = await connectors.call(server, w.tool, { ...args })
         if (res.isError) return { error: resultText(res).slice(0, 200) }
         items.push(...watchItems(resultText(res)))
       }

@@ -1,5 +1,5 @@
 // Single contract between server and clients: everything crossing the network is typed here.
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
 import { FlowGraph, RoutineSchedule, Text, TriggerConfig } from "./flow.ts"
 
@@ -395,7 +395,24 @@ export const SearchHit = Schema.Struct({ chatId: Id, messageId: Id, snippet: Sch
 // An agent's own copy of the project in a chat (spec 016): a git worktree on its own branch.
 export const AgentWorktree = Schema.Struct({ path: Schema.String, branch: Schema.String }).annotate({ identifier: "AgentWorktree" })
 export type AgentWorktree = typeof AgentWorktree.Type
+// Spec 030: one worktree of a channel for its side panel's Worktrees tab. agentId null: the channel's own folder.
+export const ChannelWorktree = Schema.Struct({
+  agentId: Schema.NullOr(Id),
+  path: Schema.String,
+  branch: Schema.String,
+  base: Schema.NullOr(Schema.String),
+  ahead: Schema.Number,
+  behind: Schema.Number,
+  files: Schema.Number,
+  added: Schema.Number,
+  removed: Schema.Number,
+  conflict: Schema.Boolean
+}).annotate({ identifier: "ChannelWorktree" })
+export type ChannelWorktree = typeof ChannelWorktree.Type
 
+// Spec 030: a channel's people and their role. The creator is always an owner.
+export const ChatPerson = Schema.Struct({ personId: Id, role: Schema.Literals(["owner", "member"]) }).annotate({ identifier: "ChatPerson" })
+export type ChatPerson = typeof ChatPerson.Type
 export const Chat = Schema.Struct({
   id: Id,
   projectId: Schema.NullOr(Id), // null: standalone chat
@@ -417,6 +434,8 @@ export const Chat = Schema.Struct({
   preview: Schema.NullOr(Schema.String), // start of the last message, one line (sidebar)
   previewAgentId: Schema.optional(Schema.NullOr(Id)), // who wrote that message ("Ana: …"); null: the person
   lastAt: Schema.NullOr(Schema.Number), // when the last message was written
+  visibility: Schema.Literals(["private", "shared"]), // spec 030: private (only its creator) or shared (its people); derived from people
+  people: Schema.Array(ChatPerson), // spec 030: a shared channel's people (empty when private)
   createdAt: Schema.Number
 }).annotate({ identifier: "Chat" })
 export type Chat = typeof Chat.Type
@@ -596,6 +615,7 @@ export const Message = Schema.Struct({
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   durationMs: Schema.NullOr(Schema.Number), // how long the turn that wrote it took (null: not a reply, or older data)
+  authorPersonId: Schema.optionalKey(Schema.NullOr(Id)), // spec 030: who wrote a user message in a shared channel
   at: Schema.Number
 }).annotate({ identifier: "Message" })
 export type Message = typeof Message.Type
@@ -794,7 +814,9 @@ export type AgentTeam = typeof AgentTeam.Type
 const TeamAgentIds = Schema.Array(Id).check(Schema.isMaxLength(TEAM_MAX))
 const NewAgentTeam = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, agentIds: TeamAgentIds })
 const AgentTeamPatch = Schema.Struct({ name: Schema.optional(Name), agentIds: Schema.optional(TeamAgentIds) }) // agentIds replaces the list
-export const NewChat = Schema.Struct({ projectId: Schema.NullOr(Id), agentIds: Schema.Array(Id).check(Schema.isMaxLength(8)), model: ModelId, modelPinned: Schema.optional(Schema.Boolean), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)) }).annotate({ identifier: "NewChat" })
+export const NewChat = Schema.Struct({ people: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))), projectId: Schema.NullOr(Id), agentIds: Schema.Array(Id).check(Schema.isMaxLength(8)), model: ModelId, modelPinned: Schema.optional(Schema.Boolean), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)) }).annotate({ identifier: "NewChat" })
+// Spec 030: the whole list of a channel's people (the creator stays an owner). Only an owner of the channel sends it.
+export const ChatPeoplePut = Schema.Struct({ people: Schema.Array(ChatPerson).check(Schema.isMaxLength(50)) }).annotate({ identifier: "ChatPeoplePut" })
 export const ChatPatch = Schema.Struct({ resumeAt: Schema.optional(Schema.Null), title: Schema.optional(Name), model: Schema.optional(ModelId), modelPinned: Schema.optional(Schema.Boolean), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), access: Schema.optional(Schema.NullOr(Access)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))) }).annotate({ identifier: "ChatPatch" })
 export const NewMemory = Schema.Struct({ scope: MemoryScope, kind: MemoryKind, title: Text(80), text: Short(4000), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "NewMemory" })
 const MemoryPatch = Schema.Struct({ scope: Schema.optional(MemoryScope), state: Schema.optional(MemoryState), title: Schema.optional(Text(80)), text: Schema.optional(Short(4000)), essential: Schema.optional(Schema.Boolean), agents: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
@@ -1024,6 +1046,64 @@ export const TasksQuery = {
 }
 export const TaskPatch = Schema.Struct({ closed: Schema.NullOr(TaskClosed) }) // null: reopen
 
+// Spec 030 (D11): a suggestion from the person's own connector accounts. Only its owner sees it; Iniciar makes it a task.
+export const Suggestion = Schema.Struct({
+  id: Id,
+  connector: Schema.String,
+  title: Schema.String,
+  detail: Schema.String,
+  state: Schema.Literals(["open", "started", "hidden"]),
+  taskId: Schema.NullOr(Id),
+  createdAt: Millis
+}).annotate({ identifier: "Suggestion" })
+export type Suggestion = typeof Suggestion.Type
+// Iniciar: the agent that takes it, in a new private channel (optionally in a project).
+export const SuggestionStart = Schema.Struct({ agentId: Id, projectId: Schema.optionalKey(Schema.NullOr(Id)) }).annotate({ identifier: "SuggestionStart" })
+export const SuggestionsSetting = Schema.Struct({ enabled: Schema.NullOr(Schema.Boolean) }).annotate({ identifier: "SuggestionsSetting" })
+
+// Spec 031: the person's own agenda. Meetings come from their calendar connector (their sign-in only); routines are the
+// next runs of the routines they see.
+export const AgendaPerson = Schema.Struct({ email: Schema.String, name: Schema.optionalKey(Schema.String), answer: Schema.optionalKey(Schema.String) })
+export const AgendaItem = Schema.Struct({
+  id: Id,
+  kind: Schema.Literals(["meeting", "routine"]),
+  title: Schema.String,
+  start: Millis,
+  end: Millis,
+  link: Schema.optionalKey(Schema.String),
+  people: Schema.optionalKey(Schema.Array(AgendaPerson)),
+  routineId: Schema.optionalKey(Id)
+}).annotate({ identifier: "AgendaItem" })
+export type AgendaItem = typeof AgendaItem.Type
+// account null: no calendar connector signed in. error: the connector failed (routines still listed).
+export const Agenda = Schema.Struct({
+  account: Schema.NullOr(Schema.Struct({ connector: Schema.String, email: Schema.NullOr(Schema.String), error: Schema.optionalKey(Schema.String) })),
+  items: Schema.Array(AgendaItem)
+}).annotate({ identifier: "Agenda" })
+export type Agenda = typeof Agenda.Type
+const MeetingText = Schema.String.check(Schema.isMaxLength(2000))
+const meetingFields = {
+  title: MeetingText.check(Schema.isMinLength(1)),
+  start: Millis,
+  end: Millis,
+  people: Schema.Array(Schema.String.check(Schema.isMaxLength(320))).check(Schema.isMaxLength(100)),
+  link: MeetingText
+}
+const endsAfterStart = Schema.makeFilter((m: { readonly start?: number; readonly end?: number }) => m.start === undefined || m.end === undefined || m.end > m.start, { title: "end after start" })
+export const NewMeeting = Schema.Struct({ ...meetingFields, people: Schema.optionalKey(meetingFields.people), link: Schema.optionalKey(meetingFields.link) })
+  .check(endsAfterStart)
+  .annotate({ identifier: "NewMeeting" })
+export type NewMeeting = typeof NewMeeting.Type
+// Any of NewMeeting's fields; when both times come, the end is still after the start.
+export const MeetingPatch = Schema.Struct(Struct.map(meetingFields, Schema.optionalKey)).check(endsAfterStart).annotate({ identifier: "MeetingPatch" })
+export type MeetingPatch = typeof MeetingPatch.Type
+// The agenda's window: after its start, at most 31 days.
+export const AgendaQuery = Schema.Struct({ from: Schema.NumberFromString, to: Schema.NumberFromString })
+  .check(Schema.makeFilter(({ from, to }) => to > from && to - from <= 31 * 24 * 60 * 60_000, { title: "a window of at most 31 days" }))
+  .annotate({ identifier: "AgendaQuery" })
+// The calendar refused or failed the write; the message is what it said.
+export class AgendaFailed extends Schema.Error<AgendaFailed>("zorel/AgendaFailed")({ _tag: Schema.tag("AgendaFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
+
 export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("projects")
@@ -1062,6 +1142,22 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("list", "/api/tasks", { query: TasksQuery, success: Schema.Array(Task), error: HttpApiError.BadRequest }))
       // Closing or reopening (the person's own choice): the agent's turn is not stopped.
       .add(HttpApiEndpoint.patch("update", "/api/tasks/:id", { params: idParam, payload: TaskPatch, success: Task, error: HttpApiError.NotFound }))
+  )
+  // Spec 030 (D11): the person's own suggestions.
+  .add(
+    HttpApiGroup.make("suggestions")
+      .add(HttpApiEndpoint.get("list", "/api/suggestions", { success: Schema.Array(Suggestion) }))
+      // The person's choice (onboarding, Ajustes › Sugestões): null until they answer.
+      .add(HttpApiEndpoint.get("setting", "/api/suggestions/setting", { success: SuggestionsSetting }))
+      .add(HttpApiEndpoint.put("setSetting", "/api/suggestions/setting", { payload: Schema.Struct({ enabled: Schema.Boolean }), success: SuggestionsSetting }))
+      .add(HttpApiEndpoint.post("start", "/api/suggestions/:id/start", { params: idParam, payload: SuggestionStart, success: Schema.Struct({ chatId: Id, taskId: Id }), error: [HttpApiError.NotFound, ChatNeedsAgentError] }))
+      .add(HttpApiEndpoint.post("hide", "/api/suggestions/:id/hide", { params: idParam, error: HttpApiError.NotFound }))
+  )
+  .add(
+    HttpApiGroup.make("agenda")
+      .add(HttpApiEndpoint.get("list", "/api/agenda", { query: AgendaQuery, success: Agenda, error: HttpApiError.BadRequest }))
+      .add(HttpApiEndpoint.post("create", "/api/agenda/meetings", { payload: NewMeeting, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
+      .add(HttpApiEndpoint.patch("update", "/api/agenda/meetings/:id", { params: idParam, payload: MeetingPatch, success: AgendaItem, error: [HttpApiError.BadRequest, AgendaFailed] }))
   )
   .add(
     HttpApiGroup.make("pages")
@@ -1115,6 +1211,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.patch("update", "/api/chats/:id", { params: idParam, payload: ChatPatch, success: Chat, error: [HttpApiError.NotFound, ChatNeedsAgentError] }))
       .add(HttpApiEndpoint.delete("remove", "/api/chats/:id", { params: idParam }))
       .add(HttpApiEndpoint.put("reorder", "/api/chats/order", { payload: ChatOrder }))
+      // Spec 030: a channel's people; only an owner of the channel (the creator, or anyone given the owner role).
+      .add(HttpApiEndpoint.put("people", "/api/chats/:id/people", { params: idParam, payload: ChatPeoplePut, success: Chat, error: [HttpApiError.NotFound, HttpApiError.Forbidden] }))
       .add(HttpApiEndpoint.get("messages", "/api/chats/:id/messages", { params: idParam, success: Schema.Array(Message) }))
       .add(HttpApiEndpoint.get("context", "/api/chats/:id/context", { params: idParam, success: ContextUsage, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.get("commands", "/api/chats/:id/commands", { params: idParam, success: Schema.Array(EngineCommand), error: HttpApiError.NotFound }))
@@ -1135,6 +1233,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.delete("leaveWorktree", "/api/chats/:id/worktree", { params: idParam, error: [HttpApiError.NotFound, GitFailed] }))
       // An agent's own worktree in the chat (spec 016): merged into the chat's folder, or thrown away with its branch.
       .add(HttpApiEndpoint.post("mergeAgentWorktree", "/api/chats/:id/agents/:agentId/worktree/merge", { params: { id: Id, agentId: Id }, error: [HttpApiError.NotFound, GitFailed] }))
+      .add(HttpApiEndpoint.get("worktrees", "/api/chats/:id/worktrees", { params: idParam, success: Schema.Array(ChannelWorktree), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.delete("discardAgentWorktree", "/api/chats/:id/agents/:agentId/worktree", { params: { id: Id, agentId: Id }, error: [HttpApiError.NotFound, GitFailed] }))
       // "Edit from here": the conversation goes back to before this message of yours (it comes back as text to
       // edit); files: also undo what the later turns changed. Refused while a turn runs.
@@ -1180,7 +1279,7 @@ export const Api = HttpApi.make("zorel")
       // Sign in (oauth connectors): the URL to open in the browser, or null when already signed in.
       .add(HttpApiEndpoint.post("signIn", "/api/mcp/:id/sign-in", { params: idParam, success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
       // signedIn: oauth servers holding a token; refused: servers whose credentials were rejected (sign in again).
-      .add(HttpApiEndpoint.get("signedIn", "/api/mcp/signed-in", { success: Schema.Struct({ signedIn: Schema.Array(Schema.String), refused: Schema.Array(Schema.String) }) }))
+      .add(HttpApiEndpoint.get("signedIn", "/api/mcp/signed-in", { success: Schema.Struct({ signedIn: Schema.Array(Schema.String), refused: Schema.Array(Schema.String), accounts: Schema.Record(Schema.String, Schema.String) }) })) // accounts: server id → the account's e-mail, when the service says (spec 030)
       // Connects and lists the tools, already classified; a connection failure comes in `error`.
       .add(HttpApiEndpoint.get("inspect", "/api/mcp/:id/tools", { params: idParam, success: Schema.Struct({ tools: Schema.Array(ToolInfo), error: Schema.NullOr(Schema.String) }), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.post("decide", "/api/approvals/:id", { params: idParam, payload: ApprovalDecision, error: HttpApiError.NotFound }))

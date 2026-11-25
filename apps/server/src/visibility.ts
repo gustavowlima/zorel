@@ -3,16 +3,54 @@
 // admins every project. Locally the one owner ("local") sees everything: chats are theirs, projects open.
 import { Effect } from "effect"
 import { type Ref, type RefKind, Store } from "./db.ts"
+import { LOCAL_ACTOR } from "./access.ts"
 
 export interface Viewer {
   readonly id: string
   readonly role: "owner" | "admin" | "member"
 }
-type ChatRef = { readonly projectId: string | null; readonly ownerId: string | null }
+type ChatRef = {
+  readonly projectId: string | null
+  readonly ownerId: string | null
+  readonly visibility: "private" | "shared"
+  readonly people: ReadonlyArray<{ readonly personId: string; readonly role: "owner" | "member" }>
+}
+type Person = ChatRef["people"][number]
+
+// Spec 030: what one person may do in a channel. The one place these rules live: handlers and runtime ask here.
+export const channelPolicy = (c: ChatRef, me: string) => {
+  const shared = c.visibility === "shared"
+  const isOwner = c.ownerId === me || c.people.some((p) => p.personId === me && p.role === "owner")
+  return {
+    // A shared channel is seen by its people, in a project or not; a private one by its creator.
+    sees: shared ? c.people.some((p) => p.personId === me) : c.ownerId === me,
+    isOwner,
+    // D7: in a shared channel only its owners join or discard a worktree; the others see it.
+    mayManageWorktrees: !shared || isOwner,
+    // D5: outside a shared channel, whoever sees the chat; in one, the person whose turn asked, or the channel's owners
+    // for a turn no person started (a routine).
+    mayDecide: (turnPersonId: string | null | undefined) => !shared || (turnPersonId ? turnPersonId === me : isOwner),
+    // An owner sets the whole list; a member may only leave (the current list minus themself, nothing else changed).
+    mayEditPeople: (next: ReadonlyArray<Person>) => isOwner || leavesOnly(c.people, me, next)
+  }
+}
+const leavesOnly = (people: ReadonlyArray<Person>, me: string, next: ReadonlyArray<Person>) => {
+  const key = (p: Person) => `${p.personId}:${p.role}`
+  const rest = new Set(people.filter((p) => p.personId !== me).map(key))
+  return people.some((p) => p.personId === me) && next.length === rest.size && next.every((p) => rest.has(key(p)))
+}
+
+// Whose connector accounts and phone a chat speaks for (spec 030): its owner; the local person for a chat made before
+// people existed.
+export const accountOwner = (store: Pick<Repository, "chatAccess">, chatId: string) => Effect.map(store.chatAccess(chatId), (c) => c?.ownerId ?? LOCAL_ACTOR.id)
 
 const seesProject = (v: Viewer, projectId: string, mine: ReadonlySet<string>) => v.role !== "member" || mine.has(projectId)
-// A chat made before people existed (no owner) belongs to the owners.
-const seesChat = (v: Viewer, c: ChatRef, mine: ReadonlySet<string>) => (c.projectId ? seesProject(v, c.projectId, mine) : c.ownerId === v.id || (c.ownerId === null && v.role === "owner"))
+// A chat made before people existed (no owner, never shared) belongs to the owners; such a chat in a project stays the
+// project's. Any other: channelPolicy.
+const seesChat = (v: Viewer, c: ChatRef, mine: ReadonlySet<string>) => {
+  if (c.ownerId === null && c.visibility !== "shared") return c.projectId ? seesProject(v, c.projectId, mine) : v.role === "owner"
+  return channelPolicy(c, v.id).sees
+}
 
 // The projects a person belongs to, and a checker bound to them.
 export const viewerScope = (v: Viewer) =>

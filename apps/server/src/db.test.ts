@@ -720,10 +720,12 @@ test("tasks: open, reported, closed and reopened; lists filter by chat and proje
       expect(open.map((x) => x.id).sort()).toEqual([t.id, planned.id].sort())
       expect(open.find((x) => x.id === t.id)).toMatchObject({ projectId: p.id, chatTitle: origin.title, closed: null, outcome: null })
 
-      // "partial" keeps it open; "done" closes it.
+      // Every report keeps it open; "done" is Sua vez until the person closes it (spec 030, D8).
       yield* r.reportTask(hand.id, "partial")
       expect((yield* r.task(t.id))).toMatchObject({ closed: null, outcome: "partial" })
       yield* r.reportTask(hand.id, "done")
+      expect((yield* r.task(t.id))).toMatchObject({ closed: null, outcome: "done", closedAt: null })
+      yield* r.setTaskClosed(t.id, "done")
       const done = (yield* r.task(t.id))!
       expect(done).toMatchObject({ closed: "done", outcome: "done" })
       expect(done.closedAt).not.toBeNull()
@@ -758,5 +760,22 @@ test("tasks: hidden chats are left out before the limit", () =>
       yield* r.createTask({ chatId: theirs.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "theirs, newest" })
       expect((yield* r.tasks({ open: true, limit: 1, hidden: [theirs.id] })).map((x) => x.id)).toEqual([older.id])
       expect((yield* r.tasks({ open: true, limit: 1, hidden: [] })).length).toBe(1)
+    })
+  ))
+
+// Spec 030 (D11): a suggestion is its owner's; the same item twice is kept once, and started or hidden ones leave the list.
+test("suggestions: once per item, per owner; started and hidden leave the list", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const s = { connector: "Gmail", sourceKey: "m1", title: "Answer Ana", detail: "", routineId: null }
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(true)
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(false)
+      expect(yield* r.addSuggestion({ ownerId: "bia", ...s })).toBe(true)
+      const [mine] = yield* r.suggestionsOf("ana")
+      expect(mine!.title).toBe("Answer Ana")
+      yield* r.setSuggestion(mine!.id, { state: "hidden" })
+      expect(yield* r.suggestionsOf("ana")).toEqual([])
+      expect(yield* r.addSuggestion({ ownerId: "ana", ...s })).toBe(false) // hidden stays hidden
+      expect((yield* r.suggestionsOf("bia")).length).toBe(1)
     })
   ))

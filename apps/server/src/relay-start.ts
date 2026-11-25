@@ -55,6 +55,9 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     seen: (id) => {
       db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(Date.now(), id)
     },
+    pushToken: (id, token) => {
+      db.query("UPDATE devices SET push_token = ? WHERE id = ? AND state = 'active'").run(token, id)
+    },
     signature: requestSignatures(db),
     serve: o.serveLocal,
     local: { base: o.localBase, headers: o.localHeaders }

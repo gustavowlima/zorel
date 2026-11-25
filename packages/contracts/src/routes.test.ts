@@ -28,7 +28,7 @@ describe("Chat", () => {
   const chat = {
     id: "c1", projectId: null, agentIds: ["a1"], title: "Lançamento", parentId: null, accountId: null, effort: null, access: null, model: "x/y", modelPinned: false,
     summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null,
-    preview: "Pronto, publiquei.", lastAt: 2, createdAt: 1
+    preview: "Pronto, publiquei.", lastAt: 2, visibility: "private", people: [], createdAt: 1
   }
 
   test("previewAgentId says who wrote the preview, and is optional for a server from before it", () => {

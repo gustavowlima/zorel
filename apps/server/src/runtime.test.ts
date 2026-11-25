@@ -950,7 +950,7 @@ const Reporting = Layer.succeed(Engines, {
     )
 })
 
-test("start_task keeps a task: 'Status: done' closes it, 'Status: blocked' keeps it open with the outcome", () =>
+test("start_task keeps a task: 'Status: done' leaves it open for the person (Sua vez), 'Status: blocked' keeps the outcome", () =>
   runWith(":memory:", Reporting, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
@@ -958,16 +958,16 @@ test("start_task keeps a task: 'Status: done' closes it, 'Status: blocked' keeps
     const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     yield* runtime.send({ chatId: chat.id, clientId: "task-done", text: "delegate" })
-    yield* waitFor(() => Effect.map(store.tasks({ open: false, limit: 50 }), (ts) => ts.length === 1))
-    const [done] = yield* store.tasks({ open: false, limit: 50 })
-    expect(done).toMatchObject({ chatId: chat.id, agentId: helper.id, byAgentId: lead.id, title: "work out the answer", closed: "done", outcome: "done" })
+    yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.outcome === "done")))
+    const [done] = (yield* store.tasks({ open: true, limit: 50 })).filter((t) => t.outcome === "done")
+    expect(done).toMatchObject({ chatId: chat.id, agentId: helper.id, byAgentId: lead.id, title: "work out the answer", closed: null, outcome: "done" })
     expect(done!.taskChatId).not.toBeNull()
 
     yield* runtime.send({ chatId: chat.id, clientId: "task-blocked", text: "delegate blocked" })
     yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.title === "blocked please" && t.outcome === "blocked")))
     const [blocked] = (yield* store.tasks({ open: true, limit: 50 })).filter((t) => t.title === "blocked please")
     expect(blocked).toMatchObject({ closed: null, outcome: "blocked" })
-    expect((yield* store.tasks({ open: false, limit: 50 })).map((t) => t.id)).toEqual([done!.id])
+    expect(yield* store.tasks({ open: false, limit: 50 })).toEqual([])
   })))
 
 // Spec 027, zorel_task: an agent keeps its plan on its chat's board: it creates, retitles and closes tasks of this chat,

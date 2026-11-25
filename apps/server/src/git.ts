@@ -247,3 +247,21 @@ export const branchFor = (title: string, id: string) =>
       .slice(0, 40)
       .replace(/-+$/, "") || "chat"
   }-${id.slice(0, 4)}`
+
+// "3 files changed, 12 insertions(+), 3 deletions(-)": the counts, zero when a part is missing.
+function parseShortstat(out: string): { files: number; added: number; removed: number } {
+  const n = (re: RegExp) => Number(re.exec(out)?.[1] ?? 0)
+  return { files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?\(\+\)/), removed: n(/(\d+) deletions?\(-\)/) }
+}
+
+// A worktree of a channel (spec 030, the Worktrees tab): its base, how far ahead and behind it is, what it changed
+// against the base (commits and what is still uncommitted in its folder), and whether joining it would conflict.
+export async function worktreeSummary(repo: string, dir: string, branch: string) {
+  const base = await baseBranch(repo)
+  const [behind = 0, ahead = 0] = base ? (await git(repo, ["rev-list", "--left-right", "--count", `${base}...${branch}`], true)).trim().split(/\s+/).map(Number) : []
+  const committed = base ? parseShortstat(await git(repo, ["diff", "--shortstat", `${base}...${branch}`], true)) : { files: 0, added: 0, removed: 0 }
+  const open = parseShortstat(await git(dir, ["diff", "--shortstat", "HEAD"], true))
+  // merge-tree (git ≥ 2.38) answers 1 when the two sides conflict, without touching any folder.
+  const conflict = base ? (await capture(["git", "merge-tree", "--write-tree", "--name-only", base, branch], { cwd: repo })).code === 1 : false
+  return { base, ahead, behind, files: committed.files + open.files, added: committed.added + open.added, removed: committed.removed + open.removed, conflict }
+}
