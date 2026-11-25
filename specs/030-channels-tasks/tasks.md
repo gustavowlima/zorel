@@ -38,3 +38,8 @@ Phases ship one at a time; each ends with typecheck, lint and the touched suites
 
 ## Phase 8 — Push
 - [X] T070 `devices.push_token`, registration on pairing, minimal push for Precisa de você and Sua vez. Server, relay and phone done: `expo-notifications` added, `registerPush` (apps/mobile/src/push.ts) runs after pairing and skips with a log without an EAS project id. Needs a native rebuild; push reaches phones only once `eas init` sets the project id.
+
+## Phase 9 — Tasks by hand (US10)
+- [X] T080 Server: `POST /api/tasks`, `POST /api/tasks/:id/start` (contracts `NewTask`, capabilities `work`, runtime `startOwnTask`), tests in main.test.ts and server-mode.e2e.test.ts.
+- [X] T081 Desktop: new task dialog, `N` shortcut, "+" on the Na fila column.
+- [X] T082 Phone: new task page (`app/new-task.tsx`, full page with back, not a sheet), "+" in Tarefas, "Nova tarefa" menu row, Iniciar on planned tasks.

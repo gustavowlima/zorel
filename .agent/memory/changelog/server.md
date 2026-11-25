@@ -177,3 +177,7 @@
 2026-11-25 | PUT /api/chats/:id/people: a non-owner member may send the list minus only themself (leave); /api/terminals?agent= opens a shell in that agent's worktree | spec 030 Sair do canal, Abrir no Terminal
 2026-11-25 | spec 030/031 structure: suggestions.ts + agenda-routes.ts groups, channelPolicy, accountOwner, hub.as + per-person client map, personId required, suggestions routine by id (preference), createChat with people, notifyPerson, contract checks for agenda/meetings, suggestions.routine_id dropped | review refactor, behavior unchanged
 2026-11-25 | suggestions routine chat: Zorel gets the owner's read connector tools + zorel_suggest (zorelExtra in suggestions.ts) | the routine could never suggest anything
+2026-11-25 | tasks by hand: POST /api/tasks and /api/tasks/:id/start (spec 030 US10) | owner-approved feature
+2026-11-25 | pairing codes carry a device name; claims dedupe by installationId | re-pairs piled up duplicate devices
+2026-11-25 | spec 032: Google Calendar through Zorel's own Google OAuth (connect/callback/disconnect, preferred agenda source) | owner decision: no Composio/MCP for the agenda
+2026-11-25 | spec 032: the Google OAuth client is pasted in the app (secrets google-client), env only a dev fallback | owner: no .env, each person/admin brings their own client
