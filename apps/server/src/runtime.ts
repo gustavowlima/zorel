@@ -12,12 +12,13 @@ import { activeMembers, teamsIn } from "./agent-teams.ts"
 import { grounded, handleOf, mappedOf, MAX_DEPTH, memoryNote, mentioned, mentionedTeams, pinned, readPage, scopesOf, sectionOf, similar, snippet } from "./context.ts"
 import { type AccountRow, normalize, Store, type Repository, type TurnRow } from "./db.ts"
 import { answerSetting } from "./chat-model.ts"
-import { LOCAL_ACTOR } from "./access.ts"
-import { ownedStore } from "./visibility.ts"
+import { accountOwner, ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
 import { type ApprovalAbout, describe } from "./approval-words.ts"
 import { tasksChanged } from "./changes.ts"
 import { reportOutcome, taskTitle } from "./tasks.ts"
+import { notifyPerson } from "./push.ts"
+import { SUGGEST_TOOL, suggestCall, suggestionsIn, zorelExtra } from "./suggestions.ts"
 import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
@@ -286,6 +287,8 @@ const makeRuntime = Effect.gen(function* () {
   // ponytail: in memory, enough since a restart starts with no hubs at all.
   const gone = new Map<string, number>()
   const publish = (chatId: string, e: ChatEvent) => (gone.has(chatId) ? Effect.void : PubSub.publish(hubOf(chatId), e).pipe(Effect.asVoid))
+  // A card that waits for the person: shown in its chat, and their phone hears "needs you" (push.ts).
+  const announce = (approval: Approval) => Effect.andThen(publish(approval.chatId, ev("approval", { approval })), notifyPerson(store, approval.chatId, "needs-you"))
   // Memories kept or proposed from a chat: it shows them where they were learned (Keep / Discard, or Undo).
   const remembered = (chatId: string, saved: ReadonlyArray<Memory>) =>
     publish(chatId, ev("remembered", { memories: saved.map((m) => ({ id: m.id, scope: m.scope, text: m.text })) }))
@@ -505,8 +508,7 @@ const makeRuntime = Effect.gen(function* () {
   // person. A person per message would need it threaded through every enqueue.
   const speaker = new Map<string, string>()
   const enqueue = (input: Parameters<typeof store.enqueueTurn>[0]) => store.enqueueTurn({ personId: speaker.get(input.chatId) ?? null, ...input })
-  const personOfTurn = (chatId: string, row: Pick<TurnRow, "personId">) =>
-    Effect.map(store.chatAccess(chatId), (c) => row.personId ?? c?.ownerId ?? LOCAL_ACTOR.id)
+  const personOfTurn = (chatId: string, row: Pick<TurnRow, "personId">) => (row.personId ? Effect.succeed(row.personId) : accountOwner(store, chatId))
 
   // The reading tools with nothing to read in this chat, for this agent (they come back once there is).
   const idleTools = (chat: Chat, agent: Agent | undefined, mem: Pick<Repository, "activeMemories"> = store) =>
@@ -531,6 +533,12 @@ const makeRuntime = Effect.gen(function* () {
   const openTools = async (chat: Chat, row: TurnRow, agent: Agent | undefined, keep: (s: Step) => void, onWrite: () => void, fixed?: GatewayHandle, onFinished: (s: WorkStep) => void = () => {}, settled: () => Promise<void> = async () => {}) => {
     const routes = new Map<string, { server: string; tool: string; approve: boolean; writes: boolean; alwaysKey: string }>()
     const person = await run(personOfTurn(chat.id, row))
+    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps;
+    // suggestions.ts may add some for this chat (its owner's suggestions routine: their read tools and zorel_suggest).
+    const only = agent?.builtin === "zorel" ? ZOREL_TOOLS : undefined
+    const suggest = await run(suggestionsIn(store, chat.id)) // this chat runs its owner's suggestions routine (spec 030)
+    const extra = only ? zorelExtra(suggest) : undefined
+    const connectors = hub.as(extra?.connectorsOf ?? person) // the accounts of whoever asked (spec 030)
     const mem = ownedStore(store, person) // the memory tools hear and keep this person's facts
     // Whose site logins the agent's browser holds: this person's, or the project's when it shares one (spec 014).
     const shared = chat.projectId ? (await run(store.project(chat.projectId)))?.sharedBrowser : false
@@ -540,22 +548,21 @@ const makeRuntime = Effect.gen(function* () {
     const defs: ToolDef[] = []
     const mcpDefs: ToolDef[] = [] // the MCP servers' tools: listed, or found on demand when there are many
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
-    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps.
-    const only = agent?.builtin === "zorel" ? ZOREL_TOOLS : undefined
     const step = async (title: string, tool: string, detail = "") => {
       await settled()
       return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running" }).pipe(Effect.tap((s) => publish(chat.id, ev("step-started", { step: s })))))
     }
     const finish = (s: WorkStep, status: WorkStep["status"], output = "") =>
       run(store.finishStep(s, { status, output: output.slice(0, 300) }).pipe(Effect.tap((done) => publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
-    for (const s of only ? [] : await run(store.mcpServersFor(chat.projectId))) {
-      const listed = await hub.tools(s).catch(async (e: unknown) => {
+    for (const s of only && !extra ? [] : await run(store.mcpServersFor(chat.projectId))) {
+      const listed = await connectors.tools(s).catch(async (e: unknown) => {
         const msg = `Didn't connect: ${e instanceof Error ? e.message : e}`
         keep({ tool: s.name, args: "", status: "error", result: msg })
         await finish(await step(`Connect ${s.name}`, s.name), "error", msg)
         return []
       })
       for (const t of listed) {
+        if (extra?.readOnly && t.cls !== "read") continue
         const r = mcpRoute(perms, s, t, askFirst)
         if (!r.expose) continue
         const name = exposedName(s.name, t.name)
@@ -581,8 +588,8 @@ const makeRuntime = Effect.gen(function* () {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
-      if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...(suggest ? [SUGGEST_TOOL] : []), ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
+      if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name) || extra?.tools.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
       return { tools: undefined as TurnTools | undefined, close: () => {} }
@@ -1032,6 +1039,7 @@ const makeRuntime = Effect.gen(function* () {
       if (KNOWLEDGE_TOOLS.some((t) => t.name === name)) return knowledgeCall(name, args)
       if (name === ROUTINES_TOOL.name) return routinesCall(args)
       if (name === TASK_BOARD_TOOL.name) return boardTaskCall(args)
+      if (name === SUGGEST_TOOL.name && suggest) return run(suggestCall(store, suggest.ownerId, args))
       if (SKILL_TOOLS.some((t) => t.name === name)) return skillCall(name, args)
       if (name === REQUEST_ACCESS_TOOL.name && agent) {
         const servers = await run(store.mcpServersFor(chat.projectId))
@@ -1148,7 +1156,7 @@ const makeRuntime = Effect.gen(function* () {
       }
       if (route.writes) onWrite() // even a failed call may have changed something
       const r = await run(
-        Effect.promise(() => hub.call(server, route.tool, args).catch((e: unknown) => textResult(String(e instanceof Error ? e.message : e), true))).pipe(
+        Effect.promise(() => connectors.call(server, route.tool, args).catch((e: unknown) => textResult(String(e instanceof Error ? e.message : e), true))).pipe(
           Effect.withSpan("tool.call", { attributes: { tool: name, server: server.name, turnId: row.id } })
         )
       )
@@ -1183,7 +1191,7 @@ const makeRuntime = Effect.gen(function* () {
       const d = yield* Deferred.make<Decision>()
       waiting.set(approval.id, d)
       if (s) yield* publish(chat.id, ev("step-finished", { step: { ...s, status: "waiting" } }))
-      yield* publish(chat.id, ev("approval", { approval }))
+      yield* announce(approval)
       yield* setStatus(chat.id, "waiting", agent?.id ?? null, waits === "answer" ? QUESTION_LABEL : `${nameOf(agent)} waits for your OK`)
       const decision = yield* Deferred.await(d).pipe(
         Effect.timeoutOption(Duration.millis(APPROVAL_MS)),
@@ -1587,11 +1595,13 @@ const makeRuntime = Effect.gen(function* () {
   // outside (spec 011): asked from a turn that started with outside text; the task's turns run at "ask" too.
   const startTask = (origin: Chat, by: Agent | undefined, target: Agent, task: string, reply: boolean, outside = false) =>
     Effect.gen(function* () {
+      const from = yield* store.chatAccess(origin.id)
       const c = yield* store.createChat({
         // The task runs at the target's own access (no chat level to inherit: see effectiveAccess).
         projectId: origin.projectId, agentIds: [target.id], model: target.model, accountId: target.accountId, effort: target.effort, access: null,
         title: `${target.name}: ${task.replace(/\s+/g, " ").slice(0, 60)}`, taskOf: reply ? origin.id : null, taskBy: by?.id ?? null, parentId: origin.id,
-        ownerId: (yield* store.chatAccess(origin.id))?.ownerId ?? null // a task is seen by whoever sees the chat it came from
+        ownerId: from?.ownerId ?? null, // a task is seen by whoever sees the chat it came from
+        people: from?.visibility === "shared" ? from.people : undefined // spec 030: a shared channel's task, with its people
       })
       // The task is kept in the list of tasks (spec 027), with its origin chat, its assignee and who handed it over.
       yield* store.createTask({ chatId: origin.id, taskChatId: c.id, agentId: target.id, byAgentId: by?.id ?? null, title: taskTitle(task) })
@@ -1611,7 +1621,8 @@ const makeRuntime = Effect.gen(function* () {
       // The task's outcome (spec 027): "Status: done" closes it, partial and blocked keep it open.
       const outcome = reportOutcome(done?.text ?? "")
       if (outcome) {
-        yield* store.reportTask(chatId, outcome)
+        const asked = yield* store.reportTask(chatId, outcome)
+        if (outcome === "done") yield* Effect.forEach(asked, (c) => notifyPerson(store, c, "your-turn"))
         yield* tasksChanged
       }
       const task = (yield* store.openTasks()).find((t) => t.id === chatId)
@@ -1872,9 +1883,9 @@ const makeRuntime = Effect.gen(function* () {
   if (adopted) yield* Effect.logInfo("kept the memories that were waiting for review", { adopted })
   for (const chatId of yield* store.chatsToLearn()) yield* learnWhenQuiet(chatId)
 
-  const addUserMessage = (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside = false) =>
+  const addUserMessage = (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside = false, authorPersonId: string | null = null) =>
     Effect.gen(function* () {
-      const message = yield* store.addMessage({ chatId, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, attachmentIds, outside })
+      const message = yield* store.addMessage({ chatId, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, attachmentIds, outside, authorPersonId })
       yield* publish(chatId, ev("message", { message }))
     })
   // A message that names no one, right after you spoke to a teammate by name and it answered: it goes on with that
@@ -1958,7 +1969,7 @@ const makeRuntime = Effect.gen(function* () {
         if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
-        yield* addUserMessage(chat.id, input.text, input.attachmentIds, outside)
+        yield* addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
         return { turnId: yield* enqueueFor(chat, input.text, input.clientId, outside) }
       }),
 
@@ -2108,7 +2119,7 @@ const makeRuntime = Effect.gen(function* () {
         })
         const d = yield* Deferred.make<Decision>()
         waiting.set(approval.id, d)
-        yield* publish(req.chatId, ev("approval", { approval }))
+        yield* announce(approval)
         if (req.notify) yield* req.notify(approval).pipe(Effect.catchCause((c) => Effect.logWarning("approval notice failed", String(c))))
         // The person's words with the decision ("Edit the text first" on an Ask me) come with it.
         const { outcome, reason } = yield* Deferred.await(d).pipe(

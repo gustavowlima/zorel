@@ -163,7 +163,25 @@ test("what stays a person's own (M3): private chats, projects by membership, per
   const biaId = ((await (await get("/api/team", bia)).json()) as { me: { id: string } }).me.id
   await api(`/api/team/projects/${project.id}/members`, owner, { personId: biaId, member: true }, "PUT")
   expect(((await (await get("/api/projects", bia)).json()) as Array<{ id: string }>).some((p) => p.id === project.id)).toBe(true)
+  // Spec 030: a channel is private to its creator even inside the project; sharing it with Bia lets her in.
+  expect((await get(`/api/chats/${inProject.id}/messages`, bia)).status).toBe(404)
+  expect((await post(`/api/chats/${inProject.id}/people`, { people: [{ personId: biaId, role: "owner" }] }, bia, "PUT")).status).toBe(404) // not hers to share
+  const shared = await api<{ visibility: string; people: Array<{ personId: string; role: string }> }>(`/api/chats/${inProject.id}/people`, owner, { people: [{ personId: biaId, role: "member" }] }, "PUT")
+  expect(shared.visibility).toBe("shared")
+  expect(shared.people.map((p) => p.role).sort()).toEqual(["member", "owner"])
   expect((await get(`/api/chats/${inProject.id}/messages`, bia)).status).toBe(200)
+  // A member can't change who is in it; an unknown person is refused.
+  expect((await post(`/api/chats/${inProject.id}/people`, { people: [] }, bia, "PUT")).status).toBe(403)
+  expect((await post(`/api/chats/${inProject.id}/people`, { people: [{ personId: "nobody", role: "member" }] }, owner, "PUT")).status).toBe(404)
+  // A member may leave: the list minus only themself (taking anyone else out is still refused).
+  expect((await post(`/api/chats/${inProject.id}/people`, { people: [{ personId: biaId, role: "owner" }] }, bia, "PUT")).status).toBe(403)
+  const left = await api<{ visibility: string }>(`/api/chats/${inProject.id}/people`, bia, { people: shared.people.filter((p) => p.personId !== biaId) }, "PUT")
+  expect(left.visibility).toBe("private")
+  expect((await get(`/api/chats/${inProject.id}/messages`, bia)).status).toBe(404)
+  // A channel created with members is shared from the start.
+  const withBia = await api<{ id: string; visibility: string }>("/api/chats", owner, { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet", people: [biaId] })
+  expect(withBia.visibility).toBe("shared")
+  expect((await get(`/api/chats/${withBia.id}/messages`, bia)).status).toBe(200)
 
   // Personal memory: what the owner keeps about themself never reaches Bia's list.
   await api("/api/memories", owner, { scope: "user", kind: "fact", title: "", text: "The owner drinks green tea" })

@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { registerSecret } from "./observability.ts"
 import { Context, Effect, Layer } from "effect"
 import { Store } from "./db.ts"
+import { LOCAL_ACTOR } from "./access.ts"
 
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE
@@ -27,7 +28,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Effect.gen(function* () {
       const store = yield* Store
       const servers = yield* store.mcpServers()
-      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id))]
+      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id))]
       return yield* Effect.promise(async () => {
         const cache = new Map<string, string>()
         await Promise.all(
@@ -105,8 +106,11 @@ function memoryStore(cache: Map<string, string>, persist: (name: string, value: 
 
 // An MCP server's variables, stored together as JSON.
 export const mcpEnvName = (serverId: string) => `mcp:${serverId}`
-// An OAuth connector's client registration and tokens (oauth.ts).
-export const oauthKey = (serverId: string) => `mcp-oauth:${serverId}`
+// One person's account on a connector (spec 030, D12): each signs in with their own. The one local person keeps the
+// bare server id, the name its tokens always had.
+export const accountKey = (serverId: string, personId: string) => (personId === LOCAL_ACTOR.id ? serverId : `${serverId}@${personId}`)
+// An OAuth connector's client registration and tokens (oauth.ts), one set per person.
+export const oauthKey = (serverId: string, personId: string) => `mcp-oauth:${accountKey(serverId, personId)}`
 export const mcpEnv = (s: SecretStore, serverId: string): Record<string, string> => {
   try {
     return JSON.parse(s.get(mcpEnvName(serverId)) ?? "{}")

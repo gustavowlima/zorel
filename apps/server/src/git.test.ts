@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch } from "./git.ts"
+import { addWorktree, branchFor, branches, checkout, commit, commitDraftPrompt, commitFiles, copyHoldsWork, parsePorcelain, parsePrDraft, push, removeWorktree, status, switchToNewBranch, worktreeSummary } from "./git.ts"
 
 test("branches, checkout, a commit's files and conflicts in a real repository", async () => {
   const dir = mkdtempSync(join(tmpdir(), "zorel-git-branches-"))
@@ -160,4 +160,25 @@ test("an agent's copy holds work only when it has a change or a commit the proje
   // A missing copy is an error, which counts as work: nothing is thrown away on a guess.
   rmSync(copy, { recursive: true, force: true })
   expect(await copyHoldsWork(repo, copy, "zorel/copy-test")).toBe(true)
+})
+
+// Spec 030: a channel worktree's state against its base (the Worktrees tab).
+test("a worktree's summary: ahead, behind, its change counts and a conflict with the base", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-wt-"))
+  const sh = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } })
+  sh(repo, "init", "-q", "-b", "main")
+  writeFileSync(join(repo, "faq.md"), "a\nb\n")
+  sh(repo, "add", ".")
+  sh(repo, "commit", "-qm", "base")
+  const dir = join(repo, "..", `${repo.split("/").pop()}-faq`)
+  sh(repo, "worktree", "add", "-q", "-b", "zorel/faq", dir)
+  writeFileSync(join(dir, "faq.md"), "a\nB\nc\n")
+  sh(dir, "commit", "-qam", "faq")
+  writeFileSync(join(dir, "new.md"), "x\n") // untracked: not in the diff against HEAD
+  let s = await worktreeSummary(repo, dir, "zorel/faq")
+  expect(s).toMatchObject({ base: "main", ahead: 1, behind: 0, files: 1, added: 2, removed: 1, conflict: false })
+  writeFileSync(join(repo, "faq.md"), "a\nZ\n") // main changes the same line: joining would conflict
+  sh(repo, "commit", "-qam", "main moves")
+  s = await worktreeSummary(repo, dir, "zorel/faq")
+  expect(s).toMatchObject({ ahead: 1, behind: 1, conflict: true })
 })

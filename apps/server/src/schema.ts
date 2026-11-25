@@ -114,6 +114,8 @@ export const chats = sqliteTable("chats", {
   agentWorktrees: text("agent_worktrees", { mode: "json" }).$type<Readonly<Record<string, AgentWorktree>>>().notNull().default({}),
   resumeAt: integer("resume_at"), // every route hit its usage limit: the chat continues by itself at this time (null: no)
   hidden: integer({ mode: "boolean" }).notNull().default(false), // a screen's own conversation (the Builder's): not in the chats list
+  // Spec 030: a channel is private (only its creator) or shared (the people in chat_people). Shared only on a team server.
+  visibility: text({ enum: ["private", "shared"] }).notNull().default("private"),
   // A task an agent started (zorel_start_task): the chat its result goes back to, until it does (then null), and
   // the agent that asked (null: the chat's assistant).
   taskOf: text("task_of").references((): AnySQLiteColumn => chats.id, { onDelete: "set null" }),
@@ -123,6 +125,19 @@ export const chats = sqliteTable("chats", {
   parentId: text("parent_id").references((): AnySQLiteColumn => chats.id, { onDelete: "set null" }),
   createdAt: integer("created_at").notNull()
 })
+
+// Spec 030: the people of a shared channel and their role there. Owners join or discard its worktrees and decide a
+// routine's approvals; every member writes and asks its agents for work.
+export const chatPeople = sqliteTable(
+  "chat_people",
+  {
+    chatId: text("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+    personId: text("person_id").notNull(),
+    role: text({ enum: ["owner", "member"] }).notNull(),
+    joinedAt: integer("joined_at").notNull()
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.personId] }), index("chat_people_by_person").on(t.personId)]
+)
 
 export const chatMembers = sqliteTable(
   "chat_members",
@@ -175,6 +190,7 @@ export const messages = sqliteTable(
     outputTokens: integer("output_tokens").notNull().default(0),
     durationMs: integer("duration_ms"), // how long the turn took (the chat's turn summary)
     outside: integer({ mode: "boolean" }).notNull().default(false), // text from outside (webhook, watch): never learned without review
+    authorPersonId: text("author_person_id"), // spec 030: the person who wrote a user message in a shared channel; null: an agent, or before people existed
     at: integer().notNull()
   },
   (t) => [index("messages_by_chat").on(t.chatId, t.at), check("messages_role", sql`${t.role} IN ('user', 'assistant')`)]
@@ -361,7 +377,8 @@ export const approvals = sqliteTable(
     outcome: text({ enum: ["approved", "always", "denied", "expired"] }), // null: open
     reason: text(),
     decidedBy: text("decided_by", { enum: ["user", "rule", "expiry"] }),
-    decidedAt: integer("decided_at")
+    decidedAt: integer("decided_at"),
+    decidedByPerson: text("decided_by_person") // spec 030: who decided it (the person who started the turn, or a channel owner)
   },
   (t) => [index("approvals_open").on(t.outcome, t.chatId), check("approvals_anchor", sql`(${t.turnId} IS NULL) <> (${t.runStepId} IS NULL)`)]
 )
@@ -563,7 +580,8 @@ export const devices = sqliteTable(
     createdAt: integer("created_at").notNull(),
     usedAt: integer("used_at"),
     model: text(), // the phone's model as it reports it ("iPhone 15 Pro"), when it sent one
-    os: text() // the phone's system ("iOS 18.2", "Android 15"), when it sent one
+    os: text(), // the phone's system ("iOS 18.2", "Android 15"), when it sent one
+    pushToken: text("push_token") // spec 030 (D15): its Expo push token, once the phone registered one
   },
   (t) => [index("devices_person").on(t.personId)]
 )
@@ -597,4 +615,22 @@ export const tasks = sqliteTable(
     closedAt: integer("closed_at")
   },
   (t) => [index("tasks_by_chat").on(t.chatId, t.closed, t.createdAt), index("tasks_by_task_chat").on(t.taskChatId)]
+)
+
+// Spec 030 (D11): what the routine "Sugestões das suas contas" found in a person's own connector accounts. Not a task
+// until Iniciar; Ocultar hides it for good (the same source item is never proposed again: unique per owner and item).
+export const suggestions = sqliteTable(
+  "suggestions",
+  {
+    id: text().primaryKey(),
+    ownerId: text("owner_id").notNull(), // only this person sees it
+    connector: text().notNull(), // the connector's name as the person reads it ("Google Agenda")
+    sourceKey: text("source_key").notNull(), // the item it came from (an event id, a file id)
+    title: text().notNull(),
+    detail: text().notNull().default(""),
+    state: text({ enum: ["open", "started", "hidden"] }).notNull().default("open"),
+    taskId: text("task_id"), // the task Iniciar made
+    createdAt: integer("created_at").notNull()
+  },
+  (t) => [unique("suggestions_owner_item").on(t.ownerId, t.connector, t.sourceKey), index("suggestions_by_owner").on(t.ownerId, t.state, t.createdAt)]
 )

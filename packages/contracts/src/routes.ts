@@ -2,6 +2,7 @@
 // sockets are in browser.ts and terminal.ts; the RPC in events.ts. Team, device and sign-in routes on a team server
 // come with the native client's team servers (spec 019 T047).
 import { Schema } from "effect"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 // Any of these routes failing: a code the client translates.
 export const RouteError = Schema.Struct({ error: Schema.String })
@@ -20,6 +21,21 @@ export type WorkspaceImport = typeof WorkspaceImport.Type
 export const TEAM_NAME_MAX = 60
 export const TeamRename = Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(TEAM_NAME_MAX)) })
 export type TeamRename = typeof TeamRename.Type
+
+// GET /api/team (a team server only; served by its own route, not the main Api): who you are, the team's name, its
+// people with their names, and for admins the open invites (their codes were shown once). TeamApi types it for a
+// client (the phone's typed client) without the local server having to serve it.
+export const TeamRole = Schema.Literals(["owner", "admin", "member"])
+export const TeamMember = Schema.Struct({ userId: Schema.String, role: Schema.String, since: Schema.Union([Schema.String, Schema.Number]), name: Schema.String })
+export type TeamMember = typeof TeamMember.Type
+export const TeamView = Schema.Struct({
+  me: Schema.Struct({ id: Schema.String, role: TeamRole }),
+  name: Schema.NullOr(Schema.String),
+  members: Schema.Array(TeamMember),
+  invitations: Schema.Array(Schema.Struct({ id: Schema.String, role: Schema.String, expiresAt: Schema.Number }))
+}).annotate({ identifier: "TeamView" })
+export type TeamView = typeof TeamView.Type
+export const TeamApi = HttpApi.make("team").add(HttpApiGroup.make("team").add(HttpApiEndpoint.get("get", "/api/team", { success: TeamView })))
 
 // GET /api/server: only a team server has it (a local one answers the web app instead). It's open (a device reads it
 // before it has a session), so it says only what a pairing screen needs: whether a first owner is still missing and,

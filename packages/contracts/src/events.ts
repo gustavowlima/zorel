@@ -82,6 +82,7 @@ export const Approval = Schema.Struct({
   id: Id,
   chatId: Id,
   turnId: Schema.NullOr(Id), // null: a routine flow's step asks (runStepId), not a turn
+  personId: Schema.optionalKey(Schema.NullOr(Id)), // spec 030: who started the turn, the one who decides in a shared channel; null: a routine (the channel's owners)
   runStepId: Schema.optional(Schema.NullOr(Id)),
   stepId: Schema.NullOr(Id),
   agentId: Schema.NullOr(Id),

@@ -11,14 +11,14 @@ const server = (id: string): McpServer => ({ id, projectId: null, name: "x", com
 
 test("a refused sign-in marks the server, and new credentials clear it", async () => {
   const hub = new Hub(secrets)
-  await expect(hub.tools(server("s1"))).rejects.toThrow()
-  expect(hub.refused.has("s1")).toBe(true)
+  await expect(hub.tools(server("s1"), "local")).rejects.toThrow()
+  expect(hub.refused("s1", "local")).toBe(true)
   await hub.close("s1") // what changing the token or signing in again does
-  expect(hub.refused.has("s1")).toBe(false)
+  expect(hub.refused("s1", "local")).toBe(false)
 })
 
 test("a server that's down isn't a refused sign-in", async () => {
   const hub = new Hub(secrets)
-  await expect(hub.tools({ ...server("s2"), url: "http://127.0.0.1:9/mcp" })).rejects.toThrow()
-  expect(hub.refused.has("s2")).toBe(false)
+  await expect(hub.tools({ ...server("s2"), url: "http://127.0.0.1:9/mcp" }, "local")).rejects.toThrow()
+  expect(hub.refused("s2", "local")).toBe(false)
 })

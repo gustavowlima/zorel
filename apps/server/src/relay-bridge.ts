@@ -8,6 +8,7 @@
 import { adminCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
+import { isPushToken } from "./push.ts"
 
 const HELLO = 0x01
 const SEALED = 0x03
@@ -37,6 +38,7 @@ export type BridgeKeys = {
   readonly deviceKeyOf: (deviceId: string) => Uint8Array | undefined
   readonly claim: (claim: PairingClaim) => boolean // stores the device when the code is good; false otherwise
   readonly seen?: (deviceId: string) => void // a phone signed in: its last use is now
+  readonly pushToken?: (deviceId: string, token: string) => void // spec 030 (D15): the phone's Expo push token
   readonly signature: (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array) => Promise<Signature>
   readonly serve: (request: Request) => Promise<Response>
   readonly local: { readonly base: string; readonly headers: () => Record<string, string> } // this server's own loopback, with the session secret
@@ -127,6 +129,18 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     return claimed ? json(201, { deviceId: s.claim.deviceId }) : json(403, { error: "code_refused" })
   }
 
+  function pushTokenRequest(r: RelayRequest, deviceId: string): Uint8Array {
+    let token: unknown
+    try {
+      token = (JSON.parse(new TextDecoder().decode(r.body)) as { token?: unknown }).token
+    } catch {
+      return json(400, { error: "bad_token" })
+    }
+    if (!isPushToken(token) || !keys.pushToken) return json(400, { error: "bad_token" })
+    keys.pushToken(deviceId, token)
+    return json(200, { ok: true })
+  }
+
   // The answer to one request the relay forwarded. An empty answer refuses it.
   async function answer(body: Uint8Array): Promise<Uint8Array> {
     const t = now()
@@ -166,6 +180,8 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     // the phone's signature (the lock's proof).
     const verdict = await keys.signature(session.deviceId, request.method, request.path, request.headers, request.body)
     if (verdict === "invalid") return session.channel.seal(json(403, { error: "bad_signature" }))
+    // Spec 030 (D15): the phone registers its push token for itself; only the session knows which device it is.
+    if (request.method === "POST" && request.path === "/relay/push-token") return session.channel.seal(pushTokenRequest(request, session.deviceId))
     // A phone is a member of this computer, not its owner: the admin routes (the rule in server-routes.ts) refuse it,
     // whatever the method, the signature or the body.
     const refused = adminCheck(request.method, request.path.split("?")[0] ?? "/", { role: "member" })

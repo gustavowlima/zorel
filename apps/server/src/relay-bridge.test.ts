@@ -110,6 +110,16 @@ describe("the bridge's answers", () => {
   })
 })
 
+test("a phone registers its push token for its own device only; anything else is refused", async () => {
+  const saved: Array<[string, string]> = []
+  const w = world({ pushToken: (id, token) => saved.push([id, token]) })
+  const channel = await open(w)
+  const send = (token: unknown) => encodeRequest({ method: "POST", path: "/relay/push-token", headers: {}, body: enc.encode(JSON.stringify({ token })) })
+  expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(send("ExponentPushToken[abc-123]"))))!)?.status).toBe(200)
+  expect(decodeResponse(channel.open(await w.bridge.answer(channel.seal(send("not a token"))))!)?.status).toBe(400)
+  expect(saved).toEqual([["phone-1", "ExponentPushToken[abc-123]"]])
+})
+
 describe("the signature of a phone's request", () => {
   test("a request that decides for everyone is refused without the phone's signature", async () => {
     const w = world()

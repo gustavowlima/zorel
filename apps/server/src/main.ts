@@ -1,6 +1,6 @@
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
-import { finishSignIn, forgetsTokens, isSignedIn, startSignIn } from "./oauth.ts"
+import { accountOf, finishSignIn, forgetsTokens, isSignedIn, startSignIn } from "./oauth.ts"
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
 import { Api, ChatNeedsAgentError, CliInstallFailed, LastAgent, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, validateFlow, RoutineInvalid, RoutineQueueFull, TeamHandleTaken, TeamInvalid, DesktopInstallFailed, GitFailed, isTeammate, MAX_ATTACHMENT_BYTES, PreviewFailed, type ToolInfo, UndoConflict, USAGE_DAYS, type UsageSample, WorkspaceInvalid } from "@zorel/contracts"
 import { ApprovalNotFound, ChatNotFound, type ListChanged, ZorelRpc } from "@zorel/contracts/events"
@@ -34,7 +34,7 @@ import { SERVER_KEY, serverIdentity } from "./devices.ts"
 import { PHONE_PORT, RELAY_URL } from "./relay-address.ts"
 import { startPhoneLink } from "./relay-start.ts"
 import { PhoneDevices, PhonePairing, PhoneRevoke, phoneLink } from "./phone-routes.ts"
-import { viewerScope } from "./visibility.ts"
+import { channelPolicy } from "./visibility.ts"
 import { addCliDirsToPath, cliName, cliStates, installCli } from "./cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "./desktop.ts"
 import { installedApps } from "./installed-apps.ts"
@@ -43,7 +43,7 @@ import { checkFolder, computersFor } from "./computer.ts"
 import { isZorel } from "./desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, TelegramChannel, telegramUsers, unpairTelegram } from "./telegram.ts"
 import { Accounts } from "./accounts.ts"
-import { Actor, LOCAL_ACTOR } from "./access.ts"
+import { Actor, LOCAL_ACTOR, People } from "./access.ts"
 import { Actions, Audit, changed } from "./audit.ts"
 import { LoggerLive, redact } from "./observability.ts"
 import { FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning, Runtime, type RuntimeService } from "./runtime.ts"
@@ -56,6 +56,9 @@ import { createRoutineFor, newToken, nextRun } from "./schedule.ts"
 import { INSTALLER, ZOREL, zorelModel } from "./team.ts"
 import { handleClash, holds, invalidMembers, teamHandle } from "./agent-teams.ts"
 import { resultText, Tools } from "./tools.ts"
+import { AgendaGroup } from "./agenda-routes.ts"
+import { SuggestionsGroup } from "./suggestions.ts"
+import { notFound, projectOk, seen, validAgents, visibleRoutines } from "./route-helpers.ts"
 import { billingOf, Pricing } from "./pricing.ts"
 import { clean, measure } from "./storage.ts"
 import { chatFolder, Workspace } from "./workspace.ts"
@@ -75,7 +78,6 @@ const ZOREL_PICKED = "zorelModelPicked" // preference: the person chose Zorel's 
 const ZOREL_EDITABLE = new Set(["model", "accountId", "effort"]) // all that changes on Zorel
 const EXPIRED_SHOWN_MS = 24 * 60 * 60 * 1000 // an unanswered card stays in the Pendências this long, marked expired
 
-const notFound = () => Effect.fail(new HttpApiError.NotFound())
 const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
 // The agents a skill is limited to: each must exist and be a teammate (not archived, not the Builder). Deduplicated.
 const skillAgents = (store: Repository, ids: ReadonlyArray<string> | undefined) =>
@@ -85,7 +87,6 @@ const skillAgents = (store: Repository, ids: ReadonlyArray<string> | undefined) 
     return wanted.every((id) => all.some((a) => a.id === id && isTeammate(a))) ? wanted : undefined
   })
 const found = <A, E, R>(e: Effect.Effect<A | undefined, E, R>) => Effect.flatMap(e, (a) => (a === undefined ? notFound() : Effect.succeed(a)))
-const exists = <A>(e: Effect.Effect<A | undefined>) => Effect.map(e, (a) => a !== undefined)
 
 // The person's last agent can't go (archived or deleted): every chat needs one to answer. One check at a time, so two
 // windows removing the last two can't both pass.
@@ -101,23 +102,6 @@ const lentOk = (paths: ReadonlyArray<string> | undefined) =>
       if (why) return yield* new TeamInvalid({ message: `${path}: ${why}` })
     }
   })
-// What the request's person may see (visibility.ts); locally the one owner sees everything.
-const seen = Effect.gen(function* () {
-  return yield* viewerScope(yield* Actor)
-})
-// The routines whose chats the person sees (their runs, the week, the day's brief).
-const visibleRoutines = Effect.gen(function* () {
-  const store = yield* Store
-  const v = yield* seen
-  const shown = new Set((yield* store.chatAccessAll()).filter((c) => v.chat(c)).map((c) => c.id))
-  return new Set((yield* store.routines()).filter((r) => shown.has(r.chatId)).map((r) => r.id))
-})
-
-// A chat's agents: they exist and are global or from the same project.
-const validAgents = (store: Repository, agentIds: ReadonlyArray<string>, projectId: string | null) =>
-  Effect.forEach(agentIds, store.agent).pipe(Effect.map((as) => as.every((a) => !!a && (a.projectId === null || a.projectId === projectId))))
-// Optional project that, if given, must exist.
-const projectOk = (store: Repository, projectId: string | null) => (projectId ? exists(store.project(projectId)) : Effect.succeed(true))
 
 const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
   Effect.gen(function* () {
@@ -329,7 +313,8 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           // The hidden Builder chats from before Zorel are tidied away (never one opened in the last hour).
           for (const old of yield* store.hiddenChats(payload.projectId, Date.now() - BUILDER_KEEP_MS)) yield* store.removeChat(old.id).pipe(Effect.andThen(runtime.release(old.id)))
           const owners = new Map((yield* store.chatAccessAll()).map((c) => [c.id, c.ownerId]))
-          const direct = (yield* store.chats()).find((c) => c.projectId === payload.projectId && !c.parentId && c.agentIds.length === 1 && c.agentIds[0] === zorel.id && owners.get(c.id) === me)
+          const routineChats = new Set((yield* store.routines()).map((r) => r.chatId)) // a routine's own chat is never the direct chat
+          const direct = (yield* store.chats()).find((c) => c.projectId === payload.projectId && !c.parentId && c.agentIds.length === 1 && c.agentIds[0] === zorel.id && owners.get(c.id) === me && !routineChats.has(c.id))
           return direct ?? (yield* store.createChat({ projectId: payload.projectId, agentIds: [zorel.id], model: zorel.model, ownerId: me, title: ZOREL.name }))
         })
       )
@@ -398,6 +383,9 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         const wt = chat?.agentWorktrees[agentId]
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         if (!chat || !wt || !project?.path) return yield* notFound()
+        // Spec 030 (D7): in a shared channel only its owners join or discard a worktree; the others see it.
+        const access = yield* store.chatAccess(chat.id)
+        if (access && !channelPolicy(access, (yield* Actor).id).mayManageWorktrees) return yield* new GitFailed({ message: "Only the channel's owners can join or discard a worktree." })
         if (runtime.agentBusy(chat.id, agentId)) return yield* new GitFailed({ message: "Wait for this agent to finish." })
         const agent = yield* store.agent(agentId)
         return { chat, project, wt, agent }
@@ -422,14 +410,30 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
         Effect.gen(function* () {
           const v = yield* seen
           const access = new Map((yield* store.chatAccessAll()).map((c) => [c.id, c]))
-          return (yield* store.chats()).filter((c) => v.chat(access.get(c.id) ?? { projectId: c.projectId, ownerId: null }))
+          return (yield* store.chats()).filter((c) => v.chat(access.get(c.id) ?? { projectId: c.projectId, ownerId: null, visibility: c.visibility, people: c.people }))
         })
       )
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* projectOk(store, payload.projectId)) || !(yield* validAgents(store, payload.agentIds, payload.projectId))) return yield* notFound()
           if (!payload.agentIds.length) return yield* new ChatNeedsAgentError()
-          return yield* store.createChat({ ...payload, ownerId: (yield* Actor).id }) // outside a project only its owner sees it
+          const { people = [], ...input } = payload
+          const directory = yield* People
+          if (people.some((id) => !directory.exists(id))) return yield* notFound() // only the team's people (none besides you locally)
+          // Private (only its creator sees it) unless it names other people: then shared with them (spec 030).
+          return yield* store.createChat({ ...input, ownerId: (yield* Actor).id, people: people.map((personId) => ({ personId, role: "member" as const })) })
+        })
+      )
+      .handle("people", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const access = yield* store.chatAccess(params.id)
+          const v = yield* seen
+          if (!access || !v.chat(access)) return yield* notFound()
+          if (!channelPolicy(access, (yield* Actor).id).mayEditPeople(payload.people)) return yield* new HttpApiError.Forbidden()
+          const directory = yield* People
+          if (payload.people.some((p) => !directory.exists(p.personId))) return yield* notFound()
+          yield* store.setChatPeople(params.id, payload.people)
+          return yield* found(store.chat(params.id))
         })
       )
       .handle("update", ({ params, payload }) =>
@@ -450,6 +454,18 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
           // The level agents work at is a security choice: it leaves a record, like the same choice on an agent.
           if (payload.access !== undefined && payload.access !== chat.access) yield* audit.record(Actions.chatAccessChanged, { target: { id: chat.id, name: chat.title }, ...changed(chat, updated, ["access"] as const) })
           return updated
+        })
+      )
+      // Spec 030: the channel's worktrees (its own folder, then each agent's) with their state against the base.
+      .handle("worktrees", ({ params }) =>
+        Effect.gen(function* () {
+          const chat = yield* store.chat(params.id)
+          const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
+          if (!chat || !project?.path) return yield* notFound()
+          const repo = project.path
+          const own = chat.worktree ? [{ agentId: null, path: chat.worktree, branch: (yield* Effect.promise(() => Git.status(chat.worktree!))).branch ?? "" }] : []
+          const agents = Object.entries(chat.agentWorktrees).map(([agentId, w]) => ({ agentId, path: w.path, branch: w.branch }))
+          return yield* Effect.forEach([...own, ...agents], (w) => Effect.promise(() => Git.worktreeSummary(repo, w.path, w.branch).then((s) => ({ ...w, ...s }))), { concurrency: 4 })
         })
       )
       .handle("remove", ({ params }) =>
@@ -925,7 +941,7 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const merged = env && mergeMcpEnv(mcpEnv(secrets, params.id), env) // "" keeps the stored value (see mergeMcpEnv)
           yield* Effect.promise(async () => {
             await hub.close(params.id) // the open client may still use the old address or command; the next call connects again
-            if (forgetsTokens(before, next)) await secrets.set(oauthKey(params.id), "")
+            if (forgetsTokens(before, next)) await secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
             if (merged) await secrets.set(mcpEnvName(params.id), Object.keys(merged).length ? JSON.stringify(merged) : "")
           })
           const after = yield* found(store.updateMcpServer(params.id, { ...payload, ...(merged && { envKeys: Object.keys(merged) }) }))
@@ -939,16 +955,16 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           yield* Effect.promise(async () => {
             await hub.close(params.id)
             await secrets.set(mcpEnvName(params.id), "")
-            await secrets.set(oauthKey(params.id), "")
+            await secrets.set(oauthKey(params.id, LOCAL_ACTOR.id), "")
           })
           yield* store.removeMcpServer(params.id)
           if (server) yield* audit.record(Actions.mcpRemoved, { target: server })
         })
       )
       .handle("inspect", ({ params }) =>
-        Effect.flatMap(found(store.mcpServer(params.id)), (server) =>
+        Effect.flatMap(Effect.all([found(store.mcpServer(params.id)), Actor]), ([server, me]) =>
           Effect.promise(() =>
-            hub.tools(server).then(
+            hub.tools(server, me.id).then(
               (tools) => ({ tools: tools.map(({ name, description, cls }): ToolInfo => ({ name, description, cls })), error: null }),
               (e: unknown) => ({ tools: [], error: e instanceof Error ? e.message : String(e) })
             )
@@ -960,16 +976,27 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const server = yield* found(store.mcpServer(params.id))
           if (server.auth !== "oauth" || !server.url) return yield* new HttpApiError.BadRequest()
           const url = server.url
-          const authorizeUrl = yield* Effect.tryPromise(() => startSignIn(secrets, server.id, url)).pipe(
+          const me = (yield* Actor).id // each person signs in with their own account (spec 030)
+          const authorizeUrl = yield* Effect.tryPromise(() => startSignIn(secrets, server.id, url, me)).pipe(
             Effect.tapError((e) => Effect.logWarning("oauth sign-in failed", server.name, e)),
             Effect.mapError(() => new HttpApiError.BadRequest())
           )
-          yield* Effect.promise(() => hub.close(server.id))
+          yield* Effect.promise(() => hub.close(server.id, me))
           return { authorizeUrl }
         })
       )
+      // The signed-in person's own accounts (spec 030): which connectors they signed in to, with the account's e-mail.
       .handle("signedIn", () =>
-        store.mcpServers().pipe(Effect.map((all) => ({ signedIn: all.filter((s) => s.auth === "oauth" && isSignedIn(secrets, s.id)).map((s) => s.id), refused: all.filter((s) => hub.refused.has(s.id)).map((s) => s.id) })))
+        Effect.gen(function* () {
+          const me = (yield* Actor).id
+          const all = yield* store.mcpServers()
+          const mine = all.filter((s) => s.auth === "oauth" && isSignedIn(secrets, s.id, me))
+          const accounts = Object.fromEntries(mine.flatMap((s) => {
+            const email = accountOf(secrets, s.id, me)
+            return email ? [[s.id, email] as const] : []
+          }))
+          return { signedIn: mine.map((s) => s.id), refused: all.filter((s) => hub.refused(s.id, me)).map((s) => s.id), accounts }
+        })
       )
       // A device approves only with its signature (spec 014 FR-014): its signed route (devices.ts), or this one with the
       // generic signature (capabilities.ts). Unsigned it answers as missing, like the socket's decide, so a stolen
@@ -987,9 +1014,10 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
           const server = yield* found(store.mcpServer(params.id))
           const agent = yield* found(store.agent(query.agentId))
           const perms = permissionsOf(agent)
+          const connectors = hub.as((yield* Actor).id)
           return yield* Effect.promise(() =>
-            hub.tools(server).then(
-              (tools) => ({ tools: tools.map((t) => ({ name: t.name, description: t.description, cls: t.cls, inputSchema: t.inputSchema, ...(t.outputSchema && { outputSchema: t.outputSchema }), state: toolState(server, hub.refused.has(server.id), t, perms) })), error: null }),
+            connectors.tools(server).then(
+              (tools) => ({ tools: tools.map((t) => ({ name: t.name, description: t.description, cls: t.cls, inputSchema: t.inputSchema, ...(t.outputSchema && { outputSchema: t.outputSchema }), state: toolState(server, connectors.refused(server.id), t, perms) })), error: null }),
               (e: unknown) => ({ tools: [], error: e instanceof Error ? e.message : String(e) })
             )
           )
@@ -1000,9 +1028,10 @@ const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
         Effect.gen(function* () {
           const server = yield* found(store.mcpServer(params.id))
           if (!server.enabled) return yield* new HttpApiError.BadRequest()
-          const tool = (yield* Effect.tryPromise(() => hub.tools(server)).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))).find((t) => t.name === payload.tool)
+          const connectors = hub.as((yield* Actor).id)
+          const tool = (yield* Effect.tryPromise(() => connectors.tools(server)).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))).find((t) => t.name === payload.tool)
           if (tool?.cls !== "read") return yield* new HttpApiError.BadRequest()
-          const res = yield* Effect.tryPromise(() => hub.call(server, tool.name, { ...payload.args })).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
+          const res = yield* Effect.tryPromise(() => connectors.call(server, tool.name, { ...payload.args })).pipe(Effect.mapError(() => new HttpApiError.BadRequest()))
           return res.isError ? [] : optionsOf(resultText(res)).slice(0, 500)
         })
       )
@@ -1362,8 +1391,13 @@ const RpcHandlers = ZorelRpc.toLayer(
         Effect.gen(function* () {
           const a = (yield* store.openApprovals()).find((x) => x.id === p.approvalId)
           if (a && !(yield* visibleIds).has(a.chatId)) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
-          if ((yield* Actor).device) return yield* new ApprovalNotFound({ approvalId: p.approvalId }) // a device approves only signed (spec 014 FR-014)
-          return yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides)
+          const actor = yield* Actor
+          if (actor.device) return yield* new ApprovalNotFound({ approvalId: p.approvalId }) // a device approves only signed (spec 014 FR-014)
+          // Spec 030: in a shared channel only the person who started the turn decides; a routine's, the channel's owners.
+          const access = a && (yield* store.chatAccess(a.chatId))
+          if (access && !channelPolicy(access, actor.id).mayDecide(a.personId)) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
+          yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides)
+          yield* store.setApprovalDecider(p.approvalId, actor.id)
         }),
       subscribeChat: (p) => Stream.unwrap(reach(p.chatId).pipe(Effect.as(runtime.subscribeChat(p.chatId)))),
       subscribeStatus: () => Stream.unwrap(Effect.map(sees, (can) => runtime.subscribeStatus.pipe(Stream.filterEffect((s) => can(s.chatId))))),
@@ -1451,7 +1485,7 @@ const OAuthCallback = HttpRouter.add(
     const secrets = yield* Secrets
     const { hub } = yield* Tools
     return yield* Effect.tryPromise(() => finishSignIn(secrets, state, code, (id) => Effect.runPromise(store.mcpServer(id)).then((s) => s?.url ?? undefined))).pipe(
-      Effect.tap((id) => Effect.promise(() => hub.close(id))),
+      Effect.tap(({ serverId, personId }) => Effect.promise(() => hub.close(serverId, personId))),
       Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
       Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
     )
@@ -1648,6 +1682,7 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
       })
     const settingsOk = (agentProjectId: string | null, s: { lookFirst?: boolean | undefined; watch?: unknown; webhook?: unknown; delivery?: RoutineDelivery | undefined }) =>
       Effect.gen(function* () {
+        const me = (yield* Actor).id
         if (s.lookFirst && !s.watch && !s.webhook) return yield* Effect.fail(new RoutineInvalid({ message: "Look first works with a watched connector or the webhook." }))
         const pageId = s.delivery?.pageId
         if (s.delivery?.channels.includes("page") && !pageId) return yield* Effect.fail(new RoutineInvalid({ message: "Pick the page to update." }))
@@ -1661,7 +1696,7 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         for (const d of s.delivery?.connectors ?? []) {
           const server = yield* store.mcpServer(d.serverId)
           if (!server) return yield* Effect.fail(new RoutineInvalid({ message: "That connector isn't here anymore." }))
-          const tools = yield* Effect.promise(() => hub.tools(server).catch(() => undefined))
+          const tools = yield* Effect.promise(() => hub.tools(server, me).catch(() => undefined))
           if (!tools) continue
           const tool = tools.find((x) => x.name === d.tool)
           if (!tool || tool.cls === "read") return yield* Effect.fail(new RoutineInvalid({ message: `${server.name} has no tool ${d.tool} that posts.` }))
@@ -1674,6 +1709,7 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
     // there and its fixed inputs fit. A connector that doesn't answer now isn't held against the save.
     const flowOk = (graph: FlowGraph) =>
       Effect.gen(function* () {
+        const me = (yield* Actor).id
         const checked = validateFlow(graph)
         if (!checked.ok) return yield* Effect.fail(new FlowInvalid({ message: checked.problem, ...(checked.nodeId && { nodeId: checked.nodeId }), ...(checked.field && { field: checked.field }) }))
         for (const n of graph.nodes) {
@@ -1681,7 +1717,7 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           if (!c) continue
           const server = yield* store.mcpServer(c.serverId)
           if (!server) return yield* Effect.fail(new FlowInvalid({ message: "That connector isn't here anymore.", nodeId: n.id, field: "serverId" }))
-          const tools = yield* Effect.promise(() => hub.tools(server).catch(() => undefined))
+          const tools = yield* Effect.promise(() => hub.tools(server, me).catch(() => undefined))
           if (!tools) continue
           const tool = tools.find((t) => t.name === c.tool)
           if (!tool) return yield* Effect.fail(new FlowInvalid({ message: `${server.name} has no tool ${c.tool}.`, nodeId: n.id, field: "tool" }))
@@ -1896,7 +1932,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
-    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, PagesGroup, WorkspaceGroup])),
+    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup])),
     RoutineScheduler,
     TelegramChannel,
     RpcRoute,
@@ -2054,3 +2090,4 @@ const fileSkillsWith = (pref: string | undefined) => {
   const on = new Map(pickedEntries(pref).map((e) => [e.path, e.agents]))
   return discovered().map((s) => ({ path: s.path, name: s.name, description: s.description, source: s.source, ...(s.plugin && { plugin: s.plugin }), enabled: on.has(s.path), agents: on.get(s.path) ?? [] }))
 }
+

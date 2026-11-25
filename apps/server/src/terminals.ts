@@ -180,7 +180,11 @@ export const TerminalSocket = HttpRouter.add(
     if (!s) {
       if (live() >= MAX_TERMINALS) return HttpServerResponse.jsonUnsafe({ error: "too_many_terminals" }, { status: 429 })
       const project = projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined)
-      const cwd = workspace.cwdOf(chat.id, project)
+      // `agent`: a shell in that agent's worktree of this channel (spec 030 "Abrir no Terminal"); only its own copies.
+      const agent = q.get("agent")
+      const wt = agent ? chat.agentWorktrees[agent] : undefined
+      if (agent && !wt) return HttpServerResponse.jsonUnsafe({ error: "worktree_not_found" }, { status: 404 })
+      const cwd = wt?.path ?? workspace.cwdOf(chat.id, project)
       const script = q.get("run")
       const line = script ? runLine(cwd, script) : undefined
       if (script && !line) return HttpServerResponse.jsonUnsafe({ error: "script_not_found" }, { status: 404 })

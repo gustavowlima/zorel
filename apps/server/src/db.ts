@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chats, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, turns, tasks } from "./schema.ts"
+import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chatPeople, chats, devices, mcpServers, memories, messages, preferences, projects, providerAccounts, steps, suggestions, turns, tasks } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -241,6 +241,7 @@ export const repository = (db: Db, pagesDir?: string) => {
       if (!rows.length) return [] as Chat[]
       const ids = rows.map((c) => c.id)
       const ms = yield* db.select().from(chatMembers).where(inArray(chatMembers.chatId, ids)).orderBy(asc(chatMembers.position))
+      const people = yield* db.select().from(chatPeople).where(inArray(chatPeople.chatId, ids)).orderBy(asc(chatPeople.joinedAt))
       const last = yield* db
         .select({ chatId: messages.chatId, text: messages.text, at: messages.at, role: messages.role, agentId: messages.agentId })
         .from(messages)
@@ -250,6 +251,7 @@ export const repository = (db: Db, pagesDir?: string) => {
         return {
           ...c,
           agentIds: ms.filter((m) => m.chatId === c.id).map((m) => m.agentId),
+          people: people.filter((p) => p.chatId === c.id).map((p) => ({ personId: p.personId, role: p.role })),
           preview: l ? l.text.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS) || null : null,
           // Who wrote the preview ("Ana: …"): the agent of a reply; null for the person's own message or none.
           previewAgentId: l?.role === "assistant" ? (l.agentId ?? null) : null,
@@ -263,6 +265,18 @@ export const repository = (db: Db, pagesDir?: string) => {
       yield* tx.delete(chatMembers).where(eq(chatMembers.chatId, chatId))
       const unique = [...new Set(agentIds)]
       if (unique.length) yield* tx.insert(chatMembers).values(unique.map((agentId, position) => ({ chatId, agentId, position })))
+    })
+  // Spec 030: a channel's people. With anyone besides its creator it is shared; with nobody else, private (the
+  // visibility is derived here, never sent). The creator stays an owner whatever the list says.
+  const setPeople = (tx: Pick<Db, "delete" | "insert" | "update">, chatId: string, creator: string | null, people: ReadonlyArray<{ personId: string; role: "owner" | "member" }>) =>
+    Effect.gen(function* () {
+      const list = new Map(people.map((p) => [p.personId, p.role]))
+      if (creator) list.set(creator, "owner")
+      const shared = [...list.keys()].some((id) => id !== creator)
+      const at = now()
+      yield* tx.delete(chatPeople).where(eq(chatPeople.chatId, chatId))
+      if (shared) yield* tx.insert(chatPeople).values([...list].map(([personId, role]) => ({ chatId, personId, role, joinedAt: at })))
+      yield* tx.update(chats).set({ visibility: shared ? "shared" : "private" }).where(eq(chats.id, chatId))
     })
   const setTeamMembers = (tx: Pick<Db, "delete" | "insert">, teamId: string, agentIds: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -738,13 +752,14 @@ export const repository = (db: Db, pagesDir?: string) => {
         )
       ),
     chat,
-    createChat: (input: { projectId: string | null; agentIds: ReadonlyArray<string>; model: string; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; hidden?: boolean | undefined; title?: string | undefined; taskOf?: string | null | undefined; taskBy?: string | null | undefined; parentId?: string | null | undefined; ownerId?: string | null | undefined }) =>
+    createChat: (input: { projectId: string | null; agentIds: ReadonlyArray<string>; model: string; modelPinned?: boolean | undefined; accountId?: string | null | undefined; effort?: Effort | null | undefined; access?: Access | null | undefined; hidden?: boolean | undefined; title?: string | undefined; taskOf?: string | null | undefined; taskBy?: string | null | undefined; parentId?: string | null | undefined; ownerId?: string | null | undefined; people?: ReadonlyArray<{ personId: string; role: "owner" | "member" }> | undefined }) =>
       Effect.gen(function* () {
         const id = crypto.randomUUID()
         yield* db.transaction((tx) =>
           Effect.gen(function* () {
             yield* tx.insert(chats).values({ id, projectId: input.projectId, title: input.title ?? "New chat", model: input.model, modelPinned: input.modelPinned ?? false, accountId: input.accountId ?? null, effort: input.effort ?? null, access: input.access ?? null, hidden: input.hidden ?? false, taskOf: input.taskOf ?? null, taskBy: input.taskBy ?? null, parentId: input.parentId ?? null, ownerId: input.ownerId ?? null, createdAt: now() })
             yield* setMembers(tx, id, input.agentIds)
+            if (input.people?.length) yield* setPeople(tx, id, input.ownerId ?? null, input.people) // spec 030: shared from the start
           })
         )
         return (yield* chat(id))!
@@ -790,14 +805,49 @@ export const repository = (db: Db, pagesDir?: string) => {
           .where(eq(tasks.id, id))
           .pipe(Effect.map((rows) => (rows[0] ? taskView(rows[0]) : undefined)))
       ),
-    // A hand-off's report came back: its outcome on the open task. "done" closes it; partial and blocked keep it open.
+    // ---------- suggestions (spec 030) ----------
+    // A suggestion for a person; the same item again (open, started or hidden) is ignored. Answers whether it was new.
+    addSuggestion: (input: { ownerId: string; connector: string; sourceKey: string; title: string; detail: string }) =>
+      orDie(
+        db
+          .insert(suggestions)
+          .values({ id: crypto.randomUUID(), ...input, state: "open", taskId: null, createdAt: now() })
+          .onConflictDoNothing()
+          .returning({ id: suggestions.id })
+          .pipe(Effect.map((rows) => rows.length > 0))
+      ),
+    // A person's open suggestions, newest first, the five the Hoje list shows.
+    suggestionsOf: (ownerId: string) =>
+      orDie(
+        db
+          .select({ id: suggestions.id, connector: suggestions.connector, title: suggestions.title, detail: suggestions.detail, state: suggestions.state, taskId: suggestions.taskId, createdAt: suggestions.createdAt })
+          .from(suggestions)
+          .where(and(eq(suggestions.ownerId, ownerId), eq(suggestions.state, "open")))
+          .orderBy(desc(suggestions.createdAt))
+          .limit(5)
+      ),
+    suggestion: (id: string) => orDie(db.select().from(suggestions).where(eq(suggestions.id, id)).pipe(Effect.map(first))),
+    setSuggestion: (id: string, set: { state: "started" | "hidden"; taskId?: string | null | undefined }) => orDie(db.update(suggestions).set(set).where(eq(suggestions.id, id)).pipe(Effect.asVoid)),
+    // A hand-off's report came back: its outcome on the open task. The task stays open whatever the outcome: "done" puts
+    // it in Sua vez until the person reviews it and closes it (spec 030, D8). Answers the chats the reported open tasks
+    // live in (D15: their owner hears "Sua vez").
     reportTask: (taskChatId: string, outcome: "done" | "partial" | "blocked") =>
       orDie(
-        Effect.gen(function* () {
-          const at = now()
-          const set = outcome === "done" ? { outcome, closed: "done" as const, closedAt: at, updatedAt: at } : { outcome, updatedAt: at }
-          yield* db.update(tasks).set(set).where(and(eq(tasks.taskChatId, taskChatId), isNull(tasks.closed)))
-        })
+        db
+          .update(tasks)
+          .set({ outcome, updatedAt: now() })
+          .where(and(eq(tasks.taskChatId, taskChatId), isNull(tasks.closed)))
+          .returning({ chatId: tasks.chatId })
+          .pipe(Effect.map((rows) => rows.map((r) => r.chatId)))
+      ),
+    // Spec 030 (D15): the push tokens of a person's active phones.
+    pushTokens: (personId: string) =>
+      orDie(
+        db
+          .select({ token: devices.pushToken })
+          .from(devices)
+          .where(and(eq(devices.personId, personId), eq(devices.state, "active"), eq(devices.kind, "phone"), isNotNull(devices.pushToken)))
+          .pipe(Effect.map((rows) => rows.map((r) => r.token!)))
       ),
     setTaskTitle: (id: string, title: string) => orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
     // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
@@ -1278,8 +1328,32 @@ export const repository = (db: Db, pagesDir?: string) => {
       orDie(db.insert(turns).values({ id: crypto.randomUUID(), ...input, state: "queued", createdAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
     // ---------- who sees what (spec 014) ----------
     // A chat's owner and project, for the visibility checks (not part of the Chat contract: the server decides).
-    chatAccess: (id: string) => orDie(db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId }).from(chats).where(eq(chats.id, id)).pipe(Effect.map(first))),
-    chatAccessAll: () => orDie(db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId }).from(chats)),
+    // What decides who sees a chat (visibility.ts): its project, its creator, and for a shared channel its people.
+    chatAccess: (id: string) =>
+      orDie(
+        Effect.gen(function* () {
+          const c = first(yield* db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId, visibility: chats.visibility }).from(chats).where(eq(chats.id, id)))
+          if (!c) return undefined
+          const people = yield* db.select({ personId: chatPeople.personId, role: chatPeople.role }).from(chatPeople).where(eq(chatPeople.chatId, id))
+          return { ...c, people }
+        })
+      ),
+    chatAccessAll: () =>
+      orDie(
+        Effect.gen(function* () {
+          const rows = yield* db.select({ id: chats.id, projectId: chats.projectId, ownerId: chats.ownerId, visibility: chats.visibility }).from(chats)
+          const people = yield* db.select({ chatId: chatPeople.chatId, personId: chatPeople.personId, role: chatPeople.role }).from(chatPeople)
+          return rows.map((c) => ({ ...c, people: people.filter((p) => p.chatId === c.id).map(({ personId, role }) => ({ personId, role })) }))
+        })
+      ),
+    // Spec 030: a channel's whole list of people (setPeople derives its visibility).
+    setChatPeople: (chatId: string, people: ReadonlyArray<{ personId: string; role: "owner" | "member" }>) =>
+      orDie(
+        Effect.gen(function* () {
+          const row = first(yield* db.select({ ownerId: chats.ownerId }).from(chats).where(eq(chats.id, chatId)))
+          if (row) yield* db.transaction((tx) => setPeople(tx, chatId, row.ownerId, people))
+        })
+      ),
     projectsOf: (personId: string) => orDie(db.select({ projectId: projectMembers.projectId }).from(projectMembers).where(eq(projectMembers.personId, personId)).pipe(Effect.map((r) => r.map((x) => x.projectId)))),
     // What a chat runs next: your own messages (depth 0) before the replies that agents handed to one another (depth > 0),
     // each group in order of arrival. A message of yours never waits behind a chain it didn't start.
@@ -1354,15 +1428,18 @@ export const repository = (db: Db, pagesDir?: string) => {
           .returning()
           .pipe(Effect.map((r) => (r[0] ? toApproval(r[0]) : undefined)))
       ),
+    // With who started each turn (spec 030): in a shared channel only that person decides.
     openApprovals: (chatId?: string) =>
       orDie(
         db
-          .select()
+          .select({ a: approvals, personId: turns.personId })
           .from(approvals)
+          .leftJoin(turns, eq(turns.id, approvals.turnId))
           .where(chatId ? and(isNull(approvals.outcome), eq(approvals.chatId, chatId)) : isNull(approvals.outcome))
           .orderBy(asc(approvals.createdAt))
-          .pipe(Effect.map((r) => r.map(toApproval)))
+          .pipe(Effect.map((r) => r.map(({ a, personId }) => ({ ...toApproval(a), personId: personId ?? null }))))
       ),
+    setApprovalDecider: (id: string, personId: string) => orDie(db.update(approvals).set({ decidedByPerson: personId }).where(eq(approvals.id, id)).pipe(Effect.asVoid)),
     // The cards that ended unanswered since `since` (the Pendências keep them a day: "Expired at 14:05, nothing was done").
     expiredApprovals: (since: number) =>
       orDie(

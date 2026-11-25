@@ -13,6 +13,7 @@ import type { McpServer, ToolInfo } from "@zorel/contracts"
 import { Context, Effect, Layer } from "effect"
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
 import { McpOAuth } from "./oauth.ts"
+import { LOCAL_ACTOR } from "./access.ts"
 import { mcpEnv, Secrets, type SecretStore } from "./secrets.ts"
 
 const CONNECT_MS = 20_000
@@ -139,18 +140,37 @@ export interface RemoteTool extends ToolInfo {
   readonly outputSchema?: Record<string, unknown> | undefined // spec 013: the shape of its result, when declared
 }
 
+// One person's view of the connectors (spec 030): their own sign-ins, never anyone else's.
+export interface ConnectorView {
+  tools(s: McpServer): Promise<RemoteTool[]>
+  call(s: McpServer, name: string, args: Record<string, unknown>): Promise<CallToolResult>
+  refused(serverId: string): boolean
+}
+
 export class Hub {
-  private clients = new Map<string, Promise<Client>>()
+  // server id → person id → client. A connector without sign-in has one client for everyone (the local person's slot).
+  private clients = new Map<string, Map<string, Promise<Client>>>()
   private pids = new Map<string, number>() // local (stdio) servers' processes
-  // Servers that refused the stored sign-in (token revoked or expired, refresh failed): Settings asks to reconnect.
-  readonly refused = new Set<string>()
+  // server id → the people whose stored sign-in it refused (token revoked or expired, refresh failed): Settings asks
+  // them to reconnect.
+  private refusedBy = new Map<string, Set<string>>()
   // Servers with a client open now (a local one is a process of its own).
-  connected = () => [...this.clients.keys()]
+  connected = () => [...this.clients].filter(([, people]) => people.size).map(([id]) => id)
+  refused = (serverId: string, personId: string) => this.refusedBy.get(serverId)?.has(personId) ?? false
+  as = (personId: string): ConnectorView => ({
+    tools: (s) => this.tools(s, personId),
+    call: (s, name, args) => this.call(s, name, args, personId),
+    refused: (serverId) => this.refused(serverId, personId)
+  })
   pidOf = (id: string) => this.pids.get(id)
   constructor(private secrets: SecretStore) {}
 
-  private connect(s: McpServer): Promise<Client> {
-    const cached = this.clients.get(s.id)
+  // One client per server and, for a sign-in connector, per person: a turn uses the accounts of whoever asked (spec 030).
+  private connect(s: McpServer, personId: string): Promise<Client> {
+    const who = s.auth === "oauth" ? personId : LOCAL_ACTOR.id
+    const people = this.clients.get(s.id) ?? new Map<string, Promise<Client>>()
+    this.clients.set(s.id, people)
+    const cached = people.get(who)
     if (cached) return cached
     const p = (async () => {
       const client = new Client({ name: "zorel", version: "0.1.0" })
@@ -158,24 +178,24 @@ export class Hub {
       const transport = s.url
         ? new StreamableHTTPClientTransport(new URL(s.url), {
             requestInit: { headers: env }, // http: variables become headers (e.g. Authorization)
-            ...(s.auth === "oauth" && { authProvider: new McpOAuth(this.secrets, s.id) }) // signed in through the browser; refreshed here
+            ...(s.auth === "oauth" && { authProvider: new McpOAuth(this.secrets, s.id, who) }) // signed in through the browser; refreshed here
           })
         : new StdioClientTransport({ command: s.command, args: [...s.args], env: { ...getDefaultEnvironment(), ...env }, stderr: "ignore" })
       await client.connect(transport, { timeout: CONNECT_MS })
       if ("pid" in transport && transport.pid) this.pids.set(s.id, transport.pid)
-      this.refused.delete(s.id)
+      this.refusedBy.get(s.id)?.delete(who)
       return client
     })()
     p.catch((e: unknown) => {
-      this.clients.delete(s.id)
-      if (e instanceof UnauthorizedError || (e as { code?: unknown })?.code === 401) this.refused.add(s.id)
+      people.delete(who)
+      if (e instanceof UnauthorizedError || (e as { code?: unknown })?.code === 401) this.refusedBy.set(s.id, (this.refusedBy.get(s.id) ?? new Set()).add(who))
     })
-    this.clients.set(s.id, p)
+    people.set(who, p)
     return p
   }
 
-  async tools(s: McpServer): Promise<RemoteTool[]> {
-    const client = await this.connect(s)
+  async tools(s: McpServer, personId: string): Promise<RemoteTool[]> {
+    const client = await this.connect(s, personId)
     const listed: Array<Awaited<ReturnType<Client["listTools"]>>["tools"][number]> = []
     let cursor: string | undefined
     do {
@@ -191,17 +211,24 @@ export class Hub {
   // tools/call as is: the SDK's callTool also checks the result against the tool's outputSchema and throws
   // InvalidParams when it doesn't fit, after the tool ran. A routine's write (spec 013) reads InvalidParams as "refused
   // before running", so every protocol error here must be the server's own.
-  async call(s: McpServer, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    const client = await this.connect(s)
+  async call(s: McpServer, name: string, args: Record<string, unknown>, personId: string): Promise<CallToolResult> {
+    const client = await this.connect(s, personId)
     return (await client.request({ method: "tools/call", params: { name, arguments: args } }, CallToolResultSchema, { timeout: CALL_MS })) as CallToolResult
   }
 
-  async close(id: string) {
-    const c = this.clients.get(id)
-    this.clients.delete(id)
-    this.refused.delete(id) // new credentials: try again before saying it's refused
-    this.pids.delete(id)
-    await c?.then((x) => x.close()).catch(() => {})
+  // Closes every client of a server (all the people's), or one person's sign-in only.
+  async close(id: string, personId?: string) {
+    const people = this.clients.get(id)
+    const who = personId ? [personId] : [...new Set([...(people?.keys() ?? []), ...(this.refusedBy.get(id) ?? [])])]
+    if (!personId) this.pids.delete(id)
+    await Promise.all(
+      who.map(async (p) => {
+        const c = people?.get(p)
+        people?.delete(p)
+        this.refusedBy.get(id)?.delete(p) // new credentials: try again before saying it's refused
+        await c?.then((x) => x.close()).catch(() => {})
+      })
+    )
   }
 
   closeAll = () => Promise.all([...this.clients.keys()].map((id) => this.close(id)))

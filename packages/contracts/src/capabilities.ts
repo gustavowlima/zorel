@@ -39,6 +39,12 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/today/read", "work"],
   ["POST", "/api/chats", chatAccess], // project, agents, model; with its own access, account or backups: global
   ["PATCH", "/api/tasks/:id", "work"], // closing or reopening a task is the person's own choice; no turn stops (spec 027)
+  ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
+  ["POST", "/api/suggestions/:id/hide", "work"],
+  ["PUT", "/api/suggestions/setting", "decide"], // turns on a routine that runs later, unwatched (as POST /api/routines)
+  ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
+  ["POST", "/api/agenda/meetings", "decide"], // writes to the person's calendar and invites other people (spec 031)
+  ["PATCH", "/api/agenda/meetings/:id", "decide"],
   ["PATCH", "/api/chats/:id", chatAccess], // title, model, members; its agents' access, account or backups: global
   ["PUT", "/api/chats/order", "work"],
   ["PUT", "/api/projects/order", "work"],
