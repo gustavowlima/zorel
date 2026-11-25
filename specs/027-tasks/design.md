@@ -1,6 +1,6 @@
 # 027 — Tasks in progress (global screen + per chat)
 
-Prototype: `specs/027-tasks/prototype.html` (open in a browser; tabs switch between the screens and states).
+Prototype: Doop canvas QCZDK_vZug, page "Canais e tarefas (027)" (https://design.beyondthebytes.com.br/c/QCZDK_vZug?page=3eYoMLTldV).
 
 ## Goal
 
@@ -24,6 +24,11 @@ A **task** is one piece of work given to one agent, with a start and an end. It 
 |---|---|---|
 | Hand-off | `zorel_start_task` (already a child chat: `parentId`, `taskBy`) | the task's first line, cut at 80 chars |
 | Plan | new tool `zorel_task` (create / update / close), used by the lead instead of the status table | given by the agent |
+| Suggestion | a connector has something for the person (a meeting to prepare, a file to review, a Notion page to finish), found by the agent | the suggestion's text |
+
+A **suggestion** is not a task. It lives in the Hoje list with `Iniciar` and `Ocultar` until the person starts it; `Iniciar`
+creates a hand-off task whose origin is the suggestion (its source link stays on the row). `Ocultar` removes it for good
+and it doesn't come back for the same source item. Suggestions never count in the nav badge.
 
 An @mention alone does **not** create a task (too noisy: every reply mentions someone). The lead registers the planned
 items with `zorel_task`, so the board replaces its table. The Tech Leader instructions change to: "Track hand-offs with
@@ -42,22 +47,152 @@ What is stored vs. derived (so nothing goes stale):
 |---|---|---|---|---|---|
 | 1 | Needs you | an approval or question of the agent waits on the person | Precisa de você | Needs you | `warning` |
 | 2 | Blocked | last report `blocked`, still open | Bloqueada | Blocked | `danger` |
-| 3 | Working | the agent has a running turn in the task's chat | Trabalhando | Working | `accent` (Loader) |
-| 4 | Waiting on agent | the agent waits on a teammate (`ChatStatus.waits`) | Aguardando {agent} | Waiting on {agent} | `text_muted` |
-| 5 | Queued | open, nothing running, no report or report `partial` | Na fila | Queued | `text_dim` |
-| — | Done | closed with `done` (shown only under "Concluídas") | Concluída | Done | `success` |
+| 3 | Your turn | the agent reported `done` and the person hasn't reviewed it yet (see Closing) | Sua vez | Your turn | `accent` |
+| 4 | Working | the agent has a running turn in the task's chat | Trabalhando | Working | `accent` (Loader) |
+| 5 | Waiting on agent | the agent waits on a teammate (`ChatStatus.waits`) | Aguardando {agent} | Waiting on {agent} | `text_muted` |
+| 6 | Queued | open, nothing running, no report or report `partial` | Na fila | Queued | `text_dim` |
+| — | Done | closed by the person after review (shown only under "Concluídas") | Concluída | Done | `success` |
 
-Closing: a `done` report closes a hand-off task by itself. `partial` and `blocked` keep it open. Planned tasks close
-with `zorel_task close` or the row's menu ("Marcar como concluída"). "Descartar" closes without outcome (`dropped`,
-hidden from Concluídas).
+Closing: a `done` report moves a hand-off task to **Sua vez**; it stays open until the person marks it done (row menu,
+or the "Marcar como concluída" action on the row). This keeps the review step visible instead of closing the task
+silently. `partial` and `blocked` keep it open as before. Planned tasks close with `zorel_task close` or the same row
+action. "Descartar" closes without outcome (`dropped`, hidden from Concluídas).
 
 A running agent turn with **no** task (plain @mention work) still shows: as an unnamed row "{agent} · sem tarefa
 registrada" under Working, so the list never hides live work. It disappears when the turn ends.
 
+## Direction
+
+Zorel is a general assistant that also works on code, with the code features it already has (projects, agents, approvals,
+routines). Tasks are its unit of work for both kinds of job: a meeting brief, a document, or a code change. Nothing in
+this spec limits tasks to code.
+
+## Suggestions from connectors (first version)
+
+- **Sources**: connectors the person has connected (calendar, Drive, Notion and any connector with a read tool). The
+  agent proposes a suggestion when a connector item needs work from the person or an agent: a meeting with no agenda,
+  a shared file waiting for review, a Notion page assigned to them.
+- **Where**: the Hoje tab, under "Com base na sua atividade". Each row shows the source connector, the suggestion's
+  title, and `Iniciar` / `Ocultar`.
+- **Limits**: at most five visible, newest first. No push notifications for suggestions.
+- **Storage**: one row per suggestion, owned by one person (see "Channels" › Data changes). Unique on (owner, connector,
+  source item id), so a sync never proposes the same item twice.
+- **Where it runs**: on whichever server the person uses, the desktop or a team server.
+- **A visible routine**: the suggestions come from a system routine, "Sugestões das suas contas", listed in Rotinas like
+  any other, so the person can pause it, change how often it looks and see what it costs. It polls the connected
+  accounts every 5 minutes; a cheap model reads only new items, and the agent writes a suggestion only when one is
+  worth it.
+- **Privacy**: the suggestion is built from data the person already authorized for that connector and is shown only to
+  the person.
+
+## Tabs: Hoje, Todas, Agendados (proposed)
+
+Replaces `Em andamento | Concluídas` on the global screen (the Quadro switch stays, on Todas).
+
+- **Hoje**: open tasks (Sua vez, Precisa de você, Bloqueada, Trabalhando, Aguardando, Na fila) and today's suggestions.
+- **Todas**: every open task plus the last 7 days of done ones (the current Concluídas content).
+- **Agendados**: routines with their next run (`012-useful-routines`). A scheduled run is not a task until it starts.
+
+## Channels (decided 2026-11-25)
+
+A **channel** is what the app called a conversation (a chat): the word "conversa" goes away in the UI. One object, two
+kinds, set when it is created:
+
+- **Private**: only its creator. The only kind on the desktop (one person; a paired phone is the same person).
+- **Shared**: has people as members, owner or member. Only on a team server. Creating a channel there asks "Só eu" or
+  "Adicionar membros"; with members it is shared.
+
+Rules:
+
+| Topic | Rule |
+|---|---|
+| Agents | As today: `chat_members` (agents), routing by `@`, team copy (spec 010) |
+| Projects | A channel may live in a project (folder, default agents) or outside one. Inside a project, a shared channel is seen by its members only, not by every project member |
+| Writing | Every member can ask the channel's agents for work; each user message shows its author |
+| Who started a turn | `turns.personId` (exists): their personal memory, browser logins and connector accounts |
+| Approvals | Go to the person who started the turn; other members see the card read-only. A routine's turn (no person) goes to the channel owner. `approvals` gains `decided_by_person` |
+| Parallel work | Per agent, not per channel (spec 016): a free agent starts at once; asking an agent already at work queues behind it, and the row says "na fila, depois do pedido de {person}" |
+| Hand-offs | A task's child chat (`parentId`) inherits the parent channel's kind and members |
+| Memory | A memory learned in a channel takes the channel's audience: private → `owner`; shared → the channel's members. Personal memory reaches only its person's turns (spec 014) |
+| Visibility | One rule, in `visibility.ts::seesChat`: private → owner; shared → members; recall and search go through it too |
+
+Connector accounts are **per person**: a connector's credentials (OAuth token or key) belong to the person who connected
+it, and a turn uses the accounts of the person who started it. Without this, a member's request in a shared channel would
+read another person's Notion or Drive. Suggestions use only their owner's accounts.
+
+Data changes:
+
+| Table | Change |
+|---|---|
+| `chats` | + `visibility` (`private` / `shared`) |
+| `chat_people` | new: `chat_id`, `person_id`, `role` (`owner` / `member`), `joined_at` |
+| `messages` | + `author_person_id` (null: an agent's reply) |
+| `approvals` | + `decided_by_person` |
+| connector credentials | + owner person; keychain key includes the person |
+| `suggestions` | new: `owner_id`, `connector`, `source_key`, `title`, `detail`, `state` (`open` / `started` / `hidden`), `routine_id`, `run_id`, `created_at`; unique (`owner_id`, `connector`, `source_key`) |
+| `devices` | + `push_token` (the phone registers it when it pairs) |
+
+Existing chats: in development nothing migrates; a fresh database starts with private channels only.
+
+Outside channels (Telegram, Slack, WhatsApp) are out of scope for now.
+
+### Worktrees in a channel
+
+When a channel works on code it can have several worktrees at once (the project's folder, the chat's own one, and one per
+agent that writes while another writer is in the same folder, spec 016). The side panel follows its rules (pill tabs,
+one panel button in the header):
+
+- **Worktrees** tab, shown when the channel has more than one: one row per worktree (who works in it, branch, base and
+  how far behind, +N −M, state Trabalhando / Pronto para juntar / Conflito com main) with Ver alterações, Juntar and ⋯
+  (Abrir pull request, Abrir no Terminal, Copiar o caminho da pasta, Descartar worktree); "Novo worktree" on top.
+- **Alterações** shows one worktree at a time, chosen in a picker at the top ("Todos os worktrees" first), with its delta
+  and Juntar beside it.
+- In a shared channel, joining or discarding a worktree is only for the channel's owners (the creator and anyone else
+  given the owner role in the channel); the other members see the changes and ask an owner.
+
+### Pending decisions in a channel
+
+Approvals and questions stay in the stacked tray above the message box (`ApprovalTray`, "1 de N"), never as cards in the
+timeline. In a shared channel the tray holds only what waits on **you**; another person's pending request shows as a
+quiet status line under the agent's message ("Aguardando Ana").
+
+### Mobile channel header and options
+
+The top of a channel on the phone is icons only, like the desktop top bar: [back] [Zorel mark] [channel options]. The
+Zorel mark opens the Zorel menu page (the main sidebar's places); the options icon (the side-panel icon, with an amber
+dot when something in the channel waits on you) opens the channel's own page: the channel's mark, name and kind, then
+"Neste canal" with Tarefas, Navegador, Membros, Alterações, Worktrees, Arquivos and Terminal, each with its state.
+Connector accounts are not channel items and live in Ajustes.
+
+Both pages (the Zorel menu and a channel's options) open with a large mark and name; scrolling up collapses them into a
+compact bar pinned under the status bar: back, a small mark and the name (plus the connection dot on the Zorel page), on
+a translucent ground the list scrolls under. Scrolling back to the top restores the large header.
+
+## Mobile
+
+- The Zorel mark opens a full-screen page (not a dropdown): the mark large, "Zorel" and the connection, then a list
+  "Agora" (Notificações with the count, Tarefas, Canais, Novo canal) and a list "Lugares" (Início, Agentes, Rotinas,
+  Navegador, Memória, Ajustes). There is no tab bar. Tarefas is a list only (no board) with the same states, rows and
+  copy as the desktop list.
+- Row actions: `Revisar` / `Concluir` under a Sua vez row, `Iniciar` on a suggestion. Tap opens the task's channel.
+- Push: only for **Precisa de você** and **Sua vez**, with no content in the notice.
+
+## Notificações (replaces Pendências, 2026-11-25)
+
+Pendências becomes **Notificações**, the inbox of what concerns the person, so the same decision is not counted in two
+places (it was both a Pendência and a Tarefa "Precisa de você").
+
+- Top section **Esperando você**: approvals, questions and Sua vez, decided right there or opened where they were asked.
+- Below, the history by day: mentions, a task done, being added to a channel, a failure, memory to review; unread dot,
+  "Marcar tudo como lido", tabs Tudo / Não lidas / Menções.
+- **One count**: "esperando você" (approvals + questions + Sua vez), on Notificações in the sidebar and on the Zorel
+  mark on the phone. Tarefas carries no count of its own.
+- Acting stays in the channel (the stacked tray) and on the task row; a notification leads there.
+
 ## Global screen: `Tarefas`
 
-Entry: sidebar nav, after `Início` (icon `IconName::CircleCheck`, already in use; no AI icon). Badge on the nav
-item: count of **Needs you + Blocked**, nothing when zero. Command palette: "Abrir tarefas". Home's "Trabalhando agora"
+Entry: sidebar nav, after `Início` (icon `IconName::CircleCheck`, already in use; no AI icon). No badge on the nav
+item: the count of what waits on the person lives on Notificações. Command palette: "Abrir tarefas". Home's "Trabalhando agora"
 section stays, with a `Ver todas` link to this screen.
 
 Route: `Route::Tasks { project_id: Option<String> }` (the project's home links here pre-filtered).
@@ -364,6 +499,11 @@ Reuse `status.*`, the spec 026 verbs and the existing date/elapsed formatters.
 2b. Quadro: card, columns, drag/keyboard move, undo toast. (frontend)
 3. Chat drawer + activity bar chip (after spec 026 ships). (frontend)
 4. `zorel_task` tool + Tech Leader instructions (stop the status table). (backend + tech leader)
+5. `Sua vez` state and the "Marcar como concluída" action for done reports. (backend + frontend)
+6. Suggestions: connector sources, storage with unique (connector, item), Hoje list with Iniciar / Ocultar. (backend + frontend)
+7. Tabs Hoje / Todas / Agendados on the global screen. (frontend)
+8. Channel link on tasks, once the Projects-vs-channel decision is made. (backend + frontend)
+9. Mobile Tarefas tab: list, swipe actions, badge, push for Precisa de você and Sua vez. (mobile)
 
 ## Acceptance criteria
 
@@ -372,7 +512,7 @@ Reuse `status.*`, the spec 026 verbs and the existing date/elapsed formatters.
 3. A report "Status: done" closes the task; it plays the done motion and appears under Concluídas.
 4. "Status: blocked" keeps it open under **Bloqueadas** with the first sentence of Result as detail.
 5. An agent working with no task shows as "sem tarefa registrada" under Working and disappears when its turn ends.
-6. The nav badge equals Needs you + Blocked across all projects; hidden at zero.
+6. Tarefas has no badge; the one count (approvals + questions + Sua vez) sits on Notificações and on the phone's Zorel mark.
 7. Filters by project and agent combine; the project home opens the screen pre-filtered.
 8. Clicking a hand-off row opens its task panel; a planned row scrolls the origin chat to its message.
 9. The activity bar shows the chip with the open count, also when nobody is working.
@@ -388,3 +528,8 @@ Reuse `status.*`, the spec 026 verbs and the existing date/elapsed formatters.
 17. Keyboard alone can move focus across columns and close/reopen a card (Espaço, setas, Espaço); the screen reader
     hears the messages listed under "Screen reader" and nothing for moves into Trabalhando, Aguardando or Na fila.
 18. Below 720 px the board shows one column at a time with the column switcher; dragging is off there.
+19. A `done` report puts the task under **Sua vez** with its badge; it stays there until the person marks it done.
+20. A suggestion appears in Hoje after its connector's next sync; `Iniciar` creates a hand-off task whose origin is the
+    suggestion; `Ocultar` never brings back that source item.
+21. Suggestions never count toward the Notificações count.
+22. On mobile, Tarefas is a bottom tab with the same states and copy as the desktop list; there is no board.

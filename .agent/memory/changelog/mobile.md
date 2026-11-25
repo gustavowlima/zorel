@@ -9,3 +9,8 @@
 2026-11-17 | refactor, no behaviour change: branch switch and a commit's files as their own sheet components (state out of GitPane); the refusal's duplicate conflict button removed; BrowserState derived from the contract; picture types from contracts files | review findings (ponytail + thermo-nuclear)
 2026-11-17 | type check with `bun check -p apps/mobile/tsconfig.json` instead of tsc | owner's choice
 2026-11-18 | production build in CI: apps/mobile/eas.json, .github/workflows/mobile.yml (EAS for Android and iOS; the Android APK to R2 under mobile/<version>/ with releases.mobile.json), scripts/mobile-release.ts (tested) | the owner wants the app built in CI and hosted on R2, as the desktop's update feed is
+2026-11-25 | one count = approvals + questions + Sua vez (memories no longer counted); floating menu replaced by the Zorel menu page | spec 030 D9, D14
+2026-11-25 | pairing ends with a Suggestions step | spec 030 opt-in for suggestions
+2026-11-25 | Agenda screens (list + meeting page) and push token registration after pairing added | spec 031 T120, spec 030 T070 phone side
+2026-11-25 | approvals count only mine (splitMine), Sheet leading action, push re-registers on start and token change | spec 030 D5/D6/D9, SC-002, D15
+2026-11-25 | mobile structural refactor: TasksProvider split, link.team via typed TeamApi (team.ts gone), useLoad/useRoutines, useWhoDecides, waitingItems, pushBlocker + push sent once per device/token, meeting page from list cache, createChat options, listOpen/ClosedTasks, suggestions group | contracts changed and review cleanup
