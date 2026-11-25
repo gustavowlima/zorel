@@ -1,32 +1,20 @@
 // The Workers relay, run for real in Miniflare (a Durable Object per server). The same scenarios the Bun relay had,
 // plus the phone's socket. Limits are lowered through bindings so the cap tests stay fast.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { Miniflare } from "miniflare"
+import type { Miniflare } from "miniflare"
+import { startRelay } from "./test-relay.ts"
 import { b64u } from "./auth.ts"
 import { decodeFrame, encodeFrame, Kind } from "./protocol.ts"
 
 const enc = new TextEncoder()
+let relay: Awaited<ReturnType<typeof startRelay>>
 let mf: Miniflare
-
 beforeAll(async () => {
-  const out = mkdtempSync(join(tmpdir(), "relay-worker-"))
-  const built = await Bun.build({ entrypoints: [join(import.meta.dir, "worker.ts")], target: "browser", format: "esm", external: ["cloudflare:workers"], outdir: out })
-  if (!built.success) throw new Error(built.logs.map(String).join("\n"))
-  mf = new Miniflare({
-    modules: true,
-    modulesRoot: out,
-    scriptPath: built.outputs[0]!.path,
-    compatibilityDate: "2026-08-06",
-    compatibilityFlags: ["nodejs_compat"],
-    durableObjects: { ROOM: "Room" },
-    bindings: { REQUEST_TIMEOUT_MS: "300", REQUEST_MAX_BODY: String(64 * 1024), PHONE_MAX_MESSAGE: String(64 * 1024) }
-  })
+  relay = await startRelay({ REQUEST_TIMEOUT_MS: "300", REQUEST_MAX_BODY: String(64 * 1024), PHONE_MAX_MESSAGE: String(64 * 1024) })
+  mf = relay.mf
 })
 afterAll(async () => {
-  await mf?.dispose()
+  await relay?.dispose()
 })
 
 // A server's identity key and its fingerprint (the id the relay routes by), as devices.ts makes them.

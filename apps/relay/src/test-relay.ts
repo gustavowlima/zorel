@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Miniflare } from "miniflare"
 
-export async function startRelay(bindings: Record<string, string> = {}): Promise<{ url: string; dispose: () => Promise<void> }> {
+export async function startRelay(bindings: Record<string, string> = {}): Promise<{ url: string; mf: Miniflare; dispose: () => Promise<void> }> {
   const out = mkdtempSync(join(tmpdir(), "relay-worker-"))
   const built = await Bun.build({ entrypoints: [join(import.meta.dir, "worker.ts")], target: "browser", format: "esm", external: ["cloudflare:workers"], outdir: out })
   if (!built.success) throw new Error(built.logs.map(String).join("\n"))
@@ -20,5 +20,5 @@ export async function startRelay(bindings: Record<string, string> = {}): Promise
     port: 0
   })
   const url = (await mf.ready).toString().replace(/\/$/, "")
-  return { url, dispose: () => mf.dispose() }
+  return { url, mf, dispose: () => mf.dispose() }
 }
