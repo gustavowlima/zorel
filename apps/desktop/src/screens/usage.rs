@@ -5,7 +5,6 @@
 // - the hero card: the total with its range, replies, average time and tokens and one line of context, beside the days
 //   as lines by model or by agent (a toggle; with an agent chosen, its own days by model), today named on the axis;
 //   below `NARROW_W` of content the two stack;
-// - the totals;
 // - by agent: one card, a row per agent with its bar against its monthly limit (the pace's light tone behind the used
 //   part) and where the month closes at this pace; a row filters the page to that agent (pressed again, every agent);
 // - subscriptions: one card, a small label per provider, one line per account with its fullest window; a line opens
@@ -173,6 +172,15 @@ fn window_parts(id: &str) -> (String, String) {
 }
 
 /// A percent's colour: dim at nothing, the text while calm, the meter's warning or danger past them.
+/// Whose subscription a harness account is: the signed-in app's id names the product, the line names the company.
+fn company(provider: &str) -> &str {
+    match provider {
+        "claude" => "anthropic",
+        "codex" => "openai",
+        other => other,
+    }
+}
+
 fn percent_color(used: f64, crosses: bool, p: &tokens::Palette) -> Rgba {
     match meter::tone(used, crosses) {
         _ if used <= 0. => p.text_dim,
@@ -498,13 +506,7 @@ impl Usage {
             .children(self.subscriptions(now, narrow, window, cx))
         } else {
             page.child(self.hero(&rows, since, now, narrow, window, cx))
-                .child(
-                    div()
-                        .id("usage-totals")
-                        .test_support()
-                        .child(self.totals(&rows, narrow, window)),
-                )
-                .child(self.by_agent(&rows, &all, now, narrow, window, cx))
+                .child(self.by_agent(&rows, &all, now, window, cx))
                 .children(self.subscriptions(now, narrow, window, cx))
                 .child(
                     div()
@@ -825,43 +827,6 @@ impl Usage {
         )
     }
 
-    /// Four quiet totals: tokens in and out, read from the cache, written out, and the average turn (two by
-    /// two when narrow).
-    fn totals(&self, rows: &[UsageRow], narrow: bool, window: &Window) -> AnyElement {
-        let p = theme::palette(window);
-        let input: f64 = rows.iter().map(|r| r.input_tokens).sum();
-        let cached: f64 = rows.iter().map(|r| r.cached_tokens).sum();
-        let output: f64 = rows.iter().map(|r| r.output_tokens).sum();
-        let turns: f64 = rows.iter().map(|r| r.turns).sum::<f64>().max(1.);
-        let total: f64 = rows.iter().map(|r| self.value(r)).sum();
-        let tile = |label: String, value: String| {
-            layout::card(p)
-                .flex()
-                .flex_col()
-                .flex_1()
-                .when(narrow, |d| d.min_w(px(layout::PILL_NARROW_W)))
-                .gap(px(space::X1))
-                .p(px(layout::CONTENT_PAD))
-                .child(div().type_step(Step::Small).text_color(p.text_muted).child(label))
-                .child(div().type_step(Step::Title).tabular_nums().child(value))
-        };
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(space::X3))
-            .child(tile(
-                t!("usage.totalTokens").into_owned(),
-                format::compact(input + output),
-            ))
-            .child(tile(
-                t!("usage.cacheShare").into_owned(),
-                format::percent(if input > 0. { cached / input } else { 0. }),
-            ))
-            .child(tile(t!("usage.output").into_owned(), format::compact(output)))
-            .child(tile(t!("usage.avgTurn").into_owned(), self.show(total / turns)))
-            .into_any_element()
-    }
-
     /// By agent: one card, a row per agent of the range: its face, name, harness, model and replies; its bar against its
     /// monthly token limit with the pace's light tone behind ("On pace, closes the month at 12%", or in amber "hits the
     /// limit on 21 Nov"); an agent without a limit shows its share of the range. A row filters the page to its agent;
@@ -871,7 +836,6 @@ impl Usage {
         rows: &[UsageRow],
         all: &[UsageRow],
         now: f64,
-        narrow: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -959,6 +923,49 @@ impl Usage {
                         .bg(p.bg_control)
                         .into_any_element(),
                 };
+                // The prototype's row: the face and name over what the pace says, the figure and its limit on the
+                // right, and the bar across the whole row. A row with no limit says what it is (harness, model) instead.
+                let (sub, tone_warn, small) = if limit.is_some() {
+                    (note, warn, of)
+                } else {
+                    (detail, false, note)
+                };
+                let figure = if limit.is_some() {
+                    figure
+                } else {
+                    format!("{figure} {}", t!("usage.tokens").to_lowercase())
+                };
+                let head = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::X3))
+                    .child(leading)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().truncate().font_weight(FontWeight::MEDIUM).child(g.label.clone()))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .type_size(Step::Small)
+                                    .when(tone_warn, |d| d.font_weight(FontWeight::MEDIUM))
+                                    .text_color(if tone_warn { p.warning } else { p.text_muted })
+                                    .child(sub),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .flex_none()
+                            .tabular_nums()
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(figure))
+                            .child(div().type_size(Step::Small).text_color(p.text_muted).child(small)),
+                    );
                 div()
                     .id(SharedString::from(format!("usage-agent-{key}")))
                     .test_support()
@@ -966,10 +973,8 @@ impl Usage {
                     .aria_label(g.label.clone())
                     .aria_selected(chosen)
                     .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_x(px(space::X6))
-                    .gap_y(px(space::X3))
+                    .flex_col()
+                    .gap(px(space::X3))
                     .p(px(space::X3))
                     .rounded(px(tokens::RADIUS_ITEM))
                     .border_1()
@@ -983,58 +988,8 @@ impl Usage {
                                 this.show_agent(next, cx)
                             }))
                     })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::X3))
-                            .min_w_0()
-                            .when(narrow, |d| d.w_full())
-                            .when(!narrow, |d| d.w(px(layout::PILL_NARROW_W)).flex_none())
-                            .child(leading)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .min_w_0()
-                                    .child(div().truncate().font_weight(FontWeight::MEDIUM).child(g.label.clone()))
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .type_size(Step::Small)
-                                            .text_color(p.text_muted)
-                                            .child(detail),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(space::X1_5))
-                            .child(bar)
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_size(Step::Small)
-                                    .when(warn, |d| d.font_weight(FontWeight::MEDIUM))
-                                    .text_color(if warn { p.warning } else { p.text_muted })
-                                    .child(note),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .flex_none()
-                            .w(px(space::X14 * 2.))
-                            .tabular_nums()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(figure))
-                            .child(div().type_size(Step::Small).text_color(p.text_muted).child(of)),
-                    )
+                    .child(head)
+                    .child(bar)
                     .into_any_element()
             })
             .collect();
@@ -1043,7 +998,8 @@ impl Usage {
             t!("usage.agents").into_owned(),
             Some(t!("usage.agentsHint").into_owned()),
             None,
-            layout::rows(p).children(agent_rows),
+            // One card, a hairline between the agents (the design system's divider), inset to the rows' content.
+            layout::divided_card(agent_rows, p, space::X1, space::X3, space::X3),
         )
         .into_any_element()
     }
@@ -1102,7 +1058,7 @@ impl Usage {
                         d.mt(px(space::X1))
                             .pt(px(space::X1))
                             .border_t_1()
-                            .border_color(p.border)
+                            .border_color(crate::screens::settings::divider(p))
                     })
                     .child(
                         div()
@@ -1121,7 +1077,7 @@ impl Usage {
                                     .type_size(Step::Small)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.text_secondary)
-                                    .child(labels::provider_label(provider)),
+                                    .child(labels::provider_label(company(provider))),
                             ),
                     )
                     .children(lines)
@@ -1587,8 +1543,6 @@ impl Usage {
                 .items_center()
                 .gap(px(space::X2_5))
                 .py(px(space::X2_5))
-                .border_b_1()
-                .border_color(p.border)
                 .child(div().flex_none().size(px(space::X2)).rounded_full().bg(color(n)))
                 .child(
                     div()
@@ -1625,6 +1579,7 @@ impl Usage {
                         .text_color(p.text_muted)
                         .child(format::percent(rules::share(g.value, total))),
                 )
+                .into_any_element()
         });
         div()
             .flex_1()
@@ -1635,12 +1590,16 @@ impl Usage {
                 t!("usage.models").into_owned(),
                 None,
                 None,
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::X1))
-                    .child(proportion)
-                    .children(model_rows),
+                // One card: the proportion bar, then a model per row with the design system's divider between them.
+                layout::divided_card(
+                    std::iter::once(proportion.into_any_element())
+                        .chain(model_rows)
+                        .collect(),
+                    p,
+                    space::X3,
+                    space::X3,
+                    space::X3,
+                ),
             ))
             .into_any_element()
     }
@@ -1681,8 +1640,6 @@ impl Usage {
                 .items_center()
                 .gap(px(space::X2_5))
                 .py(px(space::X2_5))
-                .border_b_1()
-                .border_color(p.border)
                 .child(div().flex_1().min_w_0().truncate().child(g.label.clone()))
                 .child(
                     div()
@@ -1699,6 +1656,7 @@ impl Usage {
                         .text_color(p.text_secondary)
                         .child(self.show_or_unpriced(g.value, g.cost)),
                 )
+                .into_any_element()
         });
         div()
             .flex_1()
@@ -1709,7 +1667,7 @@ impl Usage {
                 t!("usage.projects").into_owned(),
                 None,
                 None,
-                div().flex().flex_col().children(project_rows),
+                layout::divided_card(project_rows.collect(), p, space::X3, space::X3, space::X3),
             ))
             .into_any_element()
     }
@@ -1947,9 +1905,9 @@ mod tests {
         )
     }
 
-    // The page offers the cost or tokens metric and the totals, and a top reply's name carries its size in tokens.
+    // The page offers the cost or tokens metric, and a top reply's name carries its size in tokens.
     #[gpui_kit::test]
-    async fn the_metric_the_totals_and_the_reply_size_show(cx: &mut TestAppContext) {
+    async fn the_metric_and_the_reply_size_show(cx: &mut TestAppContext) {
         let now = format::now_ms();
         let top: SettingsTopTurnsSuccessItem = serde_json::from_value(json!({
             "turnId": "t1", "chatId": "c1", "chatTitle": "Ideas", "agentId": null, "model": "claude-cli/sonnet",
@@ -1958,7 +1916,6 @@ mod tests {
         .expect("a top reply");
         let (window, _) = page(cx, |_| {}, vec![row(None, Some("home"), now)], vec![top]);
         assert!(shows(cx, window, "usage-metric"), "the cost or tokens metric");
-        assert!(shows(cx, window, "usage-totals"), "the totals");
         let reply_name = |cx: &mut TestAppContext| {
             frame(cx, window);
             cx.update_window(window.into(), |_, window, _| {
@@ -2010,7 +1967,7 @@ mod tests {
     async fn an_account_line_opens_its_sheet(cx: &mut TestAppContext) {
         use gpui_kit::component::WindowExt as _;
         let (window, _) = page_with_agents(cx);
-        // Taller than the host's square: the totals above push the subscriptions past its fold.
+        // Taller than the host's square: the cards above push the subscriptions past its fold.
         cx.simulate_window_resize(window.into(), size(px(layout::PANEL_W), px(layout::PANEL_W * 2.)));
         assert!(shows(cx, window, "usage-sub-work"), "the subscription has its line");
         assert!(
