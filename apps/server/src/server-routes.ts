@@ -7,34 +7,18 @@ import { Actor } from "./access.ts"
 import { hasOwner, personOf, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
-import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES } from "@zorel/contracts/capabilities"
+import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } from "./devices.ts"
 import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 
-const SAFE = new Set(["GET", "HEAD", "OPTIONS"])
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks (token-bound) and whether this is a server.
 export const openPath = (path: string) =>
   (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || path === "/api/oauth/callback" || path.startsWith("/api/hooks/")
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
-// The team's settings (FR-006): admins only. Reading: the activity log, the keys, an export. Changing: AI accounts,
-// keys, connectors, the computer apps program, CLIs, storage, preferences, skills found on this server, channels,
-// pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
-// separate "confirm it's you" step.
-// The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
-const ADMIN_WRITE = ["/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
-const under = (path: string, prefixes: ReadonlyArray<string>) => prefixes.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`))
-// A member may still list a connector's options for a routine step they build (read-only).
-const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)
-export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
-  const write = !SAFE.has(method)
-  if (!(write ? under(path, ADMIN_WRITE) : under(path, ADMIN_READ)) || memberMay(method, path)) return undefined
-  return p.role === "member" ? "admins_only" : undefined
-}
 
 // A device's pairing and sign-in: no cookie and no Origin (a phone app), checked by the code or the device's signature.
 const signedByDevice = (path: string) => path === "/api/devices/claim" || /^\/api\/devices\/[^/]+\/session$/.test(path)

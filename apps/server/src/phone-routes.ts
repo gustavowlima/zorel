@@ -25,7 +25,7 @@ export function pairingAnswer(link: PhoneLink | undefined): Answer {
 /** The phones of this computer, in the shape the devices list uses (the phone screen reads both the same way). */
 export function devicesAnswer(link: PhoneLink | undefined): Answer {
   if (!link) return notReady
-  const devices = link.phones().map((d) => ({ ...d, personId: LOCAL_ACTOR.id, usedAt: null }))
+  const devices = link.phones().map((d) => ({ ...d, personId: LOCAL_ACTOR.id }))
   return { status: 200, body: { devices } }
 }
 

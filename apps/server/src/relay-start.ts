@@ -52,6 +52,9 @@ export async function startPhoneLink(o: PhoneLinkStart) {
     sign: async (text) => Buffer.from(await identity.sign(text), "base64url"),
     deviceKeyOf: deviceKeys(db),
     claim: (c) => claimPhone(db, c),
+    seen: (id) => {
+      db.query("UPDATE devices SET used_at = ? WHERE id = ?").run(Date.now(), id)
+    },
     signature: requestSignatures(db),
     serve: o.serveLocal,
     local: { base: o.localBase, headers: o.localHeaders }
