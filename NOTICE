@@ -18,30 +18,29 @@ Parts of this project derive from:
 
 - Lobe Icons (https://github.com/lobehub/lobe-icons), MIT License, Copyright LobeHub.
   Used: provider logos (Claude, Codex, opencode, OpenRouter, Ollama) in
-  apps/web/src/ui/provider-icon.tsx and apps/native/assets/providers, from @lobehub/icons-static-svg 1.102.0.
+  the web app's src/ui/provider-icon.tsx and apps/desktop/assets/providers, from @lobehub/icons-static-svg 1.102.0.
 
 - Simple Icons (https://github.com/simple-icons/simple-icons), CC0-1.0.
-  Used: connector logos and brand colours in apps/native/assets/connectors and
-  apps/native/src/screens/settings/connectors.rs, from simple-icons 13.21.0. The brands remain their owners'
+  Used: connector logos and brand colours in apps/desktop/assets/connectors and
+  apps/desktop/src/screens/settings/connectors.rs, from simple-icons 13.21.0. The brands remain their owners'
   trademarks.
 
 - shadcn/ui (https://github.com/shadcn-ui/ui), MIT License, Copyright (c) 2023 shadcn.
-  Used: components generated with the shadcn CLI and adapted (apps/web/src/ui/button.tsx,
+  Used: components generated with the shadcn CLI and adapted (the web app's src/ui/button.tsx,
   dialog.tsx, select.tsx, date-range.tsx).
+
+- Symbols (https://github.com/miguelsolorio/vscode-symbols), MIT License, Copyright (c) 2020-22 Miguel Solorio.
+  Used: the file-type icons in apps/desktop/assets/filetypes (the Files panel's tree and tabs); its licence is
+  kept there as LICENSE.symbols.
 
 - GPUI Kit (https://github.com/longbridge/gpui-kit), Apache License 2.0, Copyright Longbridge.
   Used: the agent skills in .claude/skills/gpui-kit and .claude/skills/gpui-kit-design-guides,
   copied unchanged. Their guide prose is adapted from GPUI Kit (https://gpui-kit.com/docs/) under
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
-Bundled with the app under their own terms:
-
-- Inter (https://github.com/rsms/inter), SIL Open Font License 1.1, Copyright 2016 The Inter
-  Project Authors. The font files ship in the web app (via @fontsource-variable/inter).
-
-The full license text of every package that ships inside the app (the font's included) is in
-THIRD_PARTY_LICENSES.md, generated at build time (scripts/third-party-licenses.ts) and placed
-next to the app's resources.
+The full license text of every package that ships inside the app is in THIRD_PARTY_LICENSES.md,
+generated when the app is packaged (scripts/third-party-licenses.ts, run by apps/desktop/scripts/package.ts) and placed
+in the engine's folder.
 
 - Claude Agent SDK (@anthropic-ai/claude-agent-sdk), Copyright Anthropic PBC, all rights reserved.
   Not covered by Zorel's license: its use is subject to Anthropic's legal agreements

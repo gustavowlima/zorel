@@ -100,7 +100,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
       (s) => {
         if (gone) return
         setOffline(false)
-        socket.current = openBrowser(device.server, chat.id, { authorization: `Bearer ${s.token}`, ...(signed ?? {}) }, {
+        socket.current = openBrowser(device, chat.id, { authorization: `Bearer ${s.token}`, ...(signed ?? {}) }, {
           state: (st) => {
             setState(st)
             setEnded(undefined)

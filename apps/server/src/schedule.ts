@@ -3,7 +3,7 @@
 import { Actor } from "./access.ts"
 import { Cron } from "croner"
 import { Effect } from "effect"
-import type { Agent, RoutineDelivery, RoutineTell, RoutineWatch } from "@zorel/contracts"
+import type { Agent, RoutineDelivery, RoutineRunIn, RoutineTell, RoutineWatch } from "@zorel/contracts"
 import type { Repository } from "./db.ts"
 const MAX_PAYLOAD = 20_000 // characters of a webhook's body that go into the message
 
@@ -66,7 +66,7 @@ export function parseTriage(text: string): { act: boolean; why: string } | undef
 export const createRoutineFor = (
   store: Repository,
   agent: Agent,
-  input: { name: string; prompt: string; cron: string | null; webhook: boolean; watch?: RoutineWatch | null | undefined; onDayStart?: boolean | undefined; lookFirst?: boolean | undefined; delivery?: RoutineDelivery | undefined; tell?: RoutineTell | undefined; urgent?: boolean | undefined },
+  input: { name: string; prompt: string; cron: string | null; webhook: boolean; watch?: RoutineWatch | null | undefined; onDayStart?: boolean | undefined; lookFirst?: boolean | undefined; delivery?: RoutineDelivery | undefined; tell?: RoutineTell | undefined; urgent?: boolean | undefined; runIn?: RoutineRunIn | undefined; runChatId?: string | null | undefined },
   timezone?: string
 ) =>
   Effect.gen(function* () {
@@ -75,8 +75,8 @@ export const createRoutineFor = (
     // The routine's chat is its creator's (spec 014): theirs to read, and its runs speak for them.
     const chat = yield* store.createChat({ projectId: agent.projectId, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: (yield* Actor).id })
     yield* store.updateChat(chat.id, { title: `${input.name} (routine)` })
-    const { onDayStart, lookFirst, delivery, tell, urgent } = input
-    return yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: input.name, prompt: input.prompt, cron: input.cron, token: input.webhook ? newToken() : null, nextRunAt: next.at, watch: input.watch ?? null, onDayStart, lookFirst, delivery, tell, urgent })
+    const { onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId } = input
+    return yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: input.name, prompt: input.prompt, cron: input.cron, token: input.webhook ? newToken() : null, nextRunAt: next.at, watch: input.watch ?? null, onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId })
   })
 
 // ---------- watching a connector ----------

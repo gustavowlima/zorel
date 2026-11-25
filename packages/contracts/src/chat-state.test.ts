@@ -23,7 +23,7 @@ test("the snapshot replaces the state: a running turn comes back with its text s
   expect(s.ready).toBe(true)
   expect(s.messages.map((m) => m.id)).toEqual(["m1"])
   expect(s.pending).toBe(1)
-  expect(s.lives).toEqual([{ turnId: "t1", agentId: "a1", model: "m", text: "Hello", steps: [], stepAt: {}, startedAt: 5 }])
+  expect(s.lives).toEqual([{ turnId: "t1", agentId: "a1", model: "m", text: "Hello", steps: [], stepAt: {}, startedAt: 5, thinking: { text: "", now: false, since: 0, took: 0 } }])
 })
 
 test("a live reply: text deltas, steps placed where the text stood, then the saved message takes its place", () => {
@@ -37,6 +37,27 @@ test("a live reply: text deltas, steps placed where the text stood, then the sav
   expect(s2.lives).toEqual([])
   expect(s2.pending).toBe(0)
   expect(s2.messages.map((m) => m.id)).toEqual(["m9"])
+})
+
+test("reasoning is thinking until the reply's text or a step comes; the time it took is kept", () => {
+  let clock = 1000
+  const at = () => clock
+  const started = reduceChat(reduceChat(emptyChat, snapshot(), at), { _tag: "turn-started", turn: turn("t1") }, at)
+  const s1 = reduceChat(started, { _tag: "reasoning", turnId: "t1", delta: "Checking " }, at)
+  clock = 1400
+  const s2 = reduceChat(s1, { _tag: "reasoning", turnId: "t1", delta: "the file" }, at)
+  expect(s2.lives[0]!.thinking).toEqual({ text: "Checking the file", now: true, since: 1000, took: 0 })
+  clock = 2600
+  const s3 = reduceChat(s2, { _tag: "text", turnId: "t1", delta: "Done." }, at)
+  expect(s3.lives[0]!.thinking).toEqual({ text: "Checking the file", now: false, since: 1000, took: 1600 })
+  expect(s3.lives[0]!.text).toBe("Done.")
+  clock = 3000
+  const s4 = reduceChat(s3, { _tag: "reasoning", turnId: "t1", delta: " again" }, at)
+  clock = 3500
+  const s5 = reduceChat(s4, { _tag: "step-started", step: step("s1", "t1") }, at)
+  expect(s5.lives[0]!.thinking).toEqual({ text: "Checking the file again", now: false, since: 3000, took: 2100 })
+  // The saved reply takes the live one's place, and its thinking goes with it.
+  expect(reduceChat(s5, { _tag: "turn-completed", turn: turn("t1", "completed"), message: message("m9", "assistant", "Done.") }, at).lives).toEqual([])
 })
 
 test("stopped and failed replies keep what was written; a failover drops it; idle clears the queue", () => {

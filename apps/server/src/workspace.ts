@@ -8,7 +8,8 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve, sep } from "node:path"
-import { DataDir } from "./chat.ts"
+import { DataDir, projectFor } from "./chat.ts"
+import { Store } from "./db.ts"
 import { which } from "./cli/index.ts"
 
 const EXCLUDE = ["node_modules/", ".DS_Store"].join("\n")
@@ -165,3 +166,13 @@ export class Workspace extends Context.Service<Workspace, WorkspaceService>()("W
     })
   )
 }
+
+// The folder a chat works in, for every route that reads its files: its project's, or its own worktree. undefined when
+// the chat isn't there, so each route answers a missing chat as it sees fit.
+export const chatFolder = (chatId: string) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.chat(chatId)
+    if (!chat) return undefined
+    return (yield* Workspace).cwdOf(chat.id, projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined))
+  })

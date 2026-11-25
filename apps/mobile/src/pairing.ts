@@ -62,6 +62,12 @@ export function serverOrigin(text: string): string | undefined {
   if (!typed) return undefined
   try {
     const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`)
+    // A desktop or relay address keeps its path (https://<host>/s/<server id>). Plain http is allowed to one only on this
+    // network (a private address), where the desktop serves its sealed endpoints (specs/021-mobile-app/relay.md).
+    if (/^\/s\/[\w-]+\/?$/.test(u.pathname)) {
+      const onThisNetwork = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(u.hostname) || u.hostname === "localhost"
+      return u.protocol === "https:" || (u.protocol === "http:" && onThisNetwork) ? `${u.origin}${u.pathname.replace(/\/$/, "")}` : undefined
+    }
     return u.protocol === "https:" || (u.protocol === "http:" && LOOPBACK.has(u.hostname)) ? u.origin : undefined
   } catch {
     return undefined

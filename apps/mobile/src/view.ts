@@ -119,7 +119,7 @@ export const savedTitle = (s: Message["steps"][number]) => s.title || s.detail |
 // What waits on the person (the web's needsYou): every request and question, except the Agent creator's own proposals,
 // which are decided in its conversation, on their card.
 export const needsYou = (approvals: ReadonlyArray<Approval>, agents: ReadonlyArray<Pick<Agent, "id" | "builtin">>) =>
-  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "builder"))
+  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "zorel"))
 
 // The menu button's count: the requests, the questions and the memories waiting on the person.
 export const pendingCount = (approvals: ReadonlyArray<Approval>, memories: ReadonlyArray<Pick<Memory, "state">>) =>

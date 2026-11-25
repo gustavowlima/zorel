@@ -1,0 +1,205 @@
+// Team servers (spec 014/017, T047): besides this computer (the local engine), Zorel servers of a team. The list and
+// the place opened last live in servers.json next to the preferences; each server's device key lives in the system
+// keychain (crates/zorel-wire/src/link.rs), never in a file, and never this computer's secret. What a pasted text points at is checked
+// here (https, or http on this machine only, as the server itself requires), as apps/desktop/src/server-link.ts did.
+use std::path::PathBuf;
+
+use gpui_kit::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Server {
+    pub origin: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Servers {
+    pub servers: Vec<Server>,
+    /// The place opened last ("local" or a server's origin): Zorel opens it again next time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<String>,
+}
+
+impl Global for Servers {}
+
+/// ⌘1… the workspaces, then the servers in their order (Ctrl off macOS): the menu, the tray and the picker send it.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = zorel, no_json)]
+pub struct SwitchPlace(pub usize);
+
+/// The places as menu items (the macOS Servers menu, the tray): each workspace and each server, the open one checked,
+/// ⌘1…⌘9 in order; then Add a server (Settings › General).
+pub fn menu_items(cx: &App) -> Vec<MenuItem> {
+    let current = crate::app::current_place(cx);
+    let mut items: Vec<MenuItem> = crate::shell::workspaces::places(cx)
+        .into_iter()
+        .enumerate()
+        .map(|(i, place)| {
+            let name = crate::app::place_name(&place, cx);
+            MenuItem::action(name, SwitchPlace(i)).checked(place == current)
+        })
+        .collect();
+    items.push(MenuItem::separator());
+    items.push(MenuItem::action(
+        rust_i18n::t!("servers.add").into_owned(),
+        crate::shell::menus::OpenSettings,
+    ));
+    items
+}
+
+/// ⌘1…⌘9 (Ctrl off macOS): the places in order.
+pub fn key_bindings() -> Vec<KeyBinding> {
+    const MAC: [&str; 9] = [
+        "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9",
+    ];
+    const OTHERS: [&str; 9] = [
+        "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9",
+    ];
+    let keys = if cfg!(target_os = "macos") { MAC } else { OTHERS };
+    keys.iter()
+        .enumerate()
+        .map(|(i, k)| KeyBinding::new(k, SwitchPlace(i), None))
+        .collect()
+}
+
+fn file() -> Option<PathBuf> {
+    crate::state::prefs::config_dir().map(|d| d.join("servers.json"))
+}
+
+impl Servers {
+    pub fn load() -> Self {
+        file()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self) {
+        crate::state::prefs::guard_writes();
+        let Some(path) = file() else { return };
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(&path, serde_json::to_string_pretty(self).unwrap_or_default()));
+        if let Err(e) = written {
+            eprintln!("servers: couldn't save {}: {e}", path.display());
+        }
+    }
+
+    /// Where to open at start: the place opened last, when it is still one of `places`; else the first.
+    pub fn start(&self, places: &[String]) -> String {
+        self.last
+            .clone()
+            .filter(|l| places.contains(l))
+            .or_else(|| places.first().cloned())
+            .unwrap_or_else(|| crate::shell::workspaces::FIRST.into())
+    }
+
+    pub fn name_of(&self, place: &str) -> Option<&str> {
+        self.servers.iter().find(|s| s.origin == place).map(|s| s.name.as_str())
+    }
+
+    /// Changes the list and saves it.
+    pub fn update(cx: &mut App, change: impl FnOnce(&mut Self)) {
+        cx.update_global(|s: &mut Self, _| {
+            change(s);
+            s.save();
+        });
+    }
+
+    /// Adds the server a pasted text points at (or finds it again); its origin, or None when it isn't one.
+    pub fn add(&mut self, origin: &str) {
+        if !self.servers.iter().any(|s| s.origin == origin) {
+            self.servers.push(Server {
+                origin: origin.to_string(),
+                name: host_of(origin).to_string(),
+            });
+        }
+    }
+
+    pub fn forget(&mut self, origin: &str) {
+        self.servers.retain(|s| s.origin != origin);
+        if self.last.as_deref() == Some(origin) {
+            self.last = None;
+        }
+    }
+}
+
+/// The server's origin a pasted address points at (moved to zorel-wire with the invite's parse, which uses it).
+pub use crate::net::invite::server_from;
+
+/// "team.example.com" from "https://team.example.com".
+pub fn host_of(origin: &str) -> &str {
+    origin.split_once("://").map_or(origin, |(_, h)| h)
+}
+
+/// Whether each server answers now (spec 017): asked when the picker opens, not on a timer (the open place knows
+/// through its own connection). `/api/server` needs no sign-in and says it is a Zorel server.
+pub async fn answers(origin: String) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+    else {
+        return false;
+    };
+    let Ok(r) = client.get(format!("{origin}/api/server")).send().await else {
+        return false;
+    };
+    r.status().is_success() && r.json::<serde_json::Value>().await.is_ok_and(|v| v["mode"] == "server")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Servers, server_from};
+    use crate::shell::workspaces::FIRST as LOCAL;
+
+    fn found(origin: &str) -> Option<String> {
+        Some(origin.into())
+    }
+
+    #[test]
+    fn a_pasted_address_is_a_server_only_over_https_or_on_this_machine() {
+        assert_eq!(
+            server_from(" https://Team.Example.com/chats/1 "),
+            found("https://team.example.com")
+        );
+        assert_eq!(
+            server_from("https://team.example.com:443"),
+            found("https://team.example.com")
+        );
+        assert_eq!(
+            server_from("https://team.example.com:8443/"),
+            found("https://team.example.com:8443")
+        );
+        assert_eq!(server_from("http://localhost:4317"), found("http://localhost:4317"));
+        assert_eq!(server_from("http://[::1]:4317/x"), found("http://[::1]:4317"));
+        assert_eq!(server_from("http://team.example.com"), None); // plain http off this machine
+        assert_eq!(server_from("https://me:pw@team.example.com"), None); // a credential in the address
+        assert_eq!(server_from("ftp://team.example.com"), None);
+        assert_eq!(server_from("team.example.com"), None);
+        assert_eq!(server_from("https://"), None);
+        assert_eq!(server_from("https://team.example.com:80x"), None);
+    }
+
+    #[test]
+    fn a_forgotten_last_opens_the_first_place() {
+        let mut s = Servers::default();
+        let origin = server_from("https://a.example").unwrap();
+        s.add(&origin);
+        s.add(&server_from("https://a.example/again").unwrap()); // the same server once
+        assert_eq!(s.servers.len(), 1);
+        s.last = Some(origin.clone());
+        let places = vec![LOCAL.to_string(), origin.clone()];
+        assert_eq!(s.name_of(&origin), Some("a.example"));
+        assert_eq!(s.start(&places), origin);
+        s.forget(&origin);
+        assert_eq!(s.start(&[LOCAL.to_string()]), LOCAL);
+        s.last = Some("ws-gone".into());
+        assert_eq!(
+            s.start(&["ws-1".to_string()]),
+            "ws-1",
+            "a removed workspace opens the first"
+        );
+    }
+}

@@ -1,15 +1,25 @@
 // The browser's pure parts: what the socket says, what the screen shows, and where a finger lands on the page.
 import { expect, test } from "bun:test"
-import { browserPath, doingLine, frameUri, messageOf, modeOf, NO_ZOOM, pinch, scrollFrame, tapFrame, toFrame } from "./browser.ts"
+import { browserPath, doingLine, frameUri, leaseLeft, messageOf, modeOf, NO_ZOOM, pinch, scrollFrame, tapFrame, toFrame } from "./browser.ts"
 
 const VIEW = { w: 400, h: 250 }
 const state = (over: Partial<{ userControl: boolean; yours: boolean; masked: boolean; mayControl: boolean }> = {}) => ({
-  tabs: [{ id: "t1", title: "Painel", url: "https://loja.example/admin", active: true, owner: "agent-1" }],
+  tabs: [{ id: "t1", title: "Painel", url: "https://loja.example/admin", active: true, owner: "agent-1", canGoBack: false, canGoForward: false, loading: false }],
   userControl: false,
   yours: true,
   masked: false,
   mayControl: false,
+  leaseEndsAt: null,
+  viewport: "desktop",
   ...over
+})
+
+test("the lease's time left: m:ss, rounded up, never negative, empty when nobody holds it", () => {
+  expect(leaseLeft(null, 0)).toBe("")
+  expect(leaseLeft(120_000, 0)).toBe("2:00")
+  expect(leaseLeft(1_500, 1_000)).toBe("0:01")
+  expect(leaseLeft(65_000, 0)).toBe("1:05")
+  expect(leaseLeft(0, 5_000)).toBe("0:00")
 })
 
 test("the socket's text: only messages the contract knows", () => {

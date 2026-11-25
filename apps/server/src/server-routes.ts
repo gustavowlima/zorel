@@ -25,7 +25,7 @@ const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ 
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
+const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
 const ADMIN_WRITE = ["/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 const under = (path: string, prefixes: ReadonlyArray<string>) => prefixes.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`))
 // A member may still list a connector's options for a routine step they build (read-only).
@@ -112,11 +112,12 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   )
 
   // Whether this is a server, whether it still needs its first owner (`zorel-server pair` makes its invite) and the
-  // team's name once an admin gave one (a phone shows it before the address). Open: nothing else is said here.
+  // team's name once an admin gave one (a phone shows it before the address), and its key's fingerprint (an invite's
+  // `fp`: the desktop shows "verified" before it spends the code). Open: nothing else is said here.
   const ServerInfo = HttpRouter.add("GET", "/api/server", () =>
     Effect.sync(() => {
       const name = teamName(a)
-      return HttpServerResponse.jsonUnsafe({ mode: "server", needsOwner: !hasOwner(a), ...(name && { name }) } satisfies ServerInfo)
+      return HttpServerResponse.jsonUnsafe({ mode: "server", needsOwner: !hasOwner(a), ...(name && { name }), fingerprint: identity.fingerprint } satisfies ServerInfo)
     })
   )
 

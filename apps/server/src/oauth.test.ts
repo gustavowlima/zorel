@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { finishSignIn, isSignedIn, McpOAuth } from "./oauth.ts"
+import { finishSignIn, forgetsTokens, isSignedIn, McpOAuth } from "./oauth.ts"
 import type { SecretStore } from "./secrets.ts"
 
 const memory = (): SecretStore => {
@@ -24,4 +24,13 @@ test("tokens live in the secret store, per server", async () => {
   expect(isSignedIn(secrets, "s2")).toBe(false)
   await new McpOAuth(secrets, "s1").invalidateCredentials("tokens")
   expect(isSignedIn(secrets, "s1")).toBe(false)
+})
+
+test("editing a connector forgets its tokens only when the address changes or it leaves OAuth", async () => {
+  const oauth = { url: "https://mcp.example.invalid/mcp", auth: "oauth" as const }
+  expect(forgetsTokens(oauth, { ...oauth, url: "https://other.example.invalid/mcp" })).toBe(true) // another service
+  expect(forgetsTokens(oauth, { url: oauth.url, auth: "none" })).toBe(true) // left OAuth
+  expect(forgetsTokens(oauth, oauth)).toBe(false) // same address, still OAuth: keep the sign-in
+  expect(forgetsTokens({ url: oauth.url, auth: "none" }, { url: oauth.url, auth: "oauth" })).toBe(false) // nothing stored to forget
+  expect(forgetsTokens({ url: "", auth: "none" }, { url: "", auth: "none" })).toBe(false) // local server, command edited
 })

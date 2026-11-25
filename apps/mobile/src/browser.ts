@@ -3,14 +3,24 @@
 // opens it with the session alone. Taking over reopens it signed, after the phone's lock: a phone drives only from a
 // socket it opened signed (security review S4). Handing back reopens it unsigned, so control never outlives the moment
 // it was confirmed for. The pure parts are here (tested); the screen is browser-view.tsx.
-import { type BrowserAct, type BrowserTab, type PanelFrame, PanelMessage } from "@zorel/contracts/browser"
+import { type BrowserAct, type PanelFrame, PanelMessage } from "@zorel/contracts/browser"
 import { t } from "@zorel/i18n"
 import { Option, Schema } from "effect"
 import { Base64 } from "effect/encoding"
+import type { Device } from "./pairing.ts"
+import { isRelayDevice, relaySocket } from "./relay.ts"
 
-export type BrowserState = { readonly tabs: ReadonlyArray<BrowserTab>; readonly userControl: boolean; readonly yours: boolean; readonly masked: boolean; readonly mayControl: boolean }
+// The state message the server sends, as the contract types it (no copy to drift from it).
+export type BrowserState = Extract<typeof PanelMessage.Type, { readonly t: "state" }>
 
 export const browserPath = (chatId: string) => `/api/browser?chat=${encodeURIComponent(chatId)}`
+
+// The time left of a control lease as m:ss, rounded up so it reads 0:01 until the moment it ends; "" when nobody holds it.
+export const leaseLeft = (endsAt: number | null, now: number): string => {
+  if (endsAt === null) return ""
+  const s = Math.max(0, Math.ceil((endsAt - now) / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+}
 
 const decode = Schema.decodeUnknownOption(PanelMessage)
 // One message from the socket's text, if it's one the contract knows.
@@ -42,9 +52,14 @@ export interface BrowserSocket {
 // React Native's WebSocket takes handshake headers as a third argument (the bearer, and the signature to drive).
 type NativeWebSocket = new (url: string, protocols?: string | string[], options?: { headers?: Record<string, string> }) => WebSocket
 
-export function openBrowser(server: string, chatId: string, headers: Record<string, string>, on: BrowserHandlers): BrowserSocket {
-  const Ctor = globalThis.WebSocket as unknown as NativeWebSocket
-  const ws = new Ctor(`${server.replace(/^http/, "ws")}${browserPath(chatId)}`, undefined, { headers })
+// A relay device's browser socket goes through the relay (relay.ts), with the same headers in its open message. The relay's
+// socket has the members this screen uses (on-properties, send, close), so it is typed as the DOM socket here.
+export function openBrowser(d: Device, chatId: string, headers: Record<string, string>, on: BrowserHandlers): BrowserSocket {
+  const ws = (
+    isRelayDevice(d)
+      ? relaySocket(d, browserPath(chatId), { headers })
+      : new (globalThis.WebSocket as unknown as NativeWebSocket)(`${d.server.replace(/^http/, "ws")}${browserPath(chatId)}`, undefined, { headers })
+  ) as unknown as WebSocket
   ws.binaryType = "arraybuffer"
   let ended = false
   const waiting: PanelFrame[] = []

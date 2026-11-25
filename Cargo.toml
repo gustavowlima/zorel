@@ -1,15 +1,32 @@
 [workspace]
 resolver = "3"
-members = ["apps/native"]
+members = ["apps/desktop", "crates/flow-canvas", "crates/zorel-wire", "crates/zorel-model", "crates/zorel-reactive", "crates/zorel-markdown"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
 
+# Faster dev and test builds: line tables only for our code (stack traces keep file:line; breakpoints work), no debug
+# info for dependencies. The link step is most of an incremental build of the app, and debug info is most of what it links.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.dev.package.gpui-pre]
+opt-level = 3
+
+# gpui-kit's `gpui-fast` feature (spec 022): GPUI is slow unoptimized, as gpui-pre is.
+[profile.dev.package.gpui-fast]
 opt-level = 3
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# gpui-tray with its "gpui-kit" backend on gpui-fast (vendor/gpui-tray/Cargo.toml says why).
+[patch.crates-io]
+gpui-tray = { path = "vendor/gpui-tray" }

@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { actionNames, type BrowserAct, Browsers, parsePanelFrame, runBrowserTool, seal, stepOf, unseal, webUrl } from "./browser.ts"
+import { type BrowserAct, Browsers, parsePanelFrame, seal, unseal, webUrl } from "./browser.ts"
+import { actionNames, runBrowserTool, stepOf } from "./browser-tools.ts"
 
 const KEY = randomBytes(32)
 
@@ -30,6 +31,9 @@ test("parsePanelFrame: positions as fractions, bounded text, known kinds only", 
   expect(parsePanelFrame(`{"t":"key","key":"Enter"}`)).toEqual({ t: "key", key: "Enter" })
   expect(parsePanelFrame(`{"t":"nav","url":"example.com"}`)).toEqual({ t: "nav", url: "example.com" })
   expect(parsePanelFrame(`{"t":"release"}`)).toEqual({ t: "release" })
+  expect(parsePanelFrame(`{"t":"take"}`)).toEqual({ t: "take" }) // Assumir: control without touching the page
+  expect(parsePanelFrame(`{"t":"viewport","size":"phone"}`)).toEqual({ t: "viewport", size: "phone" }) // the person's view
+  expect(parsePanelFrame(`{"t":"viewport","size":"tablet"}`)).toBeUndefined() // only the two sizes
   expect(parsePanelFrame(`{"t":"view","id":"t1"}`)).toEqual({ t: "view", id: "t1" }) // looking, not driving
   expect(parsePanelFrame(`{"t":"previews"}`)).toEqual({ t: "previews" })
   expect(parsePanelFrame(`{"t":"newtab","owner":"a1b2-c3"}`)).toEqual({ t: "newtab", owner: "a1b2-c3" }) // into that agent's browser
@@ -191,3 +195,29 @@ test.skipIf(!chrome)(
   },
   30_000
 )
+
+test("viewport: the phone's size is the holder's view: taken and handed back by them, kept on renewal, undone when control ends", async () => {
+  const sizes: Array<{ width: number; height: number }> = []
+  const page = { setViewportSize: async (size: { width: number; height: number }) => void sizes.push(size), viewportSize: () => null }
+  const vb = new Browsers(join(tmpdir(), "zorel-unused"), KEY)
+  // A tab of the chat, standing in for a page (this test starts no browser); the chat's state is read the same way.
+  const chat = (vb as unknown as { chat(id: string): { tabs: Map<string, unknown>; holder?: { phone: boolean } } }).chat("v")
+  chat.tabs.set("t1", page)
+  await expect(vb.takeViewport("v", { person: "ana" })).rejects.toThrow("Take control first.") // no one holds control yet
+  vb.setControl("v", true, { person: "ana" })
+  await vb.takeViewport("v", { person: "ana" })
+  await vb.takeViewport("v", { person: "ana" }) // already the phone's: nothing sent
+  expect(sizes).toEqual([{ width: 390, height: 844 }])
+  expect(chat.holder?.phone).toBe(true)
+  vb.setControl("v", true, { person: "ana" }) // a renewal (her next input) keeps her view
+  expect(chat.holder?.phone).toBe(true)
+  await expect(vb.takeViewport("v", { person: "bia" })).rejects.toThrow("Take control first.") // not her lease
+  await vb.releaseViewport("v", { person: "ana" })
+  expect(sizes.at(-1)).toEqual({ width: 1280, height: 800 })
+  expect(chat.holder?.phone).toBe(false)
+  await vb.takeViewport("v", { person: "ana" })
+  vb.setControl("v", false) // handed back, or the lease ran out: the agent's size again
+  await Bun.sleep(0)
+  expect(sizes.at(-1)).toEqual({ width: 1280, height: 800 })
+  expect(sizes.length).toBe(4) // phone, computer (released), phone (taken again), computer (control ended)
+})

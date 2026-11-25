@@ -1,0 +1,322 @@
+// The server's end of the relay (specs/021-mobile-app/relay.md, step 2). The server keeps one outbound WebSocket to the
+// relay, signed in with its identity key, and answers what phones send through it: a hello (a new session, when the
+// device is one this server knows), a claim (a new phone pairing with a one-time code, sealed), or a sealed request (run
+// through the server's own app, answered sealed). A socket (/rpc, the browser) is carried the same way. The same rules
+// as the server's own guard apply: a signature that is wrong is refused; a request that decides for everyone needs the
+// phone's signature (the lock's proof); a browser socket drives only when it was opened signed.
+// Frames match apps/relay/src/protocol.ts.
+import { SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
+import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
+import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
+
+const HELLO = 0x01
+const SEALED = 0x03
+const CLAIM = 0x04
+const ID_BYTES = 16 // a request's id on the relay
+const REQUEST = 0 // relay → server
+const RESPONSE = 1 // server → relay
+const OPEN = 2 // relay → server: a phone's socket opened
+const UP = 3 // relay → server: a message from the phone's socket
+const DOWN = 4 // server → relay: a message for the phone's socket
+const CLOSE = 5 // either way: the socket ended
+const SESSION_MS = 60 * 60_000 // a session unused for an hour is forgotten; the phone opens a new one
+const REFUSED = new Uint8Array() // the answer to a refused request: nothing
+const HOP_BY_HOP = new Set(["host", "connection", "content-length", "origin"])
+const SIGNED_RPC = new Set(["decide"]) // the RPC call that decides for everyone: a phone's socket that isn't signed is closed on it
+const BROWSER = "/api/browser" // the browser socket: a phone drives it only from a socket it opened signed
+
+export type PairingClaim = { readonly deviceId: string; readonly publicKey: Uint8Array; readonly code: string; readonly name: string; readonly kind: "phone" }
+// "valid": signed by an active device and fresh; "invalid": signed, but wrong, stale, replayed or from an unknown device; "absent": not signed.
+export type Signature = "absent" | "valid" | "invalid"
+
+export type BridgeKeys = {
+  readonly serverId: string
+  readonly publicPoint: Uint8Array // the identity key as a point: a reply carries it, the phone checks it against serverId
+  readonly publicJwk: JsonWebKey
+  readonly sign: (text: string) => Promise<Uint8Array>
+  readonly deviceKeyOf: (deviceId: string) => Uint8Array | undefined
+  readonly claim: (claim: PairingClaim) => boolean // stores the device when the code is good; false otherwise
+  readonly signature: (deviceId: string, method: string, path: string, headers: Readonly<Record<string, string | undefined>>, body: Uint8Array) => Promise<Signature>
+  readonly serve: (request: Request) => Promise<Response>
+  readonly local: { readonly base: string; readonly headers: () => Record<string, string> } // this server's own loopback, with the session secret
+}
+
+type Session = { readonly deviceId: string; readonly channel: Channel; used: number; readonly claim?: { readonly deviceId: string; readonly publicKey: Uint8Array } }
+
+// What a socket's OPEN names: a path on this server (never another origin), and the headers the phone sends with it (the
+// bearer, and the signature that proves the lock). The session secret is this server's own: it is set after them.
+const openOf = (payload: Uint8Array): { path: string; headers: Record<string, string> } | undefined => {
+  try {
+    const { path, headers } = JSON.parse(new TextDecoder().decode(payload)) as { path?: unknown; headers?: unknown }
+    if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return undefined
+    const sent = typeof headers === "object" && headers !== null ? Object.entries(headers).filter((e): e is [string, string] => typeof e[1] === "string") : []
+    return { path, headers: Object.fromEntries(sent.filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase()))) }
+  } catch {
+    return undefined
+  }
+}
+
+// Whether an RPC message (effect/rpc's JSON) calls one that decides for everyone.
+const decidesForEveryone = (payload: Uint8Array): boolean => {
+  try {
+    return SIGNED_RPC.has(String((JSON.parse(new TextDecoder().decode(payload)) as { tag?: unknown }).tag))
+  } catch {
+    return false
+  }
+}
+
+// The browser's state message with control taken away. The desktop answers its own owner, so it says the owner may drive;
+// a phone that didn't sign its socket is told the truth here (its frames are not carried, see socketUp).
+export function withoutControl(text: string): string {
+  try {
+    const message = JSON.parse(text) as { t?: unknown; mayControl?: unknown }
+    return message.t === "state" ? JSON.stringify({ ...message, mayControl: false }) : text
+  } catch {
+    return text
+  }
+}
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
+const frame = (id: Uint8Array, kind: number, payload: Uint8Array = new Uint8Array()) => {
+  const out = new Uint8Array(ID_BYTES + 1 + payload.length)
+  out.set(id, 0)
+  out[ID_BYTES] = kind
+  out.set(payload, ID_BYTES + 1)
+  return out
+}
+const json = (status: number, body: unknown) => encodeResponse({ status, headers: { "content-type": "application/json" }, body: new TextEncoder().encode(JSON.stringify(body)) })
+const bodyJson = (bytes: Uint8Array): unknown => {
+  try {
+    return bytes.length > 0 ? JSON.parse(new TextDecoder().decode(bytes)) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Bridge-level answers, without the socket: what the relay forwards as one request, and what goes back.
+export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
+  const sessions = new Map<string, Session>()
+
+  // The request runs through the server's own app. A failure in it answers 500, sealed like any other answer.
+  async function serveRequest(r: RelayRequest): Promise<Uint8Array> {
+    const headers = Object.fromEntries(Object.entries(r.headers).filter(([name]) => !HOP_BY_HOP.has(name.toLowerCase())))
+    const init: RequestInit = { method: r.method, headers }
+    if (r.method !== "GET" && r.method !== "HEAD") init.body = new Uint8Array(r.body) // a copy with its own buffer, for fetch
+    try {
+      const res = await keys.serve(new Request(new URL(r.path, "http://zorel.local"), init))
+      return encodeResponse({ status: res.status, headers: Object.fromEntries(res.headers), body: new Uint8Array(await res.arrayBuffer()) })
+    } catch {
+      return encodeResponse({ status: 500, headers: {}, body: new Uint8Array() })
+    }
+  }
+
+  // The claim: a pairing code and the name of the phone. Its answer is the only thing a claim session carries.
+  async function claimRequest(r: RelayRequest, s: { readonly claim: NonNullable<Session["claim"]> }): Promise<Uint8Array> {
+    let body: { code?: unknown; name?: unknown; kind?: unknown }
+    try {
+      body = JSON.parse(new TextDecoder().decode(r.body))
+    } catch {
+      return json(400, { error: "bad_claim" })
+    }
+    if (typeof body.code !== "string" || typeof body.name !== "string" || body.kind !== "phone") return json(400, { error: "bad_claim" })
+    const claimed = keys.claim({ deviceId: s.claim.deviceId, publicKey: s.claim.publicKey, code: body.code, name: body.name, kind: "phone" })
+    return claimed ? json(201, { deviceId: s.claim.deviceId }) : json(403, { error: "code_refused" })
+  }
+
+  // The answer to one request the relay forwarded. An empty answer refuses it.
+  async function answer(body: Uint8Array): Promise<Uint8Array> {
+    const t = now()
+    for (const [key, s] of sessions) if (t - s.used > SESSION_MS) sessions.delete(key)
+    if (body[0] === HELLO) {
+      const accepted = await acceptHandshake(body, keys)
+      if (!accepted) return REFUSED
+      sessions.set(accepted.channel.id, { deviceId: accepted.deviceId, channel: accepted.channel, used: t })
+      return accepted.reply
+    }
+    if (body[0] === CLAIM) {
+      const accepted = await acceptClaim(body, keys)
+      if (!accepted) return REFUSED
+      sessions.set(accepted.channel.id, { deviceId: accepted.deviceId, channel: accepted.channel, used: t, claim: { deviceId: accepted.deviceId, publicKey: accepted.publicKey } })
+      return accepted.reply
+    }
+    if (body[0] !== SEALED) return REFUSED
+    const key = hex(body.subarray(1, 1 + 16))
+    const session = sessions.get(key)
+    const plain = session?.channel.open(body) // refuses a replayed or altered frame
+    const request = plain ? decodeRequest(plain) : undefined
+    if (!session || !request) return REFUSED
+    session.used = t
+    if (session.claim) {
+      // A claim session carries one request: the claim. It is spent whatever the answer.
+      sessions.delete(key)
+      const isClaim = request.method === "POST" && request.path === "/relay/claim"
+      return isClaim ? session.channel.seal(await claimRequest(request, { claim: session.claim })) : REFUSED
+    }
+    // The same rules as the server's guard: a wrong signature is refused, and a request that decides for everyone needs
+    // the phone's signature (the lock's proof).
+    const verdict = await keys.signature(session.deviceId, request.method, request.path, request.headers, request.body)
+    if (verdict === "invalid") return session.channel.seal(json(403, { error: "bad_signature" }))
+    const capability = capabilityOf(request.method, request.path.split("?")[0] ?? "/", { body: bodyJson(request.body), deviceId: session.deviceId })
+    if (SIGNED_CAPABILITIES.has(capability) && verdict !== "valid") return session.channel.seal(json(403, { error: "signature_required", capability }))
+    return session.channel.seal(await serveRequest(request))
+  }
+
+  // Sockets: a relay channel per phone socket. Its first message is sealed under a session and names the path to open
+  // here; the server opens that path on its own loopback and carries messages both ways, each one sealed.
+  type Socket = {
+    session?: Session
+    local?: WebSocket
+    signed: boolean
+    browser: boolean
+    starting: boolean
+    early: Uint8Array[]
+    waiting: Array<string | Uint8Array<ArrayBuffer>>
+    out: (payload: Uint8Array) => void
+    done: () => void
+  }
+  const sockets = new Map<string, Socket>()
+  // Bun's WebSocket takes request headers in its options; the DOM typing doesn't declare them.
+  const LocalSocket = WebSocket as unknown as new (url: string, options: { headers: Record<string, string> }) => WebSocket
+
+  function endSocket(key: string, notify: boolean): void {
+    const sock = sockets.get(key)
+    if (!sock) return
+    sockets.delete(key)
+    sock.local?.close()
+    if (notify) sock.done()
+  }
+
+  // The first message: sealed under a session, OPEN with the path and the headers. Anything else ends the socket.
+  async function startSocket(key: string, sock: Socket, sealed: Uint8Array): Promise<void> {
+    const session = sessions.get(hex(sealed.subarray(1, 1 + 16)))
+    const plain = session?.channel.open(sealed)
+    const first = plain ? decodeSocket(plain) : undefined
+    const open = first?.kind === SocketKind.OPEN ? openOf(first.payload) : undefined
+    if (!session || !open) {
+      endSocket(key, true)
+      return
+    }
+    // The socket is opened as the phone's GET of its path: a wrong signature ends it; a valid one lets it drive.
+    const verdict = await keys.signature(session.deviceId, "GET", open.path, open.headers, new Uint8Array())
+    if (verdict === "invalid" || !sockets.has(key)) {
+      endSocket(key, true)
+      return
+    }
+    session.used = now()
+    sock.session = session
+    sock.signed = verdict === "valid"
+    sock.browser = open.path.startsWith(BROWSER)
+    const local = new LocalSocket(`${keys.local.base}${open.path}`, { headers: { ...open.headers, ...keys.local.headers() } })
+    local.binaryType = "arraybuffer"
+    sock.local = local
+    local.addEventListener("open", () => {
+      for (const m of sock.waiting) local.send(m)
+      sock.waiting = []
+    })
+    local.addEventListener("message", (e) => {
+      if (typeof e.data === "string") {
+        const text = sock.browser && !sock.signed ? withoutControl(e.data) : e.data
+        sock.out(session.channel.seal(encodeSocket(SocketKind.TEXT, new TextEncoder().encode(text))))
+        return
+      }
+      sock.out(session.channel.seal(encodeSocket(SocketKind.BINARY, new Uint8Array(e.data as ArrayBuffer))))
+    })
+    local.addEventListener("close", () => endSocket(key, true))
+    local.addEventListener("error", () => endSocket(key, true))
+  }
+
+  function openSocket(key: string, out: (payload: Uint8Array) => void, done: () => void): void {
+    sockets.set(key, { signed: false, browser: false, starting: false, early: [], waiting: [], out, done })
+  }
+
+  // A message from the phone's socket. Until the socket has started, its messages wait in order behind the first.
+  function socketUp(key: string, sealed: Uint8Array): void {
+    const sock = sockets.get(key)
+    if (!sock) return
+    if (sock.starting) {
+      sock.early.push(sealed)
+      return
+    }
+    if (!sock.session) {
+      sock.starting = true
+      void startSocket(key, sock, sealed).then(() => {
+        const current = sockets.get(key)
+        if (!current) return
+        current.starting = false
+        for (const next of current.early.splice(0)) socketUp(key, next)
+      })
+      return
+    }
+    const plain = sock.session.channel.open(sealed) // refuses a replayed or altered message
+    const message = plain ? decodeSocket(plain) : undefined
+    if (!message) {
+      endSocket(key, true)
+      return
+    }
+    sock.session.used = now()
+    if (!sock.signed) {
+      if (sock.browser) return // a phone's frames drive the browser only from a socket opened signed: the rest of it watches
+      if (message.kind === SocketKind.TEXT && decidesForEveryone(message.payload)) {
+        endSocket(key, true)
+        return
+      }
+    }
+    const body = message.kind === SocketKind.TEXT ? new TextDecoder().decode(message.payload) : new Uint8Array(message.payload)
+    if (sock.local?.readyState === WebSocket.OPEN) sock.local.send(body)
+    else sock.waiting.push(body)
+  }
+
+  return { answer, sessionCount: () => sessions.size, openSocket, socketUp, socketClosed: (key: string) => endSocket(key, false) }
+}
+
+// The outbound connection. It signs in when the relay asks, answers each request it forwards, and reconnects with a
+// growing pause. The relay keeps one connection per server: a newer sign-in replaces this one, and this one then stops
+// only if it is stopped (the pause still applies, so two copies can't fight in a tight loop).
+export function connectRelay(url: string, keys: BridgeKeys, log: (line: string) => void = (line) => console.log(line), shared?: ReturnType<typeof createBridge>) {
+  const bridge = shared ?? createBridge(keys) // a phone's sessions are the same whether it reaches this server by the relay or on the network
+  let stopped = false
+  let pause = 1000
+  let current: WebSocket | undefined
+
+  const signIn = async (ws: WebSocket, text: string) => {
+    const message = JSON.parse(text) as { t?: string; nonce?: string; id?: string }
+    if (message.t === "hello" && message.nonce) {
+      const sig = Buffer.from(await keys.sign(message.nonce)).toString("base64url")
+      ws.send(JSON.stringify({ t: "auth", jwk: keys.publicJwk, sig }))
+    } else if (message.t === "ok") {
+      pause = 1000
+      log(`relay: connected as ${keys.serverId.slice(0, 8)}`)
+    }
+  }
+
+  const open = () => {
+    const ws = new WebSocket(`${url}/register`)
+    ws.binaryType = "arraybuffer"
+    current = ws
+    ws.addEventListener("message", (e) => {
+      if (typeof e.data === "string") return void signIn(ws, e.data).catch(() => ws.close(4400, "bad sign-in"))
+      const bytes = new Uint8Array(e.data as ArrayBuffer)
+      const kind = bytes[ID_BYTES]
+      const id = bytes.slice(0, ID_BYTES)
+      const payload = bytes.subarray(ID_BYTES + 1)
+      if (kind === REQUEST) void bridge.answer(payload).then((reply) => ws.send(frame(id, RESPONSE, reply)))
+      else if (kind === OPEN) bridge.openSocket(hex(id), (out) => ws.send(frame(id, DOWN, out)), () => ws.send(frame(id, CLOSE)))
+      else if (kind === UP) bridge.socketUp(hex(id), payload)
+      else if (kind === CLOSE) bridge.socketClosed(hex(id))
+    })
+    ws.addEventListener("close", () => {
+      if (current === ws) current = undefined
+      if (stopped) return
+      setTimeout(open, pause)
+      pause = Math.min(pause * 2, 60_000)
+    })
+  }
+
+  open()
+  return {
+    stop() {
+      stopped = true
+      current?.close(1000, "stopped")
+    }
+  }
+}

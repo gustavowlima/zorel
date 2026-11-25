@@ -114,3 +114,7 @@ export const mcpEnv = (s: SecretStore, serverId: string): Record<string, string>
     return {}
   }
 }
+// Edit rule: the form sends a name with "" when the person keeps the stored value; a name with a value replaces it;
+// a name left out is deleted. A "" for a name not stored has nothing to keep, so it is dropped.
+export const mergeMcpEnv = (stored: Record<string, string>, incoming: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(incoming).flatMap(([name, value]) => (value !== "" ? [[name, value]] : name in stored ? [[name, stored[name]!]] : [])))

@@ -1,0 +1,10 @@
+[package]
+name = "zorel-reactive"
+version = "0.0.0"
+description = "Zorel's signals runtime for the native client (spec 022, FR-004): Signal and Effect"
+publish = false
+edition.workspace = true
+license.workspace = true
+
+# Pure core (spec 022, rule 2): no GPUI and no dependencies, so its tests run without a window.
+[dependencies]

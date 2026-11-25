@@ -24,7 +24,7 @@ export const viewerScope = (v: Viewer) =>
 
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.
 // Routes named by another kind of id: the guard looks up what it belongs to (Store.refOf).
-const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents"]
+const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents", "tasks"]
 export function namedIn(path: string, query: URLSearchParams): { chat?: string; project?: string; attachment?: string; ref?: { kind: RefKind; id: string } } {
   const ref = /^\/api\/([a-z]+)\/([^/]+)/.exec(path)
   if (ref && REF_KINDS.includes(ref[1] as RefKind) && !RESERVED.has(ref[2]!)) return { ref: { kind: ref[1] as RefKind, id: ref[2]! } }
@@ -82,12 +82,11 @@ export const ownedStore = <S extends OwnedMemories>(store: S, owner: string): S 
   ...store,
   memories: () => store.memories(owner),
   activeMemories: (scopes, kind, _o, forAgent) => store.activeMemories(scopes, kind, owner, forAgent),
-  pendingMemories: (scopes) => store.pendingMemories(scopes, owner),
-  pendingCount: (scopes) => store.pendingCount(scopes, owner),
   forgottenMemories: (scopes, limit) => store.forgottenMemories(scopes, limit, owner),
   factsAbout: (ids, scopes) => store.factsAbout(ids, scopes, owner),
   searchMemories: (scopes, query, exclude, limit, kind, _o, forAgent) => store.searchMemories(scopes, query, exclude, limit, kind, owner, forAgent),
-  addMemory: (input) => store.addMemory({ ...input, owner })
+  addMemory: (input) => store.addMemory({ ...input, owner }),
+  keep: (input, by) => store.keep({ ...input, owner }, by)
 })
 import type { Repository } from "./db.ts"
-type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "pendingMemories" | "pendingCount" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory">
+type OwnedMemories = Pick<Repository, "memories" | "activeMemories" | "forgottenMemories" | "factsAbout" | "searchMemories" | "addMemory" | "keep">

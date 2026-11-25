@@ -7,6 +7,4 @@ specs
 docs
 *.log
 .env*
-apps/desktop/artifacts
-apps/desktop/build
 **/.DS_Store

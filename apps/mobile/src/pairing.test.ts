@@ -16,6 +16,7 @@ import { codeKey as serverCodeKey, issueCode } from "../../server/src/pairing.ts
 import { Runtime } from "../../server/src/runtime.ts"
 import { serverModeFrom } from "../../server/src/server-mode.ts"
 import { serverRoutes } from "../../server/src/server-routes.ts"
+import { readDevices } from "./devices.ts"
 import { needsSignature, signedHeaders } from "./signing.ts"
 import { claim, codeKey, decideApproval, type Fetch, newSecretKey, openSession, type PairingError, pairingCode, parseInviteLink, parsePairing, publicJwk, sameOriginFetch, serverInfo, serverOrigin, signText } from "./pairing.ts"
 
@@ -95,14 +96,14 @@ test("FR-005: no request follows a redirect to another origin", async () => {
 })
 
 test("the first owner: the server says it needs one, the invite needs a name and isn't spent without it", async () => {
-  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: true })
+  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: true, fingerprint })
   const invite = { url: URL_, code: issueCode(a.db, { role: "owner" }).code }
   const secret = newSecretKey(random(48))
   expect(await failure(claim(invite, "Pixel", secret, http))).toBe("name_needed")
   const device = await claim(invite, "Pixel", secret, http, "Ana")
   expect(device).toMatchObject({ server: URL_, name: "Pixel", fingerprint })
   expect(Object.keys(publicJwk(secret))).toEqual(["kty", "crv", "x", "y"])
-  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false })
+  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, fingerprint })
   expect(await failure(claim(invite, "Pixel", secret, http, "Ana"))).toBe("code_invalid") // works once
 })
 
@@ -115,10 +116,9 @@ test("a device's signed session is a bearer the server accepts; removed on the s
   // A phone whose clock is ten minutes off signs a time the server won't take: said as the clock, not "refused".
   expect(await failure(openSession(device, http, nonce(), Date.now() - 10 * 60_000))).toBe("clock")
 
-  const listed = await http(`${URL_}/api/devices`, { method: "GET", headers: bearer })
-  expect(listed.status).toBe(200)
-  const devices = ((await listed.json()) as { devices: Array<{ id: string; kind: string }> }).devices
-  expect(devices.find((d) => d.id === device.deviceId)?.kind).toBe("phone") // this app says it's a phone
+  // The phone reads the team's devices as the contract says (devices.ts): this one among them, a phone, active.
+  const listed = await readDevices(http, URL_, session.token)
+  expect(listed.find((d) => d.id === device.deviceId)).toMatchObject({ kind: "phone", state: "active", name: "iPhone" })
 
   // The same device asks for a code for another device of the person: the answer's QR names this server's key.
   const qrCode = async () => {
@@ -229,7 +229,7 @@ test("the team's name: an admin gives it, the phone reads it before connecting; 
   const unsigned = await rename("Loja Aurora", ownerAs, false)
   expect([unsigned.status, await unsigned.json()]).toEqual([403, { error: "signature_required", capability: "global" }])
   expect((await rename("  Loja   Aurora ")).status).toBe(200)
-  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora" })
+  expect(await serverInfo(URL_, http)).toEqual({ mode: "server", needsOwner: false, name: "Loja Aurora", fingerprint })
   // Control characters, and invisible format ones (U+202E turns the text around, U+200B hides in it), are refused.
   for (const bad of ["", "x".repeat(61), "Loja\u0007Aurora", "Loja‮Aurora", "Loja​Aurora", 42]) expect([bad, (await rename(bad)).status]).toEqual([bad, 400])
 

@@ -1,5 +1,5 @@
 # project
-updated: 2026-11-10
+updated: 2026-11-17
 
 ## summary
 
@@ -10,13 +10,13 @@ using subscriptions (official CLI: Claude Code, Codex, ACP) or API token (effect
 
 ## technical context
 
-- stack: Bun 1.4 workspaces, Effect 4.1.2 (HttpApi + Schema), bun:sqlite, Vite + React 19 + Tailwind v4
-- packages/contracts is the only source of types that cross the network; web uses HttpApiClient derived from it
+- stack: Bun 1.4 workspaces, Effect 4.1.2 (HttpApi + Schema), bun:sqlite; the desktop app in Rust (GPUI on gpui-kit, apps/desktop), the only interface since 2026-11-17
+- packages/contracts is the only source of types that cross the network; the desktop app generates its Rust types from schema/wire.json (crates/zorel-wire)
 - subscriptions: always spawn the official CLI; never read/store its OAuth token (provider terms)
 - decided not to fork an existing UI: its core depends on the CLI's native session, ~1M LOC, ~150 commits/day, Node/pnpm
 - Apache-2.0 license (compatible with the third-party code credited in NOTICE; patents); own git repository at zero/ (previously lived inside the dev/ repo)
 - macOS signing: user chose no signing for now (2026-11-03); config turns itself on if the secrets are registered
-- CI: .github/workflows/ci.yml (typecheck, test, build; macOS app on push to main)
+- CI: .github/workflows/ci.yml (lint, typecheck, test, memory bench; server image, bundles and desktop packages on tags) and desktop.yml (the desktop app's checks on macOS, Windows and Linux)
 - lint: Biome as linter only (no formatter), recommended preset; noNonNullAssertion and noBannedTypes off with reason in biome.json; any only as warning
 
 ## target architecture (2026-11-03)

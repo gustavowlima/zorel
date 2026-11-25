@@ -30,8 +30,7 @@ export class DbPath extends Context.Service<DbPath, string>()("DbPath") {
   static layer = (path: string) => Layer.succeed(DbPath, path)
 }
 
-const MAX_PENDING = 20 // proposals awaiting review; above this, consolidation only updates the summary
-const MAX_AUTO = 20 // facts saved on their own by one consolidation (agents in "auto" memory mode)
+const MAX_AUTO = 20 // memories one consolidation keeps (a model gone wild doesn't flood them; past it, dropped and logged)
 const QUERY_MESSAGES = 3 // the person's latest messages that make the memory search (one alone is often "ok, do it")
 const consolidating = new Set<string>()
 
@@ -247,15 +246,15 @@ export function stretchOf<M extends { role: string; at: number; text: string }>(
   return [...after.filter((m) => m.at <= learnedUntil).slice(-QUIET_CONTEXT), ...fresh]
 }
 
-// Folds what leaves the window into the summary and proposes memories and skills (pending until the user approves).
+// Folds what leaves the window into the summary and keeps the memories and skills it shows (at once, with Undo).
 // The "agent" scope goes to the agent that replied after the proof (the lead when none did). A message already learned from is read for context only: it can't be
 // the evidence of a memory twice. It runs on the provider's small model (ZOREL_MEMORY_MODEL overrides), falling
 // back to the chat's own when that one fails.
-// Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning) and what becomes of a new
-// fact (Preferences.memoryApproval): "review" proposes it; "undo" keeps it at once. Either way `onRemembered` tells the
-// chat its memories changed (kept or proposed), so it can show them where they were learned. A
-// correction of an existing memory and every skill still wait (a skill is instructions for the agent, so it never
-// turns on by itself); a chat that doesn't learn only folds the summary.
+// Whether the chat learns (learningOf: an agent that doesn't learn keeps it from learning); what it learns is kept at
+// once and `onRemembered` tells the chat, which shows it where it was learned with Undo. A correction replaces the
+// fact it corrects (Undo brings that back); a skill's improvement keeps the old text as a version. The safety is in
+// the rules, not a queue: the person's own words as proof (never text from outside), no credential, no name or
+// number only an agent said, nothing the person asked to forget. A chat that doesn't learn only folds the summary.
 export const consolidate = Effect.fn("consolidate")(function* (chatId: string, how: Consolidation = "window", onRemembered: (saved: ReadonlyArray<Memory>) => Effect.Effect<void> = () => Effect.void) {
   const base = yield* Store
   const engines = yield* Engines
@@ -298,9 +297,11 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
     const result = first.error && small !== chat.model ? yield* call(chat.model) : first
     const allowed = ["user", ...(chat.projectId ? ["project"] : []), ...(lead ? ["agent"] : [])]
     const agentsSaid = chunk.filter((m) => m.role === "assistant").map((m) => m.text).join("\n")
+    // Proof is the person's own words: a message from outside (a webhook's body, a connector's items) never is.
+    const fromOutside = yield* store.outsideIds(chat.id, stretch[0]!.at - 1, stretch.at(-1)!.at)
     const said = (n: number) => {
       const m = chunk[n - 1]
-      return m?.role === "user" && m.at > learnedUntil ? m.text : undefined
+      return m?.role === "user" && m.at > learnedUntil && !fromOutside.has(m.id) ? m.text : undefined
     }
     const raw = result.error ? undefined : parseConsolidation(result.text, allowed, said, agentsSaid, how !== "quiet")
     // Whatever the model wrote, no credential gets stored: the summary loses it, a memory or skill holding one goes.
@@ -328,9 +329,7 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
     else yield* store.setSummary(chat.id, parsed.summary, chunk.at(-1)!.at)
     if (mode === "read") return (yield* store.chat(chat.id))!
     yield* store.confirmMemories(parsed.confirm.flatMap((i) => (shown[i] ? [shown[i].id] : [])))
-    // A proposal that only rewords an active memory confirms it; one that rewords a pending one is dropped. A
-    // correction (replaces) waits for review as an update of the memory it replaces.
-    const pending = yield* store.pendingMemories(scopes)
+    // A fact that only rewords an active memory confirms it; a correction (replaces) takes the place of the old one.
     const facts: Array<{ scope: string; kind: "fact"; title: string; text: string; keywords: string; replaces: string | null; reason: string | null; agentId: string | null; mapped: Mapped }> = []
     for (const m of parsed.memories) {
       const credited = m.scope === "agent" ? creditedAgent(m.evidence) : null
@@ -343,38 +342,24 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
           yield* store.confirmMemories([same.id])
           continue
         }
-        if (pending.some((p) => p.scope === scope && similar(p.text, m.text))) continue
       }
       facts.push({ scope: target?.scope ?? scope, kind: "fact", title: "", text: m.text, keywords: m.keywords, replaces: target?.id ?? null, reason: null, agentId: credited, mapped: { entities: m.entities, relations: m.relations } })
     }
-    // Each fact kept or proposed goes on the map of its scope (what it's about, how those relate).
+    // Each fact kept goes on the map of its scope (what it's about, how those relate).
     const known = yield* knownNames(store, chat)
     const map = (m: Memory | undefined, mapped: Mapped) => (m ? store.linkMemory(m.id, m.scope, mapped, known).pipe(Effect.asVoid) : Effect.void)
-    // Text from outside (a webhook, a watched connector) in the stretch isn't the person: what it yields waits for
-    // review even when new facts are kept at once (spec 011).
-    const outside = yield* store.hasOutside(chat.id, stretch[0]!.at - 1, stretch.at(-1)!.at)
-    const onItsOwn = !outside && (yield* store.preference("memoryApproval")) === "undo" ? facts.filter((f) => !f.replaces) : []
+    // Everything learned is kept at once: the chat shows it where it was learned, with Undo (a correction undone
+    // brings back what it replaced). Skills never come from a stretch with outside text in it.
+    const newSkills = fromOutside.size ? [] : parsed.skills.map((s) => ({ scope: scopeOf[s.scope], kind: "skill" as const, title: s.title, text: s.text, keywords: "", replaces: null, reason: null, agentId: lead ?? null, mapped: undefined as Mapped | undefined }))
+    const learned = [...facts, ...newSkills]
+    if (learned.length > MAX_AUTO) yield* Effect.logWarning("more learned than one consolidation keeps; the rest was dropped", { cap: MAX_AUTO, learned: learned.length })
     const saved: Memory[] = []
-    for (const { mapped, ...f } of onItsOwn.slice(0, MAX_AUTO)) {
-      const m = yield* store.addMemory({ ...f, state: "active", origin: "auto", chatId: chat.id })
-      yield* map(m, mapped)
+    for (const { mapped, ...f } of learned.slice(0, MAX_AUTO)) {
+      const m = yield* store.keep({ ...f, origin: "auto", chatId: chat.id })
+      if (mapped) yield* map(m, mapped)
       if (m) saved.push(m)
     }
-    if (onItsOwn.length > MAX_AUTO) yield* Effect.logInfo("facts over the automatic cap; the extra ones were dropped", { cap: MAX_AUTO, proposed: onItsOwn.length })
     if (saved.length) yield* onRemembered(saved)
-    // Pending cap: human review is the bottleneck; above it, new proposals are dropped.
-    const proposals = [...facts.filter((f) => !onItsOwn.includes(f)), ...parsed.skills.map((s) => ({ scope: scopeOf[s.scope], kind: "skill" as const, title: s.title, text: s.text }))]
-    const room = Math.max(0, MAX_PENDING - (yield* store.pendingCount(scopes)))
-    if (proposals.length > room) yield* Effect.logInfo("proposals over the pending cap; the extra ones were dropped", { room, proposed: proposals.length })
-    const proposed: Memory[] = []
-    for (const p of proposals.slice(0, room)) {
-      const { mapped, ...rest } = { mapped: undefined as Mapped | undefined, ...p }
-      const m = yield* store.addMemory({ ...rest, state: "pending", origin: "auto", chatId: chat.id })
-      if (mapped) yield* map(m, mapped)
-      if (m) proposed.push(m)
-    }
-    // The chat shows what it wants to keep where it was learned (a chip with Keep / Discard): tell it too.
-    if (proposed.length) yield* onRemembered(proposed)
     return (yield* store.chat(chat.id))!
   }).pipe(Effect.ensuring(Effect.sync(() => consolidating.delete(chatId))))
 })

@@ -1,9 +1,10 @@
 # design-system
-keywords: ui, tailwind, tokens, theme, button, css, check:ui, avatar, provider icon, detector
+keywords: ui, tailwind, tokens, theme, button, css, check:ui, avatar, provider icon, detector, apps/desktop, theme/tokens, check:native-ui, DESIGN.md, PRODUCT.md
 status: active
-updated: 2026-11-11
+updated: 2026-11-17
 
 ## current
+- authority moved at the cutover (spec 022 Phase 6, 2026-11-17): DESIGN.md and PRODUCT.md are in apps/desktop (the native client's rules, read before any visual change); the web primitives (src/ui), check:ui and ui-baseline.json went with apps/web; the tokens are apps/desktop/src/theme/tokens.rs, edited by hand (no export step); the size ratchet is check:native-ui. The sections below about the web's Tailwind and primitives are the record, not current rules.
 - Pendências (2026-11-12, prototype): subtitle "{n} esperando · o resto segue sozinho"; tabs Tudo/Aprovações/Perguntas/Memórias with counts; each item its own card (face + waiting dot, name, "chat · project · age", kind badge right: Aprovação amber, Pergunta blue, Memória neutral); command as a bash CodeBlock; footer "Abrir o chat" left, quiet choices then the main one rightmost; "Isso é tudo…" line at the end. Name kept "Pendências" (user floated "Notificações"; recommended against: everything there blocks an agent)
 - Home layout (2026-11-12, user: "não está organizado"): greeting, composer and sections in ONE column at the composer width (max-w-2xl); no side column. Section side notes go in Section `action` (right of the title), not `description`. Working now lists only chats in the chat list (the Builder's own chat and other hidden ones never show, like needsYou skips Builder proposals); hint = status label only
 - illustrations (2026-11-12): Scene = neutral raised card with the moment's lucide icon + a card behind + ONE accent-blue agent face on the corner (eyes = mood). User rejected the first version (several pastel agent faces + drawn props) as "muito infantil e cores destonadas"; keep scenes restrained, neutrals + accent only. Wired: inbox, today, routines list, agents (+filter), project, memory/map/skills, pages, mcp, usage, chat, workspace, processes, builder offline, not-found, palette search
@@ -83,6 +84,7 @@ updated: 2026-11-11
 - agent symbol is round (2026-11-11, user: it must match the circles): face = circle, two round eyes (15%, a touch above centre); working arc = quarter arc concentric (inset −4) with its dot exactly at the 45° end; hero seats centred on the ring at 0/120/240° with a 4px canvas cut; core = circle; send = circle; a chip holding a 24px face with 6px padding is a pill (radius 18, concentric). Rule: circles = alive (agents, mark, send, states); concentric rounded rects = containers; people stay rounded squares so they read apart from agents
 - AgentAvatar is round in the app (2026-11-11, user asked): ui/avatar.tsx SIZES rounded-full, the open-bot-avatar object at 72% (was 82%; a circle holds a 0.71 square) so shapes still tell teammates apart; ModelAvatar shares SIZES, so the plain assistant's tile is round too. DESIGN.md (Six colors, chat Avatar) updated. The Zorel face (circle + two round eyes) replacing the open-bot shapes is still only in the prototype
 
+- access request card (2026-11-22, spec 025 design.md): `full` and `hosts` requests are kinds of the existing approval card (approval.rs), never a new surface. Words come from the catalog through a structured proposal; the agent's reason only as a labelled quote. Sections: reason, what changes (level from → to, or host chips in ASCII/punycode), risk (warning icon + text), undo link to the agent page's Tools and access. Approve is a verb (Give full access / Allow sites); no Always allow; Enter never approves full access. Hosts chip = the always-allowed chip, extracted to ui/chip.rs at this second use. Deny stays "Negar". No gendered pronouns for agents in copy
 ## avoid
 - Controls straight over a decorative background (orbits, gradients): they turn transparent and unreadable.
 - Animating `filter: blur` on large areas or rotating SVG groups continuously (jank).

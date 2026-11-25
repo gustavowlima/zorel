@@ -18,7 +18,7 @@ const SHARED = [
   "GET /api/routine-steps/uncertain", "GET /api/today", "POST /api/today/read", "POST /api/activity", "GET /api/accounts", "GET /api/mcp",
   "GET /api/mcp/signed-in", "GET /api/mcp/:id/catalog", "GET /api/mcp/:id/tools", "POST /api/mcp/:id/options", "GET /api/preferences",
   "GET /api/skills/files", "GET /api/channels/telegram", "GET /api/computer", "GET /api/computer/:id/state", "POST /api/computer/:id/open",
-  "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order"
+  "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order", "GET /api/tasks"
 ]
 
 const member = { role: "member", sessionAt: Date.now() }

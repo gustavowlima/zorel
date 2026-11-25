@@ -7,10 +7,10 @@
 // snapshot with [ref=eN] handles, act on a ref), and the Browser panel watches the chat's active tab live (CDP
 // screencast) and can take over: while a person holds the browser, every agent tool on that chat is refused.
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { execFile } from "node:child_process"
-import { dirname, join, resolve, sep } from "node:path"
-import { type BrowserAct, type BrowserTab, PanelFrame } from "@zorel/contracts/browser"
+import { dirname, join, sep } from "node:path"
+import { type BrowserAct, type BrowserTab, PanelFrame, type PanelViewport } from "@zorel/contracts/browser"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type * as Playwright from "playwright-core"
@@ -34,10 +34,12 @@ import { BROWSER_KEY, Secrets, seal as sealText, unseal as unsealText } from "./
 const CHANNELS = ["chrome", "msedge", undefined] as const
 const IDLE_MS = 15 * 60 * 1000 // a browser nobody used or watched this long closes (logins are saved); reopens on use
 const INSTALL_MS = 10 * 60 * 1000
-const ACTION_MS = 15_000
-const NAV_MS = 30_000
-const VIEWPORT = { width: 1280, height: 800 }
-const AIM_MS = 300 // a watched agent's cursor reaches the element before it acts, so the person sees where
+export const ACTION_MS = 15_000
+export const NAV_MS = 30_000
+export const VIEWPORT = { width: 1280, height: 800 }
+// The page as a phone draws it, while the person who holds control chose that (their view, not the agent's: takeViewport).
+const PHONE_VIEWPORT = { width: 390, height: 844 }
+export const AIM_MS = 300 // a watched agent's cursor reaches the element before it acts, so the person sees where
 const ACT_FRESH_MS = 20_000 // a panel opened this soon after an action still shows it
 const YOU = "you" // the profile of the tabs a person opens from the panel
 
@@ -48,8 +50,12 @@ interface ChatBrowser {
   readonly profiles: Map<string, string> // tab → whose context it lives in
   active: string | undefined
   userControl: boolean // a person holds the browser: agent tools are refused
-  holder?: { person: string; log: (taken: boolean) => void; timer: ReturnType<typeof setTimeout> } | undefined // who, for how long (a lease)
+  // who, for how long (a lease): `until` is when it ends unless the holder touches the page again; `notified` is the
+  // last time the panels heard the new end (renewals are told at most every few seconds)
+  // phone: the holder drew the page at the phone's size; it goes back to the computer's when the lease ends
+  holder?: { person: string; log: (taken: boolean) => void; timer: ReturnType<typeof setTimeout>; until: number; notified: number; phone: boolean } | undefined
   sensitive: boolean // a password or card field has focus: only the holder gets the pictures
+  readonly loading: Map<string, number> // per tab: frames still loading (a page's loads can overlap)
   readonly watchers: Set<Watcher>
   lastFrame?: Uint8Array | undefined // a still page sends no new frames: a panel that attaches gets this one
   dialogs: string[] // alerts/confirms/prompts the page opened since the last tool result (told to the agent)
@@ -63,13 +69,17 @@ export type { BrowserAct }
 // A Browser panel attached to a chat: it gets state changes and the active tab's frames.
 export interface Watcher {
   readonly person?: string // who watches (spec 014): a field with a secret in focus is hidden from all but the holder
-  readonly state: (s: { tabs: ReadonlyArray<TabInfo>; userControl: boolean; holder?: string | undefined; masked: boolean }) => void
+  readonly state: (s: { tabs: ReadonlyArray<TabInfo>; userControl: boolean; holder?: string | undefined; masked: boolean; leaseEndsAt: number | null; viewport: PanelViewport }) => void
   readonly frame: (jpeg: Uint8Array) => void | Promise<void> // settles once sent (or dropped for a newer one)
   readonly act: (a: BrowserAct) => void
 }
 
-class BrowserError extends Error {}
+export class BrowserError extends Error {}
+// A tab takes a viewport size; one that won't is logged (its panels then draw the size it really has).
+const resizePage = (page: Page, size: { width: number; height: number }) =>
+  page.setViewportSize(size).catch((e: unknown) => console.warn("[browser] a tab would not take its size:", e instanceof Error ? e.message : e))
 const LEASE_MS = 2 * 60 * 1000 // control returns to the agents after this long without input from the holder
+const LEASE_NOTIFY_MS = 5_000 // how often the panels hear a renewed lease's new end
 const ACK_WAIT_MS = 500 // Chrome's next frame waits for the watchers to take this one, but never longer than this
 // In every page: whether the focused field holds a secret (a password, a card's number, date or code), told to Zorel.
 const FOCUS_SCRIPT = `(() => {
@@ -220,7 +230,7 @@ export class Browsers {
   private chat(chatId: string): ChatBrowser {
     let c = this.chats.get(chatId)
     if (!c) {
-      c = { tabs: new Map(), profiles: new Map(), active: undefined, userControl: false, sensitive: false, watchers: new Set(), dialogs: [], actor: null }
+      c = { tabs: new Map(), profiles: new Map(), active: undefined, userControl: false, sensitive: false, loading: new Map(), watchers: new Set(), dialogs: [], actor: null }
       this.chats.set(chatId, c)
     }
     return c
@@ -229,8 +239,25 @@ export class Browsers {
   async tabs(chatId: string): Promise<TabInfo[]> {
     const c = this.chat(chatId)
     return Promise.all(
-      [...c.tabs].map(async ([id, page]) => ({ id, url: page.url(), title: await page.title().catch(() => ""), active: id === c.active, owner: c.profiles.get(id) ?? YOU }))
+      [...c.tabs].map(async ([id, page]) => {
+        const { back, forward } = await this.history(page)
+        return { id, url: page.url(), title: await page.title().catch(() => ""), active: id === c.active, owner: c.profiles.get(id) ?? YOU, canGoBack: back, canGoForward: forward, loading: (c.loading.get(id) ?? 0) > 0 }
+      })
     )
+  }
+
+  // Whether a tab's history has a page before and after the current one (Chrome's own history, read over CDP).
+  private async history(page: Page): Promise<{ back: boolean; forward: boolean }> {
+    const cdp = await page.context().newCDPSession(page).catch(() => undefined)
+    if (!cdp) return { back: false, forward: false }
+    try {
+      const h = (await cdp.send("Page.getNavigationHistory")) as { currentIndex: number; entries: unknown[] }
+      return { back: h.currentIndex > 0, forward: h.currentIndex < h.entries.length - 1 }
+    } catch {
+      return { back: false, forward: false }
+    } finally {
+      await cdp.detach().catch(() => undefined)
+    }
   }
 
   // Whether a browser (a profile) is one of this chat's: a person may open tabs in it (to sign in for that agent).
@@ -254,7 +281,8 @@ export class Browsers {
       [...pick].map(async ([owner, page]) => {
         const cdp = await page.context().newCDPSession(page).catch(() => undefined)
         if (!cdp) return
-        const shot = (await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 55, clip: { x: 0, y: 0, width: VIEWPORT.width, height: VIEWPORT.height, scale } }).catch(() => undefined)) as { data: string } | undefined
+        const size = page.viewportSize() ?? VIEWPORT // the page's size now: a phone's while its holder sees one
+        const shot = (await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 55, clip: { x: 0, y: 0, width: size.width, height: size.height, scale } }).catch(() => undefined)) as { data: string } | undefined
         await cdp.detach().catch(() => undefined)
         if (shot) out[owner] = shot.data
       })
@@ -266,7 +294,8 @@ export class Browsers {
   private async notify(chatId: string) {
     const c = this.chat(chatId)
     if (!c.watchers.size) return
-    const state = { tabs: await this.tabs(chatId), userControl: c.userControl, holder: c.holder?.person, masked: c.sensitive }
+    const viewport: PanelViewport = c.holder?.phone ? "phone" : "desktop"
+    const state = { tabs: await this.tabs(chatId), userControl: c.userControl, holder: c.holder?.person, masked: c.sensitive, leaseEndsAt: c.holder?.until ?? null, viewport }
     for (const w of c.watchers) w.state(state)
   }
 
@@ -284,16 +313,33 @@ export class Browsers {
     const c = this.chat(chatId)
     c.tabs.set(id, page)
     c.profiles.set(id, profile)
+    if (c.holder?.phone) void resizePage(page, PHONE_VIEWPORT) // a tab opened while the person sees a phone
     c.active = id
     const changed = () => void this.notify(chatId)
     page.on("framenavigated", (f) => f === page.mainFrame() && changed())
     page.on("load", changed)
     page.on("popup", (popup) => void this.adopt(chatId, popup, profile))
     page.on("dialog", (d) => void this.dialog(chatId, d))
+    // Frames still loading, from Chrome's own events: a tab shows as loading while the count is above zero. The panels
+    // hear only when it changes between idle and loading.
+    const cdp = await page.context().newCDPSession(page).catch(() => undefined)
+    if (cdp) {
+      await cdp.send("Page.enable").catch(() => undefined)
+      const bump = (d: number) => {
+        const before = (c.loading.get(id) ?? 0) > 0
+        const now = Math.max(0, (c.loading.get(id) ?? 0) + d)
+        c.loading.set(id, now)
+        if (before !== (now > 0)) changed()
+      }
+      cdp.on("Page.frameStartedLoading", () => bump(1))
+      cdp.on("Page.frameStoppedLoading", () => bump(-1))
+    }
     page.on("close", () => {
       c.tabs.delete(id)
       c.profiles.delete(id)
+      c.loading.delete(id)
       if (c.active === id) c.active = [...c.tabs.keys()].at(-1)
+      void cdp?.detach().catch(() => undefined)
       void this.watch(chatId)
       changed()
     })
@@ -404,6 +450,34 @@ export class Browsers {
     for (const w of c.watchers) w.act(c.lastAct)
   }
 
+  // The person's view of the page: the phone's size while they hold control and chose it. The tabs take the size before
+  // the state says so, so the panels never draw a size the tabs don't have. A lease that ends meanwhile undoes it.
+  async takeViewport(chatId: string, by: { person: string }) {
+    const c = this.chat(chatId)
+    if (c.holder?.person !== by.person) throw new BrowserError("Take control first.")
+    if (c.holder.phone) return
+    await this.resize(chatId, PHONE_VIEWPORT)
+    if (c.holder?.person === by.person) {
+      c.holder.phone = true
+      void this.notify(chatId)
+    } else await this.resize(chatId, VIEWPORT)
+  }
+
+  // The person hands their view back to the computer's size. Control ending does the same (setControl), so the agent's
+  // clicks, which are mapped with VIEWPORT, always land where they aim.
+  async releaseViewport(chatId: string, by: { person: string }) {
+    const c = this.chat(chatId)
+    if (c.holder?.person !== by.person || !c.holder.phone) return
+    await this.resize(chatId, VIEWPORT)
+    if (c.holder?.person === by.person) c.holder.phone = false
+    void this.notify(chatId)
+  }
+
+  // Every tab of the chat takes the size.
+  private async resize(chatId: string, size: { width: number; height: number }) {
+    await Promise.all([...this.chat(chatId).tabs.values()].map((page) => resizePage(page, size)))
+  }
+
   watched(chatId: string) {
     return this.chat(chatId).watchers.size > 0
   }
@@ -418,14 +492,25 @@ export class Browsers {
     const log = c.holder?.log ?? by?.log ?? (() => {})
     if (user && by) {
       if (!c.holder) log(true)
-      c.holder = { person: by.person, log, timer: setTimeout(() => this.setControl(chatId, false), LEASE_MS) }
+      const now = Date.now()
+      const notified = c.holder?.notified ?? now // a renewal keeps when the panels last heard, so they hear it again in time
+      const phone = c.holder?.phone ?? false // a renewal keeps the view the holder chose
+      c.holder = { person: by.person, log, timer: setTimeout(() => this.setControl(chatId, false), LEASE_MS), until: now + LEASE_MS, notified, phone }
     } else if (!user) {
       if (c.holder) c.holder.log(false)
+      const phone = c.holder?.phone
       c.holder = undefined
+      // Control ends (handed back, or the lease ran out): the page goes back to the size the agent works at.
+      if (phone) void this.resize(chatId, VIEWPORT)
     }
     const changed = c.userControl !== user
     c.userControl = user
     if (changed || !user) void this.notify(chatId)
+    // Each input renews the lease: the panels hear the new end at most every LEASE_NOTIFY_MS, not on every key.
+    else if (c.holder && Date.now() - c.holder.notified >= LEASE_NOTIFY_MS) {
+      c.holder.notified = Date.now()
+      void this.notify(chatId)
+    }
   }
 
   // ---------- live view ----------
@@ -495,297 +580,6 @@ export const webUrl = (url: string) => {
   return u
 }
 
-// ---------- the agents' tools ----------
-
-export const BROWSER_TOOLS = [
-  {
-    name: "browser_navigate",
-    description: "Open a URL in the chat's browser (the active tab; opens one if none). Returns the page title and URL; call browser_snapshot to read it.",
-    inputSchema: { properties: { url: { type: "string" } }, required: ["url"] },
-    writes: true
-  },
-  {
-    name: "browser_snapshot",
-    description:
-      "Read the active tab as an accessibility tree. Each element has a [ref=eN] handle for browser_click / browser_type. Refs are valid until the page changes; read again after acting.",
-    inputSchema: { properties: {} },
-    writes: false
-  },
-  {
-    name: "browser_click",
-    description: "Click the element with this ref (from the last browser_snapshot). Returns the page title and URL.",
-    inputSchema: { properties: { ref: { type: "string" }, element: { type: "string", description: "what it is, in words, for the user" } }, required: ["ref"] },
-    writes: true
-  },
-  {
-    name: "browser_type",
-    description: "Replace the text of the field with this ref; submit=true presses Enter after.",
-    inputSchema: { properties: { ref: { type: "string" }, text: { type: "string" }, submit: { type: "boolean" } }, required: ["ref", "text"] },
-    writes: true
-  },
-  {
-    name: "browser_press",
-    description: "Press a key or chord in the active tab (Enter, Escape, ArrowDown, Control+A…).",
-    inputSchema: { properties: { key: { type: "string" } }, required: ["key"] },
-    writes: true
-  },
-  {
-    name: "browser_wait",
-    description: "Wait until some text shows on the page (up to 15 s), or for a number of seconds (up to 10).",
-    inputSchema: { properties: { text: { type: "string" }, seconds: { type: "number" } } },
-    writes: false
-  },
-  {
-    name: "browser_tabs",
-    description: "Manage the chat's tabs: list (default), new (optionally with url), select, or close (by id). Pages stay open between turns.",
-    inputSchema: { properties: { action: { type: "string", enum: ["list", "new", "select", "close"] }, id: { type: "string" }, url: { type: "string" } } },
-    writes: false
-  },
-  {
-    name: "browser_back",
-    description: "Go back in the active tab's history.",
-    inputSchema: { properties: {} },
-    writes: true
-  },
-  {
-    name: "browser_hover",
-    description: "Move the pointer over the element with this ref (menus, tooltips).",
-    inputSchema: { properties: { ref: { type: "string" } }, required: ["ref"] },
-    writes: false
-  },
-  {
-    name: "browser_select",
-    description: "Choose option(s) of the <select> with this ref, by value or label.",
-    inputSchema: { properties: { ref: { type: "string" }, values: { type: "array", items: { type: "string" } } }, required: ["ref", "values"] },
-    writes: true
-  },
-  {
-    name: "browser_scroll",
-    description: "Scroll the active tab by dy pixels (negative goes up); read again with browser_snapshot.",
-    inputSchema: { properties: { dy: { type: "number" } }, required: ["dy"] },
-    writes: false
-  },
-  {
-    name: "browser_upload",
-    description: "Put files from the chat's folder into the file input (or the button that opens a file picker) with this ref. paths: relative to the chat's folder.",
-    inputSchema: { properties: { ref: { type: "string" }, paths: { type: "array", items: { type: "string" } } }, required: ["ref", "paths"] },
-    writes: true
-  },
-  {
-    name: "browser_dialog",
-    description: "Alerts, confirms and prompts are dismissed and reported in your next result. Call this to accept the NEXT one instead (text: a prompt's answer).",
-    inputSchema: { properties: { accept: { type: "boolean" }, text: { type: "string" } }, required: ["accept"] },
-    writes: false
-  },
-  {
-    name: "browser_run",
-    description:
-      "Do several steps in one call and get the page back once (fewer round trips than one tool per step). steps: up to 20 of {navigate:url} | {click:ref} | {type:ref, text, submit?} | {press:key} | {hover:ref} | {select:ref, values} | {scroll:dy} | {wait:text|seconds}. Stops at the first step that fails, saying which.",
-    inputSchema: { properties: { steps: { type: "array", maxItems: 20, items: { type: "object" } } }, required: ["steps"] },
-    writes: true
-  }
-] as const
-
-export type BrowserToolName = (typeof BROWSER_TOOLS)[number]["name"]
-const str = (v: unknown) => (typeof v === "string" ? v : "")
-
-const pageLine = async (page: Page) => `${(await page.title().catch(() => "")) || "(untitled)"} — ${page.url()}`
-
-// One tool call on the chat's browser; the text the model gets back (with any dialog the page opened meanwhile).
-// root: the chat's folder (uploads come only from inside it). profile: whose context a tab the agent opens uses.
-export async function runBrowserTool(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string, agentId: string | null = null): Promise<string> {
-  b.guard(chatId)
-  b.setActor(chatId, agentId)
-  const text = await browserStep(b, chatId, name, args, root, profile).finally(() => b.act(chatId, { tool: name, done: true }))
-  if (BROWSER_TOOLS.find((t) => t.name === name)?.writes) void b.save(b.activeProfile(chatId) ?? profileOf(undefined)) // a sign-in it just did stays
-  const dialogs = b.takeDialogs(chatId)
-  return dialogs.length ? `${text}\nDialogs: ${dialogs.join("; ")}` : text
-}
-
-// A browser_run step to the tool it stands for.
-export function stepOf(step: Record<string, unknown>): { name: BrowserToolName; args: Record<string, unknown> } | undefined {
-  if (typeof step.navigate === "string") return { name: "browser_navigate", args: { url: step.navigate } }
-  if (typeof step.click === "string") return { name: "browser_click", args: { ref: step.click } }
-  if (typeof step.type === "string") return { name: "browser_type", args: { ref: step.type, text: step.text, submit: step.submit } }
-  if (typeof step.press === "string") return { name: "browser_press", args: { key: step.press } }
-  if (typeof step.hover === "string") return { name: "browser_hover", args: { ref: step.hover } }
-  if (typeof step.select === "string") return { name: "browser_select", args: { ref: step.select, values: step.values } }
-  if (typeof step.scroll === "number") return { name: "browser_scroll", args: { dy: step.scroll } }
-  if (typeof step.wait === "string") return { name: "browser_wait", args: { text: step.wait } }
-  if (typeof step.wait === "number") return { name: "browser_wait", args: { seconds: step.wait } }
-  return undefined
-}
-
-// What an action is about, for the panel (never what's typed).
-const ABOUT: Partial<Record<BrowserToolName, (args: Record<string, unknown>) => string>> = {
-  browser_navigate: (a) => str(a.url),
-  browser_press: (a) => str(a.key),
-  browser_wait: (a) => str(a.text) || `${Number(a.seconds) || 1} s`,
-  browser_tabs: (a) => str(a.action) || "list"
-}
-
-// The element's name as a person reads it: its label, placeholder, title or text.
-const nameOf = (el: Element) =>
-  (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("title") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80)
-
-// The real names of what an action would commit to, read from the page (never the agent's own label): the element
-// a click lands on, the submit button of the form a typed Enter or a pressed Enter would send. browserRoute tests
-// them against RISKY, for browser_run's steps too.
-export async function actionNames(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, profile?: string): Promise<string> {
-  const steps = name === "browser_run" ? (Array.isArray(args.steps) ? args.steps : []).slice(0, 20).flatMap((raw) => stepOf((raw ?? {}) as Record<string, unknown>) ?? []) : [{ name, args }]
-  if (!steps.some((s) => s.name === "browser_click" || s.name === "browser_press" || (s.name === "browser_type" && s.args.submit === true))) return ""
-  const page = await b.page(chatId, undefined, profile).catch(() => undefined)
-  if (!page) return ""
-  const submitOf = (el: Element | null) => {
-    const form = el && "form" in el ? (el as HTMLInputElement).form : el?.closest("form")
-    const button = form?.querySelector("button[type=submit], input[type=submit], button:not([type])")
-    return button ? (button.getAttribute("aria-label") || (button as HTMLInputElement).value || button.textContent || "").trim() : ""
-  }
-  const names = await Promise.all(
-    steps.map(async (s) => {
-      if (s.name === "browser_click") return page.getByRef(str(s.args.ref)).evaluate(nameOf).catch(() => "")
-      if (s.name === "browser_type" && s.args.submit === true) return page.getByRef(str(s.args.ref)).evaluate(submitOf).catch(() => "")
-      if (s.name === "browser_press" && /^(Enter|Space| )$/i.test(str(s.args.key)))
-        return page.evaluate(() => {
-          // Self-contained (it runs in the page): the focused element's name and its form's submit button.
-          const el = document.activeElement
-          const form = el?.closest("form")
-          const button = form?.querySelector("button[type=submit], input[type=submit], button:not([type])")
-          const own = el?.getAttribute("aria-label") || el?.textContent || ""
-          return `${own} ${button ? button.getAttribute("aria-label") || (button as HTMLInputElement).value || button.textContent || "" : ""}`.trim()
-        }).catch(() => "")
-      return ""
-    })
-  )
-  return names.join(" ").trim()
-}
-
-// Points the agent's cursor at an element (scrolled into view first, as the action itself would) and, when a panel
-// watches, waits a moment so the cursor is seen arriving before the page changes.
-async function aim(b: Browsers, chatId: string, page: Page, ref: string, tool: BrowserToolName) {
-  const target = page.getByRef(ref)
-  await target.scrollIntoViewIfNeeded({ timeout: ACTION_MS }).catch(() => undefined)
-  const [box, name] = await Promise.all([target.boundingBox({ timeout: ACTION_MS }).catch(() => null), target.evaluate(nameOf).catch(() => "")])
-  const size = page.viewportSize() ?? VIEWPORT
-  const fraction = (v: number, of: number) => Math.min(1, Math.max(0, v / of))
-  b.act(chatId, { tool, target: name || undefined, ...(box && { x: fraction(box.x + box.width / 2, size.width), y: fraction(box.y + box.height / 2, size.height) }) })
-  if (box && b.watched(chatId)) await page.waitForTimeout(AIM_MS)
-  return target
-}
-
-async function browserStep(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string): Promise<string> {
-  const page_ = () => b.page(chatId, undefined, profile)
-  b.act(chatId, { tool: name, target: ABOUT[name]?.(args) })
-  switch (name) {
-    case "browser_navigate": {
-      const page = await page_()
-      const url = webUrl(str(args.url))
-      await page.goto(url, { timeout: NAV_MS, waitUntil: "domcontentloaded" })
-      return `Opened ${await pageLine(page)}`
-    }
-    case "browser_snapshot": {
-      const page = await page_()
-      const snap = await page.ariaSnapshot({ mode: "ai" })
-      const head = `Page: ${await pageLine(page)}\n`
-      return head + snap // a long page is shortened for the agent like any large result (tools.ts compact)
-    }
-    case "browser_click": {
-      const page = await page_()
-      await (await aim(b, chatId, page, str(args.ref), name)).click({ timeout: ACTION_MS })
-      await page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }).catch(() => undefined)
-      return `Clicked. Now: ${await pageLine(page)}`
-    }
-    case "browser_type": {
-      const page = await page_()
-      const field = await aim(b, chatId, page, str(args.ref), name)
-      await field.fill(str(args.text), { timeout: ACTION_MS })
-      if (args.submit === true) await field.press("Enter", { timeout: ACTION_MS })
-      return args.submit === true ? `Typed and submitted. Now: ${await pageLine(page)}` : "Typed."
-    }
-    case "browser_press": {
-      const page = await page_()
-      await page.keyboard.press(str(args.key))
-      return `Pressed ${str(args.key)}. Now: ${await pageLine(page)}`
-    }
-    case "browser_wait": {
-      const page = await page_()
-      if (str(args.text)) {
-        await page.getByText(str(args.text)).first().waitFor({ state: "visible", timeout: ACTION_MS })
-        return `"${str(args.text)}" is on the page.`
-      }
-      const s = Math.min(10, Math.max(0, Number(args.seconds) || 1))
-      await page.waitForTimeout(s * 1000)
-      return `Waited ${s} s.`
-    }
-    case "browser_tabs": {
-      const action = str(args.action) || "list"
-      if (action === "new") await b.newTab(chatId, str(args.url) || undefined, profile)
-      else if (action === "select" || action === "close") {
-        if (profile) b.ownTab(chatId, str(args.id), profile)
-        await (action === "select" ? b.select(chatId, str(args.id)) : b.closeTab(chatId, str(args.id)))
-      }
-      const tabs = await b.tabs(chatId)
-      return tabs.length ? tabs.map((t) => `${t.active ? "*" : " "} ${t.id}  ${t.title || "(untitled)"} — ${t.url}`).join("\n") : "No tabs."
-    }
-    case "browser_back": {
-      const page = await page_()
-      await page.goBack({ timeout: NAV_MS, waitUntil: "domcontentloaded" })
-      return `Back. Now: ${await pageLine(page)}`
-    }
-    case "browser_hover": {
-      const page = await page_()
-      await (await aim(b, chatId, page, str(args.ref), name)).hover({ timeout: ACTION_MS })
-      return "Hovered."
-    }
-    case "browser_select": {
-      const page = await page_()
-      const values = Array.isArray(args.values) ? args.values.map(String) : [str(args.values)]
-      const chosen = await (await aim(b, chatId, page, str(args.ref), name)).selectOption(values, { timeout: ACTION_MS })
-      return `Selected ${chosen.join(", ") || "nothing"}.`
-    }
-    case "browser_scroll": {
-      const page = await page_()
-      await page.mouse.wheel(0, Number(args.dy) || 0)
-      return "Scrolled."
-    }
-    case "browser_upload": {
-      if (!root) throw new BrowserError("Uploads need a chat folder.")
-      // Real paths: a link inside the folder can't point the upload at a file outside it.
-      const real = (p: string) => (existsSync(p) ? realpathSync(p) : p)
-      const base = real(root)
-      const paths = (Array.isArray(args.paths) ? args.paths : []).map((p) => real(resolve(root, String(p))))
-      const outside = paths.find((p) => !(p === base || p.startsWith(base + sep)) || !existsSync(p))
-      if (!paths.length || outside) throw new BrowserError(`Only existing files inside the chat's folder${outside ? ` (not ${outside})` : ""}.`)
-      const page = await page_()
-      const target = await aim(b, chatId, page, str(args.ref), name)
-      // A file input takes the files directly; a button that opens a picker gets them through the chooser.
-      await target.setInputFiles(paths, { timeout: ACTION_MS }).catch(async () => {
-        const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: ACTION_MS }), target.click({ timeout: ACTION_MS })])
-        await chooser.setFiles(paths)
-      })
-      return `Attached ${paths.length} file${paths.length > 1 ? "s" : ""}.`
-    }
-    case "browser_dialog": {
-      b.setNextDialog(chatId, args.accept === true, typeof args.text === "string" ? args.text : undefined)
-      return args.accept === true ? "The next dialog will be accepted." : "The next dialog will be dismissed."
-    }
-    case "browser_run": {
-      const steps = (Array.isArray(args.steps) ? args.steps : []).slice(0, 20)
-      for (const [i, raw] of steps.entries()) {
-        b.guard(chatId) // the person may take over between two steps
-        const step = stepOf((raw ?? {}) as Record<string, unknown>)
-        if (!step || step.name === "browser_run") throw new BrowserError(`Step ${i + 1} is not one of navigate, click, type, press, hover, select, scroll, wait.`)
-        try {
-          await browserStep(b, chatId, step.name, step.args, root, profile)
-        } catch (e) {
-          throw new BrowserError(`Step ${i + 1} (${step.name.replace("browser_", "")}) failed: ${e instanceof Error ? e.message.split("\n")[0] : e}`)
-        }
-      }
-      return `Did ${steps.length} step${steps.length === 1 ? "" : "s"}.\n${await browserStep(b, chatId, "browser_snapshot", {}, root, profile)}`
-    }
-  }
-}
-
 export class BrowserService extends Context.Service<BrowserService, Browsers>()("BrowserService") {
   static layer = Layer.effect(
     BrowserService,
@@ -837,6 +631,8 @@ async function applyPanelFrame(b: Browsers, chatId: string, f: PanelFrame, reply
   if (f.t === "previews") return reply({ t: "previews", previews: b.hiddenFrom(chatId, who.person) ? {} : await b.previews(chatId) })
   if (!who.mayControl) return reply({ t: "error", message: "watch_only" })
   if (f.t === "release") return b.setControl(chatId, false)
+  if (f.t === "take") return b.setControl(chatId, true, who) // Assumir: control without touching the page
+  if (f.t === "viewport") return f.size === "phone" ? b.takeViewport(chatId, who) : b.releaseViewport(chatId, who)
   const into = (owner: string | undefined) => (owner && b.owns(chatId, owner, mine) ? owner : mine)
   if (f.t === "open") {
     const url = normalizeUrl(f.url.trim())

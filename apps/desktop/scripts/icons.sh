@@ -1,9 +1,10 @@
 #!/bin/sh
-# Renders assets/icon.svg to assets/icon.png (1024, transparent margin) with headless Chrome; electron-builder makes
-# each platform's icons from it. CHROME points to the browser (default: Google Chrome on macOS). Quick Look's
-# thumbnail (the old way) paints the transparent margin white.
+# Makes assets/icon.iconset (the macOS app icon, and the sizes package.ts takes for Windows and Linux) from
+# assets/icon.png (1024 px, rendered from assets/icon.svg). Run after changing the icon; the iconset is committed.
 set -e
 cd "$(dirname "$0")/.."
-chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
-"$chrome" --headless --disable-gpu --hide-scrollbars --default-background-color=00000000 --window-size=1024,1024 \
-  --screenshot="$PWD/assets/icon.png" "file://$PWD/assets/icon.svg" >/dev/null 2>&1
+rm -rf assets/icon.iconset && mkdir assets/icon.iconset
+for s in 16 32 128 256 512; do
+  sips -z $s $s assets/icon.png --out assets/icon.iconset/icon_${s}x${s}.png >/dev/null
+  sips -z $((s * 2)) $((s * 2)) assets/icon.png --out assets/icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+done
