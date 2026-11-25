@@ -17,3 +17,4 @@
 2026-11-25 | relay devices route all HTTP and sockets through the sealed channel; session = relay hello + placeholder bearer; forget-after-3 skips relay devices | phone paired via LAN relay failed session (plain POST to /s/<id>/api/...) and got forgotten
 2026-11-25 | new task page, Iniciar on planned tasks, menu row Nova tarefa | spec 030 US10 / T082
 2026-11-25 | tour.tsx replaced by tips.ts (registry + placement math) and coachmark.tsx (useTips, Coachmark, ExampleChips); examples are Chips | owner: tips unrefined, ring was an off-screen ellipse, examples wrong format
+2026-11-25 | Tarefas Hoje suggestions: kind icon, expiry line, hidden when expired, reload on "tasks" change; pairing suggestions copy calendar-based | spec 033 event-driven suggestions

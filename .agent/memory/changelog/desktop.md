@@ -179,3 +179,4 @@
 2026-11-25 | Nova tarefa dialog (T081), N shortcut, "+" on Na fila, Iniciar on planned rows, shared layout::toast | spec 030 US10 / FR-012
 2026-11-25 | spec 032: Google Calendar through Zorel's own Google OAuth (connect/callback/disconnect, preferred agenda source) | owner decision: no Composio/MCP for the agenda
 2026-11-25 | spec 032: Google client setup dialog + Cliente Google in Suas contas | owner: no .env
+2026-11-25 | suggestion cards: kind icon, expiry line, hidden when expired, reload on "tasks" change; Sugestões copy now calendar-based (no "dias úteis às 8h") | spec 033 event-driven suggestions

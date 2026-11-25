@@ -226,6 +226,9 @@ pub const RADIUS_MENU: f32 = 14.0;
 pub const RADIUS_PANEL: f32 = 24.0;
 /// px: a floating list's most visible height before it scrolls (a long @ list).
 pub const MENU_MAX_H: f32 = 280.0;
+/// A suggestion's leading tile (Tarefas › Hoje): as wide as the service tiles beside it, with their corner.
+pub const SUGGEST_MARK: f32 = 28.0;
+pub const SUGGEST_MARK_RADIUS: f32 = 8.0;
 /// px: the 1px rule of borders, hairlines and a card's top light.
 /// px: the first run's grid, from the prototype's six steps (a 1200 x 800 window): the step pill, the hero, the headline,
 /// the column and the footer's distance from the bottom.

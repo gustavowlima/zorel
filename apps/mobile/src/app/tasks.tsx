@@ -5,17 +5,17 @@
 import type { Suggestion, Task } from "@zorel/contracts"
 import { formatTime, t } from "@zorel/i18n"
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
-import { useCallback, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 import { Alert, Pressable, StyleSheet, View } from "react-native"
 import { openChat, PlaceGate, useChats } from "../chats.tsx"
-import { Plus } from "../icons.tsx"
+import { CalendarGlyph, Plus } from "../icons.tsx"
 import { YourTurnRow } from "../decide.tsx"
 import { useLink } from "../link.tsx"
 import { BackTop, PlaceTop } from "../nav.tsx"
 import { PlaceScroll } from "../place-scroll.tsx"
 import { usePending } from "../pending.tsx"
 import { hideSuggestion, listSuggestions, startSuggestion, startTask } from "../server.ts"
-import { doneInDays, groupTasks, isPlanned, taskChat, type TaskState } from "../tasks.ts"
+import { doneInDays, groupTasks, isPlanned, suggestionExpiry, suggestionLive, taskChat, type TaskState } from "../tasks.ts"
 import { useTasks } from "../tasks-live.tsx"
 import { useLoad, useRoutines } from "../use-load.ts"
 import { color, space } from "../theme.ts"
@@ -48,14 +48,21 @@ export default function Tasks() {
 
 function TaskList() {
   const { chat } = useLocalSearchParams<{ chat?: string }>()
-  const { device, statuses, agents } = useLink()
+  const { device, statuses, agents, live } = useLink()
   const pending = usePending()
   const tasks = useTasks()
   const { chats } = useChats()
   const [tab, setTab] = useState<Tab>("today")
   const routines = useRoutines()
   const offered = useLoad(listSuggestions, [], { focus: true })
-  const suggestions = useMemo(() => (offered.data ?? []).filter((x) => x.state === "open"), [offered.data])
+  // Expiry is checked when this renders or reads again, never on a timer.
+  const now = Date.now()
+  const suggestions = (offered.data ?? []).filter((x) => x.state === "open" && suggestionLive(x, now))
+  // The engine's "tasks" change reads the suggestions again with the tasks.
+  const reloadSuggestions = offered.reload
+  useEffect(() => live?.changes((c) => {
+      if (c.list === "tasks") reloadSuggestions()
+    }), [live, reloadSuggestions])
   useFocusEffect(
     useCallback(() => {
       pending.refresh()
@@ -162,7 +169,8 @@ function TaskList() {
                   <Row
                     key={x.id}
                     title={x.title}
-                    sub={x.detail ? `${x.connector} · ${x.detail}` : x.connector}
+                    lead={SUGGESTION_ICONS[x.kind ?? ""]?.()}
+                    sub={[x.connector, x.detail, suggestionExpiry(x, now, (at) => t("mobile.tasks.suggestUntil", { time: formatTime(at, now) }), (minutes) => t("mobile.tasks.suggestSoon", { minutes }))].filter(Boolean).join(" · ")}
                     trailing={
                       <View style={styles.suggest}>
                         <Button compact variant="secondary" label={t("mobile.tasks.start")} onPress={() => start(x)} />
@@ -193,6 +201,9 @@ function TaskList() {
     </View>
   )
 }
+
+// A suggestion's `kind` picks its icon; a kind not listed has none.
+const SUGGESTION_ICONS: Record<string, () => ReactNode> = { meeting_soon: () => <CalendarGlyph />, meeting_ended: () => <CalendarGlyph /> }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },

@@ -4331,6 +4331,8 @@
       "title": "Tarefas",
       "suggestions": "Com base na sua atividade",
       "suggestionsNote": "só você vê",
+      "suggestUntil": "até %{time}",
+      "suggestSoon": "some em %{minutes} min",
       "start": "Iniciar",
       "hide": "Ocultar",
       "startFailed": "Não deu para iniciar.",
@@ -4565,6 +4567,8 @@
     "dropReopen": "Soltar para reabrir",
     "suggestions": "Com base na sua atividade",
     "suggestionsNote": "das suas contas, só você vê",
+    "suggestUntil": "até %{time}",
+    "suggestSoon": "some em %{minutes} min",
     "suggestStart": "Iniciar",
     "suggestHide": "Ocultar",
     "suggestFailed": "Não deu para iniciar.",
@@ -4699,8 +4703,8 @@
       "hint": "E-mail, agenda e issues dos seus conectores."
     },
     "when": {
-      "title": "Dias úteis, às 8h",
-      "hint": "Até 5 sugestões em Tarefas › Hoje."
+      "title": "Ao longo do dia",
+      "hint": "Antes e depois das reuniões, em Tarefas › Hoje."
     },
     "only": {
       "title": "Só você vê",
@@ -4711,7 +4715,7 @@
     "later": "Você pode mudar isso depois em Ajustes › Sugestões.",
     "mock": {
       "head": "Tarefas › Hoje",
-      "meta": "seg 08:00 · só você vê",
+      "meta": "até 14:00 · só você vê",
       "a": "Responder a Marina sobre o orçamento",
       "b": "Preparar a pauta da reunião das 14h",
       "c": "Revisar o issue #482 atribuído a você",
@@ -4720,9 +4724,9 @@
     },
     "settings": {
       "toggle": "Sugerir o que fazer hoje",
-      "toggleHint": "Até 5 sugestões em Tarefas › Hoje. Cada uma vira tarefa só quando você inicia.",
+      "toggleHint": "Sugestões a partir da sua agenda, em Tarefas › Hoje. Cada uma vira tarefa só quando você inicia.",
       "when": "Quando",
-      "whenHint": "Dias úteis, às 8h",
+      "whenHint": "Ao longo do dia, a partir da sua agenda: antes e depois das reuniões.",
       "privacy": "Privacidade",
       "privacyTitle": "Só as suas contas",
       "privacyHint": "Lê e-mail, agenda e issues dos conectores em que você entrou. Só você vê as sugestões.",

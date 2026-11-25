@@ -1,6 +1,6 @@
 // Tasks on the phone (spec 027 live states, spec 030 FR-003): the live state is derived here from the task, its chat's
 // ChatStatus and the chats with an open approval, never stored. One state per task, by priority.
-import type { Agent, Chat, NewTask, Task } from "@zorel/contracts"
+import type { Agent, Chat, NewTask, Suggestion, Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { addDays, startOfDay } from "./agenda.ts"
 
@@ -62,4 +62,15 @@ export function newTaskOf(d: TaskDraft): NewTask | undefined {
   if (!title || title.length > TITLE_MAX || !d.agentId || !d.chatId) return undefined
   const detail = d.detail.trim()
   return { title, ...(detail ? { detail } : {}), agentId: d.agentId, chatId: d.chatId, start: d.start }
+}
+
+// A suggestion past its expiry is hidden on the phone at once (the engine drops it on the next read). Checked on render
+// and refresh only: no timer runs while idle.
+export const suggestionLive = (s: Pick<Suggestion, "expiresAt">, now: number) => s.expiresAt == null || s.expiresAt > now
+
+// How long a suggestion stays: minutes under an hour ("some em 12 min"), the clock time after ("até 14:00").
+export function suggestionExpiry(s: Pick<Suggestion, "expiresAt">, now: number, until: (time: number) => string, soon: (minutes: number) => string): string | null {
+  if (s.expiresAt == null) return null
+  const minutes = Math.ceil((s.expiresAt - now) / 60_000)
+  return minutes < 60 ? soon(minutes) : until(s.expiresAt)
 }

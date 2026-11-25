@@ -111,7 +111,11 @@ fn lists(http: &Http) -> Vec<Fetch> {
 /// A chat's status changed (for notifications and screens that react to it).
 pub struct StatusChanged(pub ChatStatus);
 
+/// The engine's "tasks" change arrived (the suggestions on Tarefas › Hoje read again with the tasks).
+pub struct TasksChanged;
+
 impl EventEmitter<StatusChanged> for Store {}
+impl EventEmitter<TasksChanged> for Store {}
 impl EventEmitter<DecisionMissed> for Store {}
 
 pub struct Store {
@@ -307,7 +311,10 @@ impl Store {
                     }
                     "chats" => this.reload_chats(cx),
                     "memories" => this.reload_memories(cx),
-                    "tasks" => this.reload_tasks(cx),
+                    "tasks" => {
+                        this.reload_tasks(cx);
+                        cx.emit(TasksChanged);
+                    }
                     _ => {}
                 });
                 if alive.is_err() {

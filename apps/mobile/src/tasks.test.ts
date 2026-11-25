@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Task } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, TITLE_MAX, taskState } from "./tasks.ts"
+import { closedSince, doneInDays, draftDefaults, groupTasks, isPlanned, isYourTurn, newTaskOf, suggestionExpiry, suggestionLive, TITLE_MAX, taskState } from "./tasks.ts"
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,
@@ -71,5 +71,22 @@ describe("closed tasks by day", () => {
     expect(newTaskOf({ ...ok, title: "x".repeat(TITLE_MAX + 1) })).toBeUndefined()
     expect(newTaskOf({ ...ok, agentId: undefined })).toBeUndefined()
     expect(newTaskOf({ ...ok, chatId: undefined })).toBeUndefined()
+  })
+})
+
+describe("suggestion expiry", () => {
+  const now = 1_000_000
+  const until = (at: number) => `until ${at}`
+  const soon = (m: number) => `soon ${m}`
+  test("hidden once expiresAt has passed, kept without one", () => {
+    expect(suggestionLive({}, now)).toBe(true)
+    expect(suggestionLive({ expiresAt: null }, now)).toBe(true)
+    expect(suggestionLive({ expiresAt: now + 1 }, now)).toBe(true)
+    expect(suggestionLive({ expiresAt: now }, now)).toBe(false)
+  })
+  test("minutes under an hour, clock time after", () => {
+    expect(suggestionExpiry({ expiresAt: now + 5 * 60_000 }, now, until, soon)).toBe("soon 5")
+    expect(suggestionExpiry({ expiresAt: now + 90 * 60_000 }, now, until, soon)).toBe(`until ${now + 90 * 60_000}`)
+    expect(suggestionExpiry({}, now, until, soon)).toBeNull()
   })
 })
