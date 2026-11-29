@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { type Agent, type Chat, DEFAULT_PERMISSIONS, type Message, type Task } from "@zorel/contracts"
+import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { addressed, applyMention, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, liveLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, savedLine, unechoed, waitingCount, workingNow } from "./view.ts"
+import { barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -141,21 +141,6 @@ describe("the conversation", () => {
     expect(endingOf(message("m", "assistant", "x"))).toBeUndefined()
     expect(endingOf(message("m", "user", "x", { error: "interrupted" }))).toBeUndefined()
   })
-  test("the folded line: the step under way while live, the web's summary when done", () => {
-    const step = (id: string, title: string, s: WorkStep["status"]): WorkStep => ({ id, turnId: "t", kind: "read", title, detail: "", tool: null, files: [], status: s, startedAt: 0, durationMs: null, changes: [], output: "" })
-    expect(liveLine([])).toBeUndefined()
-    expect(liveLine([step("1", "Ler a.ts", "ok"), step("2", "Ler a coleção no site", "running")])).toEqual({ kind: "working", title: "Ler a coleção no site", count: 2 })
-    const saved = message("m", "assistant", "x", {
-      steps: [
-        { tool: "thought", args: "", status: "ok", result: "" },
-        { tool: "read", args: "a.ts", status: "ok", result: "" },
-        { tool: "run", args: "bun test", status: "error", result: "" },
-        { tool: "edit", args: "a.ts, b.ts", status: "ok", result: "" }
-      ]
-    })
-    expect(savedLine(saved)).toEqual({ kind: "done", parts: [{ kind: "read", count: 1 }, { kind: "edit", count: 2 }, { kind: "run", count: 1 }], failed: 1, count: 3 })
-    expect(savedLine(message("m", "assistant", "x"))).toBeUndefined()
-  })
 })
 
 const request = (id: string, over: Partial<Approval> = {}): Approval => ({
@@ -220,11 +205,11 @@ describe("Home", () => {
 
 describe("notes between messages", () => {
   const at = 0
-  test("a handoff names who passes and who takes; the router's and the limit's say so", () => {
+  test("a handoff names who passes and who takes; the router's says why; a stop is a card", () => {
     expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "mention", reason: "precisa de design" }, [ana, leo])).toMatchObject({ from: "a1", to: ["a2"], reason: "precisa de design", switch: false })
     expect(noteLine({ at, kind: "handoff", from: null, to: ["a2"], via: "send_message" }, [ana, leo])?.text).toContain("Léo Lima")
     expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "route", reason: "design" }, [ana, leo])).toMatchObject({ reason: undefined })
-    expect(noteLine({ at, kind: "handoff", from: "a1", to: ["a2"], via: "limit" }, [ana, leo])).toMatchObject({ from: null, to: [] })
+    expect(noteItem({ at, kind: "handoff", from: "a1", to: ["a2"], via: "limit", stop: "stall" }, [ana, leo], [])?.kind).toBe("stop") // a stop is a card, not a line
   })
   test("a model switch is a line with both models' names; a worktree isn't shown", () => {
     const line = noteLine({ at, kind: "failover", turnId: "t", switch: { fromModel: "claude-cli/opus", fromAccountId: null, toModel: "claude-cli/haiku", toAccountId: null, reason: "rate_limit", until: null } }, [ana])
@@ -300,5 +285,87 @@ describe("approvals that wait on me", () => {
   test("a local server counts everything", () => {
     const list = [ap("p1"), ap("p2")]
     expect(splitMine(list, undefined, undefined)).toEqual({ mine: list, others: [] })
+  })
+})
+
+describe("isPicture", () => {
+  test("a raster picture is a picture by its mime, or by its name when the mime is missing", () => {
+    expect(isPicture({ name: "a.bin", mime: "image/png" })).toBe(true)
+    expect(isPicture({ name: "foto.JPG" })).toBe(true)
+    expect(isPicture({ name: "foto.heic-ish", mime: "image/heic" })).toBe(false) // only the raster types the desktop shows
+  })
+  test("an SVG, a page or any other file is a chip, never a picture", () => {
+    expect(isPicture({ name: "logo.svg", mime: "image/svg+xml" })).toBe(false)
+    expect(isPicture({ name: "pagina.html", mime: "text/html" })).toBe(false)
+    expect(isPicture({ name: "notas.pdf", mime: "application/pdf" })).toBe(false)
+  })
+})
+
+describe("Projetos", () => {
+  const project = (id: string, createdAt: number): Project => ({ id, name: id, brief: "", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt })
+  test("each project with its own standalone channels, the working ones counted, the newest touched first", () => {
+    const chats = [chat("a1", 10, { projectId: "p1" }), chat("a2", 40, { projectId: "p1" }), chat("a3", 90, { projectId: "p1", parentId: "a1" }), chat("b1", 20, { projectId: "p2" }), chat("loose", 99)]
+    const rows = projectRows([project("p1", 1), project("p2", 2), project("p3", 500)], chats, { a2: status("a2", "running") })
+    expect(rows.map((r) => r.project.id)).toEqual(["p3", "p1", "p2"])
+    expect(rows[1]).toMatchObject({ working: 1, lastAt: 40 })
+    expect(rows[1].channels.map((c) => c.id)).toEqual(["a1", "a2"])
+    expect(rows[2]).toMatchObject({ working: 0, lastAt: 20 })
+  })
+  test("a project with no channel is dated by its creation", () => {
+    expect(projectRows([project("empty", 7)], [], {})[0]).toMatchObject({ channels: [], working: 0, lastAt: 7 })
+  })
+})
+
+describe("turn trace (spec 035)", () => {
+  const step = (tool: string, status: "ok" | "error" = "ok") => ({ tool, args: "", status, result: "" })
+  const asker = message("m1", "assistant", "plan", { agentId: "a1", turnId: "t1", at: 10_000, durationMs: 8_000, steps: [step("read"), step("thought"), step("reply")] })
+  const mate = message("m2", "assistant", "done", { agentId: "a2", turnId: "t2", roundOf: "t1", at: 30_000, durationMs: 5_000, steps: [step("run", "error"), step("edit")] })
+  const pass = message("m3", "assistant", "", { agentId: "a2", turnId: "t3", roundOf: "t1", at: 31_000, durationMs: 1_000, steps: [step("zorel_pass")] })
+
+  test("a pass has no text and called zorel_pass", () => {
+    expect(isPassReply(pass)).toBe(true)
+    expect(isPassReply(mate)).toBe(false)
+  })
+
+  test("a round is the asker's reply and the replies that name its turn", () => {
+    const roundOf = rounds([message("u", "user", "oi"), asker, mate, pass])
+    expect(roundOf(mate).map((m) => m.id)).toEqual(["m1", "m2", "m3"])
+    expect(roundOf(asker).map((m) => m.id)).toEqual(["m1", "m2", "m3"])
+    const alone = message("m9", "assistant", "x", { turnId: "t9" })
+    expect(rounds([alone])(alone)).toEqual([alone])
+  })
+
+  test("the chip counts the round's agents, work steps (no thought, reply or pass), span and errors", () => {
+    const chip = chipOf([asker, mate, pass])
+    expect(chip).toEqual({ agents: 2, steps: 3, calls: 3, durationMs: 29_000, errors: 1, state: "failed" })
+    const label = chipLabel(chip)
+    expect(label.label).toBe("2 agents · 3 steps")
+    expect(label.failed).toBe("1 error")
+    expect(chipLabel(chipOf([message("x", "assistant", "hi", { at: 4000, durationMs: 4000 })])).label).toBe("1 call")
+    expect(chipOf([message("x", "assistant", "hi", { error: "cancelled" })]).state).toBe("stopped")
+  })
+
+  test("the server's why and rows, worded: who asked, the router, the lead's fallback, you; kinds named, steps by their words", () => {
+    expect(whyText({ kind: "asked", agentId: "a1" }, [ana, leo])).toBe("Ana asked")
+    expect(whyText({ kind: "fallback" }, [ana])).toBe("Lead (the router didn't decide)")
+    expect(whyText({ kind: "router", note: "handles data" }, [ana])).toBe("Picked by the router: handles data")
+    expect(whyText({ kind: "you" }, [ana])).toBe("You called")
+    const row = { kind: "tool" as const, title: "Read a.ts", startedAt: 0, endedAt: 1, slowest: false, call: null, stepId: "s", switch: null }
+    expect(rowTitle(row)).toBe("Read a.ts")
+    expect(rowTitle({ ...row, kind: "model", title: "" })).not.toBe("")
+    expect(barOf({ startedAt: 5000, endedAt: 10_000 }, 0, 20_000)).toEqual({ left: 0.25, width: 0.25 })
+    expect(barOf({ startedAt: 0, endedAt: 0 }, 0, 20_000).width).toBe(0.01)
+  })
+
+  test("a chain stop: the reason's sentence, who waits, the mentions it sends and whether you went on", () => {
+    const note = { at: 100, kind: "handoff" as const, from: "a1", to: ["a1", "a2"], via: "limit" as const, stop: "repeat" as const }
+    const stop = stopOf(note, [ana, leo], [message("u", "user", "oi", { at: 50 })])
+    expect(stop.text).toContain("repeated the same request")
+    expect(stop.waiting).toEqual(["Ana", "Léo Lima"])
+    expect(stop.send).toBe("@ana @leo-lima continue")
+    expect(stop.continuedAt).toBeUndefined()
+    expect(stopOf(note, [ana, leo], [message("u", "user", "go", { at: 200 })]).continuedAt).toBe(200)
+    expect(stopOf({ ...note, to: [], stop: "budget" }, [ana], []).send).toBeUndefined()
+    expect(noteItem(note, [ana, leo], [])?.kind).toBe("stop")
   })
 })

@@ -2,15 +2,15 @@
 // HttpApiClient and live events through effect/rpc over one WebSocket at /rpc (live.ts). The phone signs in with its
 // device session (a bearer token, one hour) instead of the browser's cookie; React Native's WebSocket can send that
 // header on the handshake, which a browser's can't. The transport stays one Layer, so a relay can replace it later.
-import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type WorkspaceFile } from "@zorel/contracts"
+import { type Agenda, type Agent, Api, Attachment, type Chat, type FileDiff, type GitStatus, MAX_ATTACHMENT_BYTES, type Memory, type Message, type NewTask, type Project, type Routine, type Suggestion, type SuggestionsSetting, type Task, type Today, type Trace, type WorkspaceFile } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, TeamApi, type TeamView } from "@zorel/contracts/routes"
 import { Effect, Layer, Schema } from "effect"
-import { Base64Url } from "effect/encoding"
+import { Base64, Base64Url } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { getRandomBytes } from "expo-crypto"
 import { type Device, type Fetch, openSession, PairingError, type Session, sameOriginFetch } from "./pairing.ts"
-import { isRelayDevice, relayFetch, relayHello } from "./relay.ts"
+import { isRelayDevice, relayFetch, relayHello, relayPicture } from "./relay.ts"
 import { type Confirmation, signingFetch, statusOf } from "./signed.ts"
 
 // Every request from the phone (FR-005: never redirected to another origin).
@@ -142,6 +142,7 @@ export const consolidateChat = (d: Device, chatId: string): Promise<Chat> => req
 export const listProjects = (d: Device): Promise<ReadonlyArray<Project>> => request(d, (api) => api.projects.list())
 export const turnDiff = (d: Device, turnId: string): Promise<{ readonly files: ReadonlyArray<FileDiff>; readonly revertedAt: number | null }> =>
   request(d, (api) => api.chats.diff({ params: { id: turnId } }))
+export const turnTrace = (d: Device, turnId: string): Promise<Trace> => request(d, (api) => api.chats.trace({ params: { id: turnId } }))
 export const undoTurn = (d: Device, turnId: string, c: Confirmation): Promise<TurnDiff> => request(d, (api) => api.chats.undo({ params: { id: turnId } }), c)
 export const projectFiles = (d: Device, projectId: string, chatId: string): Promise<ReadonlyArray<WorkspaceFile>> =>
   request(d, (api) => api.projects.files({ params: { id: projectId }, query: { chatId } }))
@@ -185,4 +186,23 @@ export async function uploadAttachment(d: Device, chatId: string, file: Picked):
   }
   if (!res.ok) throw new Error(`zorel: upload refused (${res.status})`)
   return decodeAttachment(await res.json())
+}
+
+// A chat's attachment as a data URI an image shows (GET /api/attachments/:id, a read). A relay device's bytes go sealed
+// through the relay; any other device's go straight to its server with the bearer, as the upload does.
+export async function attachmentPicture(d: Device, id: string): Promise<string> {
+  const url = `${d.server}/api/attachments/${id}`
+  if (isRelayDevice(d)) return relayPicture(d, url)
+  const once = async () => {
+    const s = await session(d)
+    return fetchFor(d)(url, { headers: { authorization: `Bearer ${s.token}` } })
+  }
+  let res = await once()
+  if (res.status === 401) {
+    dropSession()
+    res = await once()
+  }
+  if (!res.ok) throw new Error(`zorel: picture refused (${res.status})`)
+  const type = res.headers.get("content-type") ?? "application/octet-stream"
+  return `data:${type};base64,${Base64.encode(new Uint8Array(await res.arrayBuffer()))}`
 }

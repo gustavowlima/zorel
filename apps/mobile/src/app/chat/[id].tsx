@@ -6,7 +6,7 @@
 // menu page) and the channel's options (an amber dot when something here waits on you). Coming back to the front
 // reconnects (link.tsx) and the snapshot replaces the state; a message the
 // team didn't get stays faded with "Not sent · Try again" (same clientId, so a retry never sends it twice).
-import { type Agent, type Chat, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
+import { type Agent, type Chat, isPassReply, MAX_ATTACHMENTS, type Memory, type Message } from "@zorel/contracts"
 import { type ChatState, emptyChat, type LiveTurn, reduceChat } from "@zorel/contracts/chat-state"
 import type { Approval } from "@zorel/contracts/events"
 import { t } from "@zorel/i18n"
@@ -27,22 +27,25 @@ import { KeptCard, NoteLineView } from "../../notes.tsx"
 import { usePending, useWhoDecides } from "../../pending.tsx"
 import { useLink } from "../../link.tsx"
 import { BackTop, MarkButton } from "../../nav.tsx"
+import type { Device } from "../../pairing.ts"
 import { consolidateChat, createChat, listChats, listMemories, listMessages, type Picked, TooBig, uploadAttachment } from "../../server.ts"
 import { color, margin, radius, space } from "../../theme.ts"
 import { Empty, Notice, SkeletonRows } from "../../ui-feedback.tsx"
 import { styles as ui } from "../../ui-styles.ts"
 import { Button } from "../../ui-buttons.tsx"
 import { T } from "../../ui-text.tsx"
-import { addressed, agentName, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteLine, type Outgoing, personName, questionOptions, skillsFor, skillToken, unechoed, waitingOn } from "../../view.ts"
+import { addressed, agentName, membersOf, mergeMessages, nobodyAnswers, type NoteLine, noteItem, type Outgoing, personName, questionOptions, rounds, skillsFor, skillToken, type Stop, unechoed, waitingOn } from "../../view.ts"
+import { ContinueCard, PassLine } from "../../trace.tsx"
 import { WhoAnswers } from "../../who.tsx"
 
 const SEND_TIMEOUT_MS = 15_000
 
 type Item =
-  | { key: string; kind: "message"; message: Message }
+  | { key: string; kind: "message"; message: Message; round: ReadonlyArray<Message> }
   | { key: string; kind: "outgoing"; out: Outgoing }
   | { key: string; kind: "live"; live: LiveTurn }
   | { key: string; kind: "note"; line: NoteLine }
+  | { key: string; kind: "stop"; stop: Stop }
   | { key: string; kind: "kept"; memory: { id: string; scope: string; text: string } }
   | { key: string; kind: "proposed"; memory: Memory }
 
@@ -111,12 +114,21 @@ export default function Conversation() {
     (out: Outgoing) => {
       setOutbox((all) => [...all.filter((o) => o.clientId !== out.clientId), { ...out, state: "sending" }])
       const mark = (state: Outgoing["state"]) => setOutbox((all) => all.map((o) => (o.clientId === out.clientId ? { ...o, state } : o)))
-      if (!live || !id) return mark("failed")
+      if (!live || !id) {
+        mark("failed")
+        return Promise.resolve(false)
+      }
       const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS))
       const payload = out.attachmentIds?.length ? { chatId: id, clientId: out.clientId, text: out.text, attachmentIds: out.attachmentIds } : { chatId: id, clientId: out.clientId, text: out.text }
-      Promise.race([live.send(payload), timeout]).then(
-        () => mark("sent"),
-        () => mark("failed")
+      return Promise.race([live.send(payload), timeout]).then(
+        () => {
+          mark("sent")
+          return true
+        },
+        () => {
+          mark("failed")
+          return false
+        }
       )
     },
     [live, id]
@@ -124,7 +136,7 @@ export default function Conversation() {
   const compose = useCallback(
     (text: string) => {
       // The files that finished uploading go with it; files alone still say something.
-      const ready = files.flatMap((f) => (f.state === "ready" && f.id ? [{ id: f.id, name: f.name }] : []))
+      const ready = files.flatMap((f) => (f.state === "ready" && f.id ? [{ id: f.id, name: f.name, mime: f.mime, uri: f.uri }] : []))
       const body = text || (ready.length ? t("composer.seeAttachments") : "")
       if (!body) return
       send({
@@ -134,11 +146,17 @@ export default function Conversation() {
         state: "sending",
         seen: messages.filter((m) => m.role === "user").map((m) => m.id),
         attachmentIds: ready.map((f) => f.id),
-        files: ready.map((f) => f.name)
+        files: ready.map((f) => ({ name: f.name, mime: f.mime, uri: f.uri }))
       })
       setFiles([])
     },
     [send, chosen, lead, messages, files]
+  )
+
+  // The ContinueCard's "Continuar": "@a @b continuem", sent as the person's own message.
+  const sendText = useCallback(
+    (text: string) => send({ clientId: Base64Url.encode(getRandomBytes(12)), text, at: Date.now(), state: "sending", seen: messages.filter((m) => m.role === "user").map((m) => m.id) }),
+    [send, messages]
   )
 
   // + › a photo or a file: each one uploads as soon as it's picked ("Attaching…"), so sending waits on nothing.
@@ -148,7 +166,7 @@ export default function Conversation() {
       const room = Math.max(0, MAX_ATTACHMENTS - files.length)
       for (const file of picked.slice(0, room)) {
         const key = Base64Url.encode(getRandomBytes(9))
-        setFiles((all) => [...all, { key, name: file.name, state: "uploading" }])
+        setFiles((all) => [...all, { key, name: file.name, mime: file.mime, uri: file.uri, state: "uploading" }])
         uploadAttachment(device, id, file).then(
           (a) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, state: "ready", id: a.id } : f))),
           (e: unknown) => {
@@ -201,10 +219,11 @@ export default function Conversation() {
   const proposed = useMemo(() => pending.memories.filter((m) => m.chatId === id), [pending.memories, id])
   const items = useMemo<Item[]>(() => {
     // Messages and this session's notes (handoffs, model switches, kept memories) in the order they happened.
-    const timeline: Array<{ at: number; item: Item }> = messages.map((m) => ({ at: m.at, item: { key: m.id, kind: "message", message: m } }))
+    const roundOf = rounds(messages)
+    const timeline: Array<{ at: number; item: Item }> = messages.map((m) => ({ at: m.at, item: { key: m.id, kind: "message", message: m, round: roundOf(m) } }))
     fold.notes.forEach((n, i) => {
-      const line = noteLine(n, agents)
-      if (line) timeline.push({ at: n.at, item: { key: `note-${i}`, kind: "note", line } })
+      const drawn = noteItem(n, agents, messages)
+      if (drawn) timeline.push({ at: n.at, item: { key: `note-${i}`, ...drawn } })
       if (n.kind === "remembered") for (const m of n.memories) timeline.push({ at: n.at, item: { key: `kept-${m.id}`, kind: "kept", memory: m } })
     })
     const out = timeline.sort((a, b) => a.at - b.at).map((x) => x.item)
@@ -246,7 +265,7 @@ export default function Conversation() {
             inverted
             data={items}
             keyExtractor={(i) => i.key}
-            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} authorOf={authorOf} />}
+            renderItem={({ item }) => <Entry item={item} agents={agents} lead={lead?.id} onRetry={send} onContinue={sendText} authorOf={authorOf} device={device ?? undefined} />}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
@@ -286,12 +305,14 @@ export default function Conversation() {
   )
 }
 
-function Entry({ item, agents, lead, onRetry, authorOf }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void; authorOf: (m: Message) => string | undefined }) {
+function Entry({ item, agents, lead, onRetry, onContinue, authorOf, device }: { item: Item; agents: ReadonlyArray<Agent>; lead: string | undefined; onRetry: (o: Outgoing) => void; onContinue: (text: string) => Promise<boolean>; authorOf: (m: Message) => string | undefined; device: Device | undefined }) {
   switch (item.kind) {
     case "message":
-      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments.map((a) => a.name)} author={authorOf(item.message)} /> : <Reply message={item.message} agents={agents} />
+      return item.message.role === "user" ? <Bubble text={item.message.text} files={item.message.attachments} author={authorOf(item.message)} device={device} /> : isPassReply(item.message) ? <PassLine agentId={item.message.agentId} agents={agents} /> : <Reply message={item.message} agents={agents} round={item.round} />
     case "outgoing":
-      return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} />
+      return <Bubble text={item.out.text} files={item.out.files} failed={item.out.state === "failed"} onRetry={() => onRetry(item.out)} device={device} />
+    case "stop":
+      return <ContinueCard stop={item.stop} onContinue={onContinue} />
     case "note":
       return <NoteLineView line={item.line} />
     case "kept":

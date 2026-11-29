@@ -7,13 +7,13 @@ import { type Href, router } from "expo-router"
 import type { ComponentType } from "react"
 import { StyleSheet, View } from "react-native"
 import { PlaceGate, useChats } from "../chats.tsx"
-import { AgentGlyph, BubbleGlyph, CalendarGlyph, Chevron, ClockGlyph, CompassGlyph, GearGlyph, HomeGlyph, InboxGlyph, MemoryGlyph, Plus } from "../icons.tsx"
+import { AgentGlyph, BubbleGlyph, CalendarGlyph, Chevron, ClockGlyph, CompassGlyph, FolderGlyph, GearGlyph, HomeGlyph, InboxGlyph, MemoryGlyph, Plus } from "../icons.tsx"
 import { useLink } from "../link.tsx"
 import { Logo } from "../logo.tsx"
 import { CollapsingPage, Count } from "../nav.tsx"
 import { usePending } from "../pending.tsx"
 import { useTasks, useWaitingCount } from "../tasks-live.tsx"
-import { useRoutines } from "../use-load.ts"
+import { useProjects, useRoutines } from "../use-load.ts"
 import { color, space } from "../theme.ts"
 import { Card, Row, Section } from "../ui-lists.tsx"
 import { T } from "../ui-text.tsx"
@@ -36,6 +36,7 @@ function MenuPage() {
   const tasks = useTasks().open
   const count = useWaitingCount()
   const { data: routines } = useRoutines()
+  const { data: projects } = useProjects()
 
   const live = state === "live"
   const working = Object.values(statuses).filter((s) => s.state === "running").length
@@ -63,6 +64,7 @@ function MenuPage() {
   const on = routines?.filter((r) => r.enabled).length
   const places: Item[] = [
     { id: "home", href: "/", label: t("mobile.menu.home"), line: t("mobile.menu.line.home"), Glyph: HomeGlyph },
+    { id: "projects", href: "/projects", label: t("mobile.menu.projects"), line: projects === undefined ? "" : projects.length ? t("mobile.menu.line.projects", { count: projects.length }) : t("mobile.menu.line.noProjects"), Glyph: FolderGlyph },
     { id: "agents", href: "/agents", label: t("mobile.menu.agents"), line: t("mobile.menu.line.agents", { count: agents.length }), Glyph: AgentGlyph },
     { id: "agenda", href: "/agenda", label: t("mobile.menu.agenda"), line: t("mobile.menu.line.agenda"), Glyph: CalendarGlyph },
     { id: "routines", href: "/routines", label: t("mobile.menu.routines"), line: on === undefined ? "" : t("mobile.menu.line.routines", { count: on }), Glyph: ClockGlyph },

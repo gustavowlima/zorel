@@ -71,6 +71,15 @@ export function Plus({ size = 18, color = palette.text }: Glyph) {
   )
 }
 
+// A close cross: the plus turned 45 degrees.
+export function Close({ size = 18, color = palette.text }: Glyph) {
+  return (
+    <View style={{ transform: [{ rotate: "45deg" }] }}>
+      <Plus size={size} color={color} />
+    </View>
+  )
+}
+
 // The menu's places (frame 03), outline glyphs of 18 drawn with views: a stroke of size/10, in the given colour.
 const line = (size: number) => Math.max(1.5, size / 10)
 const box = (size: number) => ({ width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const })
@@ -161,6 +170,17 @@ export function MemoryGlyph({ size = 18, color = palette.secondary }: Glyph) {
   )
 }
 
+// A project: a folder with its tab.
+export function FolderGlyph({ size = 18, color = palette.secondary }: Glyph) {
+  const s = line(size)
+  return (
+    <View style={box(size)}>
+      <View style={{ position: "absolute", top: size * 0.2, left: size * 0.1, width: size * 0.38, height: size * 0.2, borderWidth: s, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: s, borderTopRightRadius: s }} />
+      <View style={{ position: "absolute", top: size * 0.3, left: size * 0.1, width: size * 0.8, height: size * 0.5, borderWidth: s, borderColor: color, borderRadius: s }} />
+    </View>
+  )
+}
+
 export function GearGlyph({ size = 18, color = palette.secondary }: Glyph) {
   const s = line(size)
   return (
@@ -172,6 +192,17 @@ export function GearGlyph({ size = 18, color = palette.secondary }: Glyph) {
 }
 
 // A warning mark: a ring with an exclamation mark, in the amber of "waiting on you".
+// Paused: two bars (where agents stopped handing work on).
+export function PauseGlyph({ size = 14, color = palette.secondary }: Glyph) {
+  const bar = { width: line(size), height: size * 0.6, borderRadius: 1, backgroundColor: color }
+  return (
+    <View style={[box(size), { flexDirection: "row", gap: size * 0.2 }]}>
+      <View style={bar} />
+      <View style={bar} />
+    </View>
+  )
+}
+
 export function AlertGlyph() {
   return (
     <View style={styles.alert}>

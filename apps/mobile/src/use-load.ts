@@ -1,12 +1,12 @@
 // One read from the paired computer for a screen: it runs once a device is there (and again when `deps` change, or on
 // every focus with `focus`), keeps the last answer while reading again, and reports a failure the same way everywhere
 // (a removed phone shows as removed; the rest is logged and `failed`).
-import type { Routine } from "@zorel/contracts"
+import type { Project, Routine } from "@zorel/contracts"
 import { useFocusEffect } from "expo-router"
 import { type DependencyList, useCallback, useEffect, useRef, useState } from "react"
 import { useLink } from "./link.tsx"
 import type { Device } from "./pairing.ts"
-import { listRoutines } from "./server.ts"
+import { listProjects, listRoutines } from "./server.ts"
 
 export type Load<A> = { readonly data: A | undefined; readonly failed: boolean; readonly reload: () => void }
 
@@ -48,3 +48,6 @@ export function useLoad<A>(fn: (d: Device) => Promise<A>, deps: DependencyList, 
 
 // The routines, read the same way by the menu and Tarefas › Agendados.
 export const useRoutines = (): Load<ReadonlyArray<Routine>> => useLoad(listRoutines, [])
+
+// The projects, read again on every focus: a project made or renamed on the computer shows when the screen comes back.
+export const useProjects = (): Load<ReadonlyArray<Project>> => useLoad(listProjects, [], { focus: true })

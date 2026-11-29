@@ -2,30 +2,30 @@
 // (each only when it isn't zero), then "Needs you" with one request from Pendências ("See all {n}" when there are
 // more), the chats at work now in one card, the two latest conversations in one card, and the box. A new account sees one "Start here" block with three ideas
 // that fill the box. First-time tips (coachmark.tsx, tips.ts) point at the menu and at the box.
-import type { Chat } from "@zorel/contracts"
-import type { ChatStatus } from "@zorel/contracts/events"
-import { formatAge, t } from "@zorel/i18n"
+import { t } from "@zorel/i18n"
 import { router, useFocusEffect } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { Coachmark, ExampleChips, useTips } from "../coachmark.tsx"
-import { ChatRow, NewChatBox, openChat, PlaceGate, useChats } from "../chats.tsx"
+import { ChatRow, NewChatBox, PlaceGate, useChats, WorkingRow } from "../chats.tsx"
 import { MemoryCard, QuestionCard, RequestCard } from "../decide.tsx"
-import { Face, toneOf } from "../face.tsx"
 import { useLink } from "../link.tsx"
 import { PlaceTop } from "../nav.tsx"
+import { ProjectLine } from "../projects.tsx"
 import { usePending } from "../pending.tsx"
 import { useTasks, useWaitingCount } from "../tasks-live.tsx"
 import { getToday } from "../server.ts"
-import { color, face, margin, space } from "../theme.ts"
+import { useProjects } from "../use-load.ts"
+import { color, margin, space } from "../theme.ts"
 import { Notice, SkeletonRows } from "../ui-feedback.tsx"
-import { Card, Pill, Row, Section } from "../ui-lists.tsx"
+import { Card, Pill, Section } from "../ui-lists.tsx"
 import { styles as ui } from "../ui-styles.ts"
 import { T, type ViewRef } from "../ui-text.tsx"
 import { EXAMPLES } from "../tips.ts"
-import { homeFeed, orderRecent, partOfDay, workingNow } from "../view.ts"
+import { homeFeed, orderRecent, partOfDay, projectRows, workingNow } from "../view.ts"
 
-const RECENT_ROWS = 2
+const RECENT_ROWS = 5
+const PROJECT_ROWS = 3
 
 export default function Home() {
   return (
@@ -41,6 +41,7 @@ function HomeView() {
   const pending = usePending()
   const tasks = useTasks()
   const count = useWaitingCount()
+  const projects = useProjects()
   const [ready, setReady] = useState<number | undefined>(undefined)
   const [fill, setFill] = useState<{ readonly text: string } | undefined>(undefined)
   const menuRef = useRef<ViewRef>(null)
@@ -65,6 +66,7 @@ function HomeView() {
   const recent = orderRecent(chats ?? [], statuses)
     .filter((c) => statuses[c.id]?.state !== "running")
     .slice(0, RECENT_ROWS)
+  const projectList = projectRows(projects.data ?? [], chats ?? [], statuses)
   const requests = pending.approvals.length + pending.memories.length
   const feed = homeFeed({ loaded: chats !== undefined && pending.loaded, pending: requests, working: working.length, recent: recent.length })
   const titleOf = (chatId: string) => chats?.find((c) => c.id === chatId)?.title || t("mobile.recent.untitled")
@@ -142,6 +144,16 @@ function HomeView() {
                   </Card>
                 </>
               )}
+              {projectList.length > 0 && (
+                <>
+                  <Section title={t("mobile.projects.title")} action={{ label: t("mobile.projects.seeAll"), onPress: () => router.navigate("/projects") }} />
+                  <Card divided>
+                    {projectList.slice(0, PROJECT_ROWS).map((row) => (
+                      <ProjectLine key={row.project.id} row={row} />
+                    ))}
+                  </Card>
+                </>
+              )}
             </>
           )}
         </ScrollView>
@@ -160,23 +172,6 @@ function HomeView() {
         />
       )}
     </View>
-  )
-}
-
-// A chat at work now (frame 02): face with its ring, the chat, who and since when; the server's label is read after.
-function WorkingRow({ chat, status }: { chat: Chat; status: ChatStatus | undefined }) {
-  const { agents } = useLink()
-  const agent = agents.find((a) => a.id === (status?.agentId ?? chat.agentIds[0]))
-  const title = chat.title || t("mobile.recent.untitled")
-  const sub = [agent?.name, status?.updatedAt ? formatAge(status.updatedAt) : undefined].filter(Boolean).join(" · ")
-  return (
-    <Row
-      title={title}
-      sub={sub}
-      hint={status?.label || t("mobile.state.running")}
-      onPress={() => openChat(chat.id, "home")}
-      lead={<Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state="working" />}
-    />
   )
 }
 

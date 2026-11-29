@@ -1,24 +1,22 @@
 // A conversation's pieces (frame 06, DeskBubble and DeskMessage): the person's bubble on the right; an agent's reply
-// with its face, name and time, a thin line in its hue down the side, its Markdown in text-2 and its work folded into
-// one line ("› 3 steps · 9s") that opens the list; the reply being written with a blue cursor; and the crew of the
+// with its face, name and time, a thin line in its hue down the side, its Markdown in text-2 and its trace chip
+// ("5 etapas · 27 s ›", trace.tsx); the reply being written with a blue cursor; and the crew of the
 // top (the chat's faces, overlapped, with the amber or blue dot of what they are doing).
 import type { Agent, Message } from "@zorel/contracts"
 import type { LiveTurn } from "@zorel/contracts/chat-state"
-import type { WorkStep } from "@zorel/contracts/events"
-import { formatDuration, formatTime, type MessageKey, t } from "@zorel/i18n"
-import { type ReactNode, useState } from "react"
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native"
+import { formatTime, type MessageKey, t } from "@zorel/i18n"
+import type { ReactNode } from "react"
+import { Pressable, StyleSheet, View } from "react-native"
+import type { Device } from "./pairing.ts"
 import { Face, toneOf } from "./face.tsx"
-import { Chevron, Dot } from "./icons.tsx"
 import { Markdown } from "./markdown.tsx"
-import { useReducedMotion } from "./motion.ts"
+import { PictureThumb, type ShownFile } from "./picture-thumb.tsx"
 import { agentHues, color, face, radius, size, space } from "./theme.ts"
-import { styles as ui } from "./ui-styles.ts"
 import { T } from "./ui-text.tsx"
-import { endingOf, liveLine, savedLine, savedTitle } from "./view.ts"
+import { TraceChip } from "./trace.tsx"
+import { chipOf, endingOf, isPicture, liveChip } from "./view.ts"
 
 const CURSOR = "▍" // the live reply's blue cursor (still: nothing blinks)
-const FOLD_H = 28
 const LINE_W = 2
 
 const hueOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => {
@@ -27,7 +25,8 @@ const hueOf = (agentId: string | null, agents: ReadonlyArray<Agent>) => {
 }
 
 // The person's message: a raised bubble on the right (never blue), its bottom right corner tighter.
-export function Bubble({ text, files, failed = false, onRetry, author }: { text: string; files?: ReadonlyArray<string> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined }) {
+// A picture shows as a thumbnail (opens full screen); any other file as a chip with its name.
+export function Bubble({ text, files, failed = false, onRetry, author, device }: { text: string; files?: ReadonlyArray<ShownFile> | undefined; failed?: boolean; onRetry?: () => void; author?: string | undefined; device?: Device | undefined }) {
   return (
     <View style={[styles.mine, author !== undefined && styles.theirs]}>
       {author !== undefined && (
@@ -42,14 +41,19 @@ export function Bubble({ text, files, failed = false, onRetry, author }: { text:
       </View>
       {files && files.length > 0 && (
         <View style={styles.files}>
-          {files.map((name, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a message's files may repeat a name
-            <View key={i} style={styles.file} accessible accessibilityLabel={t("mobile.box.fileNamed", { name })}>
-              <T kind="small" tone="secondary" numberOfLines={1}>
-                {name}
-              </T>
-            </View>
-          ))}
+          {files.map((file, i) =>
+            isPicture(file) ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a message's files may repeat a name
+              <PictureThumb key={i} file={file} device={device} />
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a message's files may repeat a name
+              <View key={i} style={styles.file} accessible accessibilityLabel={t("mobile.box.fileNamed", { name: file.name })}>
+                <T kind="small" tone="secondary" numberOfLines={1}>
+                  {file.name}
+                </T>
+              </View>
+            )
+          )}
         </View>
       )}
       {failed && onRetry && (
@@ -90,20 +94,14 @@ function Shell({ agentId, agents, at, working = false, children }: { agentId: st
 
 const ENDING: Record<NonNullable<ReturnType<typeof endingOf>>, MessageKey> = { interrupted: "chat.interrupted", cancelled: "chat.cancelled", failed: "chat.failed" }
 
-export function Reply({ message: m, agents }: { message: Message; agents: ReadonlyArray<Agent> }) {
-  const line = savedLine(m)
+// A reply: its text, the trace chip (its round's when it was one) and how it ended.
+export function Reply({ message: m, agents, round }: { message: Message; agents: ReadonlyArray<Agent>; round: ReadonlyArray<Message> }) {
   const ending = endingOf(m)
+  const chip = chipOf(round)
   return (
     <Shell agentId={m.agentId} agents={agents} at={m.at}>
       {m.text ? <Markdown text={m.text} /> : null}
-      {line && (
-        <Fold
-          label={t("mobile.chat.steps", { count: line.count })}
-          tail={m.durationMs ? formatDuration(m.durationMs) : undefined}
-          failed={line.kind === "done" && line.failed > 0 ? t("activity.errors", { count: line.failed }) : undefined}
-          rows={savedRows(m)}
-        />
-      )}
+      {(chip.steps > 0 || m.turnId) && <TraceChip chip={chip} turnId={m.roundOf ?? m.turnId} />}
       {ending && (
         <T kind="small" tone={ending === "failed" ? "danger" : "muted"}>
           {t(ENDING[ending])}
@@ -113,61 +111,16 @@ export function Reply({ message: m, agents }: { message: Message; agents: Readon
   )
 }
 
-// A reply being written: the author's ring, the step under way and the text with a blue cursor.
+// A reply being written: the author's ring, the live chip (opens the trace as it runs) and the text with a blue cursor.
 export function LiveReply({ live, agents }: { live: LiveTurn; agents: ReadonlyArray<Agent> }) {
-  const line = liveLine(live.steps)
   return (
     <Shell agentId={live.agentId} agents={agents} working>
       {live.text ? <Markdown text={live.text} live /> : null}
-      {line?.kind === "working" && <Fold label={line.title} tail={t("mobile.chat.steps", { count: line.count })} working rows={liveRows(live.steps)} />}
+      <TraceChip chip={liveChip(live.steps)} turnId={live.turnId} />
       <T kind="body" tone="accentText" accessible={false}>
         {CURSOR}
       </T>
     </Shell>
-  )
-}
-
-type StepRow = { key: string; title: string; status: string }
-const liveRows = (steps: ReadonlyArray<WorkStep>): StepRow[] => steps.map((s) => ({ key: s.id, title: s.title || s.detail, status: s.status }))
-const savedRows = (m: Pick<Message, "steps">): StepRow[] =>
-  m.steps.flatMap((s, i) => (s.tool === "thought" || s.tool === "reply" ? [] : [{ key: String(i), title: savedTitle(s), status: s.status }]))
-const ROW_DOT: Record<string, string> = { error: color.danger, running: color.accentText, waiting: color.accentText }
-
-// The work folded into one line: a chevron, what it adds up to and a muted tail; a tap opens the steps.
-function Fold({ label, tail, failed, working = false, rows }: { label: string; tail?: string | undefined; failed?: string | undefined; working?: boolean; rows: ReadonlyArray<StepRow> }) {
-  const [open, setOpen] = useState(false)
-  const reduced = useReducedMotion()
-  return (
-    <View style={styles.foldWrap}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[label, tail, failed].filter(Boolean).join(", ")}
-        accessibilityHint={open ? t("mobile.chat.closeSteps") : t("mobile.chat.openSteps")}
-        accessibilityState={{ expanded: open, busy: working }}
-        onPress={() => setOpen(!open)}
-        hitSlop={(size.touch - FOLD_H) / 2}
-        style={({ pressed }) => [styles.fold, pressed && { backgroundColor: color.fillFaint }]}
-      >
-        {working ? reduced ? <Dot size={space.s} color={color.accentText} /> : <ActivityIndicator size="small" color={color.accentText} /> : <Chevron direction={open ? "down" : "right"} size={space.m} color={color.secondary} />}
-        <T kind="small" strong="medium" tone={working ? "accentText" : "secondary"} numberOfLines={1} style={styles.shrink}>
-          {label}
-          {tail ? <T kind="small" tone="muted">{` · ${tail}`}</T> : null}
-          {failed ? <T kind="small" tone="danger">{` · ${failed}`}</T> : null}
-        </T>
-      </Pressable>
-      {open && (
-        <View style={styles.steps}>
-          {rows.map((r) => (
-            <View key={r.key} style={styles.step} accessible accessibilityLabel={`${r.title}${r.status === "error" ? `, ${t("activity.failedStep")}` : ""}`}>
-              <Dot size={6} color={ROW_DOT[r.status] ?? color.dim} />
-              <T kind="small" tone={r.status === "error" ? "danger" : "muted"} numberOfLines={2} style={ui.grow}>
-                {r.title}
-              </T>
-            </View>
-          ))}
-        </View>
-      )}
-    </View>
   )
 }
 
@@ -184,10 +137,5 @@ const styles = StyleSheet.create({
   line: { position: "absolute", left: face.m / 2 - LINE_W / 2, top: face.m + space.s + 2, bottom: 2, width: LINE_W, borderRadius: radius.round, opacity: 0.55 },
   head: { flexDirection: "row", alignItems: "center", gap: space.s },
   name: { flexShrink: 1 },
-  body: { gap: space.s, paddingLeft: face.m + space.s },
-  shrink: { flexShrink: 1 },
-  foldWrap: { gap: space.s, alignItems: "flex-start", marginTop: space.xs },
-  fold: { flexDirection: "row", alignItems: "center", gap: 6, height: FOLD_H, maxWidth: "100%", paddingLeft: space.s, paddingRight: space.s + 2, marginLeft: -space.s, borderRadius: radius.round },
-  steps: { gap: space.xs, paddingLeft: space.m, paddingVertical: space.xs, borderLeftWidth: 1, borderLeftColor: color.borderStrong, marginLeft: space.xs },
-  step: { flexDirection: "row", alignItems: "center", gap: space.s }
+  body: { gap: space.s, paddingLeft: face.m + space.s }
 })

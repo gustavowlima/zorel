@@ -4,7 +4,7 @@
 // place (keychain still loading, not connected, removed) and the box that starts a conversation.
 import type { Agent, Chat } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
-import { t } from "@zorel/i18n"
+import { formatAge, t } from "@zorel/i18n"
 import { Redirect, router } from "expo-router"
 import { createContext, forwardRef, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { StyleSheet, View } from "react-native"
@@ -25,13 +25,14 @@ import { WhoAnswers } from "./who.tsx"
 const RETRY_MS = 5000
 
 // Where a conversation was opened from: its back button says so ("Back to Home").
-export type From = "home" | "recent" | "pending" | "agents" | "tasks"
+export type From = "home" | "recent" | "pending" | "agents" | "tasks" | "projects"
 const PLACE: Record<From, () => string> = {
   home: () => t("mobile.home.title"),
   recent: () => t("mobile.recent.title"),
   pending: () => t("mobile.pending.title"),
   agents: () => t("mobile.agents.title"),
-  tasks: () => t("mobile.tasks.title")
+  tasks: () => t("mobile.tasks.title"),
+  projects: () => t("mobile.projects.title")
 }
 export const placeName = (from: string | undefined) => (PLACE[from as From] ?? PLACE.recent)()
 export const openChat = (id: string, from: From, first?: string) =>
@@ -109,14 +110,16 @@ export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: Ch
   const title = chat.title || t("mobile.recent.untitled")
   const time = rowTime(chat.lastAt ?? undefined)
   const previewText = preview ? (preview.by ? t("mobile.recent.by", { name: preview.by, text: preview.text }) : preview.text) : ""
-  const sub = look?.line() || previewText
+  // A channel with no messages yet says so, so its line is not just the title.
+  const idle = !look && !preview
+  const sub = look?.line() || previewText || (idle ? t("mobile.recent.empty") : "")
   const dot = look?.dot ?? (status?.unread ? color.accent : undefined)
   const label = [title, agent?.name, look?.line(), time, status?.unread ? t("mobile.recent.unread") : undefined].filter(Boolean).join(", ")
   return (
     <Row
       title={title}
       sub={sub}
-      subTone={look?.ink ?? "muted"}
+      subTone={look?.ink ?? (idle ? "dim" : "muted")}
       label={label}
       hint={look ? previewText || undefined : undefined}
       onPress={() => openChat(chat.id, from)}
@@ -137,6 +140,7 @@ export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: Ch
 
 // The box's hint per place (frames 02, 05).
 const PLACEHOLDER: Record<From, () => string> = {
+  projects: () => t("mobile.chat.placeholderNew"),
   home: () => t("mobile.home.placeholder"),
   recent: () => t("mobile.recent.placeholder"),
   pending: () => t("mobile.chat.placeholderNew"),
@@ -146,20 +150,43 @@ const PLACEHOLDER: Record<From, () => string> = {
 
 // The box at the bottom of Home and Recentes: a new conversation with the agent used last, or the one chosen in "Who
 // answers?". `fill` puts text in it (an idea from "Start here").
-export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly text: string } | undefined }>(function NewChatBox({ from, fill }, ref) {
+// A chat at work now (frame 02): face with its ring, the chat, who and since when; the server's label is read after.
+export function WorkingRow({ chat, status, from = "home" }: { chat: Chat; status: ChatStatus | undefined; from?: From }) {
+  const { agents } = useLink()
+  const agent = agents.find((a) => a.id === (status?.agentId ?? chat.agentIds[0]))
+  const title = chat.title || t("mobile.recent.untitled")
+  const sub = [agent?.name, status?.updatedAt ? formatAge(status.updatedAt) : undefined].filter(Boolean).join(" · ")
+  return (
+    <Row
+      title={title}
+      sub={sub}
+      hint={status?.label || t("mobile.state.running")}
+      onPress={() => openChat(chat.id, from)}
+      lead={<Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state="working" />}
+    />
+  )
+}
+
+// A project's agents come first: the box suggests the first of them; the rest of the choices follow.
+const projectFirst = (choices: ReadonlyArray<Agent>, agents: ReadonlyArray<Agent>, ids: ReadonlyArray<string>): Agent[] => [
+  ...ids.flatMap((id) => agents.filter((a) => a.id === id)),
+  ...choices.filter((c) => !ids.includes(c.id))
+]
+
+export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly text: string } | undefined; projectId?: string | undefined; projectAgentIds?: ReadonlyArray<string>; placeholder?: string | undefined }>(function NewChatBox({ from, fill, projectId, projectAgentIds = [], placeholder }, ref) {
   const { device, agents, report } = useLink()
   const { chats } = useChats()
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<Agent | undefined>(undefined)
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
-  const choices = newChatChoices(chats ?? [], agents)
+  const choices = projectFirst(newChatChoices(chats ?? [], agents), agents, projectAgentIds)
   const chosen = picked && choices.some((a) => a.id === picked.id) ? picked : choices[0]
   const start = (first: string) => {
     if (!chosen || starting || !device) return
     setStarting(true)
     setFailed(false)
-    createChat(device, { agent: chosen }).then(
+    createChat(device, { agent: chosen, projectId: projectId ?? null }).then(
       (chat) => {
         setStarting(false)
         openChat(chat.id, from, first)
@@ -178,7 +205,7 @@ export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly te
           {t("mobile.home.startFailed")}
         </T>
       )}
-      <Composer ref={ref} placeholder={PLACEHOLDER[from]()} who={chosen} agents={agents} onWho={() => setPicking(true)} onSend={start} disabled={!chosen || starting} fill={fill} />
+      <Composer ref={ref} placeholder={placeholder ?? PLACEHOLDER[from]()} who={chosen} agents={agents} onWho={() => setPicking(true)} onSend={start} disabled={!chosen || starting} fill={fill} />
       <WhoAnswers open={picking} onClose={() => setPicking(false)} choices={choices} agents={agents} recommended={choices[0]} chosen={chosen} onChoose={setPicked} />
     </>
   )
