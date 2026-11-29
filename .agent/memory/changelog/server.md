@@ -183,3 +183,20 @@
 2026-11-25 | spec 032: the Google OAuth client is pasted in the app (secrets google-client), env only a dev fallback | owner: no .env, each person/admin brings their own client
 2026-11-25 | suggestions event-driven: signals log + detectors + SuggestionRunner; routine and zorel_suggest removed (spec 033) | owner decision: no AI scanning, AI only on Iniciar
 2026-11-25 | chats.create accepts agentIds [] (send still refused with ChatNeedsAgent) | owner: a channel may be created with no agent
+2026-11-25 | an agent's copy (worktree) is its turn's folder with a "Your copy" note in its context; clients hide the copy card while the agent works (workingAgents) | owner: the question comes when the work is done, not mid-turn, and the agent must know it is in a copy
+2026-11-25 | a hand-off by mention creates a task (taskChatId null) and closes it when the teammate answers; a stopped or failed turn leaves it open | owner: Tarefas was empty while agents handed work by @mention
+
+2026-11-26 | chain stops by repeat, stall or budget (MAX_STALL 3, MAX_CHAIN_TURNS 30) instead of the depth limit 3; a limit handoff carries its reason | owner: the depth limit stopped good work at its third reply and let ping-pong through without a reason
+2026-11-26 | chain: a round counts once for stall; a round start is not progress; a done-closed mention task repeats as a repeat; outside text does not reset the budget | owner: three partial answers in one round stopped the chain; ping-pong of same work ran to the budget
+2026-11-26 | copies: automatic only when the folder is busy with another writing agent (kept as is); the copy card hidden while its owner works | owner chose it over single-writer and copy-on-request
+2026-11-26 | work goes only to agents in the chat: start_task and zorel_task refuse outsiders; zorel_list_agents marks inChat | owner: a chat with only the lead handed work to agents outside it, seen only in Tarefas
+2026-11-26 | start_task and zorel_task accept the caller itself: its long work runs in its own task chat, no card at the turn's level; a task chat can't hand itself more | owner: agents may create a task for themselves (as agentes-chat does)
+2026-11-26 | send now never interrupts: joins the reply if the engine takes it, else queues as the recipient's next turn ahead of depth>0 hand-offs; holding Deferred removed | owner: the app waited on the running chain; Stop is the only interrupt
+2026-11-26 | Stop with no turn named keeps your queued messages (depth 0) and drops only queued hand-offs (depth > 0) | owner: Stop must not delete a message already sent
+2026-11-26 | hand-off chain state moved from memory to the database (chats chain_*, turns round_*); router forked off the worker loop; start_task dedupe; mention cap announced | restart lost wrap-ups and reset the budget; parallel askers overwrote each other's round; a 20 s router call blocked the chat's queue
+2026-11-26 | teammate labels + rule, zorel_pass, cheap models for codex/openai; thanks word-list rejected | spec 035 phase 1; owner chose no fragile filter
+2026-11-26 | router sees each agent's reach; route_note stored; start_task flake fixed in the test fake | spec 035 FR-1.4
+2026-11-26 | same/time chain brakes; limit handoff carries held agents | spec 035 FR-1.5
+2026-11-26 | model_calls + engine call events + /api/turns/:id/trace; Codex turn usage now sums per-response `last` | spec 035 phase 3 server; Codex undercounted turns with tools
+2026-11-26 | chain.ts extraction, atomic chain writes, server-built trace rows/why, ChainStop union, pass helpers in contracts | code-quality review of spec 035
+2026-11-26 | Codex commands/edits decided by shared policy.ts (approvalPolicy untrusted); load+restart test | spec 035 phase 4; Codex's model chose what to ask
