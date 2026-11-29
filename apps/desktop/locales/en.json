@@ -230,6 +230,72 @@
     "routed": "Sent to %{to}",
     "routedWhy": "Sent to %{to} · %{reason}",
     "chainStopped": "The agents stopped here so they don't talk in circles. Send a message to go on.",
+    "trace": {
+      "title": "Trace",
+      "subtitle": "%{agent}'s reply at %{time}",
+      "round": "%{subtitle} · round with %{count} agents",
+      "search": "Search steps",
+      "nothing": "No step with “%{query}”.",
+      "clear": "Clear",
+      "close": "Close the trace",
+      "open": "Open the trace",
+      "failed": "Couldn't load the trace.",
+      "failedHint": "Zorel's server didn't answer.",
+      "steps": "Steps",
+      "duration": "Duration",
+      "cost": "Cost",
+      "tokens": "Tokens",
+      "tokensCache": "Tokens · %{share}% from cache",
+      "calls": "Model calls",
+      "tools": "Tools",
+      "errors": "Errors",
+      "whyYou": "You called",
+      "whyRouter": "Picked by the router: %{note}",
+      "whyLead": "Lead (the router didn't decide)",
+      "whyAsked": "%{name} asked",
+      "model": "Model call · %{model}",
+      "estimated": "Whole turn · estimated",
+      "switched": "Switched to %{model}",
+      "waiting": "Waiting for you · %{title}",
+      "slowest": "Slowest",
+      "callOf": "Call %{n} of %{of}",
+      "firstToken": "Time to first token",
+      "input": "Input tokens",
+      "cached": "From cache",
+      "output": "Output tokens",
+      "why": "Why this agent",
+      "switch": "Model switch",
+      "result": "Output",
+      "stopped": "Stopped",
+      "chipSteps": {
+        "one": "%{count} step",
+        "other": "%{count} steps"
+      },
+      "chipCalls": {
+        "one": "%{count} call",
+        "other": "%{count} calls"
+      },
+      "chipAgents": {
+        "one": "%{count} agent",
+        "other": "%{count} agents"
+      },
+      "chipErrors": {
+        "one": "%{count} error",
+        "other": "%{count} errors"
+      },
+      "passed": "%{name} had nothing to add",
+      "waitingOn": "%{names} are waiting.",
+      "and": "and",
+      "continue": "Continue",
+      "sending": "Sending…",
+      "sendFailed": "Couldn't send. Check the connection.",
+      "continued": "You continued · %{time}",
+      "continuedBy": "%{name} continued · %{time}",
+      "goOn": "go on"
+    },
+    "stopRepeat": "The agents repeated the same request, so the conversation stopped here. See what is still open in Tasks. Send a message to go on.",
+    "stopStall": "Three rounds in a row with no progress, so the conversation stopped here. See what is still open in Tasks. Send a message to go on.",
+    "stopBudget": "The agents reached the turn limit for this conversation. Send a message to go on.",
     "renameTitle": "Rename chat",
     "titleField": "Title",
     "deleteTitle": "Delete this chat?",
@@ -3517,6 +3583,79 @@
     }
   },
   "mobile": {
+    "trace": {
+      "title": "Trace",
+      "subtitle": "Round with %{count} agents · %{time}",
+      "close": "Close the trace",
+      "open": "Open the trace",
+      "loading": "Loading the trace",
+      "failed": "Couldn't load the trace.",
+      "failedHint": "Zorel's server didn't answer.",
+      "duration": "Duration",
+      "cost": "Cost",
+      "tokens": "Tokens",
+      "errors": "Errors",
+      "calls": "Calls",
+      "whyYou": "You called",
+      "whyRouter": "Picked by the router: %{note}",
+      "whyLead": "Lead (the router didn't decide)",
+      "whyAsked": "%{name} asked",
+      "model": "Model call",
+      "estimated": "Whole turn · estimated",
+      "pass": "Nothing to add",
+      "waiting": "Waiting for you · %{title}",
+      "failedRow": "Failed · %{time}",
+      "slowest": "%{time} · slowest",
+      "stopped": "Stopped",
+      "agents": {
+        "one": "%{count} agent",
+        "other": "%{count} agents"
+      },
+      "chipCalls": {
+        "one": "%{count} call",
+        "other": "%{count} calls"
+      },
+      "chipErrors": {
+        "one": "%{count} error",
+        "other": "%{count} errors"
+      },
+      "passed": "%{name} had nothing to add",
+      "callOf": "call %{n} of %{of}",
+      "firstToken": "Time to first token",
+      "input": "Input tokens",
+      "cached": "From cache",
+      "output": "Output tokens",
+      "why": "Why this agent",
+      "switch": "Model switch",
+      "command": "What it ran",
+      "result": "Result",
+      "stopSame": "An agent kept giving the same answer, so the conversation stopped here.",
+      "stopTime": "The agents worked for two hours without you, so the conversation stopped here.",
+      "stopMentions": "Only the first 3 named were called: %{to} wasn't.",
+      "waitingOn": "%{names} are waiting.",
+      "nobody": "Nobody was left waiting. Send a message to go on.",
+      "sending": "Sending…",
+      "sendFailed": "Couldn't send. Check the connection.",
+      "continued": "You continued · %{time}",
+      "continueText": "%{handles} continue"
+    },
+    "projects": {
+      "title": "Projects",
+      "seeAll": "See all",
+      "channels": {
+        "one": "%{count} channel",
+        "other": "%{count} channels"
+      },
+      "working": "%{count} working",
+      "empty": "No projects yet",
+      "emptyHint": "Projects gather channels, files and a team. Create one on the Zorel on your computer."
+    },
+    "project": {
+      "newChannel": "New channel in %{name}",
+      "composer": "New conversation in %{name}",
+      "first": "No channels in %{name} yet. Write below to start the first.",
+      "gone": "This project no longer exists"
+    },
     "connect": {
       "welcomeTitle": "Connect to your team",
       "welcomeBody": "Point the camera at the QR in Settings › Phone, on the computer.",
@@ -3735,6 +3874,7 @@
       "noMatch": "Nothing matches"
     },
     "menu": {
+      "projects": "Projects",
       "button": {
         "one": "Zorel menu, %{count} waiting for you",
         "other": "Zorel menu, %{count} waiting for you"
@@ -3764,6 +3904,11 @@
       "now": "Now",
       "places": "Places",
       "line": {
+        "projects": {
+          "one": "%{count} project",
+          "other": "%{count} projects"
+        },
+        "noProjects": "No projects",
         "waiting": {
           "one": "%{count} waiting for you",
           "other": "%{count} waiting for you"
@@ -3813,6 +3958,7 @@
       "failed": "Couldn't load the conversations.",
       "retry": "Try again",
       "untitled": "New conversation",
+      "empty": "No messages yet",
       "by": "%{name}: %{text}",
       "unread": "unread",
       "loading": "Loading conversations",
@@ -3932,6 +4078,9 @@
       "notWebBody": "It's not a website: it would open another app. Copy it if you want to use it."
     },
     "box": {
+      "picture": "Picture %{name}",
+      "openPicture": "Open %{name} full screen",
+      "pictureFailed": "Couldn't load the picture",
       "more": "More options",
       "inChat": "In this chat",
       "callIn": "Call into the chat",

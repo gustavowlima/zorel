@@ -383,6 +383,7 @@ const ICONS: &[(&str, &[u8])] = &[
     ("icons/app-window.svg", include_bytes!("../assets/icons/app-window.svg")),
     ("icons/download.svg", include_bytes!("../assets/icons/download.svg")),
     ("icons/puzzle.svg", include_bytes!("../assets/icons/puzzle.svg")),
+    ("icons/repeat.svg", include_bytes!("../assets/icons/repeat.svg")), // the trace's model switch row
     (
         "icons/sliders-horizontal.svg",
         include_bytes!("../assets/icons/sliders-horizontal.svg"),

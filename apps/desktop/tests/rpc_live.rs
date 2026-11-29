@@ -19,6 +19,8 @@ async fn fresh_engine(test: &str) -> Engine {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     Engine::start(Launch {
         home: Some(home),
+        // No phone link: it would take PHONE_PORT on this computer and print a pairing code.
+        env: vec![("ZOREL_PHONE".into(), "off".into())],
         ..Launch::dev(repo)
     })
     .await

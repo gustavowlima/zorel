@@ -239,7 +239,7 @@ mod tests {
         serde_json::json!({ "id": id, "chatId": "c", "role": "assistant", "text": "done", "agentId": agent,
             "accountId": null, "model": null, "turnId": null, "at": at, "attachments": [], "changes": [],
             "steps": [], "switches": [], "inputTokens": 0, "outputTokens": 0, "cost": null, "durationMs": null,
-            "error": null, "revertedAt": null })
+            "error": null, "revertedAt": null, "roundOf": null })
     }
 
     #[test]

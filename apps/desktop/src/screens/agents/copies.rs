@@ -5,6 +5,7 @@
 use gpui_kit::{assets::IconName, prelude::FluentBuilder, *};
 use rust_i18n::t;
 use serde_json::json;
+use zorel_model::chats::agent_working;
 
 use crate::net::types::Chat;
 use crate::state::store::{Method, Store};
@@ -23,9 +24,12 @@ pub struct Copies {
     chat: Chat,
 }
 
-/// The chat's copies, for the chat screen to mount above its message box.
-pub fn copies(store: Entity<Store>, chat: Chat) -> Copies {
-    Copies { store, chat }
+/// The chat's copies, for the chat screen to mount above its message box: None when none is to show now. An agent's
+/// copy waits while that agent's turn runs in the chat, so the person is asked about it only once the work is done.
+pub fn copies(store: Entity<Store>, chat: Chat, cx: &App) -> Option<Copies> {
+    let status = store.read(cx).status(&chat.id);
+    let shown = chat.agent_worktrees.keys().any(|agent| !agent_working(status, agent));
+    shown.then(|| Copies { store, chat })
 }
 
 /// One row's state: busy while a merge or discard runs, and the refusal's words after one fails.
@@ -37,10 +41,12 @@ struct CopyState {
 
 impl RenderOnce for Copies {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let status = self.store.read(cx).status(&self.chat.id);
         let mut copies: Vec<(String, String, String)> = self
             .chat
             .agent_worktrees
             .iter()
+            .filter(|(agent, _)| !agent_working(status, agent))
             .map(|(agent, wt)| {
                 (
                     agent.clone(),
@@ -191,4 +197,110 @@ fn ask_discard(
         t!("copies.discard").into_owned(),
         move |cx| send(&store, &state, Method::Delete, path.clone(), cx),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, TestAppContext, Window,
+        WindowHandle, base::Root, div, test::TestWindowExt,
+    };
+    use serde_json::{Value, json};
+
+    use super::copies;
+    use crate::net::types::{Chat, ChatStatus};
+    use crate::screens::home::harness;
+    use crate::state::store::Store;
+
+    /// A view that mounts the chat's copies the way the chat screen does, and draws again when the store changes.
+    struct Host {
+        store: Entity<Store>,
+        chat: String,
+    }
+
+    impl Host {
+        fn new(store: Entity<Store>, chat: &str, cx: &mut Context<Self>) -> Self {
+            cx.observe(&store, |_, _, cx| cx.notify()).detach();
+            Self {
+                store,
+                chat: chat.to_string(),
+            }
+        }
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let chat = self.store.read(cx).chat(&self.chat).cloned();
+            div().children(chat.and_then(|chat| copies(self.store.clone(), chat, cx)))
+        }
+    }
+
+    /// A chat whose agent has a copy of its own on `branch`.
+    fn chat(agent: &str) -> Chat {
+        harness::wire(json!({
+            "id": "chat-1", "title": "Chat", "createdAt": 1000.0, "position": null, "lastAt": null, "parentId": null,
+            "projectId": "project-1", "agentIds": [agent], "model": "a/b", "accountId": null, "effort": null,
+            "access": null, "agentWorktrees": { agent: { "path": "/tmp/copy", "branch": "zorel/copy-1" } },
+            "learnedUntil": 0, "preview": null, "resumeAt": null, "summary": "", "modelPinned": false,
+            "visibility": "private", "people": [], "summaryUntil": 0, "worktree": null
+        }))
+    }
+
+    /// The chat's status: `running` while `agent` takes its turn, `idle` once it ended.
+    fn status(state: &str, agent: &str) -> ChatStatus {
+        let value: Value = json!({
+            "chatId": "chat-1", "state": state, "agentId": agent, "agentIds": [], "label": "", "unread": false,
+            "updatedAt": 0, "waits": []
+        });
+        harness::wire(value)
+    }
+
+    fn open(cx: &mut TestAppContext, agent: &str, state: &str, working: &str) -> (Entity<Store>, WindowHandle<Root>) {
+        harness::globals(cx);
+        let store = harness::store(cx);
+        store.update(cx, |s, cx| {
+            s.chats.chats = vec![chat(agent)];
+            s.chats.statuses.insert("chat-1".to_string(), status(state, working));
+            s.loaded = true;
+            cx.notify();
+        });
+        let window = cx.update(|cx| {
+            let (window, _) = gpui_kit::open_window(harness::options(), cx, {
+                let store = store.clone();
+                move |_, cx| cx.new(|cx| Host::new(store, "chat-1", cx))
+            })
+            .expect("the window opens");
+            window.downcast::<Root>().expect("the root")
+        });
+        (store, window)
+    }
+
+    /// Whether the copy's row is drawn (its merge button is in the frame).
+    fn shown(cx: &mut TestAppContext, window: WindowHandle<Root>) -> bool {
+        harness::frame(cx, window, |window| window.try_find("copy-merge-agent-1").is_some())
+    }
+
+    fn set_status(cx: &mut TestAppContext, store: &Entity<Store>, state: &str, working: &str) {
+        store.update(cx, |s, cx| {
+            s.chats.statuses.insert("chat-1".to_string(), status(state, working));
+            cx.notify();
+        });
+    }
+
+    #[gpui_kit::test]
+    async fn a_copy_waits_while_its_owner_works_in_the_chat_and_shows_after(cx: &mut TestAppContext) {
+        let (store, window) = open(cx, "agent-1", "running", "agent-1");
+        assert!(
+            !shown(cx, window),
+            "the owner is at work here: the copy is not offered yet"
+        );
+        set_status(cx, &store, "idle", "agent-1");
+        assert!(shown(cx, window), "the owner's turn has ended: the copy is offered");
+    }
+
+    #[gpui_kit::test]
+    async fn another_agent_at_work_does_not_hide_the_copy(cx: &mut TestAppContext) {
+        let (_store, window) = open(cx, "agent-1", "running", "agent-2");
+        assert!(shown(cx, window), "only the owner's turn holds the copy back");
+    }
 }

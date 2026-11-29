@@ -230,6 +230,72 @@
     "routed": "Enviado para %{to}",
     "routedWhy": "Enviado para %{to} · %{reason}",
     "chainStopped": "Os agentes pararam aqui para não ficarem andando em círculos. Envie uma mensagem para continuar.",
+    "trace": {
+      "title": "Rastreamento",
+      "subtitle": "Resposta de %{agent} às %{time}",
+      "round": "%{subtitle} · rodada com %{count} agentes",
+      "search": "Buscar passos",
+      "nothing": "Nenhum passo com “%{query}”.",
+      "clear": "Limpar",
+      "close": "Fechar o rastreamento",
+      "open": "Abrir o rastreamento",
+      "failed": "Não foi possível carregar o rastreamento.",
+      "failedHint": "O servidor do Zorel não respondeu.",
+      "steps": "Passos",
+      "duration": "Duração",
+      "cost": "Custo",
+      "tokens": "Tokens",
+      "tokensCache": "Tokens · %{share}% do cache",
+      "calls": "Chamadas ao modelo",
+      "tools": "Ferramentas",
+      "errors": "Erros",
+      "whyYou": "Você chamou",
+      "whyRouter": "Escolhido pelo roteador: %{note}",
+      "whyLead": "Líder (o roteador não decidiu)",
+      "whyAsked": "%{name} pediu",
+      "model": "Chamada ao modelo · %{model}",
+      "estimated": "Turno inteiro · estimado",
+      "switched": "Trocou para %{model}",
+      "waiting": "Esperando você · %{title}",
+      "slowest": "Mais lento",
+      "callOf": "Chamada %{n} de %{of}",
+      "firstToken": "Até o primeiro token",
+      "input": "Tokens de entrada",
+      "cached": "Do cache",
+      "output": "Tokens de saída",
+      "why": "Por que este agente",
+      "switch": "Troca de modelo",
+      "result": "Saída",
+      "stopped": "Parado",
+      "chipSteps": {
+        "one": "%{count} etapa",
+        "other": "%{count} etapas"
+      },
+      "chipCalls": {
+        "one": "%{count} chamada",
+        "other": "%{count} chamadas"
+      },
+      "chipAgents": {
+        "one": "%{count} agente",
+        "other": "%{count} agentes"
+      },
+      "chipErrors": {
+        "one": "%{count} erro",
+        "other": "%{count} erros"
+      },
+      "passed": "%{name} não tinha nada a acrescentar",
+      "waitingOn": "%{names} esperam.",
+      "and": "e",
+      "continue": "Continuar",
+      "sending": "Enviando…",
+      "sendFailed": "Não foi possível enviar. Verifique a conexão.",
+      "continued": "Você continuou · %{time}",
+      "continuedBy": "%{name} continuou · %{time}",
+      "goOn": "continuem"
+    },
+    "stopRepeat": "Os agentes repetiram o mesmo pedido, então a conversa parou aqui. Veja em Tarefas o que ficou aberto. Envie uma mensagem para continuar.",
+    "stopStall": "Três rodadas seguidas sem avanço, então a conversa parou aqui. Veja em Tarefas o que ficou aberto. Envie uma mensagem para continuar.",
+    "stopBudget": "Os agentes atingiram o limite de passos desta conversa. Envie uma mensagem para continuar.",
     "renameTitle": "Renomear conversa",
     "titleField": "Título",
     "deleteTitle": "Excluir esta conversa?",
@@ -3517,6 +3583,79 @@
     }
   },
   "mobile": {
+    "trace": {
+      "title": "Rastreamento",
+      "subtitle": "Rodada com %{count} agentes · %{time}",
+      "close": "Fechar o rastreamento",
+      "open": "Abrir o rastreamento",
+      "loading": "Carregando o rastreamento",
+      "failed": "Não foi possível carregar o rastreamento.",
+      "failedHint": "O servidor do Zorel não respondeu.",
+      "duration": "Duração",
+      "cost": "Custo",
+      "tokens": "Tokens",
+      "errors": "Erros",
+      "calls": "Chamadas",
+      "whyYou": "Você chamou",
+      "whyRouter": "Escolhido pelo roteador: %{note}",
+      "whyLead": "Líder (o roteador não decidiu)",
+      "whyAsked": "%{name} pediu",
+      "model": "Chamada ao modelo",
+      "estimated": "Turno inteiro · estimado",
+      "pass": "Nada a acrescentar",
+      "waiting": "Esperando você · %{title}",
+      "failedRow": "Falhou · %{time}",
+      "slowest": "%{time} · mais lento",
+      "stopped": "Parado",
+      "agents": {
+        "one": "%{count} agente",
+        "other": "%{count} agentes"
+      },
+      "chipCalls": {
+        "one": "%{count} chamada",
+        "other": "%{count} chamadas"
+      },
+      "chipErrors": {
+        "one": "%{count} erro",
+        "other": "%{count} erros"
+      },
+      "passed": "%{name} não tinha nada a acrescentar",
+      "callOf": "chamada %{n} de %{of}",
+      "firstToken": "Até o primeiro token",
+      "input": "Tokens de entrada",
+      "cached": "Do cache",
+      "output": "Tokens de saída",
+      "why": "Por que este agente",
+      "switch": "Troca de modelo",
+      "command": "O que rodou",
+      "result": "Resultado",
+      "stopSame": "Um agente repetiu a mesma resposta, então a conversa parou aqui.",
+      "stopTime": "Os agentes trabalharam por duas horas sem você, então a conversa parou aqui.",
+      "stopMentions": "Só os 3 primeiros citados foram chamados: %{to} ficou de fora.",
+      "waitingOn": "%{names} esperam.",
+      "nobody": "Ninguém ficou esperando. Envie uma mensagem para seguir.",
+      "sending": "Enviando…",
+      "sendFailed": "Não foi possível enviar. Verifique a conexão.",
+      "continued": "Você continuou · %{time}",
+      "continueText": "%{handles} continuem"
+    },
+    "projects": {
+      "title": "Projetos",
+      "seeAll": "Ver todos",
+      "channels": {
+        "one": "%{count} canal",
+        "other": "%{count} canais"
+      },
+      "working": "%{count} trabalhando",
+      "empty": "Nenhum projeto ainda",
+      "emptyHint": "Projetos juntam canais, arquivos e uma equipe. Crie um no Zorel do computador."
+    },
+    "project": {
+      "newChannel": "Novo canal em %{name}",
+      "composer": "Nova conversa em %{name}",
+      "first": "Nenhum canal em %{name} ainda. Escreva abaixo para começar o primeiro.",
+      "gone": "Este projeto não existe mais"
+    },
     "connect": {
       "welcomeTitle": "Conecte ao seu time",
       "welcomeBody": "Aponte a câmera para o QR em Ajustes › Celular, no computador.",
@@ -3735,6 +3874,7 @@
       "noMatch": "Nada encontrado"
     },
     "menu": {
+      "projects": "Projetos",
       "button": {
         "one": "Menu do Zorel, %{count} esperando você",
         "other": "Menu do Zorel, %{count} esperando você"
@@ -3764,6 +3904,11 @@
       "now": "Agora",
       "places": "Lugares",
       "line": {
+        "projects": {
+          "one": "%{count} projeto",
+          "other": "%{count} projetos"
+        },
+        "noProjects": "Nenhum projeto",
         "waiting": {
           "one": "%{count} esperando você",
           "other": "%{count} esperando você"
@@ -3813,6 +3958,7 @@
       "failed": "Não foi possível carregar as conversas.",
       "retry": "Tentar de novo",
       "untitled": "Nova conversa",
+      "empty": "Sem mensagens ainda",
       "by": "%{name}: %{text}",
       "unread": "não lida",
       "loading": "Carregando as conversas",
@@ -3932,6 +4078,9 @@
       "notWebBody": "Não é um site: ele abriria outro app. Copie se quiser usar."
     },
     "box": {
+      "picture": "Imagem %{name}",
+      "openPicture": "Abrir %{name} em tela cheia",
+      "pictureFailed": "Não foi possível carregar a imagem",
       "more": "Mais opções",
       "inChat": "Nesta conversa",
       "callIn": "Chamar para a conversa",

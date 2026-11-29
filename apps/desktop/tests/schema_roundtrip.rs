@@ -17,6 +17,8 @@ async fn fresh_engine(test: &str) -> Engine {
     let _ = std::fs::remove_dir_all(&home);
     let launch = Launch {
         home: Some(home),
+        // No phone link: it would take PHONE_PORT on this computer and print a pairing code.
+        env: vec![("ZOREL_PHONE".into(), "off".into())],
         ..Launch::dev(repo())
     };
     Engine::start(launch).await.expect("the engine starts")

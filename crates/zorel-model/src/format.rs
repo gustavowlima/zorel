@@ -296,6 +296,20 @@ pub fn hour(at: f64) -> u32 {
     local(at).hour() as u32
 }
 
+/// A step's time in a trace (spec 035): tenths under ten seconds ("0,7s", "1,5s"), then as `duration`. Tested in
+/// `step_duration_tests` below.
+pub fn step_duration(ms: f64, l: Lang) -> String {
+    if ms >= 9_950. {
+        return duration(ms, l);
+    }
+    let tenths = format!("{:.1}s", ms / 1000.);
+    if l == Lang::PtBr {
+        tenths.replace('.', ",")
+    } else {
+        tenths
+    }
+}
+
 /// 14s · 2m 10s · 1h 40m.
 pub fn duration(ms: f64, l: Lang) -> String {
     let s = (ms / 1000.).round() as i64;
@@ -504,5 +518,17 @@ mod compact_tests {
         assert_eq!(super::cost(41.93), "$ 41,93");
         assert_eq!(super::cost(0.0042), "$ 0,0042");
         rust_i18n::set_locale("en");
+    }
+}
+
+#[cfg(test)]
+mod step_duration_tests {
+    use super::*;
+
+    #[test]
+    fn a_steps_time_keeps_tenths_under_ten_seconds() {
+        assert_eq!(step_duration(700., Lang::PtBr), "0,7s");
+        assert_eq!(step_duration(1_500., Lang::En), "1.5s");
+        assert_eq!(step_duration(33_500., Lang::En), duration(33_500., Lang::En));
     }
 }

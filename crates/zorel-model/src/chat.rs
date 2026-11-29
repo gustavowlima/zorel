@@ -16,7 +16,10 @@ pub enum Note {
         from: Option<String>,
         to: Vec<String>,
         via: Via,
+        /// The router's words (via route).
         reason: Option<String>,
+        /// Why a limit stopped the chain (via limit).
+        stop: Option<crate::types::SubscribeChatItemStop>,
     },
     Failover {
         at: f64,
@@ -125,13 +128,19 @@ impl ChatLog {
             Event::TurnFailed { message, turn } | Event::Interrupted { message, turn } => self.end_turn(turn, message),
             Event::Status { status } => self.status = Some(status),
             Event::Handoff {
-                from, to, via, reason, ..
+                from,
+                to,
+                via,
+                reason,
+                stop,
+                ..
             } => self.notes.push(Note::Handoff {
                 at: crate::format::now_ms(),
                 from,
                 to,
                 via,
                 reason,
+                stop,
             }),
             Event::Failover { turn_id, switch } => {
                 // The turn starts over on the next model: what it had written goes.
@@ -222,7 +231,7 @@ mod tests {
     fn message(id: &str, text: &str) -> serde_json::Value {
         json!({ "id": id, "chatId": "c", "role": "assistant", "text": text, "agentId": null, "accountId": null,
             "model": null, "turnId": "t", "at": 1, "attachments": [], "changes": [], "steps": [], "switches": [],
-            "inputTokens": 0, "outputTokens": 0, "cost": null, "durationMs": null, "error": null, "revertedAt": null })
+            "inputTokens": 0, "outputTokens": 0, "cost": null, "durationMs": null, "error": null, "revertedAt": null, "roundOf": null })
     }
 
     fn turn(state: &str) -> serde_json::Value {
