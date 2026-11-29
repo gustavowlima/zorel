@@ -20,3 +20,8 @@
 2026-11-25 | Tarefas Hoje suggestions: kind icon, expiry line, hidden when expired, reload on "tasks" change; pairing suggestions copy calendar-based | spec 033 event-driven suggestions
 2026-11-25 | Novo canal: Agentes checked list, default last used, may be empty | owner: suggest agents, allow none
 2026-11-25 | no-agent chat: Empty + Adicionar agente replaces the Composer (nobodyAnswers) | owner request
+2026-11-25 | Attachments shown as pictures (thumbnail + full-screen viewer) in the phone chat; the nav brand button padding made symmetric | the phone showed only file names; the viewer follows the desktop
+2026-11-25 | Logo drawn with react-native-svg (same paths as the desktop SVG); menu button circle when alone; Home recent rows 2 → 5, empty channel line | per the Tech Leader's review: views drew tapered arcs; designer spec
+2026-11-25 | Projects on the phone: Home section (3), /projects, /project/[id] with new channel and box, Menu › Lugares entry | the phone had no project screen; designer spec §1–5
+2026-11-26 | turn trace chip/sheet/detail, pass line and ContinueCard replace the reply fold and the limit note line | spec 035 phase 3
+2026-11-26 | trace rows/why from the server; noteItem dispatcher; rounds indexed once; formatStepDuration | code-quality review

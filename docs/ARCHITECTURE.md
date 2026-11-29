@@ -395,7 +395,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
 ### 9.1 Tools
 
 - **MCP gateway per turn** (already exists): secret URL, closed list, `read`/`approve`/`auto` modes per server and global or per-project scope.
-- **Internal `zorel.*` tools** in the same gateway: knowledge (`knowledge_search`, `knowledge_read`), history (`history_search`, `history_read`), team (`list_agents`, `send_message`, `start_task`, `interrupt_agent`) and `ask_user`. When they go past about 15, they come in through on-demand search (`tool_search`).
+- **Internal `zorel.*` tools** in the same gateway: knowledge (`knowledge_search`, `knowledge_read`), history (`history_search`, `history_read`), team (`list_agents`, `start_task`, `interrupt_agent`) and `ask_user`. When they go past about 15, they come in through on-demand search (`tool_search`).
 - **Project's default agent:** a new chat in the project starts with it; any member can reply afterwards.
 - **Project workspace:** the project gets `path` (a folder on disk, optional). It is the `cwd` of the project's agents; without a folder, the agent runs in an empty Zorel folder, as today. **The agent never adds folders to itself** (only you do), and Zorel refuses the disk root, the home folder and Zorel's data folder.
 - **Undoing edits:** the Claude Agent SDK has `rewindFiles` (checkpoint per message). The other harnesses depend on git: Zorel suggests committing or using a worktree before Workspace-level work.
@@ -491,7 +491,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
 | Tool | Behavior |
 |---|---|
 | `list_agents` | Visible agents with **responsibilities**, status (`working`/`idle`), queue and last activity. It is the first step before delegating |
-| `send_message(to[], text, expectsReply = true, replyTo?)` | Delivers to each recipient's queue. With `expectsReply`, **the recipient's final reply comes back on its own** to whoever asked, as a message with no reply requested. There is protection against hand-off loops (the origin of the chain is carried) and idempotency by key, so a resend does not duplicate |
+| ~~`send_message`~~ | Dropped (spec 035, 2026-11-26): `zorel_start_task` with `reply: false` hands work over without hearing back, and a mention hands off with a reply |
 | `start_task(agent, text)` | **Done as `zorel_start_task`** (above). Original plan: opens a **parallel task**: a side thread with its own session and the result coming back. At most 2 tasks running per agent (configurable up to 4) and 8 open on the agent's own initiative |
 | `interrupt_agent(agent)` | Only interrupts work **that the caller itself asked for**. Never your work, a routine's or another agent's. First cancels its requests that are in the queue and leaves the target a notice of the reason for stopping |
 | `ask_user` | **Done as `zorel_ask_user`** (above). Original plan: asks you (shows up in "Needs you"). On Claude, uses the native `AskUserQuestion` |

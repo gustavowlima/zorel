@@ -183,3 +183,6 @@
 2026-11-25 | composer: on_submit runs in window.defer, never inside the composer's update | Enter in a chat with nobody to answer aborted the app (restore re-entered the composer)
 2026-11-25 | Novo canal: Agentes checked list, suggestion preselected, may be empty | owner: suggest agents, allow none
 2026-11-25 | no-agent chat: empty state + Add agent replaces the composer; set_team unpins the model on first agent | owner request
+2026-11-26 | turn trace: chip replaces the reply's step folds, overlay, ContinueCard, pass line | spec 035 Phase 3
+2026-11-26 | trace renders the engine's rows/why/axis; event-driven refresh; handoff stop union | contract change
+2026-11-26 | trace hand-QA fixes: round from any reply, step errors, calls label, chip a11y, tenths, switch icon, subtitle | found using the app as a user

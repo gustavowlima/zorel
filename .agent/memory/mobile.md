@@ -1,7 +1,7 @@
 # mobile
-keywords: mobile, phone, tips, coachmark, tour, zorel menu, tarefas, notificações, canais, tray, channel options, expo, react native, apps/mobile, pairing, browser on phone, take over, lease, work panel, git on phone, sheet, reanimated, secure store, device, face
+keywords: mobile, trace, rastreamento, continue card, phone, tips, coachmark, tour, zorel menu, tarefas, notificações, canais, tray, channel options, expo, react native, apps/mobile, pairing, browser on phone, take over, lease, work panel, git on phone, sheet, reanimated, secure store, device, face
 status: active
-updated: 2026-11-25
+updated: 2026-11-26
 
 ## current
 
@@ -33,6 +33,12 @@ updated: 2026-11-25
 - server.ts: every export has an annotated return type; `createChat(d, { agent, projectId?, people? })`; suggestions use `api.suggestions.*`.
 - Waiting items in Notificações come from the pure `waitingItems()` (view.ts) and draw through the `WAITING` kind→component map (app/pending.tsx). Agent names: `agentName(agents, id)` (view.ts) everywhere. Links open through `openLink` (open-link.ts). The tray's place is `TrayNav = { at, of, go }` (decide.tsx).
 
+## attachments as pictures (2026-11-25)
+
+- A picture in a message (raster: png, jpeg, gif, webp; never SVG) is a thumbnail that opens a full-screen viewer (picture-viewer.tsx: pinch to zoom, drag down or the close button to close). Its bytes come from GET /api/attachments/:id once (server.ts attachmentPicture: sealed through the relay for a relay device, bearer otherwise). A message still going out shows its local uri. The rule lives in view.ts isPicture.
+- The read of GET /api/attachments/:id is free: an unlisted GET counts as read (capabilities.ts capabilityOf).
+- Open: the Home lists "Canais" with 2 rows (RECENT_ROWS) and moves running chats to "Trabalhando agora". The phone has no projects screen; a project list needs a product decision.
+
 ## avoid
 
 - Don't drive control with a still wheel or another stand-in: `take` is the server's verb for it. A wheel only worked because any input starts the lease.
@@ -58,3 +64,21 @@ updated: 2026-11-25
 - Data in tips.ts: `TIPS` registry (order = show order; id = target, `shape` = the target's real radius, title/body keys, optional `examples`), `EXAMPLES` (shared with Início's "Start here"), pure `firstUnseen`, `spotlight` (ring = target + pad, clamped to screen, radius concentric) and `placeCard` (below if fits, else above, else clamped in the safe band; pointer x off the corners). Tested in tips.test.ts.
 - Drawing in coachmark.tsx: `useTips(ready)` is the one first-run gate (SecureStore `zorel.tour.<id>`, next marks seen, back walks the registry, system back marks all seen); `Coachmark` (dim, ring, card with pointer, "Dica n de N", Voltar/Próxima/Entendi, fade off under reduced motion); `ExampleChips` (canvas Chip: filled `control`, 32 high, 44 to touch) fill the composer. A new tip = a TIPS entry + a ref in the screen's `targets` map.
 - chat with nobody to answer (`view.ts nobodyAnswers`): `Empty` + "Adicionar agente" (opens /channel/[id]) replaces the Composer
+
+## logo in SVG, projects on the phone (2026-11-25)
+- `logo.tsx` draws the mark with react-native-svg (15.16.0, installed with `expo install`) from the same paths as `apps/desktop/assets/logo.svg`. The per-side view borders tapered at the corners, so the arcs were replaced. Pop, half-turn while busy and reduced motion are kept.
+- `nav.tsx` MarkButton: alone it is a circle (`menuMark`, `size.pill`, centred); with the count it is the pill (`menuButton`, `space.m` left, `space.s` right).
+- Home "Canais" shows 5 rows (`RECENT_ROWS`); a channel with no message says "Sem mensagens ainda" (`mobile.recent.empty`), from ChatRow.
+- Projects: `projectRows` in view.ts (own standalone channels, working count, last touched; tested). `useProjects` in use-load.ts (re-reads on focus). `ProjectLine` in projects.tsx is the one row. Screens: `/projects` (src/projects.tsx), `/project/[id]` (src/project.tsx, app/ re-exports). Home shows up to 3 under "Canais"; Menu › Lugares has "Projetos" after Início.
+- `NewChatBox` and `NewChannelSheet` take `projectId` (createChat already accepts it); the box suggests the project's first agent and has its own placeholder.
+- `WorkingRow` moved to chats.tsx (was copied for the project page).
+
+## avoid
+- Do not draw the logo with views and per-side borders: iOS tapers the arc ends. Use the SVG paths.
+- Do not reload projects on focus in a screen: useProjects already does it.
+
+## turn trace (spec 035 phase 3, 2026-11-26)
+- trace.tsx: `TraceChip` under every reply (replaced the old fold; counts the round when `roundOf` links replies), `TraceSheet` (GET /api/turns/:id/trace via server.ts `turnTrace`; skeleton, couldn't-load + retry, refresh every 2 s while a turn runs; tap a row → in-sheet detail with back), `PassLine` (zorel_pass: no bubble, no chip), `ContinueCard` (handoff via "limit": reason sentence, who waits, "Continuar" sends "@a @b continue(m)" through the screen's `send`, which now returns Promise<boolean>).
+- Pure logic in view.ts (tested in view.test.ts): `isPass`, `roundOf`, `chipOf`/`liveChip`/`chipLabel`, `whyOf`, `traceGroups` (rows per turn on one axis, longest = slowest, running rows end at now), `barOf`, `stopOf`. Strings `mobile.trace.*` (stop reasons repeat/stall/budget reuse `chat.stop*`).
+- `liveLine`/`savedLine`/`savedTitle` in view.ts are no longer drawn (only their tests use them).
+- trace (spec 035 review, 2026-11-26): the phone words the server's trace (whyText, rowTitle, barOf in view.ts) — no row building on the phone. noteItem is the one dispatcher for session notes (limit stop → Continue card). rounds(messages) indexes rounds once in the items memo; Entry gets item.round. Step times via formatStepDuration from @zorel/i18n.
