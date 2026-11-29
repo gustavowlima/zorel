@@ -1,11 +1,19 @@
 // What the phone's screens show, as pure functions of the server's data (no business rules: the order of a list, who
 // a line names, how a reply is laid out). Tested in view.test.ts.
-import { type Agent, type Chat, isTeammate, type Memory, type Message, skillHandle, type Task, workSteps } from "@zorel/contracts"
+import { type Agent, type Chat, isTeammate, type Memory, type Message, type Project, skillHandle, type Task, type TraceRow, type TraceTurn, type TraceWhy, workSteps } from "@zorel/contracts"
 import type { TeamMember } from "@zorel/contracts/routes"
-import { type Approval, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
-import { savedStep, summarize } from "@zorel/contracts/steps"
+import { type Approval, type ChainStop, ErrorCode, type ChatStatus, type Phrase, type WorkStep } from "@zorel/contracts/events"
 import type { Note } from "@zorel/contracts/chat-state"
-import { formatTime, locale, type MessageKey, t } from "@zorel/i18n"
+import { PICTURE_TYPES, pictureTypeOf } from "@zorel/contracts/files"
+import { formatDuration, formatTime, locale, type MessageKey, t } from "@zorel/i18n"
+
+// A file a message names: from the server it has a mime; a file still going out has only its name and local uri.
+export type FileLike = { readonly name: string; readonly mime?: string | undefined }
+
+const RASTER: ReadonlySet<string> = new Set(Object.values(PICTURE_TYPES)) // no SVG: it can run script, the phone doesn't draw it
+
+// A raster picture by its mime, or by its name when the mime is missing.
+export const isPicture = (f: FileLike): boolean => RASTER.has(f.mime || (pictureTypeOf(f.name) ?? ""))
 
 // An agent's name by id, "Assistant" when it is gone or none is given.
 export const agentName = (agents: ReadonlyArray<Pick<Agent, "id" | "name">>, id: string | null | undefined): string => agents.find((a) => a.id === id)?.name ?? t("common.assistant")
@@ -77,8 +85,10 @@ export type Outgoing = {
   readonly state: "sending" | "sent" | "failed"
   readonly seen: ReadonlyArray<string>
   readonly attachmentIds?: ReadonlyArray<string> | undefined
-  readonly files?: ReadonlyArray<string> | undefined // their names, for the bubble
+  readonly files?: ReadonlyArray<OutgoingFile> | undefined // for the bubble: a picture shows its local file while it goes
 }
+
+export type OutgoingFile = { readonly name: string; readonly mime?: string | undefined; readonly uri?: string | undefined }
 
 export const unechoed = (outbox: ReadonlyArray<Outgoing>, messages: ReadonlyArray<Message>) =>
   outbox.filter((o) => o.state !== "sent" || !messages.some((m) => m.role === "user" && m.text === o.text && !o.seen.includes(m.id)))
@@ -99,28 +109,6 @@ export function endingOf(m: Pick<Message, "role" | "error">): Ending | undefined
   if (m.error === ErrorCode.interrupted || m.error === ErrorCode.serverRestarted || m.error.startsWith("interrompido")) return "interrupted"
   return "failed"
 }
-
-// The folded line over a reply's work. Live: the step under way and how many so far. Done: what it adds up to (the
-// web's summary), with the failures that still stand.
-export type StepsLine =
-  | { readonly kind: "working"; readonly title: string; readonly count: number }
-  | { readonly kind: "done"; readonly parts: ReadonlyArray<{ kind: string; count: number }>; readonly failed: number; readonly count: number }
-
-export function liveLine(steps: ReadonlyArray<WorkStep>): StepsLine | undefined {
-  if (!steps.length) return undefined
-  const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "waiting") ?? steps[steps.length - 1]!
-  return { kind: "working", title: current.title, count: steps.length }
-}
-
-export function savedLine(m: Pick<Message, "steps">): StepsLine | undefined {
-  const work = workSteps(m.steps)
-  if (!work.length) return undefined
-  const { parts, failed } = summarize(work.map((s) => savedStep(s)))
-  return { kind: "done", parts, failed, count: work.length }
-}
-
-// A saved step's line in the open list: its title, else what it ran or read.
-export const savedTitle = (s: Message["steps"][number]) => s.title || s.detail || s.args
 
 // ---------- Pendências ----------
 
@@ -183,6 +171,19 @@ export function workingNow(chats: ReadonlyArray<Chat>, statuses: Readonly<Record
     .sort((a, b) => (statuses[b.id]?.updatedAt ?? 0) - (statuses[a.id]?.updatedAt ?? 0))
 }
 
+// A project as a row: its own standalone channels (no parent), how many of them work now, and when it was last touched
+// (its newest channel, or its creation when it has none). Projects come newest-touched first.
+export type ProjectRow = { readonly project: Project; readonly channels: ReadonlyArray<Chat>; readonly working: number; readonly lastAt: number }
+export function projectRows(projects: ReadonlyArray<Project>, chats: ReadonlyArray<Chat>, statuses: Readonly<Record<string, ChatStatus>>): ProjectRow[] {
+  return projects
+    .map((project) => {
+      const channels = chats.filter((c) => c.projectId === project.id && !c.parentId)
+      const times = channels.flatMap((c) => (c.lastAt === null ? [] : [c.lastAt]))
+      return { project, channels, working: channels.filter((c) => statuses[c.id]?.state === "running").length, lastAt: times.length ? Math.max(...times) : project.createdAt }
+    })
+    .sort((a, b) => b.lastAt - a.lastAt)
+}
+
 // What Home draws under its title: its sections, or one "Start here" block when there's nothing in any of them yet.
 export type HomeFeed = { readonly kind: "loading" } | { readonly kind: "start" } | { readonly kind: "sections"; readonly pending: boolean; readonly working: boolean; readonly recent: boolean }
 export function homeFeed(f: { loaded: boolean; pending: number; working: number; recent: number }): HomeFeed {
@@ -209,20 +210,18 @@ export function noteLine(note: Note, agents: ReadonlyArray<Pick<Agent, "id" | "n
   const nameOf = (id: string | null) => agentName(agents, id)
   if (note.kind === "handoff") {
     const to = names(note.to.map(nameOf))
+    // (A "limit" stop is no line: noteItem makes it a Continue card.)
     const text =
-      note.via === "limit"
-        ? t("chat.chainStopped")
-        : note.via === "reply"
-          ? t("chat.handedBack", { from: nameOf(note.from), to })
-          : note.via === "route"
-            ? note.reason
-              ? t("chat.routedWhy", { to, reason: note.reason })
-              : t("chat.routed", { to })
-            : note.from
-              ? t("chat.handoff", { from: nameOf(note.from), to })
-              : t("mobile.chat.tookOver", { to })
-    const reason = note.via === "route" || note.via === "limit" ? undefined : note.reason || undefined
-    return { from: note.via === "limit" ? null : note.from, to: note.via === "limit" ? [] : note.to, text, reason, switch: false }
+      note.via === "reply"
+        ? t("chat.handedBack", { from: nameOf(note.from), to })
+        : note.via === "route"
+          ? note.reason
+            ? t("chat.routedWhy", { to, reason: note.reason })
+            : t("chat.routed", { to })
+          : note.from
+            ? t("chat.handoff", { from: nameOf(note.from), to })
+            : t("mobile.chat.tookOver", { to })
+    return { from: note.from, to: note.to, text, reason: note.via === "route" ? undefined : note.reason || undefined, switch: false }
   }
   if (note.kind === "failover") {
     const s = note.switch
@@ -297,3 +296,101 @@ export const memberNames = (chat: Pick<Chat, "people">, people: People, agentNam
   ...chat.people.flatMap((p) => personName(people, p.personId) ?? []),
   ...agentNames
 ]
+
+// ---------- the turn trace (spec 035) ----------
+
+// The replies of a round: the asker's (its turnId) and the teammates' that name it in roundOf. Alone: just this one.
+// The replies of each round, indexed once: the asker's (its turnId) and the teammates' that name it in roundOf. A reply
+// in no round is alone.
+export function rounds(messages: ReadonlyArray<Message>): (m: Message) => ReadonlyArray<Message> {
+  const by = new Map<string, Message[]>()
+  for (const x of messages) {
+    const key = x.role === "assistant" ? (x.roundOf ?? x.turnId) : null
+    if (key) by.set(key, [...(by.get(key) ?? []), x])
+  }
+  return (m) => {
+    const round = by.get(m.roundOf ?? m.turnId ?? "")
+    return round && round.length > 1 ? round : [m]
+  }
+}
+
+export type Chip = { readonly agents: number; readonly steps: number; readonly calls: number; readonly durationMs: number; readonly errors: number; readonly state: "done" | "failed" | "stopped" | "live" }
+// What the chip under a reply sums up: its round's agents, work steps (no thought, reply or pass), span and failures.
+export function chipOf(round: ReadonlyArray<Message>): Chip {
+  const start = Math.min(...round.map((m) => m.at - (m.durationMs ?? 0)))
+  const end = Math.max(...round.map((m) => m.at))
+  const errors = round.reduce((n, m) => n + workSteps(m.steps).filter((s) => s.status === "error").length + (endingOf(m) === "failed" ? 1 : 0), 0)
+  const stopped = round.some((m) => endingOf(m) === "cancelled" || endingOf(m) === "interrupted")
+  return {
+    agents: new Set(round.map((m) => m.agentId)).size,
+    steps: round.reduce((n, m) => n + workSteps(m.steps).length, 0),
+    calls: round.length,
+    durationMs: end - start,
+    errors,
+    state: errors > 0 ? "failed" : stopped ? "stopped" : "done"
+  }
+}
+export const liveChip = (steps: ReadonlyArray<WorkStep>): Chip => ({ agents: 1, steps: workSteps(steps).length, calls: 1, durationMs: 0, errors: 0, state: "live" })
+
+// "3 agentes · 12 etapas", "Parado · 3 etapas", "1 chamada"; the tail is the time, the error part red.
+export function chipLabel(c: Chip): { readonly label: string; readonly tail: string | undefined; readonly failed: string | undefined } {
+  const work = c.steps ? t("mobile.chat.steps", { count: c.steps }) : t("mobile.trace.chipCalls", { count: c.calls })
+  const parts = [c.state === "stopped" ? t("mobile.trace.stopped") : undefined, c.agents > 1 ? t("mobile.trace.agents", { count: c.agents }) : undefined, work]
+  return {
+    label: parts.filter(Boolean).join(" · "),
+    tail: c.durationMs > 0 ? formatDuration(c.durationMs) : undefined,
+    failed: c.errors ? t("mobile.trace.chipErrors", { count: c.errors }) : undefined
+  }
+}
+
+// Why an agent is in the round, in words (the server says which case; the phone words it).
+const WHY: { readonly [K in TraceWhy["kind"]]: (w: Extract<TraceWhy, { kind: K }>, agents: ReadonlyArray<Pick<Agent, "id" | "name">>) => string } = {
+  you: () => t("mobile.trace.whyYou"),
+  asked: (w, agents) => t("mobile.trace.whyAsked", { name: agentName(agents, w.agentId) }),
+  router: (w) => t("mobile.trace.whyRouter", { note: w.note }),
+  fallback: () => t("mobile.trace.whyLead")
+}
+export const whyText = (why: TraceWhy, agents: ReadonlyArray<Pick<Agent, "id" | "name">>): string => (WHY[why.kind] as (w: TraceWhy, a: typeof agents) => string)(why, agents)
+
+// A row's line: the step's own words, or what its kind is called (model calls, the estimated turn, a switch, a pass).
+const KIND_TITLE: Partial<Record<TraceRow["kind"], (r: TraceRow) => string>> = {
+  model: () => t("mobile.trace.model"),
+  estimated: () => t("mobile.trace.estimated"),
+  pass: () => t("mobile.trace.pass"),
+  switch: (r) => (r.switch ? `${modelName(r.switch.fromModel)} → ${modelName(r.switch.toModel)}` : ""),
+  wait: (r) => t("mobile.trace.waiting", { title: r.title })
+}
+export const rowTitle = (r: TraceRow, _turn?: TraceTurn) => KIND_TITLE[r.kind]?.(r) ?? r.title
+export const rowKey = (turn: Pick<TraceTurn, "id">, i: number) => `${turn.id}:${i}`
+
+// Where a row's bar sits on the trace's axis, as fractions of the width (a sliver at least, so it shows).
+export function barOf(row: Pick<TraceRow, "startedAt" | "endedAt">, from: number, to: number): { readonly left: number; readonly width: number } {
+  const span = Math.max(1, to - from)
+  const left = Math.min(1, Math.max(0, (row.startedAt - from) / span))
+  return { left, width: Math.max(0.01, Math.min(1 - left, (row.endedAt - row.startedAt) / span)) }
+}
+
+// What a note of this session draws: a chain stop is a Continue card, the rest one line (or nothing).
+export type NoteItem = { readonly kind: "stop"; readonly stop: Stop } | { readonly kind: "note"; readonly line: NoteLine }
+export function noteItem(note: Note, agents: ReadonlyArray<Pick<Agent, "id" | "name">>, messages: ReadonlyArray<Pick<Message, "role" | "at">>): NoteItem | undefined {
+  if (note.kind === "handoff" && note.via === "limit") return { kind: "stop", stop: stopOf(note, agents, messages) }
+  const line = noteLine(note, agents)
+  return line && { kind: "note", line }
+}
+
+// A chain stop (handoff via "limit"): why, who waits, the text Continuar sends and whether a person already went on.
+const STOP: Record<ChainStop, MessageKey> = { repeat: "chat.stopRepeat", stall: "chat.stopStall", budget: "chat.stopBudget", same: "mobile.trace.stopSame", time: "mobile.trace.stopTime", mentions: "mobile.trace.stopMentions" }
+export type Stop = { readonly text: string; readonly waiting: ReadonlyArray<string>; readonly send: string | undefined; readonly continuedAt: number | undefined }
+export function stopOf(note: Extract<Note, { kind: "handoff" }>, agents: ReadonlyArray<Pick<Agent, "id" | "name">>, messages: ReadonlyArray<Pick<Message, "role" | "at">>): Stop {
+  const waiting = note.to.map((id) => agentName(agents, id))
+  const handles = note.to.flatMap((id) => {
+    const a = agents.find((x) => x.id === id)
+    return a ? [`@${skillHandle(a.name)}`] : []
+  })
+  return {
+    text: note.stop ? t(STOP[note.stop], { to: names(waiting) }) : t("chat.chainStopped"),
+    waiting,
+    send: handles.length ? t("mobile.trace.continueText", { handles: handles.join(" ") }) : undefined,
+    continuedAt: messages.find((m) => m.role === "user" && m.at > note.at)?.at
+  }
+}

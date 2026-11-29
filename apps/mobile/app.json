@@ -50,6 +50,16 @@
           "recordAudioAndroid": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "e59d7dbc-3a91-413b-a6a3-2dd69d6579c0"
+      }
+    }
   }
 }

@@ -22,7 +22,7 @@ const OPTIONS: ReadonlyArray<{ id: Who; title: () => string; hint: () => string 
   { id: "members", title: () => t("mobile.channel.newMembers"), hint: () => t("mobile.channel.newMembersHint") }
 ]
 
-export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewChannelSheet({ open, onClose, projectId }: { open: boolean; onClose: () => void; projectId?: string | undefined }) {
   const { device, agents, team, report } = useLink()
   const { chats, reload } = useChats()
   const [name, setName] = useState("")
@@ -44,7 +44,7 @@ export function NewChannelSheet({ open, onClose }: { open: boolean; onClose: () 
     setBusy(true)
     setFailed(false)
     try {
-      const chat = await createChat(device, { agent: lead, agentIds: crew, people: shared && who === "members" ? checked : undefined })
+      const chat = await createChat(device, { agent: lead, agentIds: crew, projectId: projectId ?? null, people: shared && who === "members" ? checked : undefined })
       const title = name.trim()
       if (title) await renameChat(device, chat.id, title).catch(report)
       reload()

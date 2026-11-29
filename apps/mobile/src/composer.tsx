@@ -19,7 +19,7 @@ import { applyMention, mentionables, mentionAt } from "./view.ts"
 
 const MENTION_ROWS = 5
 
-export type Attaching = { readonly key: string; readonly name: string; readonly state: "uploading" | "ready" | "failed"; readonly error?: string | undefined }
+export type Attaching = { readonly key: string; readonly name: string; readonly mime?: string | undefined; readonly uri?: string | undefined; readonly state: "uploading" | "ready" | "failed"; readonly error?: string | undefined }
 
 type Props = {
   placeholder: string

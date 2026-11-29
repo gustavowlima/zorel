@@ -91,7 +91,8 @@ export const size = {
   toolbar: 52, // the browser's bar in control, a diff's pager
   row: 60, // a row in a card
   rowInset: 58, // where a row's divider starts (the text column)
-  thumb: 96 // a tab's thumbnail
+  thumb: 96, // a tab's thumbnail
+  picture: 200 // a picture in a message (a square thumbnail; the viewer shows it whole)
 } as const
 
 export const face = { xl: 44, l: 34, m: 26, s: 20, xs: 16 } as const

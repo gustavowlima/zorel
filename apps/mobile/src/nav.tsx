@@ -52,7 +52,7 @@ export const MarkButton = forwardRef<ViewRef, object>(function MarkButton(_, ref
       accessibilityLabel={waiting ? t("mobile.menu.button", { count: waiting }) : t("mobile.menu.buttonNone")}
       onPress={() => router.push("/menu")}
       hitSlop={(size.touch - size.pill) / 2}
-      style={({ pressed }) => [styles.menuButton, { opacity: pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [waiting > 0 ? styles.menuButton : styles.menuMark, { opacity: pressed ? 0.8 : 1 }]}
     >
       <Logo size={logoSize.menu} />
       {waiting > 0 && <Count n={waiting} />}
@@ -153,7 +153,9 @@ export function BackTop({ place, title, sub, actions, onBack }: { place: string;
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: size.top, paddingLeft: margin.title, paddingRight: margin.list, paddingBottom: space.s + 2 },
-  menuButton: { flexDirection: "row", alignItems: "center", gap: 6, height: size.pill, paddingLeft: space.m, paddingRight: space.s + 2, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  // Alone, the mark sits in a circle, centred on both axes; with a count it is a pill, with the count after the mark.
+  menuMark: { alignItems: "center", justifyContent: "center", width: size.pill, height: size.pill, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
+  menuButton: { flexDirection: "row", alignItems: "center", gap: 6, height: size.pill, paddingLeft: space.m, paddingRight: space.s, borderRadius: radius.round, backgroundColor: color.fillFaint, borderWidth: 1, borderColor: color.border },
   count: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: radius.round, backgroundColor: color.warning, alignItems: "center", justifyContent: "center" },
   countText: { color: color.onAgent, lineHeight: 18 },
   back: { width: size.touch, height: size.touch, alignItems: "center", justifyContent: "center" },
