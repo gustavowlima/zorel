@@ -20,6 +20,8 @@ use crate::{
 pub enum Width {
     Sm,
     Lg,
+    /// The trace overlay (chat/trace.rs).
+    Xl,
 }
 
 impl Width {
@@ -27,6 +29,7 @@ impl Width {
         match self {
             Width::Sm => 420.,
             Width::Lg => 576.,
+            Width::Xl => 1120.,
         }
     }
 }

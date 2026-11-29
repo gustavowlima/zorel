@@ -50,6 +50,10 @@ pub(super) struct Feed {
     pub(super) builder: RefCell<Option<BuilderMode>>,
     /// The message a link opened the chat at, marked for a moment (`ChatScreen::reveal`).
     pub(super) marked: RefCell<Option<String>>,
+    /// The stop cards whose Continue is on its way or failed, by note (trace.rs).
+    pub(super) continuing: RefCell<HashMap<usize, super::trace::Sending>>,
+    /// The trace open over this chat, refreshed by its turn and step events (trace.rs).
+    pub(super) trace: RefCell<Option<WeakEntity<super::trace::TraceView>>>,
 }
 
 /// The chats' titles by id: what a task chip is named from (ui/markdown.rs `Mentions::task_titles`).
@@ -208,10 +212,12 @@ impl Feed {
     /// run, then the Builder's cards.
     pub(super) fn wanted_rows(&self, cx: &App) -> Vec<Row> {
         let store = self.store.read(cx);
-        // What was kept from this chat, as the web shows it: facts the agents learned here, not forgotten.
+        // What an agent kept from this chat: facts it saved here, not forgotten. A memory the engine extracted on its own
+        // (no agent named) stays on Memória (spec 034, criterion 1).
         let memories: Vec<(f64, Row)> = store
             .memories
             .iter()
+            .filter(|m| m.agent_id.is_some())
             .filter(|m| m.chat_id.as_deref() == Some(self.chat_id.as_str()))
             .filter(|m| matches!(m.kind, crate::net::types::MemoryKind::Fact))
             .filter(|m| matches!(m.origin, crate::net::types::MemoryOrigin::Auto))
@@ -269,8 +275,15 @@ impl Feed {
             }
             _ => None,
         };
+        let step = matches!(
+            event,
+            SubscribeChatItem::StepStarted { .. } | SubscribeChatItem::StepFinished { .. }
+        );
         // A token changes no message, note, turn or approval, so the rows stay as they are.
         self.log.borrow_mut().apply(event);
+        if step {
+            self.ping_trace(cx);
+        }
         if changed {
             self.dirty.borrow_mut().insert(turn);
             self.schedule_frame(cx);
@@ -490,7 +503,18 @@ impl Feed {
             }
             Row::Note(i) => {
                 let text = self.note_text(i, cx);
-                (format!("note-{i}"), separator(text, window))
+                let limit = matches!(
+                    &self.log.borrow().notes[i],
+                    crate::state::chat::Note::Handoff {
+                        via: crate::net::types::SubscribeChatItemVia::Limit,
+                        ..
+                    }
+                );
+                if limit {
+                    (format!("note-{i}"), self.continue_card(i, text, window, cx))
+                } else {
+                    (format!("note-{i}"), separator(text, window))
+                }
             }
             Row::Summary => ("summary".to_string(), self.summary(window, cx)),
             Row::Memory(id) => {

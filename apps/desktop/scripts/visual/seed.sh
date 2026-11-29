@@ -4,7 +4,9 @@
 # NEVER type into the app's message box here: the engine still finds the signed-in Claude/Codex CLIs of this computer.
 . "$(dirname "$0")/env.sh"
 PORT=${1:-4330}
-pkill -f "target/debug/zorel-native"; pkill -f "apps/server/src/main.ts"; sleep 2
+# Stop only this port's throwaway pair: the engine listening on PORT and the debug app pointed at it. Never by name
+# alone ("apps/server/src/main.ts" or "zorel-native" also match the person's own running Zorel).
+kill $(lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN) $(pgrep -f "zorel-native --engine http://127.0.0.1:$PORT") 2>/dev/null; sleep 2
 STAMP=$(date +%s); H=$ZV_DIR/home-$STAMP; C=$ZV_DIR/cfg-$STAMP; mkdir -p "$H" "$C"
 printf '{"firstRunSkipped": true, "personName": "QA", "firstAgentPending": false, "openingSeen": true}' > "$C/native-prefs.json"
 cd "$ZV_REPO"

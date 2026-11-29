@@ -48,6 +48,7 @@ mod reply;
 mod send;
 pub mod side;
 mod task;
+mod trace;
 mod transcript;
 mod tray;
 mod work;
@@ -281,6 +282,8 @@ impl ChatScreen {
             browser_polls: Default::default(),
             builder: Default::default(),
             marked: Default::default(),
+            continuing: Default::default(),
+            trace: Default::default(),
         });
         // Zorel's direct chat is in Builder mode wherever it opens (its proposals preview on the side).
         let zorel_direct = {
@@ -534,6 +537,11 @@ impl ChatScreen {
                 | SubscribeChatItem::TurnFailed { .. }
                 | SubscribeChatItem::Interrupted { .. }
         );
+        let turn_moved = ended
+            || matches!(
+                event,
+                SubscribeChatItem::TurnStarted { .. } | SubscribeChatItem::Failover { .. }
+            );
         // Memories learned here (kept at once or waiting for you) show as chips: read the list again.
         if matches!(event, SubscribeChatItem::Remembered { .. }) {
             self.store.update(cx, |s, cx| s.reload_memories(cx));
@@ -545,6 +553,9 @@ impl ChatScreen {
         }
         let known: HashSet<String> = self.feed.log.borrow().messages.iter().map(|m| m.id.clone()).collect();
         self.feed.log.borrow_mut().apply(event);
+        if turn_moved {
+            self.feed.ping_trace(cx);
+        }
         if ended {
             self.load_context(cx);
             // A turn may have changed the folder: the tree and the open files that nobody edited are read again.
@@ -1058,14 +1069,14 @@ impl ChatScreen {
                 .text_color(p.text_dim)
                 .child(t!(key).into_owned())
         });
-        // The agents working in a copy of their own: a row each (the web's AgentCopies). Nothing when no agent has one.
+        // The agents working in a copy of their own: a row each (the web's AgentCopies). Nothing when no copy is to show
+        // now: none exists, or each one's agent is still at work in this chat.
         let copies = self
             .store
             .read(cx)
             .chat(&self.chat_id)
-            .filter(|c| !c.agent_worktrees.is_empty())
             .cloned()
-            .map(|chat| agents_copies::copies(self.store.clone(), chat));
+            .and_then(|chat| agents_copies::copies(self.store.clone(), chat, cx));
         let resumes = self.resumes(window, cx);
         let waits = self.waits(window, cx);
         self.composer.update(cx, |c, _| c.set_queueing(busy));
@@ -1309,7 +1320,7 @@ mod draws {
     pub(super) fn message(id: &str, role: &str, text: &str) -> Value {
         json!({ "id": id, "chatId": "chat-1", "role": role, "text": text, "agentId": null, "accountId": null,
             "model": null, "turnId": "t0", "at": 1, "attachments": [], "changes": [], "steps": [], "switches": [],
-            "inputTokens": 0, "outputTokens": 0, "cost": null, "durationMs": null, "error": null, "revertedAt": null })
+            "inputTokens": 0, "outputTokens": 0, "cost": null, "durationMs": null, "error": null, "revertedAt": null, "roundOf": null })
     }
 
     pub(super) fn turn(state: &str) -> Value {
@@ -1483,6 +1494,147 @@ mod draws {
         cx.run_until_parked();
         frame(cx, window);
         assert_eq!(draw_counts(), before, "an equal write draws nothing");
+    }
+
+    /// Two agents in the store and a chat `chat-1` of them: the Continue card names the members that wait.
+    fn with_members(cx: &mut TestAppContext, chat: &Entity<ChatScreen>, ids: &[&str]) {
+        let store = chat.read_with(cx, |c, _| c.store.clone());
+        let agents: Vec<crate::net::types::Agent> = ids
+            .iter()
+            .map(|id| {
+                serde_json::from_value(json!({
+                    "id": id, "projectId": null, "name": format!("Agente {id}"), "title": "", "description": "", "instructions": "",
+                    "model": "claude-cli/sonnet", "accountId": null, "effort": null, "failover": [], "access": "workspace",
+                    "permissions": { "web": true, "browser": true, "grants": {}, "always": [] }, "archivedAt": null,
+                    "monthlyTokens": null, "replyTokens": null, "memory": "ask", "knowledge": "read", "createdAt": 0
+                }))
+                .expect("an agent")
+            })
+            .collect();
+        let record: crate::net::types::Chat = serde_json::from_value(json!({
+            "id": "chat-1", "title": "Checkout", "createdAt": 0, "position": null, "lastAt": null, "parentId": null,
+            "projectId": null, "agentIds": ids, "model": "a/b", "accountId": null, "effort": null, "access": null,
+            "agentWorktrees": {}, "learnedUntil": 0, "preview": null, "resumeAt": null,
+            "summary": "", "modelPinned": false, "visibility": "private", "people": [], "summaryUntil": 0, "worktree": null
+        }))
+        .expect("a chat");
+        cx.update(|cx| {
+            store.update(cx, |s, cx| {
+                s.agents.extend(agents);
+                s.chats.chats.push(record);
+                cx.notify();
+            })
+        });
+    }
+
+    /// Spec 035 FR-1.5, the Continue card: a chain that stopped on its limit holds back the teammates it had, and
+    /// Continue calls them again while they wait. Once you write on, the card is done and has no button.
+    #[gpui_kit::test]
+    async fn the_continue_card_calls_back_who_it_held_until_you_write_on(cx: &mut TestAppContext) {
+        let (window, chat) = settled_chat(cx, 2);
+        with_members(cx, &chat, &["a1", "a2"]);
+        feed(
+            cx,
+            &chat,
+            json!({ "_tag": "handoff", "turnId": "t", "from": "a1", "to": ["a2"], "via": "limit", "stop": "stall" }),
+        );
+        full_frame(cx, window);
+        assert!(
+            drawn(cx, window, "continue-0"),
+            "the card offers Continue while a teammate it held back waits"
+        );
+
+        // A message of yours after the stop: the card says it was continued and draws no button.
+        let mut written = message("m-after", "user", "ok");
+        written["at"] = json!(9e15); // after the stop, whatever the clock says
+        feed(cx, &chat, json!({ "_tag": "message", "message": written }));
+        full_frame(cx, window);
+        assert!(
+            !drawn(cx, window, "continue-0"),
+            "a card you went on past has no Continue"
+        );
+    }
+
+    /// Spec 035 FR-1.5: pressing Continue starts sending (the card keeps its size, its button disabled), so a second
+    /// press can't send the same words twice. The words are "@a continuem" (`rules::continue_text`, tested alone).
+    #[gpui_kit::test]
+    async fn pressing_continue_starts_sending_once(cx: &mut TestAppContext) {
+        use super::trace::Sending;
+        let (window, chat) = settled_chat(cx, 2);
+        with_members(cx, &chat, &["a1", "a2"]);
+        feed(
+            cx,
+            &chat,
+            json!({ "_tag": "handoff", "turnId": "t", "from": "a1", "to": ["a2"], "via": "limit", "stop": "stall" }),
+        );
+        full_frame(cx, window);
+        assert!(drawn(cx, window, "continue-0"), "the card offers Continue");
+        cx.update_window(window, |_, window, cx| window.click("continue-0", cx))
+            .expect("the window is open");
+        cx.run_until_parked();
+        let state = chat.read_with(cx, |c, _| c.feed.continuing.borrow().get(&0).copied());
+        assert_eq!(state, Some(Sending::Sending), "the press marks the card as sending");
+        // The send can't finish here (its engine never answers): the card keeps waiting, with one send in flight.
+        full_frame(cx, window);
+        assert!(
+            drawn(cx, window, "continue-0"),
+            "the card keeps its button while the words go out"
+        );
+    }
+
+    /// Spec 035 FR-1.5: a stop that held nobody back (its last round had no one left to call) shows its text, no button.
+    #[gpui_kit::test]
+    async fn the_continue_card_has_no_button_when_nobody_waits(cx: &mut TestAppContext) {
+        let (window, chat) = settled_chat(cx, 2);
+        with_members(cx, &chat, &["a1", "a2"]);
+        feed(
+            cx,
+            &chat,
+            json!({ "_tag": "handoff", "turnId": "t", "from": "a1", "to": [], "via": "limit", "stop": "budget" }),
+        );
+        full_frame(cx, window);
+        assert!(
+            !drawn(cx, window, "continue-0"),
+            "nobody is waiting: the card has no button"
+        );
+    }
+
+    /// Spec 034, criterion 1: a memory the engine saved on its own (no agent named) never shows in the chat; it stays on
+    /// Memória. A memory an agent kept in this chat still shows (its line has Undo).
+    #[gpui_kit::test]
+    async fn an_automatic_memory_stays_out_of_the_chat(cx: &mut TestAppContext) {
+        use crate::net::types::Memory;
+
+        // One message, so the chat has rows of its own: an empty chat shows a single placeholder row instead.
+        let (_window, chat) = settled_chat(cx, 1);
+        let store = chat.read_with(cx, |c, _| c.store.clone());
+        let rows = |cx: &mut TestAppContext| chat.read_with(cx, |c, app| c.feed.wanted_rows(app).len());
+        let base = rows(cx);
+        let memory = |id: &str, agent: Value| -> Memory {
+            serde_json::from_value(json!({
+                "agentId": agent, "agents": [], "chatId": "chat-1", "confirmedAt": 0, "createdAt": 0, "essential": null,
+                "id": id, "kind": "fact", "origin": "auto", "reason": null, "replaces": null, "scope": "agent:a1",
+                "state": "active", "text": "Prefers short replies", "title": ""
+            }))
+            .expect("a memory the wire type reads")
+        };
+        let set = |cx: &mut TestAppContext, memories: Vec<Memory>| {
+            cx.update(|cx| {
+                store.update(cx, |s, cx| {
+                    s.memories = memories;
+                    cx.notify();
+                })
+            })
+        };
+        // The engine's memory alone adds no row; the agent's memory beside it adds exactly one.
+        set(cx, vec![memory("auto1", Value::Null)]);
+        assert_eq!(
+            rows(cx),
+            base,
+            "a memory the engine saved on its own is not a row of the chat"
+        );
+        set(cx, vec![memory("auto1", Value::Null), memory("kept1", json!("a1"))]);
+        assert_eq!(rows(cx), base + 1, "a memory an agent kept here is a row of the chat");
     }
 
     /// SC-001 (spec 022): an idle chat does no frame or timer work of its own. Its frame and elapsed-time ticker stop, and

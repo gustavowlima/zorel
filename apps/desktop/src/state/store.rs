@@ -576,3 +576,35 @@ impl Store {
         .detach();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::TasksListSuccess;
+
+    /// The open list as the engine sends it: a task handed over by mention (no task chat, `blocked` outcome) next to a
+    /// task started by hand. One task the wire type rejects would empty the whole list, so both must decode.
+    #[test]
+    fn the_open_list_decodes_a_mention_task_that_is_blocked() {
+        let body = json!([
+            {
+                "id": "t-mention", "chatId": "c1", "taskChatId": null, "agentId": "a1", "byAgentId": "a2",
+                "title": "Revisar o hand-off", "detail": null, "closed": null, "outcome": "blocked",
+                "projectId": null, "chatTitle": "Zorel", "createdAt": 1795709052881.0, "updatedAt": 1795709052881.0,
+                "closedAt": null
+            },
+            {
+                "id": "t-started", "chatId": "c1", "taskChatId": "tc-1", "agentId": "a1", "byAgentId": null,
+                "title": "Tarefa iniciada", "detail": null, "closed": null, "outcome": null,
+                "projectId": "p1", "chatTitle": "Zorel", "createdAt": 1795709052097.0, "updatedAt": 1795709052097.0,
+                "closedAt": null
+            }
+        ]);
+        let list: TasksListSuccess = serde_json::from_value(body).expect("the open list decodes");
+        assert_eq!(list.0.len(), 2);
+        assert_eq!(list.0[0].task_chat_id, None);
+        assert_eq!(list.0[0].outcome.map(|o| o.to_string()), Some("blocked".to_string()));
+        assert_eq!(list.0[1].outcome, None);
+    }
+}

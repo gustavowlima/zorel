@@ -104,16 +104,33 @@ impl Feed {
             )
             .into_owned(),
             Note::Handoff {
-                from, to, via, reason, ..
+                from,
+                to,
+                via,
+                reason,
+                stop,
+                ..
             } => {
+                use crate::net::types::SubscribeChatItemStop as Stop;
                 let to = to
                     .iter()
                     .map(|id| store.agent_name(Some(id)))
                     .collect::<Vec<_>>()
                     .join(", ");
                 let from = store.agent_name(from.as_deref());
-                match (via, reason) {
-                    (Via::Limit, _) => t!("chat.chainStopped").into_owned(),
+                // The engine says why it stopped: repeat, stall, same (one agent's answer repeated), time (2 h without you) or budget (mentions: names past the cap weren't called). Anything else keeps the general line.
+                match (via, stop) {
+                    (Via::Limit, Some(Stop::Mentions)) => return t!("chat.stopMentions", to = to).into_owned(),
+                    (Via::Limit, Some(Stop::Repeat)) => return t!("chat.stopRepeat").into_owned(),
+                    (Via::Limit, Some(Stop::Stall)) => return t!("chat.stopStall").into_owned(),
+                    (Via::Limit, Some(Stop::Same)) => return t!("chat.stopSame").into_owned(),
+                    (Via::Limit, Some(Stop::Time)) => return t!("chat.stopTime").into_owned(),
+                    (Via::Limit, Some(Stop::Budget)) => return t!("chat.stopBudget").into_owned(),
+                    // An older engine's stop without its reason.
+                    (Via::Limit, None) => return t!("chat.chainStopped").into_owned(),
+                    _ => {}
+                }
+                match (via, reason.as_deref()) {
                     (Via::Reply, _) => t!("chat.handedBack", from = from, to = to).into_owned(),
                     (Via::Route, Some(r)) => t!("chat.routedWhy", to = to, reason = r).into_owned(),
                     (Via::Route, None) => t!("chat.routed", to = to).into_owned(),
@@ -159,6 +176,9 @@ impl Feed {
     }
     /// A finished reply: who (unless solo or continuing), its text and steps as they happened, how it ended.
     pub(super) fn reply_row(&self, i: usize, m: &Message, window: &mut Window, cx: &mut App) -> AnyElement {
+        if zorel_model::trace::is_pass(m) {
+            return self.pass_line(m, window, cx);
+        }
         let p = theme::palette(window);
         let mentions = self.mentions(window, cx);
         let continued = self.continues(i, m);
@@ -191,6 +211,8 @@ impl Feed {
                     let blocks = parsed.entry(key.clone()).or_insert_with(|| markdown::parse(&text));
                     column.push(markdown::render_with(&key, blocks, Some(&mentions), window).into_any_element());
                 }
+                // A reply with a turn shows its steps in the trace (its chip, below); an older one keeps its fold.
+                Piece::Steps(_) if m.turn_id.is_some() => {}
                 Piece::Steps(group) => {
                     let mut all = if first { thoughts.clone() } else { Vec::new() };
                     all.extend(group);
@@ -208,6 +230,7 @@ impl Feed {
         if let Some(r) = report {
             column.push(self.task_card(&format!("{}-task", m.id), &r, window));
         }
+        column.extend(self.trace_chip(i, window));
         column.extend(self.turn_changes(m, window));
         column.extend(self.browser_card(i, m, window, cx));
 

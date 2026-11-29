@@ -33,6 +33,7 @@ pub mod search;
 pub mod steps;
 pub mod store;
 pub mod tasks;
+pub mod trace;
 pub mod workspace;
 pub mod workspaces;
 pub mod worktrees;
