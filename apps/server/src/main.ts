@@ -1,3 +1,4 @@
+import { buildTrace } from "./trace.ts"
 import { discovered, pickedEntries, serializePicks } from "./file-skills.ts"
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "./folders.ts"
 import { GOOGLE_CALLBACK, googleFor } from "./google.ts"
@@ -780,6 +781,18 @@ const Chats = HttpApiBuilder.group(Api, "chats", (h) =>
           const t = yield* turnWithTrees(params.id)
           if (!t) return yield* notFound()
           return { turnId: t.row.id, files: yield* workspace.diff(t.projectId, t.before, t.after), revertedAt: t.revertedAt }
+        })
+      )
+      .handle("trace", ({ params }) =>
+        Effect.gen(function* () {
+          const row = yield* store.turnRow(params.id)
+          if (!row) return yield* notFound()
+          // The round it belongs to: the one it answered in, or the one it opened; else the turn alone.
+          const round = row.roundOf ?? (row.roundState ? row.id : null)
+          const rows = round ? yield* store.roundTurns(round) : [row]
+          const ids = rows.map((r) => r.id)
+          const [calls, steps] = yield* Effect.all([store.modelCallsOf(ids), store.stepsOf(ids)])
+          return buildTrace(row.id, rows, calls, steps, Date.now())
         })
       )
       .handle("undo", ({ params }) =>
@@ -2056,8 +2069,9 @@ export async function start() {
     BunRuntime.runMain
   )
   // A phone reaches this desktop sealed (specs/021-mobile-app/relay.md): on this computer's network, on PHONE_PORT, and
-  // through the relay when its address is set. Desktop mode only. The invite is printed here: open the link on the phone.
-  if (!mode)
+  // through the relay when its address is set. Desktop mode only, and not with ZOREL_PHONE=off: the desktop's tests run
+  // engines on this computer, and they must not take PHONE_PORT or print a pairing code. The invite is printed here: open the link on the phone.
+  if (!mode && process.env.ZOREL_PHONE !== "off")
     void startPhoneLink({
       dbPath,
       dataDir,

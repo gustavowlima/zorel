@@ -1,11 +1,18 @@
 // Fake `codex app-server` for tests: answers the handshake and streams a scripted turn.
 // FAKE_CODEX=nologin: no account. Prompt "hang": waits for an interrupt or a steer. Prompt "die": exits.
-// Each turn echoes the effort it got, so tests can check it arrived.
+// Each turn echoes the effort it got, so tests can check it arrived. Prompt "run:<command>": asks Zorel to approve the
+// command and answers with the decision.
 const out = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
 let turn = 0
+const asked = new Map<string, string>() // approval request id → the turn waiting on it
 for await (const line of console) {
   const m = JSON.parse(line)
-  if (m.method === "initialize") out({ id: m.id, result: { codexHome: process.env.CODEX_HOME } })
+  if (asked.has(m.id) && m.result) {
+    const id = asked.get(m.id)!
+    asked.delete(m.id)
+    out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: `decision ${m.result.decision}` } })
+    out({ method: "turn/completed", params: { threadId: "th-1", turn: { id, status: "completed", error: null } } })
+  } else if (m.method === "initialize") out({ id: m.id, result: { codexHome: process.env.CODEX_HOME } })
   else if (m.method === "account/read") out({ id: m.id, result: { account: process.env.FAKE_CODEX === "nologin" ? null : { type: "chatgpt", email: null, planType: "pro" }, requiresOpenaiAuth: true } })
   else if (m.method === "thread/start") out({ id: m.id, result: { thread: { id: "th-1" }, model: m.params.model ?? "gpt" } })
   else if (m.method === "turn/start") {
@@ -13,6 +20,11 @@ for await (const line of console) {
     const text: string = m.params.input[0].text
     out({ id: m.id, result: { turn: { id, status: "inProgress" } } })
     if (text.includes("die")) process.exit(3)
+    if (text.startsWith("run:")) {
+      asked.set(`rq-${turn}`, id)
+      out({ id: `rq-${turn}`, method: "item/commandExecution/requestApproval", params: { threadId: "th-1", turnId: id, itemId: "c1", command: text.slice(4), cwd: process.cwd() } })
+      continue
+    }
     if (text.includes("hang")) {
       out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "partial" } })
       continue
@@ -20,6 +32,7 @@ for await (const line of console) {
     out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: `echo ${turn}${m.params.effort ? ` (${m.params.effort})` : ""}` } })
     out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i2", delta: "end" } })
     out({ method: "thread/tokenUsage/updated", params: { threadId: "th-1", turnId: id, tokenUsage: { last: { inputTokens: 10, outputTokens: 2, cachedInputTokens: 4 } } } })
+    out({ method: "thread/tokenUsage/updated", params: { threadId: "th-1", turnId: id, tokenUsage: { last: { inputTokens: 5, outputTokens: 1, cachedInputTokens: 0 } } } }) // a second model response
     out({ method: "turn/completed", params: { threadId: "th-1", turn: { id, status: "completed", error: null } } })
   } else if (m.method === "turn/steer") {
     out({ id: m.id, result: { turnId: m.params.expectedTurnId } })

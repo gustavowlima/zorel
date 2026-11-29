@@ -121,6 +121,9 @@ export function formatDuration(ms: number): string {
   return m % 60 ? `${unit("hour", h)} ${unit("minute", m % 60)}` : unit("hour", h)
 }
 
+// A step's time in a trace (spec 035): tenths under ten seconds ("0.4s", "1.5s"), then as formatDuration.
+export const formatStepDuration = (ms: number): string => (ms < 9_950 ? unit("second", Math.round(ms / 100) / 10) : formatDuration(ms))
+
 // Short age for lists: 5m, 2h, 3d, 2w; under a minute → "now" from the catalog.
 const SANE_SINCE = Date.UTC(2000, 0, 1)
 

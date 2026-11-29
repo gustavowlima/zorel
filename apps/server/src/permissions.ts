@@ -9,9 +9,20 @@ export const permissionsOf = (agent: { permissions?: AgentPermissions } | undefi
 // A server the agent was given nothing for follows the server's own mode.
 // A connector the agent was given nothing for (a new one) is read-only: writing is a choice made per agent. A server
 // in read mode caps every agent at reading, whatever it was given.
-const grantFor = (p: AgentPermissions, server: Pick<McpServer, "id" | "mode">): Grant => {
+export const grantFor = (p: AgentPermissions, server: Pick<McpServer, "id" | "mode">): Grant => {
   const given = p.grants[server.id] ?? "read"
   return server.mode === "read" && given === "write" ? "read" : given
+}
+
+// What an agent can reach, in a few words for the router (spec 035 FR-1.4): "Linear (read-only), GitHub, web".
+export const reachOf = (agent: { permissions?: AgentPermissions } | undefined, servers: ReadonlyArray<Pick<McpServer, "id" | "mode" | "name">>): string => {
+  const p = permissionsOf(agent)
+  const GRANT_WORDS: Record<Grant, string | null> = { none: null, read: " (read-only)", write: "" }
+  const connectors = servers.flatMap((s) => {
+    const word = GRANT_WORDS[grantFor(p, s)]
+    return word === null ? [] : [`${s.name}${word}`]
+  })
+  return [...connectors, ...(p.web ? ["web"] : []), ...(p.browser ? ["browser"] : [])].join(", ")
 }
 
 interface ToolRoute {

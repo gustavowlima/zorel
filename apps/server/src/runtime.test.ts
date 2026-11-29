@@ -1,6 +1,7 @@
 // Phase 1 criteria (ARCHITECTURE §13): resend doesn't duplicate, interrupt keeps the partial,
 // kill -9 mid-turn becomes `interrupted` with the partial text on the next boot.
 import { expect, test } from "bun:test"
+import { workingAgents } from "@zorel/contracts/chat-state"
 import { type ChatEvent, type ChatStatus, ErrorCode } from "@zorel/contracts/events"
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -367,6 +368,42 @@ test("send now: a message of yours runs before the hand-offs already queued", ()
   }))
 })
 
+test("steer: with two agents at work, a message for one joins that reply only", () => {
+  const steered: Array<[string, string]> = []
+  return runWith(":memory:", Steering(steered, []), Effect.gen(function* () {
+    const { store, runtime, chat, lee, bee } = yield* steerSetup
+    const c = yield* collect(chat.id, () => false)
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "@lee @bee slow" })
+    // Both replies are streaming (so each can take a steer): each one's text has come in.
+    yield* waitFor(() => Effect.succeed(c.events.filter((e) => e._tag === "text").length >= 2))
+    expect(yield* runtime.steer(chat.id, "@bee also this")).toEqual({ joined: true })
+    expect(steered).toEqual([["bee", "@bee also this"]]) // Lee's reply got nothing
+    const running = (yield* store.activeTurns(chat.id)).filter((t) => t.state === "running").map((t) => t.agentId)
+    expect(new Set(running)).toEqual(new Set([lee.id, bee.id])) // both replies still at work
+    expect(c.events.some((e) => e._tag === "interrupted")).toBe(false)
+    yield* runtime.interrupt(chat.id)
+  }))
+})
+
+test("steer: a message for a busy agent waits ahead of the hand-offs queued for it", () =>
+  runWith(":memory:", HangThenEcho, Effect.gen(function* () {
+    hangs.calls = 0
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const agent = yield* plainAgent(store)
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "long job" })
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.some((t) => t.state === "running")))
+    for (let i = 0; i < 2; i++) yield* store.enqueueTurn({ chatId: chat.id, agentId: agent.id, model: "x/y", clientId: null, depth: 1 })
+    expect(yield* runtime.steer(chat.id, "now")).toEqual({ joined: false })
+    expect((yield* store.queuedTurns(chat.id)).map((t) => t.depth)).toEqual([0, 1, 1]) // yours first, the hand-offs after
+    const running = (yield* store.activeTurns(chat.id)).find((t) => t.state === "running")!
+    yield* runtime.interrupt(chat.id, running.id)
+    yield* waitFor(() => Effect.map(store.turnsIn("completed"), (ts) => ts.filter((t) => t.agentId === agent.id).length === 3))
+    const order = (yield* store.turnsIn("completed")).filter((t) => t.agentId === agent.id).sort((x, y) => (x.startedAt ?? 0) - (y.startedAt ?? 0))
+    expect(order.map((t) => t.depth)).toEqual([0, 1, 1])
+  })))
+
 test("queuedTurns: your messages go first, each group in order; a wrap-up or a task result waits behind what it awaits", () =>
   runWith(":memory:", Echo, Effect.gen(function* () {
     const store = yield* Store
@@ -461,7 +498,7 @@ const HangThenEcho = Layer.succeed(Engines, {
       : Stream.make<EngineEvent[]>({ type: "text", delta: `echo: ${t.messages.at(-1)!.text}` }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
 })
 
-test("steering without engine support: stops the running turn and sends the message as the next one", () =>
+test("steering without engine support: the message waits for the running reply; nothing is stopped", () =>
   runWith(":memory:", HangThenEcho, Effect.gen(function* () {
     hangs.calls = 0
     const store = yield* Store
@@ -470,15 +507,34 @@ test("steering without engine support: stops the running turn and sends the mess
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "long job" })
     while (!c.events.some((e) => e._tag === "text")) yield* Effect.sleep("10 millis")
-    yield* runtime.steer(chat.id, "do this now")
-    yield* c.done
-    const msgs = yield* store.messages(chat.id)
-    expect(msgs.map((m) => [m.role, m.text])).toEqual([["user", "long job"], ["assistant", "part"], ["user", "do this now"], ["assistant", "echo: do this now"]])
-    expect(c.events.some((e) => e._tag === "interrupted")).toBe(true) // the first turn was stopped, not left running
-    expect(yield* store.activeTurns(chat.id)).toEqual([])
+    expect(yield* runtime.steer(chat.id, "do this now")).toEqual({ joined: false })
+    expect(c.events.some((e) => e._tag === "interrupted")).toBe(false) // the running reply goes on
+    const turns = yield* store.activeTurns(chat.id)
+    expect(turns.filter((t) => t.state === "running")).toHaveLength(1)
+    expect((yield* store.queuedTurns(chat.id)).map((t) => t.depth)).toEqual([0])
+    yield* runtime.interrupt(chat.id, turns.find((t) => t.state === "running")!.id) // Stop is what ends it; the message goes next
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (m) => m.some((x) => x.role === "assistant" && x.text.startsWith("echo"))))
+    expect(c.events.filter((e) => e._tag === "interrupted")).toHaveLength(1)
   })))
 
-test("steering with images: the running turn is stopped too, the message is not lost", () =>
+test("Stop with no turn named stops the reply but keeps your message already sent, which runs next", () =>
+  runWith(":memory:", HangThenEcho, Effect.gen(function* () {
+    hangs.calls = 0
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "long job" })
+    while (!c.events.some((e) => e._tag === "text")) yield* Effect.sleep("10 millis")
+    yield* runtime.steer(chat.id, "my message, sent while it works")
+    expect((yield* store.queuedTurns(chat.id)).map((t) => t.depth)).toEqual([0])
+    yield* runtime.interrupt(chat.id) // Stop, with no turn named
+    expect((yield* store.queuedTurns(chat.id)).map((t) => t.depth)).toEqual([0]) // still queued: not deleted
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (m) => m.some((x) => x.role === "assistant" && x.text.startsWith("echo"))))
+    expect(c.events.filter((e) => e._tag === "interrupted")).toHaveLength(1) // only the running reply was stopped
+  })))
+
+test("steering with images: the message waits as the next turn; the running turn is not stopped", () =>
   runWith(":memory:", Steerable, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
@@ -486,10 +542,12 @@ test("steering with images: the running turn is stopped too, the message is not 
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "slow" })
     while (!c.events.some((e) => e._tag === "text")) yield* Effect.sleep("10 millis")
-    yield* runtime.steer(chat.id, "look at this", ["no-such-attachment"])
-    yield* c.done
-    expect(c.events.some((e) => e._tag === "interrupted")).toBe(true)
-    expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ role: "assistant", text: "ok" })
+    expect(yield* runtime.steer(chat.id, "look at this", ["no-such-attachment"])).toEqual({ joined: false })
+    expect(c.events.some((e) => e._tag === "interrupted")).toBe(false)
+    const running = (yield* store.activeTurns(chat.id)).find((t) => t.state === "running")!
+    expect((yield* store.queuedTurns(chat.id))).toHaveLength(1)
+    yield* runtime.interrupt(chat.id, running.id) // Stop ends the running reply only; the message then runs and is not lost
+    yield* waitFor(() => Effect.map(store.messages(chat.id), (m) => m.some((x) => x.role === "assistant" && x.text === "ok")))
   })))
 
 test("effort: a pinned chat's level reaches the session on every turn", () =>
@@ -909,7 +967,7 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
     const runtime = yield* Runtime
     const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
     const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
-    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y", access: "workspace" }) // the teammate is in the channel
     const seen: ChatStatus[] = []
     yield* Effect.forkDetach(Stream.runForEach(runtime.subscribeStatus, (s) => Effect.sync(() => s.chatId === chat.id && seen.push(s))))
     yield* Effect.sleep("10 millis")
@@ -936,7 +994,8 @@ const Reporting = Layer.succeed(Engines, {
   run: (t) =>
     Stream.unwrap(
       Effect.promise(async () => {
-        const last = t.messages.at(-1)!.text
+        // The person's latest message: a task's report-back turn may answer after it, so it isn't always the last.
+        const last = [...t.messages].reverse().find((m) => m.role === "user" && !m.text.startsWith("["))!.text
         let text = "thanks, got it"
         if (last.startsWith("Task from")) {
           await new Promise((r) => setTimeout(r, 50))
@@ -956,7 +1015,7 @@ test("start_task keeps a task: 'Status: done' leaves it open for the person (Sua
     const runtime = yield* Runtime
     const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
     const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
-    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y", access: "workspace" }) // the teammate is in the channel
     yield* runtime.send({ chatId: chat.id, clientId: "task-done", text: "delegate" })
     yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.outcome === "done")))
     const [done] = (yield* store.tasks({ open: true, limit: 50 })).filter((t) => t.outcome === "done")
@@ -1093,7 +1152,344 @@ test("start_task: naming the teammate it tasked doesn't also chain it in the cha
     yield* Effect.sleep("200 millis")
     const msgs = yield* store.messages(chat.id)
     expect(msgs.map((m) => m.text)).toEqual(["go", "I've handed it to @helper."]) // no second Helper turn here
+    const open = yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })
+    expect(open.map((t) => [t.agentId, t.taskChatId === null])).toEqual([[helper.id, false]]) // one task, the start_task's
   })))
+
+// Work goes only to members of the chat: an agent outside it is refused, and no task is made (the user's report:
+// a test chat with only Tech Leader handed work to three agents who weren't in it).
+const Outsider = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const last = t.messages.at(-1)!.text
+        let text = "ok"
+        if (last === "delegate") {
+          const r = await t.tools!.call("zorel_start_task", { agent: "@helper", task: "do it", reply: false })
+          text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "started"
+        } else if (last === "board") {
+          const r = await t.tools!.call("zorel_task", { action: "create", title: "Check the build", agent: "@helper" })
+          text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "created"
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("members only: start_task to an agent outside the chat is refused and makes no task", () =>
+  runWith(":memory:", Outsider, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y" }) // only the lead is here
+    yield* runtime.send({ chatId: chat.id, clientId: "mem-1", text: "delegate" })
+    for (let i = 0; i < 300 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const msgs = yield* store.messages(chat.id)
+    expect(msgs.at(-1)!.text).toContain("refused:")
+    expect(msgs.at(-1)!.text).toContain("Helper isn't in this chat")
+    expect(yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })).toEqual([])
+  })))
+
+test("members only: the board's task for an agent outside the chat is refused", () =>
+  runWith(":memory:", Outsider, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mem-2", text: "board" })
+    for (let i = 0; i < 300 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const msgs = yield* store.messages(chat.id)
+    expect(msgs.at(-1)!.text).toContain("Helper isn't in this chat")
+    expect(yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })).toEqual([])
+  })))
+
+// The caller may hand work to itself: its long work runs in its own chat, and the answer comes back to this chat.
+// Inside that task chat it can't hand itself more.
+const SelfTask = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const last = t.messages.at(-1)!.text
+        let text = "thanks, got it"
+        if (last === "delegate self") {
+          const r = await t.tools!.call("zorel_start_task", { agent: "@lead", task: "work it out" })
+          text = r.isError ? `refused: ${JSON.stringify(r.content)}` : "started"
+        } else if (last.startsWith("Task from")) {
+          const r = await t.tools!.call("zorel_start_task", { agent: "@lead", task: "one more" })
+          text = `Status: done\nResult: ${r.isError ? `refused: ${JSON.stringify(r.content)}` : "nested started"}`
+        }
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("self task: a lone lead's long work runs in its own chat, its answer comes back here, and it can't hand itself more", () =>
+  runWith(":memory:", SelfTask, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" }) // only the lead is here
+    yield* runtime.send({ chatId: chat.id, clientId: "self-1", text: "delegate self" })
+    let msgs = yield* store.messages(chat.id)
+    for (let i = 0; i < 300 && msgs.length < 4; i++) {
+      yield* Effect.sleep("10 millis")
+      msgs = yield* store.messages(chat.id)
+    }
+    expect(msgs.map((m) => m.text.split("\n")[0])).toEqual(["delegate self", "started", "Status: done", "thanks, got it"])
+    expect(msgs[2]!.text).toContain("[Open the task](#/chat/")
+    expect(yield* store.openTasks()).toEqual([]) // reported once, and closed by its "Status: done"
+    const own = (yield* store.chats()).find((c) => c.parentId === chat.id)!
+    expect(own.agentIds).toEqual([lead.id]) // its own chat, for the same agent
+    const inner = yield* store.messages(own.id)
+    expect(inner.at(-1)!.text).toContain("refused: ")
+    expect(inner.at(-1)!.text).toContain("This chat is a task already")
+  })))
+
+test("self task from an outside text asks no approval: the task runs at the level that turn has", () =>
+  runWith(":memory:", SelfTask, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y", access: "workspace" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
+    yield* runtime.send({ chatId: chat.id, clientId: "self-2", text: "delegate self" }, { outside: true })
+    let msgs = yield* store.messages(chat.id)
+    for (let i = 0; i < 300 && msgs.length < 4; i++) {
+      yield* Effect.sleep("10 millis")
+      msgs = yield* store.messages(chat.id)
+    }
+    // No card in the way: the start is "started", not a waiting approval, and the answer still comes back.
+    expect(msgs.map((m) => m.text.split("\n")[0])).toEqual(["delegate self", "started", "Status: done", "thanks, got it"])
+  })))
+
+// A hand-off by mention is a task too: it lists under Tarefas with its title and who handed it over, and it closes
+// when the teammate answers. A teammate whose turn fails leaves it open.
+const MentionTask = (helperFails: boolean, helperReply = "summary written") =>
+  Layer.succeed(Engines, {
+    run: (t) =>
+      Stream.unwrap(
+        Effect.promise(async () => {
+          const me = /## You are ([^,\n]+)/.exec(t.system)?.[1]
+          if (me === "Helper" && helperFails) return Stream.make<EngineEvent[]>({ type: "error", message: "upstream timed out" })
+          const last = t.messages.at(-1)!.text
+          const text = me === "Lead" ? (last.includes("[Helper · teammate]") ? "wrap: all good" : "Plan ready.\n@helper please write the summary for the client") : helperReply
+          return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+        })
+      )
+  })
+
+test("mention hand-off: a task from the lead to the teammate, closed when the teammate answers", () =>
+  runWith(":memory:", MentionTask(false), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mt-1", text: "get the summary" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const [task] = yield* store.tasks({ open: false, chatId: chat.id, limit: 10 })
+    expect(task && [task.agentId, task.byAgentId, task.taskChatId, task.title, task.closed]).toEqual([helper.id, lead.id, null, "please write the summary for the client", "done"])
+  })))
+
+test("mention hand-off: a teammate whose turn fails leaves its task open", () =>
+  runWith(":memory:", MentionTask(true), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mt-2", text: "get the summary" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const open = yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })
+    expect(open.map((t) => [t.agentId, t.closed])).toEqual([[helper.id, null]])
+  })))
+
+test("mention hand-off: a teammate who reports blocked keeps its task open, with the outcome", () =>
+  runWith(":memory:", MentionTask(false, "Status: blocked\nResult: no data yet.\nEvidence: none."), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mt-3", text: "get the summary" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const open = yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })
+    expect(open.map((t) => [t.agentId, t.closed, t.outcome])).toEqual([[helper.id, null, "blocked"]])
+  })))
+
+test("mention hand-off: a teammate who reports done closes its task", () =>
+  runWith(":memory:", MentionTask(false, "Status: done\nResult: summary written.\nEvidence: none."), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mt-4", text: "get the summary" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const all = yield* store.tasks({ open: false, chatId: chat.id, limit: 10 })
+    expect(all.map((t) => [t.agentId, t.closed])).toEqual([[helper.id, "done"]])
+  })))
+
+// The helper reports back to the lead who handed it over ("@lead ..."): that report opens no task for the lead.
+const ReportBack = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const me = /## You are ([^,\n]+)/.exec(t.system)?.[1]
+        const last = t.messages.at(-1)!.text
+        const text =
+          me === "Lead" ? (last.includes("[Helper · teammate]") ? "wrap: all good" : "Plan ready.\n@helper please write the summary") : me === "Helper" ? "Status: done\nResult: summary written.\n@lead the summary is ready" : "?"
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("mention hand-off: a teammate's report back to the one who asked opens no task", () =>
+  runWith(":memory:", ReportBack, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "mt-5", text: "get the summary" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    yield* Effect.sleep("100 millis")
+    const all = yield* store.tasks({ open: false, chatId: chat.id, limit: 10 })
+    expect(all.map((t) => [t.agentId, t.byAgentId])).toEqual([[helper.id, lead.id]])
+  })))
+
+// A scripted team: reply(name, its call number, all the calls so far) is what that agent says.
+const Script = (calls: Map<string, number>, reply: (me: string, n: number, total: number) => string) =>
+  Layer.succeed(Engines, {
+    run: (t) =>
+      Stream.unwrap(
+        Effect.promise(async () => {
+          const me = /## You are ([^,\n]+)/.exec(t.system)?.[1] ?? "?"
+          const n = (calls.get(me) ?? 0) + 1
+          calls.set(me, n)
+          const total = [...calls.values()].reduce((a, b) => a + b, 0)
+          return Stream.make<EngineEvent[]>({ type: "text", delta: reply(me, n, total) }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+        })
+      )
+  })
+
+const teamOf = (names: string[]) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    return yield* Effect.forEach(names, (name) => store.createAgent({ projectId: null, name, instructions: `${name} works.`, model: "x/y" }))
+  })
+
+test("chain: five hand-offs, each with new work, run to the end (the depth limit used to stop them at three)", () => {
+  const calls = new Map<string, number>()
+  const next: Record<string, string> = { Lead: "Alpha", Alpha: "Bravo", Bravo: "Charlie", Charlie: "Delta", Delta: "Echo" }
+  return runWith(":memory:", Script(calls, (me, n) => (me === "Lead" ? (n === 1 ? "@alpha step for Alpha" : "wrap: all good") : next[me] && n === 1 ? `Status: done\nResult: ${me} done.\n@${next[me]!.toLowerCase()} step for ${next[me]}` : "Status: done\nResult: wrapped up.")), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const team = yield* teamOf(["Lead", "Alpha", "Bravo", "Charlie", "Delta", "Echo"])
+    const chat = yield* store.createChat({ projectId: null, agentIds: team.map((a) => a.id), model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-1", text: "start the relay" })
+    yield* waitFor(() => Effect.sync(() => calls.get("Echo") === 1))
+    yield* Effect.sleep("100 millis")
+    const all = yield* store.tasks({ open: false, chatId: chat.id, limit: 20 })
+    expect(all.map((t) => t.title).sort()).toEqual(["step for Alpha", "step for Bravo", "step for Charlie", "step for Delta", "step for Echo"])
+    expect(all.every((t) => t.closed === "done")).toBe(true)
+  }))
+})
+
+test("chain: the same open hand-off asked again doesn't run; the chain says so (repeat)", () => {
+  const calls = new Map<string, number>()
+  return runWith(":memory:", Script(calls, (me) => (me === "Lead" ? "@helper write the summary" : "Status: blocked\nResult: no data yet.\n@lead I need the data first.")), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const [lead, helper] = yield* teamOf(["Lead", "Helper"])
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead!.id, helper!.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-2", text: "get the summary" })
+    yield* waitFor(() => Effect.sync(() => (calls.get("Lead") ?? 0) >= 2))
+    yield* Effect.sleep("100 millis")
+    expect(calls.get("Helper")).toBe(1) // the second ask ("write the summary" again, still open) never ran
+    const open = yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })
+    expect(open.map((t) => [t.title, t.outcome])).toEqual([["write the summary", "blocked"]])
+  }))
+})
+
+test("chain: three rounds in a row with no progress stop it (stall), and say why", () => {
+  const calls = new Map<string, number>()
+  // Lead's turns: 1 opens round 1; each round's three answers bring three turns back to Lead (2-4, 5-7, 8-10), so the
+  // round opened by the turn after each round's last answer is 4 (round 2), 7 (round 3) and 10 (round 4).
+  const opens: Record<number, number> = { 1: 1, 4: 2, 7: 3, 10: 4 }
+  const round = (k: number) => `@alpha round ${k}\n@bravo round ${k}\n@charlie round ${k}`
+  return runWith(":memory:", Script(calls, (me, n) => (me === "Lead" ? (opens[n] ? round(opens[n]!) : "wrap: waiting") : `Status: partial\nResult: not yet (try ${n}).\n@lead I need more.`)), Effect.gen(function* () {
+    // (each answer differs, so the same-reply brake stays out of this stall test)
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const [lead, alpha, bravo, charlie] = yield* teamOf(["Lead", "Alpha", "Bravo", "Charlie"])
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead!.id, alpha!.id, bravo!.id, charlie!.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-3", text: "start" })
+    yield* waitFor(() => Effect.sync(() => (calls.get("Lead") ?? 0) >= 10))
+    yield* Effect.sleep("150 millis")
+    // Three rounds ran in full, three answers each: each round counts once, so three partial answers don't stop it.
+    // The fourth round is never queued.
+    expect([calls.get("Alpha"), calls.get("Bravo"), calls.get("Charlie"), calls.get("Lead")]).toEqual([3, 3, 3, 10])
+    const open = yield* store.tasks({ open: true, chatId: chat.id, limit: 20 })
+    expect(open.map((t) => t.outcome).sort()).toEqual(Array(9).fill("partial"))
+    expect(open.some((t) => t.title === "round 4")).toBe(false)
+  }))
+})
+
+test("chain: the same work asked again after its task closed as done is a repeat, not new work", () => {
+  const calls = new Map<string, number>()
+  return runWith(":memory:", Script(calls, (me) => (me === "Lead" ? "@helper write the summary" : "Status: done\nResult: written.\n@lead thanks.")), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const [lead, helper] = yield* teamOf(["Lead", "Helper"])
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead!.id, helper!.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-6", text: "get the summary" })
+    yield* waitFor(() => Effect.sync(() => (calls.get("Lead") ?? 0) >= 2))
+    yield* Effect.sleep("100 millis")
+    expect(calls.get("Helper")).toBe(1) // the lead asks again after the helper's "done": the work is closed, so it doesn't run
+    const all = yield* store.tasks({ open: false, chatId: chat.id, limit: 10 })
+    expect(all.map((t) => [t.title, t.closed])).toEqual([["write the summary", "done"]])
+  }))
+})
+
+test("chain: a budget of 30 chained turns stops work that keeps passing on; outside text doesn't start it again, your message does", () => {
+  const calls = new Map<string, number>()
+  const total = () => [...calls].reduce((a, [me, n]) => (me === "?" ? a : a + n), 0) // the team's turns, not background calls
+  // Alpha and Bravo close each other's step as done and pass the next one on: every answer is progress, so the budget stops it.
+  const reply = (me: string, _n: number, all: number) =>
+    me === "Lead" ? `@alpha step ${all}` : `Status: done\nResult: ${all} done.\n@${me === "Alpha" ? "bravo" : "alpha"} step ${all}`
+  return runWith(":memory:", Script(calls, reply), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const [lead, alpha, bravo] = yield* teamOf(["Lead", "Alpha", "Bravo"])
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead!.id, alpha!.id, bravo!.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-4", text: "keep going" })
+    yield* waitFor(() => Effect.sync(() => total() >= 31))
+    yield* Effect.sleep("150 millis")
+    const stopped = total()
+    expect(stopped).toBe(31) // the first turn of yours, then 30 chained turns: the budget stops it
+    // Text from outside (a webhook) runs its own turn and stops at the budget: the count is not reset.
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-5", text: "webhook says hi" }, { outside: true })
+    yield* Effect.sleep("150 millis")
+    expect(total()).toBe(stopped + 1)
+    // Your message starts the budget again, and the ping-pong runs on.
+    yield* runtime.send({ chatId: chat.id, clientId: "chain-7", text: "again" })
+    yield* waitFor(() => Effect.sync(() => total() > stopped + 20))
+    expect(total()).toBeGreaterThan(stopped + 20)
+  }))
+})
 
 // Lead hands over by mention; the helper answers; the lead gets the wrap-up turn. A follow-up with no mention after
 // you spoke to the helper goes on with the helper.
@@ -1104,7 +1500,7 @@ const Team = Layer.succeed(Engines, {
         const me = /## You are ([^,\n]+)/.exec(t.system)?.[1]
         const last = t.messages.at(-1)!.text
         const text =
-          me === "Lead" ? (last.includes("[Helper]") ? "wrap: all good" : "@helper please do it") : me === "Helper" ? `helper on: ${last.split("\n").at(-1)}` : "?"
+          me === "Lead" ? (last.includes("[Helper · teammate]") ? "wrap: all good" : "@helper please do it") : me === "Helper" ? `helper on: ${last.split("\n").at(-1)}` : "?"
         return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
       })
     )
@@ -1127,6 +1523,9 @@ test("teams: the agent that handed over by mention wraps up; a follow-up stays w
     const who = (id: string | null) => (id === lead.id ? "Lead" : id === helper.id ? "Helper" : "you")
     let msgs = yield* store.messages(chat.id)
     expect(msgs.map((m) => `${who(m.agentId)}: ${m.text}`)).toEqual(["you: get it done", "Lead: @helper please do it", "Helper: helper on: @helper please do it", "Lead: wrap: all good"])
+    // The round and the chain's budget live in the database (a restart keeps them): closed, two chained turns spent.
+    expect(yield* store.openRounds(chat.id)).toEqual([])
+    expect((yield* store.chainOf(chat.id)).spent).toBe(2)
     yield* runtime.send({ chatId: chat.id, clientId: "w-2", text: "@helper one more" })
     yield* settle
     yield* runtime.send({ chatId: chat.id, clientId: "w-3", text: "and another" })
@@ -1135,11 +1534,76 @@ test("teams: the agent that handed over by mention wraps up; a follow-up stays w
     expect(msgs.slice(-2).map((m) => `${who(m.agentId)}: ${m.text}`)).toEqual(["you: and another", "Helper: helper on: and another"])
   })))
 
+// Spec 035 FR-1.2: a teammate woken with nothing to do passes: no reply is kept, its hand-off task is dropped, and
+// the asker still wraps up (the round counts the pass as an answer).
+const Passing = Layer.succeed(Engines, {
+  run: (t) =>
+    Stream.unwrap(
+      Effect.promise(async () => {
+        const me = /## You are ([^,\n]+)/.exec(t.system)?.[1]
+        const last = t.messages.at(-1)!.text
+        if (me === "Helper") {
+          await t.tools!.call("zorel_pass", { reason: "only thanked" })
+          return Stream.make<EngineEvent[]>({ type: "text", delta: "ignored" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+        }
+        const text = last.includes("· teammate]") || last === "" ? "wrap" : "thanks for the numbers @helper"
+        return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+      })
+    )
+})
+
+test("pass: a teammate with nothing to do leaves no reply, its task is dropped, the asker wraps up", () =>
+  runWith(":memory:", Passing, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Helps.", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+    yield* runtime.send({ chatId: chat.id, clientId: "p-1", text: "go" })
+    yield* Effect.sleep("50 millis")
+    for (let i = 0; i < 200 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
+    const msgs = yield* store.messages(chat.id)
+    expect(msgs.map((m) => m.text)).toEqual(["go", "thanks for the numbers @helper", "", "wrap"])
+    expect(msgs[2]!.steps.map((s) => s.tool)).toContain("zorel_pass")
+    expect((yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })).length).toBe(0)
+  })))
+
+// Spec 035: each model request the engine reports is a row with its own tokens; an engine that reports none leaves
+// one estimated row for the whole turn.
+const TwoCalls = Layer.succeed(Engines, {
+  run: (t) =>
+    t.messages.at(-1)!.text === "plain"
+      ? Stream.make<EngineEvent[]>({ type: "text", delta: "ok" }, { type: "done", usage: { inputTokens: 7, outputTokens: 3 } })
+      : Stream.make<EngineEvent[]>(
+          { type: "text", delta: "a" }, { type: "call", usage: { inputTokens: 10, outputTokens: 2, cachedTokens: 4 } },
+          { type: "text", delta: "b" }, { type: "call", usage: { inputTokens: 5, outputTokens: 1 } },
+          { type: "done", usage: { inputTokens: 15, outputTokens: 3, cachedTokens: 4 } }
+        )
+})
+
+test("model calls: one row per request the engine reports; none reported, one estimated row", () =>
+  runWith(":memory:", TwoCalls, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const a = yield* store.createAgent({ projectId: null, name: "Solo", instructions: "", model: "x/y" })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "mc-1", text: "two" })
+    yield* waitFor(() => Effect.map(store.turnRow(turnId), (r) => r?.state === "completed"))
+    const rows = yield* store.modelCallsOf([turnId])
+    expect(rows.map((r) => [r.seq, r.inputTokens, r.outputTokens, r.cachedTokens, r.estimated])).toEqual([[0, 10, 2, 4, false], [1, 5, 1, 0, false]])
+    expect(rows[0]!.endedAt).toBeLessThanOrEqual(rows[1]!.startedAt)
+    const plain = yield* runtime.send({ chatId: chat.id, clientId: "mc-2", text: "plain" })
+    yield* waitFor(() => Effect.map(store.turnRow(plain.turnId), (r) => r?.state === "completed"))
+    expect((yield* store.modelCallsOf([plain.turnId])).map((r) => [r.inputTokens, r.outputTokens, r.estimated])).toEqual([[7, 3, true]])
+  })))
+
+let routerSaw = ""
 // A message naming no one in a team: the router's pick answers it (here the helper), with a note saying so.
 const Routed = Layer.succeed(Engines, {
   run: (t) => {
     const last = t.messages.at(-1)!.text
     const me = /## You are ([^,\n]+)/.exec(t.system)?.[1]
+    if (last.startsWith("You route a message")) routerSaw = last
     const text = last.startsWith("You route a message") ? '{"handle": "helper", "reason": "its remit"}' : `${me}: on it`
     return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
   }
@@ -1158,6 +1622,9 @@ test("router: a message naming no one goes to the teammate the router picks", ()
     const note = c.events.find((e) => e._tag === "handoff")
     expect(note?._tag === "handoff" && [note.via, note.to, note.reason]).toEqual(["route", [helper.id], "its remit"])
     expect((yield* store.messages(chat.id)).at(-1)!.text).toBe("Helper: on it")
+    // Spec 035 FR-1.4: the router sees what each agent can use, and the pick is kept on the turn.
+    expect(routerSaw).toContain("@helper: Writes tests · uses: web, browser")
+    expect((yield* store.turnRow(note?._tag === "handoff" ? note.turnId : ""))!.routeNote).toBe("its remit")
   })))
 
 // Settings › General › "Agents working at once": over the limit a chat keeps its turn queued and waits in line; when a
@@ -1426,15 +1893,22 @@ test("release (spec 011): a deleted chat's open stream ends, and it can't be sub
     expect(Exit.isFailure(again)).toBe(true)
   })))
 
-// Sessions that hang after a word and remember the folder each agent was given.
-const Places = (cwds: Record<string, string>) =>
+// Sessions that hang after a word and remember the folder each agent was given, and the last prompt it got.
+const Places = (cwds: Record<string, string>, prompts: Record<string, string> = {}) =>
   Layer.succeed(Engines, {
     run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
     hasSession: () => true,
     open: (o) => {
       const who = o.system.includes("You are Bee") ? "bee" : "lee"
       cwds[who] = o.cwd
-      return { alive: () => true, close: Effect.void, turn: () => Stream.concat(Stream.make<EngineEvent[]>({ type: "text", delta: "part" }), Stream.never) }
+      return {
+        alive: () => true,
+        close: Effect.void,
+        turn: (t) => {
+          prompts[who] = t.prompt
+          return Stream.concat(Stream.make<EngineEvent[]>({ type: "text", delta: "part" }), Stream.never)
+        }
+      }
     }
   })
 const twoWriters = (folder: string) =>
@@ -1624,6 +2098,35 @@ test("a copy with an untracked file when its turn ends is kept", () => {
   }))
 })
 
+// The agent that works in its copy is told where the copy is and what to say when it ends; the other agent isn't.
+test("an agent working in its copy gets a note about it in its turn context, and only it does", () => {
+  const repo = mkdtempSync(join(tmpdir(), "zorel-copy-note-"))
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo })
+  Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo })
+  const cwds: Record<string, string> = {}
+  const prompts: Record<string, string> = {}
+  return runWith(":memory:", Places(cwds, prompts), Effect.gen(function* () {
+    const runtime = yield* Runtime
+    // Clients hide a copy while its agent works: the chat's status must name both agents while both turns run.
+    const seen: ChatStatus[] = []
+    yield* Effect.forkDetach(Stream.runForEach(runtime.subscribeStatus, (s) => Effect.sync(() => void seen.push(s))))
+    yield* Effect.sleep("10 millis")
+    const { store, chat, lee, bee } = yield* twoWriters(repo)
+    yield* waitFor(() => Effect.map(store.activeTurns(chat.id), (ts) => ts.filter((t) => t.state === "running").length === 2))
+    yield* waitFor(() => Effect.sync(() => workingAgents(seen.filter((s) => s.chatId === chat.id).at(-1) ?? null).length === 2))
+    expect(workingAgents(seen.filter((s) => s.chatId === chat.id).at(-1) ?? null).toSorted()).toEqual([lee.id, bee.id].toSorted())
+    const [agentId, wt] = Object.entries((yield* store.chat(chat.id))!.agentWorktrees)[0]!
+    const [mine, other] = agentId === bee.id ? ["bee", "lee"] : ["lee", "bee"]
+    expect(prompts[mine]).toContain("## Your copy")
+    expect(prompts[mine]).toContain(wt.path)
+    expect(prompts[mine]).toContain(wt.branch)
+    expect(prompts[mine]).toContain("merge it into the project or discard it")
+    expect(prompts[other]).toBeDefined()
+    expect(prompts[other]).not.toContain("## Your copy")
+    yield* runtime.interrupt(chat.id)
+  }))
+})
+
 // R6: the agent's next turn is queued behind its ending turn. It must not start while the old copy is being removed:
 // once it runs, whatever copy the agent has on record is a folder that exists and works (a fresh copy, or none).
 test("an agent's next turn never starts in a copy that is being removed", () => {
@@ -1658,3 +2161,47 @@ test("a copy check that dies at the end of a turn is logged, and the turn still 
   )
   expect(steps).toEqual(["left runs", "cleared status"])
 })
+
+// Spec 035 FR-4.1, load: ten agents in one channel, a burst of twenty messages naming several of them, agents handing
+// work to each other, and the server stopped in the middle. The second life drains everything: no turn left queued or
+// running, no round left waiting, no duplicate open task, and the chain's budget kept.
+test("load: 10 agents, a burst of 20 messages and a restart in the middle; the next boot finishes everything", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "zorel-load-"))
+  const path = join(dir, "zorel.db")
+  const names = Array.from({ length: 10 }, (_, i) => `Agent${i}`)
+  const handle = (i: number) => `@agent${i % 10}`
+  // First life: every reply hands new work to the next two teammates (a different title each time).
+  const busy = Script(new Map(), (me, n) => {
+    const i = Number(me.replace("Agent", ""))
+    return `Status: partial\nResult: step ${n}.\n${handle(i + 1)} part ${n} of ${me}\n${handle(i + 2)} check ${n} of ${me}`
+  })
+  const chatId = await runWith(path, busy, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const team = yield* teamOf(names)
+    const chat = yield* store.createChat({ projectId: null, agentIds: team.map((a) => a.id), model: "x/y" })
+    yield* Effect.forEach(Array.from({ length: 20 }, (_, k) => k), (k) => runtime.send({ chatId: chat.id, clientId: `burst-${k}`, text: `${handle(k)} ${handle(k + 3)} ${handle(k + 6)} task ${k}` }), { discard: true })
+    yield* Effect.sleep("300 millis") // mid-flight: turns queued, running and chained; the scope closing is the stop
+    return chat.id
+  }))
+  // Second life: agents answer without handing anything on, so the queue drains.
+  await runWith(path, Script(new Map(), () => "Status: done\nResult: finished."), Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const pending = Effect.map(store.activeTurns(chatId), (ts) => ts.length)
+    for (let i = 0; i < 1500 && ((yield* pending) > 0 || runtime.busy(chatId)); i++) yield* Effect.sleep("20 millis")
+    expect(yield* pending).toBe(0)
+    // It was a real load: agents handed work on (chained turns), and the stop cut turns short.
+    const all = [...(yield* store.turnsIn("completed")), ...(yield* store.turnsIn("interrupted")), ...(yield* store.turnsIn("failed"))].filter((t) => t.chatId === chatId)
+    expect(all.filter((t) => t.depth > 0).length).toBeGreaterThan(5)
+    expect(all.some((t) => t.state === "interrupted" || t.roundOf !== null)).toBe(true)
+    // No round left waiting: every one that opened was closed (its asker wrapped up, or a teammate called it back).
+    expect(all.filter((t) => t.roundState === "open" || t.roundState === "covered").map((t) => t.id)).toEqual([])
+    expect(all.filter((t) => t.roundState === "closed").length).toBeGreaterThan(0)
+    const open = yield* store.tasks({ open: true, chatId, limit: 1000 })
+    const keys = open.map((t) => `${t.agentId}|${t.byAgentId}|${t.title.toLowerCase()}`)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect((yield* store.chainOf(chatId)).spent).toBeLessThanOrEqual(30)
+  }))
+  rmSync(dir, { recursive: true, force: true })
+}, 60_000)

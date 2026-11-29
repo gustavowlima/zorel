@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs"
 import type { Access, AccountWindow, FailureReason } from "@zorel/contracts"
 import { basename, relative } from "node:path"
 import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines.ts"
-import { approvalFor } from "#server/engines/policy.ts"
+import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
 import { lines } from "#server/proc.ts"
 import { which } from "../cli/index.ts"
@@ -21,7 +21,10 @@ const SANDBOX: Record<Access, string> = { workspace: "workspace-write", ask: "re
 // "Ask first": untrusted asks before every command that isn't a known read, as the other engines ask for each one.
 // On Windows Codex's own sandbox is experimental: below full access it reads only, and each write asks through Zorel.
 export const sandboxFor = (access: Access, platform: string = process.platform) => (platform === "win32" && access === "workspace" ? SANDBOX.ask : SANDBOX[access])
-const APPROVAL: Record<Access, string> = { workspace: "on-request", ask: "untrusted", full: "never" }
+// Below full access Codex asks Zorel before every command it doesn't trust (untrusted), and Zorel decides with the same
+// rules as every other engine (policy.ts decideCommand / decideEdit): what they allow runs at once, the rest is the card.
+// Before spec 035 FR-4.2, "workspace" was on-request, so Codex's model decided what to ask (a risky command ran unasked).
+const APPROVAL: Record<Access, string> = { workspace: "untrusted", ask: "untrusted", full: "never" }
 // A function, not a constant: engines.ts imports this module, so CODEX_DISABLED isn't ready at load time.
 const appServerDisabled = () => CODEX_DISABLED.filter((f) => f !== "shell_tool" && f !== "unified_exec")
 
@@ -221,11 +224,15 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
   rpc.onRequest = async (method, p) => {
     if (method === "item/commandExecution/requestApproval") {
       const command = String(p.command ?? "")
+      const cwd = String(p.cwd ?? o.cwd)
+      // A network request always asks (as before); a command the shared rules allow runs without a card.
+      if (!p.networkApprovalContext && decideCommand(o.access, command, cwd, sandboxFor(o.access) === SANDBOX.workspace) === "allow") return { decision: "accept" }
       const ok = await o.approve(approvalFor(p.networkApprovalContext ? "network" : "command", "shell", `Run ${command.slice(0, 200)}`, command, String(p.cwd ?? o.cwd))).catch(() => false) // a failed approval declines
       return { decision: ok ? "accept" : "decline" }
     }
     if (method === "item/fileChange/requestApproval") {
       const files = pendingFiles.get(String(p.itemId)) ?? []
+      if (files.length && files.every((f) => decideEdit(o.access, o.cwd, f) === "allow")) return { decision: "accept" }
       const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd)).catch(() => false)
       return { decision: ok ? "accept" : "decline" }
     }
@@ -318,8 +325,12 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
             lastItem = p.itemId
             emit({ type: "text", delta: sep + p.delta })
           } else if (method === "thread/tokenUsage/updated" && p.tokenUsage?.last) {
+            // `last` is the model response that just ended, not the turn (Codex protocol TokenUsageInfo): the turn's usage
+            // is their sum (before 2026-11-26 the turn kept only its last response's tokens).
             const last = p.tokenUsage.last
-            usage = { inputTokens: last.inputTokens ?? 0, outputTokens: last.outputTokens ?? 0, cachedTokens: last.cachedInputTokens ?? 0 }
+            const call = { inputTokens: last.inputTokens ?? 0, outputTokens: last.outputTokens ?? 0, cachedTokens: last.cachedInputTokens ?? 0 }
+            usage = { inputTokens: usage.inputTokens + call.inputTokens, outputTokens: usage.outputTokens + call.outputTokens, cachedTokens: (usage.cachedTokens ?? 0) + call.cachedTokens }
+            emit({ type: "call", usage: call }) // spec 035
             emit({ type: "usage", usage }) // so far in this turn (a reply's token limit)
           } else if (method === "turn/completed") {
             const t = p.turn ?? {}

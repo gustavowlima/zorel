@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, t } from "./index.ts"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, t } from "./index.ts"
 
 test("t: plain, placeholders and numbers formatted", () => {
   expect(t("nav.needsYou")).toBe("Pending")
@@ -15,6 +15,9 @@ test("t: plural picks by count", () => {
 
 test("formatters", () => {
   expect(formatDuration(14_000)).toBe("14s")
+  expect(formatStepDuration(1_500)).toBe("1.5s")
+  expect(formatStepDuration(400)).toBe("0.4s")
+  expect(formatStepDuration(9_960)).toBe("10s")
   expect(formatDuration(130_000)).toBe("2m 10s")
   expect(formatDuration(6_000_000)).toBe("1h 40m")
   expect(formatCompact(42_300)).toBe("42.3K")

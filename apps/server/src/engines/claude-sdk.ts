@@ -499,14 +499,21 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
         // Tokens so far in this turn: each assistant message carries its model call's usage, summed as they come (a
         // reply's token limit reads it; the turn's `done` still reports the CLI's own total).
         const sofar = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }
+        // One API response comes as one assistant message per content block, all with the same id and usage: it is
+        // one model call (counted once).
+        const seen = new Set<string>()
         const usageOf = (m: SDKMessage): EngineEvent[] => {
           const u = m.type === "assistant" ? (m.message.usage as unknown as Record<string, unknown> | undefined) : undefined
-          if (!u) return []
+          if (!u || m.type !== "assistant") return []
+          const id = typeof m.message.id === "string" ? m.message.id : ""
+          if (id && seen.has(id)) return []
+          if (id) seen.add(id)
           const n = (k: string) => (typeof u[k] === "number" ? (u[k] as number) : 0)
-          sofar.inputTokens += n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens")
-          sofar.outputTokens += n("output_tokens")
-          sofar.cachedTokens += n("cache_read_input_tokens")
-          return [{ type: "usage", usage: { ...sofar } }]
+          const call = { inputTokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), outputTokens: n("output_tokens"), cachedTokens: n("cache_read_input_tokens") }
+          sofar.inputTokens += call.inputTokens
+          sofar.outputTokens += call.outputTokens
+          sofar.cachedTokens += call.cachedTokens
+          return [{ type: "call", usage: call }, { type: "usage", usage: { ...sofar } }]
         }
         const line = (m: SDKMessage) => emit([...steps(m), ...parser.line(JSON.stringify(m)), ...usageOf(m)]) // SDK messages are the CLI's stream-json lines
         const segments: SDKMessage[] = [] // results of the steered turn's earlier segments (see steerGate)

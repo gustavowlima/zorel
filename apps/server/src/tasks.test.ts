@@ -19,3 +19,5 @@ test("a hand-off's title is its first line, cut at 80 characters", () => {
   expect(long.endsWith("…")).toBe(true)
   expect(taskTitle("")).toBe("")
 })
+
+

@@ -4,7 +4,7 @@
 // on their OK. A teammate never gets more access than the agent proposing it has (ask < workspace < full), and
 // an agent can only narrow a teammate's access, never widen it: widening is the person's, on the agent's page.
 // Models are checked by provider (any model of a known provider can be typed, as in the picker).
-import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate } from "@zorel/contracts"
+import { type Access, type Agent, type AgentPermissions, DEFAULT_PERMISSIONS, type Effort, type Grant, isTeammate, PASS_TOOL_NAME } from "@zorel/contracts"
 import type { AgentOverride } from "@zorel/contracts/events"
 import { handleOf } from "./context.ts"
 import { which } from "./cli/index.ts"
@@ -97,8 +97,18 @@ export const TEAM_TOOLS = [
 export const TASK_TOOL = {
   name: "zorel_start_task",
   description:
-    "Hand work to a teammate (from zorel_list_agents) when it's in their remit or can run in parallel. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). reply: false to hand it over without hearing back.",
+    "Hand work to a teammate who is in this chat (inChat true in zorel_list_agents) when it's in their remit or can run in parallel. You can also pass the work to yourself (your own handle) to take long work to its own chat while this conversation stays free. An agent outside this chat is refused: suggest the user add it here, or do the work yourself. It runs in its own chat; its answer comes back here as a message and you continue then, so don't wait or check on it. agent: an id or @handle. task: what to do and the context it needs (it doesn't see this chat). reply: false to hand it over without hearing back. A task can't pass work to itself again.",
   inputSchema: { properties: { agent: { type: "string" }, task: { type: "string" }, reply: { type: "boolean" } }, required: ["agent", "task"] },
+  writes: false
+} as const
+// Spec 035 FR-1.2: a teammate woken by a hand-off with nothing for it (only a thanks, or work another teammate
+// already covered) ends its turn without a reply. Offered only on chained turns (depth > 0): a person's own message
+// always gets an answer.
+export const PASS_TOOL = {
+  name: PASS_TOOL_NAME,
+  description:
+    "A teammate's message woke you but asks nothing of you (it only thanks or mentions you, or someone already did the work). Call this and end your turn without writing anything: no reply is shown. Never use it when you were asked to do or answer something.",
+  inputSchema: { properties: { reason: { type: "string" } } },
   writes: false
 } as const
 // The agent's plan on the board of its chat (spec 027): the items it names are tasks, created, retitled or closed here.
@@ -258,7 +268,7 @@ export const findAgent = (all: ReadonlyArray<Agent>, ref: unknown): Agent | unde
 // The agents visible from a chat: the global ones and those of its project.
 export const visibleTo = (all: ReadonlyArray<Agent>, projectId: string | null) => all.filter((a) => isTeammate(a) && (a.projectId === null || a.projectId === projectId))
 
-export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => boolean) =>
+export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => boolean, inChat: (id: string) => boolean) =>
   JSON.stringify(
     agents.map((a) => ({
       id: a.id,
@@ -269,7 +279,9 @@ export const listText = (agents: ReadonlyArray<Agent>, working: (id: string) => 
       model: a.model,
       access: a.access,
       scope: a.projectId ? "project" : "global",
-      working: working(a.id)
+      working: working(a.id),
+      // Only agents in this chat can receive work (zorel_start_task refuses the others).
+      inChat: inChat(a.id)
     })),
     null,
     2
