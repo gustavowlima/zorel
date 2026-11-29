@@ -123,6 +123,11 @@ export const chats = sqliteTable("chats", {
   // The chat a task came from, for good (taskOf clears when the result goes back): the task lives under it (its
   // drawer), not as a chat of its own in the list.
   parentId: text("parent_id").references((): AnySQLiteColumn => chats.id, { onDelete: "set null" }),
+  // The hand-off chain since the person's last message (runtime.ts chain): chained turns queued, rounds in a row with
+  // no progress, and when it started (work closed as done after it is a repeat). Here, not in memory: a restart keeps it.
+  chainSpent: integer("chain_spent").notNull().default(0),
+  chainStall: integer("chain_stall").notNull().default(0),
+  chainSince: integer("chain_since").notNull().default(0),
   createdAt: integer("created_at").notNull()
 })
 
@@ -189,6 +194,7 @@ export const messages = sqliteTable(
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     durationMs: integer("duration_ms"), // how long the turn took (the chat's turn summary)
+    roundOf: text("round_of"), // spec 035: the asker's turn when this reply answered in a round of hand-offs
     outside: integer({ mode: "boolean" }).notNull().default(false), // text from outside (webhook, watch): never learned without review
     authorPersonId: text("author_person_id"), // spec 030: the person who wrote a user message in a shared channel; null: an agent, or before people existed
     at: integer().notNull()
@@ -311,6 +317,8 @@ export const turns = sqliteTable(
     depth: integer().notNull().default(0), // consecutive agent replies without a message from you
     route: integer({ mode: "boolean" }).notNull().default(false), // who answers is picked (router.ts) when it starts
     routeTeamId: text("route_team_id"), // routed among this team's members (an @team call); null: the chat's members
+    // Spec 035 FR-1.4: why the router picked this agent ("its remit", or "fallback: …" when it couldn't decide); null: not routed.
+    routeNote: text("route_note"),
     outside: integer({ mode: "boolean" }).notNull().default(false), // started by outside text (webhook, watch) or handed off from it: runs at "ask"
     personId: text("person_id"), // whose message started it (spec 014): their personal memory and browser logins; null: the chat's owner
     createdAt: integer("created_at").notNull(),
@@ -327,9 +335,16 @@ export const turns = sqliteTable(
     // Workspace checkpoints (git trees in Zorel's shadow repo of the project): before and after the turn.
     cost: real(), // estimated USD at the time (ARCHITECTURE §10.2)
     treeBefore: text("tree_before"),
-    treeAfter: text("tree_after")
+    treeAfter: text("tree_after"),
+    // A round of hand-offs by mention (runtime.ts chain). On a teammate's turn: the asker's turn that opened the
+    // round, and the task the hand-off opened. On the asker's turn: the round's state (open, covered when a teammate
+    // already called the asker back, closed once every teammate answered) and whether an answer made progress.
+    roundOf: text("round_of"),
+    taskId: text("task_id"),
+    roundState: text("round_state", { enum: ["open", "covered", "closed"] }),
+    roundProgress: integer("round_progress", { mode: "boolean" }).notNull().default(false)
   },
-  (t) => [index("turns_by_chat").on(t.chatId, t.state, t.createdAt)]
+  (t) => [index("turns_by_chat").on(t.chatId, t.state, t.createdAt), index("turns_by_round").on(t.roundOf)]
 )
 
 export const steps = sqliteTable(
@@ -350,6 +365,28 @@ export const steps = sqliteTable(
     line: integer(), // the line an edit starts at, when the engine knows it; null otherwise
   },
   (t) => [index("steps_by_turn").on(t.turnId, t.startedAt)]
+)
+
+// Spec 035: each model request inside a turn, timed by the runtime from the engine's `call` events. estimated: the
+// engine can't tell requests apart, so the row is the whole turn.
+export const modelCalls = sqliteTable(
+  "model_calls",
+  {
+    id: text().primaryKey(),
+    turnId: text("turn_id").notNull().references(() => turns.id, { onDelete: "cascade" }),
+    seq: integer().notNull(),
+    model: text().notNull(),
+    accountId: text("account_id"),
+    startedAt: integer("started_at").notNull(),
+    firstTokenAt: integer("first_token_at"),
+    endedAt: integer("ended_at").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cachedTokens: integer("cached_tokens").notNull().default(0),
+    cost: real(),
+    estimated: integer({ mode: "boolean" }).notNull().default(false)
+  },
+  (t) => [index("model_calls_by_turn").on(t.turnId, t.seq)]
 )
 
 export const approvals = sqliteTable(

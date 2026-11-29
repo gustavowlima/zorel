@@ -19,3 +19,13 @@ export function taskTitle(task: string): string {
   const line = (task.split(/\r?\n/).find((l) => l.trim()) ?? "").replace(/\s+/g, " ").trim()
   return line.length <= TASK_TITLE_MAX ? line : `${line.slice(0, TASK_TITLE_MAX - 1)}…`
 }
+
+// The same work asked again: equal titles, ignoring case and extra spaces.
+const normalizeWork = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim()
+export const sameWork = (a: string, b: string) => normalizeWork(a) === normalizeWork(b)
+
+// A hand-off by mention: its title is the words after the @handle, without the punctuation that joins them.
+export function mentionTitle(after: string): string {
+  return taskTitle(after.replace(/^[\s,:;.\-–—]+/, ""))
+}
+

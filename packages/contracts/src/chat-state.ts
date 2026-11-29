@@ -1,6 +1,6 @@
 // One chat as a screen draws it: its event stream (snapshot first, then live events) folded into a view state. Pure,
 // so the web and the phone fold the same way; reconnecting subscribes again and the next snapshot replaces the state.
-import type { Approval, ApprovalOutcome, ChatEvent, ChatStatus, WorkStep } from "./events.ts"
+import type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus, WorkStep } from "./events.ts"
 import type { Message, Switch } from "./index.ts"
 
 // What a turn is thinking (the engine's reasoning words, when it shows them): the words so far, whether it thinks now
@@ -26,7 +26,7 @@ export interface LiveTurn {
 const quiet: Thinking = { text: "", now: false, since: 0, took: 0 }
 // Things that happen between messages and aren't stored as messages (this session only).
 export type Note =
-  | { readonly at: number; readonly kind: "handoff"; readonly from: string | null; readonly to: ReadonlyArray<string>; readonly via: "mention" | "send_message" | "start_task" | "reply" | "limit" | "route"; readonly reason?: string | undefined }
+  | { readonly at: number; readonly kind: "handoff"; readonly from: string | null; readonly to: ReadonlyArray<string>; readonly via: "mention" | "send_message" | "start_task" | "reply" | "limit" | "route"; readonly reason?: string | undefined; readonly stop?: ChainStop | undefined }
   // What an agent set to "saves on its own" kept after the chat, with the ids to undo it.
   | { readonly at: number; readonly kind: "remembered"; readonly memories: ReadonlyArray<{ readonly id: string; readonly scope: string; readonly text: string }> }
   // A failover move in the running turn; once the reply is saved, the message carries it instead.
@@ -50,6 +50,14 @@ export interface ChatState {
 }
 
 export const emptyChat: ChatState = { ready: false, messages: [], pending: 0, lives: [], approvals: [], receipts: [], notes: [], status: null }
+
+// The agents whose turns run in a chat now. With two or more, the status lists them in agentIds; with one, it names
+// it as agentId. A client hides an agent's copy (spec 016) while that agent works, and shows it once its turn ends.
+export const workingAgents = (status: ChatStatus | null): ReadonlyArray<string> => {
+  if (status?.state !== "running" && status?.state !== "waiting") return []
+  if (status.agentIds?.length) return status.agentIds
+  return status.agentId ? [status.agentId] : []
+}
 
 // One live reply changed (by its turn); the others stay as they are.
 const onLive = (s: ChatState, turnId: string, f: (live: LiveTurn) => LiveTurn): ChatState =>
@@ -110,7 +118,7 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
       return { ...s, approvals: s.approvals.filter((a) => a.id !== e.approvalId), receipts: approval ? [...s.receipts, { approval, outcome: e.outcome, reason: e.reason }] : s.receipts }
     }
     case "handoff":
-      return { ...s, notes: [...s.notes, { at: now(), kind: "handoff", from: e.from, to: e.to, via: e.via, reason: e.reason }] }
+      return { ...s, notes: [...s.notes, { at: now(), kind: "handoff", from: e.from, to: e.to, via: e.via, reason: e.reason, stop: e.stop }] }
     case "remembered":
       return { ...s, notes: [...s.notes, { at: now(), kind: "remembered", memories: e.memories }] }
     case "failover":

@@ -140,6 +140,11 @@ export type ChatStatus = typeof ChatStatus.Type
 
 // ---------- chat events ----------
 
+// Why a chain of hand-offs stopped (spec 035): a repeat of open or done work, rounds with no progress, an agent giving
+// the same answer, two hours without you, the turn budget, or names past the mention cap.
+export const ChainStop = Schema.Literals(["repeat", "stall", "same", "time", "budget", "mentions"])
+export type ChainStop = typeof ChainStop.Type
+
 const ChatSnapshot = Schema.Struct({
   messages: Schema.Array(Message), // since the summary
   turns: Schema.Array(Turn), // in progress and queued
@@ -161,7 +166,9 @@ export const ChatEvent = Schema.TaggedUnion({
   approval: { approval: Approval },
   "approval-resolved": { approvalId: Id, outcome: ApprovalOutcome, reason: Schema.NullOr(Schema.String), by: Schema.Literals(["user", "rule", "expiry"]) },
   // reply: back to the agent that handed the work over; limit: the chain stopped; route: picked by the router (reason).
-  handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String) },
+  // via "limit": `stop` says why the chain stopped and `to` who it held back (Continue calls them again); "route":
+  // `reason` is the router's words.
+  handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String), stop: Schema.optional(ChainStop) },
   failover: { turnId: Id, switch: Switch }, // the turn moves to the next alternative; its partial text is dropped
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.

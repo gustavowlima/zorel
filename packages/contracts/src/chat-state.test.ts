@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
-import { emptyChat, reduceChat } from "./chat-state.ts"
+import { emptyChat, reduceChat, workingAgents } from "./chat-state.ts"
 import type { ChatEvent, ChatStatus, Turn, WorkStep } from "./events.ts"
 import type { Message } from "./index.ts"
 
 const now = () => 1000
 const status = (state: ChatStatus["state"]): ChatStatus => ({ chatId: "c1", state, agentId: "a1", label: "", unread: false, updatedAt: 0 })
 const turn = (id: string, state: Turn["state"] = "running"): Turn => ({ id, chatId: "c1", agentId: "a1", model: "m", accountId: null, clientId: null, state, startedAt: 5, endedAt: null, firstTokenAt: null, error: null, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 } })
-const message = (id: string, role: Message["role"], text: string): Message => ({ id, chatId: "c1", role, agentId: role === "assistant" ? "a1" : null, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
+const message = (id: string, role: Message["role"], text: string): Message => ({ id, chatId: "c1", role, agentId: role === "assistant" ? "a1" : null, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, roundOf: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
 const step = (id: string, turnId: string, status: WorkStep["status"] = "running"): WorkStep => ({ id, turnId, kind: "read", title: "Read a.ts", detail: "a.ts", tool: null, files: [], status, startedAt: 0, durationMs: null, changes: [], output: "" })
 const fold = (events: ReadonlyArray<ChatEvent>) => events.reduce((s, e) => reduceChat(s, e, now), emptyChat)
 const snapshot = (over: Partial<Extract<ChatEvent, { _tag: "snapshot" }>["snapshot"]> = {}): ChatEvent => ({
@@ -70,4 +70,16 @@ test("stopped and failed replies keep what was written; a failover drops it; idl
   expect(stopped.notes).toEqual([])
   const busy = fold([snapshot({ turns: [turn("t1", "queued"), turn("t2", "queued")] })])
   expect(reduceChat(busy, { _tag: "status", status: status("idle") }, now).pending).toBe(0)
+})
+
+// A copy (spec 016) is hidden while its agent's turn runs: the status says who is at work.
+test("workingAgents: the agents at work now, from the status", () => {
+  const at = (over: Partial<ChatStatus>): ChatStatus => ({ ...status("running"), ...over })
+  expect(workingAgents(null)).toEqual([])
+  expect(workingAgents(at({ state: "idle", agentId: null }))).toEqual([])
+  expect(workingAgents(at({ state: "failed" }))).toEqual([])
+  expect(workingAgents(at({ state: "running", agentId: null }))).toEqual([])
+  expect(workingAgents(at({ state: "running", agentId: "a1" }))).toEqual(["a1"])
+  expect(workingAgents(at({ state: "waiting", agentId: "a1" }))).toEqual(["a1"])
+  expect(workingAgents(at({ state: "running", agentId: "a1", agentIds: ["a1", "a2"] }))).toEqual(["a1", "a2"])
 })

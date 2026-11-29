@@ -86,6 +86,9 @@ export type EngineEvent =
   | { readonly type: "done"; readonly usage: Usage }
   // The turn's tokens so far (engines that report them while it runs: Claude, Codex), for a reply's token limit.
   | { readonly type: "usage"; readonly usage: Usage }
+  // Spec 035: one model request inside the turn ended, with its own tokens (Claude: each assistant message; Codex:
+  // each token-usage update). The runtime times it; engines that can't tell requests apart never send it.
+  | { readonly type: "call"; readonly usage: Usage }
   | { readonly type: "error"; readonly message: string; readonly failure?: EngineFailure | undefined }
   // A limit reading of the account the session runs on (Claude rate_limit_event, Codex account/rateLimits).
   | { readonly type: "limits"; readonly windows: ReadonlyArray<AccountWindow> }
@@ -178,11 +181,14 @@ const COMPAT: Record<string, () => string> = {
   lmstudio: () => process.env.LMSTUDIO_URL ?? "http://localhost:1234/v1"
 }
 
+// cheap: the small model for the app's own quick calls (routing, consolidation); none: the chat's own model.
+// ponytail: names pinned by hand (Codex catalog and OpenAI docs, 2026-11-26); a renamed model fails the call and
+// routing falls back to the lead. Read the provider's model list when that starts to bite.
 export const PROVIDERS: Record<string, Provider> = {
   "claude-cli": { kind: "subscription", hint: "Claude Code logado (claude auth login)", suggestions: ["sonnet", "opus", "haiku"], bin: "claude", cheap: "haiku" },
-  "codex-cli": { kind: "subscription", hint: "Codex signed in (codex login); 'default' uses its default model", suggestions: ["default"], bin: "codex" },
+  "codex-cli": { kind: "subscription", hint: "Codex signed in (codex login); 'default' uses its default model", suggestions: ["default"], bin: "codex", cheap: "gpt-6.1-terra" },
   anthropic: { kind: "api", hint: "ANTHROPIC_API_KEY", suggestions: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"], key: "ANTHROPIC_API_KEY", cheap: "claude-haiku-5-5" },
-  openai: { kind: "api", hint: "OPENAI_API_KEY (OPENAI_BASE_URL opcional)", suggestions: [], key: "OPENAI_API_KEY" },
+  openai: { kind: "api", hint: "OPENAI_API_KEY (OPENAI_BASE_URL opcional)", suggestions: [], key: "OPENAI_API_KEY", cheap: "gpt-6-luna" },
   openrouter: { kind: "api", hint: "OPENROUTER_API_KEY", suggestions: [], key: "OPENROUTER_API_KEY" },
   // ACP agents (phase 5): any CLI that speaks the Agent Client Protocol, through one adapter (engines/acp.ts).
   "gemini-cli": { kind: "subscription", hint: "Gemini CLI logado (gemini, then sign in)", suggestions: ["default", "gemini-2.5-pro", "gemini-2.5-flash"], bin: "gemini", cheap: "gemini-2.5-flash" },

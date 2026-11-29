@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Semaphore } from "effect"
 import { migrationsDir, prepare } from "./migrate.ts"
 import type { EntityType, Mapped } from "./context.ts"
 import { fileTitle, hashOf, markdownFiles, pageText, parsePageText, readText, removeFile, slugOf, titleOfFile, writeAtomic } from "./page-files.ts"
-import { projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chatPeople, chats, devices, mcpServers, memories, messages, preferences, projects, providerAccounts, signals, steps, suggestions, turns, tasks } from "./schema.ts"
+import { modelCalls, projectMembers, type AgentProfile, type ApprovalWords, agents, agentTeamMembers, agentTeams, agentVersions, entities, entityLinks, memoryEntities, memoryVersions, relations, pages, pageVersions, routineRuns, routineRunSteps, routineVersions, routines, approvals, attachments, auditEvents, chatMembers, chatPeople, chats, devices, mcpServers, memories, messages, preferences, projects, providerAccounts, signals, steps, suggestions, turns, tasks } from "./schema.ts"
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({
@@ -880,6 +880,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     setTaskChat: (id: string, taskChatId: string) =>
       orDie(db.update(tasks).set({ taskChatId, updatedAt: now() }).where(and(eq(tasks.id, id), isNull(tasks.taskChatId))).returning({ id: tasks.id }).pipe(Effect.map((rows) => rows.length > 0))),
     setTaskTitle: (id: string, title: string) => orDie(db.update(tasks).set({ title, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
+    // A hand-off by mention reports on its own task (it has no task chat to report from): partial or blocked, task open.
+    setTaskOutcome: (id: string, outcome: "partial" | "blocked") => orDie(db.update(tasks).set({ outcome, updatedAt: now() }).where(eq(tasks.id, id)).pipe(Effect.asVoid)),
     // The person closes a task ("done" or "dropped") or reopens it (null). The last report's outcome stays.
     setTaskClosed: (id: string, closed: "done" | "dropped" | null) =>
       orDie(
@@ -956,7 +958,7 @@ export const repository = (db: Db, pagesDir?: string) => {
       ),
     // attachmentIds: files uploaded to this chat beforehand; linked to the message here.
     addMessage: (
-      input: Omit<Message, "id" | "at" | "attachments" | "switches" | "turnId" | "changes" | "revertedAt" | "accountId" | "cost" | "durationMs"> & {
+      input: Omit<Message, "id" | "at" | "attachments" | "switches" | "turnId" | "changes" | "revertedAt" | "accountId" | "cost" | "durationMs" | "roundOf"> & {
         durationMs?: number | null | undefined
         attachmentIds?: ReadonlyArray<string> | undefined
         switches?: ReadonlyArray<Switch> | undefined
@@ -965,11 +967,12 @@ export const repository = (db: Db, pagesDir?: string) => {
         accountId?: string | null | undefined
         cost?: number | null | undefined
         outside?: boolean | undefined // text from outside (spec 011): kept on the row, not sent to the client
+        roundOf?: string | null | undefined
       }
     ) =>
       Effect.gen(function* () {
-        const { attachmentIds = [], switches = [], turnId = null, changes = [], accountId = null, cost = null, durationMs = null, outside = false, ...rest } = input
-        const base = { id: crypto.randomUUID(), ...rest, switches, turnId, changes, accountId, cost, durationMs, revertedAt: null, at: now() }
+        const { attachmentIds = [], switches = [], turnId = null, changes = [], accountId = null, cost = null, durationMs = null, outside = false, roundOf = null, ...rest } = input
+        const base = { id: crypto.randomUUID(), ...rest, switches, turnId, changes, accountId, cost, durationMs, roundOf, revertedAt: null, at: now() }
         yield* db.insert(messages).values({ ...base, steps: JSON.stringify(base.steps), outside })
         let files: Attachment[] = []
         if (attachmentIds.length) {
@@ -1352,10 +1355,73 @@ export const repository = (db: Db, pagesDir?: string) => {
     turnRow: (id: string) => orDie(db.select().from(turns).where(eq(turns.id, id)).pipe(Effect.map(first))),
     turnByClientId: (clientId: string) => orDie(db.select().from(turns).where(eq(turns.clientId, clientId)).pipe(Effect.map(first))),
     // route: the agent is picked (router.ts) when the turn starts; agentId is the fallback (the lead).
-    retargetTurn: (id: string, to: { agentId: string; model: string; accountId: string | null }) =>
+    retargetTurn: (id: string, to: { agentId: string; model: string; accountId: string | null; routeNote: string }) =>
       orDie(db.update(turns).set({ ...to, route: false, routeTeamId: null }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
-    enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null }) =>
+    enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null; roundOf?: string | null; taskId?: string | null }) =>
       orDie(db.insert(turns).values({ id: crypto.randomUUID(), ...input, state: "queued", createdAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
+    addModelCalls: (rows: ReadonlyArray<Omit<typeof modelCalls.$inferInsert, "id">>) =>
+      rows.length ? orDie(db.insert(modelCalls).values(rows.map((r) => ({ id: crypto.randomUUID(), ...r }))).pipe(Effect.asVoid)) : Effect.void,
+    // A round's turns: the asker's and every teammate's that answered in it.
+    roundTurns: (askerTurnId: string) => orDie(db.select().from(turns).where(or(eq(turns.id, askerTurnId), eq(turns.roundOf, askerTurnId)))),
+    modelCallsOf: (turnIds: ReadonlyArray<string>) =>
+      turnIds.length ? orDie(db.select().from(modelCalls).where(inArray(modelCalls.turnId, [...turnIds])).orderBy(asc(modelCalls.turnId), asc(modelCalls.seq))) : Effect.succeed([]),
+    // ---------- the hand-off chain (runtime.ts chain) ----------
+    chainOf: (chatId: string) =>
+      orDie(db.select({ spent: chats.chainSpent, stall: chats.chainStall, since: chats.chainSince }).from(chats).where(eq(chats.id, chatId)).pipe(Effect.map((r) => r[0] ?? { spent: 0, stall: 0, since: 0 }))),
+    // A chained turn: queued and counted against the chain's budget in one write.
+    enqueueChained: (input: { chatId: string; agentId: string; model: string; accountId: string | null; depth: number; outside: boolean; personId: string | null; route?: boolean; routeTeamId?: string | null; roundOf?: string | null; taskId?: string | null }) =>
+      orDie(
+        db.transaction((tx) =>
+          Effect.gen(function* () {
+            yield* tx.update(chats).set({ chainSpent: sql`${chats.chainSpent} + 1` }).where(eq(chats.id, input.chatId))
+            return (yield* tx.insert(turns).values({ id: crypto.randomUUID(), ...input, clientId: null, state: "queued", createdAt: now() }).returning())[0]!
+          })
+        )
+      ),
+    // New work in the chain (not in a round): the stall count starts again.
+    chainProgress: (chatId: string) => orDie(db.update(chats).set({ chainStall: 0 }).where(eq(chats.id, chatId)).pipe(Effect.asVoid)),
+    // A round closed: no progress in it adds one to the stall count, progress clears it (one write: rounds closing
+    // together never lose a count).
+    chainRoundClosed: (chatId: string, progress: boolean) =>
+      orDie(db.update(chats).set({ chainStall: progress ? 0 : sql`${chats.chainStall} + 1` }).where(eq(chats.id, chatId)).pipe(Effect.asVoid)),
+    // An agent's last n replies in a chat, oldest first.
+    lastReplies: (chatId: string, agentId: string, n: number) =>
+      orDie(
+        db.select({ text: messages.text }).from(messages).where(and(eq(messages.chatId, chatId), eq(messages.agentId, agentId), eq(messages.role, "assistant"))).orderBy(desc(messages.at)).limit(n)
+          .pipe(Effect.map((r) => r.map((x) => x.text).reverse()))
+      ),
+    // Your message: the chain's budget and stall count start again.
+    chainReset: (chatId: string) => orDie(db.update(chats).set({ chainSpent: 0, chainStall: 0, chainSince: now() }).where(eq(chats.id, chatId)).pipe(Effect.asVoid)),
+    openRound: (turnId: string) => orDie(db.update(turns).set({ roundState: "open" }).where(eq(turns.id, turnId)).pipe(Effect.asVoid)),
+    coverRound: (turnId: string) => orDie(db.update(turns).set({ roundState: "covered" }).where(and(eq(turns.id, turnId), eq(turns.roundState, "open"))).pipe(Effect.asVoid)),
+    roundProgress: (turnId: string) => orDie(db.update(turns).set({ roundProgress: true }).where(eq(turns.id, turnId)).pipe(Effect.asVoid)),
+    // The round's teammates still to answer (queued or running), other than `except`.
+    roundPending: (turnId: string, except: string) =>
+      orDie(db.select({ agentId: turns.agentId }).from(turns).where(and(eq(turns.roundOf, turnId), ne(turns.id, except), inArray(turns.state, ["queued", "running"])))),
+    // Closes a round once: of turns ending together, one wins. covered: a teammate already called the asker back.
+    closeRound: (turnId: string) =>
+      orDie(
+        Effect.gen(function* () {
+          for (const state of ["open", "covered"] as const) {
+            const hit = first(yield* db.update(turns).set({ roundState: "closed" }).where(and(eq(turns.id, turnId), eq(turns.roundState, state))).returning())
+            if (hit) return { covered: state === "covered", progress: hit.roundProgress }
+          }
+          return undefined
+        })
+      ),
+    // The rounds of a chat still waiting on teammates: the asker and who it waits for.
+    openRounds: (chatId: string) =>
+      orDie(
+        Effect.gen(function* () {
+          const askers = yield* db.select({ id: turns.id, agentId: turns.agentId }).from(turns).where(and(eq(turns.chatId, chatId), inArray(turns.roundState, ["open", "covered"])))
+          if (!askers.length) return []
+          const on = yield* db.select({ roundOf: turns.roundOf, agentId: turns.agentId }).from(turns).where(and(inArray(turns.roundOf, askers.map((a) => a.id)), inArray(turns.state, ["queued", "running"])))
+          return askers.flatMap((a) => {
+            const ids = on.filter((t) => t.roundOf === a.id && t.agentId).map((t) => t.agentId!)
+            return a.agentId && ids.length ? [{ agentId: a.agentId, on: ids }] : []
+          })
+        })
+      ),
     // ---------- who sees what (spec 014) ----------
     // A chat's owner and project, for the visibility checks (not part of the Chat contract: the server decides).
     // What decides who sees a chat (visibility.ts): its project, its creator, and for a shared channel its people.

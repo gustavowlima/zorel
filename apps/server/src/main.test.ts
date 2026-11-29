@@ -67,7 +67,16 @@ const mcp = Bun.serve({
 
 // ---------- fake engine ----------
 const turns: Turn[] = []
-const mentionNext = new Map<string, string>() // reply text per agent name (to test handoff)
+const mentionNext = new Map<string, string>() // reply text per agent name, once (to test handoff)
+const mentionAlways = new Map<string, string>() // ...every time (a ping-pong)
+const replyOf = (me: string | undefined) => {
+  if (!me) return undefined
+  const always = mentionAlways.get(me)
+  if (always) return always
+  const once = mentionNext.get(me)
+  mentionNext.delete(me)
+  return once
+}
 let routeNext = "" // the router's answer (empty: the fake echoes, which names no one: the fallback)
 let triageNext = '{"act": false, "why": "nothing to do"}' // the cheap check's answer for routines that look first (spec 012)
 let manyMemories = 0 // > 0: the fake consolidation proposes this many user memories
@@ -105,7 +114,7 @@ const FakeEngines = Layer.succeed(Engines, {
       return Stream.fromEffect(Effect.promise(() => useTool(t, tool, call?.[2] ? JSON.parse(call[2]) : { q: "deploy" }))).pipe(
         Stream.flatMap((r) => Stream.make<EngineEvent[]>({ type: "text", delta: `${r.listed.filter((n) => !zorelOwn(n)).join(",")} => ${r.text}` }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } }))
       )
-    return Stream.make<EngineEvent[]>({ type: "text", delta: (me && mentionNext.get(me)) || `echo: ${last}` }, { type: "done", usage: { inputTokens: 10, outputTokens: 3 } })
+    return Stream.make<EngineEvent[]>({ type: "text", delta: replyOf(me) || `echo: ${last}` }, { type: "done", usage: { inputTokens: 10, outputTokens: 3 } })
   }
 })
 
@@ -277,18 +286,31 @@ test("channel: an @mention picks who answers; an agent hands off by mentioning a
   expect(turns.at(-1)!.system).toContain("@leo (Leo)")
 
   // direct mention: Leo with his model; Leo hands off to @nico, who sees Leo's line with his name; once Nico
-  // answers, Leo gets the wrap-up turn (and his scripted reply mentioning Nico again stops at the hop limit)
+  // answers, Leo gets the wrap-up turn (his reply there names no one)
+  mentionAlways.set("Nico", "Looking into it.") // names no one: the fake would otherwise echo Leo's @nico back
   mentionNext.set("Leo", "found the bug, @nico can you review?")
   r = await send(chat.id, { text: "@leo look into the error" })
   expect(dones(r.events).map((m) => [m.agentId, m.model])).toEqual([[leo.id, "codex-cli/default"], [nico.id, "ollama/llama3"], [leo.id, "codex-cli/default"]])
-  expect(turns.at(-2)!.messages.at(-1)).toMatchObject({ role: "user", text: "[Leo]\nfound the bug, @nico can you review?" })
-  expect(turns.at(-1)!.messages.at(-1)!.text).toStartWith("[Nico]")
+  expect(turns.at(-2)!.messages.at(-1)).toMatchObject({ role: "user", text: "[Leo · teammate]\nfound the bug, @nico can you review?" })
+  expect(turns.at(-1)!.messages.at(-1)!.text).toStartWith("[Nico · teammate]")
 
-  // ping-pong stops at the limit
-  mentionNext.set("Nico", "@leo again")
-  mentionNext.set("Leo", "@nico again")
+  // Spec 035: Nico's trace is the round: Leo's turn that asked and Nico's answer in it, with each turn's model calls.
+  const nicoTurn = dones(r.events)[1]!.turnId!
+  const trace = await api((c) => c.chats.trace({ params: { id: nicoTurn } }))
+  expect(trace.turns.map((t) => [t.agentId, t.askedBy === null ? "asker" : "asked"])).toEqual([[leo.id, "asker"], [nico.id, "asked"]])
+  expect(trace.modelCalls).toBe(trace.turns.reduce((n, t) => n + t.calls.length, 0))
+  expect(trace.durationMs).toBeGreaterThanOrEqual(0)
+  // The answer in the round names the asker's turn, so clients put the round's replies together.
+  expect(dones(r.events).map((m) => m.roundOf ?? null)).toEqual([null, dones(r.events)[0]!.turnId, null])
+
+  // ping-pong: each one asks the other again with the same words. The first ask closes as done, so asking it again is a
+  // repeat of closed work: the chain stops there, and the chat says why.
+  mentionAlways.set("Nico", "@leo again")
+  mentionAlways.set("Leo", "@nico again")
   r = await send(chat.id, { text: "@leo go" })
-  expect(dones(r.events)).toHaveLength(3) // Leo → Nico → Leo and stops
+  expect(r.events.flatMap((e) => (e._tag === "handoff" && e.via === "limit" ? [e.stop] : []))).toEqual(["repeat"])
+  expect(dones(r.events).map((m) => m.agentId)).toEqual([leo.id, nico.id, leo.id]) // Leo asks, Nico asks back, Leo's ask repeats
+  mentionAlways.clear()
   mentionNext.clear()
 })
 
@@ -1574,9 +1596,10 @@ test("model choice: a new chat is automatic; picking a model pins it, Automatic 
 
 // Spec 027: the tasks API. Nothing is open at the start; an unknown task answers as missing; a close that isn't
 // "done", "dropped" or null is refused.
-test("tasks API: the list is empty to start, a task that isn't there is missing, and only the two closings and null are accepted", async () => {
-  expect(await api((c) => c.tasks.list({ query: { open: "1" } }))).toEqual([])
-  expect(await api((c) => c.tasks.list({ query: { open: "0", limit: 5 } }))).toEqual([])
+test("tasks API: the open list has only open tasks, the closed list only closed ones, a task that isn't there is missing, and only the two closings and null are accepted", async () => {
+  // (other tests in this file make tasks too, so this checks what each list holds, not how many there are)
+  expect((await api((c) => c.tasks.list({ query: { open: "1" } }))).every((t) => t.closed === null)).toBe(true)
+  expect((await api((c) => c.tasks.list({ query: { open: "0", limit: 5 } }))).every((t) => t.closed !== null)).toBe(true)
   const missing = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "done" }) })
   expect(missing.status).toBe(404)
   const bad = await fetch(`${base}/api/tasks/nope`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ closed: "partial" }) })

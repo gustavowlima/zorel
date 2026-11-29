@@ -1,31 +1,32 @@
 // Turn runtime (ARCHITECTURE §5): per-chat queue in the database, one turn at a time, live events per chat.
 // The turn doesn't depend on the client: closing the tab stops nothing; reconnect = subscribe again (snapshot + events).
-// Chaining: a reply that mentions another member queues that member's turn (up to MAX_DEPTH without a message from you).
+// Chaining: a reply that mentions another member queues that member's turn (see chain: repeats, stalls and the budget stop it).
 import { APPROVAL_MS } from "./engines/session.ts"
-import { type Access, type Agent, type Chat, type Effort, type FailoverTarget, type FailureReason, type FileChange, MAX_RUNNING_DEFAULT, type Memory, type Step, type Switch } from "@zorel/contracts"
-import { type AgentOverride, type Approval, ApprovalNotFound, type ApprovalOutcome, type ChatEvent, ChatNeedsAgent, ChatNotFound, type ChatStatus, ErrorCode, type ProposalOf, type Turn, type WorkStep } from "@zorel/contracts/events"
+import { type Access, type Agent, type Chat, type Effort, type FailoverTarget, type FailureReason, type FileChange, MAX_RUNNING_DEFAULT, PASS_TOOL_NAME, type Memory, type Step, type Switch } from "@zorel/contracts"
+import { type AgentOverride, type Approval, ApprovalNotFound, type ChainStop, type ApprovalOutcome, type ChatEvent, ChatNeedsAgent, ChatNotFound, type ChatStatus, ErrorCode, type ProposalOf, type Turn, type WorkStep } from "@zorel/contracts/events"
 import { Cause, Context, Deferred, Duration, Effect, Fiber, Layer, PubSub, Schedule, Stream } from "effect"
 import { Accounts } from "./accounts.ts"
 import { ask, Busy, consolidate, DataDir, knownNames, mapEarlierFacts, members, NotFound, pinBudget, prepare } from "./chat.ts"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "./router.ts"
 import { activeMembers, teamsIn } from "./agent-teams.ts"
-import { grounded, handleOf, mappedOf, MAX_DEPTH, memoryNote, mentioned, mentionedTeams, pinned, readPage, scopesOf, sectionOf, similar, snippet } from "./context.ts"
+import { closeRoundPlan, MAX_MENTIONS, planChain, SAME_STOP } from "./chain.ts"
+import { afterMention, grounded, handleOf, mappedOf, memoryNote, mentioned, mentionedTeams, pinned, readPage, scopesOf, sectionOf, similar, snippet } from "./context.ts"
 import { type AccountRow, normalize, Store, type Repository, type TurnRow } from "./db.ts"
 import { answerSetting } from "./chat-model.ts"
 import { accountOwner, ownedStore } from "./visibility.ts"
 import { hasCredential } from "./observability.ts"
 import { type ApprovalAbout, describe } from "./approval-words.ts"
 import { tasksChanged } from "./changes.ts"
-import { reportOutcome, TASK_SHAPE, taskTitle } from "./tasks.ts"
+import { reportOutcome, sameWork, TASK_SHAPE, taskTitle } from "./tasks.ts"
 import { notifyPerson } from "./push.ts"
-import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools } from "./engines.ts"
+import { engineLabel, type EngineFailure, Engines, isImage, type NativeStep, splitModel, transcript, type Turn as EngineTurn, type EngineEvent, type TurnTools, type Usage } from "./engines.ts"
 import type { Approver, EngineSession, NativeApproval } from "#server/engines/session.ts"
 import { Pricing } from "./pricing.ts"
 import { Actions, Audit, changed } from "./audit.ts"
 import { BrowserService, profileOf } from "./browser.ts"
 import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "./browser-tools.ts"
 import { cardText, TOO_LARGE } from "./engines/policy.ts"
-import { ASK_TOOL, createInputs, findAgent, TASK_BOARD_TOOL, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
+import { ASK_TOOL, createInputs, findAgent, TASK_BOARD_TOOL, effectiveAccess, KNOWLEDGE_TOOLS, listText, MAX_OPEN_TASKS, MAX_TASK_DEPTH, MEMORY_TOOL, narrower, proposalText, readText, READ_RESULT_TOOL, REMEMBER_TOOL, staleWrite, FIND_TOOLS_TOOL, USE_TOOL_TOOL, MCP_DEFER_CHARS, findTools, ROUTINES_TOOL, SKILL_TOOLS, TASK_TOOL, PASS_TOOL, TEAM_TOOLS, withheldTools, updateInput, visibleTo, withOverride, GUIDE_TOOL, ZOREL_TOOLS } from "./team.ts"
 import ZOREL_GUIDE from "./zorel-guide.md" with { type: "text" }
 import { createRoutineFor, nextRun } from "./schedule.ts"
 import { canSandbox, claudeCommands, commandOf } from "./engines/claude-sdk.ts"
@@ -43,9 +44,8 @@ import { freePort, outputTail, PREVIEW_TOOL, previewFolder, previewKey, previewL
 import { managerOf, scriptsOf, shellAlive, startShell } from "./terminals.ts"
 import { compact, exposedName, guarded, type GatewayHandle, NO_TOOLS, readResult, resultText, textResult, Tools, type Session, type ToolDef } from "./tools.ts"
 import { asMemory, picked, readSkill } from "./file-skills.ts"
-import { type AccessAsk, accessChange, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, sitesNote, withAlways } from "./permissions.ts"
+import { type AccessAsk, accessChange, reachOf, browserRoute, mcpRoute, permissionsOf, REQUEST_ACCESS_TOOL, sitesNote, withAlways } from "./permissions.ts"
 
-const MAX_MENTIONS = 3
 export const MAX_RUNNING_KEY = "maxRunning"
 // The preference as stored ("" or absent: the default); never negative.
 export const parseMaxRunning = (stored: string | undefined | null): number => {
@@ -303,10 +303,10 @@ const makeRuntime = Effect.gen(function* () {
   // ponytail: a task chat deleted mid-task leaves the wait shown until the chat's next status change.
   const waitsOf = (chatId: string) =>
     Effect.gen(function* () {
-      const wrap = wraps.get(chatId)
+      const rounds = yield* store.openRounds(chatId)
       const tasks = (yield* store.openTasks()).filter((t) => t.taskOf === chatId && t.taskBy)
       const given = yield* Effect.forEach(tasks, (t) => Effect.map(store.chat(t.id), (c) => ({ agentId: t.taskBy!, on: c?.agentIds.slice(0, 1) ?? [], taskChatId: t.id })))
-      return [...(wrap?.waiting.size ? [{ agentId: wrap.askerId, on: [...wrap.waiting], taskChatId: null }] : []), ...given.filter((w) => w.on.length)]
+      return [...rounds.map((r) => ({ ...r, taskChatId: null })), ...given.filter((w) => w.on.length)]
     })
   // Several agents may work in a chat at once (spec 016): each running one keeps its own state and label here, and the
   // chat's status says the one waiting on the person first, else the first at work, with everyone at work in
@@ -391,8 +391,6 @@ const makeRuntime = Effect.gen(function* () {
   // Keyed by chat and agent (several agents may be at work in one chat).
   const steering = new Map<string, { agentId: string | null; steer: (text: string) => Promise<boolean> }>()
   const steerKey = (chatId: string, agentId: string | null) => `${chatId}:${agentId ?? "-"}`
-  // Chats whose running turn a "send now" is stopping: the worker waits for the message to be queued before it picks the next turn.
-  const holding = new Map<string, Deferred.Deferred<void>>()
 
   // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
   const approvers = new Map<string, Approver>()
@@ -468,8 +466,7 @@ const makeRuntime = Effect.gen(function* () {
   const waiting = new Map<string, Deferred.Deferred<Decision>>()
   const previews = new Map<string, { shellId: string; port: number }>() // chat + preview key → its running server
   const tasked = new Map<string, Set<string>>() // turn id → teammates it gave a task to (not chained again by mention)
-  // chat id → a hand-off by mention waiting for its teammates' answers, to give the asker a wrap-up turn.
-  const wraps = new Map<string, { askerId: string; waiting: Set<string>; covered: boolean; depth: number }>()
+  const passedIn = (steps: ReadonlyArray<Step>) => steps.some((s) => s.tool === PASS_TOOL_NAME) // the turn called zorel_pass
   const nameOf = (agent: Agent | undefined) => agent?.name ?? "Assistant"
   // The level this turn works at (spec 011): text from outside (a webhook, a watched connector) and what it hands off
   // run at "ask", the narrowest, whatever the agent's or the chat's level. Only ever narrows.
@@ -586,7 +583,7 @@ const makeRuntime = Effect.gen(function* () {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : []), ...(row.depth > 0 && !only ? [PASS_TOOL] : [])])
       if (!withheld.has(t.name) && !useless.has(t.name) && (!only || only.has(t.name))) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
@@ -650,19 +647,28 @@ const makeRuntime = Effect.gen(function* () {
     const taskCall = async (args: Record<string, unknown>) => {
       const target = findAgent(visibleTo(await run(store.agents()), chat.projectId), args.agent)
       if (!target || target.builtin) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
-      if (target.id === agent?.id) return textResult("That's you: do it here.", true)
+      // The caller itself is a target too: its long work runs in its own chat while this conversation stays free.
+      const self = target.id === agent?.id
+      // Work goes only to members of this chat, or to the caller. An agent outside it is refused: the user adds it, or the agent does the work itself.
+      if (!self && !chat.agentIds.includes(target.id)) return textResult(`${target.name} isn't in this chat. Suggest the user add them here, or do the work yourself.`, true)
+      // A task chat is a task already: its agent does the work there and doesn't hand itself more.
+      if (self && chat.parentId) return textResult("This chat is a task already: do the work here, or answer with what you have.", true)
       const task = typeof args.task === "string" ? args.task.trim() : ""
       if (!task || task.length > 8000) return textResult("task: what to do and the context it needs, up to 8000 characters.", true)
+      // The same work already handed to the same teammate and still open (a retried call): no second task chat.
+      const given = await run(store.tasks({ open: true, chatId: chat.id, limit: 200 }))
+      if (given.some((t) => t.agentId === target.id && t.byAgentId === (agent?.id ?? null) && sameWork(t.title, taskTitle(task)))) return textResult(`${target.name} already has this task open. Continue when its result arrives.`)
       const open = await run(store.openTasks())
       if (open.filter((t) => t.taskOf === chat.id).length >= MAX_OPEN_TASKS) return textResult(`This chat already waits on ${MAX_OPEN_TASKS} tasks. Continue when their results arrive.`, true)
       let depth = 0
       for (let up = open.find((t) => t.id === chat.id); up?.taskOf; up = open.find((t) => t.id === up!.taskOf)) depth++
       if (depth >= MAX_TASK_DEPTH) return textResult("This is already a task inside a task: do it here, or answer with what you have.", true)
-      const s = await step(`Task for ${target.name}`, TASK_TOOL.name)
+      const s = await step(self ? "Task for yourself" : `Task for ${target.name}`, TASK_TOOL.name)
       const mine = turnAccess(agent, row) // the level this turn gives the caller
       // The level the teammate works at in its task chat (it inherits this chat's): more than the caller's asks first.
+      // The caller's own task runs at its level this turn (an outside turn's task asks, as that turn would): no card.
       const theirs = effectiveAccess(target)
-      if (narrower(theirs, mine) !== theirs) {
+      if (!self && narrower(theirs, mine) !== theirs) {
         const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, about: { what: "task", target: target.name } }))
         if (outcome === "denied" || outcome === "expired") {
           await finish(s, "refused")
@@ -673,6 +679,7 @@ const makeRuntime = Effect.gen(function* () {
       const id = await run(startTask(chat, agent, target, task, reply, row.outside))
       tasked.set(row.id, new Set([...(tasked.get(row.id) ?? []), target.id]))
       await finish(s, "ok", `#/chat/${id}`)
+      if (self) return textResult(reply ? "Started: you work on it in your own chat. Its answer comes back here as a message, and you continue then." : "Handed to yourself, in your own chat.")
       return textResult(reply ? `Started: ${target.name} works on it in its own chat. Its answer comes back here as a message, and you continue then.` : `Handed to ${target.name}, in its own chat.`)
     }
 
@@ -684,7 +691,7 @@ const makeRuntime = Effect.gen(function* () {
       const callerSetting = answerSetting(chat, agent ?? chat)
       const caller = { model: callerSetting.model, effort: callerSetting.effort, access: agent?.builtin === "zorel" ? ("workspace" as const) : narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
       const working = (id: string) => [...statuses.values()].some((st) => st.agentId === id && (st.state === "running" || st.state === "waiting"))
-      if (name === "zorel_list_agents") return textResult(listText(visible, working))
+      if (name === "zorel_list_agents") return textResult(listText(visible, working, (id) => chat.agentIds.includes(id)))
       const target = name === "zorel_create_agent" ? undefined : findAgent(visible, args.agent)
       if (name !== "zorel_create_agent" && !target) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
       if (name === "zorel_read_agent") return textResult(readText(target!))
@@ -899,6 +906,7 @@ const makeRuntime = Effect.gen(function* () {
         if (!title) return textResult("Give the task a title.", true)
         const who = args.agent === undefined ? agent : findAgent(all, args.agent)
         if (!who) return textResult(args.agent === undefined ? "Name the agent (id or @handle)." : `No agent "${String(args.agent)}" here. Find one with zorel_list_agents.`, true)
+        if (who.id !== agent?.id && !chat.agentIds.includes(who.id)) return textResult(`${who.name} isn't in this chat. Suggest the user add them here, or keep the task for yourself.`, true)
         const made = await run(store.createTask({ chatId: chat.id, taskChatId: null, agentId: who.id, byAgentId: agent && who.id !== agent.id ? agent.id : null, title }))
         await run(tasksChanged)
         return textResult(JSON.stringify({ id: made.id, title: made.title, agent: nameOf(who) }))
@@ -1074,6 +1082,11 @@ const makeRuntime = Effect.gen(function* () {
       if (name === MEMORY_TOOL.name) return memoryCall(args)
       if (name === REMEMBER_TOOL.name) return rememberCall(args)
       if (name === TASK_TOOL.name) return taskCall(args)
+      if (name === PASS_TOOL.name) {
+        keep({ tool: PASS_TOOL.name, args: "", status: "ok", result: "" }) // on the reply's steps: the next turns read the pass
+        await finish(await step("Nothing to add", PASS_TOOL.name, typeof args.reason === "string" ? args.reason.slice(0, 200) : ""), "ok")
+        return textResult("Passed: end your turn now without writing anything.")
+      }
       if (name === PREVIEW_TOOL.name) return previewCall(args)
       if (name === ASK_TOOL.name) return askCall(args)
       if (TEAM_TOOLS.some((t) => t.name === name)) return teamCall(name, args)
@@ -1260,6 +1273,8 @@ const makeRuntime = Effect.gen(function* () {
       const route = { model: row.model, accountId: row.accountId }
       const switches: Switch[] = []
       const timing = replyTiming()
+      // Spec 035: the turn's model requests, timed here as the engine's events arrive (the stream batches them later).
+      const calls: Array<{ model: string; accountId: string | null; startedAt: number; firstTokenAt: number | null; endedAt: number; usage: Usage }> = []
       // Workspace (§9.1): the project folder is the agents' cwd; a checkpoint before the turn and one after
       // give its diff and its undo.
       const project = projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined, row.agentId) // a worktree, when the chat or its agent has one
@@ -1271,12 +1286,16 @@ const makeRuntime = Effect.gen(function* () {
         Effect.gen(function* () {
           if (acc.saved) return
           acc.saved = true
+          if (passedIn(acc.steps)) acc.text = "" // zorel_pass: whatever it wrote around the call isn't a reply
           const treeAfter = treeBefore ? yield* workspace.snapshot(project) : null
           const changes: FileChange[] = treeBefore && treeAfter && chat.projectId ? yield* workspace.changes(chat.projectId, treeBefore, treeAfter) : []
           const cost = pricing.cost(route.model, acc.usage)
+          // An engine that never told its requests apart: one estimated row for the whole turn.
+          const rows = calls.length || !started.startedAt ? calls.map((c) => ({ ...c, estimated: false })) : [{ model: route.model, accountId: route.accountId, startedAt: started.startedAt, firstTokenAt: null, endedAt: Date.now(), usage: acc.usage, estimated: true }]
+          yield* store.addModelCalls(rows.map((c, seq) => ({ turnId: row.id, seq, model: c.model, accountId: c.accountId, startedAt: c.startedAt, firstTokenAt: c.firstTokenAt, endedAt: c.endedAt, inputTokens: c.usage.inputTokens, outputTokens: c.usage.outputTokens, cachedTokens: c.usage.cachedTokens ?? 0, cost: pricing.cost(c.model, { cachedTokens: 0, ...c.usage }), estimated: c.estimated })))
           const message = yield* store.addMessage({
             chatId, role: "assistant", agentId: agent?.id ?? null, text: acc.text, model: route.model, error, steps: timing.steps(acc.steps, engineLabel(route.model), Date.now()), switches,
-            turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside,
+            turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf,
             durationMs: started.startedAt ? Date.now() - started.startedAt : null
           })
           markSeen(message.at) // the session has everything up to its own reply
@@ -1391,11 +1410,19 @@ const makeRuntime = Effect.gen(function* () {
           const stream = yield* engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, zorel ? [] : (permissionsOf(agent).hosts ?? []), (set) => {
             markSeen = set
           })
+          let callStart = Date.now()
+          let callFirst: number | null = null
           yield* stream.pipe(
             Stream.tap((e) =>
               Effect.sync(() => {
-                lastActivity = Date.now()
+                const now = Date.now()
+                lastActivity = now
                 if (e.type === "text") textSeen++
+                if (e.type === "call") {
+                  calls.push({ model, accountId: account?.id ?? null, startedAt: callStart, firstTokenAt: callFirst, endedAt: now, usage: e.usage })
+                  callStart = now
+                  callFirst = null
+                } else if (callFirst === null && (e.type === "text" || e.type === "thinking" || e.type === "step")) callFirst = now
               })
             ),
             Stream.interruptWhen(Deferred.await(stalled)),
@@ -1437,6 +1464,7 @@ const makeRuntime = Effect.gen(function* () {
                     thought += e.delta ?? ""
                   }
                   else if (e.type === "done") acc.usage = { cachedTokens: 0, ...e.usage }
+                  else if (e.type === "call") continue // timed in the tap above
                   else if (e.type === "usage") {
                     // Past the agent's limit for one reply: it stops here, with what it has (Continue goes on).
                     if (agent?.replyTokens && e.usage.inputTokens + e.usage.outputTokens > agent.replyTokens) yield* Deferred.succeed(runaway, ErrorCode.replyLimit)
@@ -1523,22 +1551,25 @@ const makeRuntime = Effect.gen(function* () {
         }
       }).pipe(Effect.onExit((exit) => (exit._tag === "Failure" ? save("interrupted", acc.error ?? ErrorCode.interrupted) : Effect.void)))
       yield* save(acc.error ? "failed" : "completed", acc.error ?? null)
-      return acc.error ? undefined : { text: acc.text, agent, team }
+      return acc.error ? undefined : { text: acc.text, agent, team, passed: passedIn(acc.steps) }
     }).pipe(
       Effect.withSpan("turn", { attributes: { chatId: row.chatId, turnId: row.id, agentId: row.agentId ?? "", model: row.model } }),
       Effect.annotateLogs({ chatId: row.chatId, turnId: row.id })
     )
 
-  // Mentions in the reply queue the teammates (chaining, up to MAX_DEPTH consecutive replies). An agent that hands
-  // work over by mention gets a wrap-up turn once every teammate it called has answered (their answers read together),
-  // unless one of them already called it back. Past the limit the chain stops and the chat says so.
-  // routeTeamId: an @team call; the router picks among the team's members in the chat when it starts (a = the first).
-  // outside: the turn handing off started with outside text (spec 011); what it hands off runs at "ask" too.
-  const enqueueAgent = (chat: Chat, a: Agent, depth: number, routeTeamId?: string, outside = false) =>
+  // A chained turn (queued and counted against the chain's budget in one write). from: the turn handing off (its
+  // depth and outside flag carry over: outside text and what it hands off run at "ask", spec 011). routeTeamId: an
+  // @team call, routed among the team's members when it starts. roundOf / taskId: the round it answers in and the
+  // task its hand-off opened.
+  const enqueueAgent = (chat: Chat, a: Agent, from: Pick<TurnRow, "depth" | "outside">, link: { routeTeamId?: string; roundOf?: string; taskId?: string } = {}) =>
     Effect.gen(function* () {
       const setting = answerSetting(chat, a) // pinned: the chat's model; automatic: this agent's
-      const t = yield* enqueue({ chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, clientId: null, depth, outside, ...(routeTeamId && { route: true, routeTeamId }) })
+      const t = yield* store.enqueueChained({
+        chatId: chat.id, agentId: a.id, model: setting.model, accountId: setting.accountId, depth: from.depth + 1, outside: from.outside, personId: speaker.get(chat.id) ?? null,
+        ...(link.routeTeamId && { route: true, routeTeamId: link.routeTeamId }), roundOf: link.roundOf ?? null, taskId: link.taskId ?? null
+      })
       yield* publish(chat.id, ev("queued", { turn: store.toTurn(t) }))
+      return t
     })
   // The teams a text calls (spec 010), each as the first of its active members in the chat (none there: no call).
   // from: the agent handing off. A member's own team isn't called back (it would route to itself in a loop): it
@@ -1551,39 +1582,82 @@ const makeRuntime = Effect.gen(function* () {
         return first ? [{ first, teamId: t.id }] : []
       })
     })
-  const chain = (row: TurnRow, done: { text: string; agent: Agent | undefined; team: Agent[] } | undefined) =>
+  // A hand-off by mention closes its task when the teammate answers "done" (or without a status), as the task outcome
+  // rule does; partial and blocked record their outcome and keep it open; a pass drops it. A stopped or failed turn
+  // leaves it open. True when it closed as done (progress).
+  const settleTask = (taskId: string, done: { text: string; passed: boolean }) =>
+    Effect.gen(function* () {
+      const outcome = done.passed ? "dropped" : reportOutcome(done.text)
+      if (outcome === "partial" || outcome === "blocked") yield* store.setTaskOutcome(taskId, outcome)
+      else yield* store.setTaskClosed(taskId, outcome === "dropped" ? "dropped" : "done")
+      yield* tasksChanged
+      return outcome !== "dropped" && outcome !== "partial" && outcome !== "blocked"
+    })
+  const handoff = (row: TurnRow, from: Agent | undefined, to: ReadonlyArray<string>, via: "mention" | "reply" | "limit", stop?: ChainStop) =>
+    publish(row.chatId, ev("handoff", { turnId: row.id, from: from?.id ?? null, to: [...to], via, ...(stop && { stop }) }))
+  // What a reply sets going (chain.ts decides; this reads the state and applies the plan). Runs after every turn,
+  // failed ones too: a hand-off waiting on it must not wait forever.
+  const chain = (row: TurnRow, done: { text: string; agent: Agent | undefined; team: Agent[]; passed: boolean } | undefined) =>
     Effect.gen(function* () {
       const chat = yield* store.chat(row.chatId)
       if (!chat) return
+      const closedTask = row.taskId && done && (done.passed || done.text.trim()) ? yield* settleTask(row.taskId, done) : false
       const team = done?.team ?? (yield* members(store, chat))
-      const wrap = wraps.get(row.chatId)
-      const answering = !!wrap && !!row.agentId && wrap.waiting.has(row.agentId)
-      if (answering) wrap!.waiting.delete(row.agentId!)
+      // The round this turn answers in (a teammate's answer to a hand-off by mention), while it still waits.
+      const parent = row.roundOf ? yield* store.turnRow(row.roundOf) : undefined
+      const round = parent && (parent.roundState === "open" || parent.roundState === "covered") ? parent : undefined
       // A teammate already given this work as a task (zorel_start_task) in this turn isn't called again by a mention
       // of it in the reply ("I've handed it to @tester"): one piece of work, one hand-off.
       const handed = tasked.get(row.id) ?? new Set<string>()
       tasked.delete(row.id)
-      const next = done ? mentioned(done.text, team.filter((a) => a.id !== done.agent?.id && !handed.has(a.id))).slice(0, MAX_MENTIONS) : []
-      // @team in a hand-off: one routed turn per team, among its members already here.
-      const calls = done ? (yield* teamCalls(chat, team, done.text, done.agent?.id)).slice(0, MAX_MENTIONS - next.length) : []
-      if (answering && next.some((a) => a.id === wrap!.askerId)) wrap!.covered = true
-      if (calls.length && row.depth + 1 >= MAX_DEPTH) yield* Effect.logInfo("team call stopped at the limit", { chatId: row.chatId, depth: row.depth })
-      else for (const c of calls) yield* enqueueAgent(chat, c.first, row.depth + 1, c.teamId, row.outside)
-      if (next.length && row.depth + 1 >= MAX_DEPTH) {
-        yield* Effect.logInfo("chaining stopped at the limit", { chatId: row.chatId, depth: row.depth })
-        yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [], via: "limit" }))
-      } else if (next.length) {
-        yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: next.map((a) => a.id), via: "mention" }))
-        for (const a of next) yield* enqueueAgent(chat, a, row.depth + 1, undefined, row.outside)
-        // A first hand-off (not one made while answering another) waits for its answers to come back.
-        if (!answering && done?.agent && !wraps.has(row.chatId)) wraps.set(row.chatId, { askerId: done.agent.id, waiting: new Set(next.map((a) => a.id)), covered: false, depth: row.depth + 1 })
+      const from = done?.agent
+      const text = done?.text ?? ""
+      const named = done ? mentioned(text, team.filter((a) => a.id !== from?.id && !handed.has(a.id))) : []
+      const calls = done ? (yield* teamCalls(chat, team, text, from?.id)).slice(0, Math.max(0, MAX_MENTIONS - named.length)) : []
+      const state = yield* store.chainOf(chat.id)
+      const asks = !!from && named.length > 0
+      const [open, closed, lastReplies] = yield* Effect.all([
+        asks ? store.tasks({ open: true, chatId: chat.id, limit: 200 }) : Effect.succeed([]),
+        asks ? store.tasks({ open: false, chatId: chat.id, limit: 200 }) : Effect.succeed([]),
+        from ? store.lastReplies(chat.id, from.id, SAME_STOP) : Effect.succeed([])
+      ])
+      const plan = planChain({
+        from, text, named, calls: calls.length, round: round && { askerId: round.agentId }, afterMention: (a) => afterMention(text, a),
+        open, done: closed.filter((t) => t.closed === "done" && (t.closedAt ?? 0) >= state.since), state, lastReplies, now: Date.now()
+      })
+      if (plan.covers) yield* store.coverRound(round!.id)
+      // An answer that closes its task as done, or opens new work, is progress: for its round, or for the chain.
+      if (closedTask || plan.newWork) yield* round ? store.roundProgress(round.id) : store.chainProgress(chat.id)
+      if (plan.dropped.length) yield* handoff(row, from, plan.dropped.map((a) => a.id), "limit", "mentions")
+      if (plan.repeats.length) yield* handoff(row, from, plan.repeats.map((a) => a.id), "limit", "repeat")
+      if (plan.stop) {
+        yield* Effect.logInfo("chaining stopped", { chatId: row.chatId, reason: plan.stop, depth: row.depth })
+        // to: who the stop held back, so Continue can call them again (a message of yours resets the chain).
+        yield* handoff(row, from, [...plan.run.map((p) => p.agent.id), ...calls.map((c) => c.first.id)], "limit", plan.stop)
+      } else {
+        for (const c of calls) yield* enqueueAgent(chat, c.first, row, { routeTeamId: c.teamId })
+        if (plan.run.length) {
+          yield* handoff(row, from, plan.run.map((p) => p.agent.id), "mention")
+          // Rounds are per turn: two askers at once each get their own wrap-up.
+          if (plan.opensRound) yield* store.openRound(row.id)
+          for (const p of plan.run) {
+            // Agent to agent, the hand-off is a task too (spec 027): it lists under Tarefas until the teammate answers.
+            const made = p.title === undefined ? undefined : yield* store.createTask({ chatId: chat.id, taskChatId: null, agentId: p.agent.id, byAgentId: from!.id, title: p.title })
+            yield* enqueueAgent(chat, p.agent, row, { ...(plan.opensRound && { roundOf: row.id }), ...(made && { taskId: made.id }) })
+          }
+          if (plan.run.some((p) => p.title !== undefined)) yield* tasksChanged
+        }
       }
-      if (wrap && answering && wrap.waiting.size === 0) {
-        wraps.delete(row.chatId)
-        const asker = team.find((a) => a.id === wrap.askerId)
-        if (asker && !wrap.covered && wrap.depth + 1 < MAX_DEPTH + 1) {
-          yield* publish(row.chatId, ev("handoff", { turnId: row.id, from: done?.agent?.id ?? null, to: [asker.id], via: "reply" }))
-          yield* enqueueAgent(chat, asker, wrap.depth + 1, undefined, row.outside)
+      if (round && (yield* store.roundPending(round.id, row.id)).length === 0) {
+        const closedRound = yield* store.closeRound(round.id)
+        if (!closedRound) return // another answer of the round closed it
+        yield* store.chainRoundClosed(chat.id, closedRound.progress)
+        const asker = team.find((a) => a.id === round.agentId)
+        const next = closeRoundPlan(closedRound, (yield* store.chainOf(chat.id)).spent)
+        if (asker && next.overBudget) yield* handoff(row, from, [asker.id], "limit", "budget")
+        if (asker && next.wrapUp) {
+          yield* handoff(row, from, [asker.id], "reply")
+          yield* enqueueAgent(chat, asker, row)
         }
       }
     })
@@ -1646,19 +1720,22 @@ const makeRuntime = Effect.gen(function* () {
 
   // ---------- routing (router.ts) ----------
   // A turn marked to route: one cheap call picks who answers; the turn goes to that agent (the lead on any failure).
+  // The queued agent keeps the turn (route cleared, so it isn't routed again).
+  const keepAgent = (row: TurnRow, why = "routing failed") => store.retargetTurn(row.id, { agentId: row.agentId!, model: row.model, accountId: row.accountId, routeNote: `fallback: ${why}` })
   const routeTurn = (row: TurnRow) =>
     Effect.gen(function* () {
       const chat = yield* store.chat(row.chatId)
-      if (!chat) return row
+      if (!chat) return yield* keepAgent(row, "chat gone")
       const members_ = yield* members(store, chat)
       // An @team call routes among that team's members in the chat; a team deleted meanwhile keeps the queued agent.
       const called = row.routeTeamId ? (yield* store.teams()).find((t) => t.id === row.routeTeamId) : undefined
-      if (row.routeTeamId && !called) return { ...row, route: false }
+      if (row.routeTeamId && !called) return yield* keepAgent(row, "team gone")
       const team = called ? activeMembers(called, members_) : members_
       const recent = (yield* store.messages(chat.id)).slice(-ROUTER_MESSAGES - 1)
+      const servers = yield* store.mcpServersFor(chat.projectId)
       const text = recent.at(-1)?.role === "user" ? recent.at(-1)!.text : ""
       yield* setStatus(chat.id, "running", row.agentId, "")
-      const answer = yield* ask(routerModel(chat.model), routerPrompt(team, recent.slice(0, -1), text)).pipe(
+      const answer = yield* ask(routerModel(chat.model), routerPrompt(team, recent.slice(0, -1), text, (a) => reachOf(a, servers))).pipe(
         Effect.provide(services),
         Effect.timeoutOption("20 seconds"),
         Effect.map((o) => (o._tag === "Some" ? o.value.text : "")),
@@ -1666,10 +1743,11 @@ const makeRuntime = Effect.gen(function* () {
       )
       const picked = parseRoute(answer, team)
       const agent = picked?.agent ?? team[0]
-      if (!agent) return { ...row, route: false }
+      if (!agent) return yield* keepAgent(row, "no one to pick")
       const setting = answerSetting(chat, agent)
-      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: setting.model, accountId: setting.accountId })
       const reason = called ? [called.name, picked?.reason].filter(Boolean).join(" · ") : picked?.reason
+      // An unreadable answer falls back to the lead: the note says so, so the trace tells a pick from a fallback.
+      const next = yield* store.retargetTurn(row.id, { agentId: agent.id, model: setting.model, accountId: setting.accountId, routeNote: picked ? reason || "picked" : "fallback: unreadable answer" })
       yield* publish(chat.id, ev("handoff", { turnId: row.id, from: null, to: [agent.id], via: "route", ...(reason && { reason }) }))
       return next
     })
@@ -1685,6 +1763,7 @@ const makeRuntime = Effect.gen(function* () {
       const self = workers.get(chatId)!
       const runs = runsOf(chatId)
       let last: { text: string; agent: Agent | undefined } | undefined
+      const routing = new Set<string>() // routed turns whose agent is being picked (router.ts), off the queue's path
       let failed: string | null | undefined // the last turn to end failed: its agent (the chat rests "failed", not idle)
       // A turn's own fiber (Stop interrupts it) under a supervisor that, whatever happened, chains its hand-offs and
       // wakes the worker.
@@ -1707,8 +1786,6 @@ const makeRuntime = Effect.gen(function* () {
           )
         })
       while (true) {
-        const hold = holding.get(chatId)
-        if (hold) yield* Deferred.await(hold) // a "send now" is queueing its message: it goes before whatever is queued
         self.kicked = false
         const signal = self.signal
         const busy = new Set([...runs.values()].map((r) => r.agentId ?? "-"))
@@ -1720,15 +1797,26 @@ const makeRuntime = Effect.gen(function* () {
             blocked = true
             break
           }
-          // Routed turns learn their agent first (one cheap call), so the one-per-agent rule sees the real one.
-          const row = turn.route ? yield* routeTurn(turn) : turn
+          // Routed turns learn their agent first (one cheap call, up to 20 s), so the one-per-agent rule sees the real
+          // one. The call runs on its own: the chat's other queued turns start meanwhile, and its end wakes the worker.
+          if (turn.route) {
+            if (!routing.has(turn.id)) {
+              routing.add(turn.id)
+              yield* Effect.forkDetach(routeTurn(turn).pipe(Effect.catchCause(() => keepAgent(turn)), quietly("routing", chatId), Effect.ensuring(Effect.suspend(() => {
+                routing.delete(turn.id)
+                return wake(self)
+              }))))
+            }
+            continue
+          }
+          const row = turn
           const key = row.agentId ?? "-"
           if (busy.has(key)) continue
           busy.add(key)
           if (!(yield* placed(row, runs))) continue // waits for a writer in its folder (placed says so)
           yield* start(row)
         }
-        if (!runs.size) {
+        if (!runs.size && !routing.size) {
           if (self.kicked) continue
           if (blocked) {
             // Nothing of this chat at work and no place free: it waits in line, as a whole chat did before.
@@ -1873,6 +1961,8 @@ const makeRuntime = Effect.gen(function* () {
   for (const row of yield* store.turnsIn("running")) {
     const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.serverRestarted, steps: [], inputTokens: 0, outputTokens: 0 })
     yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.serverRestarted, messageId: message.id })
+    // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
+    if (row.roundOf) yield* chain(row, undefined)
   }
   for (const a of yield* store.openApprovals()) yield* store.resolveApproval(a.id, "expired", null, "expiry")
   for (const chatId of new Set((yield* store.turnsIn("queued")).map((t) => t.chatId))) yield* ensureWorker(chatId)
@@ -1918,6 +2008,7 @@ const makeRuntime = Effect.gen(function* () {
   // Queues a turn for each recipient, except `joined`: the agents whose running turns already took the message.
   const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false) =>
     Effect.gen(function* () {
+      if (!outside) yield* store.chainReset(chat.id) // your message: the chain's budget and stall count start again (outside text doesn't)
       let first: string | undefined
       for (const a of plan.targets) {
         if (joined?.includes(a?.id ?? null)) continue
@@ -1984,9 +2075,10 @@ const makeRuntime = Effect.gen(function* () {
         return { turnId: yield* enqueueFor(chat, input.text, input.clientId, outside) }
       }),
 
-    // "Send now". The message goes into the running reply only if that reply is the recipient's own (the one named, or
-    // the lead when no one is) and the engine takes it; the others named in it are queued. Otherwise the running reply
-    // is stopped and the message becomes the recipient's turn, ahead of the queued hand-offs (your messages go first).
+    // "Send now". The message goes into a running reply when that reply is the recipient's own (the one named, or the
+    // lead when no one is) and the engine takes it; the others named in it are queued. Otherwise it is queued as the
+    // recipient's next turn: ahead of the hand-offs agents queued for one another (depth > 0), and nothing is stopped.
+    // Stop is the only thing that interrupts a reply.
     steer: (chatId, text, attachmentIds) =>
       Effect.gen(function* () {
         const chat = yield* store.chat(chatId)
@@ -1998,31 +2090,9 @@ const makeRuntime = Effect.gen(function* () {
         const lives = attachmentIds?.length ? [] : [...to].flatMap((id) => steering.get(steerKey(chatId, id)) ?? [])
         const joined: Array<string | null> = []
         for (const live of lives) if (yield* Effect.promise(() => live.steer(text))) joined.push(live.agentId)
-        if (joined.length) {
-          yield* addUserMessage(chatId, text, attachmentIds) // it joins those running turns
-          yield* enqueueRecipients(chat, plan, null, joined)
-          return { joined: true }
-        }
-        // Not taken mid-turn: the recipients' running turns are stopped first and waited for, so their partial replies
-        // are saved before this message (the history stays in order). The worker is held meanwhile, or it would start
-        // the next queued hand-off before this message is queued. A stopped turn's partial text calls no one by mention.
-        const fibers = [...(running.get(chatId)?.values() ?? [])].filter((r) => to.has(r.agentId)).map((r) => r.fiber)
-        const hold = fibers.length ? yield* Deferred.make<void>() : undefined
-        if (hold) holding.set(chatId, hold)
-        yield* Effect.gen(function* () {
-          for (const fiber of fibers) yield* Fiber.interrupt(fiber)
-          yield* addUserMessage(chatId, text, attachmentIds)
-          yield* enqueueRecipients(chat, plan, null)
-        }).pipe(
-          Effect.ensuring(
-            Effect.suspend(() => {
-              if (!hold) return Effect.void
-              holding.delete(chatId)
-              return Deferred.succeed(hold, undefined)
-            })
-          )
-        )
-        return { joined: false }
+        yield* addUserMessage(chatId, text, attachmentIds) // it joins those running turns, or waits as the next turn
+        yield* enqueueRecipients(chat, plan, null, joined)
+        return { joined: joined.length > 0 }
       }),
 
     interrupt: (chatId, turnId) =>
@@ -2041,7 +2111,8 @@ const makeRuntime = Effect.gen(function* () {
           waitingSlot.splice(inLine, 1)
           yield* setStatus(chatId, "idle", null, "")
         }
-        for (const t of (yield* store.activeTurns(chatId)).filter((t) => t.state === "queued")) {
+        // Your messages already sent (depth 0) stay queued and run next: Stop only drops the hand-offs agents queued.
+        for (const t of (yield* store.queuedTurns(chatId)).filter((t) => t.depth > 0)) {
           const turn = yield* store.finishTurn(t.id, { state: "interrupted", error: ErrorCode.cancelled, messageId: null })
           yield* publish(chatId, ev("interrupted", { turn, message: null }))
         }

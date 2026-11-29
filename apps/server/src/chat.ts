@@ -175,10 +175,12 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
     const named = namedSkills(last, all)
     // Facts and what was said in the project's other chats (this chat's window is already in the turn).
     const recalled = yield* recall(store, scopes, query, fixed.map((m) => m.id), { projectId: chat.projectId, chatId: chat.id, after: chat.summaryUntil })
+    const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
     return buildTurn({
       chat,
       model,
-      project: projectFor(chat, chat.projectId ? yield* store.project(chat.projectId) : undefined), // its worktree's folder, if any
+      project: projectFor(chat, project, agent?.id), // the agent's own copy, else the chat's worktree, else the project folder
+      ownCopy: agent ? chat.agentWorktrees[agent.id] : undefined,
       agent,
       members: yield* members(store, chat),
       pinned: fixed,

@@ -46,7 +46,7 @@ test("CLI args: no session, no tools, model from the id", () => {
 
 const mem = (text: string, confirmedAt: number, scope = "user", kind: Memory["kind"] = "fact", title = ""): Memory => ({ id: text, scope, kind, title, text, state: "active", origin: "manual", chatId: null, createdAt: 0, confirmedAt })
 const agentOf = (id: string, name: string, instructions = ""): Agent => ({ id, projectId: "p", archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", name, title: "", description: "", instructions, model: "x/y", accountId: null, effort: null, failover: [], permissions: DEFAULT_PERMISSIONS, access: "workspace", createdAt: 0 })
-const msg = (role: "user" | "assistant", text: string, agentId: string | null = null): Message => ({ id: text, chatId: "c", role, agentId, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
+const msg = (role: "user" | "assistant", text: string, agentId: string | null = null): Message => ({ id: text, chatId: "c", role, agentId, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, roundOf: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
 
 test("context: the memory budget favors the recent ones; layers in stable → volatile order", () => {
   expect(pinned([mem("stale", 1), mem("fresh", 2), mem("x".repeat(50), 3)], 59).map((m) => m.id)).toEqual(["x".repeat(50)])
@@ -68,7 +68,7 @@ test("context: the memory budget favors the recent ones; layers in stable → vo
   expect(turn.messages.map(({ role, text }) => ({ role, text }))).toEqual([
     { role: "user", text: "hi" },
     { role: "assistant", text: "my line" },
-    { role: "user", text: "[Senior Reviewer]\nthe reviewer's line" },
+    { role: "user", text: "[Senior Reviewer · teammate]\nthe reviewer's line" },
     { role: "user", text: "so?" }
   ])
 })
@@ -312,7 +312,9 @@ test("commandStep on Windows: backslash paths, .exe, quoted paths, PowerShell an
 test("background calls go to the provider's small model; others keep the chat's", () => {
   expect(cheapModel("claude-cli/opus")).toBe("claude-cli/haiku")
   expect(cheapModel("anthropic/claude-opus-5-5")).toBe("anthropic/claude-haiku-5-5")
-  expect(cheapModel("codex-cli/default")).toBe("codex-cli/default")
+  expect(cheapModel("codex-cli/default")).toBe("codex-cli/gpt-6.1-terra")
+  expect(cheapModel("openai/gpt-6.2-astra")).toBe("openai/gpt-6-luna")
+  expect(cheapModel("opencode/default")).toBe("opencode/default")
 })
 
 test("search terms: common words don't match anything, accents and case don't matter", () => {

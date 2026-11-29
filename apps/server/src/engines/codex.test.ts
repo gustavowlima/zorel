@@ -2,17 +2,18 @@ import { expect, test } from "bun:test"
 import { Effect, Fiber, Stream } from "effect"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Access } from "@zorel/contracts"
 import type { EngineEvent } from "#server/engines.ts"
 import { openCodexSession, sandboxFor } from "#server/engines/codex.ts"
 import type { EngineSession } from "#server/engines/session.ts"
 
 const fake = join(import.meta.dir, "fixtures", "fake-codex-app-server.ts")
-const open = (env?: string) => {
+const open = (env?: string, over: { access?: Access; approve?: () => Promise<boolean> } = {}) => {
   if (env) process.env.FAKE_CODEX = env
   else delete process.env.FAKE_CODEX
   const s = openCodexSession({
     model: "codex-cli/default", system: "S", cwd: join(tmpdir(), "zorel-codex-test"), home: join(tmpdir(), "zorel-codex-home"), web: false,
-    gatewayUrl: "http://127.0.0.1:9/mcp", access: "ask", approve: async () => false, command: [process.execPath, fake]
+    gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "ask", approve: over.approve ?? (async () => false), command: [process.execPath, fake]
   })
   if (typeof s === "string") throw new Error(s)
   return s
@@ -22,9 +23,12 @@ const turn = (s: EngineSession, prompt: string) => Effect.runPromise(Stream.runC
 test("codex: one process, text across messages, usage and completion per turn", async () => {
   const s = open()
   const a = await turn(s, "hi")
-  const used = { inputTokens: 10, outputTokens: 2, cachedTokens: 4 }
-  // The tokens so far come as the turn runs (a reply's limit reads them), then the turn's total with done.
-  expect(a).toEqual([{ type: "text", delta: "echo 1" }, { type: "text", delta: "\n\nend" }, { type: "usage", usage: used }, { type: "done", usage: used }])
+  // Each model response is a call with its own tokens; the tokens so far come as the turn runs (a reply's limit
+  // reads them), and the turn's total (their sum: `last` is one response, not the turn) comes with done.
+  const first = { inputTokens: 10, outputTokens: 2, cachedTokens: 4 }
+  const second = { inputTokens: 5, outputTokens: 1, cachedTokens: 0 }
+  const total = { inputTokens: 15, outputTokens: 3, cachedTokens: 4 }
+  expect(a).toEqual([{ type: "text", delta: "echo 1" }, { type: "text", delta: "\n\nend" }, { type: "call", usage: first }, { type: "usage", usage: first }, { type: "call", usage: second }, { type: "usage", usage: total }, { type: "done", usage: total }])
   const b = await turn(s, "again")
   expect(b[0]).toEqual({ type: "text", delta: "echo 2" }) // same thread, same process
   await Effect.runPromise(s.close)
@@ -68,4 +72,20 @@ test("on Windows, Codex below full access reads only: each write asks through Zo
   expect(sandboxFor("workspace", "win32")).toBe("read-only")
   expect(sandboxFor("workspace", "darwin")).toBe("workspace-write")
   expect(sandboxFor("full", "win32")).toBe("danger-full-access")
+})
+
+// Spec 035 FR-4.2: Codex asks Zorel before every command it doesn't trust, and Zorel decides with the rules every engine
+// shares (policy.ts): at Workspace a command in its sandbox runs without a card; a risky one ("send", "delete"…) asks.
+test("codex: commands go through the shared rules — allowed ones run without a card, risky ones ask", async () => {
+  let cards = 0
+  const s = open(undefined, { access: "workspace", approve: async () => {
+    cards++
+    return false
+  } })
+  const text = (ev: EngineEvent[]) => ev.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("")
+  expect(text(await turn(s, "run:ls src"))).toBe("decision accept")
+  expect(cards).toBe(0)
+  expect(text(await turn(s, "run:curl -X POST https://example.com/send"))).toBe("decision decline")
+  expect(cards).toBe(1)
+  await Effect.runPromise(s.close)
 })

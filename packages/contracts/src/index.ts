@@ -571,8 +571,13 @@ export const Step = Schema.Struct({
   at: Schema.optional(Schema.Number)
 }).annotate({ identifier: "Step" })
 export type Step = typeof Step.Type
-// The steps that did work: not Thought or Replied (counted and shown as work, they'd put a pill on every answer).
-export const workSteps = <S extends Pick<Step, "tool">>(steps: ReadonlyArray<S>) => steps.filter((s) => s.tool !== "thought" && s.tool !== "reply")
+// Spec 035: the tool a teammate calls when a hand-off asks nothing of it; its reply keeps no text.
+export const PASS_TOOL_NAME = "zorel_pass"
+// The steps that did work: not Thought or Replied (counted and shown as work, they'd put a pill on every answer), nor
+// a pass (it did nothing).
+export const workSteps = <S extends { readonly tool: string | null }>(steps: ReadonlyArray<S>) => steps.filter((s) => s.tool !== "thought" && s.tool !== "reply" && s.tool !== PASS_TOOL_NAME)
+// A teammate's pass: no text, and the zorel_pass step. Clients show one quiet line; the next speaker reads "nothing to add".
+export const isPassReply = (m: Pick<Message, "role" | "text" | "steps">) => m.role === "assistant" && !m.text.trim() && m.steps.some((s) => s.tool === PASS_TOOL_NAME)
 // One run of an agent (a turn): the chat it was in (so its project), when, how it ended, its tokens and steps.
 // messageId: its reply in the chat (null when it wrote none, e.g. stopped before any text).
 export const AgentRun = Schema.Struct({
@@ -616,6 +621,9 @@ export const Message = Schema.Struct({
   outputTokens: Schema.Number,
   durationMs: Schema.NullOr(Schema.Number), // how long the turn that wrote it took (null: not a reply, or older data)
   authorPersonId: Schema.optionalKey(Schema.NullOr(Id)), // spec 030: who wrote a user message in a shared channel
+  // Spec 035: a teammate's answer in a round of hand-offs: the asker's turn (its message has that turnId). Clients put
+  // the round's replies together (the trace chip counts the round); absent/null: not part of a round.
+  roundOf: Schema.NullOr(Id),
   at: Schema.Number
 }).annotate({ identifier: "Message" })
 export type Message = typeof Message.Type
@@ -890,6 +898,76 @@ export const FileDiff = Schema.Struct({
 }).annotate({ identifier: "FileDiff" })
 export type FileDiff = typeof FileDiff.Type
 const TurnDiff = Schema.Struct({ turnId: Id, files: Schema.Array(FileDiff), revertedAt: Schema.NullOr(Schema.Number) })
+
+// Spec 035: what one answer did, and when it was part of a round of hand-offs, what the round did. Times in ms epoch.
+// estimated: the engine couldn't tell its model requests apart; the row is the whole turn.
+export const TraceCall = Schema.Struct({
+  model: Schema.String,
+  startedAt: Schema.Number,
+  firstTokenAt: Schema.NullOr(Schema.Number),
+  endedAt: Schema.Number,
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cachedTokens: Schema.Number,
+  cost: Schema.NullOr(Schema.Number),
+  estimated: Schema.Boolean
+}).annotate({ identifier: "TraceCall" })
+// One line of a trace, ready to draw (the server builds them; clients only lay them out). call/stepId: what the
+// line's detail opens (a model call's numbers, or the step); switch rows carry the move.
+export const TraceRowKind = Schema.Literals(["model", "estimated", "tool", "wait", "failed", "switch", "pass"])
+export const TraceRow = Schema.Struct({
+  kind: TraceRowKind,
+  title: Schema.String, // a step's own words; "" on model, estimated and switch rows (the client names them by kind)
+  startedAt: Schema.Number,
+  endedAt: Schema.Number, // a running row ends at the trace's `at`
+  slowest: Schema.Boolean, // the longest row of the whole trace
+  call: Schema.NullOr(Schema.Struct({ seq: Schema.Number, of: Schema.Number, data: TraceCall })),
+  stepId: Schema.NullOr(Id),
+  switch: Schema.NullOr(Switch)
+}).annotate({ identifier: "TraceRow" })
+// Why a turn is in the trace: you called it, a teammate asked it (that turn's agent), the router picked it (its reason),
+// or the router couldn't decide and the lead took it.
+export const TraceWhy = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("you") }),
+  Schema.Struct({ kind: Schema.Literal("asked"), agentId: Schema.NullOr(Id) }),
+  Schema.Struct({ kind: Schema.Literal("router"), note: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("fallback") })
+]).annotate({ identifier: "TraceWhy" })
+export const TraceTurn = Schema.Struct({
+  id: Id,
+  agentId: Schema.NullOr(Id),
+  state: Schema.Literals(["queued", "running", "completed", "failed", "interrupted"]),
+  startedAt: Schema.NullOr(Schema.Number),
+  endedAt: Schema.NullOr(Schema.Number),
+  error: Schema.NullOr(Schema.String),
+  askedBy: Schema.NullOr(Id), // the turn that handed this one work in its round; null: the round's asker, or no round
+  routeNote: Schema.NullOr(Schema.String), // why the router picked this agent ("fallback: …" when it couldn't)
+  switches: Schema.Array(Switch), // failover moves
+  calls: Schema.Array(TraceCall),
+  steps: Schema.Array(WorkStep),
+  why: TraceWhy,
+  rows: Schema.Array(TraceRow) // calls, steps and switches as lines, by start
+}).annotate({ identifier: "TraceTurn" })
+export const Trace = Schema.Struct({
+  turnId: Id, // the turn asked for
+  at: Schema.Number, // when it was read: what still runs ends here
+  from: Schema.Number, // the shared time axis, from the first start…
+  to: Schema.Number, // …to the last end
+  turns: Schema.Array(TraceTurn), // the round's turns by start (just the one turn when it had no round)
+  durationMs: Schema.Number,
+  cost: Schema.Number,
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cachedTokens: Schema.Number,
+  modelCalls: Schema.Number,
+  toolCalls: Schema.Number,
+  errors: Schema.Number
+}).annotate({ identifier: "Trace" })
+export type Trace = typeof Trace.Type
+export type TraceTurn = typeof TraceTurn.Type
+export type TraceRow = typeof TraceRow.Type
+export type TraceRowKind = typeof TraceRowKind.Type
+export type TraceWhy = typeof TraceWhy.Type
 // Undo refused: these files changed after the turn (by you or a later turn).
 export class UndoConflict extends Schema.Error<UndoConflict>("zorel/UndoConflict")(
   { _tag: Schema.tag("UndoConflict"), files: Schema.Array(Schema.String) },
@@ -1289,6 +1367,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("consolidate", "/api/chats/:id/consolidate", { params: idParam, success: Chat, error: [HttpApiError.NotFound, HttpApiError.Conflict] }))
       // What one turn changed in the workspace, and undoing it (restores the files to the checkpoint before it).
       .add(HttpApiEndpoint.get("diff", "/api/turns/:id/diff", { params: idParam, success: TurnDiff, error: HttpApiError.NotFound }))
+      .add(HttpApiEndpoint.get("trace", "/api/turns/:id/trace", { params: idParam, success: Trace, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.post("undo", "/api/turns/:id/undo", { params: idParam, success: TurnDiff, error: [HttpApiError.NotFound, UndoConflict] }))
   )
   .add(
