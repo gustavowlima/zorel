@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["apps/desktop", "crates/flow-canvas", "crates/zorel-wire", "crates/zorel-model", "crates/zorel-reactive", "crates/zorel-markdown"]
-exclude = ["vendor"]
+exclude = ["vendor", "apps/desktop-tauri/src-tauri"]
 
 [workspace.package]
 edition = "2024"
