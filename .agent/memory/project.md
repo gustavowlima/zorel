@@ -10,13 +10,14 @@ using subscriptions (official CLI: Claude Code, Codex, ACP) or API token (effect
 
 ## technical context
 
+- packages/contracts/src/index.ts is re-exports only (explicit lists, so the public surface stays exact): entities.ts, inputs.ts, workspace.ts, api.ts, plus flow/events/steps; a new contract type goes in its topic file and its name in index.ts
 - stack: Bun 1.4 workspaces, Effect 4.1.2 (HttpApi + Schema), bun:sqlite; the desktop app is Tauri 2 + React 19 (spec 036; the whole UI in apps/web, the Rust shell alone in apps/desktop), replacing the GPUI client deleted on 2026-11-30; the engine serves the web build in server mode (ZOREL_WEB_DIR, spec 037)
 - packages/contracts is the only source of types that cross the network; the desktop shell generates its Rust types from schema/wire.json (crates/zorel-wire, the only crate left); the React UI takes types from @zorel/client
 - subscriptions: always spawn the official CLI; never read/store its OAuth token (provider terms)
 - decided not to fork an existing UI: its core depends on the CLI's native session, ~1M LOC, ~150 commits/day, Node/pnpm
 - Apache-2.0 license (compatible with the third-party code credited in NOTICE; patents); own git repository at zero/ (previously lived inside the dev/ repo)
 - macOS signing: user chose no signing for now (2026-11-03); config turns itself on if the secrets are registered
-- CI: .github/workflows/ci.yml (lint, typecheck, test, memory bench; server image and bundles on tags) and desktop.yml (`bun run desktop:check` for the Tauri shell, the React app and the web build, on macOS, Windows and Linux); the Velopack desktop release job was removed; Tauri releases are unsigned (owner, 2026-11-30: no certificates for now) with auto-update off
+- CI: .github/workflows/ci.yml (lint, typecheck = `bun check -p` on apps/server, apps/mobile, apps/relay and packages/contracts, never tsc; test, memory bench; server image, server bundles and desktop bundles on tags) and desktop.yml (Rust fmt/clippy/test on macOS, Windows and Linux; check:app, test:app, build:web once on ubuntu; `bun run desktop:check` stays the local all-in-one); Tauri releases are unsigned (owner, 2026-11-30: no certificates for now) with auto-update off
 - lint: Biome as linter only (no formatter), recommended preset; noNonNullAssertion and noBannedTypes off with reason in biome.json; any only as warning
 
 ## target architecture (2026-11-03)

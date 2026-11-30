@@ -32,9 +32,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
       # Tauri's Linux build (WebKitGTK, the tray's appindicator, the system dialogs): the set Tauri's own docs list for Ubuntu 24.04.
       - if: runner.os == 'Linux'
         run: |
@@ -50,6 +47,20 @@ jobs:
             target
           key: desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: desktop-${{ runner.os }}-
+      # The Rust part of desktop:check, per system (the JS checks don't depend on it: the web job below).
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- --deny warnings
+      - run: cargo test --locked
+
+  # The JS part of desktop:check (types, tests, the web build): the same on every system, so once.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run desktop:check
-        shell: bash
+      - run: bun run check:app
+      - run: bun run test:app
+      - run: bun run build:web

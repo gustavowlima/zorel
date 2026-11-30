@@ -222,6 +222,8 @@ svg.l { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .cmd .k { font-weight: 500; color: var(--color-accent-text); }
 .cmd .dim { color: var(--color-ink-3); }
 .note { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink-3); }
+.install .get { margin-top: var(--space-lg); }
+.cmd + .note { margin-top: var(--space-md); }
 .note a { color: var(--color-ink-2); text-underline-offset: 3px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-lg); padding-block: var(--space-md) var(--space-xl); border-top: 1px solid var(--color-rim); font-size: var(--text-sm); color: var(--color-ink-3); }
 .foot .brand { font-size: var(--text-md); color: var(--color-ink); }
@@ -425,17 +427,20 @@ code, pre, .lines, .n { font-variant-ligatures: none; font-feature-settings: "li
       <details><summary>What do I need to run it?</summary><p>A sign-in to Claude Code, Codex or OpenCode, the subscriptions you already pay for. Through OpenCode, any model with an API key works too.</p></details>
       <details><summary>Where does my data live?</summary><p>On your computer. Chats, memory and files stay in Zorel's data folder; API keys and sign-ins go to the system keychain.</p></details>
       <details><summary>Can an agent run anything it wants?</summary><p>No. Each agent has an access level: Workspace, Ask first or Full access. Below full access it runs in the operating system's sandbox, and risky steps wait for your approval.</p></details>
-      <details><summary>How does it update?</summary><p>The app checks for new versions and shows a notice when one is ready. Running the install command again also updates it.</p></details>
+      <details><summary>How does it update?</summary><p>Not automatically yet. A new version is a new download from the latest release, installed over the old one.</p></details>
     </div>
   </section>
 
   <section class="install wrap" id="install" aria-labelledby="install-title">
     <div class="head"><h2 id="install-title">Ask once. The team does the rest.</h2></div>
-    <div class="cmd" role="group" aria-label="Install command">
-      <code id="cmd" data-full="curl -fsSL https://github.com/gustavowlima/zorel/releases/latest/download/install.sh | sh"><b class="k">curl</b> -fsSL <span class="dim">…/releases/latest/download/</span>install.sh | sh</code>
+    <p class="get"><a class="btn" href="https://github.com/gustavowlima/zorel/releases/latest">Download Zorel</a></p>
+    <p class="note">From the latest release: <code>Zorel_&lt;version&gt;_aarch64.dmg</code> for macOS (Apple Silicon), the <code>.exe</code> installer for Windows, <code>.deb</code> or <code>.AppImage</code> for Linux.</p>
+    <p class="note">The builds are unsigned for now, so the system asks once. On macOS, right-click the app and choose Open, or run:</p>
+    <div class="cmd" role="group" aria-label="Allow Zorel on macOS">
+      <code id="cmd"><b class="k">xattr</b> -dr com.apple.quarantine /Applications/Zorel.app</code>
       <button class="btn sm" type="button" data-copy="cmd">Copy</button>
     </div>
-    <p class="note">macOS and Linux. On Windows, <a href="https://github.com/gustavowlima/zorel/releases/latest/download/zorel-windows-setup.exe">download the installer</a>.</p>
+    <p class="note">On Windows, SmartScreen says “Windows protected your PC”: choose More info, then Run anyway.</p>
   </section>
 </main>
 
