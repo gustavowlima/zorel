@@ -5,7 +5,7 @@
 // route "new") has the profile and the tools only, and Create makes it. Unsaved edits are kept per agent (or per new agent
 // in a place), so leaving the page and coming back shows them again. ⋯ exports, archives or deletes it (never the last).
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Tabs, type MenuEntry } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Menu, Segmented, type MenuEntry } from "@zorel/ui"
 import { Check, MoreHorizontal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
@@ -21,6 +21,7 @@ import { exportAgent } from "./transfer.tsx"
 import { WorkTab } from "./work-tab.tsx"
 import { Confirm, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
+import { TopBar } from "../../shell/top-bar"
 
 export type Tab = "work" | "profile" | "tools" | "memory" | "activity"
 const LABELS: Record<Tab, () => string> = { work: () => t("agent.tabs.work"), profile: () => t("agent.tabs.profile"), tools: () => t("agent.tabs.tools"), memory: () => t("agent.tabs.memory"), activity: () => t("agent.tabs.activity") }
@@ -154,8 +155,17 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   const dirty = isNew || changed
   return (
     <div className="ag-page">
+      {/* The tabs live in the top bar, beside the agent's name (as in the design). */}
+      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`}>
+        <Segmented role="tabs"
+          label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
+          options={tabsShown(isNew, zorel).map((id) => ({ id, label: LABELS[id]() }))}
+          value={tab}
+          onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
+        />
+      </TopBar>
       <div className="zr-card ag-card-head">
-        <AgentFace color={agent?.color} position={position} size={48} />
+        <AgentFace color={agent?.color} position={position} size={44} />
         <div className="ag-grow">
           <h1>{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
           <span className="ag-status">{!zorel && <span className="ag-dot" aria-hidden />}{subtitle}</span>
@@ -177,12 +187,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           <div><Button size="sm" onPress={() => engine.agents.update(agent.id, { archived: false }).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))}><Check size={14} aria-hidden />{t("agent.restoreArchived")}</Button></div>
         </div>
       )}
-      <Tabs
-        label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
-        selected={tab}
-        onSelect={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
-        tabs={tabsShown(isNew, zorel).map((id) => ({ id, label: LABELS[id](), panel: panels[id] }))}
-      />
+      <div role="tabpanel" className="ag-panel">{panels[tab]}</div>
       {confirmDelete && agent && (
         <Confirm isOpen title={t("agent.deleteTitle", { name: agent.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setConfirmDelete(false)} onConfirm={() => void engine.agents.remove(agent.id).then(() => navigate("/agents"), (e: unknown) => setError(refusal(e, t("agent.saveFailed"))))} />
       )}

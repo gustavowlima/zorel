@@ -10,9 +10,9 @@ import type { AgendaItem } from "./types"
 
 export const HOUR_PX = 44
 /** A routine's block: one short line. */
-const ROUTINE_PX = 24
+const ROUTINE_PX = 22
 /** A meeting's block is its length, but never shorter than this. */
-const MEETING_MIN_PX = 24
+const MEETING_MIN_PX = 22
 /** A block with this much height says its time on a second line (and a taller one, where the call is). */
 const TWO_LINES_PX = 40
 /** Room above the top hour line for its label when the agenda opens. */
@@ -141,7 +141,7 @@ function DayColumn({
   const lanes = agenda.lanes(blocks.map(({ at }) => [at.minutes, at.minutes + at.span] as const))
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
-    <div className={`agenda-col${weekday > 4 ? " agenda-weekend-col" : ""}`} style={{ height: DAY_PX }}>
+    <div className={`agenda-col${weekday > 4 ? " agenda-weekend-col" : ""}${nowAt !== null ? " agenda-today-col" : ""}`} style={{ height: DAY_PX }}>
       {Array.from({ length: 24 }, (_, h) => (
         <i key={h} className="agenda-line" style={{ top: h * HOUR_PX }} />
       ))}

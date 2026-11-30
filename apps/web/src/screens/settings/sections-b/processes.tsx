@@ -63,7 +63,7 @@ export default function Processes() {
   const projectList = projects.state.kind === "ready" ? projects.state.data : []
 
   return (
-    <div className="zb-section" style={{ gap: 32 }}>
+    <div className="zb-section">
       <Loaded resource={list.state} reload={list.reload}>
         {(l: ProcessList) => {
           const lines = processLines(l, {

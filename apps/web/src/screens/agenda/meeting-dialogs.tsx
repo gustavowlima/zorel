@@ -55,12 +55,12 @@ export function MeetingDetail({ item, account, now, onEdit, onClose }: DetailPro
   })
   const link = item.link
   return (
-    <Dialog title={item.title} isOpen onClose={onClose} width={640}>
+    <Dialog title={item.title} isOpen onClose={onClose} width={560}>
       <p className="agenda-when">{when}</p>
       {link && (
         <p className="agenda-link">
           <LinkIcon size={16} strokeWidth={1.6} aria-hidden />
-          <span>{link}</span>
+          <span>{link.replace(/^https?:\/\//, "")}</span>
         </p>
       )}
       {says.length > 0 && (

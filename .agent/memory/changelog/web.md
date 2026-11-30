@@ -6,3 +6,4 @@
 2026-11-17 | web app deleted, status deprecated; DESIGN.md and PRODUCT.md moved to apps/desktop | owner approved Phase 6 (FR-010); the native client is the one interface (FR-001)
 2026-11-30 | note that apps/web now names the React app's browser entry, not this deprecated app | name reuse in spec 036/037
 2026-11-30 | apps/web names the React application itself (not a browser entry of packages/app) | UI folded into apps/web
+2026-11-30 | TopBar slot + inset screen panel; Memory migrated | match Doop design QCZDK_vZug

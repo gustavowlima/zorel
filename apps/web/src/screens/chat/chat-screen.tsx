@@ -24,6 +24,7 @@ import { shownCopies } from "./model/copies"
 import { findLast, followUpName, proposalOf, wantedRows, type Row } from "./model/rules"
 import { Composer, PendingTray, type ComposerHandle, type Outcome } from "./composer"
 import { ChatProcesses, MemberPicker, Panels, useChatContext, type ChangedTurn, type PanelRequest } from "./panels"
+import { TopBar } from "../../shell/top-bar"
 import { TraceOverlay } from "./trace-overlay"
 import { Transcript } from "./transcript"
 import { useChatData } from "./use-chat-data"
@@ -237,13 +238,12 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask }: { chatId: s
         <div className="chat-screen" data-embedded={embedded}>
           <div className="chat-main">
             {embedded ? null : (
-              <header className="chat-header">
-                <h1>{record ? chatTitle(record) : t("chat.untitled")}</h1>
+              <TopBar title={record ? chatTitle(record) : t("chat.untitled")}>
                 {panelData ? <ChatProcesses chatId={chatId} agentName={(id) => agentName(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} /> : null}
                 {panelData ? <MemberPicker chatId={chatId} ctx={panelData} onSession={(id) => setCrew(crew === id ? undefined : id)} /> : null}
                 <IconButton icon={Search} label={m("findLabel")} onPress={() => setFinding(true)} />
                 <IconButton icon={PanelRight} label={t("workspace.openPanel")} onPress={() => setPanel((p) => ({ ...p, open: !p.open }))} />
-              </header>
+              </TopBar>
             )}
             {finding ? <FindBar messages={chat.messages} onMatch={(i) => { const id = i === undefined ? undefined : chat.messages[i]?.id; if (id) mark(id) }} onClose={() => (setFinding(false), setMarked(undefined))} /> : null}
             {failure ? <p className="chat-note chat-tone-danger" role="alert">{failure}</p> : null}

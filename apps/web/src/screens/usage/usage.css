@@ -1,10 +1,10 @@
 /* Usage: the page's own layout; the look comes from tokens and @zorel/ui. */
-.zr-usage { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: 920px; margin: 0 auto; padding: 24px 32px; box-sizing: border-box; }
+.zr-usage { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: 868px; margin: 0 auto; padding: 28px 24px 40px; box-sizing: border-box; }
 .zr-usage-narrow { padding: 24px 20px; }
 .zr-usage-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .zr-usage-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
 .zr-usage-subtitle { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
-.zr-usage-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.zr-usage-strip { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 .zr-usage-small { font-size: var(--text-small); line-height: var(--leading-small); }
 .zr-usage-label { font-size: var(--text-label); line-height: var(--leading-label); color: var(--color-text-muted); }

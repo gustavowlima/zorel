@@ -182,14 +182,16 @@ components:
     padding: "16px"
 ---
 
-> Moved from the web app at the cutover (2026-11-17, spec 022 Phase 6). The paths below to the web app (its src/ui, src/features, styles.css) point at files deleted then: the native client's equivalents are src/ui and src/theme/tokens.rs in this folder. This file is still the identity and design reference (AGENTS.md, Read first).
+> **Where this file lives (2026-11-30, spec 036).** It moved from `apps/desktop` (the GPUI client, deleted) to `packages/app` and, the same day, with the whole UI, to `apps/web`, beside the React UI it describes. It was written for a web app, then a native one, and is now the reference for the React app in `apps/web`. Mapping from the old words: `src/theme/tokens.rs` and `styles.css` (`--z-*`) become `packages/ui/src/tokens.css` (`--color-*`, `--text-*`, `--radius-*`, `--control-h*`); the `ui/*.rs` modules and `src/ui` primitives become `@zorel/ui` (`packages/ui/src/components`, styled by `components.css`, behaviour from React Aria Components); `type_step` and the px-scale ratchets are retired (below). History is kept: dated notes that name GPUI mechanics stay in place, marked **(retired)** when the rule only existed because of GPUI.
+>
+> **Rules that still hold, unchanged:** one signal blue and one primary action per view; tone steps for depth, never a shadow on cards; the six type steps; agents are faces and an agent colour lives only on its face; states carry an icon and a word; waiting is amber; concentric radii; the Dialog Rule; motion under 300 ms and none under reduced motion; hover only with a fine pointer; every control has a visible focus, an accessible label and keyboard use. **Gap:** nothing yet enforces the token and scale rules mechanically in `apps/web` (the old `check:ui` and `check:native-ui` ratchets are gone and their replacement is not written); the only guards today are `ui.test.tsx`, `tokens.test.ts`, and the import tests (`no-tauri-import.test.ts`, `screens/no-contracts-import.test.ts`).
 
 # Design System: Zorel
 
 ## Canvas parity (spec 029, 2026-11-24) — read first
 
 Normative; it overrides every section below where they disagree. The source of truth is the Doop canvas QCZDK_vZug
-(https://design.beyondthebytes.com.br/c/QCZDK_vZug); the code mirrors it in `src/theme/tokens.rs`. Status and backlog:
+(https://design.beyondthebytes.com.br/c/QCZDK_vZug); the code mirrors it in `packages/ui/src/tokens.css` (the source of the tokens since 2026-11-30; it replaced `src/theme/tokens.rs`). Status and backlog:
 `specs/029-canvas-parity/README.md`. The colour values in this file's front matter are the canvas's; the longer prose
 under them, written for the older palette, is the record where it names other numbers.
 
@@ -220,8 +222,8 @@ Normative for everything below; where an older section disagrees, this one wins 
   `--z-radius-card` 16, `--z-inset-card` 6, `--z-radius-sheet` 20, `--z-icon-stroke` 1.6, `--z-eye-*`, `--z-ring-*`).
   Screens read roles and component tokens only. A theme overrides base or role tokens; `tokens.test.ts` holds the
   contrast floors (text 16, secondary 10, muted 5.5, link 7 on the canvas; white on the accent 4.5) and one OKLCH
-  lightness/chroma for the agent hues (native: `ui/color_pick.rs` tests, every named hue at OKLCH L 0.76 and white eyes
-  at `hue::MIN_EYE_CONTRAST` 2.0 or more).
+  lightness/chroma for the agent hues (React: `packages/ui/src/components/hue.ts` and `hue.test.ts`, every named hue at OKLCH L 0.76 and white eyes
+  at 2.0 or more; before the port this lived in `ui/color_pick.rs`).
 - **Concentric shapes**: an inner radius is the outer radius minus the gap. Cards and every floating list (menu,
   select, context menu, option list, palette) are 16 with a 6px inset (`p-inset`) and rows 10 (`rounded-row`); a row's
   hover in a card reaches 6px from the edge; the model picker (20) holds options and rail tiles at 10 inside 10px;
@@ -259,7 +261,7 @@ Normative for everything below; where an older section disagrees, this one wins 
   exactly as the server does it (Settings › Phones › Pair a phone, 5 minutes; "confirm on the computer" by name; Face ID
   to approve).
 - **Decision (2026-11-19):** the Doop prototype (canvas QCZDK_vZug) is the source of truth for the look, overriding "native wins". Tokens changed: frame, canvas, surface, code, control, control-hover, border, text, text-secondary, text-muted, text-dim, signal-blue-text, warning, danger-soft, highlight and `eye` (now dark, `#0b0c10`), with `control-active`, `success-soft`, `provider-anthropic` and `focus` added; the dialog corner is 16px (`RADIUS_DIALOG`), the destructive button is a transparent danger text with a danger-soft wash on hover, and `AgentFace::glow` adds the hue halo.
-- **Design system source (2026-11-19):** `apps/desktop/src/theme/tokens.rs`; the Doop guide (canvas QCZDK_vZug) mirrors it. The sync record is `design-sync.json` at the repo root.
+- **Design system source (2026-11-19, moved 2026-11-30):** `packages/ui/src/tokens.css` (was `apps/desktop/src/theme/tokens.rs`); the Doop guide (canvas QCZDK_vZug) mirrors it. The sync record is `design-sync.json` at the repo root.
 
 ## Overview
 
@@ -305,7 +307,7 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 - **Diff** (diff-add, diff-del): background of added and removed lines.
 
 ### Agent identity
-- **Twelve named colours, or one's own** (2026-11-17, owner: "more colour options, for agents too"). The named hues, in order (`zorel_model::hue::KEYS`, tokens `agent_1…12`): lavender #b6a3f0, aqua #47c7c7, rose #ec93a8, lime #9fbe70, orchid #dd96cd, coral #eb9a75 (the original six, unchanged), then sky #60bdeb, iris #8fb0f8, gold #c4b25b, sage #99bb9f, sand #c6ac8f, slate #a7b2c1. All at OKLCH lightness 0.76; the first eight at chroma 0.11, sage, sand and slate muted (0.05, 0.05, 0.025), because the hues between them belong to success green, the waiting amber, danger red and the action blue. A person may choose an agent's colour (agent page › Profile › Colour, saved as `Agent.color`: a key or `#rrggbb`) and a workspace's; an agent nobody coloured keeps the hue of its place among the agents, cycling over the first six (as before). A colour of one's own is fitted (`hue::fit`): its hue kept, lightness clamped to 0.66–0.80, chroma capped at 0.16 and lowered into sRGB, then darkened until white eyes read at 2.0:1; the popover shows the fitted code. Every colour choice is the one picker, `ui/color_pick.rs`.
+- **Twelve named colours, or one's own** (2026-11-17, owner: "more colour options, for agents too"). The named hues, in order (`zorel_model::hue::KEYS`, tokens `agent_1…12`): lavender #b6a3f0, aqua #47c7c7, rose #ec93a8, lime #9fbe70, orchid #dd96cd, coral #eb9a75 (the original six, unchanged), then sky #60bdeb, iris #8fb0f8, gold #c4b25b, sage #99bb9f, sand #c6ac8f, slate #a7b2c1. All at OKLCH lightness 0.76; the first eight at chroma 0.11, sage, sand and slate muted (0.05, 0.05, 0.025), because the hues between them belong to success green, the waiting amber, danger red and the action blue. A person may choose an agent's colour (agent page › Profile › Colour, saved as `Agent.color`: a key or `#rrggbb`) and a workspace's; an agent nobody coloured keeps the hue of its place among the agents, cycling over the first six (as before). A colour of one's own is fitted (`hue::fit`): its hue kept, lightness clamped to 0.66–0.80, chroma capped at 0.16 and lowered into sRGB, then darkened until white eyes read at 2.0:1; the popover shows the fitted code. Every colour choice is the one picker, `ColorPick` in `@zorel/ui` (was `ui/color_pick.rs`).
 - **Before 2026-11-17: six colors** (agent-violet, agent-teal, agent-rose, agent-ochre, agent-orchid, agent-clay): each agent gets one, in the order it joins the project. They appear in the avatar and, since 2026-11-10, as the **identity tint** (below); never on a plain button, a link or a state. The avatar is a little object with eyes (Open Bot Avatar, MIT) inside a solid **round** tile of the agent's color (a circle, like the mark's dots and the orbits: what is alive is round; people keep rounded corners; the object fills 72% so it stays inside the circle) (22% of it mixed into the raised tone, so overlapping faces don't show through): the shape comes from the agent's id, so teammates differ by shape as well as color. Lists and the chat use still SVGs; the Builder's review shows them live (breathing, blinking), still under reduced motion. All six share one lightness and chroma (OKLCH 68% 0.12) and keep their hues clear of danger, warning, success and the blue, so an avatar never reads as a state or an action.
 
 ### Named Rules
@@ -329,7 +331,7 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 **Character:** a single neutral family, readable at small sizes, with hierarchy through weight and tone, not size.
 
 ### Hierarchy
-The six steps (size / line height, `--z-text-*` and `--z-leading-*`; the native client's `type_step(Step::…)` applies the same pair):
+The six steps (size / line height, `--z-text-*` and `--z-leading-*`; the React app reads the same tokens; the native client's `type_step(Step::…)` is retired):
 - **Display** (600, 26 / 32): Home's and the first run's headline, the opening's title, a total in Usage or Storage.
 - **Title** (600, 17 / 24): a page's or a dialog's title.
 - **Lead** (600, 15 / 23): Home's section titles, a card's title.
@@ -340,16 +342,16 @@ The six steps (size / line height, `--z-text-*` and `--z-leading-*`; the native 
 - **Numbers that change** (totals, counts, sizes, times) use tabular figures (`tnum`), so a value that ticks doesn't shift.
 
 ### Named Rules
-**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). It is **one scale for the web and the native client** (Tech Lead decision, 2026-11-14): the design spec's native 12/13 were folded into the shared 11.5/12.5, so both clients read the same tokens. New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. `check:native-ui` flags a literal size in the native client.
+**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). It is **one scale for every client** (Tech Lead decision, 2026-11-14): the design spec's native 12/13 were folded into the shared 11.5/12.5, so all clients read the same tokens. New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. *(Retired: `check:native-ui` flagged a literal size in the GPUI client; the rule stays, its checker is gone, see the Gap above.)*
 
 **Type roles** (2026-11-17, native client): every text is one of these; the step's own weight unless named.
 
 | Role | Step | Weight | Tone | Where |
 |---|---|---|---|---|
-| First-run / sign-in / Home headline, a hero total | Display 26/32 | 600 | text (`tnum` on a number) | `type_step(Step::Display)` |
+| First-run / sign-in / Home headline, a hero total | Display 26/32 | 600 | text (`tnum` on a number) | the display token (was `type_step(Step::Display)`) |
 | Page, dialog and drawer title | Title 17/24 | 600 | text | `ui/dialog`, `ui/drawer`, page heads |
 | Home's lead section, a card's title | Lead 15/23 | 600 | text | `layout::lead_section` |
-| Window strip title (the 44px header) | Body 14/21 | 600 | text | `ui/header.rs` |
+| Window strip title (the 44px header) | Body 14/21 | 600 | text | the app's header (was `ui/header.rs`) |
 | Block title inside a drawer/sheet | Body | 600 | text | `drawer::section` |
 | Group title over a card or list | Small 12.5/18 | 500 | muted | `layout::heading` (`section`, settings `group`/`list`/`block`) |
 | Group or field hint | Small | 400 | dim | `field::hint` |
@@ -363,8 +365,7 @@ The six steps (size / line height, `--z-text-*` and `--z-leading-*`; the native 
 | Error / warning line | the step of the line it replaces | 400 | danger / warning | — |
 
 Three weights only (400, 500, 600; never bold). Numbers that tick in place (counts, totals, sizes, timers) take
-`tabular_nums()`. Never `.text_size(...)` outside `ui/type_scale.rs`: `type_step`, `type_size` or, on a zooming canvas,
-`type_size_zoomed` (check:native-ui reports any other).
+`tabular_nums()`. *(Retired, GPUI mechanics: "never `.text_size(...)` outside `ui/type_scale.rs`", with `type_step`, `type_size` and `type_size_zoomed` as the only doors, checked by `check:native-ui`. In React the equivalent rule is: font sizes come from the `--text-*` tokens, never a literal.)*
 
 ## Layout
 
@@ -575,7 +576,7 @@ Something about one agent, when chosen or live, wears that agent's color: the li
 - **Question from an agent** (`zorel_ask_user`): a `TrayCard` above the message field, with the question in `text-chat` medium, the options as secondary pills (one click answers), an "Or type your own" field with Send (secondary) and Skip. In "Needs you", the same block (`QuestionAnswer`) under the question. The receipt says "Answered" or "Skipped".
 - **Tasks between agents** (`zorel_start_task`): the task is an ordinary chat in the sidebar ("Mathcheck: …", the teammate's avatar, live status); the result enters the originating chat as a message from the teammate with the link "Open the task". The sidebar rereads the list when a status arrives for a chat it does not know.
 - **Settings › General › Notifications and Startup:** with notifications on, the row gets "Send a test" (ghost) and, on desktop, "Open system settings" (secondary) with the hint in `dim` that the system also decides; "Play a sound" has "Listen" (ghost) and a switch, and the sound is a short chord generated on the fly (Web Audio, no file). In Startup, on desktop, "Keep this computer awake" right below "Open Zorel when you log in".
-- **Settings › General › About** (last section): "Zorel {version}" (the version comes from `apps/desktop/package.json`, injected by Vite as `__ZOREL_VERSION__`) with the hint "The version of the app on this computer."; on desktop, "Check for updates" (secondary) checks right away and the hint becomes "Checking…", "Up to date", "A new version is on its way" (the sidebar card appears) or "Couldn't check…".
+- **Settings › General › About** (last section): "Zorel {version}" (the version comes from the entry's `package.json`, `apps/desktop` or `apps/web`, injected by Vite as `__APP_VERSION__`) with the hint "The version of the app on this computer."; on desktop, "Check for updates" (secondary) checks right away and the hint becomes "Checking…", "Up to date", "A new version is on its way" (the sidebar card appears) or "Couldn't check…".
 - **Essential memory** (Knowledge, active fact): the secondary button "Always in context" (with a pin; hint: it goes to every agent in every chat, before the most recent ones) toggles to "Not always in context"; when marked, the metadata line ends with "Always in context" in accent.
 - **Fact update** (Knowledge and Needs you): a learned correction appears as "An update of a memory, from what you said", with the diff against the current memory and "Apply the change"; in Needs you, the text carries "· updates a memory" and only has "Review the change".
 - **Skill improvement** (Knowledge): the notice at the top says "A better version of …" and the reason; in place of the text, the line-by-line diff (`LineDiff`: removed lines first in red with "−", then the new ones in green with "+", the rest muted, in mono on `code`); the primary button becomes "Apply the change". In Needs you, the improvement only has "Review the change" (it is never approved blindly). Below an active memory, "Earlier versions": who and when, opening one shows the diff against the current one, "Restore".
@@ -623,18 +624,18 @@ Something about one agent, when chosen or live, wears that agent's color: the li
 Markdown replies with a 0.6em rhythm between blocks, headings at 15px, links in signal-blue-text underlined, inline code on a control background and code blocks on surface with a subtle border and 12px corners.
 
 ### Zorel's mark (2026-11-10)
-- Two arcs from opposite corners, each ending in a dot, and a blue core (`ui/logo.tsx`, viewBox 100); no ring. In the app: arcs and dots in the text color, the core `fill-accent`; strokes heavier than the original (7 for 3, dots 8, core 13) so it reads at 20px. App icon (`apps/desktop/assets/icon.svg` → `scripts/icons.sh` → icon.png) and favicon (`index.html`): white on the graphite tile (#131416, the canvas) with the brand blue core (#007cf7); the icon keeps the original proportions, the favicon the heavy ones.
+- Two arcs from opposite corners, each ending in a dot, and a blue core (`ui/logo.tsx`, viewBox 100); no ring. In the app: arcs and dots in the text color, the core `fill-accent`; strokes heavier than the original (7 for 3, dots 8, core 13) so it reads at 20px. App icon (the shell's `apps/desktop/src-tauri/icons/icon.png`; the brand sources are in `apps/web/public/brand`) and favicon (`index.html`): white on the graphite tile (#131416, the canvas) with the brand blue core (#007cf7); the icon keeps the original proportions, the favicon the heavy ones.
 
 ### Avatar and provider logos
-- **Face sizes (2026-11-14):** four, `FACE_S` 20 (sidebar, dense lists), `FACE_M` 26 (rows, replies, chips), `FACE_L` 34 (Home's and Pendências' cards and rows), `FACE_XL` 44 (an agent's page, the first run). The native client uses them (ui/face.rs); the web's `AgentAvatar` keeps 16, 20, 28 and 32 until the web gets the same structure pass.
+- **Face sizes (2026-11-14):** four, `FACE_S` 20 (sidebar, dense lists), `FACE_M` 26 (rows, replies, chips), `FACE_L` 34 (Home's and Pendências' cards and rows), `FACE_XL` 44 (an agent's page, the first run). The GPUI client used them (`ui/face.rs`, retired); the React `AgentFace` in `@zorel/ui` is the one face now.
 - `AgentAvatar` at 16, 20, 28 and 32px; pass `tone` = the agent's position in the project, so two agents never share a color (up to six). Without `tone`, a hash of the id keeps the color stable.
 - `ProviderIcon`: official logos from Lobe Icons. Claude has the brand color; the others are monochrome (`currentColor`) and follow the text. Never on a white background.
 
 ### How the design system is maintained
 - **No gallery:** the real screens are the reference; a new primitive is checked on the screen that uses it, in both themes.
-- **`bun run check:ui`** (in CI): in the screens, outside `src/ui`, no literal color, arbitrary `[..]` value, raw HTML control, direct import of `lucide-react` or `react-aria-components`, or unicode glyph as an icon. It is a ratchet: the old debt is in `ui-baseline.json` and can only go down.
+- **`bun run check:ui`** (retired with the web app, 2026-11-17; the rules below remain, the checker does not exist): in the screens, outside `src/ui`, no literal color, arbitrary `[..]` value, raw HTML control, direct import of `lucide-react` or `react-aria-components`, or unicode glyph as an icon. It was a ratchet: the old debt was in `ui-baseline.json` and could only go down. *(Retired 2026-11-30 with the GPUI client and its `check:native-ui`; no replacement exists yet, see the Gap at the top. The rules themselves still apply.)*
 - **The impeccable detector** runs after every UI edit (local hook) and does a full pass at the end of the session.
-- **`bun run check:i18n`** (in CI): no text in JSX or in user-facing props outside the `packages/i18n` catalog (`t()`). The interface is in English (D13); user content does not go through the catalog.
+- **`bun run check:i18n`** (the root script and its CI step were removed at the GPUI cleanup, 2026-11-30; no replacement yet): the rule is no text in JSX or in user-facing props outside the `packages/i18n` catalog (`t()`). The interface is in English (D13); user content does not go through the catalog.
 
 ## Do's and Don'ts
 
@@ -688,7 +689,7 @@ No static prototype: the app screen is the reference (a hand-written HTML mock d
 
 **A11y:** all controls keyboard reachable, `aria-pressed` on toggles, status announced politely, badges never the only carrier of meaning (text present), warning uses icon + text, not color alone. Contrast uses existing AA tokens.
 
-**Acceptance:** server enforces everything; UI reflects `agent.memory`, `agent.knowledge`, `skill.agents`; all strings via i18n keys (English copy in the prototype); `check:ui` and `check:i18n` pass.
+**Acceptance:** server enforces everything; UI reflects `agent.memory`, `agent.knowledge`, `skill.agents`; all strings via i18n keys (English copy in the prototype); (`check:ui` and `check:i18n` are no longer scripts).
 
 **Decisions to confirm:** instant save on this tab (rest of the page uses Save); explicit agent list when removing one agent from an all-agents skill.
 

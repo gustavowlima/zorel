@@ -3,8 +3,8 @@
 // chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Pill, Select, Spinner } from "@zorel/ui"
-import { Activity, ChevronRight, FileText, Inbox as InboxIcon, Mail, Search, Users } from "lucide-react"
+import { AgentFace, Button, Card, Select, Spinner } from "@zorel/ui"
+import { ChevronRight, CircleAlert, Clock, FileText, Mail, Search } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -19,6 +19,7 @@ import { uploadFile } from "../chat/composer/upload"
 import { ModelPicker, choiceOfAgent, defaultChoice, type ModelChoice } from "../chat/model-picker"
 import { prefsGreeting } from "./greeting"
 import { useShell } from "../../shell/store"
+import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
 import { crewOf, joining, membersOf, nobody, singleOf } from "./scope"
@@ -150,11 +151,17 @@ export default function Home() {
 
   const greeting = prefsGreeting(new Date())
   return (
-    <div className="hm">
+    <div className="hm" data-first={feed.kind === "start" || undefined}>
+      <TopBar title={t("nav.homeScreen")} />
       <div className="hm-col">
         <header className="hm-head">
-          {project === null && <span className="hm-greeting">{greeting}</span>}
-          <h1 className="hm-title">{t("home.title")}</h1>
+          {project === null && (
+            <div className="hm-lead">
+              <span className="hm-greeting">{greeting}</span>
+              {shell.loaded && <Summary needs={needs.length} working={working.length} />}
+            </div>
+          )}
+          <h2 className="hm-title">{t("home.title")}</h2>
         </header>
         <div className="hm-box">
           <MessageBox
@@ -180,23 +187,23 @@ export default function Home() {
           />
           {busy && <Spinner label={t("common.loading")} />}
         </div>
-        {project === null && shell.loaded && <Summary needs={needs.length} working={working.length} agents={shell.agents.filter((a) => !a.builtin && a.archivedAt === null).length} />}
       </div>
-      <div className="hm-col hm-sections">
+      <div className="hm-col hm-sections" data-start={feed.kind === "start" || undefined}>
         {feed.kind === "start" ? (
-          <StartHere onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />
+          <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />
         ) : (
-          feed.sections.map(([section, shown]) =>
-            section === "needsYou" ? (
-              <NeedsYou key={section} shown={shown} approvals={needs} />
-            ) : section === "working" ? (
-              <Working key={section} shown={shown} chats={working} />
-            ) : (
-              <Brief key={section} shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />
-            )
-          )
+          feed.sections.map(([section, shown]) => {
+            // Working and the brief share a row when both are there; what needs you always has the full width.
+            const wide = section === "needsYou" || !(feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief"))
+            const body = {
+              needsYou: () => <NeedsYou shown={shown} approvals={needs} />,
+              working: () => <Working shown={shown} chats={working} />,
+              brief: () => <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />
+            }[section]()
+            return <div key={section} className={wide ? "hm-wide" : undefined}>{body}</div>
+          })
         )}
-        {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />}
+        {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />}
       </div>
     </div>
   )
@@ -216,20 +223,21 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
   return <Select label={t("home.whoAnswers")} value={single?.id ?? null} onChange={onPick} options={callable.map((a) => ({ id: a.id, label: a.name }))} placeholder={t("home.addAgents")} />
 }
 
-function Summary({ needs, working, agents }: { needs: number; working: number; agents: number }) {
+/** Beside the greeting: how many wait on you and how many work, each a dot and a link; nothing when both are zero. */
+function Summary({ needs, working }: { needs: number; working: number }) {
   const navigate = useNavigate()
-  const card = (icon: ReactNode, n: number, label: string, to: string, tone?: "warning" | "accent") => (
-    <button type="button" className="hm-sum" onClick={() => navigate(to)}>
-      <span className="hm-sum-icon" data-tone={tone}>{icon}</span>
-      <span className="hm-sum-text"><b>{n}</b><span>{label}</span></span>
-    </button>
-  )
+  const badge = (n: number, label: string, to: string, tone: "warning" | "accent") =>
+    n > 0 && (
+      <button type="button" className="hm-badge" onClick={() => navigate(to)}>
+        <i data-tone={tone} aria-hidden />
+        {n} {label.charAt(0).toLocaleLowerCase() + label.slice(1)}
+      </button>
+    )
   return (
-    <div className="hm-summary">
-      {card(<InboxIcon size={18} aria-hidden />, needs, t("home.sum.pending"), paths.inbox, needs > 0 ? "warning" : undefined)}
-      {card(<Activity size={18} aria-hidden />, working, t("home.sum.working"), paths.agents, working > 0 ? "accent" : undefined)}
-      {card(<Users size={18} aria-hidden />, agents, t("home.sum.agents"), paths.agents)}
-    </div>
+    <>
+      {badge(needs, t("home.sum.pending"), paths.inbox, "warning")}
+      {badge(working, t("home.sum.working"), paths.agents, "accent")}
+    </>
   )
 }
 
@@ -238,7 +246,7 @@ function Section({ title, count, aside, children }: { title: string; count?: num
     <section className="hm-section" aria-label={title}>
       <div className="hm-section-head">
         <h2>{title}</h2>
-        {count !== undefined && <Pill>{count}</Pill>}
+        {count !== undefined && <span className="hm-count">{count}</span>}
         <span className="ap-grow" />
         {aside}
       </div>
@@ -271,12 +279,12 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
   const navigate = useNavigate()
   if (shown !== "rows") return <Section title={t("home.needsYou")}><Skeleton rows={2} /></Section>
   return (
-    <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="ghost" size="sm" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
+    <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="ghost" size="sm" className="hm-link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
       <Card className="hm-rows">
         {approvals.slice(0, 3).map((a) => {
           const i = agents.findIndex((g) => g.id === a.agentId)
           return (
-            <Row key={a.id} icon={<AgentFace color={agents[i]?.color} position={Math.max(i, 0)} size={32} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} tone="waiting" onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
+            <Row key={a.id} icon={<AgentFace color={agents[i]?.color} position={Math.max(i, 0)} size={28} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
           )
         })}
       </Card>
@@ -290,12 +298,12 @@ function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats
   if (shown !== "rows") return <Section title={t("home.workingNow")}><Skeleton rows={1} /></Section>
   return (
     <Section title={t("home.workingNow")} count={chats.length}>
-      <Card className="hm-rows hm-scroll">
+      <Card className="hm-rows hm-scroll hm-tasks">
         {chats.map((c) => {
           const lead = agents.findIndex((a) => a.id === c.agentIds[0])
           const status = statuses.get(c.id)
           return (
-            <Row key={c.id} icon={lead >= 0 ? <AgentFace color={agents[lead]!.color} position={lead} size={32} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<ChevronRight size={16} aria-hidden />} />
+            <Row key={c.id} icon={lead >= 0 ? <AgentFace color={agents[lead]!.color} position={lead} size={28} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="hm-working" aria-hidden />} />
           )
         })}
       </Card>
@@ -310,7 +318,8 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
     return (
       <Section title={t("home.today")}>
         <div role="alert" className="hm-retry">
-          <span>{t("home.todayFailed")}</span>
+          <span className="hm-retry-icon"><CircleAlert size={16} aria-hidden /></span>
+          <span className="ap-grow">{t("home.todayFailed")}</span>
           <Button size="sm" onPress={onRetry}>{t("common.retry")}</Button>
         </div>
       </Section>
@@ -324,36 +333,43 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
   }
   return (
     <Section title={t("home.today")} aside={<span className="hm-since">{t("home.todaySince", { time: formatTime(today.from) })}</span>}>
-      <Card className="hm-rows">
+      <Card className="hm-rows hm-brief">
         {[...today.needs, ...today.found].map((run) => {
           const routine = routines.find((r) => r.id === run.routineId)
-          const i = agents.findIndex((a) => a.id === routine?.agentId)
           const dot = unreadDot(run)
           return (
-            <Row
-              key={run.id}
-              icon={routine ? <AgentFace color={agents[i]?.color} position={Math.max(i, 0)} size={32} /> : undefined}
-              title={run.summary || t("routines.runs.outcome.something")}
-              detail={[routine?.name, formatAge(run.createdAt)].filter(Boolean).join(" · ")}
-              onPress={routine ? () => open(run, routine) : undefined}
-              trailing={dot && <i className="hm-dot" data-tone={dot} role="img" aria-label={t("notifications.unread")} />}
-            />
+            <button key={run.id} type="button" className="hm-br" onClick={routine ? () => open(run, routine) : undefined} disabled={!routine}>
+              <i className="hm-dot" data-tone={dot || undefined} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
+              <span className="hm-br-text">
+                {routine && <b>{routine.name}</b>} {run.summary || t("routines.runs.outcome.something")}
+              </span>
+            </button>
           )
         })}
-        {today.quiet > 0 && <Row title={t("today.quiet", { count: today.quiet })} onPress={() => navigate("/routines")} />}
-        {nextRun && <Row title={t("home.nextRun", { name: nextRun.name, time: formatTime(nextRun.nextRunAt!) })} onPress={() => navigate("/routines")} />}
+        {today.quiet > 0 && (
+          <button type="button" className="hm-br" onClick={() => navigate("/routines")}>
+            <i className="hm-dot" data-tone="quiet" aria-hidden />
+            <span className="hm-br-text">{t("today.quiet", { count: today.quiet })}</span>
+          </button>
+        )}
+        {nextRun && (
+          <button type="button" className="hm-br hm-br-next" onClick={() => navigate("/routines")}>
+            <Clock size={14} aria-hidden />
+            <span className="hm-br-text">{t("home.nextRun", { name: nextRun.name, time: formatTime(nextRun.nextRunAt!) })}</span>
+          </button>
+        )}
       </Card>
     </Section>
   )
 }
 
-function StartHere({ onIdea }: { onIdea: (key: (typeof IDEAS)[number]["key"]) => void }) {
+function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key"]) => void; wide?: boolean }) {
   return (
-    <Card className="hm-start">
+    <Card className={`hm-start${wide ? " hm-wide" : ""}`}>
       <div className="hm-start-head">
-        <AgentFace position={0} size={40} />
+        <AgentFace position={0} size={34} />
         <div className="hm-row-text">
-          <span>{t("home.start.title")}</span>
+          <span className="hm-start-title">{t("home.start.title")}</span>
           <span className="hm-row-detail">{t("home.start.hint")}</span>
         </div>
       </div>
@@ -364,6 +380,7 @@ function StartHere({ onIdea }: { onIdea: (key: (typeof IDEAS)[number]["key"]) =>
           </Button>
         ))}
       </div>
+      <span className="hm-start-team">{t("home.start.team")}</span>
     </Card>
   )
 }

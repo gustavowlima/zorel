@@ -1,13 +1,26 @@
 /* The app's frame: sidebar, strip, palette, shell dialogs. Colours, radii and type from the tokens only. */
 .sh-frame { display: flex; height: 100%; background: var(--color-bg-frame); }
-.sh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--color-bg-canvas); }
-.sh-strip { display: flex; gap: 4px; padding: 8px 12px; flex: none; }
-.sh-screen { flex: 1; min-height: 0; overflow: auto; }
+.sh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 12px 12px 0; background: var(--color-bg-frame); }
+/* The top bar: Back, Forward, then the screen's title and actions (top-bar.tsx), on the window controls' row. */
+.sh-strip { display: flex; align-items: center; gap: 6px; height: var(--topbar-h); padding: 0 10px; flex: none; }
+/* Back and Forward: 30px like the design's ChromeButton. */
+.sh-strip > .zr-icon-button { width: var(--control-h-sm); height: var(--control-h-sm); min-width: 0; padding: 0; }
+.sh-top-slot { flex: 1; min-width: 0; align-self: stretch; display: flex; }
+.sh-top { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.sh-top-title { margin: 0 0 0 8px; font-size: var(--text-body); font-weight: 600; letter-spacing: -0.01em; color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-top-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* The screen: an inset rounded panel on the black frame. */
+.sh-screen { flex: 1; min-height: 0; overflow: auto; background: var(--color-bg-canvas); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
 
 .sh-side { width: 268px; flex: none; display: flex; flex-direction: column; gap: 16px; padding: 8px 12px; background: var(--color-bg-frame); color: var(--color-text-secondary); min-height: 0; }
 .sh-side[data-folded] { width: 56px; align-items: center; padding: 8px 6px; gap: 8px; }
 .sh-side-head { display: flex; align-items: center; gap: 8px; height: var(--control-h); padding-left: 10px; }
 .sh-side[data-folded] .sh-side-head { padding: 0; justify-content: center; }
+/* Overlay title bar (macOS): the window controls sit in the sidebar's first row, so the head clears them. */
+:root[data-titlebar="overlay"] .sh-side:not([data-folded]) .sh-side-head { padding-left: 74px; }
+:root[data-titlebar="overlay"] .sh-side[data-folded] { padding-top: 40px; }
+/* Folded on macOS: the window controls (~70px) overhang the 56px rail, so the strip starts after them. */
+:root[data-titlebar="overlay"] .sh-side[data-folded] + .sh-main .sh-strip { padding-left: 30px; }
 .sh-brand { flex: 1; font-size: var(--text-lead); color: var(--color-text); font-weight: 600; }
 .sh-places { display: flex; flex-direction: column; gap: 2px; width: 100%; }
 .sh-lists { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -88,3 +101,30 @@
 .sh-usage-note { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
 .sh-usage-open { align-self: flex-start; height: var(--control-h-sm); padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-border-strong); background: var(--color-bg-control); color: var(--color-text); font: inherit; font-size: var(--text-label); }
 .sh-usage-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* parity-d: DeskSidebar (island skin), value by value. */
+.sh-brand { display: inline-flex; align-items: center; gap: 12px; font-size: var(--text-lead); font-weight: 700; letter-spacing: -0.02em; }
+.sh-brand-mark { flex: none; width: 16px; height: 16px; }
+.sh-side-head { gap: 10px; }
+.sh-side-head .zr-icon-button, .sh-foot > .zr-icon-button, .sh-foot .sh-usage .zr-icon-button { width: 30px; height: 30px; min-width: 30px; color: var(--color-text-secondary); }
+.sh-side { letter-spacing: -0.01em; }
+/* DeskNavItem: 36px pill rows, 16px icons, 9px gap, 12px sides; selected on the selection fill with a hairline ring. */
+.sh-side:not([data-folded]) .sh-place-row { gap: 9px; padding: 0 12px; }
+.sh-place-row { height: var(--nav-h); min-height: 0; border-radius: var(--radius-control); font-size: var(--text-body); font-weight: 500; transition: background 150ms ease, color 150ms ease; }
+.sh-place-row[data-active] { background: var(--color-select); box-shadow: inset 0 0 0 1px var(--color-select-line); }
+.sh-row:hover { color: var(--color-text); }
+.sh-count[data-place] { min-width: 18px; padding: 0 5px; background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-label); margin-left: auto; }
+/* Section heads (Projetos, Canais): 13px muted label, 16px chevron, the + as a 26px pill. */
+.sh-section { min-height: 32px; margin-top: 10px; padding: 0 0 0 10px; font-size: var(--text-body-xs); font-weight: 500; letter-spacing: 0; }
+.sh-section .sh-chevron { color: var(--color-text-muted); }
+.sh-section .zr-icon-button { width: 26px; height: 26px; min-width: 26px; color: var(--color-text-secondary); }
+/* A project: chevron, name 14/500 in the primary text, its count 12.5 muted at the right. */
+.sh-project { gap: 9px; padding: 0 6px 0 14px; min-height: var(--nav-h); color: var(--color-text); font-weight: 500; }
+.sh-project .sh-row-age { font-size: var(--text-small); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.sh-empty { padding: 4px 12px; font-size: var(--text-body-xs); }
+/* The foot: the place switcher as a 36px pill on the faint fill with a hairline ring, usage and settings at the right. */
+.sh-foot .sh-place { height: var(--nav-h); padding: 0 12px; gap: 10px; border-radius: var(--radius-control); background: var(--color-bg-hover); box-shadow: inset 0 0 0 1px var(--color-select-line); color: var(--color-text); font-size: var(--text-body); font-weight: 500; }
+.sh-foot .sh-place .sh-swatch { width: 16px; height: 16px; font-size: var(--text-label); font-weight: 600; }
+.sh-foot .sh-place > svg { color: var(--color-text-muted); }
+.sh-foot > :first-child { margin-right: auto; }
+.sh-side[data-folded] .sh-foot .sh-place { width: var(--control-h); padding: 0; justify-content: center; margin-right: 0; }
+@media (prefers-reduced-motion: reduce) { .sh-place-row { transition: none; } }

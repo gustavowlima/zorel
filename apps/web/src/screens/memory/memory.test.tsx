@@ -93,7 +93,7 @@ describe("facts", () => {
     press(t("memory.seeAll", { count: 4 }))
     expect(await screen.findByText("fact p1d")).toBeTruthy()
     expect(screen.queryByText("fact you")).toBeNull()
-    fireEvent.click(screen.getByRole("tab", { name: t("memory.tab.personal") }))
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${t("memory.tab.personal")}`) }))
     expect(await screen.findByText("fact you")).toBeTruthy()
     expect(screen.queryByRole("button", { name: t("memory.owners") })).toBeNull() // About you has no filter
   })

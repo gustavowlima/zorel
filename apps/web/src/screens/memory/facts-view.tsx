@@ -5,7 +5,7 @@
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Segmented } from "@zorel/ui"
-import { ChevronDown, Clock, ListFilter, Plus } from "lucide-react"
+import { ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover } from "react-aria-components"
 import { VirtualRows } from "../../components/virtual-rows"
@@ -19,10 +19,9 @@ import type { Memory } from "./types"
 /** A fact row's height before it is measured. */
 const FACT_ROW_PX = 72
 
-export function FactsView({ tab, onTab }: { tab: string; onTab: (tab: string) => void }) {
+export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: string) => void; query: string }) {
   const { memories, loading, failed, reload, owners } = useMemoryData()
   const actions = useFactActions(reload)
-  const [query, setQuery] = useState("")
   const [review, setReview] = useState(false)
   const [reviewed, setReviewed] = useState<string[]>([])
   const [editing, setEditing] = useState<string | null>(null)
@@ -76,21 +75,22 @@ export function FactsView({ tab, onTab }: { tab: string; onTab: (tab: string) =>
           <Segmented role="tabs"
             label={t("memory.title")}
             options={[
-              { id: "all", label: t("memory.tab.all") },
-              { id: "user", label: t("memory.tab.personal") }
+              { id: "all", label: t("memory.tab.all"), count: kept(facts, "all") },
+              { id: "user", label: t("memory.tab.personal"), count: kept(facts, "user") }
             ]}
             value={tab === "all" || tab === "user" ? tab : onForgotten ? null : "all"}
             onChange={openTab}
           />
           {!onForgotten && tab !== "user" && <OwnerFilter tab={tab} facts={facts} onPick={openTab} />}
-          <input className="zr-input mem-search" type="search" aria-label={t("memory.search")} placeholder={t("memory.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         <div className="mem-audience" id="memory-audience">
           {audience(tab, owners)}
         </div>
         {stale.length > 0 && !reviewing && !onForgotten && (
-          <div className="mem-strip-warn">
-            <Clock size={16} aria-hidden />
+          <div className="mem-card mem-strip-warn">
+            <span className="mem-warn-icon">
+              <Clock size={16} aria-hidden />
+            </span>
             <div className="mem-grow">
               <div className="mem-strong">{t("memory.waiting", { count: stale.length })}</div>
               <div className="mem-meta">{t("memory.staleHint", { days: STALE_DAYS })}</div>
@@ -172,7 +172,8 @@ export function FactsView({ tab, onTab }: { tab: string; onTab: (tab: string) =>
 
       {onForgotten && groups.length > 0 && <p className="mem-meta mem-foot">{t("memory.forgottenHint")}</p>}
       {!onForgotten && forgotten > 0 && (
-        <Button variant="ghost" size="sm" onPress={() => openTab("forgotten")}>
+        <Button variant="ghost" size="sm" className="mem-foot-link" onPress={() => openTab("forgotten")}>
+          <Trash2 size={14} aria-hidden />
           {t("memory.forgotten.link", { count: forgotten })}
         </Button>
       )}
@@ -230,8 +231,7 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
   ].map((section) => ({ ...section, scopes: ownersOf(facts).filter((scope) => scope.startsWith(section.prefix)) }))
   return (
     <MenuTrigger>
-      <Button size="sm" variant={filter ? "primary" : "secondary"} aria-label={t("memory.owners")}>
-        <ListFilter size={14} aria-hidden />
+      <Button size="sm" variant={filter ? "primary" : "secondary"} className="mem-owner-filter" aria-label={t("memory.owners")}>
         {filter ? ownerName(filter, owners) : t("memory.owners")}
         <ChevronDown size={14} aria-hidden />
       </Button>

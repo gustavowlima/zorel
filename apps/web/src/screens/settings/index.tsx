@@ -9,6 +9,7 @@ import { IconButton } from "@zorel/ui"
 import { engine } from "../../engine.ts"
 import { platform } from "../../platform"
 import { useResource } from "../../state/resource.ts"
+import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent.ts"
 import Appearance from "./appearance.tsx"
 import Audit from "./audit.tsx"
@@ -57,6 +58,8 @@ export function sectionList(): SectionEntry[] {
 }
 
 const HINT_LEAD = 24
+const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
+const FIND_KEY = { mac: "⌘F", other: "Ctrl F" } as const
 
 function Marked({ text, range }: { text: string; range: Range | null }) {
   if (!range) return <>{text}</>
@@ -71,6 +74,18 @@ export default function Settings() {
   const body = useRef<HTMLDivElement>(null)
   const [reveal, setReveal] = useState<{ anchor: string; key: number } | null>(null)
   const accounts = useResource(() => engine.settings.accounts(), [])
+  const findInput = useRef<HTMLInputElement>(null)
+
+  // Mod+F focuses the search in the top bar, as on Memória.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      findInput.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
   useEffect(() => {
     applySavedAccent()
@@ -119,12 +134,14 @@ export default function Settings() {
 
   return (
     <div className="zr-settings">
+      <TopBar title={t("settings.title")}>
+        <label className="mem-search zr-settings-find">
+          <SearchIcon size={15} aria-hidden />
+          <input ref={findInput} className="zr-settings-find-input" type="search" role="combobox" aria-expanded={searching} aria-controls="settings-found" aria-label={t("settings.find.placeholder")} placeholder={t("settings.find.placeholder")} value={query} onChange={(e) => { setQuery(e.target.value); setLit(0) }} onKeyDown={onKeyDown} />
+          {searching ? <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="mem-search-key">{FIND_KEY[IS_MAC ? "mac" : "other"]}</kbd>}
+        </label>
+      </TopBar>
       <nav className="zr-settings-nav" aria-label={t("settings.sections")}>
-        <div className="zr-settings-find">
-          <SearchIcon size={14} aria-hidden />
-          <input className="zr-settings-find-input" type="search" role="combobox" aria-expanded={searching} aria-controls="settings-found" aria-label={t("settings.find.placeholder")} placeholder={t("settings.find.placeholder")} value={query} onChange={(e) => { setQuery(e.target.value); setLit(0) }} onKeyDown={onKeyDown} />
-          {searching && <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} />}
-        </div>
         {sections.filter((s) => !s.hidden).map((s) => (
           <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => `zr-settings-link${isActive && !searching ? " is-active" : ""}`} onClick={() => setQuery("")}>
             <s.Icon size={16} aria-hidden />

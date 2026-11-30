@@ -1,4 +1,4 @@
-// The app's frame (GPUI app.rs): the sidebar, a strip with Back and Forward, the screen, the command palette and the
+// The app's frame (GPUI app.rs): the sidebar, a top bar with Back and Forward and the screen's <TopBar>, the screen (an inset panel), the command palette and the
 // shortcuts: Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
@@ -11,6 +11,7 @@ import { Palette, type Target } from "./palette"
 import { updatePrefs, usePrefs } from "./prefs"
 import { Sidebar } from "./sidebar"
 import { ShellProvider } from "./store"
+import { TopBarSlot } from "./top-bar"
 import "./shell.css"
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
@@ -35,6 +36,7 @@ export function Frame() {
   const prefs = usePrefs()
   const narrow = useNarrow()
   const [palette, setPalette] = useState(false)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const folded = prefs.sidebarFolded || narrow
 
   useEffect(() => {
@@ -68,14 +70,17 @@ export function Frame() {
       <div className="sh-frame">
         <Sidebar folded={folded} onPalette={() => setPalette(true)} />
         <div className="sh-main">
-          <div className="sh-strip">
+          <div className="sh-strip" data-tauri-drag-region>
             <IconButton icon={ArrowLeft} label={t("nav.back")} isDisabled={!canBack} onPress={() => navigate(-1)} />
             <IconButton icon={ArrowRight} label={t("nav.forward")} onPress={() => navigate(1)} />
+            <div ref={setSlot} className="sh-top-slot" data-tauri-drag-region />
           </div>
           <main className="sh-screen">
-            <Suspense fallback={<p>{t("common.loading")}</p>}>
-              <Outlet />
-            </Suspense>
+            <TopBarSlot.Provider value={slot}>
+              <Suspense fallback={<p>{t("common.loading")}</p>}>
+                <Outlet />
+              </Suspense>
+            </TopBarSlot.Provider>
           </main>
         </div>
         {palette && <Palette onClose={() => setPalette(false)} onPick={pick} />}

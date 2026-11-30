@@ -24,11 +24,11 @@ export function Footer({ step, busy, canContinue, onBack, onMove }: { step: Step
   return (
     <>
       <footer className="zr-onb-footer">
-        {step !== "hello" && <Button variant="ghost" isDisabled={busy} onPress={onBack}>{t("firstRun.back")}</Button>}
+        {step !== "hello" && <Button variant="ghost" size="sm" isDisabled={busy} onPress={onBack}>{t("firstRun.back")}</Button>}
         <span className="zr-onb-grow" />
         {enterHint(step) && <span className="zr-onb-hint">{t("firstRun.orPress")} <kbd>↵</kbd></span>}
-        {second && <Button variant="ghost" id={second.id} isDisabled={busy} onPress={() => onMove(second.move)}>{t(second.label)}</Button>}
-        <Button variant="primary" id="onboarding-continue" isDisabled={busy || !canContinue} onPress={() => onMove(main.move)}>{t(main.label)}</Button>
+        {second && <Button variant="ghost" size="sm" id={second.id} isDisabled={busy} onPress={() => onMove(second.move)}>{t(second.label)}</Button>}
+        <Button variant="primary" size="sm" id="onboarding-continue" isDisabled={busy || !canContinue} onPress={() => onMove(main.move)}>{t(main.label)}</Button>
       </footer>
       {footnote(step) && <p className="zr-onb-footnote">{t(footnote(step)!)}</p>}
     </>

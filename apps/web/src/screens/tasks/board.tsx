@@ -8,11 +8,13 @@ import { Check, Plus, RotateCcw } from "lucide-react"
 import { useEffect, useState, type DragEvent } from "react"
 import { m } from "./messages"
 import { columnTakes, COLUMN_CAP, dropOn, OPEN, workChat, type TaskState } from "./rules"
-import { Face, meta, StateDot, type Crew } from "./task-row"
+import { detail, Face, StateDot, where, type Crew } from "./task-row"
 import type { Task } from "./types"
 
 /** How long the "columns move by themselves" hint stays after a refused drop. */
 const REFUSED_HINT_MS = 4000
+/** Columns that stay open when empty. */
+const FULL: ReadonlySet<TaskState> = new Set(["queued", "done"])
 
 export interface BoardProps {
   /** Open tasks with their live state, filtered. */
@@ -71,10 +73,12 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
         {columns.map(({ state, tasks }) => {
           const done = state === "done"
           const takes = drag ? columnTakes(drag.closed, done) : null
+          // An empty live column folds into a slim strip (its name runs upward); Queued keeps its "+", Done its drop area.
+          const folded = tasks.length === 0 && !FULL.has(state)
           return (
             <section
               key={state}
-              className={`task-col${takes === true ? " task-col-takes" : ""}${takes === false ? " task-col-dim" : ""}`}
+              className={`task-col task-col-${state}${folded ? " task-col-folded" : ""}${takes === true ? " task-col-takes" : ""}${takes === false ? " task-col-dim" : ""}`}
               aria-label={t(`tasks.group.${state}`)}
               data-testid={`tasks-col-${state}`}
               onDragOver={(event) => drag && event.preventDefault()}
@@ -103,11 +107,15 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
                   >
                     <button type="button" className="task-card-main" onClick={() => onOpen(workChat(task))}>
                       <span className="task-card-who">
-                        <Face agents={crew.agents} id={task.agentId} size={20} />
+                        <Face agents={crew.agents} id={task.agentId} size={18} />
                         <span>{crew.agents.find((a) => a.id === task.agentId)?.name ?? t("app.name")}</span>
                       </span>
                       <span className="task-card-title">{task.title}</span>
-                      <span className="task-card-meta">{meta(task, s, crew)}</span>
+                      <span className="task-card-meta">{where(task, crew)}</span>
+                      <span className={`task-card-detail task-state-${s}`}>
+                        <StateDot state={s} />
+                        {detail(task, s, crew) ?? t(`tasks.state.${s}`)}
+                      </span>
                     </button>
                     {/* The keyboard's way to what a drag does. */}
                     <IconButton
