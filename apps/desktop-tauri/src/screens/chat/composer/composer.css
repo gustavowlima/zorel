@@ -23,7 +23,7 @@
 .zr-box-input::placeholder { color: var(--color-text-dim); }
 .zr-box-chip { border-radius: var(--radius-tag); }
 .zr-box-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.zr-box-bar-slot { flex: 1; min-width: 0; }
+.zr-box-bar-slot { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .zr-box-tools { padding: 0 4px; }
 .zr-box-why { margin: 0; padding: 0 4px; color: var(--color-text-muted); }
 .zr-box-error { margin: 0; padding: 0 4px; color: var(--color-danger); }

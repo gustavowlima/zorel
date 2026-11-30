@@ -26,6 +26,7 @@ export const shell = {
   },
   /** This computer's device id on the team server it is signed in to; null without one (desktop mode). */
   teamDevice: (): Promise<string | null> => invoke<string | null>("team_device"),
+  isTeamServer: (): Promise<boolean> => invoke<boolean>("is_team_server"),
   /** A code for another device of the person, signed by this computer's key (POST /api/devices/:id/pair). */
   teamPairing: (name: string | null): Promise<PairingAnswer> => invoke<PairingAnswer>("team_pairing", { name }),
   /** Asks the invite's server for its key and judges it against the invite's fingerprint. */

@@ -68,20 +68,20 @@ test("the week shows a meeting as a block and the next meeting in the strip with
 })
 
 test("the strip steps through the meetings and stays inside the list", async () => {
-  const later = noon() + 86_400_000
-  e.list.mockResolvedValue({ account, items: [meeting({ id: "m1", title: "First" }), meeting({ id: "m2", title: "Second", start: later, end: later + 3_600_000 })] })
+  // Relative to now, not to noon: a meeting that has already ended is not where the strip opens.
+  const first = Date.now() + 3_600_000
+  const second = first + 86_400_000
+  e.list.mockResolvedValue({ account, items: [meeting({ id: "m1", title: "First", start: first, end: first + 3_600_000 }), meeting({ id: "m2", title: "Second", start: second, end: second + 3_600_000 })] })
   show()
   const strip = await screen.findByTestId("agenda-strip")
   const next = () => within(strip).getByRole("button", { name: "Next meeting" })
   const prev = () => within(strip).getByRole("button", { name: "Previous meeting" })
-  expect(prev().hasAttribute("disabled")).toBe(true)
   // The strip opens on the first meeting that has not ended.
-  const startedOn = within(strip).queryByText("Second") ? "Second" : "First"
-  if (startedOn === "First") {
-    fireEvent.click(next())
-    expect(within(strip).getByText("Second")).toBeTruthy()
-    expect(next().hasAttribute("disabled")).toBe(true)
-  } else expect(next().hasAttribute("disabled")).toBe(true)
+  expect(within(strip).getByText("First")).toBeTruthy()
+  expect(prev().hasAttribute("disabled")).toBe(true)
+  fireEvent.click(next())
+  expect(within(strip).getByText("Second")).toBeTruthy()
+  expect(next().hasAttribute("disabled")).toBe(true)
 })
 
 test("a routine's run is a block with the agent's face that opens the routine, and Routines can be hidden", async () => {
