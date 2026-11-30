@@ -2,7 +2,7 @@
 use std::{
     collections::HashMap,
     sync::{
-        Mutex,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -38,47 +38,81 @@ fn known_tag(tag: &str) -> Result<&'static str, String> {
         .ok_or_else(|| format!("unknown rpc tag: {tag}"))
 }
 
+/// A mutex's value even after a panic poisoned it: the maps and the process below stay valid, and quitting must still
+/// stop the engine.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What the page holds open (streams, sockets), by the id it was given.
+pub(crate) struct Handles<T> {
+    items: Mutex<HashMap<u64, T>>,
+    next: AtomicU64,
+}
+
+impl<T> Default for Handles<T> {
+    fn default() -> Self {
+        Self {
+            items: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(1),
+        }
+    }
+}
+
+impl<T> Handles<T> {
+    pub(crate) fn insert(&self, item: T) -> u64 {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        lock(&self.items).insert(id, item);
+        id
+    }
+
+    pub(crate) fn remove(&self, id: u64) -> Option<T> {
+        lock(&self.items).remove(&id)
+    }
+
+    pub(crate) fn get(&self, id: u64) -> Option<T>
+    where
+        T: Clone,
+    {
+        lock(&self.items).get(&id).cloned()
+    }
+}
+
 pub struct Engine {
     link: Result<(String, Http, Rpc), String>,
     /// The server this shell started (None for an engine attached by env, which is never stopped from here).
     process: Mutex<Option<Process>>,
     /// The streams the page has open, by the id `engine_stream` gave it: `engine_stop` ends one.
-    streams: Mutex<HashMap<u64, tokio::task::JoinHandle<()>>>,
-    next: AtomicU64,
+    streams: Handles<tokio::task::JoinHandle<()>>,
 }
 
 impl Engine {
     /// The engine: one already running when ZOREL_ENGINE_URL (like http://127.0.0.1:4319) and ZOREL_ENGINE_TOKEN are
     /// set (development), else the one this shell starts (the packaged server, or the checkout's under bun) and waits for.
     pub fn start() -> Self {
-        let (link, process) = match (std::env::var("ZOREL_ENGINE_URL"), std::env::var("ZOREL_ENGINE_TOKEN")) {
-            (Ok(url), Ok(token)) => (Ok(Self::link(url.trim_end_matches('/').to_string(), token)), None),
-            _ => match Launch::packaged().or_else(Launch::dev) {
-                None => (
-                    Err("no engine: set ZOREL_ENGINE_URL and ZOREL_ENGINE_TOKEN".to_string()),
-                    None,
-                ),
-                Some(launch) => {
-                    // The network runtime outlives this call, so the child it spawns keeps running.
-                    let started = tauri::async_runtime::block_on(zorel_wire::runtime::spawn(Process::start(launch)));
-                    match started
-                        .map_err(|e| e.to_string())
-                        .and_then(|r| r.map_err(|e| e.to_string()))
-                    {
+        // On Tauri's runtime: the RPC task and the server's child live on it after this returns.
+        let (link, process) = tauri::async_runtime::block_on(async {
+            match (std::env::var("ZOREL_ENGINE_URL"), std::env::var("ZOREL_ENGINE_TOKEN")) {
+                (Ok(url), Ok(token)) => (Ok(Self::link(url.trim_end_matches('/').to_string(), token)), None),
+                _ => match Launch::packaged().or_else(Launch::dev) {
+                    None => (
+                        Err("no engine: set ZOREL_ENGINE_URL and ZOREL_ENGINE_TOKEN".to_string()),
+                        None,
+                    ),
+                    Some(launch) => match Process::start(launch).await {
                         Ok(p) => (Ok(Self::link(p.url.clone(), p.secret.clone())), Some(p)),
                         Err(e) => {
                             eprintln!("engine: {e}");
-                            (Err(e), None)
+                            (Err(e.to_string()), None)
                         }
-                    }
-                }
-            },
-        };
+                    },
+                },
+            }
+        });
         Self {
             link,
             process: Mutex::new(process),
-            streams: Mutex::new(HashMap::new()),
-            next: AtomicU64::new(1),
+            streams: Handles::default(),
         }
     }
 
@@ -102,7 +136,7 @@ impl Engine {
 
     /// Quit: stops the server this shell started, with its agents (SIGTERM to its process group).
     pub fn stop(&self) {
-        if let Some(process) = self.process.lock().ok().and_then(|mut p| p.take()) {
+        if let Some(process) = lock(&self.process).take() {
             process.stop();
         }
     }
@@ -125,19 +159,15 @@ pub async fn engine_request(
     let (_, http, _) = engine.get()?;
     let http = http.clone();
     let body = body.unwrap_or(Value::Null);
-    zorel_wire::runtime::spawn(async move {
-        let sent = match method.as_str() {
-            "GET" => http.get::<Value>(&path).await,
-            "POST" => http.post::<_, Value>(&path, &body).await,
-            "PATCH" => http.patch::<_, Value>(&path, &body).await,
-            "PUT" => http.put::<_, Value>(&path, &body).await,
-            "DELETE" => http.delete(&path).await.map(|()| Value::Null),
-            other => return Err(format!("unsupported method: {other}")),
-        };
-        sent.map_err(|e| e.body_json().map_or_else(|| e.to_string(), |b| b.to_string()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let sent = match method.as_str() {
+        "GET" => http.get::<Value>(&path).await,
+        "POST" => http.post::<_, Value>(&path, &body).await,
+        "PATCH" => http.patch::<_, Value>(&path, &body).await,
+        "PUT" => http.put::<_, Value>(&path, &body).await,
+        "DELETE" => http.delete(&path).await.map(|()| Value::Null),
+        other => return Err(format!("unsupported method: {other}")),
+    };
+    Ok(sent?)
 }
 
 /// An RPC request with one answer.
@@ -150,9 +180,9 @@ pub async fn engine_rpc(engine: State<'_, Engine>, tag: String, payload: Option<
 }
 
 /// An RPC stream: each item goes to the page's channel until `engine_stop` (or the page's channel closes). Returns the
-/// id to stop it with.
+/// id to stop it with. Async so it runs on Tauri's runtime, where `Rpc::stream` spawns its task.
 #[tauri::command]
-pub fn engine_stream(
+pub async fn engine_stream(
     engine: State<'_, Engine>,
     tag: String,
     payload: Option<Value>,
@@ -160,22 +190,20 @@ pub fn engine_stream(
 ) -> Result<u64, String> {
     let (_, _, rpc) = engine.get()?;
     let mut items = rpc.stream::<Value>(known_tag(&tag)?, payload);
-    let task = zorel_wire::runtime::spawn(async move {
+    let task = tokio::spawn(async move {
         while let Some(item) = items.recv().await {
             if on_item.send(item).is_err() {
                 break;
             }
         }
     });
-    let id = engine.next.fetch_add(1, Ordering::Relaxed);
-    engine.streams.lock().map_err(|e| e.to_string())?.insert(id, task);
-    Ok(id)
+    Ok(engine.streams.insert(task))
 }
 
 /// Ends a stream the page opened: the task stops and, with its receiver, the engine is told to stop sending.
 #[tauri::command]
 pub fn engine_stop(engine: State<'_, Engine>, id: u64) {
-    if let Some(task) = engine.streams.lock().ok().and_then(|mut streams| streams.remove(&id)) {
+    if let Some(task) = engine.streams.remove(id) {
         task.abort();
     }
 }
