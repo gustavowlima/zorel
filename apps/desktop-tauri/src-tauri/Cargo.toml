@@ -1,0 +1,44 @@
+[package]
+name = "zorel-desktop"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "io-util", "sync"] } # JoinHandle of the streams the page opens (engine_stream)
+# The engine's HTTP and RPC clients: the secret stays in this process, the page only sees the answers (spec 036, D9).
+zorel-wire = { path = "../../../crates/zorel-wire" }
+
+# R3 (team slice)
+serde = { version = "1", features = ["derive"] } # the places registry file (servers.json)
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] } # streams the export to disk (Response::chunk); same copy zorel-wire builds
+rfd = "0.18" # native save dialog and file picker for the workspace export and import (MIT); the tauri dialog plugin pins a gtk that cannot share a build with tauri 2.13. Default features: the XDG portal on Linux, no GTK
+dirs = "7" # the app's config folder (same rule as zorel-model prefs::config_dir)
+
+# R2 OS (tray, menus, notifications, login item, keep-awake, single instance, zorel:// links, updater) ; all MIT or Apache-2.0
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] } # a second launch wakes the first and hands it its zorel:// link
+tauri-plugin-deep-link = "2.6" # the zorel:// scheme (macOS bundle, Windows registry and Linux entry at run time)
+tauri-plugin-updater = "2.14" # replaces Velopack; the feed and public key are compiled in (shell/updates.rs)
+tauri-plugin-notification = "2.8" # system notifications (notify-rust underneath, as the GPUI app used)
+tauri-plugin-opener = "2.7" # opens http and https links in the person's browser (re-checked in os.rs) and the system settings page
+keepawake = "0.6.1" # holds the computer awake while plugged in (same crate as the GPUI shell)
+starship-battery = "0.12.0" # on-battery check for keep-awake
+base64 = "0.22" # app icons as data URLs (app_icon)
+
+# R1 bridge (starting the engine, the socket pipe); pins match zorel-wire's so Cargo builds one copy of each. reqwest (R3's line) also serves the readiness probe.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] } # the socket pipe (engine_bridge.rs)
+futures-util = { version = "0.3", default-features = false, features = ["sink"] } # stream and sink halves of that socket
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2" # SIGTERM to the engine's process group on quit (engine_process.rs)
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.56" # the Run key (open at login) and the zorel scheme key
+
+[dev-dependencies]
+tempfile = "3"
