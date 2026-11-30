@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Zorel",
   "version": "0.0.0",
-  "identifier": "dev.zorel.app",
+  "identifier": "dev.zorel.desktop",
   "build": {
     "beforeDevCommand": "cd ../web && bun run dev",
     "devUrl": "http://localhost:1420",
