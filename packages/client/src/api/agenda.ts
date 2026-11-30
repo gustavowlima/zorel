@@ -1,0 +1,27 @@
+// The engine's agenda endpoints (spec 036 phase 2): the person's own agenda (meetings from their calendar account,
+// routine runs from Zorel) and the Google Calendar sign-in (spec 032).
+import { Agenda, AgendaItem, GoogleAccount, GoogleClientInfo, type MeetingPatch, type NewMeeting } from "@zorel/contracts"
+import { Schema } from "effect"
+import type { Client } from "../client.ts"
+
+export type { Agenda, AgendaItem, MeetingPatch, NewMeeting }
+export type GoogleAccount = typeof GoogleAccount.Type
+export type GoogleClientInfo = typeof GoogleClientInfo.Type
+
+export const agendaApi = (client: Client) => ({
+  /** The shown window: `from` and `to` in epoch ms. `account` null: no calendar account connected. */
+  list: (from: number, to: number) => client.get(`/api/agenda?from=${Math.trunc(from)}&to=${Math.trunc(to)}`, Agenda),
+  createMeeting: (body: NewMeeting) => client.post("/api/agenda/meetings", body, AgendaItem),
+  updateMeeting: (id: string, body: MeetingPatch) => client.patch(`/api/agenda/meetings/${encodeURIComponent(id)}`, body, AgendaItem),
+
+  /** Whether the person's Google Calendar is connected, and as whom. */
+  google: () => client.get("/api/agenda/google", GoogleAccount),
+  /** The address to open in the browser; the engine refuses (AgendaFailed) when no client id is set up. */
+  googleConnect: () => client.post("/api/agenda/google/connect", {}, Schema.Struct({ authorizeUrl: Schema.String })),
+  googleDisconnect: () => client.remove("/api/agenda/google"),
+  /** The Google OAuth client (one per Zorel): what is set, the redirect URI to register, whether the person can edit it. */
+  googleClient: () => client.get("/api/agenda/google/client", GoogleClientInfo),
+  setGoogleClient: (clientId: string, clientSecret?: string) =>
+    client.put("/api/agenda/google/client", clientSecret ? { clientId, clientSecret } : { clientId }, GoogleClientInfo),
+  clearGoogleClient: () => client.remove("/api/agenda/google/client")
+})

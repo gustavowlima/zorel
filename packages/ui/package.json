@@ -1,0 +1,27 @@
+{
+  "name": "@zorel/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./components.css": "./src/components.css"
+  },
+  "scripts": {
+    "tokens": "bun scripts/tokens.ts"
+  },
+  "dependencies": {
+    "lucide-react": "^1.84.0",
+    "react-aria-components": "^1.22.1"
+  },
+  "peerDependencies": {
+    "react": ">=19.2.7",
+    "react-dom": ">=19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

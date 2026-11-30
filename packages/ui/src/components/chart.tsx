@@ -1,0 +1,211 @@
+// Several lines over the same columns (Usage's days by model or agent, a subscription's windows): dashed gridlines with
+// their values on the left, the columns' labels below, a line and a soft area per series (smooth and monotone, so it never
+// swings past its points), the last point marked. The chart is a slider: a Tab stop whose arrows, Home and End move a
+// readout (a guide, a dot on every line and a tooltip), which the pointer moves too. The readout glides between columns and
+// fades by transform and opacity only, and not at all under reduced motion. Ported from the GPUI client's ui/chart.rs.
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { columnX, keyColumn, linePath, monotonePath, nearestColumn, ticks, valueBetween, type Point } from "./chart-rules.ts"
+
+export interface ChartSeries {
+  name: string
+  /** A CSS colour: a token, `var(--color-series-1)`. */
+  color: string
+  /** One value per column. */
+  values: number[]
+  /** What the tooltip says per column when the line is drawn on a scale of its own; empty: `show` writes the value. */
+  tips?: string[]
+}
+
+export interface ChartProps {
+  /** The chart's accessible name. */
+  label: string
+  /** One label per column. */
+  labels: string[]
+  series: ChartSeries[]
+  /** What the plot's height stands for (`niceTop` of the peak). */
+  top: number
+  /** Writes a value (gridlines, tooltip); returning "" for the top draws no value axis. */
+  show: (value: number) => string
+  /** The column the axis always names and draws stronger (today). */
+  mark?: number
+  /** What the tooltip calls the columns' sum; none: no sum. */
+  total?: string
+  /** Straight segments instead of curves (a limit's history, where a reset is a drop). */
+  straight?: boolean
+}
+
+/** The tooltip's width: fixed, so it can glide beside the guide and swap sides without jumping. */
+const TIP_W = 168
+const TIP_GAP = 12
+/** px per character of the axis labels' type, plus a margin: the axis never measures text, it estimates. */
+const CHAR_W = 7.2
+// ponytail: label widths are estimated from character counts, not measured with the font; measure (canvas) if a face with
+// very different widths ships.
+const labelWidth = (labels: string[]) => Math.ceil(Math.max(0, ...labels.map((l) => l.length)) * CHAR_W) + 4
+
+/** The readout at column `i`: its label, then each line's value there (its tip where it has one). */
+export function readout(labels: string[], series: ChartSeries[], show: (v: number) => string, i: number): string {
+  return `${labels[i] ?? ""}: ${series.map((s) => `${s.name} ${tipAt(s, i, show)}`).join(", ")}`
+}
+
+/** What a line says at column `i`: its tip there, else `show` of its value. */
+export function tipAt(s: ChartSeries, i: number, show: (v: number) => string): string {
+  return s.tips?.[i] ?? show(s.values[i] ?? 0)
+}
+
+export function Chart({ label, labels, series, top, show, mark, total, straight = false }: ChartProps) {
+  const columns = labels.length
+  const last = Math.max(columns - 1, 0)
+  const safeTop = top > 0 ? top : 1
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  const [hovered, setHovered] = useState<number | null>(null)
+  const [keyed, setKeyed] = useState<number | null>(null)
+  const [focused, setFocused] = useState(false)
+  // The column the readout showed last: the tooltip fades out where it was.
+  const [shown, setShown] = useState<number | null>(null)
+
+  useLayoutEffect(() => {
+    const node = plotRef.current
+    if (!node) return
+    const measure = (w: number, h: number) => setSize((old) => (old.w === w && old.h === h ? old : { w, h }))
+    const rect = node.getBoundingClientRect()
+    measure(rect.width, rect.height)
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect
+      if (box) measure(box.width, box.height)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const at = hovered ?? (focused ? (keyed ?? last) : null)
+  const live = at !== null && at < columns ? at : null
+  const cur = live ?? last
+  useEffect(() => {
+    if (live !== null) setShown(live)
+  }, [live])
+  const readoutColumn = live ?? shown
+  const text = readout(labels, series, show, cur)
+  const { w, h } = size
+  const x = (i: number) => columnX(i, columns) * w
+  const y = (v: number) => (1 - Math.min(Math.max(v / safeTop, 0), 1)) * h
+  const presence = live !== null ? 1 : 0
+  const guideX = readoutColumn === null ? x(last) : x(readoutColumn)
+  const axisWidth = show(safeTop) === "" ? 0 : 52
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const next = keyColumn(event.key, cur, last)
+    if (next === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    setHovered(null)
+    setKeyed(next)
+  }
+  const onPointerMove = (event: React.PointerEvent) => {
+    const box = plotRef.current?.getBoundingClientRect()
+    if (!box || box.width <= 0) return
+    const next = nearestColumn(columns, (event.clientX - box.left) / box.width)
+    setHovered((old) => (old === next ? old : next))
+  }
+
+  const label_w = labelWidth(labels)
+  const keep = [0, ...(mark !== undefined && mark < columns ? [mark] : []), last]
+  const shownTicks = w > 0 ? ticks(Array.from({ length: columns }, (_, i) => x(i)), w, label_w, keep) : [...new Set(keep)]
+  const points = (values: number[]): Point[] => values.map((v, i) => ({ x: x(i), y: y(v) }))
+
+  const tip = readoutColumn === null ? undefined : readoutColumn
+  const flip = guideX / (w || 1) > 0.6
+  const tipLeft = Math.min(Math.max(guideX + TIP_GAP - (flip ? TIP_W + 2 * TIP_GAP : 0), 0), Math.max(w - TIP_W, 0))
+  const sum = tip === undefined ? 0 : series.reduce((acc, s) => acc + (s.values[tip] ?? 0), 0)
+
+  return (
+    <div className="zr-chart">
+      <div className="zr-chart-main">
+        {axisWidth > 0 && (
+          <div className="zr-chart-yaxis" style={{ width: axisWidth }} aria-hidden>
+            {[1, 0.5, 0].map((t) => <span key={t}>{show(safeTop * t)}</span>)}
+          </div>
+        )}
+        <div
+          ref={plotRef}
+          className="zr-chart-plot"
+          role="slider"
+          tabIndex={0}
+          aria-label={label}
+          aria-orientation="horizontal"
+          aria-valuemin={0}
+          aria-valuemax={last}
+          aria-valuenow={cur}
+          aria-valuetext={text}
+          onKeyDown={onKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onPointerMove={onPointerMove}
+          onPointerLeave={() => setHovered(null)}
+        >
+          {w > 0 && h > 0 && (
+            <svg className="zr-chart-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+              {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid" x1={0} x2={w} y1={t * h} y2={t * h} />)}
+              {series.map((s) => {
+                const pts = points(s.values)
+                if (pts.length === 0) return null
+                const trace = straight ? linePath(pts) : monotonePath(pts)
+                const first = pts[0]!
+                const lastPoint = pts[pts.length - 1]!
+                return (
+                  <g key={s.name}>
+                    <path d={`${trace} L${lastPoint.x} ${h} L${first.x} ${h}Z`} fill={s.color} fillOpacity={0.08} stroke="none" />
+                    <path d={trace} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  </g>
+                )
+              })}
+            </svg>
+          )}
+          {w > 0 && columns > 0 && (
+            <>
+              <span className="zr-chart-guide" style={{ transform: `translateX(${guideX}px)`, opacity: presence * 0.6 }} aria-hidden />
+              {series.map((s) => (
+                <span key={`rest-${s.name}`}>
+                  <span className="zr-chart-dot zr-chart-dot-halo" style={{ transform: `translate(${x(last)}px, ${y(s.values[last] ?? 0)}px)`, opacity: 1 - presence, background: s.color }} aria-hidden />
+                  <span className="zr-chart-dot" style={{ transform: `translate(${guideX}px, ${y(valueBetween(s.values, columns > 1 ? (guideX / w) * last : 0))}px)`, opacity: presence, background: s.color }} aria-hidden />
+                </span>
+              ))}
+            </>
+          )}
+          {w > 0 && tip !== undefined && (
+            <div className="zr-chart-tip" style={{ width: TIP_W, transform: `translateX(${tipLeft}px)`, opacity: presence }} aria-hidden>
+              <span className="zr-chart-tip-head">{labels[tip]}</span>
+              {series.map((s) => (
+                <span key={s.name} className="zr-chart-tip-row">
+                  <i style={{ background: s.color }} />
+                  <span className="zr-chart-tip-name">{s.name}</span>
+                  <b>{tipAt(s, tip, show)}</b>
+                </span>
+              ))}
+              {total !== undefined && series.length > 1 && (
+                <span className="zr-chart-tip-total">
+                  <span>{total}</span>
+                  <b>{show(sum)}</b>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="zr-chart-xaxis" style={{ marginLeft: axisWidth }} aria-hidden>
+        {shownTicks.map((i) => {
+          const strong = live === i || mark === i
+          const left = Math.min(Math.max(x(i) - label_w / 2, 0), Math.max(w - label_w, 0))
+          return <span key={i} className={strong ? "zr-chart-tick zr-chart-tick-strong" : "zr-chart-tick"} style={{ width: label_w, transform: `translateX(${left}px)` }}>{labels[i]}</span>
+        })}
+      </div>
+      {series.length > 1 && (
+        <ul className="zr-chart-legend" style={{ marginLeft: axisWidth }}>
+          {series.map((s) => <li key={s.name}><i style={{ background: s.color }} />{s.name}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
