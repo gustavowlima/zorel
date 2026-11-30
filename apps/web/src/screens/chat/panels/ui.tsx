@@ -2,6 +2,7 @@
 // and the file icon.
 import { t } from "@zorel/i18n"
 import { File, FileCode, FileImage, FileJson, FileText, Folder, type LucideIcon } from "lucide-react"
+import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
 
 export function Delta({ added, removed }: { added: number; removed: number }) {
@@ -46,9 +47,23 @@ const FAMILIES: [LucideIcon, string[]][] = [
 ]
 const ICON_BY_EXT = new Map(FAMILIES.flatMap(([icon, exts]) => exts.map((e) => [e, icon] as const)))
 
-/** The icon of a path by its extension (apps/desktop/src/ui/file_kind.rs keeps the full table; this is its families). */
+// The coloured file-type marks in public/brand/filetypes/, by whole file name first, then by extension.
+const SVG_BY_NAME: Record<string, string> = { dockerfile: "docker", "readme.md": "readme", license: "license", ".gitignore": "git", ".editorconfig": "editorconfig", "package.json": "node", "tsconfig.json": "tsconfig", "bun.lock": "bun", "bun.lockb": "bun" }
+const SVG_BY_EXT: Record<string, string> = {
+  ts: "ts", mts: "ts", cts: "ts", tsx: "react-ts", js: "js", mjs: "js", cjs: "js", jsx: "react", py: "python", rs: "rust", go: "go", java: "java", kt: "kotlin",
+  swift: "swift", c: "c", h: "h", cpp: "cplus", cc: "cplus", hpp: "cplus", cs: "csharp", rb: "ruby", php: "php", vue: "vue", svelte: "svelte", lua: "lua", zig: "zig",
+  ex: "elixir", exs: "elixir", sh: "shell", bash: "shell", zsh: "shell", fish: "shell", scss: "sass", sass: "sass", md: "markdown", mdx: "markdown", txt: "text",
+  json: "brackets-yellow", yaml: "yaml", yml: "yaml", toml: "gear", ini: "gear", lock: "lock", csv: "csv", pdf: "pdf", svg: "svg", sql: "database", db: "database",
+  sqlite: "database", patch: "patch", diff: "patch", png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", ico: "image", mp3: "audio", wav: "audio",
+  ogg: "audio", m4a: "audio", mp4: "video", mov: "video", webm: "video", zip: "compressed", gz: "compressed", tar: "compressed", tgz: "compressed", "7z": "compressed"
+}
+
+/** The icon of a path: its coloured file-type mark when Zorel ships one, else a lucide icon of its family. */
 export function FileIcon({ path, folder = false, size = 14 }: { path: string; folder?: boolean; size?: number }) {
-  const extension = path.includes(".") ? (path.split(".").pop() ?? "").toLowerCase() : ""
+  const name = baseName(path).toLowerCase()
+  const extension = name.includes(".") ? (name.split(".").pop() ?? "") : ""
+  const svg = folder ? undefined : (SVG_BY_NAME[name] ?? SVG_BY_EXT[extension])
+  if (svg) return <img src={publicUrl(`brand/filetypes/${svg}.svg`)} width={size} height={size} alt="" aria-hidden draggable={false} className="pn-file-icon" />
   const Icon = folder ? Folder : (ICON_BY_EXT.get(extension) ?? File)
   return <Icon size={size} strokeWidth={1.6} aria-hidden className="pn-file-icon" />
 }

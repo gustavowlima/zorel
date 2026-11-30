@@ -15,6 +15,7 @@ import type { Access, AgentPermissions } from "./types.ts"
 
 type Grant = "none" | "read" | "write"
 import { Loaded } from "../../components/loaded"
+import { LogoTile } from "../../components/logo-tile"
 
 /** The three levels of files and commands, in the order the control shows them. */
 const ACCESS: ReadonlyArray<{ id: Access; level: "read" | "write" | "full" }> = [
@@ -30,8 +31,9 @@ export function AccessTab({ draft, setDraft, home, agentId }: { draft: Draft; se
   const levelName = (level: "none" | "read" | "write" | "full" | "use") => t(`agent.perm.level.${level}`)
   const level = ACCESS.find((a) => a.id === draft.access)?.level ?? "write"
   const computer = p.computer ?? "none"
-  const row = (key: string, title: string, hint: string, control: React.ReactNode, warn = false) => (
+  const row = (key: string, title: string, hint: string, control: React.ReactNode, warn = false, lead?: React.ReactNode) => (
     <div key={key} className={`ag-setting${warn ? " ag-lit" : ""}`}>
+      {lead}
       <div className="ag-setting-text"><span className="ag-setting-title">{title}</span><span className="ag-setting-hint">{hint}</span></div>
       {control}
     </div>
@@ -82,7 +84,7 @@ export function AccessTab({ draft, setDraft, home, agentId }: { draft: Draft; se
                   const value = readOnly && given === "write" ? "read" : given
                   return row(s.id, s.name, s.enabled ? t("agent.perm.connectorHint") : t("agent.perm.off"), (
                     <Segmented label={s.name} value={value} options={levels.map((l) => ({ id: l, label: levelName(l) }))} onChange={(grant) => setPerm({ grants: { ...p.grants, [s.id]: grant as Grant } })} />
-                  ))
+                  ), false, <LogoTile kind="connectors" name={s.name} ids={[s.id]} className="ag-conn-mark" />)
                 })}
               </div>
             )
