@@ -1,0 +1,13 @@
+@import "@zorel/ui/tokens.css";
+@import "@zorel/ui/components.css";
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--color-bg-canvas);
+  color: var(--color-text);
+  font: 400 var(--text-body) / var(--leading-body) system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--color-accent-text); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

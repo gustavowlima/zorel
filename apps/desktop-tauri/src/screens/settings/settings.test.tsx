@@ -1,0 +1,245 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+
+// The engine and the shell are fakes: no test reaches a real provider or the Rust process.
+const settings = vi.hoisted(() => ({
+  preferences: vi.fn(), setMaxRunning: vi.fn(), setMaxPerChat: vi.fn(), setMemoryModel: vi.fn(), setTimeProfile: vi.fn(), models: vi.fn(),
+  accounts: vi.fn(), addAccount: vi.fn(), removeAccount: vi.fn(), signIn: vi.fn(), sendLoginCode: vi.fn(),
+  keys: vi.fn(), setKey: vi.fn(), clis: vi.fn(), installCli: vi.fn(), audit: vi.fn(), storage: vi.fn(), cleanStorage: vi.fn(), importState: vi.fn(), cancelImport: vi.fn(),
+  computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
+  desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn()
+}))
+vi.mock("../../engine.ts", () => ({ engine: { settings, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
+const shellMock = vi.hoisted(() => ({
+  appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
+  setKeepAwake: vi.fn(async () => {}), notifyPrefs: vi.fn(async () => ({ enabled: true, sound: false })), setNotifyPrefs: vi.fn(async () => {}), sendTestNotice: vi.fn(async () => {}),
+  playChime: vi.fn(async () => {}), hasNotifySettings: vi.fn(async () => false), openNotifySettings: vi.fn(async () => {}), openExternal: vi.fn(async () => {}),
+  pickFolder: vi.fn(async (): Promise<string | null> => null), exportWorkspace: vi.fn(async () => true), importWorkspace: vi.fn(), appIcon: vi.fn(async () => null), isTeamServer: vi.fn(async () => false)
+}))
+vi.mock("./shell.ts", async (original) => ({ ...(await original<typeof import("./shell.ts")>()), shell: shellMock }))
+
+import Audit from "./audit.tsx"
+import { ComputerApps } from "./computer-apps.tsx"
+import { OwnComputer } from "./computer.tsx"
+import Providers from "./providers.tsx"
+import Settings from "./index.tsx"
+import Storage from "./storage.tsx"
+import Suggestions from "./suggestions.tsx"
+import { AboutGroup } from "./about.tsx"
+
+const account = (over: Record<string, unknown> = {}) => ({ id: "a1", label: "Claude", kind: "subscription", provider: "claude", isDefault: true, installed: true, loggedIn: true, identity: "ana@x.test", loggingIn: false, limitedUntil: null, usage: null, createdAt: 1, ...over })
+const page = (path: string, element: React.ReactNode) => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/settings/providers/*" element={element} /><Route path="*" element={element} /></Routes></MemoryRouter>)
+
+beforeEach(() => {
+  settings.accounts.mockResolvedValue([account(), account({ id: "a2", label: "Work", isDefault: false, loggedIn: false, identity: null })])
+  settings.keys.mockResolvedValue([{ name: "ANTHROPIC_API_KEY", set: false, fromEnv: false }])
+  settings.models.mockResolvedValue([])
+  settings.clis.mockResolvedValue([{ id: "claude", name: "Claude Code", version: null, latest: "2.0", keeper: "zorel", behind: false, update: false }])
+  settings.removeAccount.mockResolvedValue(undefined)
+  settings.setKey.mockResolvedValue(null)
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+test("removing an account asks first and never offers the default one", async () => {
+  page("/settings/providers/claude", <Providers />)
+  await screen.findByText("Work")
+  expect(screen.queryByRole("button", { name: "Remove Claude?" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Remove Work?" }))
+  expect(settings.removeAccount).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(settings.removeAccount).toHaveBeenCalledWith("a2"))
+})
+
+test("a sign-in that prints a device code offers it to copy, and one that wants a code takes it", async () => {
+  settings.signIn.mockResolvedValue({ url: "https://login.test/x", output: "Enter ABCD-1234 on the page" })
+  page("/settings/providers/claude", <Providers />)
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
+  expect(await screen.findByText("ABCD-1234")).toBeTruthy()
+  expect(shellMock.openExternal).toHaveBeenCalledWith("https://login.test/x")
+  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Connect" })).toBeNull()
+})
+
+test("a sign-in that shows no device code asks for the code to paste", async () => {
+  settings.signIn.mockResolvedValue({ url: "https://login.test/x", output: "Paste the code from the page" })
+  settings.sendLoginCode.mockResolvedValue(null)
+  page("/settings/providers/claude", <Providers />)
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in" }))
+  fireEvent.change(await screen.findByLabelText("Paste the code"), { target: { value: " 9f8e " } })
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(settings.sendLoginCode).toHaveBeenCalledWith("a2", "9f8e"))
+})
+
+test("a key set in the server's environment cannot be replaced here, and a saved key is sent trimmed", async () => {
+  settings.keys.mockResolvedValue([{ name: "ANTHROPIC_API_KEY", set: true, fromEnv: true }])
+  page("/settings/providers/claude", <Providers />)
+  await screen.findByText("Set in the server's environment")
+  expect(screen.queryByRole("button", { name: "Replace key" })).toBeNull()
+  cleanup()
+  settings.keys.mockResolvedValue([{ name: "ANTHROPIC_API_KEY", set: false, fromEnv: false }])
+  page("/settings/providers/claude", <Providers />)
+  fireEvent.click(await screen.findByRole("button", { name: "Add key" }))
+  fireEvent.change(screen.getAllByPlaceholderText("Paste the key")[0]!, { target: { value: " sk-test " } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(settings.setKey).toHaveBeenCalledWith("ANTHROPIC_API_KEY", "sk-test"))
+})
+
+test("the agent CLI offers Install until it is there, then Check now", async () => {
+  settings.installCli.mockResolvedValue(null)
+  page("/settings/providers/claude", <Providers />)
+  fireEvent.click(await screen.findByRole("button", { name: /Install/ }))
+  await waitFor(() => expect(settings.installCli).toHaveBeenCalledWith("claude"))
+  cleanup()
+  settings.clis.mockResolvedValue([{ id: "claude", name: "Claude Code", version: "1.0", latest: "1.0", keeper: "zorel", behind: false, update: false }])
+  page("/settings/providers/claude", <Providers />)
+  expect(await screen.findByRole("button", { name: /Check now/ })).toBeTruthy()
+})
+
+test("the provider list says a failed read and offers to try again", async () => {
+  settings.accounts.mockRejectedValue(new Error("down"))
+  page("/settings/providers", <Providers />)
+  expect(await screen.findByText("Couldn't read the providers")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+})
+
+test("suggestions show the engine's choice and send the new one", async () => {
+  settings.suggestions.mockResolvedValue({ enabled: null })
+  settings.setSuggestions.mockResolvedValue({ enabled: true })
+  render(<MemoryRouter><Suggestions /></MemoryRouter>)
+  const toggle = (await screen.findByRole("switch", { name: "Suggest what to do today" })) as HTMLInputElement
+  await waitFor(() => expect(toggle.disabled).toBe(false))
+  expect(toggle.checked).toBe(false)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(settings.setSuggestions).toHaveBeenCalledWith(true))
+})
+
+const report = { measuredAt: Date.now(), total: 5000, free: 1_000_000, categories: [{ id: "history", bytes: 4000 }, { id: "backups", bytes: 1000 }], projects: [], chats: [{ id: "c1", title: "Big chat", projectId: null, bytes: 4000, files: 2, messages: 9 }], cleanup: [{ id: "backups", bytes: 1000 }, { id: "orphans", bytes: 0 }] }
+
+test("storage cleans only after asking, and a cleanup with nothing to free is off", async () => {
+  settings.storage.mockResolvedValue(report)
+  settings.importState.mockResolvedValue({ pending: false })
+  settings.cleanStorage.mockResolvedValue({ ...report, cleanup: [] })
+  render(<MemoryRouter><Storage /></MemoryRouter>)
+  expect(await screen.findByText("Big chat")).toBeTruthy()
+  expect((screen.getByRole("button", { name: "Clean: Files of deleted chats and projects" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "Clean: Old database backups" }))
+  expect(settings.cleanStorage).not.toHaveBeenCalled()
+  fireEvent.click(await screen.findByRole("button", { name: "Clean" }))
+  await waitFor(() => expect(settings.cleanStorage).toHaveBeenCalledWith("backups"))
+})
+
+test("a pending import can be cancelled", async () => {
+  settings.storage.mockResolvedValue(report)
+  settings.importState.mockResolvedValue({ pending: true, projects: 2, chats: 5 })
+  settings.cancelImport.mockResolvedValue(undefined)
+  render(<MemoryRouter><Storage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel import" }))
+  await waitFor(() => expect(settings.cancelImport).toHaveBeenCalled())
+})
+
+const entry = (over: Record<string, unknown> = {}) => ({ id: "e1", at: Date.now(), action: "agent.updated", actor: { type: "user", id: "u" }, target: { type: "agent", id: "a", name: "Duda" }, outcome: "success", reason: null, changes: [{ field: "model", before: "sonnet", after: "opus" }], ...over })
+
+test("the audit log groups by day, opens a change to its fields and says when nothing matches", async () => {
+  settings.audit.mockResolvedValue({ entries: [entry()], total: 1, page: 0, pageSize: 50 })
+  render(<Audit />)
+  expect(await screen.findByText("Changed the agent Duda")).toBeTruthy()
+  expect(screen.getByText("Today")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Details" }))
+  expect(screen.getByText("Model")).toBeTruthy()
+  expect(screen.getByText("opus")).toBeTruthy()
+  cleanup()
+  settings.audit.mockResolvedValue({ entries: [], total: 0, page: 0, pageSize: 50 })
+  render(<Audit />)
+  expect(await screen.findByText("Nothing changed yet")).toBeTruthy()
+})
+
+test("the audit's kind filter asks the server", async () => {
+  settings.audit.mockResolvedValue({ entries: [], total: 0, page: 0, pageSize: 50 })
+  render(<Audit />)
+  await screen.findByText("Nothing changed yet")
+  fireEvent.click(screen.getAllByRole("button", { name: /All changes/ })[0]!)
+  fireEvent.click(await screen.findByRole("option", { name: "Providers" }))
+  await waitFor(() => expect(settings.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "providers" })))
+  expect(await screen.findByText("No change matches")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy()
+})
+
+test("the own computer shows the container controls only once the engine is known, and lends folders once", async () => {
+  settings.computer.mockResolvedValue({ engine: "podman", problem: null })
+  settings.computerState.mockResolvedValue({ state: "running", problem: null })
+  shellMock.pickFolder.mockResolvedValue("/Users/me/site")
+  const change = vi.fn()
+  const { rerender } = render(<OwnComputer agentId="a1" own="container" lent={[]} onChange={change} />)
+  expect(await screen.findByText("Folders of your computer")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Restart" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: /Lend folder/ }))
+  await waitFor(() => expect(change).toHaveBeenCalledWith({ own: "container", lent: ["/Users/me/site"] }))
+  rerender(<OwnComputer agentId="a1" own="container" lent={["/Users/me/site"]} onChange={change} />)
+  fireEvent.click(screen.getByRole("button", { name: "Stop lending /Users/me/site" }))
+  expect(change).toHaveBeenLastCalledWith({ own: "container", lent: [] })
+})
+
+test("a new agent has no computer to show yet, and an unsandboxed host is warned", async () => {
+  settings.computer.mockResolvedValue({ engine: "docker", problem: null })
+  render(<OwnComputer agentId={null} own="container" lent={[]} onChange={() => {}} />)
+  await screen.findByText(/Docker/)
+  expect(screen.queryByRole("button", { name: "Open folder" })).toBeNull()
+  cleanup()
+  render(<OwnComputer agentId="a1" own="host" lent={[]} onChange={() => {}} />)
+  expect(screen.getByText(/Unlocked/).className).toContain("zr-set-warn")
+})
+
+test("computer apps: not installed offers the install; chosen apps are rows at a level", async () => {
+  settings.desktop.mockResolvedValue({ supported: true, installed: false, version: "0.4", accessibility: null, suggestion: null })
+  const { unmount } = render(<ComputerApps apps={[]} onChange={() => {}} />)
+  expect(await screen.findByText("Needs agent-desktop")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Install" })).toBeTruthy()
+  unmount()
+  settings.desktop.mockResolvedValue({ supported: true, installed: true, version: "0.4", accessibility: "denied", suggestion: "Open System Settings" })
+  settings.installedApps.mockResolvedValue([{ name: "Notes", path: null }])
+  settings.runningApps.mockResolvedValue([])
+  const change = vi.fn()
+  render(<ComputerApps apps={[{ name: "Notes", level: "read" }]} onChange={change} />)
+  expect(await screen.findByText("Needs the Accessibility permission")).toBeTruthy()
+  fireEvent.click(screen.getByRole("radio", { name: "Read and use" }))
+  expect(change).toHaveBeenCalledWith([{ name: "Notes", level: "use" }])
+  fireEvent.click(screen.getByRole("button", { name: "Remove Notes" }))
+  expect(change).toHaveBeenLastCalledWith([])
+})
+
+test("computer apps: an unsupported system says so", async () => {
+  settings.desktop.mockResolvedValue({ supported: false, installed: false, version: "", accessibility: null, suggestion: null })
+  render(<ComputerApps apps={[]} onChange={() => {}} />)
+  expect(await screen.findByText("Not available on this system.")).toBeTruthy()
+})
+
+test("the update check shows what the shell answered and waits while it runs", async () => {
+  let answer: (v: string) => void = () => {}
+  shellMock.checkUpdates.mockReturnValue(new Promise((r) => (answer = r)) as never)
+  render(<AboutGroup />)
+  await screen.findByText("Version 1.2.3")
+  fireEvent.click(screen.getByRole("button", { name: "Check now" }))
+  await waitFor(() => expect((screen.getByRole("button", { name: "Check now" }) as HTMLButtonElement).disabled).toBe(true))
+  answer("noFeed")
+  expect(await screen.findByText(/can't update itself/)).toBeTruthy()
+})
+
+test("the settings search opens what it found, and Team is hidden off a team server", async () => {
+  settings.preferences.mockResolvedValue({ failoverTermsAcceptedAt: null, failover: [], paused: false, nativeSkills: false, maxRunning: 4, maxPerChat: 0, memoryModel: "", timeProfile: { timeZone: "UTC", quietHours: null, dayStartMinutes: 540, dayStartSet: null, learned: 0 } })
+  settings.suggestions.mockResolvedValue({ enabled: false })
+  render(<MemoryRouter initialEntries={["/settings"]}><Routes><Route path="/settings/*" element={<Settings />} /></Routes></MemoryRouter>)
+  expect(screen.queryByRole("link", { name: "Team" })).toBeNull()
+  expect(screen.getByRole("link", { name: "Providers" })).toBeTruthy()
+  const field = screen.getByRole("combobox", { name: "Search settings" })
+  fireEvent.change(field, { target: { value: "suggest" } })
+  const option = await screen.findByRole("option", { name: /Suggest what to do today/ })
+  fireEvent.click(option)
+  expect(await screen.findByRole("switch", { name: "Suggest what to do today" })).toBeTruthy()
+  fireEvent.change(field, { target: { value: "zzzzqq" } })
+  expect(await screen.findByText("Nothing found for “zzzzqq”")).toBeTruthy()
+})

@@ -1,0 +1,155 @@
+// Nova tarefa (spec 030 US10, FR-012): a task the person writes by hand. Title, Detail (optional), Agent (the lead of the
+// channel it comes from, else the agent used last), Where (a channel the person sees, or a project: a new private channel
+// there) and Start now. Ctrl/Cmd+Enter or Create sends POST /api/tasks; a refusal stays in the dialog. The rules
+// (defaults, limits, the body) are rules.ts; this is the form.
+import { t } from "@zorel/i18n"
+import { Button, Dialog, Field, PillSelect, Switch } from "@zorel/ui"
+import { useState } from "react"
+import { engine } from "../../engine"
+import { callable, defaultAgent, newTask, type NewTaskProblem, type TaskPlace } from "./rules"
+import { Face } from "./task-row"
+import type { Agent, Chat, Project, Task } from "./types"
+
+const PROBLEMS: Record<NewTaskProblem, Parameters<typeof t>[0]> = {
+  title: "tasks.new.titleProblem",
+  detail: "tasks.new.detailProblem",
+  agent: "tasks.new.agentProblem",
+  place: "tasks.new.placeProblem"
+}
+
+const placeId = (place: TaskPlace): string => `${place.kind}:${place.id}`
+export function placeOf(id: string): TaskPlace | null {
+  const [kind, ...rest] = id.split(":")
+  return (kind === "chat" || kind === "project") && rest.length > 0 ? { kind, id: rest.join(":") } : null
+}
+
+/** The project a place answers in: a channel's, or the project itself. */
+const projectOf = (chats: readonly Chat[], place: TaskPlace | null): string | null =>
+  place === null ? null : place.kind === "project" ? place.id : (chats.find((c) => c.id === place.id)?.projectId ?? null)
+
+/** The agent the place starts with, keeping the one chosen when it can still answer there. */
+function agentFor(agents: readonly Agent[], chats: readonly Chat[], place: TaskPlace | null, kept: string | null): string | null {
+  const ids = callable(agents, projectOf(chats, place)).map((a) => a.id)
+  if (kept && ids.includes(kept)) return kept
+  const channel = place?.kind === "chat" ? (chats.find((c) => c.id === place.id) ?? null) : null
+  return defaultAgent(channel, chats, ids)
+}
+
+interface NewTaskDialogProps {
+  /** Where it comes from by default (the Channel filter). */
+  channel: string | null
+  /** Start now's first value. */
+  start: boolean
+  agents: readonly Agent[]
+  chats: readonly Chat[]
+  projects: readonly Project[]
+  onClose: () => void
+  onCreated: (task: Task) => void
+}
+
+export function NewTaskDialog({ channel, start: startFirst, agents, chats, projects, onClose, onCreated }: NewTaskDialogProps) {
+  const first: TaskPlace | null = channel ? { kind: "chat", id: channel } : null
+  const [title, setTitle] = useState("")
+  const [detail, setDetail] = useState("")
+  const [place, setPlace] = useState<TaskPlace | null>(first)
+  const [agent, setAgent] = useState<string | null>(() => agentFor(agents, chats, first, null))
+  const [start, setStart] = useState(startFirst)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const places = [
+    ...chats.filter((c) => c.parentId === null).map((c) => ({ id: placeId({ kind: "chat", id: c.id }), label: `# ${chatTitle(c)}`, group: t("tasks.new.whereChannels") })),
+    ...projects.map((p) => ({ id: placeId({ kind: "project", id: p.id }), label: p.name, group: t("tasks.new.whereProjects") }))
+  ]
+  const choices = callable(agents, projectOf(chats, place))
+
+  const send = () => {
+    if (busy) return
+    const made = newTask(title, detail, agent, place, start)
+    if ("problem" in made) return setProblem(t(PROBLEMS[made.problem]))
+    setBusy(true)
+    setProblem(null)
+    engine.tasks
+      .create(made.body)
+      .then((task) => {
+        onClose()
+        onCreated(task)
+      })
+      .catch((error) => {
+        console.error("new task:", error)
+        setBusy(false)
+        setProblem(t("tasks.new.failed"))
+      })
+  }
+
+  return (
+    <Dialog title={t("tasks.new.button")} isOpen onClose={onClose}>
+      <form
+        className="task-new"
+        onSubmit={(event) => {
+          event.preventDefault()
+          send()
+        }}
+        // Ctrl/Cmd+Enter sends from any field (the detail keeps a plain Enter for its new line).
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            send()
+          }
+        }}
+      >
+        <Field label={t("tasks.new.titleField")} placeholder={t("tasks.new.titlePlaceholder")} value={title} onChange={setTitle} autoFocus />
+        <Field label={t("tasks.new.detail")} description={t("tasks.new.detailHint")} multiline value={detail} onChange={setDetail} />
+        <div className="task-new-field">
+          <span className="zr-field-label">{t("tasks.new.where")}</span>
+          <PillSelect
+            label={t("tasks.new.where")}
+            size="filled"
+            options={places}
+            value={place ? placeId(place) : null}
+            onChange={(id) => {
+              const next = placeOf(id)
+              setPlace(next)
+              setAgent((kept) => agentFor(agents, chats, next, kept))
+            }}
+            placeholder={t("select.choose")}
+          />
+        </div>
+        <div className="task-new-field">
+          <span className="zr-field-label">{t("tasks.new.agent")}</span>
+          <PillSelect
+            label={t("tasks.new.agent")}
+            size="filled"
+            options={choices.map((a) => ({ id: a.id, label: a.name, mark: <Face agents={agents} id={a.id} size={18} /> }))}
+            value={agent}
+            onChange={setAgent}
+            placeholder={t("select.choose")}
+          />
+          {choices.length === 0 && place && <span className="zr-field-hint">{t("tasks.new.noAgent")}</span>}
+        </div>
+        <div className="task-new-field">
+          <Switch isSelected={start} onChange={setStart}>
+            {t("tasks.new.startNow")}
+          </Switch>
+          {!start && <span className="zr-field-hint">{t("tasks.new.startNowHint")}</span>}
+        </div>
+        {problem && (
+          <p className="task-problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="zr-dialog-actions">
+          <Button variant="ghost" onPress={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" isDisabled={busy}>
+            {t("tasks.new.create")}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/** A channel's title: the untitled ones read "New chat". */
+export const chatTitle = (chat: Pick<Chat, "title">): string => (["", "New chat", "Novo chat"].includes(chat.title) ? t("chat.untitled") : chat.title)

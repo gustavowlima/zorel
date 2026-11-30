@@ -1,0 +1,78 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { setLocale } from "@zorel/i18n"
+import { afterEach, expect, test, vi } from "vitest"
+import { agent, approval, chat, Shell } from "../../shell/test-support"
+import { ApprovalCard } from "./approval-card"
+
+setLocale("en")
+afterEach(cleanup)
+const data = { agents: [agent("a1", "Ana")], chats: [chat("c1", "Plan")] }
+const show = (a: ReturnType<typeof approval>, extra: Partial<Parameters<typeof ApprovalCard>[0]> = {}) => {
+  const onDecide = vi.fn()
+  render(<Shell data={data}><ApprovalCard approval={a} onDecide={onDecide} {...extra} /></Shell>)
+  return onDecide
+}
+
+test("Approve is the solid button only on the card in focus, and Deny and Approve send their outcome", () => {
+  const onDecide = show(approval("ap1"))
+  expect(screen.getByRole("button", { name: "Approve" }).className).toContain("zr-button-primary")
+  fireEvent.click(screen.getByRole("button", { name: "Deny" }))
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }))
+  expect(onDecide.mock.calls).toEqual([["ap1", "denied"], ["ap1", "approved"]])
+  cleanup()
+  show(approval("ap2"), { focus: false })
+  expect(screen.getByRole("button", { name: "Approve" }).className).not.toContain("zr-button-primary")
+})
+
+test("Always allow shows only when the request can be allowed for good", () => {
+  show(approval("ap1"))
+  expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull()
+  cleanup()
+  const onDecide = show(approval("ap2", { alwaysKey: "k" }))
+  fireEvent.click(screen.getByRole("button", { name: "Always allow" }))
+  expect(onDecide).toHaveBeenCalledWith("ap2", "always")
+})
+
+test("a command shows on one line, anything else opens its arguments", () => {
+  show(approval("c", { kind: "command", args: "cargo test --all", summary: "x" }))
+  expect(screen.getByText("cargo test --all").tagName).toBe("CODE")
+  cleanup()
+  show(approval("t", { args: '{"url":"x"}' }))
+  expect(screen.queryByText('{"url":"x"}')).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Arguments" }))
+  expect(screen.getByText('{"url":"x"}')).toBeTruthy()
+})
+
+test("a question is answered by an option or by typing; an empty answer cannot be sent; Skip denies", () => {
+  const q = approval("q", { kind: "question", summary: "Which folder?", args: '{"options":["src","docs"]}' })
+  const onDecide = show(q)
+  expect(screen.getByText("Ana asks you")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "docs" }))
+  expect(onDecide).toHaveBeenLastCalledWith("q", "approved", "docs")
+  const send = screen.getByRole("button", { name: "Send" })
+  expect((send as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "  lib  " } })
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  expect(onDecide).toHaveBeenLastCalledWith("q", "approved", "lib")
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }))
+  expect(onDecide).toHaveBeenLastCalledWith("q", "denied")
+})
+
+test("an Ask me step is edited first, then approved with its text", () => {
+  const onDecide = show(approval("s", { kind: "question", runStepId: "step-1", args: "Send it to Ana" }))
+  expect(screen.getByText("Send it to Ana")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Edit the text first" }))
+  const box = screen.getByLabelText("Edit the text first") as HTMLTextAreaElement
+  expect(box.value).toBe("Send it to Ana")
+  fireEvent.change(box, { target: { value: "Send it to Bia" } })
+  fireEvent.click(screen.getByRole("button", { name: "Approve with this text" }))
+  expect(onDecide).toHaveBeenCalledWith("s", "approved", "Send it to Bia")
+})
+
+test("with Open the chat the card says where it came from and opens it", () => {
+  const onOpenChat = vi.fn()
+  show(approval("ap1"), { onOpenChat })
+  expect(screen.getByText(/in chat Plan/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Open the chat" }))
+  expect(onOpenChat).toHaveBeenCalledWith("c1")
+})

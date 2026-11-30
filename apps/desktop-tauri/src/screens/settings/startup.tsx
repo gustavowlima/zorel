@@ -1,0 +1,52 @@
+// Startup: opening at login (the system's login item) and keeping the computer awake while plugged in.
+import { t } from "@zorel/i18n"
+import { SettingRow, Switch } from "@zorel/ui"
+import { useEffect, useState } from "react"
+import { platform } from "../../platform"
+import { platformText } from "../../platform/messages"
+import { keepAwake, saveKeepAwake } from "./local-prefs.ts"
+import { logFailure } from "./parts.tsx"
+import { shell } from "./shell.ts"
+
+export function StartupRows() {
+  // null: not read yet, or the shell cannot say (the switch then waits, off).
+  const [login, setLogin] = useState<boolean | null>(null)
+  const [awake, setAwake] = useState(keepAwake)
+
+  const canLogin = platform.supports("openAtLogin")
+  const canAwake = platform.supports("keepAwake")
+
+  useEffect(() => {
+    if (!canLogin) return
+    shell.opensAtLogin().then(setLogin).catch(logFailure("startup: open at login"))
+  }, [canLogin])
+
+  const toggleLogin = (on: boolean) => {
+    setLogin(on)
+    // The system's answer is the truth: a refused login item puts the switch back.
+    shell.setOpensAtLogin(on).then(setLogin).catch((error) => {
+      logFailure("startup: open at login")(error)
+      setLogin(!on)
+    })
+  }
+  const toggleAwake = (on: boolean) => {
+    setAwake(on)
+    saveKeepAwake(on)
+    shell.setKeepAwake(on).catch(logFailure("startup: keep awake"))
+  }
+
+  return (
+    <>
+      <SettingRow
+        title={t("settings.general.startup.login")}
+        hint={canLogin ? t("appearance.openAtLoginHint") : platformText("desktopOnly")}
+        control={<Switch aria-label={t("settings.general.startup.login")} isSelected={login ?? false} isDisabled={!canLogin || login === null} onChange={toggleLogin}>{""}</Switch>}
+      />
+      <SettingRow
+        title={t("settings.general.startup.awake")}
+        hint={canAwake ? t("settings.general.startup.awakeHint") : platformText("desktopOnly")}
+        control={<Switch aria-label={t("settings.general.startup.awake")} isSelected={canAwake && awake} isDisabled={!canAwake} onChange={toggleAwake}>{""}</Switch>}
+      />
+    </>
+  )
+}

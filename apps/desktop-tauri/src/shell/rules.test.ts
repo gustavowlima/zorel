@@ -1,0 +1,99 @@
+import { setLocale } from "@zorel/i18n"
+import { expect, test } from "vitest"
+import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, needsYou, optionsOf, query, receiptTitle, searchesMessages, unreadDot, waitingOnYou } from "./rules"
+import type { Agent, Approval, Task } from "./types"
+
+setLocale("en")
+const approval = (over: Record<string, unknown>) =>
+  ({ id: "ap", kind: "tool", runStepId: null, proposal: null, summary: "", tool: "browser", args: "{}", agentId: null, ...over }) as unknown as Approval
+const agent = (name: string) => ({ name })
+
+test("a routine's Ask me step is not a question in words", () => {
+  const words = approval({ kind: "question" })
+  const askMe = approval({ kind: "question", runStepId: "s1" })
+  expect([isQuestion(words), isAskMe(words)]).toEqual([true, false])
+  expect([isQuestion(askMe), isAskMe(askMe)]).toEqual([false, true])
+})
+
+test("a proposal is worded from its data and other cards from the summary", () => {
+  const one = approval({ tool: "zorel_create_agent", proposal: { kind: "create", agents: [agent("Rex")] } })
+  expect(approvalTitle(one, "Ana")).toBe("Ana proposes a new agent: Rex")
+  const team = approval({ tool: "zorel_create_agent", proposal: { kind: "create", agents: [agent("Rex"), agent("Bia")] } })
+  expect(approvalTitle(team, "Ana")).toBe("Ana proposes a team of 2: Rex, Bia")
+  expect(approvalTitle(approval({ summary: "Open the page" }), "Ana")).toBe("Open the page")
+  expect(approvalTitle(approval({}), "Ana")).toBe("Ana wants to use browser")
+})
+
+test("a request the server worded is shown in the interface language with the agent leading", () => {
+  const access = approval({ summary: "English", title: { key: "approval.titles.accessHosts", params: { sites: "registry.npmjs.org" } } })
+  expect(approvalTitle(access, "Frontend")).toBe("Frontend wants to reach registry.npmjs.org")
+})
+
+test("a decided proposal reads as its short title", () => {
+  expect(receiptTitle(approval({ tool: "zorel_create_agent", proposal: { kind: "create", agents: [agent("Rex")] } }))).toBe("New agent: Rex")
+  expect(receiptTitle(approval({ tool: "zorel_update_agent", proposal: { kind: "update", name: "Rex" } }))).toBe("Changes to Rex")
+  expect(receiptTitle(approval({ summary: "Read note" }))).toBe("Read note")
+  expect(receiptTitle(approval({}))).toBe("browser")
+})
+
+test("the context line holds only what is known", () => {
+  expect(contextLine("Plan", "Zorel", "2m")).toBe("Plan · Zorel · 2m")
+  expect(contextLine("Plan", undefined, "2m")).toBe("Plan · 2m")
+  expect(contextLine(undefined, "", "")).toBe("")
+})
+
+test("a question's options are the non-blank strings of its args", () => {
+  expect(optionsOf({ args: '{"options":["Yes"," ","No",3]}' })).toEqual(["Yes", "No"])
+  expect(optionsOf({ args: "not json" })).toEqual([])
+  expect(optionsOf({ args: "{}" })).toEqual([])
+})
+
+test("Zorel's own agent proposals are decided in their chat, not counted", () => {
+  const agents = [{ id: "z", builtin: "zorel" }, { id: "a", builtin: null }] as unknown as Agent[]
+  const list = [approval({ id: "1", tool: "zorel_create_agent", agentId: "z" }), approval({ id: "2", tool: "zorel_create_agent", agentId: "a" }), approval({ id: "3" })]
+  expect(needsYou(list, agents).map((a) => a.id)).toEqual(["2", "3"])
+})
+
+test("one count: approvals and the tasks in Your turn", () => {
+  const task = (outcome: string | null, closed: string | null = null) => ({ outcome, closed }) as unknown as Task
+  expect(isYours(task("done"))).toBe(true)
+  expect(isYours(task("done", "done"))).toBe(false)
+  expect(waitingOnYou(2, [task("done"), task(null), task("blocked")])).toBe(3)
+})
+
+test("the palette ignores case and spaces, and searches messages from two characters", () => {
+  const q = query("  Plano  ")
+  expect(q).toBe("plano")
+  expect(holds("Plano de viagem", q) && !holds("Agenda", q) && holds("Agenda", "")).toBe(true)
+  expect(searchesMessages(query(" a "))).toBe(false)
+  expect(searchesMessages("çã")).toBe(true)
+})
+
+const facts = (listsLoaded: boolean, waiting: number, working: number, brief: Parameters<typeof feedIn>[1]["brief"]) => ({ listsLoaded, waiting, working, brief })
+
+test("loading shows every skeleton, never an empty state", () => {
+  expect(feedIn("all", facts(false, 0, 0, { kind: "loading" }))).toEqual({
+    kind: "sections",
+    sections: [["needsYou", "loading"], ["working", "loading"], ["brief", "loading"]]
+  })
+})
+
+test("with everything loaded and empty, Start here stands in; a project has no Start here", () => {
+  expect(feedIn("all", facts(true, 0, 0, { kind: "rows", count: 0 }))).toEqual({ kind: "start" })
+  expect(feedIn("project", facts(true, 0, 0, { kind: "rows", count: 3 }))).toEqual({ kind: "sections", sections: [] })
+})
+
+test("a section with nothing in it is not drawn, and a failed first brief says so", () => {
+  expect(feedIn("all", facts(true, 2, 0, { kind: "failed" }))).toEqual({ kind: "sections", sections: [["needsYou", "rows"], ["brief", "failed"]] })
+})
+
+test("the brief counts a row per run, the quiet ones once and the next run", () => {
+  expect(briefRows(1, 2, 3, true)).toBe(5)
+  expect(briefRows(0, 0, 0, false)).toBe(0)
+})
+
+test("an unread run carries a dot until it is opened", () => {
+  expect(unreadDot({ readAt: null, outcome: "needs" })).toBe("waiting")
+  expect(unreadDot({ readAt: null, outcome: "found" })).toBe("muted")
+  expect(unreadDot({ readAt: 5, outcome: "needs" })).toBeUndefined()
+})

@@ -1,0 +1,160 @@
+// A finished reply: who answers (face and name, unless it continues the previous one), its text cut where its steps began,
+// how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
+import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
+import { Button, Menu } from "@zorel/ui"
+import { Check, ChevronDown, CircleAlert, Copy, Info, RefreshCw } from "lucide-react"
+import { engine } from "../../../engine"
+import { toneOf, useChatCtx } from "../chat-context"
+import { Markdown } from "../markdown"
+import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
+import { continues, ending, isPass, report, workOf } from "../model/rules"
+import type { Message, Step } from "../types"
+import { BrowserCard } from "./browser-card"
+import { PassLine, TraceChip } from "./trace-row"
+import { ReplyFrame, Separator } from "./reply-frame"
+import { Activity } from "./steps"
+import { TaskCard } from "./task-card"
+import { TurnChanges } from "./turn-changes"
+
+/** A failed turn's way out: a menu of the models ready on the other providers (the one that failed would likely fail again). */
+function OtherModel({ messageId, failed }: { messageId: string; failed: string | null }) {
+  const ctx = useChatCtx()
+  const failedProvider = failed ? splitModel(failed)[0] : undefined
+  const seen = new Set<string>()
+  const choices = ctx.models
+    .filter((model) => model.available && !model.id.endsWith("…") && splitModel(model.id)[0] !== failedProvider && !seen.has(model.id) && seen.add(model.id))
+    .slice(0, 8)
+    .map((model) => ({ id: model.id, label: `${modelName(model.id, ctx.models)} · ${providerLabel(splitModel(model.id)[0])}` }))
+  if (choices.length === 0) return null
+  return (
+    <Menu
+      trigger={
+        <Button size="sm" aria-label={t("chat.useOtherModelHint")}>
+          {t("chat.useOtherModel")}
+          <ChevronDown size={14} strokeWidth={1.6} aria-hidden />
+        </Button>
+      }
+      items={choices}
+      onAction={(model) => ctx.actions.retryWith(model, messageId)}
+    />
+  )
+}
+
+function Ending({ message, last }: { message: Message; last: boolean }) {
+  const ctx = useChatCtx()
+  const end = ending(message.error)
+  if (!end) return null
+  const monthly = message.error === "monthly_limit"
+  const action = !last ? null : monthly ? (
+    message.agentId ? (
+      <Button variant="ghost" size="sm" onPress={() => ctx.actions.openAgent(message.agentId!)}>{t("chat.raiseLimit")}</Button>
+    ) : null
+  ) : (
+    <Button size="sm" onPress={() => ctx.actions.retry(message.id)}>
+      <RefreshCw size={14} strokeWidth={1.6} aria-hidden />
+      {message.error === "reply_limit" ? t("chat.continue") : t("chat.retry")}
+    </Button>
+  )
+  if (end.tone === "warning")
+    return (
+      <div className="chat-ending chat-tone-warning">
+        <span>{end.text}</span>
+        {action}
+      </div>
+    )
+  return (
+    <div className="chat-failed" role="alert">
+      <CircleAlert size={16} strokeWidth={1.6} className="chat-tone-danger" aria-hidden />
+      <div>
+        <strong>{t("chat.failed")}</strong>
+        <p className="chat-tone-secondary">{end.text}</p>
+      </div>
+      {last ? <OtherModel messageId={message.id} failed={message.model} /> : null}
+      {action}
+    </div>
+  )
+}
+
+/** The details behind the info mark: model, tokens, how long, which account and what it cost (a subscription shows the API equivalent, not a charge). */
+function detailsOf(message: Message, ctx: ReturnType<typeof useChatCtx>): string[] {
+  const account = ctx.accounts.find((a) => a.id === message.accountId)
+  return [
+    message.model ? modelName(message.model, ctx.models) : undefined,
+    message.inputTokens > 0 || message.outputTokens > 0 ? t("chat.tokens", { input: formatCompact(message.inputTokens), output: formatCompact(message.outputTokens) }) : undefined,
+    message.durationMs !== null && message.durationMs >= 1000 ? formatDuration(message.durationMs) : undefined,
+    account?.label,
+    message.cost !== null ? (account?.kind === "subscription" ? `${t("usage.apiEquivalent")} ${formatCost(message.cost)}` : formatCost(message.cost)) : undefined
+  ].filter((x): x is string => !!x)
+}
+
+export function ReplyRow({ index }: { index: number }) {
+  const ctx = useChatCtx()
+  const { messages } = ctx.chat
+  const message = messages[index]
+  if (!message) return null
+  if (isPass(message)) return <PassLine message={message} />
+  const continued = continues(messages, index)
+  const last = index + 1 === messages.length && !ctx.busy
+  const work = workOf(message.steps)
+  const thoughts = message.steps.filter((s) => s.tool === "thought")
+  // A teammate's report on a task shows as its card, in place of the text.
+  const found = report(message.text)
+  const pieces = engine.chats.logic.interleave(found ? "" : message.text, work, (s: Step) => (s.at === undefined ? undefined : Math.max(0, s.at)))
+  const groups = pieces.filter((p) => p.kind === "steps").length
+  let first = true
+  const column = pieces.map((piece, n) => {
+    if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} />
+    // A reply with a turn shows its steps in the trace (its chip, below); an older one keeps its fold.
+    if (message.turnId) return null
+    const all = [...(first ? thoughts : []), ...piece.steps]
+    first = false
+    const took = groups === 1 ? (message.durationMs ?? undefined) : all.reduce((sum, s) => sum + (s.ms ?? 0), 0)
+    return <Activity key={`${message.id}-g${n}`} groupKey={`${message.id}-g${n}`} steps={all} took={took} />
+  })
+  const tone = toneOf(ctx.agents, message.agentId)
+  const model = message.model ? modelName(message.model, ctx.models) : undefined
+  const details = detailsOf(message, ctx)
+  const time = formatTime(message.at)
+  const copied = ctx.copied === message.id
+  const waits = !!message.turnId && ctx.chat.approvals.some((a) => a.turnId === message.turnId && a.kind !== "question")
+  const body = (
+    <>
+      {column}
+      {found ? <TaskCard report={found} /> : null}
+      <TraceChip index={index} />
+      <TurnChanges message={message} />
+      <BrowserCard message={message} />
+      <Ending message={message} last={last} />
+    </>
+  )
+  const tail = (
+    <>
+      <div className="chat-hover-actions">
+        {message.text ? (
+          <button type="button" className="chat-icon-button" aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
+            {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
+          </button>
+        ) : null}
+        {details.length > 0 ? (
+          <button type="button" className="chat-icon-button" aria-label={t("chat.details")} title={details.join("\n")}>
+            <Info size={13} strokeWidth={1.6} aria-hidden />
+          </button>
+        ) : null}
+        {continued ? <span className="chat-tone-dim chat-small">{time}</span> : null}
+      </div>
+      {waits ? (
+        <button type="button" className="chat-link" onClick={ctx.actions.openPending}>
+          {t("chat.tray.seeInPending")}
+        </button>
+      ) : null}
+    </>
+  )
+  return (
+    <div className="chat-reply-wrap">
+      {message.switches.map((sw, n) => (
+        <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
+      ))}
+      <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), color: tone.color, position: tone.position, model }} time={time} column={body} tail={tail} />
+    </div>
+  )
+}

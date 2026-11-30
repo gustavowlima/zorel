@@ -1,0 +1,315 @@
+// The chat's browser (apps/desktop/src/screens/browser.rs; the web's BrowserPanel): a real browser on the engine
+// (Playwright), seen here as the active tab's frames (JPEG) and driven from here. With several browsers in the chat (one
+// per agent, and yours) they first show as cards with a picture each (every 4 s); opening one shows it live with its own
+// tabs. The toolbar: back, forward, reload, the address (Enter goes). The page takes clicks, the wheel, keys and pastes;
+// doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
+// now (for 3 s after its last action), a password being typed (the page hides).
+import { t, type MessageKey } from "@zorel/i18n"
+import { AgentFace, Button, IconButton } from "@zorel/ui"
+import { ArrowLeft, ArrowRight, Globe, Maximize2, MousePointerClick, Minimize2, Plus, RotateCw, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { BrowserConnection } from "./browser-connection"
+import { agentOf, doingKey, isYours, keyFrame } from "./keys"
+
+const IDLE_MS = 3000
+const PREVIEW_MS = 4000
+const YOU = "you"
+
+interface Tab {
+  id: string
+  title: string
+  url: string
+  active: boolean
+  owner: string
+  canGoBack: boolean
+  canGoForward: boolean
+  loading: boolean
+}
+interface Act {
+  agentId: string | null
+  tool: string
+  target?: string
+  x?: number
+  y?: number
+  done: boolean
+}
+
+interface BrowserPanelProps {
+  chatId: string
+  /** An agent's name by id (null: the assistant). */
+  agentName: (id: string | null) => string
+  agentColor?: (id: string | null) => { color?: string | null; position: number }
+  /** Open a page in a new tab without taking the browser from the agents (a server, a Run); `seq` makes each ask new. */
+  open?: { url: string; seq: number } | null
+  /** An agent's browser asked for from a reply's card ("Take over", full screen). */
+  focus?: { owner: string; full: boolean; seq: number } | null
+  /** The full screen was left (the chat closes a panel it opened only for the card). */
+  onFullExit?: () => void
+}
+
+export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFullExit }: BrowserPanelProps) {
+  const connection = useRef<BrowserConnection | null>(null)
+  const [tabs, setTabs] = useState<Tab[]>([])
+  const [held, setHeld] = useState(false)
+  const [yours, setYours] = useState(true)
+  const [masked, setMasked] = useState(false)
+  const [mayControl, setMayControl] = useState(true)
+  const [frame, setFrame] = useState<string | null>(null)
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  const [act, setAct] = useState<Act | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [cards, setCards] = useState(true)
+  const [address, setAddress] = useState("")
+  const [full, setFull] = useState(false)
+  const [want, setWant] = useState<string | null>(null)
+  const typing = useRef(false)
+  const page = useRef<HTMLDivElement>(null)
+  const latest = useRef({ tabs, mayControl, cards })
+  latest.current = { tabs, mayControl, cards }
+
+  const send = (frame: { t: string } & Record<string, unknown>) => {
+    setError(null)
+    // A watch-only person only looks: they may switch a view and ask for previews.
+    if (!latest.current.mayControl && frame.t !== "view" && frame.t !== "previews") return
+    connection.current?.send(frame)
+  }
+
+  useEffect(() => {
+    let idle: ReturnType<typeof setTimeout> | undefined
+    let shown: string | null = null
+    const conn = new BrowserConnection(chatId, {
+      onFrame: (jpeg) => {
+        const next = URL.createObjectURL(new Blob([jpeg as BlobPart], { type: "image/jpeg" }))
+        setFrame(next)
+        if (shown) URL.revokeObjectURL(shown)
+        shown = next
+      },
+      onClosed: () => setError(t("browser.empty")),
+      onMessage: (m) => {
+        if (m.t === "state") {
+          const list = (m.tabs as Tab[]) ?? []
+          setTabs(list)
+          setHeld(m.userControl === true)
+          setYours(m.yours !== false)
+          setMasked(m.masked === true)
+          setMayControl(m.mayControl !== false)
+          const url = list.find((tab) => tab.active)?.url ?? ""
+          if (!typing.current) setAddress(url === "about:blank" ? "" : url)
+        } else if (m.t === "previews") {
+          setPreviews((old) => ({ ...old, ...Object.fromEntries(Object.entries((m.previews as Record<string, string>) ?? {}).map(([owner, b64]) => [owner, `data:image/jpeg;base64,${b64}`])) }))
+        } else if (m.t === "error") setError(typeof m.message === "string" ? m.message : null)
+        else if (m.t === "act") {
+          const next: Act = { agentId: (m.agentId as string | null) ?? null, tool: String(m.tool ?? ""), target: m.target as string | undefined, x: m.x as number | undefined, y: m.y as number | undefined, done: m.done === true }
+          setAct(next)
+          clearTimeout(idle)
+          // The act line fades a moment after its last action.
+          if (next.done) idle = setTimeout(() => setAct((current) => (current === next ? null : current)), IDLE_MS)
+        }
+      }
+    })
+    connection.current = conn
+    // The cards' pictures, every few seconds while they show.
+    const previewTimer = setInterval(() => {
+      const { tabs: all, cards: showing } = latest.current
+      if (showing && new Set(all.map((tab) => tab.owner)).size > 1) conn.send({ t: "previews" })
+    }, PREVIEW_MS)
+    return () => {
+      clearInterval(previewTimer)
+      clearTimeout(idle)
+      conn.close()
+      connection.current = null
+      if (shown) URL.revokeObjectURL(shown)
+    }
+  }, [chatId])
+
+  const owners = useMemo(() => [...new Set(tabs.map((tab) => tab.owner))], [tabs])
+  const showingCards = cards && owners.length > 1
+  const shownOwner = tabs.find((tab) => tab.active)?.owner ?? owners[0] ?? YOU
+  const own = tabs.filter((tab) => tab.owner === shownOwner)
+  const activeTab = tabs.find((tab) => tab.active)
+  const ownerLabel = (owner: string) => (isYours(owner) ? t("browser.yours") : agentName(agentOf(owner) === "assistant" ? null : agentOf(owner)))
+
+  const openOwner = (owner: string) => {
+    const mine = tabs.filter((tab) => tab.owner === owner)
+    const tab = mine.find((each) => each.active) ?? mine.at(-1)
+    if (tab && !tab.active) send({ t: "view", id: tab.id })
+    setCards(false)
+  }
+  const lastOpen = useRef(0)
+  useEffect(() => {
+    if (!open || open.seq === lastOpen.current) return
+    lastOpen.current = open.seq
+    send({ t: "open", url: open.url })
+    setCards(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const lastFocus = useRef(0)
+  useEffect(() => {
+    if (!focus || focus.seq === lastFocus.current) return
+    lastFocus.current = focus.seq
+    setFull(focus.full)
+    if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
+    else setWant(focus.owner)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
+  useEffect(() => {
+    if (want && tabs.some((tab) => tab.owner === want)) {
+      openOwner(want)
+      setWant(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabs, want])
+  const leaveFull = () => {
+    if (!full) return
+    setFull(false)
+    onFullExit?.()
+  }
+  const at = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
+    const box = page.current?.getBoundingClientRect()
+    if (!box) return { x: 0, y: 0 }
+    const clamp = (n: number) => Math.min(Math.max(n, 0), 1)
+    return { x: clamp((event.clientX - box.left) / Math.max(box.width, 1)), y: clamp((event.clientY - box.top) / Math.max(box.height, 1)) }
+  }
+  const newTab = () => send(isYours(shownOwner) ? { t: "newtab" } : { t: "newtab", owner: shownOwner })
+
+  // ---------- cards ----------
+  if (showingCards) {
+    return (
+      <div className={`pn-browser${full ? " pn-browser-full" : ""}`}>
+        <div className="pn-cards-grid">
+          <p className="pn-muted">{t("browser.cardsHint")}</p>
+          {owners.map((owner) => {
+            const mine = tabs.filter((tab) => tab.owner === owner)
+            const title = mine.find((tab) => tab.active)?.title || mine.at(-1)?.title || t("browser.newTab")
+            const who = isYours(owner) ? null : agentOf(owner) === "assistant" ? null : agentOf(owner)
+            const look = agentColor?.(who)
+            return (
+              <button key={owner} className="pn-browser-card" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
+                <span className="pn-browser-card-head">
+                  {!isYours(owner) && <AgentFace color={look?.color} position={look?.position ?? 0} size={20} />}
+                  <strong className="pn-truncate pn-grow">{ownerLabel(owner)}</strong>
+                  <span className="pn-muted">{t("browser.tabCount", { count: mine.length })}</span>
+                </span>
+                {previews[owner] ? <img src={previews[owner]} alt={t("browser.card.picture")} /> : <span className="pn-browser-card-empty"><Globe size={20} aria-hidden /></span>}
+                <span className="pn-truncate pn-muted">{title}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  // ---------- one browser, live ----------
+  const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
+  const status =
+    held && yours ? (
+      <>
+        <span className="pn-grow">{t("browser.youHold")}</span>
+        <Button size="sm" onPress={() => send({ t: "release" })}>
+          {t("browser.handBack")}
+        </Button>
+      </>
+    ) : held ? (
+      <span>{t("browser.otherHolds")}</span>
+    ) : act ? (
+      <span className="pn-line-flex">
+        {act.done ? <AgentFace color={agentColor?.(act.agentId)?.color} position={agentColor?.(act.agentId)?.position ?? 0} size={16} /> : <span className="zr-spinner" role="status" aria-label={t("common.loading")} />}
+        <span className="pn-truncate">{doing}</span>
+      </span>
+    ) : !mayControl ? (
+      <span>{t("browser.watchOnly")}</span>
+    ) : own.length > 0 ? (
+      <span>{t("browser.agentsMayUse")}</span>
+    ) : null
+
+  return (
+    <div className={`pn-browser${full ? " pn-browser-full" : ""}`} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest(".pn-page") && leaveFull()}>
+      <div className="pn-browser-tabs" role="tablist" aria-label={t("browser.title")}>
+        {owners.length > 1 && (
+          <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
+            {t("browser.allBrowsers")}
+          </Button>
+        )}
+        {own.map((tab) => (
+          <span key={tab.id} className="pn-term-tab" data-selected={tab.active || undefined}>
+            <button role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
+              <span className="pn-truncate">{tab.title || tab.url || t("browser.newTab")}</span>
+            </button>
+            <IconButton icon={X} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
+          </span>
+        ))}
+        <IconButton icon={Plus} label={t("browser.newTab")} onPress={newTab} />
+      </div>
+      <div className="pn-browser-bar">
+        <IconButton icon={ArrowLeft} label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
+        <IconButton icon={ArrowRight} label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
+        <IconButton icon={RotateCw} label={t("browser.reload")} onPress={() => send({ t: "reload" })} />
+        <input
+          className="zr-input"
+          aria-label={t("browser.address")}
+          placeholder={t("browser.addressHint")}
+          value={address}
+          onFocus={() => (typing.current = true)}
+          onBlur={() => (typing.current = false)}
+          onChange={(e) => setAddress(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
+        />
+        <Button size="sm" onPress={() => address.trim() !== "" && send({ t: "nav", url: address.trim() })}>
+          {t("browser.go")}
+        </Button>
+        <IconButton icon={full ? Minimize2 : Maximize2} label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
+      </div>
+      <div className="pn-browser-body">
+        {own.length === 0 ? (
+          <div className="pn-empty">
+            <Globe size={20} aria-hidden />
+            <strong>{t("browser.empty")}</strong>
+            <span>{t("browser.emptyHint")}</span>
+          </div>
+        ) : (
+          <div
+            ref={page}
+            className="pn-page"
+            tabIndex={0}
+            role="application"
+            aria-label={t("browser.page", { title: activeTab?.title ?? "" })}
+            onMouseDown={(e) => {
+              e.currentTarget.focus()
+              send({ t: "click", ...at(e), button: e.button === 2 ? "right" : "left", clicks: e.detail === 2 ? 2 : 1 })
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onWheel={(e) => send({ t: "wheel", ...at(e), dx: e.deltaX, dy: e.deltaY })}
+            onPaste={(e) => {
+              e.preventDefault()
+              send({ t: "text", text: e.clipboardData.getData("text").slice(0, 10_000) })
+            }}
+            onKeyDown={(e) => {
+              if (e.key.toLowerCase() === "v" && (e.metaKey || e.ctrlKey)) return // the paste event carries the text
+              const frame = keyFrame(e)
+              if (!frame) return
+              e.preventDefault()
+              e.stopPropagation()
+              send(frame)
+            }}
+          >
+            {frame && <img src={frame} alt="" draggable={false} />}
+            {masked && <div className="pn-masked">{t("browser.masked")}</div>}
+            {act && !held && act.x !== undefined && act.y !== undefined && (
+              <div className="pn-pointer" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
+                <MousePointerClick size={18} aria-hidden />
+                <span className="zr-pill">{agentName(act.agentId)}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {status && <div className="pn-browser-status" role="status">{status}</div>}
+      {error && (
+        <p role="alert" className="pn-error pn-pad">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

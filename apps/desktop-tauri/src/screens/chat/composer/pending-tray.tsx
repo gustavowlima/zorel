@@ -1,0 +1,50 @@
+// The pending tray (GPUI `chat/tray.rs`): the decisions an agent of this chat waits on, one card at a time, right above the
+// box. Questions keep their own card; the tray is for yes-or-no asks. The caller maps its approvals to `Decision`.
+import { t } from "@zorel/i18n"
+import { Button, IconButton } from "@zorel/ui"
+import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react"
+import { useState } from "react"
+
+export interface Decision {
+  id: string
+  agentName: string
+  /** What it does ("Run a command on this computer"). */
+  title: string
+  /** The approval can be allowed for good. */
+  canAlways: boolean
+}
+export type Outcome = "approved" | "always" | "denied"
+
+/** The tray's position after a step by `by` over `n` decisions: it stops at the ends (the arrows disable there). */
+export const step = (at: number, by: number, n: number): number => Math.min(Math.max(0, at + by), Math.max(0, n - 1))
+
+export function PendingTray({ decisions, onDecide, onSeeWhere }: { decisions: readonly Decision[]; onDecide: (id: string, outcome: Outcome) => void; onSeeWhere?: (id: string) => void }) {
+  const [at, setAt] = useState(0)
+  const n = decisions.length
+  if (n === 0) return null
+  const here = Math.min(at, n - 1)
+  const d = decisions[here]!
+  return (
+    <section className="zr-pending" aria-label={t("nav.needsYou")}>
+      <div className="zr-pending-head">
+        <CircleAlert size={14} aria-hidden style={{ color: "var(--color-warning)" }} />
+        <span className="zr-pending-asks">{t("chat.tray.asks", { agent: d.agentName })}</span>
+        {n > 1 && (
+          <>
+            <span className="zr-pending-count">{t("chat.tray.count", { at: here + 1, total: n })}</span>
+            <IconButton icon={ChevronLeft} label={t("chat.tray.prev")} isDisabled={step(here, -1, n) === here} onPress={() => setAt(step(here, -1, n))} />
+            <IconButton icon={ChevronRight} label={t("chat.tray.next")} isDisabled={step(here, 1, n) === here} onPress={() => setAt(step(here, 1, n))} />
+          </>
+        )}
+      </div>
+      <div className="zr-pending-title">{d.title}</div>
+      <div className="zr-pending-actions">
+        {onSeeWhere && <Button variant="ghost" size="sm" onPress={() => onSeeWhere(d.id)}>{t("chat.tray.seeWhere")}</Button>}
+        <span className="zr-pending-grow" />
+        {d.canAlways && <span title={t("approval.allowAlwaysHint")}><Button variant="ghost" size="sm" onPress={() => onDecide(d.id, "always")}>{t("approval.allowAlways")}</Button></span>}
+        <Button size="sm" onPress={() => onDecide(d.id, "denied")}>{t("approval.deny")}</Button>
+        <Button variant="primary" size="sm" onPress={() => onDecide(d.id, "approved")}>{t("chat.tray.approve")}</Button>
+      </div>
+    </section>
+  )
+}

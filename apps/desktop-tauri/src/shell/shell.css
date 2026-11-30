@@ -1,0 +1,90 @@
+/* The app's frame: sidebar, strip, palette, shell dialogs. Colours, radii and type from the tokens only. */
+.sh-frame { display: flex; height: 100%; background: var(--color-bg-frame); }
+.sh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--color-bg-canvas); }
+.sh-strip { display: flex; gap: 4px; padding: 8px 12px; flex: none; }
+.sh-screen { flex: 1; min-height: 0; overflow: auto; }
+
+.sh-side { width: 268px; flex: none; display: flex; flex-direction: column; gap: 16px; padding: 8px 12px; background: var(--color-bg-frame); color: var(--color-text-secondary); min-height: 0; }
+.sh-side[data-folded] { width: 56px; align-items: center; padding: 8px 6px; gap: 8px; }
+.sh-side-head { display: flex; align-items: center; gap: 8px; height: var(--control-h); padding-left: 10px; }
+.sh-side[data-folded] .sh-side-head { padding: 0; justify-content: center; }
+.sh-brand { flex: 1; font-size: var(--text-lead); color: var(--color-text); font-weight: 600; }
+.sh-places { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.sh-lists { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.sh-grow { flex: 1; }
+.sh-foot { display: flex; align-items: center; gap: 4px; justify-content: space-between; width: 100%; }
+.sh-side[data-folded] .sh-foot { flex-direction: column; }
+
+.sh-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px 10px; border-radius: var(--radius-row); color: var(--color-text-secondary); cursor: default; outline: none; user-select: none; }
+.sh-row:hover { background: var(--color-bg-hover); }
+.sh-row[data-active] { background: var(--color-bg-control); color: var(--color-text); }
+.sh-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.sh-row[data-lifted] { opacity: 0.5; }
+.sh-side[data-folded] .sh-place-row { justify-content: center; width: var(--control-h); padding: 0; }
+.sh-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sh-row-detail { font-size: var(--text-small); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-row-detail[data-tone="waiting"] { color: var(--color-warning); }
+.sh-row-detail[data-tone="failed"] { color: var(--color-danger); }
+.sh-row-age { flex: none; font-size: var(--text-small); color: var(--color-text-dim); }
+.sh-chat[data-emphasis] .sh-row-title { color: var(--color-text); font-weight: 600; }
+.sh-section { margin-top: 8px; padding-right: 4px; font-size: var(--text-label); color: var(--color-text-muted); }
+.sh-section .sh-row-title { flex: 1; }
+.sh-chevron { flex: none; color: var(--color-text-dim); transform: rotate(-90deg); transition: transform 150ms; }
+.sh-chevron[data-open] { transform: none; }
+.sh-chat { padding-left: 16px; }
+.sh-more-row { padding-left: 46px; color: var(--color-text-muted); font-size: var(--text-small); }
+.sh-empty { margin: 0; padding: 6px 10px; color: var(--color-text-muted); }
+.sh-more { opacity: 0; flex: none; }
+.sh-row:hover .sh-more, .sh-row:focus-within .sh-more, .sh-more[data-pressed], .sh-more[data-focus-visible] { opacity: 1; }
+.sh-count, .sh-waiting { flex: none; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: var(--text-label); font-weight: 600; text-align: center; line-height: 18px; }
+.sh-count { background: var(--color-accent); color: var(--color-on-accent); }
+.sh-count[data-rail] { position: absolute; top: 0; right: 0; }
+.sh-waiting { color: var(--color-warning); padding: 0; min-width: 0; }
+.sh-ring { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--color-border-strong); border-top-color: var(--color-accent); animation: zr-spin 0.9s linear infinite; }
+.sh-unread { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
+.sh-mark { position: relative; flex: none; display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; color: var(--color-text-muted); }
+.sh-mark-dot { position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--color-bg-frame); background: var(--color-accent); }
+.sh-mark[data-state="waiting"] .sh-mark-dot { background: var(--color-warning); }
+.sh-mark[data-state="failed"] .sh-mark-dot { background: var(--color-danger); }
+
+.sh-place { gap: 8px; min-width: 0; justify-content: flex-start; }
+.sh-place-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-swatch { flex: none; display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center; font-size: var(--text-label); color: var(--color-eye); }
+
+.sh-form { display: flex; flex-direction: column; gap: 16px; }
+.sh-form-group { display: flex; flex-direction: column; gap: 8px; }
+.sh-form-row { display: flex; align-items: flex-end; gap: 8px; }
+.sh-form-row > :first-child { flex: 1; }
+.sh-form-head { display: flex; align-items: center; justify-content: space-between; }
+.sh-note-card { display: flex; gap: 12px; padding: 12px; border-radius: var(--radius-card); background: var(--color-bg-surface); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
+.sh-folders { display: flex; flex-direction: column; gap: 8px; }
+.sh-folders-bar { display: flex; align-items: center; gap: 8px; }
+.sh-folders-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
+.sh-folders-list { list-style: none; margin: 0; padding: 4px; max-height: 220px; overflow-y: auto; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.sh-folder { width: 100%; justify-content: flex-start; }
+.sh-folder-git { margin-left: auto; font-size: var(--text-label); color: var(--color-text-muted); }
+
+.sh-palette { display: flex; flex-direction: column; gap: 8px; }
+.sh-palette-list { max-height: 360px; overflow-y: auto; }
+.sh-palette-group { padding: 8px 10px 4px; font-size: var(--text-label); color: var(--color-text-muted); }
+.sh-palette-row { display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 6px 10px; border-radius: var(--radius-item); color: var(--color-text-secondary); cursor: default; }
+.sh-palette-row[aria-selected="true"] { background: var(--color-bg-control); color: var(--color-text); }
+.sh-palette-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+@media (prefers-reduced-motion: reduce) { .sh-ring { animation-duration: 3s; } .sh-chevron { transition: none; } }
+
+/* sidebar foot */
+.sh-usage { position: relative; display: inline-flex; }
+.sh-usage-risk { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 999px; border: 2px solid var(--color-bg-surface); pointer-events: none; }
+.sh-usage-risk[data-tone="warning"] { background: var(--color-warning); }
+.sh-usage-risk[data-tone="critical"] { background: var(--color-danger); }
+.sh-usage-percent[data-tone="warning"] { color: var(--color-warning); }
+.sh-usage-percent[data-tone="critical"] { color: var(--color-danger); }
+.sh-usage-head { display: flex; align-items: center; justify-content: space-between; }
+.sh-usage-account { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.sh-usage-window { display: grid; grid-template-columns: 108px 1fr 34px; align-items: center; gap: 10px; font-size: var(--text-label); }
+.sh-usage-name { color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-usage-percent { text-align: right; font-weight: 500; }
+.sh-usage-note { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
+.sh-usage-open { align-self: flex-start; height: var(--control-h-sm); padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-border-strong); background: var(--color-bg-control); color: var(--color-text); font: inherit; font-size: var(--text-label); }
+.sh-usage-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

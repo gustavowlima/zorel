@@ -1,0 +1,37 @@
+// How every screen draws a `useResource` that is not ready: loading, failed (with Try again), or the data.
+import { t } from "@zorel/i18n"
+import { Button, Note, Spinner } from "@zorel/ui"
+import type { ReactNode } from "react"
+import type { Resource } from "../state/resource"
+
+/** A spinner, with an optional line beside it. */
+export function Loading({ label = t("common.loading"), children }: { label?: string; children?: ReactNode }) {
+  return (
+    <div className="zr-loading">
+      <Spinner label={label} />
+      {children}
+    </div>
+  )
+}
+
+/** The read failed: what happened (`text`), a quiet `detail`, and a way to ask again. */
+export function Failed({ onRetry, text = t("common.loadFailed"), detail }: { onRetry?: () => void; text?: string; detail?: string }) {
+  return (
+    <div className="zr-load-failed">
+      <Note tone="danger">{text}</Note>
+      {detail ? <p className="zr-load-detail">{detail}</p> : null}
+      {onRetry && (
+        <Button variant="secondary" size="sm" onPress={onRetry}>
+          {t("common.retry")}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Loading, failed (with Try again, the engine's own words as detail) or ready, for a `useResource`. */
+export function Loaded<T>({ resource, reload, children, failedText, failedDetail, loading }: { resource: Resource<T>; reload: () => void; children: (data: T) => ReactNode; failedText?: string; failedDetail?: string; loading?: ReactNode }) {
+  if (resource.kind === "loading") return <Loading>{loading}</Loading>
+  if (resource.kind === "failed") return <Failed onRetry={reload} text={failedText} detail={failedDetail ?? resource.message} />
+  return <>{children(resource.data)}</>
+}

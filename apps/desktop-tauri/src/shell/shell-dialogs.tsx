@@ -1,0 +1,182 @@
+// The sidebar's dialogs: rename a chat, add a project (GPUI chat_actions.rs and sidebar_actions.rs).
+import { t } from "@zorel/i18n"
+import { Button, Dialog, Field, IconButton, Note, Segmented } from "@zorel/ui"
+import { ArrowUp, FolderOpen, Home } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { engine } from "../engine"
+import { follows, projectRequest, suggestedName, type Where } from "./project-form"
+
+export const TITLE_MAX = 80
+
+/** A chat's new name: trimmed, at most 80 characters, not empty. */
+export function cleanTitle(raw: string): string | undefined {
+  const title = [...raw.trim()].slice(0, TITLE_MAX).join("").trimEnd()
+  return title === "" ? undefined : title
+}
+
+export function RenameChatDialog({ chatId, title, onClose, onDone }: { chatId: string; title: string; onClose: () => void; onDone: () => void }) {
+  const [value, setValue] = useState(title)
+  const [error, setError] = useState<string>()
+  const clean = cleanTitle(value)
+  const save = () => {
+    if (!clean) return
+    engine.workspaces.renameChat(chatId, clean).then(onDone, (e: Error) => setError(e.message))
+  }
+  return (
+    <Dialog title={t("chat.renameTitle")} isOpen onClose={onClose} width={420}>
+      <form onSubmit={(e) => (e.preventDefault(), save())} className="sh-form">
+        <Field label={t("common.rename")} value={value} onChange={setValue} autoFocus />
+        {error && <Note tone="danger">{error}</Note>}
+        <div className="zr-dialog-actions">
+          <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" type="submit" isDisabled={!clean}>{t("common.save")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/** The subfolders of one folder: pick one, go up, or use the folder shown (the GPUI folder_browser.rs). */
+function FolderBrowser({ start, onPick }: { start?: string; onPick: (dir: string) => void }) {
+  const [dir, setDir] = useState<string | undefined>(start || undefined)
+  const [listing, setListing] = useState<Awaited<ReturnType<typeof engine.workspaces.folders>>>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    setFailed(false)
+    engine.workspaces.folders(dir).then(
+      (l) => live && setListing(l),
+      () => live && setFailed(true)
+    )
+    return () => {
+      live = false
+    }
+  }, [dir])
+  if (failed) return <Note tone="danger">{t("project.cantOpenFolder")}</Note>
+  if (!listing) return <Note>{t("common.loading")}</Note>
+  return (
+    <div className="sh-folders">
+      <div className="sh-folders-bar">
+        <IconButton icon={ArrowUp} label={t("project.up")} isDisabled={listing.parent === null} onPress={() => listing.parent !== null && setDir(listing.parent)} />
+        <IconButton icon={Home} label={t("project.home")} onPress={() => setDir(listing.home)} />
+        <span className="sh-folders-dir">{listing.dir}</span>
+        <Button size="sm" variant="secondary" onPress={() => onPick(listing.dir)}>{t("project.useFolder")}</Button>
+      </div>
+      <ul className="sh-folders-list" aria-label={listing.dir}>
+        {listing.folders.length === 0 && <li><Note>{t("project.noFolders")}</Note></li>}
+        {listing.folders.map((f) => (
+          <li key={f.path}>
+            <Button variant="ghost" className="sh-folder" aria-label={t("project.open", { name: f.name })} onPress={() => setDir(f.path)}>
+              <FolderOpen size={16} aria-hidden /> {f.name}
+              {f.git && <span className="sh-folder-git">{t("project.gitRepo")}</span>}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const MISSING = { name: undefined, folder: "project.needsFolder", repository: "project.needsRepository" } as const
+
+/** Add project: its name, and where its files live: nowhere yet, a folder, or a git repository the engine clones. */
+export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (projectId: string) => void }) {
+  const [where, setWhere] = useState<Where>("none")
+  const [name, setName] = useState("")
+  const [folder, setFolder] = useState("")
+  const [repo, setRepo] = useState("")
+  const [cloneInto, setCloneInto] = useState("")
+  const [browsing, setBrowsing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  // The name follows the folder or repository until the person types one.
+  const form = useRef({ named: false, applied: "" })
+
+  const follow = (next: { where: Where; folder: string; repo: string }) => {
+    const suggested = suggestedName(next.where, next.folder, next.repo)
+    if (!follows(form.current, suggested)) return
+    form.current.applied = suggested
+    setName(suggested)
+  }
+
+  const submit = () => {
+    const request = projectRequest({ where, name, folder, repo, cloneInto })
+    if ("missing" in request) {
+      const key = MISSING[request.missing]
+      if (key) setError(t(key))
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    engine.workspaces.createProject(request.body).then(
+      (project) => onCreated(project.id),
+      (e: unknown) => {
+        setBusy(false)
+        setError(engine.workspaces.refusalOf(e, (reason) => t(`workspace.invalid.${reason}` as "workspace.invalid.missing")))
+      }
+    )
+  }
+
+  const browse = (
+    <IconButton icon={FolderOpen} label={t("project.browse")} variant="secondary" onPress={() => setBrowsing((b) => !b)} />
+  )
+  return (
+    <Dialog title={t("project.addTitle")} isOpen onClose={busy ? () => {} : onClose} width={640}>
+      <form onSubmit={(e) => (e.preventDefault(), submit())} className="sh-form">
+        <Field
+          label={t("project.name")}
+          value={name}
+          onChange={(v) => {
+            form.current.named = true
+            setName(v)
+          }}
+          autoFocus
+        />
+        <div className="sh-form-group">
+          <span className="zr-field-label">{t("project.where")}</span>
+          <Segmented
+            label={t("project.where")}
+            value={where}
+            onChange={(id) => {
+              const next = id as Where
+              setWhere(next)
+              setBrowsing(false)
+              setError(undefined)
+              follow({ where: next, folder, repo })
+            }}
+            options={[
+              { id: "none", label: t("project.whereNone") },
+              { id: "folder", label: t("project.whereFolder") },
+              { id: "repo", label: t("project.whereRepo") }
+            ]}
+          />
+        </div>
+        {where === "none" && <p className="zr-field-hint">{t("project.whereNoneHint")}</p>}
+        {where === "folder" && (
+          <>
+            <div className="sh-form-row">
+              <Field label={t("project.pathLabel")} placeholder={t("project.pathPlaceholder")} value={folder} onChange={(v) => (setFolder(v), follow({ where, folder: v, repo }))} />
+              {browse}
+            </div>
+            {browsing && <FolderBrowser start={folder} onPick={(dir) => (setFolder(dir), follow({ where, folder: dir, repo }), setBrowsing(false))} />}
+          </>
+        )}
+        {where === "repo" && (
+          <>
+            <Field label={t("project.repository")} placeholder={t("project.repositoryPlaceholder")} value={repo} onChange={(v) => (setRepo(v), follow({ where, folder, repo: v }))} />
+            <div className="sh-form-row">
+              <Field label={t("project.cloneInto")} placeholder={t("project.cloneIntoPlaceholder", { name: "app" })} value={cloneInto} onChange={setCloneInto} />
+              {browse}
+            </div>
+            {browsing && <FolderBrowser onPick={(dir) => (setCloneInto(dir), setBrowsing(false))} />}
+          </>
+        )}
+        {error && <Note tone="danger">{error}</Note>}
+        <div className="zr-dialog-actions">
+          <Button variant="ghost" isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" type="submit" isDisabled={busy}>{busy && where === "repo" ? t("project.cloning") : t("project.add")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
