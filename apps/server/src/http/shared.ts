@@ -1,10 +1,11 @@
-import { isTeammate } from "@zorel/contracts"
+import { type Api, isTeammate } from "@zorel/contracts"
 import { Effect } from "effect"
-import { HttpApiError } from "effect/http-api"
+import { type HttpApi, type HttpApiEndpoint, HttpApiError, type HttpApiGroup } from "effect/http-api"
 import { type Repository } from "../db.ts"
 import { type RuntimeService } from "../runtime.ts"
 import { notFound } from "../route-helpers.ts"
 import { liveTerminals } from "../terminals.ts"
+import { chatFolder } from "../workspace.ts"
 
 export const badRequest = () => Effect.fail(new HttpApiError.BadRequest())
 
@@ -25,3 +26,13 @@ export function ownedBy(runtime: RuntimeService, folders: ReadonlyMap<string, st
   for (const s of runtime.liveSessions()) if (s.pid && folders.has(s.chatId)) owned.set(s.pid, folders.get(s.chatId)!)
   return owned
 }
+
+// The folder the chat's agents and shells work in.
+export const chatRoot = (id: string) => Effect.flatMap(chatFolder(id), (root) => (root === undefined ? notFound() : Effect.succeed(root)))
+
+// The "chats" group is one layer split over several files: each builds part of its handlers, typed by the
+// endpoint they implement, and chats.ts hands them all to `handleAll`.
+type Groups = typeof Api extends HttpApi.HttpApi<string, infer G> ? G : never
+type ChatEndpoints = HttpApiGroup.WithIdentifier<Groups, "chats">["endpoints"]
+type ChatHandlers = { readonly [K in keyof ChatEndpoints]?: HttpApiEndpoint.Handler<ChatEndpoints[K], HttpApiEndpoint.MiddlewareError<ChatEndpoints[K]>, any> }
+export const chatHandlers = <const T extends ChatHandlers>(handlers: T) => handlers
