@@ -1,0 +1,101 @@
+import { folderAllowed, FolderRoots, listFolders, sameFolder } from "../folders.ts"
+import { Api, GitFailed, WorkspaceInvalid } from "@zorel/contracts"
+import { Effect } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+import { DataDir } from "../chat.ts"
+import { Store } from "../db.ts"
+import { cloneRepo, cloneTarget } from "../clone.ts"
+import { Actor } from "../access.ts"
+import { Actions, Audit, changed } from "../audit.ts"
+import { Tools } from "../tools.ts"
+import { notFound, seen } from "../route-helpers.ts"
+import { Workspace } from "../workspace.ts"
+import { projectFor } from "../chat.ts"
+import { found } from "./shared.ts"
+
+export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const { hub } = yield* Tools
+    const workspace = yield* Workspace
+    const audit = yield* Audit
+    // A folder is stored only after the Workspace accepts it (absolute, real, a directory, not root/home/data).
+    const withPath = <T extends { path?: string | null | undefined }>(input: T) =>
+      input.path ? Effect.map(workspace.validate(input.path), (path) => ({ ...input, path })) : Effect.succeed(input)
+    // With a repository: cloned first (clone.ts limits what it may reach), and the clone is the project's folder.
+    const dataDir = yield* DataDir
+    const cloned = <T extends { path?: string | null | undefined; repository?: string | null | undefined }>(input: T) =>
+      input.repository
+        ? Effect.flatMap(
+            Effect.promise(() => cloneRepo(input.repository!, cloneTarget(input.path, input.repository!), { server: process.env.ZOREL_SERVER === "1", dataDir })),
+            (r) => ("error" in r ? Effect.fail(new GitFailed({ message: r.error })) : Effect.succeed({ ...input, path: r.path }))
+          )
+        : Effect.succeed(input)
+    // A team server (QA C1): a project's folder, picked or cloned into, is an admin's choice and lies inside the roots
+    // the folder picker lists (folders.ts), judged by its real path; else its agents would read and write wherever a
+    // member pointed them (~/.ssh, /etc). Checked before anything is cloned. Sending the folder it already has (the
+    // desktop's settings send it with a new name) isn't a choice. Locally (one person, their own computer): no limit.
+    const folderChoice = (input: { path?: string | null | undefined; repository?: string | null | undefined }, current?: string | null) =>
+      Effect.gen(function* () {
+        const limit = yield* FolderRoots
+        const target = input.repository ? cloneTarget(input.path, input.repository) : input.path
+        if (!limit || !target) return
+        if (!input.repository && current && sameFolder(target, current)) return
+        const forbidden = new WorkspaceInvalid({ reason: "forbidden" })
+        if ((yield* Actor).role === "member") return yield* forbidden
+        if (!folderAllowed({ ...limit, hide: [...(limit.hide ?? []), dataDir] }, target)) return yield* forbidden
+      })
+    return h
+      .handle("list", () => Effect.flatMap(seen, (v) => Effect.map(store.projects(), (all) => all.filter((p) => v.project(p.id)))))
+      // The subfolders of one folder, to pick a project's folder (names and paths only).
+      .handle("folders", ({ query }) =>
+        Effect.gen(function* () {
+          const limit = yield* FolderRoots // a team server: only inside its roots, never into Zorel's data
+          return yield* Effect.try({
+            try: () => listFolders(query.dir, undefined, limit && { ...limit, hide: [...(limit.hide ?? []), dataDir] }),
+            catch: (e) => (e instanceof WorkspaceInvalid ? e : new WorkspaceInvalid({ reason: "forbidden" }))
+          })
+        })
+      )
+      .handle("create", ({ payload }) =>
+        folderChoice(payload).pipe(
+          Effect.andThen(Effect.flatMap(cloned(payload), (p) => Effect.flatMap(withPath(p), store.createProject))),
+          Effect.tap((p) => audit.record(Actions.projectCreated, { target: p, after: { name: p.name, path: p.path } }))
+        )
+      )
+      .handle("update", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const before = yield* store.project(params.id)
+          // Who joins its chats must be in reach of them: global, or of this project (agents and teams alike).
+          const near = (x: { projectId: string | null } | undefined) => !!x && (x.projectId === null || x.projectId === params.id)
+          const inReach = (ids: ReadonlyArray<string> | undefined, all: ReadonlyArray<{ id: string; projectId: string | null }>) => (ids ?? []).every((id) => near(all.find((x) => x.id === id)))
+          if (payload.agentIds?.length && !inReach(payload.agentIds, yield* store.agents())) return yield* notFound()
+          if (payload.teamIds?.length && !inReach(payload.teamIds, yield* store.teams())) return yield* notFound()
+          yield* folderChoice(payload, before?.path)
+          const after = yield* Effect.flatMap(withPath(payload), (p) => found(store.updateProject(params.id, p)))
+          if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser"]) })
+          return after
+        })
+      )
+      .handle("files", ({ params, query }) =>
+        Effect.gen(function* () {
+          const project = yield* store.project(params.id)
+          if (!project) return yield* notFound()
+          // Marks are relative to the chat's first checkpoint: what this conversation changed.
+          const since = query.chatId ? yield* store.firstTree(query.chatId) : null
+          const chat = query.chatId ? yield* store.chat(query.chatId) : undefined
+          return yield* workspace.files((chat ? projectFor(chat, project) : project)!, since ?? null)
+        })
+      )
+      .handle("remove", ({ params }) =>
+        Effect.gen(function* () {
+          const servers = (yield* store.mcpServers()).filter((s) => s.projectId === params.id)
+          yield* Effect.promise(() => Promise.all(servers.map((s) => hub.close(s.id))))
+          const project = yield* store.project(params.id)
+          yield* store.removeProject(params.id)
+          if (project) yield* audit.record(Actions.projectDeleted, { target: project })
+        })
+      )
+      .handle("reorder", ({ payload }) => Effect.flatMap(seen, (v) => store.reorderProjects(payload.ids.filter(v.project))))
+  })
+)

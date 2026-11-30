@@ -1,0 +1,304 @@
+import { discovered, pickedEntries, serializePicks } from "../file-skills.ts"
+import { Api, CliInstallFailed, DesktopInstallFailed, isTeammate, USAGE_DAYS, type UsageSample } from "@zorel/contracts"
+import { Effect, Schedule } from "effect"
+import { HttpApiBuilder, HttpApiError } from "effect/http-api"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { DataDir } from "../chat.ts"
+import { Store, type Repository } from "../db.ts"
+import { listModels } from "../engines.ts"
+import { API_KEYS, Secrets } from "../secrets.ts"
+import { cliName, cliStates, installCli } from "../cli/index.ts"
+import { desktopCli, desktopStatus, installDesktop } from "../desktop.ts"
+import { installedApps } from "../installed-apps.ts"
+import { checkFolder, computersFor } from "../computer.ts"
+import { isZorel } from "../desktop-apps.ts"
+import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram.ts"
+import { Accounts } from "../accounts.ts"
+import { Actions, Audit } from "../audit.ts"
+import { FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning, Runtime } from "../runtime.ts"
+import { permissionsOf } from "../permissions.ts"
+import { profileOf, saveProfile, toContract } from "../time-profile.ts"
+import { Tools } from "../tools.ts"
+import { notFound, } from "../route-helpers.ts"
+import { billingOf } from "../pricing.ts"
+import { clean, measure } from "../storage.ts"
+import { Workspace } from "../workspace.ts"
+import { projectFor } from "../chat.ts"
+import { osCommand } from "../fs-ops.ts"
+import { cpus, totalmem } from "node:os"
+import { type Proc, sample, subtree } from "../procs.ts"
+import { liveTerminals, serversUnder } from "../terminals.ts"
+import { badRequest, skillAgents, ownedBy } from "./shared.ts"
+
+// The failover terms warning (§6.1) is accepted once and remembered here.
+export const FAILOVER_TERMS = "failover_terms_accepted_at"
+
+export const MEMORY_MODEL = "memoryModel" // "" (automatic) or a model id: see Preferences
+
+export const preferencesOf = (store: Repository) =>
+  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY), store.preference(FAILOVER_KEY)]), ([v, p, n, m, mm, time, perChat, failover]) => ({
+    timeProfile: toContract(time),
+    failover: parseFailover(failover),
+    memoryModel: mm ?? "",
+    failoverTermsAcceptedAt: v ? Number(v) : null,
+    paused: p === "1",
+    nativeSkills: n === "1",
+    maxRunning: parseMaxRunning(m),
+    maxPerChat: parseMaxPerChat(perChat)
+  }))
+
+// CPU and memory of a set of processes (each counted once).
+export const useOf = (pids: Iterable<number>, procs: ReadonlyArray<Proc>, cpu: ReadonlyMap<number, number>) => {
+  const seen = new Set(pids)
+  let c = 0
+  let m = 0
+  for (const p of procs) {
+    if (!seen.has(p.pid)) continue
+    c += cpu.get(p.pid) ?? 0
+    m += p.rss
+  }
+  return { cpu: Math.round(c * 10) / 10, memory: m }
+}
+
+export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
+  Effect.gen(function* () {
+    const secrets = yield* Secrets
+    const accounts = yield* Accounts
+    const store = yield* Store
+    const audit = yield* Audit
+    const runtime = yield* Runtime
+    const telegramStatus = Effect.gen(function* () {
+      const users = yield* telegramUsers.pipe(Effect.provideService(Store, store))
+      const chosen = yield* store.preference(TELEGRAM_AGENT)
+      const agent = yield* channelAgent(store, chosen)
+      return { tokenSet: !!secrets.get(TELEGRAM_KEY), fromEnv: secrets.fromEnv(TELEGRAM_KEY), users: users.length, agentId: agent?.id ?? null, chosen: !!agent && agent.id === chosen, pairing: pairingCode() ?? null }
+    })
+    const { hub } = yield* Tools
+    const workspace = yield* Workspace
+    // The folder of every chat (a worktree, the project's, or its own), servers found under them in one pass; then
+    // CPU and memory of Zorel's whole tree (procs.ts), split by part. Root: the desktop app when it started the
+    // server (ZOREL_PARENT_PID), else the server.
+    const processes = Effect.gen(function* () {
+      const projects = yield* store.projects()
+      const folders = new Map<string, { chatIds: string[]; projectId: string | null }>() // folder → the chats working in it
+      const chatFolder = new Map<string, string>()
+      for (const chat of yield* store.chats()) {
+        const folder = workspace.cwdOf(chat.id, projectFor(chat, projects.find((p) => p.id === chat.projectId)))
+        const f = folders.get(folder) ?? { chatIds: [], projectId: chat.projectId }
+        f.chatIds.push(chat.id)
+        folders.set(folder, f)
+        chatFolder.set(chat.id, folder)
+      }
+      const { procs, cpu } = yield* Effect.promise(sample)
+      const tree = (pid: number | undefined) => (pid ? subtree(procs, pid) : [])
+      const owned = ownedBy(runtime, chatFolder)
+      const inside = new Set([...owned.keys()].flatMap((pid) => tree(pid)))
+      const found = yield* Effect.promise(() => serversUnder(owned, procs))
+      const servers = found.map(({ root, ...s }) => ({ ...s, ...folders.get(root)!, folder: root, nested: inside.has(s.pid), ...useOf(tree(s.pid), procs, cpu) }))
+      const terminals = liveTerminals(procs).map(({ pid, ...t }) => ({ ...t, ...useOf(tree(pid), procs, cpu) }))
+      const sessions = runtime.liveSessions().map(({ pid, ...s }) => ({ ...s, ...useOf(tree(pid), procs, cpu) }))
+      const mcp = yield* store.mcpServers()
+      const connections = hub.connected().flatMap((id) => mcp.filter((s) => s.id === id).map((s) => ({ id: s.id, name: s.name, local: !s.url, ...useOf(tree(hub.pidOf(id)), procs, cpu) })))
+      // The whole of Zorel, and its parts: each process counted in the first part that claims it.
+      const parent = Number(process.env.ZOREL_PARENT_PID)
+      const all = tree(parent && procs.some((p) => p.pid === parent) ? parent : process.pid)
+      const serverTree = new Set(tree(process.pid))
+      const claimed = new Set<number>()
+      const part = (pids: Iterable<number>) => {
+        const own = [...pids].filter((p) => !claimed.has(p))
+        for (const p of own) claimed.add(p)
+        return useOf(own, procs, cpu)
+      }
+      const agents = part(runtime.liveSessions().flatMap((s) => tree(s.pid)))
+      const shells = part(liveTerminals().flatMap((t) => tree(t.pid)))
+      const conns = part(hub.connected().flatMap((id) => tree(hub.pidOf(id))))
+      const server = part([process.pid])
+      const other = part([...serverTree])
+      const app = part(all) // the desktop app's own processes (window, GPU, the agents' browser views)
+      return {
+        servers, terminals, sessions, connections,
+        usage: {
+          ...useOf(all, procs, cpu), cores: cpus().length, totalMemory: totalmem(),
+          parts: [
+            { id: "app" as const, ...app }, { id: "server" as const, ...server }, { id: "agents" as const, ...agents },
+            { id: "terminals" as const, ...shells }, { id: "connections" as const, ...conns }, { id: "other" as const, ...other }
+          ]
+        }
+      }
+    })
+    const dataDir = yield* DataDir
+    // The last 24 hours of Zorel's use (Settings › Processes' chart): a sample every 5 minutes, kept in
+    // usage-history.json so a restart doesn't lose the day.
+    const historyFile = join(dataDir, "usage-history.json")
+    let history: ReadonlyArray<UsageSample> = (() => {
+      try {
+        const saved: unknown = JSON.parse(readFileSync(historyFile, "utf8"))
+        return Array.isArray(saved) ? saved.filter((s): s is UsageSample => typeof s?.at === "number" && typeof s?.memory === "number") : []
+      } catch {
+        return [] // none yet, or unreadable: the day starts now
+      }
+    })()
+    // Keeping the sample is a side effect (memory and a file write), so it runs inside Effect.sync, not as a map's value.
+    const sampleUse = Effect.all([processes, accounts.list]).pipe(
+      Effect.flatMap(([{ usage }, all]) =>
+        Effect.sync(() => {
+          const at = Date.now()
+          const limits = all.flatMap((a) => (a.usage?.windows ?? []).map((w) => ({ account: a.id, window: w.id, used: w.usedPercent })))
+          history = [...history.filter((s) => at - s.at < 24 * 60 * 60 * 1000), { at, cpu: usage.cpu, memory: usage.memory, parts: usage.parts, limits }]
+          writeFileSync(historyFile, JSON.stringify(history))
+        })
+      ),
+      Effect.catchCause((c) => Effect.logWarning("usage sample failed", String(c)))
+    )
+    // In the layer's scope: closing the server stops the samples before the database they read closes.
+    yield* Effect.forkScoped(Effect.repeat(sampleUse, Schedule.spaced("5 minutes")))
+    const storageReport = Effect.gen(function* () {
+      const [projects, chats, messages] = yield* Effect.all([store.projects(), store.chats(), store.messageCounts()])
+      return yield* Effect.promise(() => measure(dataDir, { projects, chats, messages }))
+    })
+    return h
+      .handle("audit", ({ query }) => audit.list(query))
+      .handle("storage", () => storageReport)
+      .handle("processes", () => processes)
+      .handle("processHistory", () => Effect.succeed(history))
+      // Only a pid found listening inside a chat's folder can be stopped (never an arbitrary process).
+      .handle("stopProcess", ({ params }) =>
+        Effect.flatMap(processes, (p) => (p.servers.some((s) => s.pid === params.pid) ? Effect.sync(() => void process.kill(params.pid, "SIGTERM")) : notFound()))
+      )
+      .handle("closeSession", ({ params }) => runtime.closeSession(params.key))
+      .handle("closeConnection", ({ params }) => Effect.promise(() => hub.close(params.id)))
+      .handle("cleanStorage", ({ params }) =>
+        Effect.gen(function* () {
+          const before = yield* storageReport
+          const [chats, projects] = yield* Effect.all([store.chats(), store.projects()])
+          const removed = clean(dataDir, params.id, new Set(chats.map((c) => c.id)), new Set(projects.map((p) => p.id)))
+          const freed = before.cleanup.find((c) => c.id === params.id)?.bytes ?? 0
+          yield* audit.record(Actions.storageCleaned, { target: { id: params.id, name: params.id }, after: { items: removed, bytes: freed } })
+          return yield* storageReport
+        })
+      )
+      .handle("models", () => Effect.flatMap(accounts.cliModels, (cli) => Effect.promise(() => listModels(secrets, cli))))
+      .handle("usage", () => Effect.map(store.usage(Date.now() - USAGE_DAYS * 86_400_000), (rows) => rows.map((r) => ({ ...r, billing: billingOf(r.model) }))))
+      .handle("topTurns", ({ query }) =>
+        Effect.map(store.topTurns(query.since), (rows) => rows.map((r) => ({ ...r, cost: r.cost ?? 0, billing: billingOf(r.model) })))
+      )
+      .handle("preferences", () => preferencesOf(store))
+      // Skills on this computer, with which ones the agents use; a pick must be one the scan found.
+      .handle("fileSkills", () => Effect.map(store.preference("fileSkills"), (pref) => fileSkillsWith(pref)))
+      .handle("pickFileSkill", ({ payload }) =>
+        Effect.gen(function* () {
+          if (!discovered().some((s) => s.path === payload.path)) return yield* notFound()
+          const now = new Map(pickedEntries(yield* store.preference("fileSkills")).map((e) => [e.path, e.agents]))
+          const only = payload.agents === undefined ? undefined : yield* skillAgents(store, payload.agents)
+          if (payload.agents !== undefined && !only) return yield* badRequest()
+          // Picking again keeps the agents it already had unless new ones come with it.
+          if (payload.enabled) now.set(payload.path, only ?? now.get(payload.path) ?? [])
+          else now.delete(payload.path)
+          const pref = serializePicks([...now].map(([path, agents]) => ({ path, agents })))
+          yield* store.setPreference("fileSkills", pref)
+          return fileSkillsWith(pref)
+        })
+      )
+      .handle("pause", ({ payload }) => runtime.setPaused(payload.paused))
+      // The harnesses' own skills on or off (the next session of each chat picks it up).
+      .handle("nativeSkills", ({ payload }) => Effect.andThen(store.setPreference("nativeSkills", payload.enabled ? "1" : "0"), preferencesOf(store)))
+      .handle("timeProfile", ({ payload }) =>
+        Effect.gen(function* () {
+          if (!(yield* saveProfile(store, payload))) return yield* Effect.fail(new HttpApiError.BadRequest())
+          return yield* preferencesOf(store)
+        })
+      )
+      .handle("memoryModel", ({ payload }) => Effect.andThen(store.setPreference(MEMORY_MODEL, payload.model), preferencesOf(store)))
+      .handle("maxRunning", ({ payload }) => Effect.andThen(runtime.setMaxRunning(payload.value), preferencesOf(store)))
+      .handle("maxPerChat", ({ payload }) => Effect.andThen(runtime.setMaxPerChat(payload.value), preferencesOf(store)))
+      .handle("failover", ({ payload }) => Effect.andThen(store.setPreference(FAILOVER_KEY, JSON.stringify(payload.failover)), preferencesOf(store)))
+      .handle("acceptFailoverTerms", () =>
+        Effect.andThen(
+          store.setPreference(FAILOVER_TERMS, String(Date.now())).pipe(Effect.tap(() => audit.record(Actions.failoverTermsAccepted, { target: { id: FAILOVER_TERMS, name: "Failover" } }))),
+          preferencesOf(store)
+        )
+      )
+      .handle("computer", () => Effect.promise(() => computersFor(dataDir).status(true)))
+      .handle("computerState", ({ params }) => Effect.flatMap(store.agent(params.id), (a) => (a ? Effect.promise(() => computersFor(dataDir).state(a.id)) : notFound())))
+      .handle("computerStart", ({ params }) =>
+        Effect.gen(function* () {
+          const a = yield* store.agent(params.id)
+          if (!a) return yield* notFound()
+          // Outside any chat: only the folders lent to it (each checked), read-only when it works at "ask".
+          const p = permissionsOf(a)
+          const lents = (p.lent ?? []).filter((path) => !checkFolder(path, { dataDir })).map((path) => ({ path, readOnly: a.access === "ask" }))
+          computersFor(dataDir).start({ agentId: a.id, lents })
+          return yield* Effect.promise(() => computersFor(dataDir).state(a.id))
+        })
+      )
+      .handle("computerRestart", ({ params }) =>
+        Effect.gen(function* () {
+          const a = yield* store.agent(params.id)
+          if (!a) return yield* notFound()
+          yield* Effect.tryPromise(() => computersFor(dataDir).restart(a.id)).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: String(e.cause ?? e) })))
+          return yield* Effect.promise(() => computersFor(dataDir).state(a.id))
+        })
+      )
+      .handle("computerOpen", ({ params }) =>
+        Effect.gen(function* () {
+          const a = yield* store.agent(params.id)
+          if (!a) return yield* notFound()
+          const folder = computersFor(dataDir).workFolder(a.id)
+          yield* Effect.sync(() => Bun.spawn(osCommand("open", folder), { stdout: "ignore", stderr: "ignore", windowsHide: true } as never))
+        })
+      )
+      .handle("eraseComputer", ({ params }) =>
+        Effect.promise(() => computersFor(dataDir).erase(params.id)).pipe(Effect.tap(() => audit.record(Actions.computerErased, { target: { id: params.id, name: params.id } })))
+      )
+      .handle("desktop", () => Effect.promise(() => desktopStatus(dataDir)))
+      .handle("installDesktop", () =>
+        Effect.promise(() => installDesktop(dataDir)).pipe(
+          Effect.flatMap((r) => (r.ok ? Effect.promise(() => desktopStatus(dataDir)) : Effect.fail(new DesktopInstallFailed({ message: r.error })))),
+          Effect.tap(() => audit.record(Actions.desktopInstalled, { target: { id: "agent-desktop", name: "agent-desktop" } }))
+        )
+      )
+      .handle("cliStatus", ({ query }) => Effect.promise(() => cliStates(query.fresh === "1")))
+      .handle("installCli", ({ params }) =>
+        Effect.promise(() => installCli(params.id)).pipe(
+          Effect.flatMap((r) => (r.ok ? accounts.forgetCliModels : Effect.fail(new CliInstallFailed({ message: r.error })))),
+          Effect.tap(() => audit.record(Actions.cliInstalled, { target: { id: params.id, name: cliName(params.id) } }))
+        )
+      )
+      // macOS: opens System Settings with agent-desktop's guide to the Accessibility permission.
+      .handle("desktopGuide", () => Effect.promise(() => desktopCli(dataDir)(["permissions", "--guide"], 15_000)).pipe(Effect.asVoid))
+      // The apps open now (to pick from), never Zorel itself.
+      .handle("installedApps", () => Effect.sync(() => installedApps()))
+      .handle("desktopRunning", () =>
+        Effect.promise(() => desktopCli(dataDir)(["list-apps"], 20_000)).pipe(
+          Effect.map((r) => [...new Set(((r.data?.apps ?? []) as Array<{ name?: string; presentation?: string }>).filter((a) => a.presentation === "foreground" && a.name && !isZorel(a.name)).map((a) => a.name!))].sort())
+        )
+      )
+      .handle("telegram", () => telegramStatus)
+      .handle("telegramPair", () => Effect.sync(newPairingCode).pipe(Effect.andThen(telegramStatus)))
+      .handle("telegramUnpair", () => unpairTelegram.pipe(Effect.provideService(Store, store), Effect.andThen(telegramStatus)))
+      .handle("telegramAgent", ({ payload }) =>
+        Effect.gen(function* () {
+          const a = yield* store.agent(payload.agentId)
+          if (!a || !isTeammate(a) || a.projectId !== null) return yield* notFound() // a global teammate answers a channel
+          yield* store.setPreference(TELEGRAM_AGENT, a.id)
+          return yield* telegramStatus
+        })
+      )
+      .handle("keys", () => Effect.sync(() => API_KEYS.map((name) => ({ name, set: !!secrets.get(name), fromEnv: secrets.fromEnv(name) }))))
+      // The value never reaches the audit log: only which key was set or cleared.
+      .handle("setKey", ({ params, payload }) =>
+        (API_KEYS as ReadonlyArray<string>).includes(params.name)
+          ? Effect.promise(() => secrets.set(params.name, payload.value.trim())).pipe(
+              Effect.tap(() => audit.record(payload.value.trim() ? Actions.apiKeySet : Actions.apiKeyCleared, { target: { id: params.name, name: params.name } }))
+            )
+          : notFound()
+      )
+  })
+)
+
+// Every skill found on this computer, with whether the agents use it.
+export const fileSkillsWith = (pref: string | undefined) => {
+  const on = new Map(pickedEntries(pref).map((e) => [e.path, e.agents]))
+  return discovered().map((s) => ({ path: s.path, name: s.name, description: s.description, source: s.source, ...(s.plugin && { plugin: s.plugin }), enabled: on.has(s.path), agents: on.get(s.path) ?? [] }))
+}

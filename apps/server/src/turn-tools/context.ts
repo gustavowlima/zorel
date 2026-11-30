@@ -1,0 +1,51 @@
+// What a turn's tool handlers work with: the turn (chat, row, agent), how a step is shown and kept, what the agent may
+// reach, and the runtime core. Made once per turn by openTools (open.ts); every handler gets the same one.
+import type { Agent, Chat, Step } from "@zorel/contracts"
+import type { WorkStep } from "@zorel/contracts/events"
+import type { Repository, TurnRow } from "../db.ts"
+import type { permissionsOf } from "../permissions.ts"
+import type { RuntimeCore } from "../runtime/core.ts"
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import type { ConnectorView, ToolDef } from "../tools.ts"
+
+export type ToolResult = CallToolResult
+export interface McpRoute {
+  readonly server: string
+  readonly tool: string
+  readonly approve: boolean
+  readonly writes: boolean
+  readonly alwaysKey: string
+}
+
+export interface TurnToolCtx {
+  readonly rt: RuntimeCore
+  readonly chat: Chat
+  readonly row: TurnRow
+  readonly agent: Agent | undefined
+  readonly person: string // whose message started the turn (spec 014)
+  readonly only: ReadonlySet<string> | undefined // Zorel's own tools, when the agent is Zorel
+  readonly connectors: ConnectorView // the accounts of whoever asked (spec 030)
+  readonly mem: Repository // the memory tools hear and keep this person's facts
+  readonly browserProfile: string
+  readonly perms: ReturnType<typeof permissionsOf>
+  readonly askFirst: boolean // the turn works at "ask"
+  readonly apps: NonNullable<ReturnType<typeof permissionsOf>["apps"]> // the person's computer apps given to this agent (spec 008)
+  readonly routes: ReadonlyMap<string, McpRoute> // exposed MCP tool name → its server and rules
+  readonly mcpDefs: ReadonlyArray<ToolDef>
+  readonly deferred: boolean // the MCP tools are found on demand (zorel_find_tools / zorel_use_tool)
+  readonly pagesRead: Map<string, number> // page id → its updatedAt when this chat read it (staleWrite)
+  // `keep` saves a finished step on the reply; `onWrite`: a tool that writes is about to run (no failover after it).
+  readonly keep: (s: Step) => void
+  readonly onWrite: () => void
+  readonly step: (title: string, tool: string, detail?: string) => Promise<WorkStep>
+  readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string) => Promise<WorkStep>
+  // The turn's whole tool call (allow-list, then dispatch): zorel_use_tool goes through it again.
+  readonly call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>
+}
+
+export type TurnToolHandler = (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) => Promise<ToolResult>
+// One family of tools: the names it answers and its handler.
+export interface TurnToolModule {
+  readonly defs: ReadonlyArray<{ readonly name: string }>
+  readonly handle: TurnToolHandler
+}
