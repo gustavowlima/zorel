@@ -326,3 +326,28 @@ Open: the phone section on the web needs an engine route a browser session can u
 workspace export/import routes are assumed to accept the cookie session (a download link cannot send the CSRF header; GET does not need it); the web
 chunk is 1.36 MB (418 KB gzip), no code splitting yet; the web shows `package.json`'s version (0.0.0).
 The engine's CSP already has `img-src 'self' data: blob:` (the agent's CSP concern did not apply).
+
+## End-user validation of the web build against a real server-mode engine (2026-11-30)
+
+Throwaway engine (`ZOREL_SERVER=1`, temp `ZOREL_HOME`, `ZOREL_WEB_DIR=dist-web`, Ollama pointed at a closed port), driven by headless Chromium:
+owner sign-up through `/join`, every route, a chat send from Home, the tasks board, all settings sections, an agent page, a new routine, devices and
+logout. What worked: sign-up and sign-in, 11 routes, the chat flow (user bubble with the `@Duda` chip, reply row with "1 call, 1 error", the failure card
+with "Use another model" and "Try again", the sidebar status line), the tasks board scrolling as one row with filters pinned, every browser sign-in listed
+as a `browser` device, logout ending the session (401 after) and redirecting to `/login`.
+Defects found by actually using it, all fixed with a test:
+1. **Nobody could sign in or sign up through the browser forms:** the engine's own pages sent `Referrer-Policy: no-referrer`, which makes a browser send
+   `Origin: null` on a form POST, and the Origin check answered `wrong_origin`. The pages (and the app) now send `same-origin`.
+2. **Every screen reading `/api/models` failed to decode** (`name: null`): Effect's JSON turns an absent optional field into `null`; the client now decodes
+   through `Schema.toCodecJson` (one place, all screens).
+3. **Any chat without a project failed on ACP engines (Ollama, Gemini, OpenCode, Antigravity) with a misleading
+   `ENOENT ... posix_spawn '/usr/bin/sandbox-exec'`:** the working folder `<data>/runs/<chat>` was never created (claude-sdk and codex create it). `acp.ts` now does.
+4. **Settings > Phone returned 404 in a browser:** it read the desktop's `/api/phone/devices`; it now decides desktop versus team from `is_team_server`.
+5. **Home composer:** the project and model pickers stacked vertically; the bar slot is now a flex row.
+6. **The Tauri app did not start at all:** `plugins.updater` was missing from `tauri.conf.json`, and the plugin reads it at startup
+   (`PluginInitialization("updater", ... expected struct Config)`). Added `{ "pubkey": "", "endpoints": [] }`; the feed and key still come from the build.
+7. A time-of-day test in the agenda (`the strip steps through the meetings`) failed after 13:00; its meetings are now relative to now.
+
+Tauri window, run against a throwaway desktop-mode engine (`ZOREL_ENGINE_URL`/`ZOREL_ENGINE_TOKEN`, phone link off): after fix 6 the app starts and stays up; the
+window renders the Home in the system language (pt-BR) with the macOS app menu, the project and "2 agents on your team" read from the engine through the Rust
+shell (so the IPC and `zorel-wire` path works). Not exercised: clicks and typing inside the Tauri window (the Accessibility permission is denied here), the
+engine's start by the shell (an engine was already running), the tray, notifications, the updater, team pairing, Windows and Linux, a real provider, a real phone.
