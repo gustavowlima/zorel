@@ -59,10 +59,10 @@ const guarded = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 }
 
-/** What a screen reads: each answer is decoded with the contract's schema, so a changed engine fails here, loudly. */
+/** What a screen reads: each answer is decoded with the contract's schema through its JSON codec (the engine's JSON is Effect's: an absent optional field arrives as null), so a changed engine fails here, loudly. */
 export function createClient(transport: Transport) {
   const read = <S extends Schema.Top>(schema: S, value: unknown): S["Type"] =>
-    Schema.decodeUnknownSync(schema as never)(value) as S["Type"]
+    Schema.decodeUnknownSync(Schema.toCodecJson(schema as never))(value) as S["Type"]
   return {
     get: <S extends Schema.Top>(path: string, schema: S) =>
       guarded(async () => read(schema, await transport.request("GET", path))),
