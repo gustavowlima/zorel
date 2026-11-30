@@ -1,0 +1,12 @@
+{
+  "name": "@zorel/client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@zorel/contracts": "workspace:*",
+    "effect": "4.1.2"
+  }
+}
