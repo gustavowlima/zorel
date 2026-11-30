@@ -2,3 +2,4 @@
 2026-11-30 | VirtualRows for long lists; chat shared-channel people, builder edits, copies, attachments | spec 036 front gaps B
 2026-11-30 | rewritten for the new layout: apps/desktop (shell), apps/web, packages/app, crates/zorel-wire only; GPUI and its crates deleted; pending list added | spec 036 phase 4b cleanup
 2026-11-30 | layout changed again: packages/app folded into apps/web (the application, entry picks the platform, src/platform/tauri.ts the only @tauri-apps importer); apps/desktop is the Rust shell only and loads apps/web/dist; check:app covers web, client, ui | owner decision, mirrors agentes-chat
+2026-11-30 | packaged engine staged by desktop:build; desktop-release CI job (unsigned) | the bundle carried no engine after the Velopack removal

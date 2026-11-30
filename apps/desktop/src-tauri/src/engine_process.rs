@@ -50,16 +50,23 @@ impl Launch {
     pub fn packaged() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?;
-        let engine = if cfg!(target_os = "macos") {
-            dir.parent()?.join("Resources").join("engine")
-        } else {
-            dir.join("engine")
-        };
-        let server = engine.join(if cfg!(windows) {
+        // Where each system's bundle puts the resources: a macOS .app, beside the executable (Windows, AppImage), under
+        // /usr/lib/<product> (a Debian package, whose executable is in /usr/bin).
+        let candidates = [
+            dir.parent()?.join("Resources").join("engine"),
+            dir.join("engine"),
+            dir.parent()?.join("lib").join("Zorel").join("engine"),
+        ];
+        let name = if cfg!(windows) {
             "zorel-server.exe"
         } else {
             "zorel-server"
-        });
+        };
+        let engine = candidates
+            .into_iter()
+            .find(|e| e.join(name).is_file())
+            .unwrap_or_else(|| dir.join("engine"));
+        let server = engine.join(name);
         let path = |p: &str| engine.join(p).to_string_lossy().into_owned();
         server.is_file().then(|| Self {
             program: server,

@@ -30,3 +30,8 @@ updated: 2026-11-30
 - Putting the engine's secret in JavaScript or loosening the engine's origin rule to let the page call it.
 - Looking for GPUI, `zorel-model`, `flow-canvas` or `tokens.rs`: they are deleted; read desktop.md only as history.
 - Confusing the new `apps/web` (the React application) with the old web app of the same name, deleted on 2026-11-17 (web.md).
+
+## packaged engine (2026-11-30)
+
+- `bun run desktop:build` runs `apps/desktop/scripts/stage-engine.ts` (compiled server, migrations, playwright-core, onnxruntime-node, licenses into `src-tauri/engine`, git-ignored) and `tauri build` bundles it as the `engine` resource (set on the build command, not in tauri.conf.json: `tauri dev` has no staged folder). `Launch::packaged` looks in `Contents/Resources/engine` (macOS), beside the executable (Windows, AppImage) and `../lib/Zorel/engine` (deb). Verified on macOS only: the staged server starts from inside the .app; the Windows and Linux layouts are untested.
+- `ci.yml` job `desktop-release` (tags `v*`) builds the unsigned bundles on three systems and uploads them to the release.
