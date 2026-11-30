@@ -5,7 +5,7 @@
 import { TeamRename } from "@zorel/contracts/routes"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
-import { auditRaw, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
+import { auditRaw, normalizeEmail, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { codeHash, issueCode, pairingOffer } from "./pairing.ts"
 
@@ -65,10 +65,14 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     Effect.gen(function* () {
       const me = yield* who(req, true)
       if ("error" in me) return reply({ error: me.code }, me.error)
-      const role = (yield* bodyOf(req)).role as Role
+      const body = yield* bodyOf(req)
+      const role = body.role as Role
       if (!ROLES.has(role)) return reply({ error: "invalid" }, 400)
       if (role === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403) // only an owner makes owners
-      const made = issueCode(a.db, { role }, INVITE_MS)
+      // Spec 037: an invitation may be for one e-mail address (the web sign-up refuses another).
+      const email = body.email === undefined ? undefined : normalizeEmail(body.email)
+      if (body.email !== undefined && !email) return reply({ error: "invalid_email" }, 400)
+      const made = issueCode(a.db, { role }, INVITE_MS, undefined, email)
       log(me, "team.invited", { type: "invitation", id: codeHash(made.code), name: role })
       return reply(server ? pairingOffer(made, server) : made) // with its QR and link: the phone checks the server key
     })

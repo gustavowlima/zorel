@@ -52,7 +52,8 @@ export type ServerInfo = typeof ServerInfo.Type
 
 // What a device is, as it said when it claimed its code (POST /api/devices/claim `kind`; absent: a computer). A phone
 // signs its sensitive requests (capabilities.ts). GET /api/devices lists each with it.
-export const DeviceKind = Schema.Literals(["phone", "computer"])
+// "browser" (spec 037): a web sign-in, with no key: its session is the device.
+export const DeviceKind = Schema.Literals(["phone", "computer", "browser"])
 export type DeviceKind = typeof DeviceKind.Type
 export const DeviceSummary = Schema.Struct({
   id: Schema.String,

@@ -2,7 +2,8 @@
 // runs it; the desktop and local modes never read these. The public URL is where people reach it (a reverse proxy
 // with HTTPS, or a private network name): passkeys, origins and OAuth returns all come from it, never from a request.
 import { homedir } from "node:os"
-import { delimiter, isAbsolute, resolve, sep } from "node:path"
+import { existsSync, realpathSync, statSync } from "node:fs"
+import { delimiter, isAbsolute, join, resolve, sep } from "node:path"
 
 export interface ServerMode {
   readonly host: string // where the server listens
@@ -10,6 +11,9 @@ export interface ServerMode {
   readonly publicUrl: URL // how people reach it
   readonly trustedProxies: ReadonlyArray<string> // whose X-Forwarded-For is believed
   readonly folderRoots: ReadonlyArray<string> // where a project's folder is picked from (folders.ts); the home folder by default
+  // Web access (spec 037). Both absent = no web app and no browser sign-in, as before.
+  readonly webDir?: string // the React app's static build (real path); ZOREL_WEB_DIR
+  readonly allowedOrigins?: ReadonlyArray<string> // other origins a browser may call or open sockets from, besides the public URL; ZOREL_ALLOWED_ORIGINS
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
@@ -33,7 +37,44 @@ export function serverModeFrom(env: Readonly<Record<string, string | undefined>>
   const port = Number(portText)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`ZOREL_LISTEN has no valid port: ${env.ZOREL_LISTEN}`)
   const trustedProxies = (env.ZOREL_TRUSTED_PROXIES ?? "").split(",").map((s) => s.trim()).filter(Boolean)
-  return { host, port, publicUrl: new URL(publicUrl.origin), trustedProxies, folderRoots: folderRootsFrom(env.ZOREL_FOLDER_ROOTS) }
+  const webDir = webDirFrom(env.ZOREL_WEB_DIR)
+  const allowedOrigins = allowedOriginsFrom(env.ZOREL_ALLOWED_ORIGINS, publicUrl.origin)
+  return {
+    host,
+    port,
+    publicUrl: new URL(publicUrl.origin),
+    trustedProxies,
+    folderRoots: folderRootsFrom(env.ZOREL_FOLDER_ROOTS),
+    ...(webDir && { webDir }),
+    ...(allowedOrigins.length && { allowedOrigins })
+  }
+}
+
+// ZOREL_WEB_DIR: a folder with the web build's index.html. Set but wrong, the server refuses to start (never half a UI).
+function webDirFrom(value: string | undefined): string | undefined {
+  const dir = value?.trim()
+  if (!dir) return undefined
+  const root = resolve(dir)
+  if (!existsSync(root) || !statSync(root).isDirectory() || !existsSync(join(root, "index.html"))) throw new Error(`ZOREL_WEB_DIR must be a folder with the web build's index.html: ${dir}`)
+  return realpathSync(root)
+}
+
+// ZOREL_ALLOWED_ORIGINS: exact origins, comma-separated. Never "*": an origin that may use a person's cookie is named.
+// Like the public URL, https (plain http only for this machine).
+function allowedOriginsFrom(value: string | undefined, own: string): string[] {
+  const out = new Set<string>()
+  for (const raw of (value ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    let u: URL
+    try {
+      u = new URL(raw)
+    } catch {
+      throw new Error(`ZOREL_ALLOWED_ORIGINS has something that isn't an origin: ${raw} (use https://host[:port], never *).`)
+    }
+    if (raw.includes("*") || u.origin === "null" || (u.protocol !== "https:" && !(u.protocol === "http:" && LOOPBACK.has(u.hostname))))
+      throw new Error(`ZOREL_ALLOWED_ORIGINS: ${raw} must be an exact https:// origin (plain http only for localhost, no wildcards).`)
+    if (u.origin !== own) out.add(u.origin)
+  }
+  return [...out]
 }
 
 // ZOREL_FOLDER_ROOTS: absolute folders, separated as in PATH (":"; ";" on Windows). Not the whole disk: listing is

@@ -2011,7 +2011,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     TerminalSocket,
     BrowserSocket,
     BrowserPicture,
-    ...(server ? [AppOnly] : []),
+    ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
   )

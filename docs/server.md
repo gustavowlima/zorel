@@ -20,6 +20,8 @@ pages: a person is their devices, each with its own key, brought in by a one-tim
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
+| `ZOREL_WEB_DIR` | no | Folder with the web build (`apps/desktop-tauri`'s static output, with `index.html`). Set, the server also serves the app to browsers and offers e-mail and password sign-in; absent, none of that exists. Set but wrong, it refuses to start |
+| `ZOREL_ALLOWED_ORIGINS` | no | Extra origins a browser may open sockets from (exact, `https://…`; `http://localhost:5173` for development; never `*`). The public URL is always allowed. They can't read responses or change things with the cookie |
 | `ZOREL_FOLDER_ROOTS` | no | Where a project's folder is picked from, separated like `PATH` (`/srv/projects:/home/team/repos`). Default: the home folder. Listing shows only real folders inside them, never hidden folders, links that lead out, or the data folder. A project's folder (picked or cloned into) must be inside them by the same rule, and only owners and admins choose it. `/` is refused |
 
 A misconfigured server refuses to start and says why. It never starts open.
@@ -145,6 +147,30 @@ long. A one-time code (`XXXX-XXXX-XXXX`) brings a device in, typed in the app's 
 
 Admins change roles and remove people; the team always keeps one owner. A project's people: admins tick who belongs;
 owners and admins see every project.
+
+## In a browser (web access, spec 037)
+
+Set `ZOREL_WEB_DIR` to the web build and people can use Zorel at the server's address in a browser, besides the app. Nothing
+changes for the app and the phone: their device keys stay the way in.
+
+- **First owner**: `zorel-server pair` prints the owner's code. Open `https://<address>/join`, type the code, your name, an
+  e-mail and a password (12 to 128 characters; common ones are refused). That makes the owner and the team.
+- **Everyone else**: Settings › Team › Invite makes a code (it can be tied to one e-mail address). They open `/join`. There is no
+  open registration: without a code nobody makes an account.
+- **Sign in**: `/login`. A wrong password and an unknown e-mail look the same. After 5 wrong tries on an e-mail (or 20 from one
+  address) sign-in is locked for a minute, then longer; a right password releases the e-mail. Failures and locks are in the
+  activity log. Behind a proxy, set `ZOREL_TRUSTED_PROXIES` so the address counted is the real one.
+- **Forgot the password / no e-mail yet** (also for people who joined from the app): an owner or admin makes them a code
+  (Settings › Team › New code), they open `/reset`, type it with the new password (and an e-mail if they have none), and every
+  session they had ends. There is no e-mail sending: a mailer is a hook (`makeAuth({ mailer })`), not built.
+- **Each browser is a device**: it shows in the person's devices (named from the browser, renamable), and revoking it, signing out,
+  signing out everywhere, changing the password or removing the person ends its session at once. A session ends after 12 hours
+  idle or 7 days.
+- The cookie (`__Host-zorel_session` on https) is HttpOnly, Secure and SameSite=Strict; pages carry a CSP that allows only the
+  server's own origin. Keep the server on HTTPS: the password crosses the network.
+
+Trade-off against device keys: a password can be phished or reused elsewhere, and a reset code is as strong as the admin who
+makes it; a device key never leaves its computer. Prefer the app for owners and admins; a second factor is planned (not built).
 
 ## From the desktop app
 

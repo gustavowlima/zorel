@@ -6,7 +6,7 @@ import { envOf } from "./setup/plan.ts"
 
 const db = () => {
   const d = new Database(":memory:")
-  d.exec("CREATE TABLE pairing_codes (hash TEXT PRIMARY KEY, person_id TEXT, role TEXT, device_name TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
+  d.exec("CREATE TABLE pairing_codes (hash TEXT PRIMARY KEY, person_id TEXT, role TEXT, device_name TEXT, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
   return d
 }
 
