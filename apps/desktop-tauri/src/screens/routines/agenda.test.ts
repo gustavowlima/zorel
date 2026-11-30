@@ -1,0 +1,37 @@
+import { describe, expect, test } from "vitest"
+import { agenda, statusOf, type RoutineLike } from "./agenda"
+import { DAY_MS, todayAt } from "./dates"
+
+const routine = (id: string, enabled: boolean, next: number | null, token: boolean): RoutineLike & { name: string } => ({
+  id, name: id, enabled, onDayStart: false, nextRunAt: next, dayRanOn: null, watch: null, token: token ? "t" : null
+})
+
+describe("agenda", () => {
+  test("a routine is paused when off and waiting only when on", () => {
+    expect(statusOf(false, true)).toBe("paused")
+    expect(statusOf(true, true)).toBe("waiting")
+    expect(statusOf(true, false)).toBe("active")
+  })
+
+  test("the agenda puts timed ones by day, then events, on demand and off", () => {
+    const now = todayAt(Date.now(), 6 * 60) // 06:00 today
+    const rs = [
+      routine("tomorrow", true, now + DAY_MS, false),
+      routine("off", false, now + 60_000, false),
+      routine("hook", true, null, true),
+      routine("soon", true, now + 60_000, false),
+      routine("hand", true, null, false)
+    ]
+    const groups = agenda(rs, now, 9 * 60)
+    expect(groups.map((g) => g.slots.map((s) => s.routine.name))).toEqual([["soon"], ["tomorrow"], ["hook"], ["hand"], ["off"]])
+    expect(groups[2]?.group.kind).toBe("events")
+    expect(groups[4]?.group.kind).toBe("off")
+  })
+
+  test("when my day starts, the usual start today, or tomorrow once it ran or passed", () => {
+    const now = todayAt(Date.now(), 6 * 60)
+    const day = { ...routine("day", true, null, false), onDayStart: true }
+    expect(agenda([day], now, 9 * 60)[0]?.slots[0]?.at).toBe(todayAt(now, 9 * 60))
+    expect(agenda([day], now, 5 * 60)[0]?.slots[0]?.at).toBe(todayAt(now, 5 * 60) + DAY_MS)
+  })
+})

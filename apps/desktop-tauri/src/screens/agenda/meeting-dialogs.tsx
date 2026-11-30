@@ -1,0 +1,261 @@
+// Agenda's dialogs: a meeting's detail, New meeting / Edit (one form), and "Connect your calendar" for a person with no
+// calendar account. A save the calendar refuses keeps its dialog open with the calendar's own words.
+import { formatDuration, t } from "@zorel/i18n"
+import { Button, Dialog, Field, PillSelect } from "@zorel/ui"
+import { Calendar, Link as LinkIcon, Lock } from "lucide-react"
+import { useState } from "react"
+import { engine } from "../../engine"
+import { refusalMessage } from "./api"
+import { openExternal } from "./external"
+import { clock, hm, weekdayDate } from "./format"
+import * as agenda from "./rules"
+import { dayOf, minutesOf, type Day } from "./time"
+import type { AgendaItem } from "./types"
+
+// ---- people ----------------------------------------------------------------------------------------------------
+
+const initials = (name: string) => (name.trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?")
+
+/** The first three people as overlapping initials, and +n for the rest. */
+export function PeopleStack({ item }: { item: AgendaItem }) {
+  const people = item.people ?? []
+  if (people.length === 0) return null
+  return (
+    <span className="agenda-people" aria-hidden>
+      {people.slice(0, 3).map((who) => (
+        <span key={who.email} className="agenda-avatar">
+          {initials(who.name ?? who.email)}
+        </span>
+      ))}
+      {people.length > 3 && <span className="agenda-people-more">+{people.length - 3}</span>}
+    </span>
+  )
+}
+
+// ---- detail ----------------------------------------------------------------------------------------------------
+
+interface DetailProps {
+  item: AgendaItem
+  /** The calendar account's name and address. */
+  account: { name: string; email: string | null } | null
+  now: number
+  onEdit: (item: AgendaItem) => void
+  onClose: () => void
+}
+
+/** A meeting's detail: when, where the call is, who is in it and what they answered, Edit and Join the call. */
+export function MeetingDetail({ item, account, now, onEdit, onClose }: DetailProps) {
+  let when = `${weekdayDate(item.start)} · ${clock(item.start)}–${clock(item.end)}`
+  const until = agenda.until(item, now)
+  if (until.kind === "in") when = `${when} · ${t("agenda.starts", { time: formatDuration(Math.ceil(until.ms / 60_000) * 60_000) })}`
+  const says = (item.people ?? []).map((who) => {
+    const name = account?.email === who.email ? t("agenda.you") : (who.name ?? who.email)
+    const answer = who.answer ? agenda.answerKey(who.answer) : null
+    return answer ? `${name}: ${t(`agenda.answer.${answer}`)}` : name
+  })
+  const link = item.link
+  return (
+    <Dialog title={item.title} isOpen onClose={onClose} width={640}>
+      <p className="agenda-when">{when}</p>
+      {link && (
+        <p className="agenda-link">
+          <LinkIcon size={16} strokeWidth={1.6} aria-hidden />
+          <span>{link}</span>
+        </p>
+      )}
+      {says.length > 0 && (
+        <p className="agenda-who">
+          <PeopleStack item={item} />
+          <span>{says.join(", ")}</span>
+        </p>
+      )}
+      <div className="agenda-detail-foot">
+        <span className="agenda-source">
+          <Calendar size={14} strokeWidth={1.6} aria-hidden />
+          {t("agenda.source", { name: account?.name ?? "" })}
+        </span>
+        <Button size="sm" onPress={() => onEdit(item)}>
+          {t("common.edit")}
+        </Button>
+        <Button variant="ghost" onPress={onClose}>
+          {t("common.close")}
+        </Button>
+        {link && agenda.isOpenable(link) && (
+          <Button variant="primary" onPress={() => void openExternal(agenda.linkUrl(link))}>
+            {t("agenda.join")}
+          </Button>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+// ---- new meeting / edit ----------------------------------------------------------------------------------------
+
+interface FormState {
+  day: Day
+  start: number
+  end: number
+}
+
+const LAST = 24 * 60 - agenda.STEP
+
+/** The form's first values: the meeting's own, or today at the next full hour for an hour. */
+export function startForm(item: AgendaItem | null, now: number, zone?: string): FormState {
+  if (item) {
+    const [start, end] = [minutesOf(item.start, zone), minutesOf(item.end, zone)]
+    // A meeting that ends on another day is cut at the end of its first.
+    const sameDay = dayOf(item.start, zone) === dayOf(item.end, zone)
+    return { day: dayOf(item.start, zone), start, end: sameDay && end > start ? end : LAST }
+  }
+  const start = Math.min((Math.floor(minutesOf(now, zone) / 60) + 1) * 60, 23 * 60)
+  return { day: dayOf(now, zone), start, end: Math.min(start + 60, LAST) }
+}
+
+/**
+ * The body of POST /api/agenda/meetings (new) or PATCH (edit: people and link are sent even when empty, so a cleared field
+ * clears).
+ */
+export function bodyOf(title: string, start: number, end: number, people: string, link: string, editing: boolean) {
+  const who = agenda.peopleOf(people)
+  return { title, start, end, ...(editing || who.length > 0 ? { people: who } : {}), ...(editing || link !== "" ? { link } : {}) }
+}
+
+interface EditProps {
+  /** Null: a new meeting. */
+  item: AgendaItem | null
+  now: number
+  onClose: () => void
+  /** Saved: the agenda reads again. */
+  onSaved: () => void
+}
+
+export function MeetingForm({ item, now, onClose, onSaved }: EditProps) {
+  const [form, setForm] = useState(() => startForm(item, now))
+  const [title, setTitle] = useState(item?.title ?? "")
+  const [people, setPeople] = useState((item?.people ?? []).map((w) => w.email).join(", "))
+  const [link, setLink] = useState(item?.link ?? "")
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const editing = item !== null
+
+  const timeOptions = (current: number) => agenda.timeOptions(current).map((minutes) => ({ id: String(minutes), label: hm(minutes) }))
+
+  const save = () => {
+    if (busy) return
+    const [start, end] = [agenda.at(form.day, form.start), agenda.at(form.day, form.end)]
+    const name = title.trim()
+    if (name === "") return setProblem(t("agenda.noTitle"))
+    if (start === null || end === null || end <= start) return setProblem(t("agenda.badTime"))
+    const body = bodyOf(name, start, end, people.trim(), link.trim(), editing)
+    setBusy(true)
+    setProblem(null)
+    const done = editing ? engine.agenda.updateMeeting(item.id, body) : engine.agenda.createMeeting(body)
+    done
+      .then(() => {
+        onClose()
+        onSaved()
+      })
+      .catch((error) => {
+        console.error("meeting:", error)
+        setBusy(false)
+        setProblem(refusalMessage(error) ?? t("agenda.failed"))
+      })
+  }
+
+  return (
+    <Dialog title={t(editing ? "agenda.editTitle" : "agenda.newTitle")} isOpen onClose={onClose}>
+      <form
+        className="agenda-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
+        }}
+      >
+        <Field label={t("agenda.fieldTitle")} value={title} onChange={setTitle} autoFocus />
+        <Field label={t("agenda.fieldDay")} type="date" value={form.day} onChange={(day) => day && setForm((f) => ({ ...f, day }))} />
+        <div className="agenda-times">
+          <div className="agenda-field">
+            <span className="zr-field-label">{t("agenda.fieldStart")}</span>
+            <PillSelect
+              label={t("agenda.fieldStart")}
+              size="filled"
+              options={timeOptions(form.start)}
+              value={String(form.start)}
+              onChange={(id) =>
+                // The end keeps the meeting's length while the start moves.
+                setForm((f) => {
+                  const length = Math.max(f.end - f.start, agenda.STEP)
+                  const start = Number(id)
+                  return { ...f, start, end: Math.min(start + length, LAST) }
+                })
+              }
+            />
+          </div>
+          <div className="agenda-field">
+            <span className="zr-field-label">{t("agenda.fieldEnd")}</span>
+            <PillSelect label={t("agenda.fieldEnd")} size="filled" options={timeOptions(form.end)} value={String(form.end)} onChange={(id) => setForm((f) => ({ ...f, end: Number(id) }))} />
+          </div>
+        </div>
+        <Field label={t("agenda.fieldPeople")} description={t("agenda.peopleHint")} value={people} onChange={setPeople} />
+        <Field label={t("agenda.fieldLink")} value={link} onChange={setLink} />
+        {problem && (
+          <p className="agenda-problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="zr-dialog-actions">
+          <Button variant="ghost" onPress={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" isDisabled={busy}>
+            {t(editing ? "common.save" : "common.create")}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+// ---- no account ------------------------------------------------------------------------------------------------
+
+/**
+ * "Connect your calendar": the calendars that can be connected. Google's Connect starts Zorel's own Google sign-in in the
+ * browser (spec 032); Outlook is not there yet.
+ */
+export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={t("agenda.connectTitle")} isOpen onClose={onClose}>
+      <p className="zr-dialog-body">{t("agenda.connectLede")}</p>
+      <ul className="agenda-accounts">
+        <li>
+          <Calendar size={16} strokeWidth={1.6} aria-hidden />
+          <span className="agenda-account-text">
+            <strong>{t("agenda.google")}</strong>
+            <span>{t("agenda.googleHint")}</span>
+          </span>
+          <Button size="sm" onPress={() => (onClose(), onConnect())}>
+            {t("agenda.connect")}
+          </Button>
+        </li>
+        <li>
+          <Calendar size={16} strokeWidth={1.6} aria-hidden />
+          <span className="agenda-account-text">
+            <strong>{t("agenda.outlook")}</strong>
+            <span>{t("agenda.outlookHint")}</span>
+          </span>
+          <span className="agenda-soon">{t("agenda.soon")}</span>
+        </li>
+      </ul>
+      <p className="agenda-only">
+        <Lock size={14} strokeWidth={1.6} aria-hidden />
+        {t("agenda.onlyYours")}
+      </p>
+      <div className="zr-dialog-actions">
+        <Button variant="ghost" onPress={onClose}>
+          {t("agenda.notNow")}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}

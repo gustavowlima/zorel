@@ -1,0 +1,39 @@
+/* Notifications and the approval card (shared with the chat). */
+.ib { max-width: 720px; margin: 0 auto; padding: 40px 24px; display: flex; flex-direction: column; gap: 16px; }
+.ib-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ib-h1 { margin: 0; font-size: var(--text-headline); line-height: var(--leading-headline); }
+.ib-empty { display: flex; flex-direction: column; gap: 4px; padding: 40px 0; text-align: center; color: var(--color-text-muted); }
+.ib-empty strong { color: var(--color-text); font-size: var(--text-lead); }
+.ib-empty p { margin: 0; }
+.ib-group { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; }
+.ib-group h2 { margin: 0; font-size: var(--text-lead); font-weight: 600; }
+.ib-group span { color: var(--color-text-muted); font-size: var(--text-small); }
+.ib-past { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ib-past-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--radius-row); background: var(--color-bg-surface); color: inherit; font: inherit; text-align: left; cursor: default; }
+.ib-past-row:hover { background: var(--color-bg-control); }
+.ib-past-row:focus-visible { outline: 2px solid var(--color-focus); }
+.ib-time { color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.ib-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.ib-dot[data-unread] { background: var(--color-accent); }
+.ib-end { margin: 12px 0 0; text-align: center; color: var(--color-text-muted); }
+.ib-shield { color: var(--color-warning); }
+.ib-check { margin: 0; color: var(--color-text-secondary); }
+
+.ap-card { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.ap-head { display: flex; align-items: center; gap: 12px; }
+.ap-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ap-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ap-meta { color: var(--color-text-muted); font-size: var(--text-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-grow { flex: 1; }
+.ap-actions { display: flex; align-items: center; gap: 8px; }
+.ap-command { display: block; padding: 10px 14px; border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.ap-details { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ap-args { margin: 0; padding: 10px 14px; width: 100%; border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.ap-asking { display: flex; align-items: center; gap: 8px; color: var(--color-warning); font-size: var(--text-small); }
+.ap-question { font-size: var(--text-lead); font-weight: 600; }
+.ap-options { display: flex; flex-direction: column; gap: 6px; }
+.ap-option { justify-content: flex-start; height: auto; padding: 10px 14px; }
+/* the waiting cards: a column with the gap of the page; once windowed (rows carry data-key) the rows are placed by the list, so the gap is each row's own padding */
+.ib-cards { display: flex; flex-direction: column; gap: 16px; }
+.ib-cards > [data-key] { padding-bottom: 16px; }
+.ib-past > [data-key] { padding-bottom: 4px; }

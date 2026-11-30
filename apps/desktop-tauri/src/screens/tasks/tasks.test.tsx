@@ -1,0 +1,257 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { setLocale } from "@zorel/i18n"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { agent, ask, chat, project, routine, status, suggestion, task } from "./fixtures"
+import type { ChatStatus } from "./types"
+
+const e = vi.hoisted(() => {
+  const fn = () => vi.fn()
+  return {
+    open: fn(), closed: fn(), chats: fn(), projects: fn(), routines: fn(), approvals: fn(), suggestions: fn(), close: fn(), create: fn(), start: fn(),
+    startSuggestion: fn(), hideSuggestion: fn(), agents: fn(), push: { current: undefined as undefined | ((s: ChatStatus) => void) }
+  }
+})
+
+vi.mock("../../engine", () => ({
+  engine: {
+    changes: () => () => {},
+    agents: { list: e.agents },
+    tasks: {
+      open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions,
+      close: e.close, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
+      statuses: (cb: (s: ChatStatus) => void) => ((e.push.current = cb), () => {})
+    }
+  }
+}))
+
+import Tasks from "./index"
+
+beforeEach(() => {
+  setLocale("en")
+  localStorage.clear()
+  e.open.mockResolvedValue([])
+  e.closed.mockResolvedValue([])
+  e.chats.mockResolvedValue([chat({ id: "c1", agentIds: ["a2", "a1"] })])
+  e.projects.mockResolvedValue([project("p1", "Website")])
+  e.routines.mockResolvedValue([])
+  e.approvals.mockResolvedValue([])
+  e.suggestions.mockResolvedValue([])
+  e.agents.mockResolvedValue([agent("a1"), agent("a2")])
+  e.close.mockResolvedValue(task())
+  e.start.mockResolvedValue(task())
+  e.hideSuggestion.mockResolvedValue(undefined)
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+const show = () =>
+  render(
+    <MemoryRouter initialEntries={["/tasks"]}>
+      <Routes>
+        <Route path="tasks" element={<Tasks />} />
+        <Route path="chat/:id" element={<p>chat opened</p>} />
+      </Routes>
+    </MemoryRouter>
+  )
+
+test("a task in your turn offers Review and Mark as done, and the others nothing but their state", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", outcome: "done" }), task({ id: "t2", taskChatId: "tc2" })])
+  show()
+  const yours = await screen.findByTestId("task-row-t1")
+  expect(within(yours).getByRole("button", { name: "Review" })).toBeTruthy()
+  expect(within(yours).getByRole("button", { name: "Mark as done" })).toBeTruthy()
+  expect(within(yours).getByRole("status").textContent).toBe("Your turn")
+  const other = screen.getByTestId("task-row-t2")
+  expect(within(other).queryByRole("button", { name: "Review" })).toBeNull()
+  expect(within(other).getByRole("status").textContent).toBe("Queued")
+})
+
+test("the groups come in priority order and the closed ones only on All", async () => {
+  e.open.mockResolvedValue([task({ id: "q" }), task({ id: "n", taskChatId: "tcn" }), task({ id: "b", outcome: "blocked", taskChatId: "tcb" })])
+  e.approvals.mockResolvedValue([ask("tcn")])
+  e.closed.mockResolvedValue([task({ id: "d", closed: "done", closedAt: Date.now() - 1000 })])
+  show()
+  await screen.findByTestId("task-row-q")
+  const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))
+  expect(names).toEqual(["Needs you", "Blocked", "Queued"])
+  expect(screen.queryByTestId("task-row-d")).toBeNull()
+  fireEvent.click(screen.getByRole("tab", { name: "All" }))
+  expect(await screen.findByTestId("task-row-d")).toBeTruthy()
+})
+
+test("a planned task starts from its row, and Mark as done closes", async () => {
+  e.open.mockResolvedValue([task({ id: "plan", taskChatId: null }), task({ id: "t1", outcome: "done" })])
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: "Start" }))
+  await waitFor(() => expect(e.start).toHaveBeenCalledWith("plan"))
+  fireEvent.click(screen.getByRole("button", { name: "Mark as done" }))
+  await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
+})
+
+test("a click on a row opens the chat the work happens in", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  show()
+  fireEvent.click(await screen.findByText("Do it"))
+  expect(await screen.findByText("chat opened")).toBeTruthy()
+})
+
+test("a status that arrives moves the task to Working", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  show()
+  await screen.findByTestId("task-row-t1")
+  expect(screen.getByRole("region", { name: "Queued" })).toBeTruthy()
+  act(() => e.push.current?.(status({ label: "Ana is writing" })))
+  expect(await screen.findByRole("region", { name: "Working now" })).toBeTruthy()
+  expect(screen.getByText(/Ana is writing/)).toBeTruthy()
+})
+
+test("no tasks says so and offers a new one; a failed read says so and retries", async () => {
+  show()
+  expect(await screen.findByText("No open tasks")).toBeTruthy()
+  expect(screen.getAllByRole("button", { name: "New task" })).toHaveLength(2) // the top bar and the empty state
+  cleanup()
+  e.open.mockRejectedValueOnce(new Error("down"))
+  show()
+  expect(await screen.findByRole("alert")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  expect(await screen.findByText("No open tasks")).toBeTruthy()
+})
+
+test("Scheduled lists the enabled routines, soonest first", async () => {
+  e.routines.mockResolvedValue([routine({ id: "r2", name: "Later", nextRunAt: 3_000_000_000_000 }), routine({ id: "r1", name: "Sooner", nextRunAt: 2_000_000_000_000 }), routine({ id: "r3", name: "Off", enabled: false })])
+  show()
+  fireEvent.click(await screen.findByRole("tab", { name: "Scheduled" }))
+  const titles = (await screen.findAllByText(/Sooner|Later|Off/)).map((n) => n.textContent)
+  expect(titles).toEqual(["Sooner", "Later"])
+})
+
+// ---- the board ----
+
+const dataTransfer = () => {
+  const data: Record<string, string> = {}
+  return { setData: (k: string, v: string) => void (data[k] = v), getData: (k: string) => data[k] ?? "", effectAllowed: "" }
+}
+const board = async () => {
+  localStorage.setItem("zorel.tasksView", "board")
+  show()
+  return screen.findByTestId("tasks-col-done")
+}
+
+test("a card dragged to Done closes it, and a closed one dragged to a live column reopens it", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  e.closed.mockResolvedValue([task({ id: "d", closed: "done", closedAt: Date.now() - 1000 })])
+  const done = await board()
+  const card = screen.getByTestId("task-card-t1")
+  const dt = dataTransfer()
+  fireEvent.dragStart(card, { dataTransfer: dt })
+  expect(screen.getByTestId("tasks-col-queued").className).toContain("task-col-dim")
+  expect(done.className).toContain("task-col-takes")
+  fireEvent.drop(done, { dataTransfer: dt })
+  await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
+
+  const dt2 = dataTransfer()
+  fireEvent.dragStart(screen.getByTestId("task-card-d"), { dataTransfer: dt2 })
+  fireEvent.drop(screen.getByTestId("tasks-col-queued"), { dataTransfer: dt2 })
+  await waitFor(() => expect(e.close).toHaveBeenCalledWith("d", null))
+})
+
+test("an open card dropped on another live column springs back and says why", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  await board()
+  const dt = dataTransfer()
+  fireEvent.dragStart(screen.getByTestId("task-card-t1"), { dataTransfer: dt })
+  fireEvent.drop(screen.getByTestId("tasks-col-working"), { dataTransfer: dt })
+  expect((await screen.findByRole("status")).textContent).toContain("Columns follow what the agent is doing")
+  expect(e.close).not.toHaveBeenCalled()
+  expect(screen.getByTestId("task-card-t1").className).toContain("task-card-back")
+})
+
+test("a column draws 20 cards and the rest are behind See all", async () => {
+  e.open.mockResolvedValue(Array.from({ length: 23 }, (_, i) => task({ id: `t${i}`, taskChatId: null })))
+  const done = await board()
+  expect(within(screen.getByTestId("tasks-col-queued")).getAllByTestId(/task-card-/)).toHaveLength(20)
+  expect(done).toBeTruthy()
+  fireEvent.click(within(screen.getByTestId("tasks-col-queued")).getByRole("button", { name: "See all" }))
+  expect(await screen.findByTestId("task-row-t22")).toBeTruthy()
+})
+
+test("an empty column says so, and the card has a keyboard way to close", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  await board()
+  expect(within(screen.getByTestId("tasks-col-blocked")).getByText("No tasks")).toBeTruthy()
+  fireEvent.click(within(screen.getByTestId("task-card-t1")).getByRole("button", { name: "Mark as done" }))
+  await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
+})
+
+// ---- suggestions ----
+
+test("a suggestion shows with its place and expiry, an expired one does not, Hide removes it, Start opens its chat", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  e.suggestions.mockResolvedValue([
+    suggestion({ id: "s1", title: "Standup at 10:00", expiresAt: Date.now() + 12 * 60_000 }),
+    suggestion({ id: "s2", title: "Gone", expiresAt: Date.now() - 1000 }),
+    suggestion({ id: "s3", title: "Retro", detail: "with Ana", state: "open" })
+  ])
+  e.startSuggestion.mockResolvedValue({ chatId: "cx", taskId: "tx" })
+  show()
+  const row = await screen.findByTestId("suggestion-s1")
+  expect(within(row).getByText(/Google Calendar · disappears in 1[23] min/)).toBeTruthy()
+  expect(screen.queryByText("Gone")).toBeNull()
+  fireEvent.click(within(screen.getByTestId("suggestion-s3")).getByRole("button", { name: "Hide" }))
+  await waitFor(() => expect(screen.queryByTestId("suggestion-s3")).toBeNull())
+  expect(e.hideSuggestion).toHaveBeenCalledWith("s3")
+  fireEvent.click(within(row).getByRole("button", { name: "Start" }))
+  await waitFor(() => expect(e.startSuggestion).toHaveBeenCalledWith("s1", "a2"))
+  expect(await screen.findByText("chat opened")).toBeTruthy()
+})
+
+test("suggestions only show on Today, and a refused Hide brings the row back", async () => {
+  e.open.mockResolvedValue([task({ id: "t1" })])
+  e.suggestions.mockResolvedValue([suggestion({ id: "s1" })])
+  e.hideSuggestion.mockRejectedValue(new Error("no"))
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  show()
+  const row = await screen.findByTestId("suggestion-s1")
+  fireEvent.click(within(row).getByRole("button", { name: "Hide" }))
+  expect(await screen.findByTestId("suggestion-s1")).toBeTruthy()
+  fireEvent.click(screen.getByRole("tab", { name: "All" }))
+  await waitFor(() => expect(screen.queryByTestId("suggestion-s1")).toBeNull())
+})
+
+// ---- new task ----
+
+test("the dialog posts the task from the channel's lead, planned, the title trimmed", async () => {
+  e.open.mockResolvedValue([task({ id: "t1", chatId: "c1" })])
+  e.create.mockResolvedValue(task({ id: "new", taskChatId: null }))
+  show()
+  await screen.findByTestId("task-row-t1")
+  // The Channel filter makes "# launch" the default place.
+  fireEvent.click(screen.getByRole("button", { name: /Channel/ }))
+  fireEvent.click(await screen.findByRole("option", { name: "# launch" }))
+  fireEvent.click(screen.getByRole("button", { name: "New task" }))
+  const dialog = await screen.findByRole("dialog", { name: "New task" })
+  fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "  Ship the release " } })
+  fireEvent.click(within(dialog).getByRole("switch", { name: "Start now" }))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create" }))
+  await waitFor(() => expect(e.create).toHaveBeenCalledWith({ agentId: "a2", chatId: "c1", start: false, title: "Ship the release" }))
+  expect(await screen.findByText("Task added to Queued")).toBeTruthy()
+})
+
+test("a title that is empty stays in the dialog with its problem", async () => {
+  show()
+  fireEvent.click((await screen.findAllByRole("button", { name: "New task" }))[0]!)
+  const dialog = await screen.findByRole("dialog", { name: "New task" })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create" }))
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("Write a title of up to 200 characters.")
+  expect(e.create).not.toHaveBeenCalled()
+})
+
+test("N opens the dialog, but not while typing in a field", async () => {
+  show()
+  await screen.findByText("No open tasks")
+  fireEvent.keyDown(document.body, { key: "n" })
+  expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy()
+})

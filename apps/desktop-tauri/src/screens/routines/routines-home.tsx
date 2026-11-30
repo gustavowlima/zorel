@@ -1,0 +1,54 @@
+// Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
+import { Button, Segmented } from "@zorel/ui"
+import { t } from "@zorel/i18n"
+import { useState } from "react"
+import { useNavigate } from "react-router"
+import { engine } from "../../engine"
+import { AgendaList } from "./agenda-list"
+import { DeleteDialog, PauseToast, useRoutineActions } from "./actions"
+import { useAround, type Routine } from "./data"
+import { RoutineSheet } from "./routine-sheet"
+import { WeekView } from "./week-view"
+
+const VIEW = "zorel.routines.list"
+const stored = (): boolean => { try { return localStorage.getItem(VIEW) === "1" } catch { return false } }
+
+export function RoutinesHome() {
+  const go = useNavigate()
+  const { state, reload } = useAround()
+  const acts = useRoutineActions(reload)
+  const [list, setList] = useState(stored)
+  const [sheet, setSheet] = useState<{ id: string; run?: string } | null>(null)
+  const [deleting, setDeleting] = useState<Routine | null>(null)
+  const pick = (id: string) => { setList(id === "list"); try { localStorage.setItem(VIEW, id === "list" ? "1" : "0") } catch { /* the choice just isn't remembered */ } }
+
+  const header = (
+    <header className="rt-header">
+      <h1>{t("routines.title")}</h1>
+      <Segmented label={t("routines.view")} options={[{ id: "week", label: t("routines.week") }, { id: "list", label: t("routines.list") }]} value={list ? "list" : "week"} onChange={pick} />
+      <Button variant="primary" onPress={() => go("/routines/new")}>{t("routines.new")}</Button>
+    </header>
+  )
+  if (state.kind === "loading") return <section className="rt-page">{header}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
+  if (state.kind === "failed") {
+    return <section className="rt-page">{header}<div role="alert" className="rt-empty"><h2>{t("common.loadFailed")}</h2><p className="rt-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></div></section>
+  }
+  const around = state.data
+  return (
+    <section className="rt-page">
+      {header}
+      {list ? (
+        around.routines.length === 0 ? (
+          <div className="rt-empty"><h2>{t("routines.emptyTitle")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p></div>
+        ) : (
+          <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
+        )
+      ) : (
+        <WeekView around={around} error={acts.error} onSheet={(id, run) => setSheet({ id, run })} patch={(id, cron) => void engine.routines.update(id, { cron }).then(reload, (e: Error) => console.error("moving the schedule failed", e))} />
+      )}
+      <RoutineSheet around={around} routineId={sheet?.id ?? null} runId={sheet?.run} error={acts.error} onClose={() => setSheet(null)} onRun={(id) => void acts.run(id)} onToggle={(id, on) => void acts.toggle(id, on)} />
+      <DeleteDialog routine={deleting} onClose={() => setDeleting(null)} onDelete={(id) => void acts.remove(id)} />
+      {acts.undo && <PauseToast id={acts.undo} onUndo={(id) => { acts.dismissUndo(); void acts.toggle(id, true) }} />}
+    </section>
+  )
+}

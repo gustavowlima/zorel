@@ -1,0 +1,245 @@
+// The first run (spec 015; the owner's approved prototype "Primeira vez no Zorel"): one question per screen, Enter going on
+// everywhere. Hello (what should I call you; or an invite to a team), Scan (what this computer already has, found live: the AIs'
+// sign-ins and local models), Ask (what do you want off your plate: the first agent assembles itself beside the words, from the
+// keyword table in rules.ts, no model call), Trust (how much it may do without asking), Permissions, Suggestions. Finishing
+// makes the first project (when a work folder was chosen) and the agent, names the person and shows the ready screen.
+// Back is on every step after the first; Skip leaves with no agent made. A step slides in from the side it was reached from
+// (transform only, and not at all under reduced motion).
+import { EngineError } from "@zorel/client"
+import type { Agent } from "@zorel/client"
+import { t } from "@zorel/i18n"
+import { Button } from "@zorel/ui"
+import { HUES } from "@zorel/ui"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useNavigate } from "react-router"
+import { engine } from "../../engine"
+import { AskStep } from "./ask-step"
+import { Footer, Island } from "./chrome"
+import { HelloStep } from "./hello-step"
+import { NO_PERMS, ACCESSIBILITY_PAGE, PermsStep, type Perms } from "./perms-step"
+import { personName, saveFirstRunSkipped, saveOpenAtLogin, savePersonName } from "./prefs"
+import { Ready } from "./ready"
+import { DEFAULT_TRUST, FALLBACK_MODEL, GENERAL, STEPS, builderModel, canAdvance, folderName, nextStep, prevStep, primary, takesKeys, templateFor, trustAfterKey, type CliId, type Move, type Step, type Trust } from "./rules"
+import { ScanStep } from "./scan-step"
+import { SuggestStep } from "./suggest-step"
+import { TrustStep } from "./trust-step"
+import { useScan } from "./use-scan"
+import "./onboarding.css"
+
+/** How long "Copied" stays on its button. */
+export const COPIED_MS = 1200
+/** The command Gemini's CLI runs in a terminal once (the first run copies it). */
+const AGY = "agy"
+
+const openUrl = (url: string) => window.open(url, "_blank", "noopener")
+
+/** Why an install failed: the engine's reason (its error's `message`), else "Couldn't install {name}.". */
+export function installFailed(error: unknown, name: string): string {
+  const message = error instanceof EngineError && typeof error.body === "object" && error.body !== null ? (error.body as { message?: unknown }).message : undefined
+  return typeof message === "string" ? message : t("providers.installFailed", { name })
+}
+
+export default function Onboarding() {
+  const navigate = useNavigate()
+  const [step, setStep] = useState<Step>("hello")
+  const [dir, setDir] = useState(1)
+  const [visits, setVisits] = useState(0)
+  const [name, setName] = useState(personName)
+  const [invite, setInvite] = useState("")
+  const [wish, setWish] = useState("")
+  const [level, setLevel] = useState<Trust>(DEFAULT_TRUST)
+  const [perms, setPerms] = useState<Perms>({ ...NO_PERMS, login: true })
+  const [installing, setInstalling] = useState<ReadonlySet<CliId>>(new Set())
+  const [links, setLinks] = useState<Record<string, string>>({})
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<Agent | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const scan = useScan(installing.size > 0)
+  const template = useMemo(() => templateFor(wish), [wish])
+  const aiReady = scan.data !== null && builderModel(scan.data.models) !== null
+  const allowed = canAdvance(step, { aiReady, template })
+
+  // The steps without a field take the keys on the page itself.
+  useEffect(() => {
+    if (takesKeys(step)) root.current?.focus()
+  }, [step])
+
+  const go = (to: Step) => {
+    if (busy || to === step) return
+    setDir(STEPS.indexOf(to) > STEPS.indexOf(step) ? 1 : -1)
+    setStep(to)
+    setVisits((n) => n + 1)
+  }
+
+  /** "Enter Zorel": the person's name, the first project, the agent, the answer to suggestions; then the ready screen. */
+  const finish = async (suggestions: boolean | null) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    savePersonName(name.trim())
+    try {
+      const folder = perms.folder.trim()
+      const project = folder === "" ? null : await engine.onboarding.createProject({ name: folderName(folder), brief: "", path: folder })
+      const chosen = template ?? GENERAL
+      const agent = await engine.onboarding.createAgent({
+        projectId: project?.id ?? null,
+        name: chosen.name,
+        title: t(`firstRun.agents.${chosen.key}.role` as "firstRun.agents.code.role"),
+        description: "",
+        instructions: chosen.instructions,
+        model: (scan.data && builderModel(scan.data.models)) ?? FALLBACK_MODEL,
+        accountId: null,
+        effort: null,
+        access: level,
+        // The hue it was drawn in here, so Home and every other screen show the same agent.
+        color: HUES[chosen.tone] ?? null
+      })
+      if (suggestions !== null) {
+        try {
+          await engine.onboarding.setSuggestions(suggestions)
+        } catch (failure) {
+          console.error("suggestions setting:", failure)
+        }
+      }
+      saveOpenAtLogin(perms.login)
+      setDone(agent)
+    } catch (failure) {
+      console.error("first run:", failure)
+      setError(t("common.loadFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const advance = () => {
+    if (busy || !allowed) return
+    const next = nextStep(step)
+    if (next) go(next)
+    else void finish(null)
+  }
+  const run = (move: Move) => {
+    if (move.kind === "advance") advance()
+    else if (move.kind === "later") {
+      setPerms({ ...NO_PERMS })
+      if (!busy) go(nextStep(step)!)
+    } else if (!busy) void finish(move.enabled)
+  }
+  const back = () => {
+    const prev = prevStep(step)
+    if (prev) go(prev)
+  }
+  /** "Skip" on any step: no agent is made, and the first run is not shown again. A name typed so far is kept. */
+  const skip = () => {
+    if (busy) return
+    if (name.trim() !== "") savePersonName(name.trim())
+    saveFirstRunSkipped()
+    navigate("/")
+  }
+
+  const install = async (cli: CliId, label: string) => {
+    setInstalling((now) => new Set(now).add(cli))
+    setError(null)
+    try {
+      await engine.onboarding.install(cli)
+    } catch (failure) {
+      setError(installFailed(failure, label))
+    }
+    setInstalling((now) => {
+      const next = new Set(now)
+      next.delete(cli)
+      return next
+    })
+    scan.reload()
+  }
+  /** Starts a sign-in. Its page opens once, and the link is kept so that it can be opened again while it waits. */
+  const signIn = async (provider: "claude" | "codex", accountId: string) => {
+    setError(null)
+    try {
+      const started = await engine.onboarding.signIn(accountId)
+      if (started.url) {
+        setLinks((old) => ({ ...old, [provider]: started.url! }))
+        openUrl(started.url)
+      }
+    } catch (failure) {
+      console.error("sign-in:", failure)
+      setError(t("accounts.busy"))
+    }
+    scan.reload()
+  }
+  const copyAgy = async () => {
+    try {
+      await navigator.clipboard.writeText(AGY)
+    } catch (failure) {
+      console.error("clipboard:", failure)
+      return
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), COPIED_MS)
+  }
+  const allowNotices = async () => {
+    setPerms((p) => ({ ...p, notifications: true }))
+    try {
+      if (typeof Notification !== "undefined" && (await Notification.requestPermission()) === "granted") new Notification(t("firstRun.permNotifyTitle"), { body: t("firstRun.permNotifyBody") })
+    } catch (failure) {
+      console.error("notification:", failure)
+    }
+  }
+
+  /** Keys on the steps without a field: Enter goes on; on Trust, ←/→ move the level. A control that has its own Enter keeps it. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!takesKeys(step) || busy) return
+    const target = e.target as HTMLElement
+    if (e.key === "Enter") {
+      if (target !== e.currentTarget && target.closest("button:not([role=radio]), a, input, textarea, select, [role=switch]")) return
+      e.preventDefault()
+      run(primary(step).move)
+    } else if (step === "trust" && target === e.currentTarget && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault()
+      setLevel((l) => trustAfterKey(l, e.key))
+    }
+  }
+
+  if (done) {
+    return (
+      <div className="zr-onb" data-dir="1">
+        <Island at={STEPS.length} ready />
+        <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}`)} onMore={() => navigate("/agents/builder")} />
+      </div>
+    )
+  }
+
+  const at = STEPS.indexOf(step)
+  return (
+    <div className="zr-onb" ref={root} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
+      <Island at={at} />
+      <div className="zr-onb-skip"><Button variant="ghost" size="sm" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button></div>
+      <div className="zr-onb-step" key={visits}>
+        {step === "hello" && <HelloStep name={name} onName={setName} invite={invite} onInvite={setInvite} onUseInvite={() => invite.trim() !== "" && navigate(`/settings/places?invite=${encodeURIComponent(invite.trim())}`)} onEnter={advance} />}
+        {step === "scan" && (
+          <ScanStep
+            name={name.trim()}
+            scan={scan.data}
+            installing={installing}
+            links={links}
+            copied={copied}
+            error={error}
+            onInstall={(cli, label) => void install(cli, label)}
+            onSignIn={(provider, id) => void signIn(provider, id)}
+            onOpenLink={openUrl}
+            onCopy={() => void copyAgy()}
+            onAgain={scan.reload}
+            onApiKey={() => navigate("/settings/providers")}
+          />
+        )}
+        {step === "ask" && <AskStep wish={wish} onWish={setWish} template={template} onEnter={advance} />}
+        {step === "trust" && <TrustStep template={template} level={level} onLevel={setLevel} />}
+        {step === "perms" && <PermsStep perms={perms} onPerms={setPerms} agentName={template?.name ?? ""} onAllowNotices={() => void allowNotices()} onOpenAccessibility={() => openUrl(ACCESSIBILITY_PAGE)} />}
+        {step === "suggest" && <SuggestStep />}
+      </div>
+      {error && step !== "scan" && <p className="zr-onb-error zr-onb-error-foot" role="alert">{error}</p>}
+      <Footer step={step} busy={busy} canContinue={allowed} onBack={back} onMove={run} />
+    </div>
+  )
+}

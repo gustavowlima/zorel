@@ -1,0 +1,132 @@
+// Pure rules the shell, Home and the inbox share (the GPUI zorel-model home/*): which approvals are questions, how a card
+// is worded, the palette's matching, what waits on the person.
+import { t } from "@zorel/i18n"
+import { agentName } from "./labels"
+import type { Agent, Approval, Task } from "./types"
+
+// ---------- palette (home/palette.rs) ----------
+
+/** Characters a message search needs before it runs. */
+const SEARCH_MIN_CHARS = 2
+/** How long typing must pause before the messages are searched, in milliseconds. */
+export const SEARCH_PAUSE_MS = 180
+
+/** What is typed, trimmed and lowercased: the form every match compares. */
+export const query = (typed: string) => typed.trim().toLowerCase()
+/** Whether `text` holds the query, ignoring case; an empty query holds everything. */
+export const holds = (text: string, q: string) => q === "" || text.toLowerCase().includes(q)
+/** Whether the messages are searched for this query (two characters or more, counted as characters). */
+export const searchesMessages = (q: string) => [...q].length >= SEARCH_MIN_CHARS
+
+// ---------- approvals (home/inbox.rs) ----------
+
+/** A question in words (zorel_ask_user). A routine's "Ask me" step is not one: it is a yes or no. */
+export const isQuestion = (a: Approval) => a.kind === "question" && !a.runStepId
+/** A routine's "Ask me" step: a yes or no on the text the next steps get, which can be edited before it is approved. */
+export const isAskMe = (a: Approval) => a.kind === "question" && !!a.runStepId
+
+/** A server phrase (an approval's title or consequence) in the interface language. */
+export function actionOf(phrase: NonNullable<Approval["title"]>): string {
+  // The key is a catalog key the server picked; a key this build does not know shows as it is.
+  return t(phrase.key as never, phrase.params ?? {})
+}
+
+const names = (agents: readonly { name: string }[]) => agents.map((a) => a.name).join(", ")
+
+/** A card's title: a proposal worded from its data, else the server's words for the request, else the summary. */
+export function approvalTitle(a: Approval, by: string): string {
+  const p = a.proposal
+  if (p?.kind === "create") {
+    return p.agents.length === 1
+      ? t("approval.proposesAgent", { agent: by, name: names(p.agents) })
+      : t("approval.proposesTeam", { agent: by, count: p.agents.length, names: names(p.agents) })
+  }
+  if (p?.kind === "update") return t("approval.proposesChanges", { agent: by, name: p.name })
+  if (a.title) return t("approval.wantsAction", { agent: by, title: actionOf(a.title) })
+  if (a.summary) return a.summary
+  return t("approval.wantsTo", { agent: by, tool: a.tool })
+}
+
+/** A decided card's short title: a proposal as "New agent: Rex" or "Changes to Rex", else the summary, else the tool. */
+export function receiptTitle(a: Approval): string {
+  const p = a.proposal
+  if (p?.kind === "create" && a.tool === "zorel_create_agent") {
+    return p.agents.length > 1 ? t("approval.newTeam", { names: names(p.agents) }) : t("approval.newAgent", { name: names(p.agents) })
+  }
+  if (p?.kind === "update" && a.tool === "zorel_update_agent") return t("approval.changesTo", { name: p.name })
+  return a.summary || a.tool
+}
+
+/** The line under a card's name: the chat's title, the project and the age, the ones known, joined with a dot. */
+export const contextLine = (...parts: (string | undefined)[]) => parts.filter((p) => p).join(" · ")
+
+/** The options of a question (its args are JSON with `options`); blank ones are left out. */
+export function optionsOf(a: Pick<Approval, "args">): string[] {
+  try {
+    const options = (JSON.parse(a.args) as { options?: unknown }).options
+    return Array.isArray(options) ? options.filter((o): o is string => typeof o === "string" && o.trim() !== "") : []
+  } catch {
+    return []
+  }
+}
+
+/** "Allow" → "Allow"; the first letter in capitals, for a phrase that follows "wants to". */
+export const capitalized = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text)
+
+/** The approvals the person decides: not Zorel's agent proposals (decided on their card in its conversation). */
+export const needsYou = (approvals: readonly Approval[], agents: readonly Agent[]): Approval[] =>
+  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((g) => g.id === a.agentId)?.builtin === "zorel"))
+
+// ---------- tasks (tasks.rs) ----------
+
+/** Your turn: the agent reported done and the person has not closed it yet. */
+export const isYours = (task: Task) => task.closed === null && task.outcome === "done"
+/** The chat where a task's work is: its own, else the one it came from. */
+export const workChat = (task: Task) => task.taskChatId ?? task.chatId
+/** What waits on the person: open approvals and questions, plus the tasks in Your turn. */
+export const waitingOnYou = (needs: number, tasks: readonly Task[]) => needs + tasks.filter(isYours).length
+
+// ---------- Home's feed (home/feed.rs) ----------
+
+export type Section = "needsYou" | "working" | "brief"
+export type Shown = "loading" | "failed" | "rows"
+type BriefState = { kind: "loading" } | { kind: "failed" } | { kind: "rows"; count: number }
+type HomeFeed = { kind: "start" } | { kind: "sections"; sections: [Section, Shown][] }
+
+/** The brief's rows: one per run that needs the person, one per run that found something, the quiet ones, the next run. */
+export const briefRows = (needs: number, found: number, quiet: number, nextRun: boolean) => needs + found + (quiet > 0 ? 1 : 0) + (nextRun ? 1 : 0)
+
+/**
+ * What Home shows under the box, decided without drawing: each section's state in order, or one "Start here" block.
+ * While the lists load the skeletons show (never a false "all clear"); a section with nothing in it isn't drawn; with
+ * all three empty and loaded, "Start here" stands in. A project's new chat has no brief and no "Start here".
+ */
+export function feedIn(
+  scope: "all" | "project",
+  facts: { listsLoaded: boolean; waiting: number; working: number; brief: BriefState }
+): HomeFeed {
+  const list = (n: number): Shown | undefined => (!facts.listsLoaded ? "loading" : n === 0 ? undefined : "rows")
+  const brief = ((): Shown | undefined => {
+    if (scope === "project") return undefined
+    if (facts.brief.kind === "loading") return "loading"
+    if (facts.brief.kind === "failed") return "failed"
+    return facts.brief.count === 0 ? undefined : "rows"
+  })()
+  const sections = (
+    [
+      ["needsYou", list(facts.waiting)],
+      ["working", list(facts.working)],
+      ["brief", brief]
+    ] as const
+  ).flatMap(([section, shown]): [Section, Shown][] => (shown ? [[section, shown]] : []))
+  return scope === "all" && sections.length === 0 ? { kind: "start" } : { kind: "sections", sections }
+}
+
+/** The dot beside an unread run: warning for one that waits for the person, muted for the rest; none once opened. */
+export const unreadDot = (run: { readAt: number | null; outcome: string | null }): "waiting" | "muted" | undefined =>
+  run.readAt !== null ? undefined : run.outcome === "needs" ? "waiting" : "muted"
+
+/** Whether a run opens its own page (a flow run, with a version) rather than its chat. */
+export const opensRunPage = (run: { version?: number | null }) => run.version != null
+
+export const who = (agents: readonly Agent[], id: string | null) => agentName(agents, id)

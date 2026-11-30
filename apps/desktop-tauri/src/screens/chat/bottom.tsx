@@ -1,0 +1,35 @@
+// What waits above the box (chat.rs `bottom`): the notice that every route hit its limit and the chat goes on by itself, the
+// teammates an agent waits on (with their task), (the queue, Send now, Stop and the box are the composer's).
+import { formatTime, t } from "@zorel/i18n"
+import { Button } from "@zorel/ui"
+import { Clock } from "lucide-react"
+import { useChatCtx } from "./chat-context"
+import { waitLabel } from "./model/labels"
+
+/** Every route hit its usage limit: the chat goes on by itself at the reset, until you cancel or write. */
+export function ResumeNotice({ at, onCancel }: { at: number; onCancel: () => void }) {
+  return (
+    <div className="chat-notice">
+      <Clock size={14} strokeWidth={1.6} className="chat-tone-warning" aria-hidden />
+      <p>{t("chat.resumesAt", { time: formatTime(at) })}</p>
+      <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
+    </div>
+  )
+}
+
+/** The teammates an agent here waits on: a line each, and the task it gave, opened beside the chat. */
+export function Waits() {
+  const ctx = useChatCtx()
+  const waits = ctx.chat.status?.waits ?? []
+  return (
+    <>
+      {waits.map((wait) => (
+        <div key={wait.agentId} className="chat-notice">
+          <Clock size={14} strokeWidth={1.6} className="chat-tone-muted" aria-hidden />
+          <p>{waitLabel(wait, ctx.agents)}</p>
+          {wait.taskChatId ? <Button variant="ghost" size="sm" onPress={() => ctx.actions.openTask(wait.taskChatId!)}>{t("status.openTask")}</Button> : null}
+        </div>
+      ))}
+    </>
+  )
+}
