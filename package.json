@@ -8,17 +8,17 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "cd apps/desktop && bun run tauri dev",
+    "dev": "cd apps/desktop && bun run dev",
     "test": "bun test apps/server apps/mobile apps/relay packages/contracts packages/i18n packages/client packages/ui scripts",
     "typecheck": "tsc -p apps/server",
     "lint": "biome lint",
     "schema": "bun packages/contracts/scripts/export-schema.ts",
     "dev:web": "cd apps/web && bun run dev",
     "build:web": "cd apps/web && bun run build",
-    "test:app": "cd packages/app && bunx vitest run",
-    "check:app": "bun check -p packages/app/tsconfig.json && bun check -p apps/desktop/tsconfig.json && bun check -p apps/web/tsconfig.json && bun check -p packages/client/tsconfig.json && bun check -p packages/ui/tsconfig.json",
-    "desktop:build": "cd apps/desktop && bun run tauri build",
-    "desktop:check": "cargo fmt --check && cargo clippy --locked --all-targets -- --deny warnings && cargo test --locked && bun run check:app && bun run test:app && bun run build:web && cd apps/desktop && bun run build"
+    "test:app": "cd apps/web && bunx vitest run",
+    "check:app": "bun check -p apps/web/tsconfig.json && bun check -p packages/client/tsconfig.json && bun check -p packages/ui/tsconfig.json",
+    "desktop:build": "cd apps/desktop && bun run build",
+    "desktop:check": "cargo fmt --check && cargo clippy --locked --all-targets -- --deny warnings && cargo test --locked && bun run check:app && bun run test:app && bun run build:web"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
