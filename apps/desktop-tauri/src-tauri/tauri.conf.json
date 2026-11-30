@@ -35,6 +35,10 @@
           "zorel"
         ]
       }
+    },
+    "updater": {
+      "pubkey": "",
+      "endpoints": []
     }
   }
 }
