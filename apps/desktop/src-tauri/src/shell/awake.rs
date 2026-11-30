@@ -50,7 +50,7 @@ impl Awake {
                     .idle(true)
                     .reason("Agents are working")
                     .app_name("Zorel")
-                    .app_reverse_domain("dev.zorel.app.next")
+                    .app_reverse_domain("dev.zorel.app")
                     .create()
                     .map_err(|e| eprintln!("keep awake: {e}"))
                     .ok()
