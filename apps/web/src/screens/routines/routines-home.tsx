@@ -1,9 +1,11 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
 import { Button, Segmented } from "@zorel/ui"
 import { t } from "@zorel/i18n"
+import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { TopBar } from "../../shell/top-bar"
 import { AgendaList } from "./agenda-list"
 import { DeleteDialog, PauseToast, useRoutineActions } from "./actions"
 import { useAround, type Routine } from "./data"
@@ -23,11 +25,10 @@ export function RoutinesHome() {
   const pick = (id: string) => { setList(id === "list"); try { localStorage.setItem(VIEW, id === "list" ? "1" : "0") } catch { /* the choice just isn't remembered */ } }
 
   const header = (
-    <header className="rt-header">
-      <h1>{t("routines.title")}</h1>
+    <TopBar title={t("routines.title")}>
       <Segmented label={t("routines.view")} options={[{ id: "week", label: t("routines.week") }, { id: "list", label: t("routines.list") }]} value={list ? "list" : "week"} onChange={pick} />
-      <Button variant="primary" onPress={() => go("/routines/new")}>{t("routines.new")}</Button>
-    </header>
+      <Button variant="primary" size="sm" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
+    </TopBar>
   )
   if (state.kind === "loading") return <section className="rt-page">{header}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
   if (state.kind === "failed") {

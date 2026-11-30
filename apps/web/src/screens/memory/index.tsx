@@ -3,8 +3,10 @@
 // by the list and the map (as in the GPUI screen), and `?owner=` opens the list on one owner.
 import { t } from "@zorel/i18n"
 import { Segmented } from "@zorel/ui"
-import { useState } from "react"
+import { Search } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
+import { TopBar } from "../../shell/top-bar"
 import { MemoryContext, useLoadedMemory } from "./data"
 import { FactsView } from "./facts-view"
 import { MapView } from "./map-view"
@@ -34,6 +36,7 @@ export default function Memory() {
   const data = useLoadedMemory()
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get("owner") ?? "all")
+  const [query, setQuery] = useState("")
   const location = useLocation()
   const navigate = useNavigate()
   const current = location.pathname.includes("/memory/pages") ? "pages" : location.pathname.endsWith("/memory/map") ? "map" : "facts"
@@ -43,22 +46,23 @@ export default function Memory() {
 
   return (
     <MemoryContext.Provider value={data}>
+      <TopBar title={t("memory.title")}>
+        {current === "facts" && <SearchField value={query} onChange={setQuery} />}
+        <Segmented role="tabs"
+          label={t("memory.view")}
+          options={VIEWS.map((view) => ({ id: view.id, label: t(view.label) }))}
+          value={current}
+          onChange={(id) => {
+            const view = VIEWS.find((each) => each.id === id)!
+            if (id !== "pages") rememberView(id)
+            navigate(view.path)
+          }}
+        />
+      </TopBar>
       <section className="mem">
-        <header className="mem-strip">
-          <Segmented role="tabs"
-            label={t("memory.view")}
-            options={VIEWS.map((view) => ({ id: view.id, label: t(view.label) }))}
-            value={current}
-            onChange={(id) => {
-              const view = VIEWS.find((each) => each.id === id)!
-              if (id !== "pages") rememberView(id)
-              navigate(view.path)
-            }}
-          />
-        </header>
         <div className="mem-body">
           <Routes>
-            <Route index element={<FactsView tab={tab} onTab={setTab} />} />
+            <Route index element={<FactsView tab={tab} onTab={setTab} query={query} />} />
             <Route path="map" element={<MapView tab={tab} onTab={setTab} />} />
             <Route path="pages/*" element={<PagesView />} />
             <Route path="*" element={<Navigate to="/memory" replace />} />
@@ -66,5 +70,30 @@ export default function Memory() {
         </div>
       </section>
     </MemoryContext.Provider>
+  )
+}
+
+/** The keycap of Mod+F, by platform (not text to translate). */
+const FIND_KEY = { mac: "⌘F", other: "Ctrl F" } as const
+const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
+
+/** The search of the list, in the top bar; Mod+F focuses it. */
+function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(isMac ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      input.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+  return (
+    <label className="mem-search">
+      <Search size={15} aria-hidden />
+      <input ref={input} type="search" aria-label={t("memory.search")} placeholder={t("memory.search")} value={value} onChange={(event) => onChange(event.target.value)} />
+      <kbd className="mem-search-key">{FIND_KEY[isMac ? "mac" : "other"]}</kbd>
+    </label>
   )
 }

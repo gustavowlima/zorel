@@ -36,6 +36,7 @@
   --color-success: rgba(48, 209, 88, 1);
   --color-success-faint: rgba(48, 209, 88, 0.07);
   --color-warning: rgba(255, 159, 10, 1);
+  --color-warning-soft: rgba(255, 159, 10, 0.18); /* the waiting count on Notificações */
   --color-wait-soft: rgba(255, 159, 10, 0.18);
   --color-danger: rgba(255, 69, 58, 1);
   --color-danger-soft: rgba(255, 69, 58, 0.22);
@@ -64,8 +65,12 @@
   --text-label: 11.5px;
   --text-small: 12.5px;
   --text-body: 14px;
+  --text-body-sm: 13.5px; /* fields, banners and the teach line */
+  --text-body-xs: 13px; /* group headings */
+  --text-small-sm: 12px; /* a banner's second line */
   --text-lead: 15px;
   --text-title: 17px;
+  --text-metric: 22px; /* a big number on a stat card (Processos, Armazenamento) */
   --text-headline: 30px;
   --text-display: 36px;
   --leading-label: 16px;
@@ -79,6 +84,7 @@
   --control-h-sm: 30px;
   --control-h-xs: 26px;
   --control-h-lg: 44px;
+  --topbar-h: 52px; /* the frame's top bar: Back, Forward, the title and the screen's actions */
   --field-h: 40px;
   --nav-h: 36px;
   --nav-h-tall: 56px;
@@ -93,7 +99,10 @@
   --radius-sheet: 22px;
   --radius-dialog: 24px;
   --radius-menu: 14px;
+  --radius-item: 10px; /* an item inside a menu or list: the menu's radius minus its padding */
   --radius-panel: 24px;
+  --radius-bubble: 16px; /* your own message in a chat */
+  --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
   --menu-max-h: 280px;
   --radius-tag: 6px;
 }

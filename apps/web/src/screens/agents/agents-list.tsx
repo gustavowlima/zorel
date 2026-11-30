@@ -17,6 +17,7 @@ import { TeamsSection } from "./teams-section.tsx"
 import type { Agent } from "./types.ts"
 import { Confirm, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
+import { TopBar } from "../../shell/top-bar"
 
 export function AgentsList() {
   const agents = useResource(() => engine.agents.list(), ["agents"])
@@ -42,10 +43,7 @@ export function AgentsList() {
 
   return (
     <div className="ag-page">
-      <div className="ag-head">
-        <h1>{t("agents.title")}</h1>
-        <NewAgentMenu project={null} style="split" />
-      </div>
+      <TopBar title={t("agents.title")}><NewAgentMenu project={null} style="split" /></TopBar>
       <p className="ag-lead">{t("agents.subtitle")}</p>
       {error && <p className="ag-error" role="alert">{error}</p>}
       <Loaded resource={agents.state} reload={agents.reload}>

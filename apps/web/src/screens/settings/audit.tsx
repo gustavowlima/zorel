@@ -2,8 +2,8 @@
 // newest first by day, with who did it and the fields before -> after. Filters by kind, words and days run on the server
 // (one page of 50 and the total); each change opens to everything recorded.
 import { formatTime, t } from "@zorel/i18n"
-import { Button, Field, Note, Select, SettingsGroup } from "@zorel/ui"
-import { ArrowRight, Check, ChevronDown, Folder, KeyRound, Orbit, Plug, Shield, Undo2, X } from "lucide-react"
+import { Button, Field, IconButton, Note, Select, SettingsGroup } from "@zorel/ui"
+import { ArrowRight, Check, ChevronRight, Folder, KeyRound, Orbit, Plug, Shield, Undo2, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
 import { useResource } from "../../state/resource.ts"
@@ -130,11 +130,10 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
           </dl>
         )}
       </div>
-      <span className="zr-set-hint zr-audit-outcome"><Outcome size={14} aria-hidden /> {t(`audit.outcomes.${e.outcome}`)}</span>
-      <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)}>
-        <ChevronDown size={14} aria-hidden style={{ transform: open ? "rotate(180deg)" : undefined }} />
-        {t("audit.details")}
-      </Button>
+      <span className="zr-audit-outcome" data-outcome={e.outcome}><Outcome size={13} strokeWidth={2.4} aria-hidden /> {t(`audit.outcomes.${e.outcome}`)}</span>
+      <span className="zr-audit-chev" data-open={open || undefined}>
+        <IconButton icon={ChevronRight} label={t("audit.details")} aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)} />
+      </span>
     </div>
   )
 }

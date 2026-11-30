@@ -2,6 +2,7 @@
 // found and signed in, installed and signed out (Sign in), or missing (Install). Gemini (Antigravity) has no sign-in command: it
 // asks for the Google account the first time `agy` runs. Local models (Ollama, LM Studio) are running on this computer.
 import type { ProviderAccount } from "@zorel/client"
+import { BrandMark } from "../../shell/brand-mark"
 import { t } from "@zorel/i18n"
 import { Button, Spinner } from "@zorel/ui"
 import { Check, Copy, RefreshCw } from "lucide-react"
@@ -44,7 +45,7 @@ export function ScanStep(p: ScanProps) {
   const title = p.name === "" ? t("firstRun.aisTitleAnon") : t("firstRun.aisTitle", { name: p.name })
   return (
     <>
-      <div className="zr-onb-hero"><span className="zr-onb-radar" aria-hidden>Z</span></div>
+      <div className="zr-onb-hero"><span className="zr-onb-radar" aria-hidden><i className="zr-onb-sweep" /><span className="zr-onb-radar-core"><BrandMark className="zr-onb-radar-mark" /></span></span></div>
       <Head title={title} lede={t("firstRun.aisLede")} />
       <div className="zr-onb-body">
         <CardRows>

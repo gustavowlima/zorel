@@ -1,16 +1,15 @@
 /* Settings screen layout (spec 036): the nav, the centred column and the pieces of the sections. Tokens only. */
 .zr-settings { display: flex; height: 100%; min-height: 0; }
-.zr-settings-nav { flex: none; width: 256px; display: flex; flex-direction: column; gap: 2px; padding: 16px 28px; border-right: 1px solid var(--color-border); overflow-y: auto; }
-.zr-settings-find { display: flex; align-items: center; gap: 8px; height: var(--field-h); padding: 0 12px; margin-bottom: 8px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-bg-field); color: var(--color-text-muted); }
-.zr-settings-find:focus-within { outline: 2px solid var(--color-accent-line); }
-.zr-settings-find-input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; }
-.zr-settings-link { display: flex; align-items: center; gap: 10px; height: var(--nav-h); padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-row); color: var(--color-text-secondary); text-decoration: none; }
+/* Design: DeskSettingsItem column, 200px beside the content, inside the panel's 24/28 padding. */
+.zr-settings-nav { flex: none; width: 228px; display: flex; flex-direction: column; gap: 2px; padding: 24px 0 24px 28px; overflow-y: auto; }
+.zr-settings-find .zr-settings-find-input { font-size: var(--text-body-sm); }
+.zr-settings-link { display: flex; align-items: center; gap: 10px; height: var(--nav-h); padding: 0 12px; border-radius: var(--radius-row); font-size: var(--text-body); font-weight: 500; color: var(--color-text-secondary); text-decoration: none; transition: background 150ms ease, color 150ms ease; }
 .zr-settings-link > span:first-of-type { flex: 1; }
-.zr-settings-link:hover { background: var(--color-bg-hover); }
-.zr-settings-link.is-active { background: var(--color-select); border-color: var(--color-border); color: var(--color-text); font-weight: 500; }
-.zr-settings-count { color: var(--color-text-muted); font-weight: 400; }
+.zr-settings-link:hover { background: var(--color-bg-hover); color: var(--color-text); }
+.zr-settings-link.is-active { background: var(--color-select); box-shadow: inset 0 0 0 1px var(--color-select-line); color: var(--color-text); }
+.zr-settings-count { font-size: var(--text-small); color: var(--color-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .zr-settings-body { flex: 1; min-width: 0; overflow-y: auto; }
-.zr-settings-col { max-width: 720px; margin: 0 auto; padding: 24px 28px 24px; }
+.zr-settings-col { max-width: 760px; padding: 24px 28px; }
 .zr-set-stack { display: flex; flex-direction: column; gap: 24px; padding-bottom: 24px; }
 .zr-set-stack-tight { display: flex; flex-direction: column; gap: 8px; }
 .zr-set-sub { color: var(--color-text-muted); }
@@ -52,32 +51,41 @@
 .zr-key-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
 
 /* storage */
-.zr-storage-overview { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; }
+.zr-storage-overview { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
 .zr-storage-top { display: flex; align-items: flex-start; justify-content: space-between; }
-.zr-storage-total { font-size: var(--text-display); line-height: var(--leading-display); font-variant-numeric: tabular-nums; }
-.zr-storage-bar { display: flex; gap: 2px; height: 8px; }
-.zr-storage-bar span { flex-basis: 0; border-radius: 999px; }
-.zr-storage-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
-.zr-storage-legend li { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+.zr-storage-total { font-size: var(--text-display); line-height: var(--leading-display); font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.zr-storage-bar { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+.zr-storage-bar span { flex-basis: 0; }
+.zr-storage-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+.zr-storage-legend li { display: flex; align-items: center; gap: 8px; font-size: var(--text-body-xs); color: var(--color-text-secondary); }
 .zr-storage-legend i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .zr-storage-legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zr-storage-legend b { color: var(--color-text); font-weight: 500; }
+.zr-storage-legend b { color: var(--color-text); font-weight: 600; }
 .zr-share { display: flex; flex-direction: column; gap: 4px; width: 200px; font-size: var(--text-small); color: var(--color-text-muted); text-align: right; }
 
 /* audit */
-.zr-audit-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.zr-audit-day { display: flex; flex-direction: column; gap: 6px; }
-.zr-audit-row { align-items: flex-start; }
-.zr-audit-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-bg-control); color: var(--color-text-secondary); }
-.zr-audit-danger { background: var(--color-danger-soft); color: var(--color-danger); }
-.zr-audit-success { background: var(--color-success-soft); color: var(--color-success); }
-.zr-audit-outcome { display: inline-flex; align-items: center; gap: 4px; }
-.zr-audit-details { margin: 8px 0 0; padding: 12px 16px; border-radius: var(--radius-block); background: var(--color-bg-control); font-size: var(--text-small); display: flex; flex-direction: column; gap: 6px; }
+.zr-audit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* The filters read as pills (design: "Todas as alterações", "Qualquer dia"); their labels stay for screen readers only. */
+.zr-audit-filters .zr-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.zr-audit-filters .zr-input { height: var(--control-h-sm); border-radius: var(--radius-control); }
+.zr-audit-day { display: flex; flex-direction: column; }
+.zr-audit-row { align-items: flex-start; gap: 12px; }
+.zr-settings-col .zr-audit-row { min-height: 0; }
+.zr-audit-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-bg-hover); color: var(--color-text-secondary); }
+.zr-audit-row .zr-set-name { font-size: var(--text-body-sm); line-height: 19px; }
+.zr-audit-outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; font-size: var(--text-small); font-weight: 500; }
+.zr-audit-outcome[data-outcome="success"] { color: var(--color-success); }
+.zr-audit-outcome[data-outcome="denied"] { color: var(--color-warning); }
+.zr-audit-outcome[data-outcome="failure"] { color: var(--color-danger); }
+.zr-audit-chev { flex: none; display: inline-flex; color: var(--color-text-muted); }
+.zr-audit-chev svg { transition: transform 150ms ease; }
+.zr-audit-chev[data-open] svg { transform: rotate(90deg); }
+.zr-audit-details { margin: 10px 0 0; padding: 12px 14px; border-radius: var(--radius-item); background: var(--color-bg-hover); font-size: var(--text-small); display: flex; flex-direction: column; gap: 6px; }
 .zr-audit-details div { display: flex; gap: 16px; }
 .zr-audit-details dt { width: 112px; flex: none; color: var(--color-text-muted); }
 .zr-audit-details dd { margin: 0; flex: 1; min-width: 0; }
 .zr-audit-details s { color: var(--color-danger); }
-.zr-audit-pager { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.zr-audit-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* computer */
 .zr-own-block { display: flex; flex-direction: column; gap: 12px; margin-left: 48px; padding: 4px 0 12px 16px; border-left: 1px solid var(--color-border); }
@@ -103,3 +111,27 @@
 .zr-swatch { width: 24px; height: 24px; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
 .zr-swatch.is-chosen { box-shadow: 0 0 0 2px var(--color-text); }
 .zr-swatch:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Design parity (DeskSettingRow): 20px card inset, 64px rows, 13px group headings 8px above the card, 18px between groups. */
+.zr-settings-col .zr-set-stack { gap: 18px; }
+.zr-settings-col .zr-set-head h2 { font-size: var(--text-body-xs); line-height: var(--leading-small); font-weight: 400; }
+.zr-settings-col .zr-set-card { padding: 0 20px; }
+.zr-settings-col .zr-set-row { min-height: 64px; }
+.zr-settings-col .zr-set-name { font-size: var(--text-body); line-height: var(--leading-body); }
+.zr-settings-col .zr-set-head:has(> p) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
+.zr-settings-col .zr-set-head p { margin: 0; font-size: var(--text-body-xs); color: var(--color-text-muted); }
+.zr-settings-col .zr-mark { width: 36px; height: 36px; border-radius: var(--radius-item); }
+.zr-settings-col .zr-provider-grid { gap: 10px; }
+/* A group head with a hint reads as one line, "Title · hint", its action pushed to the right. */
+.zr-settings-col .zr-set-head:has(> p) .zr-set-title { display: contents; }
+.zr-settings-col .zr-set-head:has(> p) .zr-set-title > :not(h2) { order: 1; margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .zr-audit-chev svg { transition: none; } }
+/* DeskButton sm is 30px with 14px text; the shared sm size uses 12.5px, so Ajustes sets its own (see report). */
+.zr-settings .zr-size-sm { font-size: var(--text-body); }
+.zr-settings-col .zr-set-hint, .zr-settings-col .zb-row-hint { max-width: 420px; }
+.zr-audit-filters > * { flex: none; }
+.zr-audit-filters .zr-input { width: 136px; padding: 0 12px; border-color: transparent; background: var(--color-bg-control); }
+.zr-audit-filters button { height: var(--control-h-sm); }
+/* DeskButton danger rests as red text and fills only on hover. */
+.zr-settings .zr-button-danger { background: transparent; }
+.zr-settings .zr-button-danger[data-hovered] { background: var(--color-danger-soft); }

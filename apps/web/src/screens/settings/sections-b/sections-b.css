@@ -1,20 +1,21 @@
 /* Settings part B (spec 036): the rows and groups the ported sections share. Tokens only. */
-.zb-section { display: flex; flex-direction: column; gap: 24px; max-width: 720px; }
+.zb-section { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
 .zb-group { display: flex; flex-direction: column; gap: 8px; }
 .zb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--control-h-sm); }
-.zb-title { margin: 0; font-size: var(--text-small); font-weight: 600; color: var(--color-text-muted); }
-.zb-hint { margin: 0; font-size: var(--text-small); color: var(--color-text-dim); }
+.zb-title { margin: 0; font-size: var(--text-body-xs); line-height: var(--leading-small); font-weight: 400; color: var(--color-text-muted); }
+.zb-hint { margin: 0; font-size: var(--text-body-xs); color: var(--color-text-muted); }
 .zb-card { display: flex; flex-direction: column; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.zb-card { padding: 0 20px; }
 .zb-card > * + * { border-top: 1px solid var(--color-border); }
-.zb-row { display: flex; align-items: center; gap: 12px; min-height: var(--row-h); padding: 8px 12px; }
+.zb-row { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 0; }
 .zb-row-wrap { flex-wrap: wrap; }
 .zb-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.zb-row-title { font-weight: 500; overflow-wrap: anywhere; }
-.zb-row-hint { font-size: var(--text-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.zb-row-title { font-size: var(--text-body); line-height: var(--leading-body); font-weight: 500; overflow-wrap: anywhere; }
+.zb-row-hint { font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .zb-row-hint-warn { color: var(--color-warning); }
 .zb-row-control { display: flex; align-items: center; gap: 8px; flex: none; }
 .zb-mono { font-family: var(--font-mono, ui-monospace, monospace); }
-.zb-note { padding: 12px; color: var(--color-text-muted); }
+.zb-note { padding: 12px 0; color: var(--color-text-muted); }
 .zb-error { color: var(--color-danger); }
 .zb-muted { color: var(--color-text-muted); font-size: var(--text-small); }
 .zb-back { align-self: flex-start; margin-left: -8px; }
@@ -22,7 +23,7 @@
 .zb-page-kind { font-size: var(--text-small); font-weight: 500; color: var(--color-text-muted); }
 .zb-page-title { margin: 0; font-size: var(--text-lead); line-height: var(--leading-lead); font-weight: 600; }
 .zb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.zb-tile { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-row); background: var(--color-bg-control); color: var(--color-text-secondary); }
+.zb-tile { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-item); background: var(--color-bg-control); color: var(--color-text-secondary); }
 .zb-tile-new { color: var(--color-accent); }
 .zb-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-label); }
 .zb-status-ok { color: var(--color-success); }
@@ -33,27 +34,33 @@
 .zb-md pre { background: var(--color-bg-code); border-radius: var(--radius-block); padding: 12px; overflow: auto; }
 .zb-md code { font-family: var(--font-mono, ui-monospace, monospace); }
 .zb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.zb-conn-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: var(--row-h); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-row); }
-.zb-conn-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-row); background: var(--color-bg-control); font-weight: 600; color: var(--color-text-secondary); }
-.zb-tools { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; }
+/* ConnectorCard: the tile and Conectar on top, then the name and one line; three to a row. */
+.zb-conn-card { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); transition: border-color 150ms ease; }
+.zb-conn-card:hover { border-color: var(--color-border-strong); }
+.zb-conn-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+.zb-conn-name { font-size: var(--text-body); line-height: 20px; font-weight: 600; }
+.zb-grid:has(> .zb-conn-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.zb-intro { max-width: 540px; line-height: var(--leading-small); }
+.zb-conn-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-item); background: var(--color-bg-control); font-weight: 600; color: var(--color-text-secondary); }
+.zb-tools { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; }
 .zb-tool { display: flex; align-items: center; gap: 8px; }
 .zb-tool-name { flex: none; font-size: var(--text-small); }
 .zb-tool-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); color: var(--color-text-muted); }
 .zb-tool-hidden .zb-tool-name { color: var(--color-text-dim); }
 .zb-qr { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.zb-qr-tile { position: relative; flex: none; width: 168px; height: 168px; border-radius: var(--radius-block); background: var(--color-on-accent); }
+.zb-qr-tile { position: relative; flex: none; width: 140px; height: 140px; padding: 12px; border-radius: var(--radius-card); background: var(--color-on-accent); }
 .zb-qr-tile svg { display: block; width: 100%; height: 100%; }
 .zb-qr-faded svg { opacity: 0.15; }
 .zb-qr-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--text-lead); font-weight: 600; color: var(--color-bg-frame); text-align: center; }
-.zb-qr-load { width: 168px; height: 168px; border-radius: var(--radius-block); background: var(--color-bg-control); }
+.zb-qr-load { width: 140px; height: 140px; border-radius: var(--radius-card); background: var(--color-bg-control); }
 .zb-steps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.zb-step { display: flex; align-items: center; gap: 12px; color: var(--color-text-secondary); }
-.zb-step-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--color-bg-control); font-size: var(--text-small); font-weight: 600; }
+.zb-step { display: flex; align-items: center; gap: 12px; font-size: var(--text-body); color: var(--color-text-secondary); }
+.zb-step-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--color-bg-control); font-size: var(--text-small); font-weight: 600; color: var(--color-text); }
 .zb-code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-title); }
 .zb-field-block { display: flex; flex-direction: column; gap: 4px; }
 .zb-linklike { background: none; border: 0; padding: 0; color: var(--color-accent-text); cursor: default; font: inherit; }
 .zb-linklike[data-hovered] { text-decoration: underline; }
-.zb-process { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.zb-process { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 .zb-process-nested { padding-left: 32px; }
 .zb-process-name { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: default; }
 .zb-process-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -61,7 +68,9 @@
 .zb-stats { display: flex; }
 .zb-stat { display: flex; flex-direction: column; flex: 1; }
 .zb-stat + .zb-stat { padding-left: 20px; border-left: 1px solid var(--color-border); }
-.zb-stat-value { font-size: var(--text-title); line-height: var(--leading-title); font-variant-numeric: tabular-nums; }
+.zb-stat-value { font-size: var(--text-metric); line-height: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.zb-stats { padding: 14px 18px; }
+.zb-stat .zb-muted { font-size: var(--text-body-xs); }
 .zb-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 2px; }
 .zb-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
 .zb-legend-item { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
@@ -75,9 +84,11 @@
 .zb-diff-removed { background: var(--color-diff-del); }
 .zb-diff-n { flex: none; width: 3ch; text-align: right; color: var(--color-text-dim); }
 @media (max-width: 640px) { .zb-grid, .zb-legend { grid-template-columns: minmax(0, 1fr); } }
-.zb-badge { display: inline-flex; align-items: center; height: var(--control-h-xs); padding: 0 8px; border-radius: 999px; background: var(--color-bg-control); font-size: var(--text-small); color: var(--color-text-muted); flex: none; }
+.zb-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--color-bg-hover); box-shadow: inset 0 0 0 1px var(--color-border); font-size: var(--text-label); font-weight: 500; color: var(--color-text-muted); flex: none; }
+.zb-open-main .zb-row-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zb-badge[data-danger] { color: var(--color-danger); }
 .zb-open-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
 button.zb-open-row[data-hovered], button.zb-open-row:hover { background: var(--color-bg-hover); }
 .zb-open-row:focus-visible, .zb-open-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zb-open-main { display: flex; flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
+@media (max-width: 640px) { .zb-grid:has(> .zb-conn-card) { grid-template-columns: minmax(0, 1fr); } }

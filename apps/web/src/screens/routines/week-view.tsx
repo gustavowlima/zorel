@@ -135,8 +135,8 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
       <div className="rt-week-bar">
         <IconButton icon={ChevronLeft} label={t("routines.prevWeek")} onPress={() => move(offset - 1)} />
         <IconButton icon={ChevronRight} label={t("routines.nextWeek")} onPress={() => move(offset + 1)} />
-        <strong>{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
         <Button variant="secondary" size="sm" onPress={() => move(0)}>{t("routines.thisWeek")}</Button>
+        <strong className="rt-week-range">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
         {counts.done > 0 && <span className="rt-muted">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
         {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
         <span className="rt-week-day-start rt-dim">

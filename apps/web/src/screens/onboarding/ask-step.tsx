@@ -10,7 +10,7 @@ export function AskStep({ wish, onWish, template, onEnter }: { wish: string; onW
   return (
     <>
       <div className="zr-onb-hero zr-onb-hero-col">
-        {template && <AgentFace color={HUES[template.tone]} size={84} />}
+        {template && <AgentFace color={HUES[template.tone]} size={52} />}
         {template && (
           <div className="zr-onb-who" key={template.key}>
             <div className="zr-onb-who-name">{template.name}</div>

@@ -18,6 +18,7 @@ import { useShell } from "../../shell/store"
 import type { Task, UncertainStep } from "../../shell/types"
 import { ApprovalCard } from "./approval-card"
 import { history, type Past } from "./history"
+import { TopBar } from "../../shell/top-bar"
 import "./inbox.css"
 
 type Filter = "all" | "unread"
@@ -76,9 +77,8 @@ export default function Inbox() {
 
   const empty = waiting.length + yours.length === 0 && past.length === 0
   return (
-    <section className="ib" aria-labelledby="ib-title">
-      <header className="ib-head">
-        <h1 id="ib-title" className="ib-h1">{t("notifications.title")}</h1>
+    <section className="ib" aria-label={t("notifications.title")}>
+      <TopBar title={t("notifications.title")}>
         <Segmented
           label={t("notifications.title")}
           value={filter}
@@ -88,7 +88,7 @@ export default function Inbox() {
             { id: "unread", label: t("notifications.tabs.unread") }
           ]}
         />
-      </header>
+      </TopBar>
       {shell.failed && <Note tone="danger">{t("common.loadFailed")}: {shell.failed}</Note>}
       {problem && <Note tone="danger">{problem}</Note>}
       {!shell.loaded && !shell.failed && <Spinner label={t("common.loading")} />}
@@ -122,7 +122,7 @@ export default function Inbox() {
         <>
           <GroupHead
             title={t("notifications.today")}
-            action={past.some((p) => p.unread) && <Button variant="ghost" size="sm" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
+            action={past.some((p) => p.unread) && <Button variant="ghost" size="sm" className="ib-mark" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
           />
           <VirtualRows list className="ib-past" items={past} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
         </>
@@ -135,8 +135,9 @@ export default function Inbox() {
 function GroupHead({ title, count, note, action }: { title: string; count?: number; note?: string; action?: React.ReactNode }) {
   return (
     <div className="ib-group">
-      <h2>{title}{count ? ` · ${count}` : ""}</h2>
-      {note && <span>{note}</span>}
+      <h2>{title}</h2>
+      {count ? <span className="ib-count">{count}</span> : null}
+      {note && <span className="ib-note">· {note}</span>}
       <span className="ap-grow" />
       {action}
     </div>
@@ -145,17 +146,15 @@ function GroupHead({ title, count, note, action }: { title: string; count?: numb
 
 function CheckCard({ step, routine, onOpen }: { step: UncertainStep; routine?: string; onOpen: () => void }) {
   return (
-    <Card className="ap-card">
+    <Card className="ap-card ib-row">
       <div className="ap-head">
         <ShieldAlert size={20} aria-hidden className="ib-shield" />
         <div className="ap-who">
           <span className="ap-title">{routine ?? t("flows.run.title")}</span>
-          <span className="ap-meta">{t("flows.uncertain.context")}</span>
+          <span className="ap-meta">{t("flows.uncertain.context")} · {t("flows.uncertain.title")}</span>
         </div>
       </div>
-      <p className="ib-check">{t("flows.uncertain.title")}</p>
       <div className="ap-actions">
-        <span className="ap-grow" />
         <Button variant="secondary" size="sm" onPress={onOpen}>{t("flows.uncertain.open")}</Button>
       </div>
     </Card>
@@ -166,18 +165,18 @@ function YoursCard({ task, onReview, onDone }: { task: Task; onReview: () => voi
   const { agents } = useShell()
   const index = agents.findIndex((a) => a.id === task.agentId)
   return (
-    <Card className="ap-card">
+    <Card className="ap-card ib-row">
       <div className="ap-head">
-        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={32} />
+        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <div className="ap-who">
           <span className="ap-title">{task.title}</span>
-          <span className="ap-meta">{agentName(agents, task.agentId)} · {t("tasks.yoursNote")}</span>
+          <span className="ap-meta">{agentName(agents, task.agentId)}</span>
         </div>
       </div>
       <div className="ap-actions">
-        <span className="ap-grow" />
         <Button variant="secondary" size="sm" onPress={onDone}>{t("tasks.markDone")}</Button>
-        <Button variant="primary" size="sm" onPress={onReview}>{t("tasks.review")}</Button>
+        <Button variant="secondary" size="sm" onPress={onReview}>{t("tasks.review")}</Button>
+        <span className="ib-yours"><i aria-hidden />{t("tasks.state.yours")}</span>
       </div>
     </Card>
   )
@@ -188,8 +187,8 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
   const index = agents.findIndex((a) => a.id === past.agentId)
   return (
     <>
-      <button type="button" className="ib-past-row" onClick={onOpen}>
-        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={32} />
+      <button type="button" className="ib-past-row" data-unread={unread || undefined} onClick={onOpen}>
+        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <span className="ap-who">
           <span className="ap-title">{past.title}</span>
           <span className="ap-meta">{past.meta}</span>

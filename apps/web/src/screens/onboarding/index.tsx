@@ -16,6 +16,7 @@ import { engine } from "../../engine"
 import { AskStep } from "./ask-step"
 import { Footer, Island } from "./chrome"
 import { HelloStep } from "./hello-step"
+import { OrbitBackdrop } from "./orbit"
 import { NO_PERMS, ACCESSIBILITY_PAGE, PermsStep, type Perms } from "./perms-step"
 import { personName, saveFirstRunSkipped, saveOpenAtLogin, savePersonName } from "./prefs"
 import { Ready } from "./ready"
@@ -204,6 +205,7 @@ export default function Onboarding() {
   if (done) {
     return (
       <div className="zr-onb" data-dir="1">
+        <OrbitBackdrop step="ready" />
         <Island at={STEPS.length} ready />
         <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}`)} onMore={() => navigate("/agents/builder")} />
       </div>
@@ -213,6 +215,7 @@ export default function Onboarding() {
   const at = STEPS.indexOf(step)
   return (
     <div className="zr-onb" ref={root} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
+      <OrbitBackdrop step={step} />
       <Island at={at} />
       <div className="zr-onb-skip"><Button variant="ghost" size="sm" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button></div>
       <div className="zr-onb-step" key={visits}>

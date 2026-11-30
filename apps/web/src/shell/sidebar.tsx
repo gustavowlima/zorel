@@ -5,10 +5,11 @@
 // closed sections are remembered (prefs.ts). Keyboard: the places and the lists are two trees, each one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
 import { AgentFace, Button, ConfirmDialog, IconButton, Menu, Tooltip } from "@zorel/ui"
-import { ChevronDown, Ellipsis as MoreIcon, Folder, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react"
+import { ChevronDown, Ellipsis as MoreIcon, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { engine } from "../engine"
+import { BrandMark } from "./brand-mark"
 import { ChannelNewDialog } from "./channel-new"
 import { agentName, chatDetail, chatTitle, statusLabel } from "./labels"
 import { chatOf, homeProjectOf, paths, PLACES, placeOf } from "./navigation"
@@ -198,7 +199,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
     <div key={`section-${key}`} {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} className="sh-row sh-section" onClick={() => fold(`section-${key}`, !open)} title={key === LOOSE ? t("nav.chatsHint") : undefined}>
       <span className="sh-row-title">{label}</span>
       {!open && waiting > 0 && <span className="sh-waiting">{t("nav.waitingIn", { count: waiting })}</span>}
-      <ChevronDown size={14} aria-hidden className="sh-chevron" data-open={open || undefined} />
+      <ChevronDown size={16} strokeWidth={1.6} aria-hidden className="sh-chevron" data-open={open || undefined} />
       {add}
     </div>
   )
@@ -207,14 +208,14 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
 
   return (
     <aside className="sh-side" data-folded={folded || undefined}>
-      <div className="sh-side-head">
+      <div className="sh-side-head" data-tauri-drag-region>
         {!folded && (
           <>
-            <span className="sh-brand">{t("app.name")}</span>
-            <PauseButton paused={pause.paused} onToggle={pause.toggle} />
+            <span className="sh-brand"><BrandMark className="sh-brand-mark" />{t("app.name")}</span>
             <Tooltip text={`${t("nav.searchOrGo")} (${MOD}K)`}>
               <IconButton icon={Search} label={`${t("nav.searchOrGo")} (${MOD}K)`} onPress={onPalette} />
             </Tooltip>
+            <PauseButton paused={pause.paused} onToggle={pause.toggle} />
           </>
         )}
         <IconButton icon={folded ? PanelLeftOpen : PanelLeftClose} label={folded ? t("nav.showSidebar") : t("nav.hideSidebar")} onPress={toggleFold} />
@@ -224,7 +225,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
       <div aria-label={t("nav.label")} {...placesNav.tree} className="sh-places">
         {folded && (
           <div {...placesNav.row("search-rail")} aria-level={1} aria-label={t("nav.searchOrGo")} title={t("nav.searchOrGo")} className="sh-row sh-place-row" onClick={onPalette}>
-            <Search size={18} aria-hidden />
+            <Search size={16} strokeWidth={1.6} aria-hidden />
           </div>
         )}
         {placeOrder.map((id) => {
@@ -247,9 +248,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
               data-lifted={reorder.dragging === id || undefined}
               onClick={() => navigate(p.path === "" ? paths.home() : `/${p.path}`)}
             >
-              <Icon size={18} aria-hidden />
+              <Icon size={16} strokeWidth={1.6} aria-hidden />
               {!folded && <span className="sh-row-title">{label}</span>}
-              {count > 0 && <span className="sh-count" data-rail={folded || undefined}>{count}</span>}
+              {count > 0 && <span className="sh-count" data-place data-rail={folded || undefined}>{count}</span>}
             </div>
           )
         })}
@@ -280,8 +281,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
                       onClick={() => updatePrefs((x) => ({ expandedProjects: flip(x.expandedProjects, p.id) }))}
                       onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
                     >
-                      <ChevronDown size={14} aria-hidden className="sh-chevron" data-open={expanded || undefined} />
-                      <Folder size={16} aria-hidden />
+                      <ChevronDown size={16} strokeWidth={1.6} aria-hidden className="sh-chevron" data-open={expanded || undefined} />
                       <span className="sh-row-title">{p.name}</span>
                       {waiting > 0 ? (
                         <span className="sh-waiting" aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>

@@ -9,6 +9,7 @@ import { Button, Card, Segmented, Select, Spinner } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { AccountSheet } from "./account-sheet"
 import { Hero } from "./hero"
@@ -193,13 +194,8 @@ export default function Usage() {
 
   return (
     <section ref={page} className={`zr-usage${narrow ? " zr-usage-narrow" : ""}`} aria-label={t("usage.title")}>
-      <header className="zr-usage-header">
-        <div>
-          <h1 className="zr-usage-title">{t("usage.title")}</h1>
-          <p className="zr-usage-subtitle">{t("usage.subtitle")}</p>
-        </div>
-        {strip}
-      </header>
+      {/* Title and strip in the top bar, as in the design (which drops the subtitle). */}
+      <TopBar title={t("usage.title")}>{strip}</TopBar>
       {body}
     </section>
   )

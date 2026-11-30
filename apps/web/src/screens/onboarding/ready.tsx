@@ -32,9 +32,9 @@ export function Ready({ agent, person, position, onStart, onMore }: { agent: Pic
         </CardRows>
       </div>
       <footer className="zr-onb-footer">
-        <Button variant="ghost" onPress={onMore}>{t("firstRun.readyMore")}</Button>
+        <Button variant="ghost" size="sm" onPress={onMore}>{t("firstRun.readyMore")}</Button>
         <span className="zr-onb-grow" />
-        <Button variant="primary" onPress={onStart}>{t("firstRun.readyStart")}</Button>
+        <Button variant="primary" size="sm" onPress={onStart}>{t("firstRun.readyStart")}</Button>
       </footer>
     </div>
   )

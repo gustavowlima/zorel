@@ -39,7 +39,7 @@ export function AgentRow({ agent, position, status, models, only, onArchive, onD
   return (
     <div className="ag-row">
       <Link to={`/agents/${agent.id}`} className="ag-row-main" aria-label={agent.name}>
-        <AgentFace color={agent.color} position={position} size={32} />
+        <AgentFace color={agent.color} position={position} size={26} />
         <span className="ag-row-text">
           <span className="ag-row-name">{agent.name}</span>
           <span className={`ag-row-line${waiting ? " ag-row-line-wait" : ""}`}>{line}</span>

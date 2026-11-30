@@ -5,7 +5,7 @@
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, Menu, Segmented, Switch, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { AlertTriangle, Calendar, Check, Clock, ExternalLink, Plus } from "lucide-react"
+import { AlertTriangle, Calendar, Check, ClipboardPaste, Clock, ExternalLink, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
@@ -106,17 +106,12 @@ export default function Connectors() {
     }
     reloadAll()
   }
+  const custom = servers.state.kind === "ready" ? customServers(servers.state.data) : []
   const startConnecting = (c: CatalogEntry) => (c.auth === "token" ? setTokenFor(c) : void connect(c))
 
   return (
     <div className="zb-section">
-      <div className="zb-actions" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <p className="zb-hint" style={{ flex: 1 }}>{t("connectors.intro")}</p>
-        <Button variant="primary" size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">
-          <Plus size={16} aria-hidden />
-          {t("settings.addCustom")}
-        </Button>
-      </div>
+      <p className="zb-hint zb-intro">{t("connectors.intro")}</p>
       {error && <Note tone="danger">{error}</Note>}
       <YourAccounts onError={setError} />
       <Loaded resource={servers.state} reload={servers.reload}>
@@ -127,7 +122,6 @@ export default function Connectors() {
             return s ? [{ c, s }] : []
           })
           const available = CATALOG.filter((c) => !connected.some((x) => x.c.id === c.id))
-          const custom = customServers(list)
           return (
             <>
               {connected.length > 0 && (
@@ -195,18 +189,30 @@ export default function Connectors() {
                 <div className="zb-grid">
                   {available.map((c) => (
                     <div key={c.id} className="zb-conn-card">
-                      <Mark name={c.name} />
-                      <span className="zb-row-text">
-                        <span className="zb-row-title">{c.name}</span>
-                        <span className="zb-row-hint">{t(`connectors.about.${c.id}` as never)}</span>
+                      <span className="zb-conn-top">
+                        <Mark name={c.name} />
+                        <Button size="sm" onPress={() => startConnecting(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>
                       </span>
-                      <Button size="sm" onPress={() => startConnecting(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>
+                      <span className="zb-conn-name">{c.name}</span>
+                      <span className="zb-row-hint">{t(`connectors.about.${c.id}` as never)}</span>
                     </div>
                   ))}
                 </div>
               </section>
-              {custom.length > 0 && (
-                <SettingsGroup title={t("settings.customConnectors")}>
+            </>
+          )
+        }}
+      </Loaded>
+      <section className="zb-group">
+        <div className="zb-head">
+          <h2 className="zb-title">{custom.length > 0 ? `${t("settings.customConnectors")} · ${custom.length}` : t("settings.customConnectors")}</h2>
+          <Button variant="ghost" size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">
+            <Plus size={16} aria-hidden />
+            {t("settings.addCustom")}
+          </Button>
+        </div>
+        {custom.length > 0 && (
+          <SettingsGroup>
                   {custom.map((s) => (
                     <CustomRow
                       key={s.id}
@@ -220,10 +226,7 @@ export default function Connectors() {
                   ))}
                 </SettingsGroup>
               )}
-            </>
-          )
-        }}
-      </Loaded>
+      </section>
       {tokenFor && <TokenDialog entry={tokenFor} onClose={() => setTokenFor(undefined)} onConnect={(token) => (setTokenFor(undefined), void connect(tokenFor, token))} />}
       {adding && (
         <CustomDialog
@@ -309,8 +312,8 @@ function TokenDialog({ entry, onClose, onConnect }: { entry: CatalogEntry; onClo
           </Button>
         )}
         <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
-          <Button onPress={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" isDisabled={token.trim() === ""} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="primary" size="sm" isDisabled={token.trim() === ""} data-testid={`token-go-${entry.id}`}>{t("connectors.connect")}</Button>
         </div>
       </form>
     </Dialog>
@@ -340,8 +343,8 @@ function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (c: NewC
   const ready = form.name.trim() !== "" && form.target.trim() !== ""
   const authKind: Record<string, Kind> = { none: "open", key: "key", oauth: "oauth" }
   return (
-    <Dialog title={t("settings.addCustom")} isOpen onClose={onClose} width={640}>
-      <div className="zb-field-block" style={{ gap: 16 }}>
+    <Dialog title={t("settings.addCustom")} isOpen onClose={onClose} width={560}>
+      <div className="zb-field-block" style={{ gap: 12 }}>
         <div className="zb-actions" style={{ justifyContent: "space-between" }}>
           <Segmented
             label={t("mcp.type")}
@@ -349,14 +352,14 @@ function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (c: NewC
             value={isRemote(kind) ? "remote" : "local"}
             onChange={(id) => set({ kind: id === "local" ? "local" : kind === "local" ? "open" : kind })}
           />
-          <Button variant="ghost" size="sm" onPress={() => void paste()} data-testid="mcp-paste-json">{t("mcp.pasteJson")}</Button>
+          <Button variant="ghost" size="sm" onPress={() => void paste()} data-testid="mcp-paste-json"><ClipboardPaste size={16} aria-hidden />{t("mcp.pasteJson")}</Button>
         </div>
         {pasteNote && <span className={pasteNote.ok ? "zb-muted" : "zb-error"} role={pasteNote.ok ? "status" : "alert"}>{pasteNote.text}</span>}
         <Field autoFocus label={t("mcp.name")} placeholder={t("mcp.namePlaceholder")} value={form.name} onChange={(name) => set({ name })} />
         <Field label={isRemote(kind) ? t("mcp.url") : t("mcp.command")} placeholder={isRemote(kind) ? t("mcp.urlExample") : t("mcp.commandHint")} value={form.target} onChange={(target) => set({ target })} />
         {isRemote(kind) && (
           <div className="zb-field-block">
-            <span className="zb-row-title">{t("mcp.auth")}</span>
+            <span className="zr-field-label">{t("mcp.auth")}</span>
             <Segmented
               label={t("mcp.auth")}
               options={[{ id: "none", label: t("mcp.authNone") }, { id: "key", label: t("mcp.authKey") }, { id: "oauth", label: t("mcp.authOauth") }]}
@@ -368,8 +371,8 @@ function CustomDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (c: NewC
         {kind === "oauth" && <span className="zb-muted">{t("mcp.oauthHint")}</span>}
         {secrets && <Field multiline label={secrets.label} placeholder={t("mcp.envHint")} value={form.env} onChange={(env) => set({ env })} />}
         <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
-          <Button onPress={onClose}>{t("common.cancel")}</Button>
-          <Button variant="primary" isDisabled={!ready} onPress={() => onAdd({ ...form, name: form.name.trim(), target: form.target.trim() })} data-testid="mcp-create">{t("mcp.add")}</Button>
+          <Button variant="ghost" size="sm" onPress={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" size="sm" isDisabled={!ready} onPress={() => onAdd({ ...form, name: form.name.trim(), target: form.target.trim() })} data-testid="mcp-create">{t("mcp.add")}</Button>
         </div>
       </div>
     </Dialog>

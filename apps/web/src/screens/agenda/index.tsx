@@ -5,10 +5,11 @@
 // to connect one.
 import { t } from "@zorel/i18n"
 import { Button, IconButton, Menu, Segmented, Spinner } from "@zorel/ui"
-import { AlarmClock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link as LinkIcon } from "lucide-react"
+import { AlarmClock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link as LinkIcon, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { usePref } from "../tasks/prefs"
 import { Face } from "../tasks/task-row"
@@ -134,7 +135,7 @@ export default function Agenda() {
 
   return (
     <div className="agenda-screen">
-      <div className="agenda-top">
+      <TopBar title={t("agenda.title")}>
         <Segmented
           label={t("agenda.view")}
           options={[
@@ -149,15 +150,16 @@ export default function Agenda() {
           }}
         />
         <Button variant="primary" size="sm" onPress={() => setForm({ item: null })}>
+          <Plus size={16} strokeWidth={1.6} aria-hidden />
           {t("agenda.newMeeting")}
         </Button>
-      </div>
+      </TopBar>
 
       <div className="agenda-toolbar">
         <div className="agenda-nav">
           <IconButton icon={ChevronLeft} label={labels[0]} onPress={() => move(-1)} />
           <IconButton icon={ChevronRight} label={labels[1]} onPress={() => move(1)} />
-          <Button size="sm" onPress={() => move(0)}>
+          <Button size="sm" className="agenda-today-button" onPress={() => move(0)}>
             {t("agenda.today")}
           </Button>
           <span className="agenda-range" key={`range-${offset}-${span}`}>
@@ -172,7 +174,7 @@ export default function Agenda() {
           )}
           <Menu
             trigger={
-              <Button size="sm">
+              <Button size="sm" className="agenda-routines-button">
                 <AlarmClock size={16} strokeWidth={1.6} aria-hidden />
                 {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
                 <ChevronDown size={14} aria-hidden />

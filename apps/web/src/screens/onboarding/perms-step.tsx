@@ -1,6 +1,7 @@
 // Permissions: what the app asks of this computer, each with what it unlocks and its own move. HACK: the webview has no native
 // folder picker or system-settings opener yet (they come with the shell's plugins), so the work folder is typed and
 // Accessibility opens by link; both stay in place for the shell to swap.
+import { BrandMark } from "../../shell/brand-mark"
 import { t } from "@zorel/i18n"
 import { Button, Switch } from "@zorel/ui"
 import { Bell, Eye, FolderOpen, Zap } from "lucide-react"
@@ -33,7 +34,7 @@ export function PermsStep({ perms, onPerms, agentName, home, onAllowNotices, onO
         <div className="zr-onb-mock" aria-hidden>
           <div className="zr-onb-mock-bar"><b>{t("firstRun.brand")}</b><span>14:32</span></div>
           <div className="zr-onb-mock-notice">
-            <span className="zr-onb-mock-icon">Z</span>
+            <span className="zr-onb-mock-icon"><BrandMark className="zr-onb-mock-mark" /></span>
             <span>
               <b>{t("firstRun.permMockTitle", { name })}</b>
               <span className="zr-onb-muted zr-onb-block">{t("firstRun.permMockBody")}</span>

@@ -22,10 +22,9 @@ export function Face({ agents, id, size = 28 }: { agents: readonly Agent[]; id: 
   return <AgentFace color={agents[at]?.color ?? null} position={Math.max(at, 0)} size={size} />
 }
 
-/** The line under a task's title: who does it, where, who asked, then what the state says about it. */
-export function meta(task: Task, state: TaskState, { agents, statuses }: Crew, now = Date.now()): string {
-  const by = task.byAgentId == null ? t("tasks.byYou") : t("tasks.by", { name: agentName(agents, task.byAgentId) })
-  const detail: Record<TaskState, string | null> = {
+/** What the state says about a task: its age, what the agent is doing, when it closed; null when the state says it all. */
+export function detail(task: Task, state: TaskState, { statuses }: Crew, now = Date.now()): string | null {
+  const details: Record<TaskState, string | null> = {
     yours: t("tasks.finished", { age: formatAge(task.updatedAt, now) }),
     queued: t("tasks.openFor", { age: formatAge(task.createdAt, now) }),
     working: statuses[workChat(task)]?.label || null,
@@ -34,7 +33,18 @@ export function meta(task: Task, state: TaskState, { agents, statuses }: Crew, n
     blocked: null,
     waiting: null
   }
-  return [agentName(agents, task.agentId), `# ${task.chatTitle}`, by, detail[state]].filter(Boolean).join(" · ")
+  return details[state]
+}
+
+/** Where a task lives and who asked for it: "# {chat} · {by}". */
+export function where(task: Task, { agents }: Crew): string {
+  const by = task.byAgentId == null ? t("tasks.byYou") : t("tasks.by", { name: agentName(agents, task.byAgentId) })
+  return `# ${task.chatTitle} · ${by}`
+}
+
+/** The line under a task's title: who does it, where, who asked, then what the state says about it. */
+export function meta(task: Task, state: TaskState, crew: Crew, now = Date.now()): string {
+  return [agentName(crew.agents, task.agentId), where(task, crew), detail(task, state, crew, now)].filter(Boolean).join(" · ")
 }
 
 export function StateDot({ state }: { state: TaskState }) {

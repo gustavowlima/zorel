@@ -3,12 +3,13 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, PillSelect, Segmented, Tabs, type PillOption } from "@zorel/ui"
+import { Button, PillSelect, Segmented, type PillOption } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { AlarmClock, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { TopBar } from "../../shell/top-bar"
 import { time } from "../agenda/format"
 import { Board } from "./board"
 import { useLive, useSuggestions, useTasksData, type TasksData } from "./data"
@@ -147,12 +148,11 @@ export default function Tasks() {
   const ready = data.state.kind === "ready" ? data.state.data : null
   return (
     <div className="tasks-screen">
-      <Tabs
-        label={t("tasks.title")}
-        selected={tab}
-        onSelect={(id) => setTab(id as Tab)}
-        tabs={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`), panel: id === tab ? body : null }))}
-      />
+      <TopBar title={t("tasks.title")}>
+        <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
+        {newButton("tasks-new")}
+      </TopBar>
+      {body}
       {created && (
         <div className="task-toast" role="status">
           <span>{created.task.taskChatId ? t("tasks.new.started") : t("tasks.new.planned")}</span>
@@ -258,7 +258,6 @@ function TasksBoard(p: BoardProps) {
         value={view}
         onChange={(id) => p.setView(id as (typeof VIEWS)[number])}
       />
-      {p.newButton("tasks-new")}
     </div>
   )
 
