@@ -7,9 +7,6 @@
     "./tokens.css": "./src/tokens.css",
     "./components.css": "./src/components.css"
   },
-  "scripts": {
-    "tokens": "bun scripts/tokens.ts"
-  },
   "dependencies": {
     "lucide-react": "^1.84.0",
     "react-aria-components": "^1.22.1"
