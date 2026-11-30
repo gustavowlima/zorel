@@ -1,7 +1,7 @@
 // Small pieces the panels share: +/− counts, a status letter (never colour alone), empty state,
 // and the file icon.
 import { t } from "@zorel/i18n"
-import { File, FileCode, FileImage, FileJson, FileText, Folder } from "lucide-react"
+import { File, FileCode, FileImage, FileJson, FileText, Folder, type LucideIcon } from "lucide-react"
 import type { FileStatus } from "./types"
 
 export function Delta({ added, removed }: { added: number; removed: number }) {
@@ -38,15 +38,18 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
   )
 }
 
-const CODE = new Set(["ts", "tsx", "js", "jsx", "mjs", "cjs", "rs", "py", "go", "java", "kt", "swift", "c", "h", "cpp", "css", "html", "sh", "rb", "php", "vue", "svelte"])
-const TEXT = new Set(["md", "txt", "mdx", "rst", "log"])
-const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"])
-const DATA = new Set(["json", "toml", "yaml", "yml", "lock"])
+const FAMILIES: [LucideIcon, string[]][] = [
+  [FileCode, ["ts", "tsx", "js", "jsx", "mjs", "cjs", "rs", "py", "go", "java", "kt", "swift", "c", "h", "cpp", "css", "html", "sh", "rb", "php", "vue", "svelte"]],
+  [FileText, ["md", "txt", "mdx", "rst", "log"]],
+  [FileImage, ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"]],
+  [FileJson, ["json", "toml", "yaml", "yml", "lock"]]
+]
+const ICON_BY_EXT = new Map(FAMILIES.flatMap(([icon, exts]) => exts.map((e) => [e, icon] as const)))
 
 /** The icon of a path by its extension (apps/desktop/src/ui/file_kind.rs keeps the full table; this is its families). */
 export function FileIcon({ path, folder = false, size = 14 }: { path: string; folder?: boolean; size?: number }) {
   const extension = path.includes(".") ? (path.split(".").pop() ?? "").toLowerCase() : ""
-  const Icon = folder ? Folder : CODE.has(extension) ? FileCode : TEXT.has(extension) ? FileText : IMAGE.has(extension) ? FileImage : DATA.has(extension) ? FileJson : File
+  const Icon = folder ? Folder : (ICON_BY_EXT.get(extension) ?? File)
   return <Icon size={size} strokeWidth={1.6} aria-hidden className="pn-file-icon" />
 }
 

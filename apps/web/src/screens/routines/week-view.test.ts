@@ -14,11 +14,11 @@ describe("week view rules", () => {
 
   test("runs and coming runs become blocks; a simple schedule can move, overlapping ones cascade", () => {
     const from = new Date(2026, 10, 30).getTime() // a Monday
-    const routine = (id: string, cron: string | null) => ({ id, name: id, agentId: "a", cron }) as unknown as Routine
+    const routine = (id: string, cron: string | null) => ({ id, name: id, agentId: "a", cron } satisfies Partial<Routine>) as Routine
     const week = {
       runs: [{ id: "run1", routineId: "r1", outcome: "something", summary: "", createdAt: from + 9 * 3_600_000 }, { id: "run2", routineId: "gone", outcome: "nothing", summary: "", createdAt: from }],
       planned: [{ routineId: "r1", at: from + DAY_MS + 9 * 3_600_000 }, { routineId: "r2", at: from + 9 * 3_600_000 + 600_000 }]
-    } as unknown as Week
+    } as unknown as Week // runs are partial rows nested in the list
     const blocks = blocksOf(week, [routine("r1", "0 9 * * 1"), routine("r2", "0 */2 * * *")], from)
     expect(blocks.map((b) => [b.routine, b.day, b.look, b.movable, b.lane])).toEqual([
       ["r1", 0, "something", false, 0],

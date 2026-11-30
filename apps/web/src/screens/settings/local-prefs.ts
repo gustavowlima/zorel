@@ -1,20 +1,6 @@
 // This computer's interface preferences (the GPUI app's prefs file): kept in the page's storage, read by whoever draws.
 // A blocked storage follows the defaults and loses the choice, as the language does.
-const read = (key: string): string | null => {
-  try {
-    return globalThis.localStorage?.getItem(key) ?? null
-  } catch {
-    return null
-  }
-}
-const write = (key: string, value: string | null) => {
-  try {
-    if (value === null) globalThis.localStorage?.removeItem(key)
-    else globalThis.localStorage?.setItem(key, value)
-  } catch {
-    // Storage blocked: the choice applies for this run only.
-  }
-}
+import { read, write } from "../../platform/local-store"
 
 const ACCENT = "zorel.accent"
 const LIVE_STEPS_FOLDED = "zorel.liveStepsFolded"

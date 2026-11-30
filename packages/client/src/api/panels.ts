@@ -1,6 +1,6 @@
 // The engine's endpoints behind the chat's side panels (spec 036 phase 2): channel people and worktrees, files, git,
 // processes, terminals' lists, turn diffs. The terminal and browser sockets are not here: the page cannot hold a
-// WebSocket to the engine, so their frames travel over the shell's bridge (apps/desktop-tauri/src/screens/terminal).
+// WebSocket to the engine, so their frames travel over the shell's bridge (apps/web/src/screens/terminal).
 import {
   AgentTeam,
   Agent,

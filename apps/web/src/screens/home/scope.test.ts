@@ -1,13 +1,14 @@
 import { expect, test } from "vitest"
-import type { Agent, Chat, Project, Team } from "../../shell/types"
+import { agent as makeAgent, chat, project } from "../../shell/test-support"
+import type { Agent, Team } from "../../shell/types"
 import { joining, membersOf, nobody } from "./scope"
 
-const agent = (id: string, name: string, over: Partial<Agent> = {}) => ({ id, name, model: `m-${id}`, projectId: null, archivedAt: null, ...over }) as unknown as Agent
+const agent = (id: string, name: string, over: Partial<Agent> = {}) => makeAgent(id, name, { model: `m-${id}`, ...over })
 const lists = {
   agents: [agent("a", "Atlas"), agent("b", "Vera"), agent("own", "Own", { projectId: "p" })],
   teams: [] as Team[],
-  chats: [{ id: "c", agentIds: ["b"], createdAt: 1, lastAt: null }] as unknown as Chat[],
-  projects: [{ id: "p", agentIds: [] }] as unknown as Project[]
+  chats: [chat("c", "c", { agentIds: ["b"] })],
+  projects: [project("p", "p")]
 }
 
 test("outside a project the agent used last answers, unless one was picked", () => {

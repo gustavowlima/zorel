@@ -1,6 +1,6 @@
 // The engine's composer endpoints (spec 036 phase 2): what the message box sends, steers and stops, the models and
 // accounts its picker lists, the chat's slash commands, and the chat patches it makes (who joins, the model).
-// A file's bytes do not travel here: the page uploads them through the shell (apps/desktop-tauri `upload.ts`), and
+// A file's bytes do not travel here: the page uploads them through the shell (apps/web `upload.ts`), and
 // `attachment` decodes the answer.
 import { Attachment, Chat, EngineCommand, ModelInfo, ProviderAccount } from "@zorel/contracts"
 import { Schema } from "effect"

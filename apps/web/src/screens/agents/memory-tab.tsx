@@ -8,7 +8,7 @@ import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
-import { enabledFiles, notLearning, sees, skillAct, type SkillAct, usedBy } from "./rules.ts"
+import { enabledFiles, notLearning, sees, skillAct, type SkillAct, usedBy, usedByLabel } from "./rules.ts"
 import type { Agent, Chat, FileSkill, Knowledge, Memory } from "./types.ts"
 import { refusal } from "./ui.tsx"
 import { Failed, Loaded } from "../../components/loaded"
@@ -19,10 +19,9 @@ type SkillChange = { kind: "memory"; id: string; agents: string[] } | { kind: "f
 /** "All agents", "No agent", "Only X", "X +N": who uses a skill. */
 function usedByText(ids: readonly string[], team: readonly Agent[]): { text: string; all: string } {
   const u = usedBy(ids, team)
-  if (u.kind === "all") return { text: t("usedBy.all"), all: t("usedBy.all") }
-  if (u.kind === "none") return { text: t("usedBy.none"), all: t("usedBy.none") }
-  const [first = "", ...rest] = u.names
-  return { text: rest.length === 0 ? t("usedBy.only", { name: first }) : t("usedBy.some", { name: first, count: rest.length }), all: u.names.join(", ") }
+  const label = usedByLabel(u)
+  const text = t(label.key, label.vars)
+  return { text, all: u.kind === "some" ? u.names.join(", ") : text }
 }
 
 const firstLine = (text: string) => text.split("\n").find((l) => l.trim() !== "") ?? ""

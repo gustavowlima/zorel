@@ -65,7 +65,7 @@
 .task-col-yours .task-col-head, .task-col-working .task-col-head { color: var(--color-accent-text); }
 .task-col-queued .task-col-head { color: var(--color-text-dim); }
 .task-col-done .task-col-head { color: var(--color-success); }
-.task-col-head > .zr-icon-button { margin-left: auto; } /* IconButton drops its className */
+.task-col-add { margin-left: auto; }
 .task-col-alone { margin-left: auto; font-weight: 400; }
 .task-col-cards { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .task-col-empty { margin: 0; padding: 20px 0; text-align: center; border: 1px dashed var(--color-border); border-radius: var(--radius-tile); font-size: var(--text-small); color: var(--color-text-dim); }
@@ -84,7 +84,7 @@
 .task-card-title { font-size: var(--text-body-sm); line-height: 19px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .task-card-meta { font-size: var(--text-small-sm); line-height: 17px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-card-detail { display: flex; align-items: center; gap: 6px; font-size: var(--text-small-sm); line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-card > .zr-icon-button { position: absolute; top: 8px; right: 8px; }
+.task-card-move { position: absolute; top: 8px; right: 8px; }
 .task-card-back { animation: task-back 220ms ease-out; }
 @keyframes task-back { from { transform: translateX(8px); } to { transform: none; } }
 

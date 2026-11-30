@@ -1,11 +1,10 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
 import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, needsYou, optionsOf, query, receiptTitle, searchesMessages, unreadDot, waitingOnYou } from "./rules"
-import type { Agent, Approval, Task } from "./types"
+import { agent as makeAgent, approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
-const approval = (over: Record<string, unknown>) =>
-  ({ id: "ap", kind: "tool", runStepId: null, proposal: null, summary: "", tool: "browser", args: "{}", agentId: null, ...over }) as unknown as Approval
+const approval = (over: Record<string, unknown>) => makeApproval("ap", { summary: "", agentId: null, ...over })
 const agent = (name: string) => ({ name })
 
 test("a routine's Ask me step is not a question in words", () => {
@@ -49,13 +48,13 @@ test("a question's options are the non-blank strings of its args", () => {
 })
 
 test("Zorel's own agent proposals are decided in their chat, not counted", () => {
-  const agents = [{ id: "z", builtin: "zorel" }, { id: "a", builtin: null }] as unknown as Agent[]
+  const agents = [makeAgent("z", "z", { builtin: "zorel" }), makeAgent("a", "a", { builtin: null })]
   const list = [approval({ id: "1", tool: "zorel_create_agent", agentId: "z" }), approval({ id: "2", tool: "zorel_create_agent", agentId: "a" }), approval({ id: "3" })]
   expect(needsYou(list, agents).map((a) => a.id)).toEqual(["2", "3"])
 })
 
 test("one count: approvals and the tasks in Your turn", () => {
-  const task = (outcome: string | null, closed: string | null = null) => ({ outcome, closed }) as unknown as Task
+  const task = (outcome: string | null, closed: string | null = null) => makeTask("t", { outcome, closed })
   expect(isYours(task("done"))).toBe(true)
   expect(isYours(task("done", "done"))).toBe(false)
   expect(waitingOnYou(2, [task("done"), task(null), task("blocked")])).toBe(3)

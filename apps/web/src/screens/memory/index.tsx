@@ -6,6 +6,7 @@ import { Segmented } from "@zorel/ui"
 import { Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
+import { read, write } from "../../platform/local-store"
 import { TopBar } from "../../shell/top-bar"
 import { MemoryContext, useLoadedMemory } from "./data"
 import { FactsView } from "./facts-view"
@@ -13,18 +14,8 @@ import { MapView } from "./map-view"
 import { PagesView } from "./pages-view"
 
 const VIEW_KEY = "zorel.memory.view"
-const readView = () => {
-  try {
-    return globalThis.localStorage?.getItem(VIEW_KEY)
-  } catch {
-    return null // storage blocked: the list
-  }
-}
-const rememberView = (view: string) => {
-  try {
-    globalThis.localStorage?.setItem(VIEW_KEY, view)
-  } catch {}
-}
+const readView = () => read(VIEW_KEY)
+const rememberView = (view: string) => write(VIEW_KEY, view)
 
 const VIEWS = [
   { id: "facts", path: "/memory", label: "memory.list" },

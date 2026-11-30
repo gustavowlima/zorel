@@ -1,10 +1,11 @@
 import { expect, test } from "vitest"
 import { applyPreview, crosses, flip, lifted, mergePlaces, ordered, setMember, stepPreview } from "./order"
-import type { Chat, ChatStatus } from "./types"
+import { chat as makeChat, status as makeStatus } from "./test-support"
+import type { ChatStatus } from "./types"
 
 const chat = (id: string, createdAt: number, position: number | null = null, parentId: string | null = null) =>
-  ({ id, title: id, createdAt, position, lastAt: null, parentId, projectId: null }) as unknown as Chat
-const status = (chatId: string, state: ChatStatus["state"]) => ({ chatId, state, updatedAt: 0 }) as unknown as ChatStatus
+  makeChat(id, id, { createdAt, position, parentId })
+const status = (chatId: string, state: ChatStatus["state"]) => makeStatus(chatId, state)
 
 test("whose turn first, then recent, then placed", () => {
   const chats = [chat("old", 1), chat("new", 5), chat("pinned", 0, 1), chat("asks", 0)]

@@ -2,13 +2,15 @@
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { ShellContext, type ShellData } from "./store"
-import type { Agent, Approval, Chat, ChatStatus, Project, Task } from "./types"
+import type { Agent, Approval, Chat, ChatStatus, Project, Task, Team } from "./types"
 
 export const agent = (id: string, name: string, over: Partial<Agent> = {}) =>
   ({ id, name, title: "", model: `claude-cli/${id}`, projectId: null, archivedAt: null, color: null, ...over }) as unknown as Agent
 export const chat = (id: string, title: string, over: Partial<Chat> = {}) =>
   ({ id, title, projectId: null, parentId: null, agentIds: [], model: "claude-cli/sonnet", position: null, lastAt: null, createdAt: 1, ...over }) as unknown as Chat
 export const project = (id: string, name: string) => ({ id, name, agentIds: [], teamIds: [] }) as unknown as Project
+export const team = (id: string, over: Partial<Team> = {}): Team =>
+  ({ id, projectId: null, name: id, handle: id, agentIds: [], createdAt: 0, updatedAt: 0, ...over })
 export const status = (chatId: string, state: ChatStatus["state"], over: Partial<ChatStatus> = {}) =>
   ({ chatId, state, label: "", agentId: null, unread: false, updatedAt: 0, ...over }) as unknown as ChatStatus
 export const approval = (id: string, over: Record<string, unknown> = {}) =>

@@ -10,6 +10,7 @@ import { t } from "@zorel/i18n"
 import { Button, IconButton, Menu } from "@zorel/ui"
 import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { read, write } from "../../../platform/local-store"
 import { useResource } from "../../../state/resource"
 import { BrowserPanel } from "../../browser/browser-panel"
 import { ChangesTab, type ChangesFocus } from "./changes"
@@ -44,12 +45,8 @@ const LABELS: Record<Tab, () => string> = {
 const WIDTH_KEY = "zorel.sidePanelWidth"
 
 function storedWidth(): number {
-  try {
-    const width = Number(globalThis.localStorage?.getItem(WIDTH_KEY))
-    return width >= MIN_WIDTH ? width : DEFAULT_WIDTH
-  } catch {
-    return DEFAULT_WIDTH
-  }
+  const width = Number(read(WIDTH_KEY))
+  return width >= MIN_WIDTH ? width : DEFAULT_WIDTH
 }
 
 /** What the chat asks of the panel from outside (each ask carries a new `seq`). */
@@ -202,13 +199,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
         min={MIN_WIDTH}
         max={max}
         onChange={setWidth}
-        onCommit={(value) => {
-          try {
-            globalThis.localStorage?.setItem(WIDTH_KEY, String(value))
-          } catch (error) {
-            console.warn("panel width not saved", error)
-          }
-        }}
+        onCommit={(value) => write(WIDTH_KEY, String(value))}
       />
       <header className="pn-side-head">
         <div className="pn-side-tabs" role="tablist" aria-label={t("workspace.panel")}>

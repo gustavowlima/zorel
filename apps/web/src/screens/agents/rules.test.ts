@@ -1,8 +1,9 @@
 import { expect, test } from "vitest"
 import {
   blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, groupAgents,
-  handleOf, importAgentFile, limitValues, moveItem, moveMember, notLearning, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, withAgent, withoutAgent, sees
+  handleOf, importAgentFile, limitValues, moveItem, moveMember, notLearning, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
 } from "./rules.ts"
+import { chat as makeChat } from "../../shell/test-support"
 import type { Agent, Chat, ModelInfo, ProviderAccount } from "./types.ts"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
@@ -10,7 +11,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
-const chat = (id: string, title: string, agentIds: string[], lastAt: number): Chat => ({ id, title, agentIds, lastAt, createdAt: 0 }) as unknown as Chat
+const chat = (id: string, title: string, agentIds: string[], lastAt: number): Chat => makeChat(id, title, { agentIds, lastAt, createdAt: 0 })
 const account = (id: string, provider: string, isDefault: boolean) => ({ id, provider, isDefault }) as ProviderAccount
 const model = (id: string, available: boolean, kind: "subscription" | "api" = "subscription") => ({ id, provider: id.split("/")[0], kind, available, hint: "" }) as ModelInfo
 const target = (m: string, accountId: string | null = null) => ({ model: m, accountId })
@@ -147,4 +148,11 @@ test("the list groups teammates globally first, then by project, and a search na
   const groups = groupAgents(agents, [{ id: "p1" }, { id: "p2" }], "")
   expect(groups.map((g) => [g.projectId, g.agents.map((a) => a.id)])).toEqual([[null, ["g"]], ["p1", ["p"]]])
   expect(groupAgents(agents, [{ id: "p1" }], "pia").map((g) => g.projectId)).toEqual(["p1"])
+})
+
+test("usedByLabel words each reach", () => {
+  expect(usedByLabel({ kind: "all" })).toEqual({ key: "usedBy.all" })
+  expect(usedByLabel({ kind: "none" })).toEqual({ key: "usedBy.none" })
+  expect(usedByLabel({ kind: "some", names: ["Atlas"] })).toEqual({ key: "usedBy.only", vars: { name: "Atlas" } })
+  expect(usedByLabel({ kind: "some", names: ["Atlas", "Bia", "Caio"] })).toEqual({ key: "usedBy.some", vars: { name: "Atlas", count: 2 } })
 })

@@ -1,17 +1,24 @@
 // What an approval decided, shown in the timeline where it happened (the web's ReceiptCard): its outcome and what it was
 // (or what you said), a line that opens to the command it ran (with Copy), the folder and any other arguments.
-import { t } from "@zorel/i18n"
+import { t, type MessageKey } from "@zorel/i18n"
 import { ChevronDown, ChevronUp, CircleCheck, CircleX, Clock, Copy, Check } from "lucide-react"
 import { useChatCtx } from "../chat-context"
 import { commandOf, extraArgs, receiptTitle } from "../model/rules"
 import type { Receipt } from "../types"
+
+const WORD: Record<string, MessageKey> = {
+  "question.true": "question.answered",
+  "question.false": "question.skipped",
+  "approval.true": "approval.approved",
+  "approval.false": "approval.denied"
+}
 
 export function ReceiptLine({ receipt }: { receipt: Receipt }) {
   const ctx = useChatCtx()
   const { approval: a, outcome, reason } = receipt
   const question = a.kind === "question"
   const ok = outcome === "approved" || outcome === "always"
-  const word = outcome === "expired" ? t("approval.expired") : question ? (ok ? t("question.answered") : t("question.skipped")) : ok ? t("approval.approved") : t("approval.denied")
+  const word = t(outcome === "expired" ? "approval.expired" : WORD[`${question ? "question" : "approval"}.${ok}`]!)
   const Mark = outcome === "expired" ? Clock : ok ? CircleCheck : CircleX
   const summary = receiptTitle(a)
   const command = question ? "" : commandOf(a.tool, a.args)

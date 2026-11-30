@@ -2,6 +2,7 @@
 // the side tabs and shells pinned to the chat's title row, and each chat's Terminal layout (which shells share a tab
 // and how it splits). Missing or unreadable storage means nothing pinned and no layout.
 import { useSyncExternalStore } from "react"
+import { readJson, write } from "../../../platform/local-store"
 import type { Tab } from "./tabs"
 
 export type Split = "row" | "col"
@@ -73,12 +74,7 @@ export function restore(saved: readonly TabLayout[], alive: readonly string[]): 
 // ---------- storage ----------
 
 function read(): Workspace {
-  try {
-    const raw = globalThis.localStorage?.getItem(KEY)
-    return raw ? { ...empty(), ...(JSON.parse(raw) as Partial<Workspace>) } : empty()
-  } catch {
-    return empty() // storage blocked or unreadable: nothing pinned
-  }
+  return { ...empty(), ...readJson<Partial<Workspace>>(KEY, {}) }
 }
 
 let current: Workspace | undefined
@@ -88,11 +84,7 @@ const snapshot = () => (current ??= read())
 /** Changes the memory and writes it; a failed write only costs the pin (the change still shows this session). */
 export function updateMemory(change: (w: Workspace) => Workspace) {
   current = change(snapshot())
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(current))
-  } catch (error) {
-    console.warn("workspace memory not saved", error)
-  }
+  write(KEY, JSON.stringify(current))
   listeners.forEach((listener) => listener())
 }
 
