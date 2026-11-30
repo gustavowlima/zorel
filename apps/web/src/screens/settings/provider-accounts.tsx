@@ -4,6 +4,7 @@ import { formatDuration, formatPercent, t } from "@zorel/i18n"
 import { Button, ConfirmDialog, Field, IconButton, ProgressMeter } from "@zorel/ui"
 import { Check, Copy, ExternalLink, Plus, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
+import { LogoTile } from "../../components/logo-tile"
 import { engine } from "../../engine.ts"
 import { paceOf, toneOf, windowLabel } from "./labels.ts"
 import { logFailure } from "./parts.tsx"
@@ -16,7 +17,7 @@ const ADD_PROVIDERS = new Set(["claude", "codex", "antigravity"])
 
 export function ProviderMark({ provider, size = "md" }: { provider: Provider; size?: "md" | "lg" }) {
   // HACK: no provider logos in the shared UI yet: a tile with the provider's initial. Replace with the logo assets.
-  return <span className={`zr-mark zr-mark-${size}`} aria-hidden>{t(`providers.names.${provider.id}`).slice(0, 1)}</span>
+  return <LogoTile kind="providers" name={t(`providers.names.${provider.id}`)} ids={[provider.mark, provider.id]} className={`zr-mark zr-mark-${size}`} />
 }
 
 export function Subscriptions({ provider, state, data, setError }: { provider: "claude" | "codex" | "antigravity"; state: ProviderState; data: ProviderData; setError: (m: string | null) => void }) {

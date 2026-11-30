@@ -5,11 +5,12 @@ import { Button, Dialog, Field, Segmented, Switch } from "@zorel/ui"
 import { ClipboardPaste, ExternalLink } from "lucide-react"
 import { useState } from "react"
 import { address, hiddenInReadMode, isRemote, MODES, parsePasted, type CatalogEntry, type Kind, type Mode, type NewConnector, type Tested } from "./rules/connectors"
+import { LogoTile } from "../../../components/logo-tile"
 import { shell } from "./shell"
 import type { McpServer } from "./types"
 
-/** A connector's tile: its initial (the brand marks are not shipped with this app yet). */
-export const Mark = ({ name }: { name: string }) => <span className="zb-conn-mark" aria-hidden>{name.slice(0, 1)}</span>
+/** A connector's tile: its logo when Zorel ships one, else its initial. */
+export const Mark = ({ name, id }: { name: string; id?: string }) => <LogoTile kind="connectors" name={name} ids={[id]} className="zb-conn-mark" />
 
 /** What a test said: that it is checking, why it failed, or the tools the server offers. A tool that would write, on a read-only server, is dimmed and says so. */
 export function TestedView({ result, readOnly }: { result: Tested; readOnly: boolean }) {

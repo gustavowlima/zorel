@@ -4,6 +4,7 @@ status: deprecated
 updated: 2026-11-17
 
 ## current
+- Brand logos (2026-11-30): `components/logo-tile.tsx` LogoTile shows public/brand/<connectors|providers>/<id>.svg on the light tile token `--color-bg-logo-tile` (design ConnectorCard: marks are black-on-transparent), else the letter on the caller's tile. LOGOS is a hand-kept table of the file names (a test fails when it drifts from the folder); ids and names match on letters/digits. Public files go through `publicUrl()` (import.meta.env.BASE_URL, base "./"). File panel FileIcon uses brand/filetypes by name/extension, lucide otherwise.
 - Shell top bar (2026-11-30): a screen puts its title and actions in the frame's top bar with `<TopBar title=…>actions</TopBar>` (`apps/web/src/shell/top-bar.tsx`, a portal into the slot in `frame.tsx`; renders in place outside a frame, so screen tests still find its controls). `.sh-screen` is the inset rounded panel (Doop frame XqTyc1E_iG). Memory is the first screen migrated.
 - NAME REUSE (2026-11-30): `apps/web` today is NOT this app. It is the React application of spec 036 (first split across `packages/app` and a browser entry, folded into `apps/web` on 2026-11-30; spec 037; see desktop-tauri.md). Everything below describes the old web app deleted on 2026-11-17.
 - DEPRECATED (spec 022 Phase 6, 2026-11-17, owner approved): apps/web is deleted at the native cutover. The interface is the native client (desktop.md; apps/desktop/AGENTS.md). This file keeps the web app's decisions as the record; the paths it names are gone (git history before 2026-11-17 has them).

@@ -11,3 +11,6 @@ body {
 }
 a { color: var(--color-accent-text); }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* A brand logo on its light tile (components/logo-tile.tsx); `span.` outranks the screens' own tile backgrounds. */
+span.logo-tile { background: var(--color-bg-logo-tile); }
+.logo-tile-img { width: 62%; height: 62%; object-fit: contain; display: block; }

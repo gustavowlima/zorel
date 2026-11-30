@@ -14,6 +14,8 @@
   --color-bg-surface: rgba(17, 17, 18, 1);
   --color-bg-raised: rgba(17, 17, 18, 1);
   --color-bg-control: rgba(255, 255, 255, 0.1);
+  /* The light tile a brand logo sits on (most marks are black-on-transparent). */
+  --color-bg-logo-tile: rgba(255, 255, 255, 1);
   --color-bg-control-hover: rgba(255, 255, 255, 0.15);
   --color-control-active: rgba(255, 255, 255, 0.2);
   --color-bg-hover: rgba(255, 255, 255, 0.05);

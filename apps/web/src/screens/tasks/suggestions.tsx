@@ -3,6 +3,7 @@
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
 import { Calendar } from "lucide-react"
+import { LogoTile } from "../../components/logo-tile"
 import { clock } from "../agenda/format"
 import { CALENDAR_KINDS, minutesLeft, suggestionExpired } from "./rules"
 import { Group } from "./task-row"
@@ -36,9 +37,11 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
         {live.map((s) => (
           <li key={s.id} className="task-row" data-testid={`suggestion-${s.id}`}>
             <span className="task-row-main task-suggest-main">
-              <span className="task-mark" aria-hidden>
-                {CALENDAR_KINDS.has(s.kind ?? "") ? <Calendar size={16} strokeWidth={1.6} /> : s.connector.slice(0, 1).toUpperCase()}
-              </span>
+              {CALENDAR_KINDS.has(s.kind ?? "") ? (
+                <span className="task-mark" aria-hidden><Calendar size={16} strokeWidth={1.6} /></span>
+              ) : (
+                <LogoTile kind="connectors" name={s.connector} className="task-mark" />
+              )}
               <span className="task-row-text">
                 <span className="task-row-title">{s.title}</span>
                 <span className="task-row-meta">{suggestionDetail(s, now)}</span>

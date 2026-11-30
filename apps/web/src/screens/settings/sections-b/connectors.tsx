@@ -120,7 +120,7 @@ export default function Connectors() {
                     return (
                       <div key={s.id} data-testid={`conn-${c.id}`}>
                         <SettingRow
-                          lead={<Mark name={c.name} />}
+                          lead={<Mark name={c.name} id={c.id} />}
                           title={c.name}
                           hint={t(`connectors.about.${c.id}` as never)}
                           control={
@@ -172,7 +172,7 @@ export default function Connectors() {
                   {available.map((c) => (
                     <div key={c.id} className="zb-conn-card">
                       <span className="zb-conn-top">
-                        <Mark name={c.name} />
+                        <Mark name={c.name} id={c.id} />
                         <Button size="sm" onPress={() => startConnecting(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>
                       </span>
                       <span className="zb-conn-name">{c.name}</span>
