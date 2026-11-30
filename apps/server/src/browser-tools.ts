@@ -4,18 +4,22 @@ import { existsSync, realpathSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import type { Page } from "playwright-core"
 import { ACTION_MS, AIM_MS, type Browsers, BrowserError, NAV_MS, profileOf, VIEWPORT, webUrl } from "./browser.ts"
+import { str } from "./tools.ts"
 
 // ---------- the agents' tools ----------
 
 export const BROWSER_TOOLS = [
   {
     name: "browser_navigate",
+    // The step in words, for the chat's activity and an approval card.
+    title: (a: Record<string, unknown>) => `Open ${str(a.url)}`,
     description: "Open a URL in the chat's browser (the active tab; opens one if none). Returns the page title and URL; call browser_snapshot to read it.",
     inputSchema: { properties: { url: { type: "string" } }, required: ["url"] },
     writes: true
   },
   {
     name: "browser_snapshot",
+    title: () => "Read the page",
     description:
       "Read the active tab as an accessibility tree. Each element has a [ref=eN] handle for browser_click / browser_type. Refs are valid until the page changes; read again after acting.",
     inputSchema: { properties: {} },
@@ -23,72 +27,84 @@ export const BROWSER_TOOLS = [
   },
   {
     name: "browser_click",
+    title: (a: Record<string, unknown>) => `Click ${str(a.element) || str(a.ref)}`,
     description: "Click the element with this ref (from the last browser_snapshot). Returns the page title and URL.",
     inputSchema: { properties: { ref: { type: "string" }, element: { type: "string", description: "what it is, in words, for the user" } }, required: ["ref"] },
     writes: true
   },
   {
     name: "browser_type",
+    title: (a: Record<string, unknown>) => `Type into ${str(a.ref)}`,
     description: "Replace the text of the field with this ref; submit=true presses Enter after.",
     inputSchema: { properties: { ref: { type: "string" }, text: { type: "string" }, submit: { type: "boolean" } }, required: ["ref", "text"] },
     writes: true
   },
   {
     name: "browser_press",
+    title: (a: Record<string, unknown>) => `Press ${str(a.key)}`,
     description: "Press a key or chord in the active tab (Enter, Escape, ArrowDown, Control+A…).",
     inputSchema: { properties: { key: { type: "string" } }, required: ["key"] },
     writes: true
   },
   {
     name: "browser_wait",
+    title: (a: Record<string, unknown>) => (str(a.text) ? `Wait for "${str(a.text)}"` : "Wait"),
     description: "Wait until some text shows on the page (up to 15 s), or for a number of seconds (up to 10).",
     inputSchema: { properties: { text: { type: "string" }, seconds: { type: "number" } } },
     writes: false
   },
   {
     name: "browser_tabs",
+    title: () => "Browser tabs",
     description: "Manage the chat's tabs: list (default), new (optionally with url), select, or close (by id). Pages stay open between turns.",
     inputSchema: { properties: { action: { type: "string", enum: ["list", "new", "select", "close"] }, id: { type: "string" }, url: { type: "string" } } },
     writes: false
   },
   {
     name: "browser_back",
+    title: () => "Go back",
     description: "Go back in the active tab's history.",
     inputSchema: { properties: {} },
     writes: true
   },
   {
     name: "browser_hover",
+    title: (a: Record<string, unknown>) => `Hover ${str(a.ref)}`,
     description: "Move the pointer over the element with this ref (menus, tooltips).",
     inputSchema: { properties: { ref: { type: "string" } }, required: ["ref"] },
     writes: false
   },
   {
     name: "browser_select",
+    title: (a: Record<string, unknown>) => `Choose an option in ${str(a.ref)}`,
     description: "Choose option(s) of the <select> with this ref, by value or label.",
     inputSchema: { properties: { ref: { type: "string" }, values: { type: "array", items: { type: "string" } } }, required: ["ref", "values"] },
     writes: true
   },
   {
     name: "browser_scroll",
+    title: () => "Scroll",
     description: "Scroll the active tab by dy pixels (negative goes up); read again with browser_snapshot.",
     inputSchema: { properties: { dy: { type: "number" } }, required: ["dy"] },
     writes: false
   },
   {
     name: "browser_upload",
+    title: (a: Record<string, unknown>) => `Upload ${Array.isArray(a.paths) ? a.paths.join(", ") : "files"}`,
     description: "Put files from the chat's folder into the file input (or the button that opens a file picker) with this ref. paths: relative to the chat's folder.",
     inputSchema: { properties: { ref: { type: "string" }, paths: { type: "array", items: { type: "string" } } }, required: ["ref", "paths"] },
     writes: true
   },
   {
     name: "browser_dialog",
+    title: (a: Record<string, unknown>) => (a.accept === true ? "Accept the next dialog" : "Dismiss the next dialog"),
     description: "Alerts, confirms and prompts are dismissed and reported in your next result. Call this to accept the NEXT one instead (text: a prompt's answer).",
     inputSchema: { properties: { accept: { type: "boolean" }, text: { type: "string" } }, required: ["accept"] },
     writes: false
   },
   {
     name: "browser_run",
+    title: (a: Record<string, unknown>) => `Run ${Array.isArray(a.steps) ? a.steps.length : 0} browser steps`,
     description:
       "Do several steps in one call and get the page back once (fewer round trips than one tool per step). steps: up to 20 of {navigate:url} | {click:ref} | {type:ref, text, submit?} | {press:key} | {hover:ref} | {select:ref, values} | {scroll:dy} | {wait:text|seconds}. Stops at the first step that fails, saying which.",
     inputSchema: { properties: { steps: { type: "array", maxItems: 20, items: { type: "object" } } }, required: ["steps"] },
@@ -97,7 +113,6 @@ export const BROWSER_TOOLS = [
 ] as const
 
 export type BrowserToolName = (typeof BROWSER_TOOLS)[number]["name"]
-const str = (v: unknown) => (typeof v === "string" ? v : "")
 
 const pageLine = async (page: Page) => `${(await page.title().catch(() => "")) || "(untitled)"} — ${page.url()}`
 

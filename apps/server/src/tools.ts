@@ -16,6 +16,10 @@ import { McpOAuth } from "./oauth.ts"
 import { LOCAL_ACTOR } from "./access.ts"
 import { mcpEnv, Secrets, type SecretStore } from "./secrets.ts"
 
+// A tool argument as text ("" for anything else). With max: trimmed and cut to that many characters; without, as sent
+// (typed text keeps its spaces).
+export const str = (v: unknown, max?: number): string => (typeof v !== "string" ? "" : max === undefined ? v : v.trim().slice(0, max))
+
 const CONNECT_MS = 20_000
 const CALL_MS = 5 * 60_000
 const MAX_RESULT_CHARS = 40_000

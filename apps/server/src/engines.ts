@@ -484,11 +484,11 @@ function apiLayer(secrets: SecretStore, provider: string, model: string): Layer.
 
 // Gateway tools as an effect/ai toolkit; the handler goes through the same `call` (policy and approval).
 function toolkitOf(tools: TurnTools) {
-  const kit = Toolkit.make(...tools.defs.map((d) => Tool.dynamic(d.name, { description: d.description, parameters: { type: "object", ...d.inputSchema } as any })))
+  const kit = Toolkit.make(...tools.defs.map((d) => Tool.dynamic(d.name, { description: d.description, parameters: { type: "object", ...d.inputSchema } })))
   const handlers = Object.fromEntries(
     tools.defs.map((d) => [d.name, (params: unknown) => Effect.promise(() => tools.call(d.name, (params ?? {}) as Record<string, unknown>)).pipe(Effect.map(resultText))])
   )
-  return (kit as any).pipe(Effect.provide(kit.toLayer(handlers as any))) as Effect.Effect<any>
+  return kit.pipe(Effect.provide(kit.toLayer(handlers)))
 }
 
 // Tool loop: while the model asks for a tool, run it and return the result, up to MAX_TOOL_STEPS.
@@ -506,7 +506,7 @@ const api = (secrets: SecretStore, t: Turn): Stream.Stream<EngineEvent> => {
         const parts: any[] = []
         let reason = "stop"
         let first = true
-        yield* (LanguageModel.streamText(toolkit ? { prompt, toolkit } : { prompt }) as Stream.Stream<any, any, LanguageModel.LanguageModel>).pipe(
+        yield* ((toolkit ? LanguageModel.streamText({ prompt, toolkit }) : LanguageModel.streamText({ prompt })) as Stream.Stream<any, any, LanguageModel.LanguageModel>).pipe(
           Stream.runForEach((part: any) =>
             Effect.sync(() => {
               parts.push(part)
@@ -565,7 +565,17 @@ interface EnginesService {
   readonly hasSession?: (model: string) => boolean
 }
 
-const NATIVE = new Set(["claude-cli", "codex-cli"])
+// The CLIs run stateless (one process per turn), by provider.
+const CLI_ENGINES: Record<string, (t: Turn) => Stream.Stream<EngineEvent>> = {
+  "claude-cli": (t) => cli("claude", claudeArgs(t), transcript(t.messages), t.cwd, claudeParser()),
+  "codex-cli": (t) => cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
+}
+// Providers with a native session, and how each opens.
+const SESSION_OPENERS: Record<string, (o: OpenSession) => EngineSession | string> = {
+  "claude-cli": (o) => openClaudeSession({ ...o, configDir: o.account?.home ?? undefined }),
+  "codex-cli": (o) => openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
+}
+const NATIVE = new Set(Object.keys(SESSION_OPENERS))
 // ACP agents: the binary and its arguments for a model ("default": the agent's own choice).
 // `state`: folders (under home, or absolute) the CLI writes its own sessions, logs and caches to; the sandbox lets it
 // write there. `home`: the folder of the account the turn runs on (null: the CLI's own login).
@@ -654,8 +664,8 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
         run: (turn: Turn) => {
           const t = sessionless(turn)
           const { provider } = splitModel(t.model)
-          if (provider === "claude-cli") return cli("claude", claudeArgs(t), transcript(t.messages), t.cwd, claudeParser())
-          if (provider === "codex-cli") return cli("codex", codexArgs(t), transcript(t.messages), t.cwd, codexParser())
+          const own = CLI_ENGINES[provider]
+          if (own) return own(t)
           const acp = ACP[provider]
           if (acp) {
             const { model } = splitModel(t.model)
@@ -684,12 +694,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
           return api(secrets, t)
         },
         hasSession: (model: string) => NATIVE.has(splitModel(model).provider),
-        open: (o: OpenSession) => {
-          const { provider } = splitModel(o.model)
-          if (provider === "claude-cli") return openClaudeSession({ ...o, configDir: o.account?.home ?? undefined })
-          if (provider === "codex-cli") return openCodexSession({ ...o, home: o.account?.home ?? join(o.dataDir, "accounts", "codex-default") })
-          return undefined
-        }
+        open: (o: OpenSession) => SESSION_OPENERS[splitModel(o.model).provider]?.(o)
       }
     })
   )

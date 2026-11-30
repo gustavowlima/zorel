@@ -34,13 +34,15 @@ const Echo = Layer.succeed(Engines, {
   run: (t) => Stream.make<EngineEvent[]>({ type: "text", delta: `echo: ${t.messages.at(-1)!.text}` }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
 })
 
-const layer = (dbPath: string, engines: Layer.Layer<Engines>) => {
-  const store = Store.layer(dbPath)
+// patch: replaces store methods (a write that fails, to see what a transaction leaves behind).
+type StorePatch = (s: Repository) => Partial<Repository>
+const layer = (dbPath: string, engines: Layer.Layer<Engines>, patch?: StorePatch) => {
+  const store = patch ? Layer.provide(Layer.effect(Store, Effect.gen(function* () { const s = yield* Store; return { ...s, ...patch(s) } })), Store.layer(dbPath)) : Store.layer(dbPath)
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(engines, Tools.layer), Layer.provideMerge(Secrets.memory(), store)), DataDir.layer(join(tmpdir(), "zorel-rt")))
   return Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), base))
 }
-const runWith = <A, E>(dbPath: string, engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store>) =>
-  Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer(dbPath, engines))) as Effect.Effect<A>)
+const runWith = <A, E>(dbPath: string, engines: Layer.Layer<Engines>, f: Effect.Effect<A, E, Runtime | Store>, patch?: StorePatch) =>
+  Effect.runPromise(Effect.scoped(f).pipe(Effect.provide(layer(dbPath, engines, patch))) as Effect.Effect<A>)
 
 // Collects chat events until `until` says enough.
 const collect = (chatId: string, until: (e: ChatEvent) => boolean) =>
@@ -74,6 +76,37 @@ test("resending the same clientId returns the same turn and doesn't duplicate th
     const t = (yield* store.turnRow(a.turnId))!
     expect(t.startedAt! <= t.firstTokenAt! && t.firstTokenAt! <= t.endedAt!).toBe(true)
   })))
+
+test("a turn's end is one write: a failing finishTurn leaves no reply and no model calls behind", () => {
+  let failed = false
+  return runWith(":memory:", Echo, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, () => false)
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hi" })
+    for (let i = 0; i < 300 && !failed; i++) yield* Effect.sleep("10 millis")
+    expect(failed).toBe(true)
+    yield* Effect.sleep("50 millis")
+    expect((yield* store.messages(chat.id)).map((m) => m.role)).toEqual(["user"])
+    expect(yield* store.modelCallsOf([turnId])).toEqual([])
+    expect(c.events.some((e) => e._tag === "turn-completed")).toBe(false) // nothing said about a write that didn't land
+  }), (s) => ({ finishTurn: () => Effect.andThen(Effect.sync(() => void (failed = true)), Effect.die("disk full")) }))
+})
+
+test("queueing a message's recipients is one write: a failing enqueue leaves no turn queued and the chain as it was", () => {
+  let calls = 0
+  return runWith(":memory:", Echo, Effect.gen(function* () {
+    const { store, runtime, chat } = yield* steerSetup
+    const before = yield* store.chainOf(chat.id)
+    yield* Effect.sleep("5 millis")
+    const exit = yield* Effect.exit(runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "@lee @bee both" }))
+    expect(Exit.isFailure(exit)).toBe(true)
+    expect(calls).toBe(2)
+    expect(yield* store.activeTurns(chat.id)).toEqual([])
+    expect(yield* store.chainOf(chat.id)).toEqual(before)
+  }), (s) => ({ enqueueTurn: (input) => (++calls === 2 ? Effect.die("disk full") : s.enqueueTurn(input)) }))
+})
 
 test("interrupting keeps the partial text and emits interrupted", () =>
   runWith(":memory:", Hanging, Effect.gen(function* () {
