@@ -8,7 +8,7 @@
 // The pure rules come first; routines.ts calls `runFlow`.
 import { ErrorCode, McpError, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { Approval } from "@zorel/contracts/events"
-import { type FlowGraph, type FlowNode, isRef, nextNode, PORTS, type RoutineOutcome } from "@zorel/contracts"
+import { FlowInvalid, type FlowGraph, type FlowNode, isRef, nextNode, PORTS, type RoutineDelivery, RoutineInvalid, type RoutineOutcome, validateFlow } from "@zorel/contracts"
 export { listToolFor, textFieldOf } from "@zorel/contracts"
 import Ajv, { type ValidateFunction } from "ajv"
 import { Deferred, Effect } from "effect"
@@ -571,3 +571,55 @@ export const recoverDeliveries = Effect.gen(function* () {
     if (s.nodeId.startsWith(DELIVER_PREFIX))
       yield* store.updateRunStep(s.id, s.mayHaveWritten ? { state: "uncertain", error: "Zorel stopped while this was being sent: it may have gone out." } : { state: "failed", error: "Stopped by a restart before it was sent.", endedAt: Date.now() })
 })
+
+// ---------- save checks (the routines API) ----------
+
+// A connector's tool, for checking a save: the server (undefined: gone), and its tool list (undefined: it didn't
+// answer now, which isn't held against the save, but is logged).
+export const connectorTool = (serverId: string, toolName: string, me: string) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const { hub } = yield* Tools
+    const server = yield* store.mcpServer(serverId)
+    if (!server) return { server }
+    const tools = yield* Effect.tryPromise(() => hub.tools(server, me)).pipe(
+      Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer while checking a save", { server: server.name, cause: String(e.cause ?? e) }), undefined))
+    )
+    return { server, tools, tool: tools?.find((t) => t.name === toolName) }
+  })
+
+// Spec 013: each connector destination is a tool that writes, its text field is one of its inputs, and the rest
+// fits the tool's description. A connector that doesn't answer now isn't held against the save.
+export const deliveryConnectorsOk = (connectors: RoutineDelivery["connectors"] | undefined) =>
+  Effect.gen(function* () {
+    const me = (yield* Actor).id
+    for (const d of connectors ?? []) {
+      const { server, tools, tool } = yield* connectorTool(d.serverId, d.tool, me)
+      if (!server) return yield* Effect.fail(new RoutineInvalid({ message: "That connector isn't here anymore." }))
+      if (!tools) continue
+      if (!tool || tool.cls === "read") return yield* Effect.fail(new RoutineInvalid({ message: `${server.name} has no tool ${d.tool} that posts.` }))
+      if (!(d.textField in ((tool.inputSchema as { properties?: object }).properties ?? {}))) return yield* Effect.fail(new RoutineInvalid({ message: `${d.tool} has no input ${d.textField}.` }))
+      const bad = savedArgsProblem(tool.inputSchema, { ...d.args, [d.textField]: "text" })
+      if (bad) return yield* Effect.fail(new RoutineInvalid({ message: `${d.tool}: ${bad.field ? `${bad.field}: ` : ""}${bad.problem}` }))
+    }
+  })
+
+// Spec 013: the flow's own rules (shared with the editor), then each tool step against its connector: the tool is
+// there and its fixed inputs fit. A connector that doesn't answer now isn't held against the save.
+export const flowOk = (graph: FlowGraph) =>
+  Effect.gen(function* () {
+    const me = (yield* Actor).id
+    const checked = validateFlow(graph)
+    if (!checked.ok) return yield* Effect.fail(new FlowInvalid({ message: checked.problem, ...(checked.nodeId && { nodeId: checked.nodeId }), ...(checked.field && { field: checked.field }) }))
+    for (const n of graph.nodes) {
+      const c = n.kind === "tool" ? n.config : n.kind === "trigger" && (n.config.on === "watch" || n.config.on === "message") ? { serverId: n.config.serverId!, tool: n.config.tool!, args: n.config.args ?? {} } : undefined
+      if (!c) continue
+      const { server, tools, tool } = yield* connectorTool(c.serverId, c.tool, me)
+      if (!server) return yield* Effect.fail(new FlowInvalid({ message: "That connector isn't here anymore.", nodeId: n.id, field: "serverId" }))
+      if (!tools) continue
+      if (!tool) return yield* Effect.fail(new FlowInvalid({ message: `${server.name} has no tool ${c.tool}.`, nodeId: n.id, field: "tool" }))
+      if (n.kind === "trigger" && tool.cls !== "read") return yield* Effect.fail(new FlowInvalid({ message: "A watch can only use a tool that reads.", nodeId: n.id, field: "tool" }))
+      const bad = savedArgsProblem(tool.inputSchema, c.args)
+      if (bad) return yield* Effect.fail(new FlowInvalid({ message: bad.problem, nodeId: n.id, field: bad.field ? `args.${bad.field}` : "args" }))
+    }
+  })

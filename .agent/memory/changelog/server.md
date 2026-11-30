@@ -203,3 +203,4 @@
 2026-11-30 | server mode may serve the web build and sign browsers in by e-mail+password (cookie session, browser = device); desktop mode unchanged | owner decision, spec 037 (reverses spec 022 D11 for server mode only)
 2026-11-30 | web build path is apps/web/dist (bun run build:web), not apps/desktop-tauri's output | spec 036 phase 4b rename
 2026-11-30 | one queue owner, atomic turn end, allowed-tool set, SQL reads | server review fixes
+2026-11-30 | server split: db.ts -> repo/, main.ts -> http/, runtime.ts -> runtime/ + turn-tools/ | files over 2000 lines, one closure each

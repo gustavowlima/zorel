@@ -1,0 +1,96 @@
+// Approval cards: one waits for the person's decision (an approval, or a question's answer); expiry counts as denial.
+import type { Agent, Chat } from "@zorel/contracts"
+import { type AgentOverride, ApprovalNotFound, type ApprovalOutcome, type WorkStep } from "@zorel/contracts/events"
+import { Deferred, Duration, Effect } from "effect"
+import { describe } from "../approval-words.ts"
+import { Actions } from "../audit.ts"
+import type { TurnRow } from "../db.ts"
+import { APPROVAL_MS, type NativeApproval } from "../engines/session.ts"
+import { permissionsOf, withAlways } from "../permissions.ts"
+import type { RuntimeCore } from "./core.ts"
+import { type Decision, ev, QUESTION_LABEL } from "./policy.ts"
+import type { RunStepApproval } from "./types.ts"
+
+export const makeApprovals = (rt: RuntimeCore) => {
+  const { store, audit, nameOf } = rt
+  // approval id → its waiter: the decision comes with the person's words (a question's answer, what to change in a
+  // proposal) and, on an agent proposal, what they set before approving.
+  const waiting = new Map<string, Deferred.Deferred<Decision>>()
+  // One approval card (MCP tool or native call): persisted, published, waited on; expiry counts as denial.
+  // alwaysKey: the rule "Always allow" would save on the agent (null: this call can only be allowed once).
+  const askApproval = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null = null) =>
+    Effect.map(waitFor(chat, row, agent, s, req, alwaysKey), (r) => r.outcome)
+  // The card itself (an approval, or a question when `waits` is "answer"): its id and how it ended.
+  const waitFor = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits: "ok" | "answer" = "ok") =>
+    Effect.gen(function* () {
+      const now = Date.now()
+      const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
+      const approval = yield* store.addApproval({
+        chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
+        summary, args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
+        words, preview
+      })
+      const d = yield* Deferred.make<Decision>()
+      waiting.set(approval.id, d)
+      if (s) yield* rt.publish(chat.id, ev("step-finished", { step: { ...s, status: "waiting" } }))
+      yield* rt.announce(approval)
+      yield* rt.setStatus(chat.id, "waiting", agent?.id ?? null, waits === "answer" ? QUESTION_LABEL : `${nameOf(agent)} waits for your OK`)
+      const decision = yield* Deferred.await(d).pipe(
+        Effect.timeoutOption(Duration.millis(APPROVAL_MS)),
+        Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(chat.id, approval.id)))
+      )
+      waiting.delete(approval.id)
+      yield* rt.setStatus(chat.id, "running", agent?.id ?? null, `${nameOf(agent)} is working`)
+      return decision
+    })
+
+  const expire = (chatId: string, id: string) =>
+    store.resolveApproval(id, "expired", null, "expiry").pipe(
+      Effect.tap((a) => (a ? rt.publish(chatId, ev("approval-resolved", { approvalId: id, outcome: "expired", reason: null, by: "expiry" })) : Effect.void)),
+      Effect.as<Decision>({ outcome: "expired", reason: null, overrides: [] })
+    )
+
+  const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>) =>
+    Effect.gen(function* () {
+      const a = yield* store.resolveApproval(approvalId, outcome, reason ?? null, "user")
+      if (!a) return yield* new ApprovalNotFound({ approvalId })
+      yield* audit.record(outcome === "denied" ? Actions.approvalDenied : Actions.approvalApproved, {
+        target: { id: a.id, name: a.summary },
+        after: { tool: a.tool, chatId: a.chatId, agentId: a.agentId },
+        ...(reason && { reason })
+      })
+      // "Always allow": the rule goes on the agent (its Tools tab lists it, with a way to take it back).
+      if (outcome === "always" && a.alwaysKey && a.agentId) {
+        const target = yield* store.agent(a.agentId)
+        if (target) yield* store.updateAgent(target.id, { permissions: withAlways(permissionsOf(target), a.alwaysKey) })
+      }
+      const d = waiting.get(approvalId)
+      if (d) yield* Deferred.succeed(d, { outcome, reason: reason?.trim() || null, overrides: overrides ?? [] })
+      yield* rt.publish(a.chatId, ev("approval-resolved", { approvalId, outcome, reason: reason ?? null, by: "user" }))
+    })
+
+  const requestApproval = (req: RunStepApproval) =>
+    Effect.gen(function* () {
+      const wait = req.expiresMs ?? APPROVAL_MS
+      const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
+      const approval = yield* store.addApproval({
+        chatId: req.chatId, turnId: null, runStepId: req.runStepId, stepId: null, agentId: req.agentId, kind: req.kind, tool: req.tool,
+        summary, args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,
+        words, preview
+      })
+      const d = yield* Deferred.make<Decision>()
+      waiting.set(approval.id, d)
+      yield* rt.announce(approval)
+      if (req.notify) yield* req.notify(approval).pipe(Effect.catchCause((c) => Effect.logWarning("approval notice failed", String(c))))
+      // The person's words with the decision ("Edit the text first" on an Ask me) come with it.
+      const { outcome, reason } = yield* Deferred.await(d).pipe(
+        Effect.timeoutOption(Duration.millis(wait)),
+        Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(req.chatId, approval.id))),
+        Effect.ensuring(Effect.sync(() => waiting.delete(approval.id)))
+      )
+      return { outcome, reason }
+    })
+
+  return { askApproval, waitFor, expire, decide, requestApproval }
+}
+export type Approvals = ReturnType<typeof makeApprovals>

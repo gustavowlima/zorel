@@ -325,3 +325,10 @@ updated: 2026-11-30
 - spec 035 phase 4 (2026-11-26): Codex approvalPolicy is "untrusted" at workspace and ask (never at full); its requestApproval handler decides with policy.ts decideCommand/decideEdit (network requests always card) — one rule set for every engine. Fake Codex app-server answers "run:<cmd>" prompts with an approval request (codex.test.ts). Load test "load:" in runtime.test.ts covers restart mid-chain. send_message dropped from ARCHITECTURE §9.3.
 - slicing/finding over `store.messages(chat)` or `openTasks()` in JS when a SQL read exists
 - publishing chat events before the write they describe commits
+
+## layout after the split (2026-11-30)
+
+- `db.ts` is 73 lines: `repository` spreads one factory per section from `repo/` (`core.ts` holds the shared helpers; sections never import each other or db.ts). Text helpers live in `text.ts`.
+- `main.ts` is boot only; each HTTP group is a layer in `http/<group>.ts` (`guard.ts` = session secret, local-only, change guard).
+- `runtime.ts` is the service wiring; the turn, queue, worker, chain, approvals, failover and sessions live in `runtime/` as `make*(rt)` factories typed through `Shared` in `runtime/core.ts`; the agent tools are one module per family in `turn-tools/`, dispatched by the `HANDLERS` table (`turn-tools/open.ts`) behind the `allows(name)` filter.
+- Avoid: new code in the closure files; a new tool goes in a family module, a new query in its section.

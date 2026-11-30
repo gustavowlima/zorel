@@ -1,0 +1,52 @@
+// zorel_routines: list freely; create or cancel only on the person's OK (an approval card with the routine).
+import { Effect } from "effect"
+import { createRoutineFor, nextRun } from "../schedule.ts"
+import { effectiveAccess, findAgent, narrower, proposalText, ROUTINES_TOOL, visibleTo } from "../team.ts"
+import { textResult } from "../tools.ts"
+import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+
+const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite }: TurnToolCtx, args: Record<string, unknown>) => {
+  const { store, run, askApproval, turnAccess, nameOf } = rt
+  const all = visibleTo(await run(store.agents()), chat.projectId)
+  const mine = (await run(store.routines())).filter((r) => all.some((a) => a.id === r.agentId))
+  const who = (id: string) => all.find((a) => a.id === id)?.name ?? "?"
+  if (args.action === "list")
+    return textResult(
+      JSON.stringify(mine.map((r) => ({ id: r.id, name: r.name, agent: who(r.agentId), cron: r.cron, enabled: r.enabled, nextRunAt: r.nextRunAt && new Date(r.nextRunAt).toISOString(), webhook: !!r.token })), null, 2)
+    )
+  const ask = async (title: string, fields: Record<string, unknown>, action: "create" | "remove") => {
+    const s = await step(title, ROUTINES_TOOL.name)
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
+    const ok = outcome === "approved" || outcome === "always"
+    await finish(s, ok ? "ok" : "refused")
+    return ok
+  }
+  if (args.action === "cancel") {
+    const r = mine.find((x) => x.id === args.routine)
+    if (!r) return textResult("No such routine here. Call with action 'list'.", true)
+    if (!(await ask(`${nameOf(agent)} proposes removing the routine ${r.name}`, { name: r.name, agent: who(r.agentId), cron: r.cron }, "remove"))) return textResult("The user declined.", true)
+    onWrite()
+    await run(store.removeRoutine(r.id))
+    return textResult(`Removed the routine ${r.name}.`)
+  }
+  if (args.action !== "create") return textResult("action must be list, create or cancel.", true)
+  // A teammate runs it (all: visibleTo); Zorel never runs a routine, so from Zorel the agent must be named.
+  const target = args.agent ? findAgent(all, args.agent) : agent?.builtin ? undefined : agent
+  const name = typeof args.name === "string" ? args.name.trim().slice(0, 80) : ""
+  const prompt = typeof args.prompt === "string" ? args.prompt.trim().slice(0, 8000) : ""
+  const cron = typeof args.cron === "string" && args.cron.trim() ? args.cron.trim() : null
+  if (!target) return textResult("Name the agent that runs it (agent: id or @handle).", true)
+  if (!name || !prompt) return textResult("name and prompt are required.", true)
+  const next = cron ? nextRun(cron) : { at: null }
+  if ("error" in next) return textResult(`Not a cron pattern: ${next.error}`, true)
+  const fields = { name, agent: target.name, prompt, cron, firstRun: next.at && new Date(next.at).toLocaleString() }
+  // A routine's chat has no level of its own: it runs at the target's. Wider than the proposer's, the card says so.
+  const wider = target.id !== agent?.id && narrower(effectiveAccess(target), turnAccess(agent, row)) !== effectiveAccess(target)
+  const title = `${nameOf(agent)} proposes a routine: ${name}${wider ? ` (run by ${target.name}, with more access than ${nameOf(agent)})` : ""}`
+  if (!(await ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
+  onWrite()
+  const r = await run(createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.orDie))
+  return textResult(`Created the routine ${r.name} (id ${r.id}); it runs in its own chat${r.nextRunAt ? `, first at ${new Date(r.nextRunAt).toISOString()}` : ""}.`)
+}
+
+export const routines: TurnToolModule = { defs: [ROUTINES_TOOL], handle: (ctx, _name, args) => routinesCall(ctx, args) }
