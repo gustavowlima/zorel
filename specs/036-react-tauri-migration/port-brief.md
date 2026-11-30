@@ -1,26 +1,28 @@
 # 036 phase 2 — brief for porting a screen from GPUI to React
 
+> Path note (2026-11-30): `apps/desktop-tauri` is now `apps/desktop`, which holds only the Rust shell (`src-tauri`). The React UI first moved to `packages/app` and was then folded into `apps/web` the same day, so `apps/web` is the application (screens, shell, state, components, platform; `DESIGN.md`, `PRODUCT.md`); `packages/app` no longer exists. `build:web` writes `apps/web/dist` (it was `dist-web`), the Tauri window loads it, and the old `main-web.tsx` is `apps/web/src/main.tsx`. Paths below that say `packages/app` mean `apps/web`; the Tauri platform file is `apps/web/src/platform/tauri.ts` (it was `apps/desktop/src/platform-tauri.ts`). Entries keep their dated wording. The GPUI sources this brief calls the source of truth are in git history only (before the cleanup commit).
+
 You port one slice of the Zorel desktop UI from the Rust/GPUI client to the Tauri + React app. Several people work in
 parallel on other slices of the same working tree: stay inside your slice.
 
 ## Context
 
 - Repo: `/Volumes/Gustavo_SSD/dev/zero`. The old UI is `apps/desktop/src` (Rust, GPUI): **it is the source of truth** for
-  behaviour, states, copy keys, interactions, keyboard and its tests. The new app is `apps/desktop-tauri`.
+  behaviour, states, copy keys, interactions, keyboard and its tests. The new UI is `apps/web`, inside the Tauri shell `apps/desktop`.
 - Read first: `specs/036-react-tauri-migration/spec.md` and `phase0.md`, `.agent/memory/desktop-tauri.md`,
-  `apps/desktop/DESIGN.md` and `PRODUCT.md` (design rules), `apps/desktop/AGENTS.md` (product rules), then
-  `apps/desktop-tauri/src/{routes.tsx,App.tsx,engine.ts,state/resource.ts,state/messages.ts}`,
+  `apps/web/DESIGN.md` and `PRODUCT.md` (design rules), `apps/desktop/AGENTS.md` (the shell's rules), then
+  `apps/web/src/{routes.tsx,app.tsx,engine.ts,state/resource.ts,state/messages.ts}`,
   `packages/client/src/index.ts` and `src/api/*`, `packages/ui/src` (components and `components.css`), `packages/i18n`.
 - The engine is `apps/server` (Bun/Effect). Its HTTP routes are `HttpApi` groups in `packages/contracts/src/index.ts`; its
   RPC (`send`, `subscribeChat`, `approvals`, ...) is `ZorelRpc` in `packages/contracts/src/events.ts`. Chat events are
   `ChatEvent` there and in `chat-state.ts`. Look at `apps/server/src/main.ts` only to understand a route's behaviour.
-- The page never talks to the engine directly: the Rust shell does (`apps/desktop-tauri/src-tauri/src/engine.rs`, reached
-  by `src/tauri-transport.ts`). You use the typed client: `engine.<domain>.<call>()` from `src/engine.ts`.
+- The page never talks to the engine directly: the Rust shell does (`apps/desktop/src-tauri/src/engine.rs`, reached
+  by `src/platform-transport.ts`). You use the typed client: `engine.<domain>.<call>()` from `src/engine.ts`.
 - Dev data is disposable: do not write migrations or compatibility paths.
 
 ## What you own, and what you must not touch
 
-You own: your screen folders under `apps/desktop-tauri/src/screens/<name>/**`, the `packages/client/src/api/<domain>.ts`
+You own: your screen folders under `apps/web/src/screens/<name>/**`, the `packages/client/src/api/<domain>.ts`
 files named in your assignment, and tests next to your code.
 
 - Typed engine calls go in **your** api file: use the contract's schemas (`Schema` from `effect` lives only inside
@@ -36,7 +38,7 @@ files named in your assignment, and tests next to your code.
 - Do **not** edit: `routes.tsx` (ask in your final report if you need another route), `App.tsx`, other slices' folders or api
   files, anything under `apps/desktop/` (the GPUI app stays as it is), `src-tauri`, root manifests. The shell slice owns
   `App.tsx` and `src/shell/`.
-- Add npm dependencies only when needed, with a reason, by editing `apps/desktop-tauri/package.json` and running
+- Add npm dependencies only when needed, with a reason, by editing `apps/web/package.json` and running
   `bun install` at the repo root (shared libraries already chosen: `react-aria-components`, `lucide-react`,
   `@xyflow/react` behind `FlowCanvas`, `react-router`; for markdown use `react-markdown`, for long lists
   `@tanstack/react-virtual`).
@@ -67,9 +69,9 @@ files named in your assignment, and tests next to your code.
 
 - Never commit, push or change git state. Never run the app, a dev server or any window; never call a real AI provider or
   send chat messages to a running engine; tests use fake transports and mocks.
-- Type-check with `bun check -p apps/desktop-tauri/tsconfig.json` (and `-p packages/client/tsconfig.json`,
+- Type-check with `bun check -p apps/web/tsconfig.json` (and `-p packages/client/tsconfig.json`,
   `-p packages/ui/tsconfig.json` when you touch them); never `tsc`. Errors in files that are not yours are other people's
-  work in progress: ignore them. Run your tests with `cd apps/desktop-tauri && bunx vitest run <your files>` and
+  work in progress: ignore them. Run your tests with `cd apps/web && bunx vitest run <your files>` and
   `cd packages/client && bun test`.
 - Secrets never reach the page. Validate input at the boundary; every authenticated action is the engine's to authorize.
 - Explicit errors: never swallow an exception silently. Mark a temporary hack `HACK:` with its reason.

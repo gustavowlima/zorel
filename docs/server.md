@@ -20,7 +20,7 @@ pages: a person is their devices, each with its own key, brought in by a one-tim
 | `ZOREL_LISTEN` | no | Where the server listens. Default `127.0.0.1:4317`; the image uses `0.0.0.0:4317` |
 | `ZOREL_TRUSTED_PROXIES` | no | Comma-separated addresses of your reverse proxies; only their `X-Forwarded-For` is believed |
 | `ZOREL_HOME` | no | The data folder (the image uses `/data`) |
-| `ZOREL_WEB_DIR` | no | Folder with the web build (`apps/desktop-tauri`'s static output, with `index.html`). Set, the server also serves the app to browsers and offers e-mail and password sign-in; absent, none of that exists. Set but wrong, it refuses to start |
+| `ZOREL_WEB_DIR` | no | Folder with the web build: build it with `bun run build:web` and set `ZOREL_WEB_DIR=apps/web/dist` (the folder holds `index.html`). Set, the server also serves the app to browsers and offers e-mail and password sign-in; absent, none of that exists. Set but wrong, it refuses to start |
 | `ZOREL_ALLOWED_ORIGINS` | no | Extra origins a browser may open sockets from (exact, `https://…`; `http://localhost:5173` for development; never `*`). The public URL is always allowed. They can't read responses or change things with the cookie |
 | `ZOREL_FOLDER_ROOTS` | no | Where a project's folder is picked from, separated like `PATH` (`/srv/projects:/home/team/repos`). Default: the home folder. Listing shows only real folders inside them, never hidden folders, links that lead out, or the data folder. A project's folder (picked or cloned into) must be inside them by the same rule, and only owners and admins choose it. `/` is refused |
 

@@ -8,10 +8,14 @@ section is also the release's notes on GitHub.
 
 ### Changed
 
-- The desktop app is the native client (GPUI). The web interface and the Electrobun shell are gone, and the server serves no web page. Features still being brought over from the web app are listed in `specs/022-native-client/parity/web-to-native.md`.
+- **The desktop app moved from the native GPUI client to a Tauri 2 shell with a React interface** (spec 036). The UI is shared: `apps/web` is the application; the shell (`apps/desktop`, Rust only) loads its build and a browser gets the same build from a server-mode engine (`ZOREL_WEB_DIR=apps/web/dist`, spec 037). The shell holds the engine's secret and talks to it with `crates/zorel-wire`; the page asks it over IPC. The GPUI app and the crates only it used (`flow-canvas`, `zorel-model`, `zorel-reactive`, `zorel-markdown`, `vendor/gpui-tray`) were removed on 2026-11-30. New root scripts: `dev:web`, `build:web`, `test:app`, `check:app`; `desktop:check` now gates the Tauri app and the web build; `check:native-ui`, `i18n:native`, `native:*` and `desktop:package` are gone.
+- Desktop releases will be unsigned and without auto-update for now (no code-signing certificates, no update feed): on macOS open a downloaded build with right-click then Open or `xattr -dr com.apple.quarantine`; Windows SmartScreen asks for More info, then Run anyway. The Velopack release job and `install.sh` were removed; a Tauri release job is being added.
+
+- (Superseded by the first entry above.) The desktop app was the native client (GPUI). The web interface and the Electrobun shell are gone, and the server serves no web page. Features still being brought over from the web app are listed in `specs/022-native-client/parity/web-to-native.md`.
 
 ### Removed
 
+- The GPUI desktop client, its Velopack packaging and its one-line installer (see Changed).
 - The `/api/login` link and its cookie (the web interface's sign-in), and the memory approval setting, which was always "undo" and had nothing reading it.
 
 ## [0.6.0] - 2026-11-10

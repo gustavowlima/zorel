@@ -1,5 +1,7 @@
 # Feature Specification: Native Desktop Client
 
+> Status (2026-11-30): superseded by `specs/036-react-tauri-migration/`. The GPUI client this spec describes was removed on 2026-11-30; the desktop is now Tauri 2 + React. Kept as history.
+
 **Feature Branch**: `019-native-desktop`
 
 **Created**: 2026-11-12

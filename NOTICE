@@ -18,11 +18,11 @@ Parts of this project derive from:
 
 - Lobe Icons (https://github.com/lobehub/lobe-icons), MIT License, Copyright LobeHub.
   Used: provider logos (Claude, Codex, opencode, OpenRouter, Ollama) in
-  the web app's src/ui/provider-icon.tsx and apps/desktop/assets/providers, from @lobehub/icons-static-svg 1.102.0.
+  apps/web/public/brand/providers (first drawn for the old web app's provider-icon.tsx), from @lobehub/icons-static-svg 1.102.0.
 
 - Simple Icons (https://github.com/simple-icons/simple-icons), CC0-1.0.
-  Used: connector logos and brand colours in apps/desktop/assets/connectors and
-  apps/desktop/src/screens/settings/connectors.rs, from simple-icons 13.21.0. The brands remain their owners'
+  Used: connector logos and brand colours in apps/web/public/brand/connectors and the app's connector screens
+  (apps/web/src/screens/settings), from simple-icons 13.21.0. The brands remain their owners'
   trademarks.
 
 - shadcn/ui (https://github.com/shadcn-ui/ui), MIT License, Copyright (c) 2023 shadcn.
@@ -30,17 +30,12 @@ Parts of this project derive from:
   dialog.tsx, select.tsx, date-range.tsx).
 
 - Symbols (https://github.com/miguelsolorio/vscode-symbols), MIT License, Copyright (c) 2020-22 Miguel Solorio.
-  Used: the file-type icons in apps/desktop/assets/filetypes (the Files panel's tree and tabs); its licence is
+  Used: the file-type icons in apps/web/public/brand/filetypes (the Files panel's tree and tabs); its licence is
   kept there as LICENSE.symbols.
 
-- GPUI Kit (https://github.com/longbridge/gpui-kit), Apache License 2.0, Copyright Longbridge.
-  Used: the agent skills in .claude/skills/gpui-kit and .claude/skills/gpui-kit-design-guides,
-  copied unchanged. Their guide prose is adapted from GPUI Kit (https://gpui-kit.com/docs/) under
-  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-
 The full license text of every package that ships inside the app is in THIRD_PARTY_LICENSES.md,
-generated when the app is packaged (scripts/third-party-licenses.ts, run by apps/desktop/scripts/package.ts) and placed
-in the engine's folder.
+generated when the app is packaged (scripts/third-party-licenses.ts; the desktop packaging that ran it, apps/desktop/scripts/package.ts, was
+removed with the GPUI client, so the Tauri release job must call it) and placed in the engine's folder.
 
 - Claude Agent SDK (@anthropic-ai/claude-agent-sdk), Copyright Anthropic PBC, all rights reserved.
   Not covered by Zorel's license: its use is subject to Anthropic's legal agreements

@@ -58,3 +58,5 @@
 2026-11-13 | ponytail audit cuts applied (see design-system.md) | user ran /ponytail-audit and approved
 2026-11-17 | authority moved to apps/desktop (DESIGN.md, PRODUCT.md); check:ui and the web primitives removed; tokens edited by hand in theme/tokens.rs | cutover (apps/web deleted)
 2026-11-22 | access request card for full access and allowed sites specified (spec 025) | sandbox blocks must ask for the exact access on the existing card
+2026-11-30 | authority moved to packages/app (DESIGN.md, PRODUCT.md) and packages/ui/src/tokens.css; native ratchets gone, no replacement yet | spec 036 phase 4b cleanup
+2026-11-30 | DESIGN.md and PRODUCT.md moved from packages/app to apps/web (packages/app removed) | UI folded into apps/web

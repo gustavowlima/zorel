@@ -1,21 +1,18 @@
-# Spell check for the desktop client (spec 019; apps/desktop since spec 022's cutover): `bun run native:check` runs typos on apps/desktop only.
-[files]
-extend-exclude = ["apps/desktop/locales/*.json"] # generated from packages/i18n (Portuguese, brand names)
-
+# Spell check for the React app and its shell (spec 036): `typos apps/desktop apps/web packages/client packages/ui crates`.
+# packages/i18n is left out on purpose: pt-BR.ts is Portuguese by design. The old GPUI scope (spec 019, 022) is gone.
 [default.extend-words]
 canva = "canva" # Canva, the design tool (a connector), not a misspelt "canvas"
-# Portuguese stems and words the first run matches on purpose (the keyword table in crates/zorel-model/src/onboarding.rs)
-# and the Portuguese test inputs that use them: they are the user's words, not misspellings.
+# Portuguese stems and words the app matches on purpose (the keyword table in apps/web/src/screens/onboarding/rules.ts)
+# and the Portuguese test inputs and UI strings that use them: they are the user's words, not misspellings.
 atend = "atend"
 clientes = "clientes"
-Cliente = "Cliente" # Portuguese "customer" in a Google Calendar/Connectors string
-cliente = "cliente"
 continuem = "continuem" # Portuguese "let them continue", in the trace's Continue card message
-erro = "erro" # Portuguese "error" in a trace label and the desktop design notes
+erro = "erro" # Portuguese "error", in a trace label and the design notes
 fale = "fale" # Portuguese "talk to", in a composer test input
-fo = "fo"
 numer = "numer"
-processos = "processos" # Portuguese "processes", in the visual scripts' Settings section names
-Responde = "Responde" # Portuguese "answers" (imperative), in the seed script's agent instructions
 schedul = "schedul"
 summar = "summar"
+itens = "itens" # Portuguese "items", in the agenda's messages
+limite = "limite" # Portuguese "limit", in the sidebar foot
+Termine = "Termine" # Portuguese "finish" (imperative), in the agenda's messages
+pn = "pn" # the chat panels' CSS class prefix (panels.css), not "on"

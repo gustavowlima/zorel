@@ -1,5 +1,7 @@
 # 036 phase 2 — cross-slice integration notes
 
+> Path note (2026-11-30): `apps/desktop-tauri` is now `apps/desktop`, which holds only the Rust shell (`src-tauri`). The React UI first moved to `packages/app` and was then folded into `apps/web` the same day, so `apps/web` is the application (screens, shell, state, components, platform; `DESIGN.md`, `PRODUCT.md`); `packages/app` no longer exists. `build:web` writes `apps/web/dist` (it was `dist-web`), the Tauri window loads it, and the old `main-web.tsx` is `apps/web/src/main.tsx`. Paths below that say `packages/app` mean `apps/web`; the Tauri platform file is `apps/web/src/platform/tauri.ts` (it was `apps/desktop/src/platform-tauri.ts`). Entries keep their dated wording.
+
 Collected from the slices' final reports; resolved when all slices are in (owner of each item in brackets).
 
 ## Agents slice (done 2026-11-30)
@@ -54,7 +56,7 @@ Decisions it made (review):
   footnotes, tables and images stay as source so saving never drops them.
 - **Map: hand-written SVG, not `FlowCanvas`** (no node click/selection, per-point look, dashed bridges or force layout in
   FlowCanvas); the GPUI force simulation was ported unchanged.
-- Dependencies added to `apps/desktop-tauri`: `@tiptap/*` (react, core, pm, starter-kit, link, code, list-item),
+- Dependencies added to `apps/desktop-tauri` (now `apps/web`): `@tiptap/*` (react, core, pm, starter-kit, link, code, list-item),
   `mdast-util-from-markdown`, four `micromark-extension-gfm-*`, four `mdast-util-gfm-*`, `@types/mdast`, and
   `react-aria-components` imported directly (same version as `packages/ui`; the screen uses Tabs and Menu primitives).
 
@@ -313,12 +315,11 @@ Needed by the React app for the web (spec 036 phase 5): fetch with `x-zorel-csrf
 
 ## UI split for the web, D10 (done 2026-11-30)
 
-`apps/desktop-tauri/src/platform/` (`types.ts` Platform interface with `call`, `openChannel`, `supports(feature)` and `UnsupportedError`; `tauri.ts`;
+`apps/web/src/platform/` (`types.ts` Platform interface with `call`, `openChannel`, `supports(feature)` and `UnsupportedError`; the Tauri implementation is `apps/web/src/platform/tauri.ts`;
 `web.ts` mapping every command the UI calls to a browser implementation; `index.ts` with `setPlatform`). The seam files go through `platform`;
-`tauri-transport.ts` is now `platform-transport.ts` and `tauriSocketBridge` is `platformSocketBridge`; a test fails if a file outside `src/platform`
-imports `@tauri-apps`. `packages/client/src/web-transport.ts`: fetch with same-origin credentials and `x-zorel-csrf: 1` on non-GET, 401 to `/login`,
+`tauri-transport.ts` is now `platform-transport.ts` and `tauriSocketBridge` is `platformSocketBridge`; a test (`apps/web/src/no-tauri-import.test.ts`) fails if any file in `apps/web` mentions `@tauri-apps`. `packages/client/src/web-transport.ts`: fetch with same-origin credentials and `x-zorel-csrf: 1` on non-GET, 401 to `/login`,
 the RPC JSON envelope by hand (parity with `rpc.rs`), one socket to `/rpc` with acks, reconnect with backoff, a ping every 20 s. Controls the web
-cannot do are disabled or hidden with a reason; entry `src/main-web.tsx` + `index.web.html`, `bun run build:web` into `dist-web` (set ZOREL_WEB_DIR to it).
+cannot do are disabled or hidden with a reason; entry `apps/web/src/main.tsx` + `apps/web/index.html`, `bun run build:web` into `apps/web/dist` (set `ZOREL_WEB_DIR=apps/web/dist`).
 742 Vitest in 97 files, 78 in `packages/client`, both builds. Web cannot: open at login, keep awake, updates, tray, places, pairing another device,
 native folder picker (typed path), read a skill's file from this computer, computer-app icons, the system notification settings page; "Open original"
 becomes a download.
@@ -329,7 +330,7 @@ The engine's CSP already has `img-src 'self' data: blob:` (the agent's CSP conce
 
 ## End-user validation of the web build against a real server-mode engine (2026-11-30)
 
-Throwaway engine (`ZOREL_SERVER=1`, temp `ZOREL_HOME`, `ZOREL_WEB_DIR=dist-web`, Ollama pointed at a closed port), driven by headless Chromium:
+Throwaway engine (`ZOREL_SERVER=1`, temp `ZOREL_HOME`, `ZOREL_WEB_DIR=apps/web/dist`, Ollama pointed at a closed port), driven by headless Chromium:
 owner sign-up through `/join`, every route, a chat send from Home, the tasks board, all settings sections, an agent page, a new routine, devices and
 logout. What worked: sign-up and sign-in, 11 routes, the chat flow (user bubble with the `@Duda` chip, reply row with "1 call, 1 error", the failure card
 with "Use another model" and "Try again", the sidebar status line), the tasks board scrolling as one row with filters pinned, every browser sign-in listed

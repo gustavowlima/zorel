@@ -3,3 +3,5 @@
 2026-11-10 | server/mobile design decisions recorded (auth, devices, push relay, browser stream) | user answers after research
 2026-11-11 | Better Auth chosen for the team server's identity core | user decision after comparison and spike
 2026-11-17 | the native client is the only interface; stack and CI lines updated | cutover (spec 022 Phase 6)
+2026-11-30 | stack and CI lines: Tauri + React replaces GPUI; Velopack release job removed | spec 036 phase 4b cleanup
+2026-11-30 | stack line: whole UI in apps/web, Rust shell alone in apps/desktop; packages/app removed | UI folded into apps/web

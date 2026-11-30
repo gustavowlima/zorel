@@ -1,7 +1,7 @@
 # Contributing to Zorel
 
 Thanks for wanting to help. Zorel is a local app where AI agents work on your projects: a Bun server (Effect, SQLite),
-a native desktop app (Rust, GPUI), and the coding-agent CLIs people already use (Claude Code, Codex,
+a desktop app (a Tauri 2 shell around a React interface, also served to browsers in server mode), and the coding-agent CLIs people already use (Claude Code, Codex,
 OpenCode, Gemini CLI). This guide gets you from clone to pull request.
 
 ## Setup
@@ -13,7 +13,7 @@ and at least one harness signed in (`claude auth login` is the quickest).
 git clone https://github.com/gustavowlima/zorel.git
 cd zorel
 bun install
-bun run dev        # the desktop app from source; it starts the server itself
+bun run dev        # the Tauri desktop app from source; the shell starts the server itself
 ```
 
 Handy environment variables:
@@ -31,9 +31,9 @@ Handy environment variables:
 bun run typecheck
 bun run lint
 bun run test
-bun run check:i18n   # every string a person reads is in the catalog
-bun run desktop:check  # the desktop app: fmt, clippy, typos, cargo deny, and its size ratchet
-cargo test -p zorel-native --lib  # the desktop app's unit and UI tests
+bun run test:app     # Vitest in apps/web (the React UI)
+bun run check:app    # type-check web, client and ui (bun check -p, never tsc)
+bun run desktop:check  # the whole desktop gate: cargo fmt, clippy and test, check:app, test:app, build:web
 bun apps/server/bench/memory-recall.bench.ts 1000 --check
 ```
 
@@ -46,12 +46,19 @@ in the server comes with a test. For UI changes, attach a screenshot.
 apps/
   server/     Bun + Effect: HTTP/RPC API, SQLite (Drizzle), turns, engines (CLIs, ACP, APIs), MCP gateway,
               memory and knowledge, routines, the agents' browser
-  desktop/    the desktop app (Rust, GPUI): the only interface; it starts the server as a child process,
-              talks to it over HTTP and RPC, and carries the updates and install.sh
+  web/        the application: all the React UI (screens, shell, state, components, platform), with DESIGN.md and
+              PRODUCT.md. Its build (bun run build:web, apps/web/dist) is loaded by the desktop window and served to
+              browsers by the server (ZOREL_WEB_DIR=apps/web/dist)
+  desktop/    the Tauri 2 shell, Rust only (src-tauri): window, tray; it starts the server as a child process and
+              holds its secret (the page asks it over IPC). No UI code. Read apps/desktop/AGENTS.md
+  mobile/     the Expo phone app; relay/ the relay for reaching it
   site/       zorel.dev, a static page
-crates/       the desktop app's pure core, with no GPUI: wire client, models, signals, markdown, flow canvas
+crates/
+  zorel-wire/ the shell's client for the server (HTTP, RPC, sockets, device sessions, keychain)
 packages/
-  contracts/  The API contract (Effect Schema), shared by the server and the desktop app
+  contracts/  The API contract (Effect Schema), shared by the server and the clients
+  client/     @zorel/client: the engine's typed calls for a UI (Effect lives only here)
+  ui/         @zorel/ui: design tokens (tokens.css) and React Aria components
   i18n/       The string catalog
 docs/         ARCHITECTURE.md: decisions, the target architecture and the phases
 .agent/       Engineering memory: read .agent/memory/index.md before a task, update it after
@@ -60,15 +67,19 @@ docs/         ARCHITECTURE.md: decisions, the target architecture and the phases
 ## Conventions
 
 - **Language.** Code, comments, commits, pull requests, docs and prompts are in English. UI text goes through
-  `t()` and the catalog in `packages/i18n`.
+  `t()` and the catalog in `packages/i18n`, or a screen's own `messages.ts`.
 - **macOS, Linux and Windows.** Every feature works on the three: use `path.join` for paths, no shell-specific
   commands, and a test for anything that parses system output.
 - **Small and direct.** The simple version that works over infrastructure for cases that don't exist yet.
   Comments say why, not what.
 - **Dependencies** need a reason in the pull request, and a version published at least two weeks ago.
-- **Design system.** Views use the components in `apps/desktop/src/ui` and the theme tokens
-  (`apps/desktop/DESIGN.md`); `check:native-ui` refuses sizes written by hand (the scales are in `ui/space`,
-  `theme/tokens`, `layout`, `face` and `icon`).
+- **Design system.** Screens use the components in `@zorel/ui` and the tokens in `packages/ui/src/tokens.css`
+  (rules in `apps/web/DESIGN.md`); no literal colors or sizes in screens. No script enforces this yet, so
+  reviewers check it. Screens never import `@zorel/contracts` or `@tauri-apps` (only `apps/web/src/platform/tauri.ts` may import `@tauri-apps`), and `effect` is used only in
+  `packages/client` (tests enforce the imports).
+- **Installing a build.** Desktop releases are unsigned and do not auto-update for now (no certificates, no update
+  feed). On macOS right-click the app and choose Open, or run `xattr -dr com.apple.quarantine <app>`; on Windows
+  choose More info, then Run anyway in SmartScreen; Linux needs nothing. A new version is a new download.
 - **Commits** are small and focused, with a message in the imperative ("Add …", "Fix …").
 
 ## Pull requests

@@ -201,3 +201,4 @@
 2026-11-26 | chain.ts extraction, atomic chain writes, server-built trace rows/why, ChainStop union, pass helpers in contracts | code-quality review of spec 035
 2026-11-26 | Codex commands/edits decided by shared policy.ts (approvalPolicy untrusted); load+restart test | spec 035 phase 4; Codex's model chose what to ask
 2026-11-30 | server mode may serve the web build and sign browsers in by e-mail+password (cookie session, browser = device); desktop mode unchanged | owner decision, spec 037 (reverses spec 022 D11 for server mode only)
+2026-11-30 | web build path is apps/web/dist (bun run build:web), not apps/desktop-tauri's output | spec 036 phase 4b rename
