@@ -72,9 +72,9 @@ Zorel never reads or stores a CLI's OAuth login. CLIs run without saved sessions
 
 ## Install
 
-The Tauri desktop app has no published release yet; the old one-line installer and the Velopack packages belonged to the previous (native) client and were removed on 2026-11-30. Releases of the Tauri app will be **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), and **auto-update is off**: with no update feed the app reports that none is configured, so a new version is a new download. Until a release is published, run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
+Download the desktop app from the [latest GitHub release](https://github.com/gustavowlima/zorel/releases/latest): a `.dmg` for macOS (Apple Silicon), an NSIS `.exe` installer for Windows, and a `.deb` or `.AppImage` for Linux. Releases are **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), and **auto-update is off**: with no update feed the app reports that none is configured, so a new version is a new download. You can also run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
 
-Opening an unsigned build once it exists:
+Opening an unsigned build:
 
 - **macOS:** the build carries an ad-hoc signature, so it runs on Apple Silicon, but Gatekeeper warns about a downloaded app. Either right-click the app and choose Open (then Open again), or run `xattr -dr com.apple.quarantine /Applications/Zorel.app` once.
 - **Windows:** SmartScreen shows "Windows protected your PC". Choose More info, then Run anyway.
@@ -126,7 +126,7 @@ Architecture, decisions and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs `bun run desktop:check` (the Tauri shell, the React app and the web build) on macOS, Windows and Linux. A `v*` tag builds the server image and the Linux server bundles and attaches them to a GitHub release. The desktop release is unsigned (no code-signing certificates for now) and without auto-update; its CI job is being added separately. An updater feed (a free minisign key from `tauri signer generate`) is optional and later. The previous Velopack release job was removed.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs the Tauri shell's Rust checks (fmt, clippy, tests) on macOS, Windows and Linux, and the React app's checks, tests and web build once on Linux (`bun run desktop:check` runs all of it locally). A `v*` tag builds the server image, the Linux server bundles and the desktop bundles (ci.yml `desktop-release`) and attaches them to a GitHub release. The desktop release is unsigned (no code-signing certificates for now) and without auto-update. An updater feed (a free minisign key from `tauri signer generate`) is optional and later. The previous Velopack release job was removed.
 
 ## Contributing
 

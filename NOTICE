@@ -34,8 +34,8 @@ Parts of this project derive from:
   kept there as LICENSE.symbols.
 
 The full license text of every package that ships inside the app is in THIRD_PARTY_LICENSES.md,
-generated when the app is packaged (scripts/third-party-licenses.ts; the desktop packaging that ran it, apps/desktop/scripts/package.ts, was
-removed with the GPUI client, so the Tauri release job must call it) and placed in the engine's folder.
+generated when the app is packaged (scripts/third-party-licenses.ts, run by apps/desktop/scripts/stage-engine.ts
+during `bun run desktop:build`) and placed in the engine's folder.
 
 - Claude Agent SDK (@anthropic-ai/claude-agent-sdk), Copyright Anthropic PBC, all rights reserved.
   Not covered by Zorel's license: its use is subject to Anthropic's legal agreements

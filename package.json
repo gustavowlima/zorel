@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "cd apps/desktop && bun run dev",
     "test": "bun test apps/server apps/mobile apps/relay packages/contracts packages/i18n packages/client packages/ui scripts",
-    "typecheck": "tsc -p apps/server",
+    "typecheck": "bun check -p apps/server/tsconfig.json && bun check -p apps/mobile/tsconfig.json && bun check -p apps/relay/tsconfig.json && bun check -p packages/contracts/tsconfig.json",
     "lint": "biome lint",
     "schema": "bun packages/contracts/scripts/export-schema.ts",
     "dev:web": "cd apps/web && bun run dev",

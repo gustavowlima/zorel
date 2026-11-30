@@ -1,7 +1,7 @@
 // THIRD_PARTY_LICENSES.md: the license of every package that ships inside the app (the server binary, with the packages
 // it pulls in) in full, as their licenses ask of copies we distribute. An Apache-2.0 package's NOTICE goes along too.
 // Development tools are left out: nothing of them ships.
-//   bun scripts/third-party-licenses.ts <out.md>      (the desktop package, apps/desktop/scripts/package.ts, writes it next to the engine)
+//   bun scripts/third-party-licenses.ts <out.md>      (apps/desktop/scripts/stage-engine.ts writes it next to the staged engine)
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
