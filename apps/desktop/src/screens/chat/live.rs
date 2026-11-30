@@ -85,6 +85,13 @@ impl LiveReply {
 
 impl Render for LiveReply {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl LiveReply {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         bind::rendered("live");
         let shown = self.signals.shown.get();
         self.feed.live_row(&self.turn, shown, window, cx)

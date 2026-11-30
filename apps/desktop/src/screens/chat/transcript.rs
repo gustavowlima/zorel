@@ -18,7 +18,14 @@ impl Transcript {
 }
 
 impl Render for Transcript {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Transcript {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement + use<> {
         bind::rendered("transcript");
         let (feed, views) = (self.feed.clone(), self.views.clone());
         MessageScroller::new(self.id.clone(), feed.scroller.clone(), move |ix, window, cx| {

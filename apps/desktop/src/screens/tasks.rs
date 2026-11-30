@@ -119,7 +119,14 @@ struct Dragged {
 }
 
 impl Render for Dragged {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.paint(window, cx))
+    }
+}
+
+impl Dragged {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn paint(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
         layout::card(p)
             .w(px(BOARD_COL_W))
@@ -436,6 +443,8 @@ impl Tasks {
         let column = div()
             .w_full()
             .when(!board, |d| d.max_w(px(layout::PAGE_W)).mx_auto())
+            // The board fills the window: its columns scroll inside it, so the filters stay where they are.
+            .when(board, |d| d.h_full())
             .px(px(space::X6))
             .py(px(space::X8))
             .flex()
@@ -697,6 +706,9 @@ impl Tasks {
                     .id(id)
                     .flex_none()
                     .w(px(BOARD_COL_W))
+                    .h_full()
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap(px(space::X2))
@@ -800,20 +812,27 @@ impl Tasks {
                 .text_color(p.text_muted)
                 .child(t!("tasks.dropRefused").into_owned())
         });
+        // The board takes the height left under the filters: the row scrolls sideways, each column scrolls down.
         div()
             .flex()
             .flex_col()
+            .flex_1()
+            .min_h_0()
             .gap(px(space::X2))
             .children(hint)
             .child(
-                div().id("tasks-board").w_full().overflow_x_scroll().child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(space::X3))
-                        .pb(px(space::X2))
-                        .children(columns),
-                ),
+                // The row is the scroller itself (as the browser's tab strip is): its columns are wider than it.
+                div()
+                    .id("tasks-board")
+                    .flex()
+                    .items_stretch()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .gap(px(space::X3))
+                    .pb(px(space::X2))
+                    .overflow_x_scroll()
+                    .children(columns),
             )
             .into_any_element()
     }

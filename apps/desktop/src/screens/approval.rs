@@ -271,6 +271,13 @@ pub fn details(a: &Approval, name: &str, window: &mut Window, cx: &mut App) -> E
 
 impl Render for Details {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Details {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
         let head = match self.kind {
             // The prototype's command: one slim mono line with the command itself (the engine holds it in the args).

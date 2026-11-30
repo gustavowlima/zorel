@@ -99,6 +99,13 @@ fn mid_turn(s: f32) -> bool {
 
 impl Render for Mark {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Mark {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let still = cx.reduce_motion();
         let color = crate::theme::palette(window).text;
         let t = if still { DRAWN + 10. } else { self.age() };

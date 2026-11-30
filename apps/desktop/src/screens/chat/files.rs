@@ -189,7 +189,14 @@ pub struct Dragged(pub Vec<String>);
 struct DragGhost(String);
 
 impl Render for DragGhost {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl DragGhost {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
         div()
             .px(px(space::X2))
