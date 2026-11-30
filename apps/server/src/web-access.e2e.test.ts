@@ -1,0 +1,418 @@
+// Web access on a team server (spec 037), end to end: the real HTTP server with a web build folder. Static files and
+// their limits, the browser's one-time-code sign-in and its cookie, CSRF, the Origin allow-list on HTTP and on socket
+// upgrades, logout and revocation. A real listener on a free port; no engine, no provider.
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test"
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { BunHttpServer } from "@effect/platform-bun"
+import { Cause, Effect, Fiber, Layer, Stream } from "effect"
+import { HttpRouter } from "effect/http"
+import { Actor } from "./access.ts"
+import { Accounts } from "./accounts.ts"
+import { Audit } from "./audit.ts"
+import { addPerson, makeAuth, migrateAuth, type ZorelAuth } from "./auth.ts"
+import { BrowserService } from "./browser.ts"
+import { DataDir, DbPath } from "./chat.ts"
+import { Store } from "./db.ts"
+import { type ServerIdentity, serverIdentity } from "./devices.ts"
+import { Engines } from "./engines.ts"
+import { AppLive } from "./main.ts"
+import { issueCode } from "./pairing.ts"
+import { Pricing } from "./pricing.ts"
+import { Runtime } from "./runtime.ts"
+import { Secrets } from "./secrets.ts"
+import { serverModeFrom } from "./server-mode.ts"
+import { serverRoutes } from "./server-routes.ts"
+import { Tools } from "./tools.ts"
+import { Workspace } from "./workspace.ts"
+
+setDefaultTimeout(60_000) // each sign-in is a real scrypt hash
+const free = () => {
+  const s = Bun.serve({ port: 0, fetch: () => new Response("") })
+  const p = s.port as number
+  void s.stop(true)
+  return p
+}
+const port = free()
+const base = `http://localhost:${port}`
+const dir = mkdtempSync(join(tmpdir(), "zorel-web-"))
+const webDir = join(dir, "web")
+const dbPath = join(dir, "zorel.db")
+const mode = () => serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}`, ZOREL_WEB_DIR: webDir, ZOREL_ALLOWED_ORIGINS: "http://localhost:5173", ZOREL_TRUSTED_PROXIES: "127.0.0.1,::1,::ffff:127.0.0.1" })!
+let a: ZorelAuth
+let identity: ServerIdentity
+let stop = () => Promise.resolve()
+const NoEngines = Layer.succeed(Engines, { run: () => Stream.empty } as never)
+
+beforeAll(async () => {
+  mkdirSync(join(webDir, "assets"), { recursive: true })
+  writeFileSync(join(webDir, "index.html"), '<!doctype html><title>app</title><script type="module" src="/assets/index-AbCdEf12.js"></script>')
+  writeFileSync(join(webDir, "assets", "index-AbCdEf12.js"), "console.log(1)")
+  writeFileSync(join(webDir, "assets", "style.css"), "a{}")
+  writeFileSync(join(webDir, ".env"), "SECRET=1")
+  writeFileSync(join(dir, "secret.txt"), "outside the web folder")
+  symlinkSync(join(dir, "secret.txt"), join(webDir, "link.txt"))
+  const m = mode()
+  a = makeAuth({ dbPath, secret: "t".repeat(43), mode: m })
+  identity = await serverIdentity(undefined, async () => {})
+  await migrateAuth(a)
+  const store = Store.layer(dbPath)
+  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(NoEngines, Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(dbPath))
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const server = AppLive(serverRoutes(m, a, identity)).pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port, hostname: "127.0.0.1" })))
+  let failed = ""
+  const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
+  stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
+  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/server`).catch(() => null)); i++) await Bun.sleep(20)
+  if (failed) throw new Error(failed)
+}, 20_000)
+afterAll(() => stop())
+
+const ORIGIN = { origin: base }
+const PW = "correct-horse-staple-7"
+let hits = 0
+// Every request comes from its own "address" (the server trusts the loopback proxy's X-Forwarded-For here), so the
+// per-address limits only meet the tests that mean to.
+const ip = () => `10.1.${Math.floor(++hits / 250)}.${hits % 250}`
+const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = ORIGIN, from = ip()) =>
+  fetch(`${base}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": from, ...headers }, body: new URLSearchParams(fields) })
+const alertOf = async (res: Response) => /role="alert">([^<]*)</.exec(await res.text())?.[1]
+// What a browser holds after a sign-in: the cookie it was given, and the headers it would send with it.
+function jarOf(res: Response) {
+  const set = res.headers.get("set-cookie") ?? ""
+  const cookie = set.split(";")[0] ?? ""
+  return { res, set, cookie, jar: { cookie, ...ORIGIN } as Record<string, string>, change: { cookie, ...ORIGIN, "x-zorel-csrf": "1" } as Record<string, string> }
+}
+const joinWith = async (code: string, person: string, email: string, password = PW) => jarOf(await post("/join", { code, person, email, password }))
+const signIn = async (email: string, password = PW, from = ip()) => jarOf(await post("/login", { email, password }, ORIGIN, from))
+const ownerCode = () => issueCode(a.db, { role: "owner" }, 60 * 60 * 1000).code
+const inviteCode = (role: "member" | "admin" = "member", email?: string) => issueCode(a.db, { role }, 60 * 60 * 1000, undefined, email).code
+const api = (path: string, headers: Record<string, string>, method = "GET", body?: unknown) =>
+  fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+const idOf = async (who: { jar: Record<string, string> }) => ((await (await api("/api/web/session", who.jar)).json()) as { id: string }).id
+const audited = (action: string) => (a.db.query("SELECT COUNT(*) AS n FROM audit_events WHERE action = ?").get(action) as { n: number }).n
+const hold = (path: string, headers: Record<string, string>) => {
+  const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers } as unknown as string[])
+  const opened = new Promise<boolean>((resolve) => {
+    ws.onopen = () => resolve(true)
+    ws.onerror = () => resolve(false)
+  })
+  const closed = new Promise<number>((resolve) => (ws.onclose = (e) => resolve(e.code)))
+  return { opened, closed, within: (ms = 2000) => Promise.race([closed, Bun.sleep(ms).then(() => "open" as const)]), close: () => ws.close() }
+}
+const raw = async (request: string) => {
+  let text = ""
+  const done = Promise.withResolvers<void>()
+  const s = await Bun.connect({
+    hostname: "127.0.0.1",
+    port,
+    socket: {
+      open: (c) => void c.write(request),
+      data: (_, d) => void (text += d.toString()),
+      close: () => done.resolve(),
+      error: () => done.resolve()
+    }
+  })
+  setTimeout(() => s.end(), 1000)
+  await done.promise
+  return text
+}
+// A session's stored times, moved into the past (the column's type is whatever Better Auth keeps).
+const age = (sessionUserId: string, col: "expiresAt" | "createdAt", ms: number) => {
+  const row = a.db.query(`SELECT ${col} AS v FROM auth_sessions WHERE userId = ?`).get(sessionUserId) as { v: number | string }
+  const to = Date.now() - ms
+  a.db.query(`UPDATE auth_sessions SET ${col} = ? WHERE userId = ?`).run(typeof row.v === "number" ? to : new Date(to).toISOString(), sessionUserId)
+}
+
+test("static: the build with its types, cache rules and security headers; the SPA falls back; the API never does", async () => {
+  const index = await fetch(`${base}/`)
+  expect(index.status).toBe(200)
+  expect(index.headers.get("content-type")).toBe("text/html;charset=utf-8")
+  expect(index.headers.get("cache-control")).toBe("no-cache")
+  const csp = index.headers.get("content-security-policy")!
+  expect(csp).toContain("script-src 'self'")
+  expect(csp).toContain("frame-ancestors 'none'")
+  expect(csp).toContain(`connect-src 'self' ${base} ws://localhost:${port}`)
+  expect(csp).not.toContain("*")
+  expect(index.headers.get("x-content-type-options")).toBe("nosniff")
+  expect(index.headers.get("referrer-policy")).toBe("no-referrer")
+  expect(index.headers.get("x-frame-options")).toBe("DENY")
+  expect(await index.text()).toContain("<title>app</title>")
+
+  const js = await fetch(`${base}/assets/index-AbCdEf12.js`)
+  expect(js.headers.get("content-type")).toBe("text/javascript;charset=utf-8")
+  expect(js.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+  const css = await fetch(`${base}/assets/style.css`)
+  expect(css.headers.get("content-type")).toBe("text/css;charset=utf-8")
+  expect(css.headers.get("cache-control")).toBe("no-cache") // not hashed: always revalidated
+
+  const route = await fetch(`${base}/chat/abc123`) // a route of the app opened on reload
+  expect(route.status).toBe(200)
+  expect(await route.text()).toContain("<title>app</title>")
+  expect((await fetch(`${base}/assets/missing-AbCdEf12.js`)).status).toBe(404) // a file with an extension is never the page
+  expect((await fetch(`${base}/api/nothing`)).status).toBe(401) // the API needs a sign-in, whatever the path
+  expect((await fetch(`${base}/api/server`)).status).toBe(200) // …and what's open stays open
+})
+
+test("static: no path leaves the folder (dots, encodings, NUL, backslash, hidden files, links pointing out)", async () => {
+  for (const path of ["/%2e%2e/secret.txt", "/..%2fsecret.txt", "/%2e%2e%2fsecret.txt", "/assets/%2e%2e/%2e%2e/secret.txt", "/%252e%252e/secret.txt", "/assets/..%5c..%5csecret.txt", "/%00", "/.env", "/%2eenv", "/link.txt", "/.git/config"]) {
+    const res = await fetch(`${base}${path}`)
+    const body = await res.text()
+    expect(body, path).not.toContain("outside the web folder")
+    expect(body, path).not.toContain("SECRET=1")
+    expect(res.status === 200 ? body.includes("<title>app</title>") : [404, 400].includes(res.status), path).toBe(true) // the page itself or nothing
+  }
+  // The literal dot segments, which fetch would tidy away.
+  const literal = await raw(`GET /../secret.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`)
+  expect(literal).not.toContain("outside the web folder")
+  const deep = await raw(`GET /assets/../../secret.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`)
+  expect(deep).not.toContain("outside the web folder")
+})
+
+test("join: no open registration; an invitation, a name, an address and a strong password; one use; bound to an address", async () => {
+  for (const kind of ["login", "join", "reset"]) {
+    const page = await fetch(`${base}/${kind}`)
+    expect(page.status).toBe(200)
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'")
+    expect(page.headers.get("cache-control")).toBe("no-store")
+  }
+  expect(await (await fetch(`${base}/login`)).text()).toContain('action="/login"')
+  expect((await fetch(`${base}/api/auth/sign-up/email`, { method: "POST", headers: { ...ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ name: "E", email: "e@x.test", password: PW }) })).status).toBe(401) // Better Auth's routes aren't mounted
+  expect((await post("/join", { code: "AAAA-AAAA-AAAA", person: "Eve", email: "eve@x.test", password: PW })).status).toBe(401) // nothing to redeem
+  expect(await fetch(`${base}/api/server`).then((r) => r.json())).toMatchObject({ needsOwner: true })
+
+  const code = ownerCode()
+  expect((await post("/join", { code, person: "Owner", email: "owner@x.test", password: PW }, {})).status).toBe(403) // a browser always sends an Origin
+  expect((await post("/join", { code, person: "Owner", email: "owner@x.test", password: PW }, { origin: "https://evil.example" })).status).toBe(403)
+  expect(await alertOf(await post("/join", { code, person: "", email: "owner@x.test", password: PW }))).toContain("name")
+  expect(await alertOf(await post("/join", { code, person: "Owner", email: "not-an-address", password: PW }))).toContain("valid e-mail")
+  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "short" }))).toContain("at least 12")
+  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "password1234" }))).toContain("too common")
+  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "owner@x.test-owner" }))).toContain("e-mail")
+  const owner = await joinWith(code, "Owner", "Owner@X.test") // none of those spent the code
+  expect(owner.res.status).toBe(303)
+  expect(owner.res.headers.get("location")).toBe("/")
+  expect(owner.set).toContain("HttpOnly")
+  expect(owner.set).toContain("SameSite=Strict")
+  expect(owner.set).toContain("Path=/")
+  expect(owner.set).toContain("Max-Age=604800")
+  expect(owner.set).not.toContain("Secure") // plain http on this machine only; https adds Secure and the __Host- name
+  expect(owner.set).not.toContain("Domain")
+  expect(owner.cookie.startsWith("zorel_session=")).toBe(true)
+  expect((await post("/join", { code, person: "Again", email: "again@x.test", password: PW })).status).toBe(401) // once
+  expect(await fetch(`${base}/api/server`).then((r) => r.json())).toMatchObject({ needsOwner: false })
+  const email = (a.db.query("SELECT email FROM auth_users WHERE name = 'Owner'").get() as { email: string }).email
+  expect(email).toBe("owner@x.test") // lower case, a real address, no placeholder
+  expect((a.db.query("SELECT password FROM auth_accounts WHERE providerId = 'credential'").get() as { password: string }).password).not.toContain(PW) // hashed
+
+  const me = await api("/api/web/session", owner.jar)
+  expect(await me.json()).toMatchObject({ name: "Owner", role: "owner", via: "web" })
+  expect(me.headers.get("cache-control")).toBe("no-store")
+  expect((await api("/api/web/session", {})).status).toBe(401) // no cookie: the page shows /login
+  expect((await api("/api/team", owner.jar)).status).toBe(200) // the team routes read the cookie too
+  expect((await api("/api/projects", { cookie: "zorel_session=forged" })).status).toBe(401)
+  expect((await api("/api/projects", { cookie: "better-auth.session_token=x", ...ORIGIN })).status).toBe(401) // ambient cookies mean nothing
+
+  // An invitation made for one address refuses another, without being spent.
+  const made = await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "Bia@X.test" })
+  const bound = ((await made.json()) as { code: string }).code
+  expect(await alertOf(await post("/join", { code: bound, person: "Bia", email: "other@x.test", password: PW }))).toContain("another address")
+  expect((await joinWith(bound, "Bia", "bia@x.test")).res.status).toBe(303)
+  expect((await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "nope" })).status).toBe(400)
+})
+
+test("sign-in: right and wrong password look the same; a lock keyed on the typed e-mail; a success releases it; failures are audited", async () => {
+  const bia = await signIn("bia@x.test")
+  expect(bia.res.status).toBe(303)
+  expect(await idOf(bia)).toBeTruthy()
+  const wrong = await post("/login", { email: "bia@x.test", password: "not-the-password-1" })
+  const unknown = await post("/login", { email: "nobody@x.test", password: "not-the-password-1" })
+  expect([wrong.status, unknown.status]).toEqual([401, 401])
+  expect(await alertOf(wrong)).toBe(await alertOf(unknown)) // the same words for an unknown e-mail and a wrong password
+  expect(wrong.headers.get("set-cookie")).toBeNull()
+  expect((await post("/login", { email: "bia@x.test", password: "x".repeat(500) })).status).toBe(401) // too long is only wrong
+
+  // Typos don't lock out the real person: a success releases the count.
+  for (let i = 0; i < 3; i++) await post("/login", { email: "bia@x.test", password: "typo-typo-typo" })
+  expect((await signIn("bia@x.test")).res.status).toBe(303)
+  for (let i = 0; i < 4; i++) await post("/login", { email: "bia@x.test", password: "typo-typo-typo" })
+  expect((await signIn("bia@x.test")).res.status).toBe(303)
+
+  // Past the free tries the e-mail is locked, even for the right password, and a made-up e-mail locks the same way.
+  const before = audited("web.sign_in_failed")
+  let last = 0
+  for (let i = 0; i < 6; i++) last = (await post("/login", { email: "bia@x.test", password: "typo-typo-typo" })).status
+  expect(last).toBe(429)
+  expect((await signIn("bia@x.test")).res.status).toBe(429)
+  for (let i = 0; i < 6; i++) last = (await post("/login", { email: "ghost@x.test", password: "typo-typo-typo" })).status
+  expect(last).toBe(429)
+  expect((await signIn("owner@x.test")).res.status).toBe(303) // other people unaffected
+  expect(audited("web.sign_in_failed")).toBeGreaterThan(before)
+  expect(audited("web.locked")).toBe(2)
+  expect(JSON.stringify(a.db.query("SELECT * FROM audit_events WHERE action LIKE 'web.%'").all())).not.toContain("typo-typo-typo") // never a password, never the e-mail
+
+  // One address trying many e-mails is locked by its own count (X-Forwarded-For believed only from the trusted proxy).
+  const same = ip()
+  for (let i = 0; i < 24; i++) last = (await post("/login", { email: `g${i}@x.test`, password: "typo-typo-typo" }, ORIGIN, same)).status
+  expect(last).toBe(429)
+  expect((await signIn("owner@x.test", PW, ip())).res.status).toBe(303) // another address is fine
+})
+
+test("reset code: an admin makes it, it sets the password, ends every session, and gives a device-only person an e-mail", async () => {
+  const owner = await signIn("owner@x.test")
+  const bia = await signIn("bia@x.test", PW, ip()).catch(() => undefined)
+  // Bia's e-mail is locked from the test above: she resets through a code, which also clears nothing but her password.
+  const biaId = (a.db.query("SELECT id FROM auth_users WHERE email = 'bia@x.test'").get() as { id: string }).id
+  const code = ((await (await api(`/api/team/members/${biaId}/code`, owner.change, "POST", {})).json()) as { code: string }).code
+  expect((await post("/reset", { code, password: "weak" })).status).toBe(400)
+  expect((await post("/reset", { code: inviteCode(), password: PW })).status).toBe(401) // an invitation isn't a reset code
+  const done = await post("/reset", { code, password: "a-brand-new-passphrase-9" })
+  expect(done.status).toBe(303)
+  expect(done.headers.get("location")).toBe("/login")
+  expect((await post("/reset", { code, password: "a-brand-new-passphrase-9" })).status).toBe(401) // once
+  expect(audited("web.password_reset")).toBe(1)
+  expect(bia === undefined || (await api("/api/projects", bia.jar)).status === 401).toBe(true)
+  expect((await signIn("bia@x.test", PW, ip())).res.status).not.toBe(303) // the old password is gone (or the e-mail still locked)
+
+  // A person a device brought in has only a placeholder: the reset code gives them an address and a password.
+  const devOnly = await addPerson(a, "Dev", "member")
+  const placeholder = (a.db.query("SELECT email FROM auth_users WHERE id = ?").get(devOnly) as { email: string }).email
+  expect(placeholder.endsWith("@people.invalid")).toBe(true)
+  const dcode = issueCode(a.db, { personId: devOnly }).code
+  expect((await post("/reset", { code: dcode, password: PW })).status).toBe(400) // needs the e-mail
+  expect((await post("/reset", { code: dcode, email: "owner@x.test", password: PW })).status).toBe(400) // taken
+  expect((await post("/reset", { code: dcode, email: "dev@x.test", password: PW })).status).toBe(303)
+  expect((await signIn("dev@x.test")).res.status).toBe(303)
+})
+
+test("CSRF: a cookie's change needs our header and this site; a bearer isn't ambient; the Origin list is exact", async () => {
+  const boss = await joinWith(inviteCode("admin"), "Boss", "boss@x.test")
+  const invite = (headers: Record<string, string>) => api("/api/team/invitations", headers, "POST", { role: "member" })
+  expect((await invite(boss.jar)).status).toBe(403) // no x-zorel-csrf
+  expect(await (await invite(boss.jar)).json()).toEqual({ error: "csrf" })
+  expect((await invite({ cookie: boss.cookie })).status).toBe(403) // no Origin at all
+  expect((await invite({ ...boss.change, "sec-fetch-site": "cross-site" })).status).toBe(403)
+  expect((await invite({ ...boss.change, origin: "http://localhost:5173", "sec-fetch-site": "same-site" })).status).toBe(403) // a named origin may open sockets, not change things with the cookie
+  expect((await invite({ ...boss.change, origin: "https://evil.example" })).status).toBe(403)
+  expect((await invite({ ...boss.change, "sec-fetch-site": "same-origin" })).status).toBe(200)
+  expect((await api("/api/projects", { ...boss.jar, "sec-fetch-site": "cross-site" })).status).toBe(403)
+  expect((await api("/api/projects", { ...boss.jar, "sec-fetch-site": "same-site" })).status).toBe(403)
+  expect((await api("/api/projects", { cookie: boss.cookie, "sec-fetch-site": "none" })).status).toBe(200) // typed into the address bar
+  expect((await api("/api/projects", { ...boss.jar, origin: "https://evil.example" })).status).toBe(403)
+  expect((await api("/api/projects", { cookie: boss.cookie })).status).toBe(200) // a same-origin GET has no Origin
+})
+
+test("sockets: the cookie opens /rpc and the browser socket from this origin or a named one, never another; logout closes them", async () => {
+  const who = await joinWith(inviteCode("admin"), "Sockets", "sockets@x.test")
+  const agents = (await (await api("/api/agents", who.jar)).json()) as Array<{ id: string }>
+  const chat = (await (await api("/api/chats", who.change, "POST", { projectId: null, agentIds: [agents[0]!.id], model: "claude-cli/sonnet" })).json()) as { id: string }
+  const own = hold("/rpc", { cookie: who.cookie, origin: base })
+  const named = hold("/rpc", { cookie: who.cookie, origin: "http://localhost:5173" })
+  const evil = hold("/rpc", { cookie: who.cookie, origin: "https://evil.example" })
+  const none = hold("/rpc", { cookie: who.cookie }) // a browser always sends one
+  const anon = hold("/rpc", { origin: base })
+  const panel = hold(`/api/browser?chat=${chat.id}`, { cookie: who.cookie, origin: base })
+  const terminal = hold(`/api/terminals?chat=${chat.id}`, { cookie: who.cookie, origin: "https://evil.example" })
+  const terminalNoOrigin = hold(`/api/terminals?chat=${chat.id}`, { cookie: who.cookie })
+  expect([await own.opened, await named.opened, await panel.opened]).toEqual([true, true, true])
+  expect([await evil.opened, await none.opened, await anon.opened, await terminal.opened, await terminalNoOrigin.opened]).toEqual([false, false, false, false, false])
+  const out = await api("/api/web/logout", who.change, "POST", {})
+  expect(out.status).toBe(200)
+  expect(out.headers.get("set-cookie")).toContain("Max-Age=0")
+  expect(await own.within()).not.toBe("open") // /rpc is cut by the guard (a plain close); the browser socket says why
+  expect(await panel.within()).toBe(4401)
+  expect((await api("/api/projects", who.jar)).status).toBe(401)
+  expect(await hold("/rpc", { cookie: who.cookie, origin: base }).opened).toBe(false)
+  named.close()
+})
+
+test("sessions: sign out everywhere, idle and absolute ends, a changed password, removal; members keep to their routes", async () => {
+  const logout = (h: Record<string, string>, body: unknown = {}) => api("/api/web/logout", h, "POST", body)
+  const one = await signIn("boss@x.test")
+  const two = await signIn("boss@x.test")
+  expect((await logout(one.jar)).status).toBe(403) // csrf
+  expect((await logout(one.change, { all: true })).status).toBe(200)
+  expect((await api("/api/projects", one.jar)).status).toBe(401)
+  expect((await api("/api/projects", two.jar)).status).toBe(401) // every browser of the person
+
+  const ana = await joinWith(inviteCode(), "Ana", "ana@x.test")
+  const anaId = await idOf(ana)
+  age(anaId, "expiresAt", 1000) // idle past its end
+  expect((await api("/api/projects", ana.jar)).status).toBe(401)
+  const ana2 = await signIn("ana@x.test")
+  age(await idOf(ana2), "createdAt", 8 * 24 * 60 * 60 * 1000) // older than a week, though used just now
+  expect((await api("/api/projects", ana2.jar)).status).toBe(401)
+
+  // A password change needs the current one, is limited, ends the person's other sessions and keeps this one.
+  const cat = await joinWith(inviteCode(), "Cat", "cat@x.test")
+  const cat2 = await signIn("cat@x.test")
+  const change = (current: string, next: string, h = cat.change) => api("/api/web/password", h, "POST", { current, next })
+  expect((await change("wrong-current-pass", "another-long-passphrase-1")).status).toBe(403)
+  expect((await change(PW, "short")).status).toBe(400)
+  expect((await api("/api/web/password", cat.jar, "POST", { current: PW, next: "another-long-passphrase-1" })).status).toBe(403) // csrf
+  const catHolds = hold("/rpc", { cookie: cat2.cookie, origin: base })
+  expect(await catHolds.opened).toBe(true)
+  expect((await change(PW, "another-long-passphrase-1")).status).toBe(200)
+  expect((await api("/api/projects", cat.jar)).status).toBe(200)
+  expect((await api("/api/projects", cat2.jar)).status).toBe(401)
+  expect(await catHolds.within()).not.toBe("open")
+  expect((await signIn("cat@x.test")).res.status).toBe(401)
+  expect((await signIn("cat@x.test", "another-long-passphrase-1")).res.status).toBe(303)
+  for (let i = 0; i < 6; i++) await change("wrong-current-pass", "another-long-passphrase-2") // guessing from a stolen session
+  expect((await change("another-long-passphrase-1", "another-long-passphrase-2")).status).toBe(429)
+
+  // Authorization, not only authentication: a member is refused admin routes; a removed person's cookie is dead at once.
+  const dan = await joinWith(inviteCode(), "Dan", "dan@x.test")
+  expect((await api("/api/audit", dan.jar)).status).toBe(403)
+  expect((await api("/api/team/invitations", dan.change, "POST", { role: "member" })).status).toBe(403)
+  const chief = await joinWith(inviteCode("admin"), "Chief", "chief@x.test")
+  expect((await api(`/api/team/members/${await idOf(dan)}`, chief.change, "DELETE")).status).toBe(200)
+  expect((await api("/api/projects", dan.jar)).status).toBe(401)
+  expect((await signIn("dan@x.test")).res.status).toBe(401)
+})
+
+test("every browser is a device (spec 037): created at sign-in, listed with the others, revoked by its person or an admin, ended by logout", async () => {
+  const eve = await joinWith(inviteCode(), "Eve", "eve@x.test")
+  const gus = await joinWith(inviteCode(), "Gus", "gus@x.test")
+  const admin = await signIn("chief@x.test")
+  const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+  const mine = jarOf(await post("/login", { email: "eve@x.test", password: PW }, { ...ORIGIN, "user-agent": chrome }))
+  type Row = { id: string; personId: string; name: string; kind: string; state: string; createdAt: number; usedAt: number | null }
+  const list = async (h: Record<string, string>) => ((await (await api("/api/devices", h)).json()) as { devices: Row[] }).devices
+  const evesBrowsers = (await list(mine.jar)).filter((d) => d.kind === "browser")
+  expect(evesBrowsers.map((d) => d.name).sort()).toEqual(["Browser", "Chrome on macOS"]) // the join's (no User-Agent from fetch) and this one
+  const chromeDevice = evesBrowsers.find((d) => d.name === "Chrome on macOS")!
+  expect(chromeDevice).toMatchObject({ state: "active", usedAt: expect.any(Number), createdAt: expect.any(Number) })
+  expect(audited("device.created")).toBeGreaterThan(0)
+  expect((await list(gus.jar)).some((d) => d.id === chromeDevice.id)).toBe(false) // another member sees none of Eve's
+  expect((await api(`/api/devices/${chromeDevice.id}`, gus.change, "DELETE")).status).toBe(404) // nor revokes it
+  expect((await api(`/api/devices/${chromeDevice.id}`, gus.change, "PATCH", { name: "mine now" })).status).toBe(404)
+  expect((await list(admin.jar)).some((d) => d.id === chromeDevice.id)).toBe(true) // an admin sees everyone's
+  expect((await api(`/api/devices/${chromeDevice.id}`, mine.change, "PATCH", { name: "Work laptop" })).status).toBe(200)
+  expect((await list(mine.jar)).find((d) => d.id === chromeDevice.id)?.name).toBe("Work laptop")
+  // A browser has no key: it can't ask for a device session.
+  expect((await api(`/api/devices/${chromeDevice.id}/session`, {}, "POST", { timestamp: Date.now(), nonce: "n".repeat(20), signature: "x" })).status).toBe(403)
+
+  // It can decide (it is a person's session, not a key-bound device), and holds a socket the revoke closes.
+  const socket = hold("/rpc", { cookie: mine.cookie, origin: base })
+  expect(await socket.opened).toBe(true)
+  expect((await api(`/api/devices/${chromeDevice.id}`, admin.change, "DELETE")).status).toBe(200) // an admin revokes it
+  expect(await socket.within()).not.toBe("open")
+  expect((await api("/api/projects", mine.jar)).status).toBe(401) // its session died at once
+  expect((await list(admin.jar)).some((d) => d.id === chromeDevice.id)).toBe(false)
+  expect(audited("device.revoked")).toBeGreaterThan(0)
+  expect((await signIn("eve@x.test")).res.status).toBe(303) // not locked out of the account: sign in again
+
+  // Logout ends this browser's device; sign out everywhere ends all of the person's browsers; key-bound devices stay.
+  const b1 = await signIn("gus@x.test")
+  const b2 = await signIn("gus@x.test")
+  const before = (await list(b1.jar)).filter((d) => d.kind === "browser").length
+  expect((await api("/api/web/logout", b1.change, "POST", {})).status).toBe(200)
+  expect((await list(b2.jar)).filter((d) => d.kind === "browser").length).toBe(before - 1)
+  expect((await api("/api/web/logout", b2.change, "POST", { all: true })).status).toBe(200)
+  const again = await signIn("gus@x.test")
+  expect(again.res.status).toBe(303)
+  expect((await list(again.jar)).filter((d) => d.kind === "browser")).toHaveLength(1) // only the new one is left
+})

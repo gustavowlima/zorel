@@ -4,7 +4,7 @@ import type { ServerInfo } from "@zorel/contracts/routes"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Actor, People } from "./access.ts"
-import { hasOwner, personOf, roleOf, teamName, type ZorelAuth } from "./auth.ts"
+import { hasOwner, personOf, roleOf, sessionCookie, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
 import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
@@ -13,6 +13,7 @@ import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
 import { GOOGLE_CALLBACK } from "./google.ts"
+import { CSRF_HEADER, webRoutes } from "./web.ts"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks (token-bound) and whether this is a server.
@@ -37,6 +38,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   const origin = mode.publicUrl.origin
   const folderLimit = { roots: mode.folderRoots } // a project's folder is picked only inside these (folders.ts)
   const signatures = requestSignatures(a.db)
+  const allowed = new Set([origin, ...(mode.allowedOrigins ?? [])]) // spec 037: the public URL, and only the origins the operator named
   // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
   // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).
   const deviceCheck = (req: HttpServerRequest.HttpServerRequest, deviceId: string) =>
@@ -66,10 +68,20 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const req = yield* HttpServerRequest.HttpServerRequest
         const path = new URL(req.url, "http://x").pathname
         const unsafe = !SAFE.has(req.method)
-        if (req.headers.origin && req.headers.origin !== origin) return deny(403, "wrong_origin")
+        if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")
         if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
         if (openPath(path)) return yield* app
+        // A browser's cookie (spec 037; only with a web build) is ambient: the site it comes from must be this one, a change
+        // carries the header only our page can set, and a socket says where it opens from (a browser always does).
+        // A bearer isn't ambient, so a request that carries one skips this.
+        if (!req.headers.authorization && sessionCookie(a, req.headers)) {
+          const site = req.headers["sec-fetch-site"]
+          const sameSiteSocket = site === "same-site" && isUpgrade(req) && !!req.headers.origin // an origin the operator named (checked above)
+          if (site && site !== "same-origin" && !sameSiteSocket && !(site === "none" && !unsafe && !isUpgrade(req))) return deny(403, "cross_site")
+          if (unsafe && req.headers[CSRF_HEADER] !== "1") return deny(403, "csrf")
+          if (isUpgrade(req) && !req.headers.origin) return deny(403, "no_origin")
+        }
         const person = yield* Effect.promise(() => personOf(a, new Headers(req.headers as Record<string, string>)))
         if (!person) return deny(401, "signed_out")
         const refused = adminCheck(req.method, path, person)
@@ -86,7 +98,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.
-        const held = live.hold({ personId: person.id, sessionId: person.session.id, deviceId: person.deviceId, expiresAt: person.session.expiresAt })
+        const held = live.hold({ personId: person.id, sessionId: person.session.id, deviceId: person.deviceId ?? person.browserId, expiresAt: person.session.expiresAt })
         return yield* served.pipe(
           Effect.provideService(SocketEnd, held.ended),
           Effect.raceFirst(Effect.promise(() => held.ended).pipe(Effect.delay(CLOSE_GRACE_MS), Effect.as(HttpServerResponse.empty()))),
@@ -106,5 +118,6 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint }), deviceRoutes(mode, a, identity, live))
+  const routes = Layer.mergeAll(Guard, ServerInfo, teamRoutes(a, onRemoved, live, { url: mode.publicUrl.origin, fp: identity.fingerprint }), deviceRoutes(mode, a, identity, live), ...(mode.webDir ? [webRoutes(mode, a, live)] : []))
+  return Object.assign(routes, { ui: mode.webDir !== undefined }) // `ui`: the web app answers browsers, so main.ts leaves out its one-page answer
 }

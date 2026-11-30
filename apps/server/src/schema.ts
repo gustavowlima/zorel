@@ -611,7 +611,7 @@ export const devices = sqliteTable(
     id: text().primaryKey(),
     personId: text("person_id").notNull(),
     name: text().notNull(),
-    kind: text({ enum: ["phone", "computer"] }).notNull().default("computer"), // as it said on claiming; a phone signs more
+    kind: text({ enum: ["phone", "computer", "browser"] }).notNull().default("computer"), // as it said on claiming; a phone signs more; a browser (spec 037) has no key, its session is its credential
     publicKey: text("public_key").notNull(), // JWK (P-256), as the device sent it
     state: text({ enum: ["active", "revoked"] }).notNull(),
     createdAt: integer("created_at").notNull(),
@@ -633,6 +633,8 @@ export const pairingCodes = sqliteTable("pairing_codes", {
   role: text(),
   // The name the person gave the new device when making the code; the claim uses it instead of the one the device sends.
   deviceName: text("device_name"),
+  // An invite bound to an e-mail address (spec 037): the web sign-up refuses any other. None = any address.
+  email: text(),
   expiresAt: integer("expires_at").notNull(),
   used: integer({ mode: "boolean" }).notNull().default(false)
 })

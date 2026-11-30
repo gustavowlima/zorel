@@ -71,10 +71,10 @@ function replayGuard(now = () => Date.now()) {
   }
 }
 
-type DeviceKind = "phone" | "computer"
+type DeviceKind = "phone" | "computer" | "browser"
 type DeviceRow = { id: string; person_id: string; name: string; kind: DeviceKind; public_key: string; state: "active" | "revoked"; created_at: number; used_at: number | null }
 const deviceOf = (db: Database, id: string) => db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null
-export const deviceKindOf = (db: Database, id: string): DeviceKind => deviceOf(db, id)?.kind ?? "computer"
+export const deviceKindOf = (db: Database, id: string): "phone" | "computer" => (deviceOf(db, id)?.kind === "phone" ? "phone" : "computer") // a browser never gets here: it has no key-bound session
 
 // The generic signature (packages/contracts capabilities.ts): any request a device sends may carry it in three headers,
 // over the canonical text (device, method, path with query, SHA-256 of the body, time, one-use nonce). "absent" when
@@ -97,15 +97,21 @@ const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(bod
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
 const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => new URL(req.url, "http://x").pathname.split("/").at(-back)!
 // Claims: a few per minute per address, whatever the code (the code itself is 60 bits).
-const claimLimit = () => {
+export const claimLimit = (max = 10) => {
   const hits = new Map<string, number[]>()
   return (ip: string) => {
     const now = Date.now()
     const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000)
     recent.push(now)
     hits.set(ip, recent)
-    return recent.length <= 10
+    return recent.length <= max
   }
+}
+// The client's address: the forwarded one only behind a proxy the server was told to trust.
+export function peerOf(mode: ServerMode, req: HttpServerRequest.HttpServerRequest): string {
+  const peer = Option.getOrUndefined(req.peerAddress)
+  const forwarded = peer && mode.trustedProxies.includes(peer) ? (req.headers["x-forwarded-for"] as string | undefined)?.split(",").at(-1)?.trim() : undefined
+  return forwarded || peer || "local"
 }
 
 export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIdentity, live = new LiveSessions()) {
@@ -133,11 +139,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   // Open: a device claims a code with its public key; the answer is signed by the server's identity key.
   const Claim = HttpRouter.add("POST", "/api/devices/claim", (req) =>
     Effect.gen(function* () {
-      // The client's address: the forwarded one only behind a proxy the server was told to trust.
-      const peer = Option.getOrUndefined(req.peerAddress)
-      const forwarded = peer && mode.trustedProxies.includes(peer) ? (req.headers["x-forwarded-for"] as string | undefined)?.split(",").at(-1)?.trim() : undefined
-      const ip = forwarded || peer || "local"
-      if (!limited(ip)) return reply({ error: "too_many" }, 429)
+      if (!limited(peerOf(mode, req))) return reply({ error: "too_many" }, 429)
       const body = yield* bodyOf(req)
       const code = typeof body.code === "string" ? body.code : ""
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : ""
@@ -181,6 +183,21 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
+  // Rename (spec 037: a browser is named from its User-Agent, and the person may say better): the device's person, or an admin.
+  const Rename = HttpRouter.add("PATCH", "/api/devices/:id", (req) =>
+    Effect.gen(function* () {
+      const me = yield* signedIn(req)
+      if (!me) return reply({ error: "signed_out" }, 401)
+      const d = deviceOf(a.db, lastPart(req))
+      const name = clip((yield* bodyOf(req)).name, 60)
+      if (!d || d.state === "revoked" || (d.person_id !== me.id && me.role === "member")) return reply({ error: "not_found" }, 404)
+      if (!name) return reply({ error: "invalid" }, 400)
+      a.db.query("UPDATE devices SET name = ? WHERE id = ?").run(name, d.id)
+      auditRaw(a.db, { action: "device.renamed", actorId: me.id, target: { type: "device", id: d.id, name: `${d.name} → ${name}` } })
+      return reply({ ok: true })
+    })
+  )
+
   // Revoke: the device's person, or an admin. Its session ends at once, and so do the sockets it has open.
   const Revoke = HttpRouter.add("DELETE", "/api/devices/:id", (req) =>
     Effect.gen(function* () {
@@ -189,7 +206,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const d = deviceOf(a.db, lastPart(req))
       if (!d || d.state === "revoked" || (d.person_id !== me.id && me.role === "member")) return reply({ error: "not_found" }, 404)
       a.db.query("UPDATE devices SET state = 'revoked' WHERE id = ?").run(d.id)
-      a.db.query("DELETE FROM auth_sessions WHERE userAgent = ?").run(`device:${d.id}`)
+      a.db.query("DELETE FROM auth_sessions WHERE userAgent = ? OR userAgent = ?").run(`device:${d.id}`, `web:${d.id}`) // a browser's session is its device
       live.end({ deviceId: d.id }, ENDED.removed)
       auditRaw(a.db, { action: "device.revoked", actorId: me.id, target: { type: "device", id: d.id, name: d.name } })
       return reply({ ok: true })
@@ -204,7 +221,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const timestamp = Number(body.timestamp)
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
-      if (d?.state !== "active" || !roleOf(a, d.person_id)) return reply({ error: "device_not_active" }, 403)
+      if (d?.state !== "active" || d.kind === "browser" || !roleOf(a, d.person_id)) return reply({ error: "device_not_active" }, 403) // a browser has no key to sign with
       if (!(yield* Effect.promise(() => verifyDevice(d.public_key, `${d.id}.session.${timestamp}.${nonce}`, signature))) || !fresh(timestamp, nonce)) return reply({ error: "bad_signature" }, 403)
       const ctx = yield* Effect.promise(() => a.auth.$context)
       const session = yield* Effect.promise(() => ctx.internalAdapter.createSession(d.person_id, false, { expiresAt: new Date(Date.now() + SESSION_MS), userAgent: `device:${d.id}` }, true))
@@ -248,5 +265,5 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     })
   )
 
-  return Layer.mergeAll(Pair, Claim, List, Revoke, Session, Approve)
+  return Layer.mergeAll(Pair, Claim, List, Rename, Revoke, Session, Approve)
 }
