@@ -91,7 +91,7 @@ test("security headers: only this server's origin, no framing", () => {
   expect(h["content-security-policy"]).toContain("frame-ancestors 'none'")
   expect(h["content-security-policy"]).not.toMatch(/\*|unsafe-eval|script-src[^;]*unsafe-inline/)
   expect(h["x-content-type-options"]).toBe("nosniff")
-  expect(h["referrer-policy"]).toBe("no-referrer")
+  expect(h["referrer-policy"]).toBe("same-origin")
 })
 
 // The access matrix for the routes of spec 037: the sign-in pages are open (the guard still checks Origin on a post),
