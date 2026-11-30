@@ -746,7 +746,7 @@
     "ownAgentsEmpty": "Nenhum agente só deste projeto ainda.",
     "ownAgentsHint": "Eles trabalham só aqui. Adicione agentes globais pelo botão Adicionar agente.",
     "addAgent": "Adicionar agente",
-    "addFull": "Um projeto tem no máximo %%{max} agentes adicionados. Tire um para adicionar outro.",
+    "addFull": "Um projeto tem no máximo %{max} agentes adicionados. Tire um para adicionar outro.",
     "removeAgent": "Remover do projeto",
     "addTitle": "Adicionar projeto",
     "pathLabel": "Pasta",
@@ -2049,7 +2049,7 @@
     "saving": "Salvando…",
     "unsaved": "Não salvo",
     "dontSave": "Não salvar",
-    "unsavedTitle": "Salvar as alterações em %%{name}?",
+    "unsavedTitle": "Salvar as alterações em %{name}?",
     "unsavedBody": "Se você não salvar, as alterações serão perdidas.",
     "leaveTitle": "Salvar as alterações nos arquivos desta conversa?",
     "full": "Tela cheia",
@@ -3064,16 +3064,16 @@
   },
   "memoryChip": {
     "aboutYou": "sobre você",
-    "notesOf": "nas anotações de %%{name}",
-    "inProject": "para o projeto %%{name}",
+    "notesOf": "nas anotações de %{name}",
+    "inProject": "para o projeto %{name}",
     "everyone": "para todos os agentes",
     "undo": "Desfazer",
     "wants": "Quer guardar",
     "kept": "Guardado",
     "fact": "Um fato",
     "skill": "Um procedimento",
-    "why": "Por quê: %%{reason}",
-    "fromChat": "Da conversa %%{title}"
+    "why": "Por quê: %{reason}",
+    "fromChat": "Da conversa %{title}"
   },
   "servers": {
     "title": "Servidores",

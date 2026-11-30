@@ -746,7 +746,7 @@
     "ownAgentsEmpty": "No agents only for this project yet.",
     "ownAgentsHint": "They work only here. Add global agents with the Add agent button.",
     "addAgent": "Add agent",
-    "addFull": "A project holds at most %%{max} added agents. Remove one to add another.",
+    "addFull": "A project holds at most %{max} added agents. Remove one to add another.",
     "removeAgent": "Remove from project",
     "addTitle": "Add project",
     "pathLabel": "Folder",
@@ -2049,7 +2049,7 @@
     "saving": "Saving…",
     "unsaved": "Unsaved",
     "dontSave": "Don't save",
-    "unsavedTitle": "Save the changes to %%{name}?",
+    "unsavedTitle": "Save the changes to %{name}?",
     "unsavedBody": "Your changes are lost if you don't save them.",
     "leaveTitle": "Save the changes to this chat's files?",
     "full": "Full window",
@@ -3064,16 +3064,16 @@
   },
   "memoryChip": {
     "aboutYou": "about you",
-    "notesOf": "in %%{name}'s notes",
-    "inProject": "for the project %%{name}",
+    "notesOf": "in %{name}'s notes",
+    "inProject": "for the project %{name}",
     "everyone": "for every agent",
     "undo": "Undo",
     "wants": "Wants to keep",
     "kept": "Kept",
     "fact": "A fact",
     "skill": "A procedure",
-    "why": "Why: %%{reason}",
-    "fromChat": "From the chat %%{title}"
+    "why": "Why: %{reason}",
+    "fromChat": "From the chat %{title}"
   },
   "servers": {
     "title": "Servers",
