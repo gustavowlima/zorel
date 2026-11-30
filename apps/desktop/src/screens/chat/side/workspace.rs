@@ -269,6 +269,13 @@ fn wrapped(id: &SharedString, pill: impl IntoElement, items: Items, window: &mut
 
 impl Render for TitleRow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl TitleRow {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let Some(chat) = self.chat.upgrade() else {
             return div().into_any_element();
         };

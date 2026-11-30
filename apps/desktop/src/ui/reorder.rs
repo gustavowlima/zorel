@@ -357,7 +357,14 @@ pub type OnDrop = Rc<dyn Fn(&DragRow, &mut Window, &mut App) + 'static>;
 pub struct Ghost(pub DragRow);
 
 impl Render for Ghost {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Ghost {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = crate::theme::palette(window);
         let row = &self.0;
         let mark: Option<AnyElement> = match row.mark {

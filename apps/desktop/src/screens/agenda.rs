@@ -625,6 +625,13 @@ fn people_stack(m: &AgendaItem, p: &Palette) -> Div {
 
 impl Render for Agenda {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Agenda {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = theme::palette(window);
         let now = format::now_ms();
         let span = Self::span(cx);

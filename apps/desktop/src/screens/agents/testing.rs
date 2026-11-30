@@ -124,7 +124,14 @@ pub fn store(cx: &mut TestAppContext, setup: impl FnOnce(&mut StoreData)) -> Ent
 struct Host(AnyView);
 
 impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::hot::call(|| self.view(window, cx))
+    }
+}
+
+impl Host {
+    // The render body, behind Subsecond's reload point (crate::hot).
+    fn view(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement + use<> {
         div().size_full().child(self.0.clone())
     }
 }
