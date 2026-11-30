@@ -1,0 +1,69 @@
+import { type Attachment, type FileChange, type Message, type Switch } from "@zorel/contracts"
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm"
+import { Effect } from "effect"
+import { attachments, messages } from "../schema.ts"
+import { now } from "./shared.ts"
+import type { Core } from "./core.ts"
+
+export const messagesRepo = ({ db, first, withFiles }: Core) => ({
+  // Messages containing the words (newest first). ponytail: LIKE scan; FTS5 like memory_index when chats grow large.
+  searchMessages: (q: string, limit = 30) => {
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    return Effect.orDie(
+      db
+        .select({ id: messages.id, chatId: messages.chatId, text: messages.text, at: messages.at })
+        .from(messages)
+        .where(sql`${messages.text} like ${like} escape '\\'`)
+        .orderBy(desc(messages.at))
+        .limit(limit)
+    )
+  },
+  // "Edit from here": the message at `at` and everything after it go.
+  deleteMessagesFrom: (chatId: string, at: number) => Effect.orDie(db.delete(messages).where(and(eq(messages.chatId, chatId), sql`${messages.at} >= ${at}`)).pipe(Effect.asVoid)),
+  messages: (chatId: string) => withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(asc(messages.at))),
+  // The chat's last n messages, oldest first.
+  recentMessages: (chatId: string, n: number) =>
+    Effect.map(withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
+  message: (id: string) => Effect.map(withFiles(db.select().from(messages).where(eq(messages.id, id)).limit(1)), first),
+  messagesAfter: (chatId: string, at: number) =>
+    withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at))).orderBy(asc(messages.at))),
+  // The messages in (after, until] that came from outside (a webhook's body, a watched connector's items): never
+  // a memory's proof (spec 011).
+  outsideIds: (chatId: string, after = 0, until = Number.MAX_SAFE_INTEGER) =>
+    Effect.orDie(
+      db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.chatId, chatId), eq(messages.outside, true), gt(messages.at, after), lte(messages.at, until)))
+        .pipe(Effect.map((r) => new Set(r.map((x) => x.id))))
+    ),
+  // attachmentIds: files uploaded to this chat beforehand; linked to the message here.
+  addMessage: (
+    input: Omit<Message, "id" | "at" | "attachments" | "switches" | "turnId" | "changes" | "revertedAt" | "accountId" | "cost" | "durationMs" | "roundOf"> & {
+      durationMs?: number | null | undefined
+      attachmentIds?: ReadonlyArray<string> | undefined
+      switches?: ReadonlyArray<Switch> | undefined
+      turnId?: string | null | undefined
+      changes?: ReadonlyArray<FileChange> | undefined
+      accountId?: string | null | undefined
+      cost?: number | null | undefined
+      outside?: boolean | undefined // text from outside (spec 011): kept on the row, not sent to the client
+      roundOf?: string | null | undefined
+    }
+  ) =>
+    Effect.gen(function* () {
+      const { attachmentIds = [], switches = [], turnId = null, changes = [], accountId = null, cost = null, durationMs = null, outside = false, roundOf = null, ...rest } = input
+      const base = { id: crypto.randomUUID(), ...rest, switches, turnId, changes, accountId, cost, durationMs, roundOf, revertedAt: null, at: now() }
+      yield* db.insert(messages).values({ ...base, steps: JSON.stringify(base.steps), outside })
+      let files: Attachment[] = []
+      if (attachmentIds.length) {
+        const linked = yield* db
+          .update(attachments)
+          .set({ messageId: base.id })
+          .where(and(inArray(attachments.id, [...attachmentIds]), eq(attachments.chatId, base.chatId), isNull(attachments.messageId)))
+          .returning()
+        files = linked.map(({ id, name, mime, size }) => ({ id, name, mime, size }))
+      }
+      return { ...base, attachments: files } satisfies Message
+    }).pipe(Effect.orDie)
+})

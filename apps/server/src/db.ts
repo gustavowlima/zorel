@@ -14,6 +14,8 @@ import { pagesRepo } from "./repo/pages.ts"
 import { routinesRepo } from "./repo/routines.ts"
 import { chatsRepo } from "./repo/chats.ts"
 import { signalsRepo } from "./repo/signals.ts"
+import { tasksRepo } from "./repo/tasks.ts"
+import { messagesRepo } from "./repo/messages.ts"
 import { memoriesRepo } from "./repo/memories.ts"
 import { entityMapRepo } from "./repo/entity-map.ts"
 import { mcpRepo } from "./repo/mcp.ts"
@@ -40,6 +42,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...routinesRepo(d),
     ...chatsRepo(d),
     ...signalsRepo(d),
+    ...tasksRepo(d),
+    ...messagesRepo(d),
     ...memoriesRepo(d),
     ...entityMapRepo(d),
     ...mcpRepo(d),
