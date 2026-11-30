@@ -779,3 +779,21 @@ test("suggestions: once per item, per owner; started and hidden leave the list",
       expect((yield* r.suggestionsOf("bia")).length).toBe(1)
     })
   ))
+
+test("reads in SQL: a chat's last messages in order, one message by id, the open tasks a chat gave", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      const say = (text: string) => Effect.andThen(Effect.sleep("2 millis"), r.addMessage({ chatId: c.id, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 }))
+      const [, , third] = [yield* say("one"), yield* say("two"), yield* say("three")]
+      expect((yield* r.recentMessages(c.id, 2)).map((m) => m.text)).toEqual(["two", "three"])
+      expect((yield* r.message(third.id))?.text).toBe("three")
+      expect(yield* r.message("nope")).toBeUndefined()
+      const t1 = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y", taskOf: c.id, taskBy: "a" })
+      const other = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
+      yield* r.createChat({ projectId: null, agentIds: [], model: "x/y", taskOf: other.id })
+      expect((yield* r.openTasks({ chatId: c.id })).map((t) => t.id)).toEqual([t1.id])
+      expect((yield* r.openTasks({ id: t1.id })).map((t) => t.taskOf)).toEqual([c.id])
+      expect((yield* r.openTasks()).length).toBe(2)
+    })
+  ))

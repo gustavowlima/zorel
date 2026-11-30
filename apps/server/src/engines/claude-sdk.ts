@@ -92,17 +92,19 @@ function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
   const open = new Map<string, NativeStep>()
   const rel = (p: unknown) => relTo(cwd, p)
   return (m: SDKMessage): EngineEvent[] => {
-    const content = (m.type === "assistant" || m.type === "user") && Array.isArray((m as any).message?.content) ? ((m as any).message.content as any[]) : []
+    const raw = m.type === "assistant" || m.type === "user" ? m.message.content : undefined
+    const content = Array.isArray(raw) ? raw : []
     const out: EngineEvent[] = []
     for (const block of content) {
-      if (block.type === "tool_use" && !String(block.name).startsWith("mcp__")) {
-        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, block.input ?? {}, cwd), files: block.input?.file_path ? [rel(block.input.file_path)] : [], ...(block.name === "Edit" ? lineOf(block.input?.file_path, block.input?.old_string) : {}), status: "running", output: "" }
+      if (block.type === "tool_use" && !block.name.startsWith("mcp__")) {
+        const input: Record<string, unknown> = typeof block.input === "object" && block.input !== null ? { ...block.input } : {}
+        const step: NativeStep = { id: block.id, kind: kindOf(block.name), ...describeTool(block.name, input, cwd), files: input.file_path ? [rel(input.file_path)] : [], ...(block.name === "Edit" ? lineOf(input.file_path, input.old_string) : {}), status: "running", output: "" }
         open.set(block.id, step)
         out.push({ type: "step", step })
       } else if (block.type === "tool_result" && open.has(block.tool_use_id)) {
         const started = open.get(block.tool_use_id)!
         open.delete(block.tool_use_id)
-        const text = typeof block.content === "string" ? block.content : Array.isArray(block.content) ? block.content.map((c: any) => c.text ?? "").join("") : ""
+        const text = typeof block.content === "string" ? block.content : Array.isArray(block.content) ? block.content.map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("") : ""
         const refused = block.is_error === true && text.includes(DENIED.slice(0, 20))
         out.push({ type: "step", step: { ...started, status: refused ? "refused" : block.is_error ? "error" : "ok", output: text.slice(0, 4000) } })
       }
@@ -340,10 +342,10 @@ export function mergeResults(segments: ReadonlyArray<SDKMessage>, last: SDKMessa
   if (!segments.length || last.type !== "result") return last
   const usage: Record<string, number> = {}
   for (const r of [...segments, last]) {
-    const u = r.type === "result" ? (r.usage as unknown as Record<string, unknown> | undefined) : undefined
-    for (const k of USAGE_KEYS) usage[k] = (usage[k] ?? 0) + (typeof u?.[k] === "number" ? (u[k] as number) : 0)
+    const u = r.type === "result" ? r.usage : undefined
+    for (const k of USAGE_KEYS) usage[k] = (usage[k] ?? 0) + (u?.[k] ?? 0)
   }
-  return { ...last, usage: { ...(last.usage as object), ...usage } } as unknown as SDKMessage
+  return { ...last, usage: { ...last.usage, ...usage } }
 }
 
 // The cost is not summed: `total_cost_usd` is cumulative for the session (each result carries the running total), and
@@ -503,12 +505,12 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
         // one model call (counted once).
         const seen = new Set<string>()
         const usageOf = (m: SDKMessage): EngineEvent[] => {
-          const u = m.type === "assistant" ? (m.message.usage as unknown as Record<string, unknown> | undefined) : undefined
-          if (!u || m.type !== "assistant") return []
+          if (m.type !== "assistant" || !m.message.usage) return []
+          const u = m.message.usage
           const id = typeof m.message.id === "string" ? m.message.id : ""
           if (id && seen.has(id)) return []
           if (id) seen.add(id)
-          const n = (k: string) => (typeof u[k] === "number" ? (u[k] as number) : 0)
+          const n = (k: (typeof USAGE_KEYS)[number]) => u[k] ?? 0
           const call = { inputTokens: n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens"), outputTokens: n("output_tokens"), cachedTokens: n("cache_read_input_tokens") }
           sofar.inputTokens += call.inputTokens
           sofar.outputTokens += call.outputTokens

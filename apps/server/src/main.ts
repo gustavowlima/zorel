@@ -302,7 +302,7 @@ const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
           if (teamIds) yield* store.setAgentTeams(after.id, teamIds)
           if (before) yield* audit.record(Actions.agentUpdated, { target: after, ...changed(before, after, AGENT_FIELDS) })
           // Archived: its computers stop (their files stay for a restore).
-          if (archived) yield* Effect.tryPromise(() => computersFor(dataDir).stopAgent(params.id)).pipe(Effect.ignore)
+          if (archived) yield* Effect.tryPromise(() => computersFor(dataDir).stopAgent(params.id)).pipe(Effect.catch((e) => Effect.logWarning("stopping an archived agent's computer failed", { agentId: params.id, cause: String(e.cause ?? e) })))
           return after
         })
       )
@@ -1304,7 +1304,7 @@ const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
         Effect.gen(function* () {
           const a = yield* store.agent(params.id)
           if (!a) return yield* notFound()
-          yield* Effect.promise(() => computersFor(dataDir).restart(a.id).catch(() => undefined))
+          yield* Effect.tryPromise(() => computersFor(dataDir).restart(a.id)).pipe(Effect.catch((e) => Effect.logWarning("restarting an agent's computer failed", { agentId: a.id, cause: String(e.cause ?? e) })))
           return yield* Effect.promise(() => computersFor(dataDir).state(a.id))
         })
       )
@@ -1399,7 +1399,7 @@ const RpcHandlers = ZorelRpc.toLayer(
     return {
       send: (p) => reach(p.chatId).pipe(Effect.tap(() => noteActivity(store)), Effect.flatMap((personId) => runtime.send(p, { personId }))), // the person is here (spec 012)
       steer: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.steer(p.chatId, p.text, p.attachmentIds))),
-      interrupt: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.interrupt(p.chatId, p.turnId)), Effect.ignore),
+      interrupt: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.interrupt(p.chatId, p.turnId)), Effect.ignore({ log: "Warn" })),
       retry: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.retry(p.chatId, p.messageId))),
       decide: (p) =>
         Effect.gen(function* () {
@@ -1475,7 +1475,7 @@ const WorkspaceImport = HttpRouter.add(
     const body = new Uint8Array(yield* req.arrayBuffer)
     return yield* Effect.tryPromise(() => stageImport(body, dataDir)).pipe(
       Effect.map((counts) => HttpServerResponse.jsonUnsafe({ pending: true, ...counts } satisfies WorkspaceImportState)),
-      Effect.catch(() => Effect.succeed(HttpServerResponse.jsonUnsafe({ error: "not_an_export" }, { status: 400 })))
+      Effect.catch((e) => Effect.as(Effect.logWarning("workspace import refused", String(e.cause ?? e)), HttpServerResponse.jsonUnsafe({ error: "not_an_export" }, { status: 400 })))
     )
   }).pipe(Effect.orDie)
 )
@@ -1727,6 +1727,17 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         return "error" in next ? yield* Effect.fail(new CronInvalid({ message: next.error })) : next.at
       })
     const run = (id: string, key: string, payload?: unknown) => runRoutine(id, key, payload).pipe(Effect.provide(services))
+    // A connector's tool, for checking a save: the server (undefined: gone), and its tool list (undefined: it didn't
+    // answer now, which isn't held against the save, but is logged).
+    const connectorTool = (serverId: string, toolName: string, me: string) =>
+      Effect.gen(function* () {
+        const server = yield* store.mcpServer(serverId)
+        if (!server) return { server }
+        const tools = yield* Effect.tryPromise(() => hub.tools(server, me)).pipe(
+          Effect.catch((e) => Effect.as(Effect.logWarning("connector didn't answer while checking a save", { server: server.name, cause: String(e.cause ?? e) }), undefined))
+        )
+        return { server, tools, tool: tools?.find((t) => t.name === toolName) }
+      })
     // Spec 012: "look first" needs an outside trigger (a watched connector or the webhook); a page to update must be one the routine's agent can reach.
     // Where the runs happen (runIn): a picked chat must be one the person sees; the routine's agent joins it if it isn't
     // there yet (a chat holds 8 agents at most). Own or new: no picked chat kept.
@@ -1758,11 +1769,9 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         // Spec 013: each connector destination is a tool that writes, its text field is one of its inputs, and the rest
         // fits the tool's description. A connector that doesn't answer now isn't held against the save.
         for (const d of s.delivery?.connectors ?? []) {
-          const server = yield* store.mcpServer(d.serverId)
+          const { server, tools, tool } = yield* connectorTool(d.serverId, d.tool, me)
           if (!server) return yield* Effect.fail(new RoutineInvalid({ message: "That connector isn't here anymore." }))
-          const tools = yield* Effect.promise(() => hub.tools(server, me).catch(() => undefined))
           if (!tools) continue
-          const tool = tools.find((x) => x.name === d.tool)
           if (!tool || tool.cls === "read") return yield* Effect.fail(new RoutineInvalid({ message: `${server.name} has no tool ${d.tool} that posts.` }))
           if (!(d.textField in ((tool.inputSchema as { properties?: object }).properties ?? {}))) return yield* Effect.fail(new RoutineInvalid({ message: `${d.tool} has no input ${d.textField}.` }))
           const bad = savedArgsProblem(tool.inputSchema, { ...d.args, [d.textField]: "text" })
@@ -1779,11 +1788,9 @@ const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         for (const n of graph.nodes) {
           const c = n.kind === "tool" ? n.config : n.kind === "trigger" && (n.config.on === "watch" || n.config.on === "message") ? { serverId: n.config.serverId!, tool: n.config.tool!, args: n.config.args ?? {} } : undefined
           if (!c) continue
-          const server = yield* store.mcpServer(c.serverId)
+          const { server, tools, tool } = yield* connectorTool(c.serverId, c.tool, me)
           if (!server) return yield* Effect.fail(new FlowInvalid({ message: "That connector isn't here anymore.", nodeId: n.id, field: "serverId" }))
-          const tools = yield* Effect.promise(() => hub.tools(server, me).catch(() => undefined))
           if (!tools) continue
-          const tool = tools.find((t) => t.name === c.tool)
           if (!tool) return yield* Effect.fail(new FlowInvalid({ message: `${server.name} has no tool ${c.tool}.`, nodeId: n.id, field: "tool" }))
           if (n.kind === "trigger" && tool.cls !== "read") return yield* Effect.fail(new FlowInvalid({ message: "A watch can only use a tool that reads.", nodeId: n.id, field: "tool" }))
           const bad = savedArgsProblem(tool.inputSchema, c.args)
