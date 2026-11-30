@@ -69,3 +69,10 @@ test("a stream decodes its items, reports one it cannot read and goes on, and st
   stop()
   expect(stopped).toBe(true)
 })
+
+test("an optional field the engine sends as null reads as absent (Effect's JSON turns undefined into null)", async () => {
+  const Optional = Schema.Struct({ id: Id, name: Schema.optional(Schema.String) })
+  const client = createClient(fake({ request: async () => [{ id: "a", name: null }, { id: "b", name: "Opus" }] }))
+  const rows = await client.get("/api/models", Schema.Array(Optional))
+  expect(rows.map((r) => r.name)).toEqual([undefined, "Opus"])
+})
