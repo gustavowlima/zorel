@@ -11,7 +11,7 @@
 // temporary folders, caches and the CLI's own state. Reads, network and process starts stay open, as the access
 // level says. On Linux the same rule runs in bubblewrap (bwrap: the whole system read-only, the roots bound writable),
 // when it is installed. On Windows there is no such sandbox yet: below "full" the turn is refused.
-import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import type { Access } from "@zorel/contracts"
@@ -164,6 +164,7 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed (install the bubblewrap package), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }
     return
   }
+  mkdirSync(t.cwd, { recursive: true }) // a chat with no project works in <data>/runs/<chat>, which nothing has made yet (claude-sdk and codex do the same)
   const rpc = Rpc.start(cmd, { cwd: t.cwd, env: { ...withoutAppEnv(process.env), ...t.env }, name: t.bin, jsonrpc: true })
   const queue: EngineEvent[] = []
   let wake: (() => void) | undefined

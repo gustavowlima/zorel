@@ -67,7 +67,7 @@ export function securityHeaders(mode: ServerMode): Record<string, string> {
   return {
     "content-security-policy": csp,
     "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
+    "referrer-policy": "same-origin", // not no-referrer: with it a browser sends `Origin: null` on a form POST, and the Origin check refuses sign-in
     "x-frame-options": "DENY",
     "cross-origin-opener-policy": "same-origin"
   }
@@ -128,7 +128,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
     HttpServerResponse.text(page(kind, error, keep), {
       status,
       contentType: "text/html; charset=utf-8",
-      headers: { "content-security-policy": PAGE_CSP, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY" }
+      headers: { "content-security-policy": PAGE_CSP, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-frame-options": "DENY" }
     })
   // Never a stack trace to the browser: the cause goes to the log, the person gets a plain 500.
   const safe = <E, R>(what: string, e: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>

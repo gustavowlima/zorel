@@ -137,7 +137,7 @@ test("static: the build with its types, cache rules and security headers; the SP
   expect(csp).toContain(`connect-src 'self' ${base} ws://localhost:${port}`)
   expect(csp).not.toContain("*")
   expect(index.headers.get("x-content-type-options")).toBe("nosniff")
-  expect(index.headers.get("referrer-policy")).toBe("no-referrer")
+  expect(index.headers.get("referrer-policy")).toBe("same-origin")
   expect(index.headers.get("x-frame-options")).toBe("DENY")
   expect(await index.text()).toContain("<title>app</title>")
 
