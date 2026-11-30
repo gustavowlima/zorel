@@ -1,12 +1,6 @@
 // Spec 036 phase 3 (bridge slice): what the page cannot do itself because it cannot hold the engine's secret or a
 // WebSocket. Uploads and sockets go through here; the secret and the Origin are added in Rust, never in the page.
-use std::{
-    collections::HashMap,
-    sync::{
-        LazyLock, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::sync::LazyLock;
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -17,7 +11,7 @@ use tauri::{
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::{Message, protocol::CloseFrame};
 
-use crate::engine::Engine;
+use crate::engine::{Engine, Handles};
 
 /// The engine's base URL (no secret): for "Copy call address" and the like.
 #[tauri::command]
@@ -85,13 +79,7 @@ pub async fn engine_upload(engine: State<'_, Engine>, request: Request<'_>) -> R
     let name = uri_decode(header(&request, "x-file-name")?)?;
     let mime = header(&request, "x-file-type")?.to_string();
     let (bytes, http) = (bytes.clone(), engine.http()?);
-    zorel_wire::runtime::spawn(async move {
-        http.upload::<Value>(&path, &name, &mime, bytes)
-            .await
-            .map_err(|e| e.body_json().map_or_else(|| e.to_string(), |b| b.to_string()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    Ok(http.upload::<Value>(&path, &name, &mime, bytes).await?)
 }
 
 /// The bytes of a GET route behind the engine's secret (an attachment's picture): the page cannot hold the secret, so it asks here.
@@ -100,13 +88,7 @@ pub async fn engine_upload(engine: State<'_, Engine>, request: Request<'_>) -> R
 pub async fn engine_download(engine: State<'_, Engine>, path: String) -> Result<tauri::ipc::Response, String> {
     const MAX: usize = 64 * 1024 * 1024;
     let (path, http) = (api_path(&path)?.to_string(), engine.http()?);
-    let bytes = zorel_wire::runtime::spawn(async move {
-        http.bytes(&path)
-            .await
-            .map_err(|e| e.body_json().map_or_else(|| e.to_string(), |b| b.to_string()))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let bytes = http.bytes(&path).await?;
     if bytes.len() > MAX {
         return Err("too large to show".into());
     }
@@ -148,9 +130,7 @@ pub async fn open_attachment(
     }
     let http = engine.http()?;
     let route = format!("/api/attachments/{id}");
-    let bytes = zorel_wire::runtime::spawn(async move { http.bytes(&route).await.map_err(|e| e.to_string()) })
-        .await
-        .map_err(|e| e.to_string())??;
+    let bytes = http.bytes(&route).await.map_err(|e| e.to_string())?;
     let folder = std::env::temp_dir().join("zorel-attachments").join(&id);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let file = folder.join(&name);
@@ -167,8 +147,7 @@ enum Up {
 }
 
 /// The page's sockets by id: each a sender into its pump.
-static SOCKETS: LazyLock<Mutex<HashMap<u64, mpsc::UnboundedSender<Up>>>> = LazyLock::new(Default::default);
-static NEXT: AtomicU64 = AtomicU64::new(1);
+static SOCKETS: LazyLock<Handles<mpsc::UnboundedSender<Up>>> = LazyLock::new(Default::default);
 
 /// A frame from the engine as the page's event; None for frames the page does not see (ping, pong).
 fn frame_event(message: Message) -> Option<Value> {
@@ -233,13 +212,10 @@ pub async fn engine_socket_open(
         .await
         .map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::unbounded_channel();
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    SOCKETS.lock().map_err(|e| e.to_string())?.insert(id, tx);
-    zorel_wire::runtime::spawn(async move {
+    let id = SOCKETS.insert(tx);
+    tokio::spawn(async move {
         pump(socket, rx, |event| on_event.send(event).is_ok()).await;
-        if let Ok(mut sockets) = SOCKETS.lock() {
-            sockets.remove(&id);
-        }
+        SOCKETS.remove(id);
     });
     Ok(id)
 }
@@ -257,16 +233,17 @@ fn socket_request(
 
 #[tauri::command]
 pub async fn engine_socket_send(id: u64, text: String) -> Result<(), String> {
-    let sockets = SOCKETS.lock().map_err(|e| e.to_string())?;
-    let socket = sockets.get(&id).ok_or("the socket is closed")?;
-    socket
+    SOCKETS
+        .get(id)
+        .ok_or("the socket is closed")?
         .send(Up::Text(text))
         .map_err(|_| "the socket is closed".to_string())
 }
 
 #[tauri::command]
 pub fn engine_socket_close(id: u64) {
-    if let Some(socket) = SOCKETS.lock().ok().and_then(|s| s.get(&id).cloned()) {
+    // A pump that already ended has dropped its receiver: nothing is left to close.
+    if let Some(socket) = SOCKETS.get(id) {
         let _ = socket.send(Up::Close);
     }
 }

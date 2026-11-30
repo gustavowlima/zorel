@@ -1,7 +1,8 @@
 // HTTP to the engine (spec 019 T018): the contract's REST routes, with the engine's credential on every request: this
-// computer's session secret, or a team server's device session (a bearer, renewed every hour by link.rs, T047).
+// computer's session secret, or a team server's device session (a bearer, T047).
 use std::sync::{Arc, RwLock};
 
+pub use reqwest::StatusCode;
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::link::Device;
@@ -9,8 +10,7 @@ use crate::link::Device;
 const SESSION_HEADER: &str = "x-zorel-token"; // packages/contracts session.ts
 const ATTACHMENT_NAME_HEADER: &str = "x-file-name"; // packages/contracts routes.ts
 
-/// Who the app is to an engine: one header, read on every request and socket, so a renewed session reaches every
-/// clone at once. A team server's also carries the device that signs (its approvals go signed, spec 014 FR-014).
+/// Who the app is to an engine: one header, read on every request and socket. A team server's also carries the device that signs (its approvals go signed, spec 014 FR-014).
 #[derive(Clone)]
 pub struct Credential {
     header: Arc<RwLock<(&'static str, String)>>,
@@ -36,13 +36,6 @@ impl Credential {
         Self {
             header: Arc::new(RwLock::new(("authorization", format!("Bearer {token}")))),
             device: Some(Arc::new(device)),
-        }
-    }
-
-    /// A new session for the same device.
-    pub fn renew(&self, token: &str) {
-        if let Ok(mut h) = self.header.write() {
-            h.1 = format!("Bearer {token}");
         }
     }
 
@@ -80,6 +73,13 @@ impl std::fmt::Display for HttpError {
 }
 
 impl std::error::Error for HttpError {}
+
+/// What the page reads of a failed request: the engine's JSON error body when it sent one, else the error's text.
+impl From<HttpError> for String {
+    fn from(e: HttpError) -> Self {
+        e.body_json().map_or_else(|| e.to_string(), |b| b.to_string())
+    }
+}
 
 impl HttpError {
     /// The engine's error body as JSON (its `_tag`, `message`, …), when it answered with one.
@@ -140,8 +140,8 @@ impl Http {
         Self::read(self.to(reqwest::Method::GET, path).send().await).await
     }
 
-    /// A file's bytes as the engine serves it (an attachment).
-    pub async fn bytes(&self, path: &str) -> Result<Vec<u8>, HttpError> {
+    /// A GET whose body the caller reads as it arrives (`Response::chunk`): an export too large to hold.
+    pub async fn stream(&self, path: &str) -> Result<reqwest::Response, HttpError> {
         let response = self
             .to(reqwest::Method::GET, path)
             .send()
@@ -151,6 +151,12 @@ impl Http {
         if !status.is_success() {
             return Err(HttpError::Status(status, response.text().await.unwrap_or_default()));
         }
+        Ok(response)
+    }
+
+    /// A file's bytes as the engine serves it (an attachment).
+    pub async fn bytes(&self, path: &str) -> Result<Vec<u8>, HttpError> {
+        let response = self.stream(path).await?;
         response.bytes().await.map(|b| b.to_vec()).map_err(HttpError::Network)
     }
 
@@ -263,6 +269,14 @@ mod tests {
         assert_eq!(conflict.tag().as_deref(), Some("Conflict"));
         let plain = HttpError::Status(StatusCode::BAD_REQUEST, "not json".to_string());
         assert_eq!(plain.tag(), None);
+    }
+
+    #[test]
+    fn the_page_reads_the_engines_error_body_or_the_error() {
+        let json = HttpError::Status(StatusCode::CONFLICT, r#"{"_tag":"Conflict"}"#.to_string());
+        assert_eq!(String::from(json), r#"{"_tag":"Conflict"}"#);
+        let plain = HttpError::Status(StatusCode::BAD_GATEWAY, "down".to_string());
+        assert_eq!(String::from(plain), "502 Bad Gateway: down");
     }
 
     #[test]

@@ -1,17 +1,11 @@
-//! Zorel's wire client (spec 022, Phase 1): the types every engine message is made of, generated from the contract
-//! (build.rs), and the clients that speak them: HTTP, RPC (Effect's envelope over a WebSocket), the browser and
-//! terminal sockets, and a team server's device sessions. No GPUI in here: the app starts the engine and owns the
-//! window, and these tests run without one.
+//! Zorel's wire client: the clients the desktop shell (apps/desktop/src-tauri) talks to the engine with: HTTP, RPC
+//! (Effect's envelope over a WebSocket), and a team server's device link. No UI in here: the shell starts the engine and
+//! owns the window, and these tests run without one. Async code runs on the caller's tokio runtime.
 
-pub mod browser;
 pub mod http;
 pub mod invite;
 pub mod link;
 pub mod rpc;
-pub mod runtime;
-pub mod send;
-pub mod terminal;
-pub mod types;
 
 /// `n` random bytes as hex: ids, nonces and the session secret.
 pub fn random_hex(n: usize) -> String {

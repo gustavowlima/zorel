@@ -16,7 +16,6 @@ zorel-wire = { path = "../../../crates/zorel-wire" }
 
 # R3 (team slice)
 serde = { version = "1", features = ["derive"] } # the places registry file (servers.json)
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] } # streams the export to disk (Response::chunk); same copy zorel-wire builds
 rfd = "0.18" # native save dialog and file picker for the workspace export and import (MIT); the tauri dialog plugin pins a gtk that cannot share a build with tauri 2.13. Default features: the XDG portal on Linux, no GTK
 dirs = "7" # the app's config folder (same rule as zorel-model prefs::config_dir)
 
@@ -24,13 +23,13 @@ dirs = "7" # the app's config folder (same rule as zorel-model prefs::config_dir
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] } # a second launch wakes the first and hands it its zorel:// link
 tauri-plugin-deep-link = "2.6" # the zorel:// scheme (macOS bundle, Windows registry and Linux entry at run time)
 tauri-plugin-updater = "2.14" # replaces Velopack; the feed and public key are compiled in (shell/updates.rs)
-tauri-plugin-notification = "2.8" # system notifications (notify-rust underneath, as the GPUI app used)
+tauri-plugin-notification = "2.8" # system notifications (notify-rust underneath)
 tauri-plugin-opener = "2.7" # opens http and https links in the person's browser (re-checked in os.rs) and the system settings page
-keepawake = "0.6.1" # holds the computer awake while plugged in (same crate as the GPUI shell)
+keepawake = "0.6.1" # holds the computer awake while plugged in
 starship-battery = "0.12.0" # on-battery check for keep-awake
 base64 = "0.22" # app icons as data URLs (app_icon)
 
-# R1 bridge (starting the engine, the socket pipe); pins match zorel-wire's so Cargo builds one copy of each. reqwest (R3's line) also serves the readiness probe.
+# R1 bridge (starting the engine, the socket pipe); pins match zorel-wire's so Cargo builds one copy of each.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] } # the socket pipe (engine_bridge.rs)
 futures-util = { version = "0.3", default-features = false, features = ["sink"] } # stream and sink halves of that socket
 

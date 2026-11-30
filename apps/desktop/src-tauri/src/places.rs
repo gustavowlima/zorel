@@ -1,5 +1,5 @@
 // The places registry (spec 036 R3): the team servers this computer is paired with, in servers.json next to the
-// preferences, in the same shape as the GPUI app's (apps/desktop/src/shell/servers.rs) so both read one file. Each
+// preferences, in the shape the retired GPUI app wrote, so files it left still read. Each
 // server's device key is NOT here: it lives in the system keychain (zorel-wire link.rs).
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,7 @@ pub struct Servers {
     pub last: Option<String>,
 }
 
-/// The app's config folder: `ZOREL_CONFIG_DIR` (clean profiles), else the system's, as zorel-model's prefs.
+/// The app's config folder: `ZOREL_CONFIG_DIR` (clean profiles), else the system's.
 pub fn config_dir() -> Option<PathBuf> {
     std::env::var_os("ZOREL_CONFIG_DIR")
         .map(PathBuf::from)

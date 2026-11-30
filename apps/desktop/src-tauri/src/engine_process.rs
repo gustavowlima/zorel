@@ -11,6 +11,7 @@ use std::{
 };
 
 use tokio::{io::AsyncWriteExt, process::Child};
+use zorel_wire::http::{Credential, Http, HttpError};
 
 const READY_EVERY: Duration = Duration::from_millis(100);
 // Room for macOS's keychain prompt on a new build's first launch.
@@ -176,15 +177,18 @@ impl Process {
     }
 
     async fn wait_ready(&mut self) -> Result<(), StartError> {
-        let http = reqwest::Client::new();
+        let http = Http::new(&self.url, Credential::secret(self.secret.clone()));
         let started = Instant::now();
         while started.elapsed() < READY_WITHIN {
             if let Ok(Some(status)) = self.child.try_wait() {
                 return Err(StartError::Exited(status));
             }
-            if let Ok(r) = http.get(format!("{}/api/projects", self.url)).send().await
-                && is_ready(r.status().as_u16())
-            {
+            let ready = match http.get::<serde_json::Value>("/api/projects").await {
+                Ok(_) => true,
+                Err(HttpError::Status(status, _)) => is_ready(status.as_u16()),
+                Err(HttpError::Network(_)) => false,
+            };
+            if ready {
                 return Ok(());
             }
             tokio::time::sleep(READY_EVERY).await;
@@ -200,7 +204,12 @@ impl Process {
         if let Some(pid) = self.child.id() {
             // SAFETY: killpg only sends a signal. The group is the one `start` gave this server (its pid), and the child
             // isn't reaped yet (`id` is None once it is), so the number can't name a group of someone else.
-            let _ = unsafe { libc::killpg(pid as libc::pid_t, libc::SIGTERM) };
+            if unsafe { libc::killpg(pid as libc::pid_t, libc::SIGTERM) } != 0 {
+                eprintln!(
+                    "engine: couldn't stop the server's group: {}",
+                    std::io::Error::last_os_error()
+                );
+            }
         }
     }
 }

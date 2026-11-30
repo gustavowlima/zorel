@@ -5,7 +5,8 @@
 //         the next chunk only then) · {_tag:"Interrupt", requestId} · {_tag:"Ping"}
 //   down: {_tag:"Chunk", requestId, values:[…]} · {_tag:"Exit", requestId, exit:{_tag:"Success",value}|{_tag:"Failure",
 //         cause:[…]}} · {_tag:"Defect", defect} · {_tag:"Pong"}
-// One socket per engine, owned by a task on the app's network runtime (callable from GPUI's thread). Streams survive a dropped connection: the task reconnects with backoff
+// One socket per engine, owned by a task on the caller's tokio runtime. Streams survive a dropped connection: the task
+// reconnects with backoff
 // (0.5 s → 10 s) and asks for each live stream again; the engine starts every stream with a fresh snapshot, so
 // subscribers just replace their state. A unary call in flight when the socket drops fails with Disconnected.
 use std::{collections::HashMap, time::Duration};
@@ -13,13 +14,10 @@ use std::{collections::HashMap, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::{
-    http::{Credential, socket_request},
-    runtime,
-};
+use crate::http::{Credential, socket_request};
 
 const BACKOFF_FIRST: Duration = Duration::from_millis(500);
 const BACKOFF_MAX: Duration = Duration::from_secs(10);
@@ -64,22 +62,15 @@ enum Command {
 #[derive(Clone)]
 pub struct Rpc {
     commands: mpsc::UnboundedSender<Command>,
-    connected: watch::Receiver<bool>,
 }
 
 impl Rpc {
-    /// Starts the connection task on the current tokio runtime.
+    /// Starts the connection task on the current tokio runtime (panics outside one).
     pub fn connect(base: &str, credential: Credential) -> Self {
         let (commands, rx) = mpsc::unbounded_channel();
-        let (up, connected) = watch::channel(false);
         let url = format!("{}/rpc", base.replacen("http", "ws", 1));
-        runtime::spawn(run(url, credential, rx, up));
-        Self { commands, connected }
-    }
-
-    /// Whether the socket is up now; changes as it drops and reconnects.
-    pub fn connected(&self) -> watch::Receiver<bool> {
-        self.connected.clone()
+        tokio::spawn(run(url, credential, rx));
+        Self { commands }
     }
 
     /// A request with one answer.
@@ -106,7 +97,7 @@ impl Rpc {
             payload,
             items: raw_tx,
         });
-        runtime::spawn(async move {
+        tokio::spawn(async move {
             while let Some(value) = raw.recv().await {
                 match serde_json::from_value::<T>(value) {
                     Ok(item) => {
@@ -129,12 +120,7 @@ struct Live {
 }
 
 // The connection task: (re)connects, sends requests, routes answers, acks chunks.
-async fn run(
-    url: String,
-    credential: Credential,
-    mut commands: mpsc::UnboundedReceiver<Command>,
-    up: watch::Sender<bool>,
-) {
+async fn run(url: String, credential: Credential, mut commands: mpsc::UnboundedReceiver<Command>) {
     let mut next_id: u64 = 0;
     let mut streams: HashMap<String, Live> = HashMap::new();
     let mut calls: HashMap<String, oneshot::Sender<Result<Value, RpcError>>> = HashMap::new();
@@ -149,7 +135,6 @@ async fn run(
             continue;
         };
         backoff = BACKOFF_FIRST;
-        up.send_replace(true);
         let (mut tx, mut rx) = socket.split();
         // Streams from before a reconnect are asked for again under new ids.
         // Every stream is kept under its new id before sending, so a send that fails (the socket dropped again)
@@ -215,7 +200,6 @@ async fn run(
                     .await;
             }
         }
-        up.send_replace(false);
         for (_, reply) in calls.drain() {
             let _ = reply.send(Err(RpcError::Disconnected));
         }

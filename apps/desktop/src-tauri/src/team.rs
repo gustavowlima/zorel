@@ -208,16 +208,7 @@ pub async fn read_skill_file(engine: State<'_, Engine>, path: String) -> Result<
 /// Streams GET /api/workspace/export into `path` (through a sibling .part file, so a failure never leaves half a file).
 async fn download_export(http: &Http, path: &Path) -> Result<(), String> {
     use std::io::Write;
-    let (name, value) = http.credential.header();
-    let mut response = reqwest::Client::new()
-        .get(format!("{}/api/workspace/export", http.base()))
-        .header(name, value)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!("the engine answered {}", response.status()));
-    }
+    let mut response = http.stream("/api/workspace/export").await?;
     let mut part = path.as_os_str().to_owned();
     part.push(".part");
     let part = PathBuf::from(part);
@@ -470,10 +461,14 @@ mod tests {
     fn an_import_answer_is_staged_not_an_export_or_an_error() {
         let staged = import_answer(Ok(json!({"pending": true, "projects": 3, "chats": 12}))).unwrap();
         assert_eq!(staged, json!({"status": "staged", "projects": 3, "chats": 12}));
-        let bad = import_answer(Err(HttpError::Status(reqwest::StatusCode::BAD_REQUEST, "{}".into()))).unwrap();
+        let bad = import_answer(Err(HttpError::Status(
+            zorel_wire::http::StatusCode::BAD_REQUEST,
+            "{}".into(),
+        )))
+        .unwrap();
         assert_eq!(bad, json!({"status": "notAnExport"}));
         let down = import_answer(Err(HttpError::Status(
-            reqwest::StatusCode::BAD_GATEWAY,
+            zorel_wire::http::StatusCode::BAD_GATEWAY,
             r#"{"message":"down"}"#.into(),
         )));
         assert_eq!(down, Err("down".into()));

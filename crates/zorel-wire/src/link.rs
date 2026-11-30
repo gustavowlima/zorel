@@ -2,7 +2,7 @@
 // way in (no password, no e-mail, no browser). The person types the server's address and a one-time code: an invite
 // (then their name too: the claim makes them), one another of their devices made, or one the server printed
 // (`zorel-server pair`). The app makes its own P-256 key and claims the code with the public half. From then on it
-// asks for one-hour sessions by signing a challenge, and signs each approval and each code for another computer. The
+// asks for one-hour sessions by signing a challenge, and signs each code for another computer. The
 // key and the id stay in the system keychain, one entry per server; forgetting the server deletes them.
 use std::time::Duration;
 
@@ -11,11 +11,7 @@ use p256::ecdsa::{Signature, SigningKey, VerifyingKey, signature::Signer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::http::Credential;
-
 const KEYCHAIN: &str = "Zorel";
-/// A session lasts an hour (devices.ts SESSION_MS): a new one is asked for before that.
-pub const RENEW_EVERY: Duration = Duration::from_secs(50 * 60);
 
 /// This app as a device of one server: its id there and its private key.
 pub struct Device {
@@ -117,48 +113,6 @@ impl Device {
             .as_str()
             .map(String::from)
             .ok_or_else(|| LinkError::Refused("no token".into()))
-    }
-
-    /// An approval, signed "<id>.approve.<approvalId>.<outcome>.<timestamp>.<nonce>" (a device's plain decide is
-    /// refused, spec 014 FR-014).
-    pub async fn approve(
-        &self,
-        bearer: (&'static str, String),
-        approval: &str,
-        outcome: &str,
-        reason: Option<&str>,
-    ) -> Result<(), LinkError> {
-        let (timestamp, nonce) = (now_ms(), super::random_hex(16));
-        // With a reason (a question's answer, why it's denied) the signed text carries its hash, so it can't be
-        // dropped or swapped on the way: "<id>.approve-reason.<approval>.<outcome>.<base64url sha256>.<ts>.<nonce>".
-        let text = match reason {
-            Some(r) => {
-                use sha2::Digest as _;
-                let hash = B64.encode(sha2::Sha256::digest(r.as_bytes()));
-                format!(
-                    "{}.approve-reason.{approval}.{outcome}.{hash}.{timestamp}.{nonce}",
-                    self.id
-                )
-            }
-            None => format!("{}.approve.{approval}.{outcome}.{timestamp}.{nonce}", self.id),
-        };
-        let mut body = json!({
-            "approvalId": approval,
-            "outcome": outcome,
-            "timestamp": timestamp,
-            "nonce": nonce,
-            "signature": self.sign(&text),
-        });
-        if let Some(r) = reason {
-            body["reason"] = json!(r);
-        }
-        post(
-            &format!("{}/api/devices/{}/approve", self.origin, self.id),
-            &body,
-            Some(bearer),
-        )
-        .await
-        .map(|_| ())
     }
 
     /// A one-time code for another device of the same person (10 minutes), signed "<id>.pair.<timestamp>.<nonce>" (a
@@ -438,30 +392,6 @@ async fn post(url: &str, body: &Value, bearer: Option<(&'static str, String)>) -
         _ => Err(LinkError::Refused(
             answer["error"].as_str().unwrap_or(status.as_str()).to_string(),
         )),
-    }
-}
-
-/// Keeps a team server's session fresh: a new one, signed, before the hour is up. A revoked device stops renewing (its
-/// requests answer 401 and the next start asks to sign in).
-pub async fn renew(credential: Credential) {
-    let Some(device) = credential.device.clone() else {
-        return;
-    };
-    let mut wait = RENEW_EVERY;
-    loop {
-        tokio::time::sleep(wait).await;
-        wait = match device.session().await {
-            Ok(token) => {
-                credential.renew(&token);
-                RENEW_EVERY
-            }
-            Err(LinkError::SignedOut) => return,
-            // Unreachable for now: again in a minute (the session has ten left).
-            Err(e) => {
-                eprintln!("link: couldn't renew the session: {e}");
-                std::time::Duration::from_secs(60)
-            }
-        };
     }
 }
 
