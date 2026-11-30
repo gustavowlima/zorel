@@ -35,6 +35,7 @@ vi.mock("./shell", () => ({
     openUrl: vi.fn(),
     engineOrigin: () => Promise.resolve("http://team.test"),
     teamDevice: vi.fn(() => Promise.resolve(null)),
+    isTeamServer: vi.fn(() => Promise.resolve(false)),
     teamPairing: vi.fn(),
     checkServer: vi.fn(() => Promise.resolve("verified")),
     pairServer: vi.fn(() => Promise.resolve({ ok: true })),
@@ -260,4 +261,15 @@ test("Backups: an empty default list says that an agent without its own stops wh
   view(<Backups />)
   expect(await screen.findByText(/No default backups/)).toBeTruthy()
   expect(screen.queryByTestId("failover-terms")).toBeNull()
+})
+
+test("Phone on a team server with no device of its own (the browser) lists the person's devices at /api/devices, not the desktop's phone link", async () => {
+  const { shell } = await import("./shell")
+  vi.mocked(shell.isTeamServer).mockResolvedValueOnce(true)
+  fake.answer.devices = { devices: [] }
+  fake.calls.mockClear()
+  view(<Phone />)
+  await screen.findByText("No phone connected yet.")
+  expect(fake.calls).toHaveBeenCalledWith("devices", false)
+  expect(fake.calls).not.toHaveBeenCalledWith("devices", true)
 })

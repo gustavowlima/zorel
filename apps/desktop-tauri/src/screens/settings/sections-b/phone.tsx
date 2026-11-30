@@ -54,21 +54,20 @@ function deviceHint(d: DeviceRow, now: number): string {
 }
 
 export default function Phone() {
-  // This computer's device on a team server; none: desktop mode, where its own phone link serves the phones.
-  // HACK: until the shell has `team_device`, a failure reads as desktop mode.
-  const [here, setHere] = useState<string | null | undefined>(undefined)
+  // A team server (the browser's engine always is one) lists the person's devices at /api/devices; the desktop's own phone link serves
+  // phones at /api/phone/devices. `here` is this computer's device on a team server (none in a browser or in desktop mode).
+  // HACK: until the shell has `team_device` / `is_team_server`, a failure reads as desktop mode.
+  const [mode, setMode] = useState<{ team: boolean; here: string | null } | undefined>(undefined)
   useEffect(() => {
     let live = true
-    shell.teamDevice().then(
-      (id) => live && setHere(id),
-      () => live && setHere(null)
-    )
+    Promise.all([shell.isTeamServer().catch(() => false), shell.teamDevice().catch(() => null)]).then(([team, here]) => live && setMode({ team, here }))
     return () => {
       live = false
     }
   }, [])
-  const local = here === null
-  const ready = here !== undefined
+  const here = mode?.here
+  const local = mode ? !mode.team : false
+  const ready = mode !== undefined
 
   const devices = useResource(() => (ready ? engine.settingsB.devices(local) : new Promise<never>(() => {})), [])
   const reload = devices.reload
