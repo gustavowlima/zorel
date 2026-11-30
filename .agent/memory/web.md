@@ -4,6 +4,7 @@ status: deprecated
 updated: 2026-11-17
 
 ## current
+- NAME REUSE (2026-11-30): `apps/web` today is NOT this app. It is the React application of spec 036 (first split across `packages/app` and a browser entry, folded into `apps/web` on 2026-11-30; spec 037; see desktop-tauri.md). Everything below describes the old web app deleted on 2026-11-17.
 - DEPRECATED (spec 022 Phase 6, 2026-11-17, owner approved): apps/web is deleted at the native cutover. The interface is the native client (desktop.md; apps/desktop/AGENTS.md). This file keeps the web app's decisions as the record; the paths it names are gone (git history before 2026-11-17 has them).
 - window strip and sidebar head/foot (2026-11-16, native-to-web 1.3 and 2.1–2.6; owner decision: the native client is the reference): every page's tabs go in Screen `tabs` (the strip on desktop), quiet: Inbox filter, Memory Facts/Map/Pages, Project Overview/Agents/Tools, Usage metric + range, Routines Week/List, a routine's List/Flow. `actions` keeps search, New, Save, the agent picker and ⋯. pages.tsx still has MemorySwitch in actions (outside that pass's list).
 - sidebar head = logo, "Zorel", search (opens the palette, ⌘K), Pause/Resume, fold. Foot = place picker (desktop with 2+ places: ServerPicker in a flex-1 wrapper; no folded form), usage, Settings; folded = update, usage, Pause, Settings. Places and rail items are 32px (h-8 / size-8; folded column pl-3). Tree rows (ui/nav.tsx) keep 40px/36px until ui changes.

@@ -1,6 +1,6 @@
 # Zorel
 
-Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (macOS, Windows, Linux).
+Zorel is an open source workspace for AI coding agents. You organize work into **projects**, give each project a **team of agents**, and talk to them in **chats** and **multi-agent channels**. Zorel owns the context and the knowledge, so you can switch model, provider or account on any message without losing anything. It runs as a desktop app (Tauri 2 with a React interface; macOS, Windows, Linux) and, when you run a server, in a browser.
 
 ## Why Zorel
 
@@ -72,54 +72,61 @@ Zorel never reads or stores a CLI's OAuth login. CLIs run without saved sessions
 
 ## Install
 
-The desktop app (macOS and Linux). The releases are served from the update feed, a public address (the `ZOREL_UPDATE_URL` of the release, where the R2 bucket is published):
+The Tauri desktop app has no published release yet; the old one-line installer and the Velopack packages belonged to the previous (native) client and were removed on 2026-11-30. Releases of the Tauri app will be **unsigned** (owner decision, 2026-11-30: no Apple Developer ID and no Windows certificate for now), and **auto-update is off**: with no update feed the app reports that none is configured, so a new version is a new download. Until a release is published, run Zorel from source (below). To run Zorel on a server and use it in a browser, see [docs/server.md](docs/server.md).
 
-```bash
-curl -fsSL https://<update feed>/install.sh | sh
-```
+Opening an unsigned build once it exists:
 
-The script installs the release's `.pkg` on macOS (into /Applications, with an administrator password) and the AppImage on Linux (`~/.local/bin/zorel`), after checking the download against its `.sha256`. On Windows, use `Zorel-win-x64-Setup.exe` from the same feed. Running the script again updates the app. The app also updates itself from the feed: a new release downloads in the background, its card under the chats offers Restart, and quitting the app installs it too.
+- **macOS:** the build carries an ad-hoc signature, so it runs on Apple Silicon, but Gatekeeper warns about a downloaded app. Either right-click the app and choose Open (then Open again), or run `xattr -dr com.apple.quarantine /Applications/Zorel.app` once.
+- **Windows:** SmartScreen shows "Windows protected your PC". Choose More info, then Run anyway.
+- **Linux:** nothing to do.
 
 ## Run from source
 
-Requires [Bun](https://bun.sh) 1.4+ and a Rust toolchain (rustup installs the one `rust-toolchain.toml` names on the first `cargo` call). On Linux, GPUI needs the packages `.github/workflows/desktop.yml` installs.
+Requires [Bun](https://bun.sh) 1.4+ and a Rust toolchain (rustup installs the one `rust-toolchain.toml` names on the first `cargo` call). On Linux, Tauri needs the system packages `.github/workflows/desktop.yml` installs (WebKitGTK and friends).
 
 ```bash
 bun install
-bun run dev            # the desktop app from source: it starts the server itself, with your data folder
-bun run desktop:build  # the release binary; `bun run desktop:package -- --version X.Y.Z` makes this system's installers
-bun run desktop:check  # fmt, clippy, typos, cargo deny, and the UI and i18n ratchets
-cargo test -p zorel-native --lib   # the desktop app's unit and UI tests
-bun run test           # the TypeScript suites: server, contracts, scripts, packaging
-bun run typecheck
+bun run dev            # the Tauri desktop app from source: the shell starts the server itself, with your data folder
+bun run desktop:build  # `tauri build`: an unsigned installer (not wired for release yet)
+bun run desktop:check  # the whole gate: cargo fmt, clippy and test, the type-check and tests of apps/web, the web build
+bun run test:app       # Vitest in apps/web (the React UI)
+bun run check:app      # type-check web, client and ui
+bun run test           # server, mobile, relay, contracts, i18n, client, ui and scripts
+bun run typecheck      # the server
 bun run lint           # Biome
-bun run check:i18n     # translation catalog
+bun run dev:web        # the browser build in development (it needs an engine in server mode, see docs/server.md)
+bun run build:web      # the browser build into apps/web/dist (serve it with ZOREL_WEB_DIR=apps/web/dist)
 ```
 
-Zorel has no web app: the interface is the desktop app, which starts the server. Run on its own (`bun apps/server/src/main.ts`), the server answers the API only, for the phone, scripts and tests. Data lives in `~/.zorel` (change it with `ZOREL_HOME`). The server only listens on `127.0.0.1`.
+The interface is the desktop app, which starts the server. A server run in server mode with `ZOREL_WEB_DIR` also serves the same interface to browsers (spec 037). Run on its own (`bun apps/server/src/main.ts`) without it, the server answers the API only, for the phone, scripts and tests. Data lives in `~/.zorel` (change it with `ZOREL_HOME`). In desktop mode the server only listens on `127.0.0.1`.
 
 ## Structure
 
 ```
-packages/contracts   API and entities (Effect Schema): the single source of types for the server and the desktop app
-packages/i18n        typed UI message catalog (English is the source), exported to apps/desktop/locales
+packages/contracts   API and entities (Effect Schema): the single source of types for the server and the clients
+packages/i18n        typed UI message catalog (English is the source)
+packages/client      @zorel/client: the engine's typed calls for a UI (Effect lives here only; screens get Promises)
+packages/ui          @zorel/ui: design tokens (tokens.css) and React Aria components
 apps/server          Bun + Effect HttpApi/RPC + Drizzle over SQLite
   runtime.ts         per-chat turn queue, recovery, guards
   context.ts         layered turn assembly
   engines/           Claude Agent SDK, Codex App Server, ACP
   tools.ts           MCP hub, policy and per-turn gateway
   secrets.ts         keys and variables in the system keychain
-  main.ts            routes (the API, and a team server's page)
-apps/desktop         the desktop app (Rust, GPUI, spec 022): the only interface; it starts the server as a child process
-crates/              the desktop app's pure core: zorel-wire, zorel-model, zorel-reactive, zorel-markdown, flow-canvas
+  main.ts            routes (the API, and a team server's web pages)
+apps/web             @zorel/web: the application, all the React UI (screens, shell, state, components, platform), with DESIGN.md and PRODUCT.md; its build in apps/web/dist is what the desktop window loads and what the server serves to browsers (ZOREL_WEB_DIR=apps/web/dist)
+apps/desktop         the Tauri 2 shell, Rust only (src-tauri): window, tray, and the bridge to the server; it starts the server as a child process and loads apps/web/dist
+apps/mobile          the Expo phone app
+apps/relay           the relay for reaching a phone
 apps/site            zorel.dev landing page
+crates/zorel-wire    the shell's client for the server (HTTP, RPC, sockets, device sessions, keychain)
 ```
 
 Architecture, decisions and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs the desktop app's checks and tests on macOS, Windows and Linux. A `v*` tag builds the desktop app's packages for each system (`desktop-release` in `ci.yml`: Velopack packages for macOS arm64 and x64 and Linux x64, from `apps/desktop/scripts/package.ts`; Windows waits for its own release leg) and the Linux server bundles, and attaches them to a GitHub release. Those go to the GitHub release and to the update feed on Cloudflare R2: the secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and the variables `R2_BUCKET` and `ZOREL_UPDATE_URL` (the bucket's public address), turn the publish on; without them the job says so, and the app it builds checks no feed. Signing runs only when the `release` environment has its secrets (the variables are listed in that script); without them the macOS packages are unsigned. The install command (`curl … | sh`) installs them: curl sets no quarantine flag, so Gatekeeper doesn't check the download (tested 2026-11-18: an unsigned build installed from a copy like that opened and started its engine on macOS 27.0.1). A `.pkg` downloaded in a browser may be blocked as from an unidentified developer, so use the install command.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the server's memory benchmark on every push and pull request; `.github/workflows/desktop.yml` runs `bun run desktop:check` (the Tauri shell, the React app and the web build) on macOS, Windows and Linux. A `v*` tag builds the server image and the Linux server bundles and attaches them to a GitHub release. The desktop release is unsigned (no code-signing certificates for now) and without auto-update; its CI job is being added separately. An updater feed (a free minisign key from `tauri signer generate`) is optional and later. The previous Velopack release job was removed.
 
 ## Contributing
 

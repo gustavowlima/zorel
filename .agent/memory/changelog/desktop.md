@@ -186,3 +186,4 @@
 2026-11-26 | turn trace: chip replaces the reply's step folds, overlay, ContinueCard, pass line | spec 035 Phase 3
 2026-11-26 | trace renders the engine's rows/why/axis; event-driven refresh; handoff stop union | contract change
 2026-11-26 | trace hand-QA fixes: round from any reply, step errors, calls label, chip a11y, tenths, switch icon, subtitle | found using the app as a user
+2026-11-30 | status deprecated: the GPUI client was deleted; points to desktop-tauri.md | spec 036 phase 4b cleanup

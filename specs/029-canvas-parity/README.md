@@ -1,5 +1,7 @@
 # 029 · Canvas parity: the desktop app follows the prototype, screen by screen
 
+> Status (2026-11-30): superseded by `specs/036-react-tauri-migration/`. The GPUI client this spec describes was removed on 2026-11-30; the desktop is now Tauri 2 + React. Kept as history.
+
 Branch `029-canvas-parity` (from `019-native-desktop`). The prototype is the source of truth for the look
 (`apps/desktop/AGENTS.md`, owner decision 2026-11-19): the Doop canvas **QCZDK_vZug**,
 https://design.beyondthebytes.com.br/c/QCZDK_vZug. Where the code or `DESIGN.md` differ from it, the canvas wins.

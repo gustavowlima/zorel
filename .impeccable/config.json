@@ -14,13 +14,13 @@
         "rule": "design-system-font-size",
         "value": "9px",
         "createdAt": "2026-11-03T17:07:31.450Z",
-        "reason": "Agent: initial inside the 16px AgentAvatar tile (ui/avatar.tsx); 11px, the ramp's smallest step, doesn't fit the tile"
+        "reason": "Agent: initial inside the 16px AgentAvatar tile (ui/avatar.tsx); 11px, the ramp's smallest step, doesn't fit the tile. Kept as history (2026-11-30): no 9px size exists in packages/ui or apps/web CSS now"
       },
       {
         "rule": "bounce-easing",
         "value": "cubic-bezier(0.34, 1.3, 0.64, 1)",
         "createdAt": "2026-11-16T15:05:38.570Z",
-        "reason": "intentional port of the native press spring (apps/desktop/src/ui/motion.rs:206, 'quick, slightly bouncy spring'), used only for a 1px press-back"
+        "reason": "intentional port of the native press spring (the GPUI client's ui/motion.rs, deleted 2026-11-30; 'quick, slightly bouncy spring'), used only for a 1px press-back. Kept as history: this value is not in packages/ui or apps/web CSS now"
       }
     ]
   }

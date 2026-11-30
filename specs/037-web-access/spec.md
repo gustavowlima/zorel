@@ -1,7 +1,7 @@
 # 037 Web access (server mode)
 
 Status: implementing, 2026-11-30. Owner approved reversing spec 022 D11 for SERVER MODE ONLY (ZOREL_SERVER=1) so the React UI
-(`apps/desktop-tauri`, platform-agnostic, spec 036 D10) also runs in a browser. Desktop mode is unchanged byte for byte: header
+(`apps/desktop-tauri` at the time, now `apps/web`; platform-agnostic, spec 036 D10) also runs in a browser. Desktop mode is unchanged byte for byte: header
 secret `x-zorel-token`, loopback only, Origin must match, no UI, no cookie, no e-mail login.
 
 ## Decisions
