@@ -60,6 +60,16 @@
       "eas": {
         "projectId": "e59d7dbc-3a91-413b-a6a3-2dd69d6579c0"
       }
+    },
+    "owner": "gustawell",
+    "updates": {
+      "url": "https://u.expo.dev/e59d7dbc-3a91-413b-a6a3-2dd69d6579c0",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
     }
   }
 }
