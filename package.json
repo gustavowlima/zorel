@@ -8,19 +8,17 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "cargo run -p zorel-native",
-    "test": "bun test apps/server apps/mobile apps/relay packages scripts apps/desktop/scripts",
+    "dev": "cd apps/desktop && bun run tauri dev",
+    "test": "bun test apps/server apps/mobile apps/relay packages/contracts packages/i18n packages/client packages/ui scripts",
     "typecheck": "tsc -p apps/server",
     "lint": "biome lint",
-    "check:i18n": "bun scripts/check-i18n.ts",
-    "check:native-ui": "bun scripts/check-native-ui.ts",
     "schema": "bun packages/contracts/scripts/export-schema.ts",
-    "i18n:native": "bun scripts/export-i18n.ts",
-    "native:dev": "watchexec --restart --watch apps/desktop/src --watch apps/desktop/assets --watch apps/desktop/locales --watch apps/desktop/themes --exts rs,json,svg -- cargo run -p zorel-native --",
-    "native:hot": "dx serve -p zorel-native --bin zorel-native --desktop --hot-patch --features hotreload -i false --open false",
-    "desktop:build": "cargo build --release --locked -p zorel-native",
-    "desktop:check": "bun scripts/check-native-ui.ts && cargo fmt --check && cargo clippy -p zorel-native -p zorel-wire -p zorel-model -p zorel-reactive -p zorel-markdown -p flow-canvas --locked -- --deny warnings && cargo clippy -p flow-canvas --no-default-features --locked -- --deny warnings && typos apps/desktop crates && cargo machete apps/desktop crates/zorel-wire crates/zorel-model crates/zorel-reactive crates/zorel-markdown crates/flow-canvas && cargo deny --manifest-path apps/desktop/Cargo.toml check",
-    "desktop:package": "bun apps/desktop/scripts/package.ts"
+    "dev:web": "cd apps/web && bun run dev",
+    "build:web": "cd apps/web && bun run build",
+    "test:app": "cd packages/app && bunx vitest run",
+    "check:app": "bun check -p packages/app/tsconfig.json && bun check -p apps/desktop/tsconfig.json && bun check -p apps/web/tsconfig.json && bun check -p packages/client/tsconfig.json && bun check -p packages/ui/tsconfig.json",
+    "desktop:build": "cd apps/desktop && bun run tauri build",
+    "desktop:check": "cargo fmt --check && cargo clippy --locked --all-targets -- --deny warnings && cargo test --locked && bun run check:app && bun run test:app && bun run build:web && cd apps/desktop && bun run build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
