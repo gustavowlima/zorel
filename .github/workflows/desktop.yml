@@ -1,14 +1,12 @@
 name: desktop
 
-# The React app, its Tauri shell and the web build (spec 036): apps/desktop (the Tauri shell), apps/web, packages/app (the UI),
-# packages/client and packages/ui. Runs only when one of them or a generated source changes; ci.yml ignores them.
+# The React app (apps/web, also the Tauri UI), its Tauri shell (apps/desktop), packages/client and packages/ui. Runs only when one of them or a generated source changes; ci.yml ignores them.
 on:
   push:
     branches: [main]
     paths: &paths
       - apps/desktop/**
       - apps/web/**
-      - packages/app/**
       - packages/client/**
       - packages/ui/**
       - packages/contracts/**

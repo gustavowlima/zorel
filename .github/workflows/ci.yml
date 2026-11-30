@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"] # a release
-    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**, packages/app/**] # the landing is a static page (wrangler); the desktop and web apps have desktop.yml
+    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**] # the landing is a static page (wrangler); the desktop and web apps have desktop.yml
   pull_request:
-    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**, packages/app/**]
+    paths-ignore: [apps/site/**, apps/desktop/**, apps/web/**]
 
 permissions:
   contents: read
@@ -113,5 +113,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
 
-  # The desktop release (Tauri bundles, the signed updater feed) is not here yet: it needs the updater signing key and the
-  # platform certificates (specs/036-react-tauri-migration, phase 4b item 7). desktop.yml checks the app on every system.
+  # The desktop release (Tauri bundles, unsigned for now) is not here yet: the bundles carry no engine until a script stages the
+  # compiled server into the app's engine folder (engine_process.rs Launch::packaged; the old package.ts is gone). When it
+  # exists: a matrix job running `bun run desktop:build` and `gh release upload` onto release-create's release
+  # (specs/036-react-tauri-migration, phase 4b item 7). desktop.yml checks the app on every system.
