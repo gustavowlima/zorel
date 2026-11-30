@@ -4,7 +4,7 @@
 import { t } from "@zorel/i18n"
 import { AgentFace, Segmented, Switch, SettingRow } from "@zorel/ui"
 import { useMemo, useState } from "react"
-import { gone, isTeammate, toggleMember, usedBy } from "../../agents/rules"
+import { gone, isTeammate, toggleMember, usedBy, usedByLabel } from "../../agents/rules"
 import type { Agent } from "./types"
 
 /** Past this many agents the picker gets a search field. */
@@ -13,14 +13,8 @@ const SEARCH_FROM = 8
 /** The badge a list row shows for a skill's agents ("All agents", "No agent", "Only X", "X +N"). */
 export function UsedByBadge({ ids, team }: { ids: readonly string[]; team: readonly Agent[] }) {
   const reach = usedBy(ids, team)
-  const text =
-    reach.kind === "all"
-      ? t("usedBy.all")
-      : reach.kind === "none"
-        ? t("usedBy.none")
-        : reach.names.length === 1
-          ? t("usedBy.only", { name: reach.names[0]! })
-          : t("usedBy.some", { name: reach.names[0]!, count: reach.names.length - 1 })
+  const label = usedByLabel(reach)
+  const text = t(label.key, label.vars)
   return (
     <span className="zb-badge" data-danger={reach.kind === "none" || undefined} title={reach.kind === "some" ? reach.names.join(", ") : undefined}>
       {text}

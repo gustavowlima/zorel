@@ -119,7 +119,7 @@ export default function Storage() {
         <SettingsGroup title={t("storage.projects")}>
           {report.projects.map((p) => (
             <SettingRow key={p.id} lead={p.id ? <Folder size={16} aria-hidden /> : <MessageCircle size={16} aria-hidden />} title={p.name} hint={t("storage.chatsIn", { count: p.chats })}
-              control={<div className="zr-share"><ProgressMeter kind="share" share={shareOf(p.bytes, report.total)} label={p.name} /><span>{formatBytes(p.bytes)} · {formatPercent(shareOf(p.bytes, report.total))}</span></div>} />
+              control={<ShareRow share={shareOf(p.bytes, report.total)} label={p.name} note={`${formatBytes(p.bytes)} · ${formatPercent(shareOf(p.bytes, report.total))}`} />} />
           ))}
         </SettingsGroup>
       )}
@@ -130,7 +130,7 @@ export default function Storage() {
             return (
               <SettingRow key={c.id} lead={<MessageCircle size={16} aria-hidden />} title={<button type="button" className="zr-link-row" onClick={() => navigate(`/chat/${c.id}`)}>{c.title}</button>}
                 hint={`${t("storage.files", { count: c.files })} · ${t("storage.messages", { count: c.messages })}`}
-                control={<div className="zr-share"><ProgressMeter kind="share" share={c.bytes / largest} label={c.title} /><span>{formatBytes(c.bytes)} · {project}</span></div>} />
+                control={<ShareRow share={c.bytes / largest} label={c.title} note={`${formatBytes(c.bytes)} · ${project}`} />} />
             )
           })}
         </SettingsGroup>
@@ -154,6 +154,16 @@ export default function Storage() {
         onCancel={() => setCleaning(null)} onConfirm={() => cleaning && void clean(cleaning)} />
       <ConfirmDialog isOpen={confirmImport} title={t("storage.move.confirmTitle")} body={t("storage.move.confirmBody", { name: t("storage.move.import") })} action={t("storage.move.confirm")} cancel={t("common.cancel")}
         onCancel={() => setConfirmImport(false)} onConfirm={() => void importWorkspace()} />
+    </div>
+  )
+}
+
+/** A row's share as a meter with its note beside it. */
+function ShareRow({ share, label, note }: { share: number; label: string; note: string }) {
+  return (
+    <div className="zr-share">
+      <ProgressMeter kind="share" share={share} label={label} />
+      <span>{note}</span>
     </div>
   )
 }

@@ -3,7 +3,7 @@
 // providers, the selected one's models (or a search across all of them), a field for any model id on API providers and,
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
-import { t } from "@zorel/i18n"
+import { t, type MessageKey } from "@zorel/i18n"
 import { Button, Popover } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { Check, ChevronDown, Settings } from "lucide-react"
@@ -45,6 +45,8 @@ interface ModelPickerViewProps {
   /** The engine did not answer the models or the accounts: the float says so, with Try again. */
   failed?: boolean
 }
+
+const KIND_LABEL: Record<string, MessageKey> = { local: "model.local", agent: "model.agentCli" }
 
 const NAMED_WINDOWS = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_oauth_apps"] as const
 function windowLabel(id: string): string {
@@ -136,8 +138,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
       )
     }
     if (!entry) return <div role="listbox" className="zr-model-list" aria-label={t("model.accounts")} />
-    const kind =
-      entry.kind === "subscription" ? (entry.account?.identity ?? t("model.subscription")) : entry.kind === "local" ? t("model.local") : entry.kind === "agent" ? t("model.agentCli") : t("model.apiKey")
+    const kind = entry.kind === "subscription" ? (entry.account?.identity ?? t("model.subscription")) : t(KIND_LABEL[entry.kind] ?? "model.apiKey")
     const limited = entry.account?.limitedUntil != null
     const signedOut = entry.kind === "subscription"
     return (

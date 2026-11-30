@@ -17,9 +17,9 @@ export interface IconButtonProps extends Omit<ButtonProps, "children"> {
   label: string
 }
 
-export function IconButton({ icon: Icon, label, ...props }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, className, ...props }: IconButtonProps) {
   return (
-    <Button {...props} aria-label={label} variant={props.variant ?? "ghost"} className="zr-icon-button">
+    <Button {...props} aria-label={label} variant={props.variant ?? "ghost"} className={`zr-icon-button${className ? ` ${String(className)}` : ""}`}>
       <Icon size={16} strokeWidth={1.6} aria-hidden />
     </Button>
   )

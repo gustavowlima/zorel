@@ -1,6 +1,6 @@
 // One fact of the list: its sentence (or its text being edited, or what it replaces and with what), one line of where it
 // came from, and its actions by state (spec 036; the port of fact_row, origin_line and fact_actions).
-import { t } from "@zorel/i18n"
+import { t, type MessageKey } from "@zorel/i18n"
 import { Button, IconButton, Menu } from "@zorel/ui"
 import { Ellipsis, Pin, Trash2, Undo2 } from "lucide-react"
 import { useState } from "react"
@@ -16,7 +16,14 @@ export function OriginLine({ fact, memories, owners, showScope, editing }: { fac
   const chat = fact.chatId ? owners.chats.find((c) => c.id === fact.chatId) : undefined
   const date = dayMonth(fact.createdAt)
   const link = !replaces && fact.origin !== "manual" ? chat : undefined
-  const who = replaces ? t("knowledge.updatesFact") : fact.origin === "manual" ? t("memory.saidOn", { date }) : link ? t("memory.learnedIn") : t("memory.learnedOn", { date })
+  // The first that holds words the line.
+  const whoKeys: [boolean, MessageKey][] = [
+    [replaces, "knowledge.updatesFact"],
+    [fact.origin === "manual", "memory.saidOn"],
+    [link !== undefined, "memory.learnedIn"],
+    [true, "memory.learnedOn"]
+  ]
+  const who = t(whoKeys.find(([holds]) => holds)![1], { date })
   return (
     <div className="mem-meta">
       <span>{who}</span>

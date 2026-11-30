@@ -1,5 +1,6 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
+import { read, write } from "../../../platform/local-store"
 import { Button, Dialog, Field, Segmented, Select } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ArrowLeft, CircleAlert, Clock, Settings } from "lucide-react"
@@ -15,7 +16,7 @@ import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
 
 const VIEW = "zorel.routines.stepsFlow"
-const stored = (): boolean => { try { return localStorage.getItem(VIEW) === "1" } catch { return false } }
+const stored = (): boolean => read(VIEW) === "1"
 
 /** What the checklist says is still missing, in words. */
 function todoText(ed: Pick<FlowEditorState, "graph">, todo: Todo): string {
@@ -72,7 +73,7 @@ export function FlowEditorPage() {
     routines: around?.routines ?? [],
     agents: around?.agents ?? []
   })
-  const pickView = (v: string) => { setFlowView(v === "flow"); try { localStorage.setItem(VIEW, v === "flow" ? "1" : "0") } catch { /* only the choice isn't remembered */ } }
+  const pickView = (v: string) => { setFlowView(v === "flow"); write(VIEW, v === "flow" ? "1" : "0") }
   const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.back")}</Link>
 
   if (!around && state.kind !== "failed") return <section className="rt-page">{back}<p className="rt-muted" role="status">{t("common.loading")}</p></section>

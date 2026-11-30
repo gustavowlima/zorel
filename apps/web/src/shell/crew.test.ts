@@ -1,9 +1,10 @@
 import { expect, test } from "vitest"
 import { callable, defaultAnswer, lastUsed, modelFor, projectCrew } from "./crew"
-import type { Agent, Chat, Team } from "./types"
+import { agent as makeAgent, chat as makeChat, team } from "./test-support"
+import type { Agent } from "./types"
 
-const agent = (id: string, over: Partial<Agent> = {}) => ({ id, name: id, model: `m-${id}`, projectId: null, archivedAt: null, ...over }) as unknown as Agent
-const chat = (id: string, agentIds: string[], at: number) => ({ id, agentIds, createdAt: at, lastAt: null }) as unknown as Chat
+const agent = (id: string, over: Partial<Agent> = {}) => makeAgent(id, id, { model: `m-${id}`, ...over })
+const chat = (id: string, agentIds: string[], at: number) => makeChat(id, id, { agentIds, createdAt: at })
 
 test("only teammates of this place can be called", () => {
   const agents = [agent("a"), agent("zorel", { builtin: "zorel" }), agent("old", { archivedAt: 1 }), agent("mine", { projectId: "p" }), agent("theirs", { projectId: "q" })]
@@ -13,7 +14,7 @@ test("only teammates of this place can be called", () => {
 
 test("a project's crew: its own agents, the ones it adds, its teams' members, once each", () => {
   const agents = [agent("own", { projectId: "p" }), agent("g1"), agent("g2"), agent("other", { projectId: "q" })]
-  const teams = [{ projectId: "p", agentIds: ["g2", "own", "other"] }] as unknown as Team[]
+  const teams = [team("t", { projectId: "p", agentIds: ["g2", "own", "other"] })]
   expect(projectCrew("p", ["g1", "other"], agents, teams)).toEqual(["own", "g1", "g2"])
 })
 
@@ -45,7 +46,7 @@ test("a message names who it calls, not inside code and not in an e-mail", () =>
 
 test("who a message names joins the chat once, with a team's members", () => {
   const agents = [agent("a", { name: "Atlas" }), agent("b", { name: "Vera" }), agent("c", { name: "Rex" })]
-  const teams = [{ name: "Crew", agentIds: ["b", "c", "gone"] }] as unknown as Team[]
+  const teams = [team("t", { name: "Crew", agentIds: ["b", "c", "gone"] })]
   expect(toJoin("@atlas @crew @atlas", ["c"], agents, teams)).toEqual(["a", "b"])
   expect(toJoin("no one", [], agents, teams)).toEqual([])
 })

@@ -2,6 +2,7 @@
 // agent_page.rs): backup models and the terms of two subscriptions, the chat "Chat with" continues, what a saved version
 // changed, a team's reach and members, which agents a skill reaches, what a grant amounts to, an agent's file, and the
 // profile draft. Pure, so they are tested without a window.
+import type { MessageKey } from "@zorel/i18n"
 import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types.ts"
 
 // ---------- who is a teammate ----------
@@ -141,6 +142,14 @@ export function usedBy(ids: readonly string[], team: readonly Agent[]): UsedBy {
   const names = team.filter((a) => isTeammate(a) && ids.includes(a.id)).map((a) => a.name)
   return names.length === 0 ? { kind: "none" } : { kind: "some", names }
 }
+
+/** The words for who a skill reaches ("All agents", "No agent", "Only X", "X +N"), as a catalog key and its values. */
+export function usedByLabel(reach: UsedBy): { key: MessageKey; vars?: { name: string; count?: number } } {
+  if (reach.kind !== "some") return { key: USED_BY_KEY[reach.kind] }
+  const [name = "", ...rest] = reach.names
+  return rest.length === 0 ? { key: "usedBy.only", vars: { name } } : { key: "usedBy.some", vars: { name, count: rest.length } }
+}
+const USED_BY_KEY = { all: "usedBy.all", none: "usedBy.none" } as const
 
 /** The agents a skill names that are still teammates: what can be written back. */
 const active = (ids: readonly string[], team: readonly Agent[]) => ids.filter((id) => team.some((a) => isTeammate(a) && a.id === id))

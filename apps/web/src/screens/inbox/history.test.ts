@@ -1,16 +1,16 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import type { Agent, Approval, Chat, Task } from "../../shell/types"
+import { agent, approval, chat, task as makeTask } from "../../shell/test-support"
 import { history, startOfDay } from "./history"
 
 setLocale("en")
 const now = new Date(2026, 10, 30, 15, 0).getTime()
 const today = startOfDay(now)
-const agents = [{ id: "a", name: "Ana" }] as unknown as Agent[]
-const chats = [{ id: "c1", title: "Plan" }] as unknown as Chat[]
+const agents = [agent("a", "Ana")]
+const chats = [chat("c1", "Plan")]
 const task = (id: string, closedAt: number | null, closed: string | null = "done") =>
-  ({ id, title: `Task ${id}`, agentId: "a", closed, closedAt, chatId: "c1", taskChatId: `tc-${id}`, chatTitle: "Plan" }) as unknown as Task
-const expired = (id: string, expiresAt: number) => ({ id, agentId: "a", chatId: "c1", expiresAt, summary: "Read note", tool: "Read", proposal: null }) as unknown as Approval
+  makeTask(id, { agentId: "a", closed, closedAt, taskChatId: `tc-${id}` })
+const expired = (id: string, expiresAt: number) => approval(id, { agentId: "a", expiresAt, summary: "Read note", tool: "Read" })
 
 test("only today's closed tasks and expired requests, newest first", () => {
   const past = history([task("old", today - 1), task("t1", today + 1000), task("open", null)], [expired("e1", today + 5000), expired("e0", today - 5)], agents, chats, now)

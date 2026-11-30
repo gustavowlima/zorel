@@ -66,13 +66,14 @@ const WHY: Record<string, (turn: TraceTurn, name: (id: string | null) => string)
   asked: (turn, name) => t("chat.trace.whyAsked", { name: name((turn.why as { agentId: string | null }).agentId) })
 }
 
-const TILE: Record<string, { icon: ReactNode; tone: string }> = {
+// `bar` is the bar's tone; without one the bar is live while its step runs.
+const TILE: Record<string, { icon: ReactNode; tone: string; bar?: string }> = {
   model: { icon: <MessageCircle size={13} strokeWidth={1.6} />, tone: "secondary" },
-  estimated: { icon: <MessageCircle size={13} strokeWidth={1.6} />, tone: "secondary" },
-  failed: { icon: <X size={13} strokeWidth={1.6} />, tone: "danger" },
-  wait: { icon: <Clock size={13} strokeWidth={1.6} />, tone: "warning" },
-  switch: { icon: <Repeat size={13} strokeWidth={1.6} />, tone: "muted" },
-  pass: { icon: <Minus size={13} strokeWidth={1.6} />, tone: "muted" }
+  estimated: { icon: <MessageCircle size={13} strokeWidth={1.6} />, tone: "secondary", bar: "estimated" },
+  failed: { icon: <X size={13} strokeWidth={1.6} />, tone: "danger", bar: "failed" },
+  wait: { icon: <Clock size={13} strokeWidth={1.6} />, tone: "warning", bar: "wait" },
+  switch: { icon: <Repeat size={13} strokeWidth={1.6} />, tone: "muted", bar: "quiet" },
+  pass: { icon: <Minus size={13} strokeWidth={1.6} />, tone: "muted", bar: "quiet" }
 }
 const TOOL_ICON: Record<string, ReactNode> = {
   read: <FileText size={13} strokeWidth={1.6} />,
@@ -197,9 +198,10 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
                     ? null
                     : titled.map(({ row, ri, title }) => {
                         const step = row.stepId ? turn.steps.find((s) => s.id === row.stepId) : undefined
-                        const tile = row.kind === "tool" ? { icon: TOOL_ICON[step?.kind ?? ""] ?? <Wrench size={13} strokeWidth={1.6} />, tone: "secondary" } : TILE[row.kind]!
+                        const tile: { icon: ReactNode; tone: string; bar?: string } =
+                          row.kind === "tool" ? { icon: TOOL_ICON[step?.kind ?? ""] ?? <Wrench size={13} strokeWidth={1.6} />, tone: "secondary" } : TILE[row.kind]!
                         const running = step?.status === "running"
-                        const barTone = row.kind === "estimated" ? "estimated" : row.kind === "failed" ? "failed" : row.kind === "wait" ? "wait" : row.kind === "switch" || row.kind === "pass" ? "quiet" : running ? "live" : "step"
+                        const barTone = tile.bar ?? (running ? "live" : "step")
                         const isSelected = selected?.[0] === ti && selected[1] === ri
                         return (
                           <button key={ri} type="button" className="chat-trace-row" aria-pressed={isSelected} onClick={() => setSelected(isSelected ? undefined : [ti, ri])}>

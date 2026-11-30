@@ -8,54 +8,23 @@ export interface QueuedDraft {
   files: File[]
 }
 
-type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
-
-const store = (): Store | undefined => {
-  try {
-    return globalThis.localStorage
-  } catch {
-    return undefined
-  }
-}
+import { read, readJson, write, type Store } from "../../../platform/local-store"
 
 const DRAFT = "zorel.draft."
 const QUEUE = "zorel.queue."
 
 /** The unsent text of a chat ("" when none). */
-export function readDraft(chatId: string, from: Store | undefined = store()): string {
-  try {
-    return from?.getItem(DRAFT + chatId) ?? ""
-  } catch {
-    return ""
-  }
-}
+export const readDraft = (chatId: string, from?: Store): string => read(DRAFT + chatId, from) ?? ""
 
 /** Keeps the text of a chat's box; an empty (or blank) one is dropped. */
-export function writeDraft(chatId: string, text: string, to: Store | undefined = store()): void {
-  try {
-    if (text.trim()) to?.setItem(DRAFT + chatId, text)
-    else to?.removeItem(DRAFT + chatId)
-  } catch {
-    // Storage is a convenience: a full or blocked one only loses the draft.
-  }
-}
+export const writeDraft = (chatId: string, text: string, to?: Store): void => write(DRAFT + chatId, text.trim() ? text : null, to)
 
 /** A chat's queue as it was saved (texts only, never an empty one). */
-export function readQueue(chatId: string, from: Store | undefined = store()): QueuedDraft[] {
-  try {
-    const raw: unknown = JSON.parse(from?.getItem(QUEUE + chatId) ?? "[]")
-    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string" && t.trim() !== "").map((text) => ({ text, files: [] })) : []
-  } catch {
-    return []
-  }
+export function readQueue(chatId: string, from?: Store): QueuedDraft[] {
+  const raw = readJson<unknown>(QUEUE + chatId, [], from)
+  return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string" && t.trim() !== "").map((text) => ({ text, files: [] })) : []
 }
 
 /** Saves a chat's queue after each change of it (an empty one is dropped). */
-export function writeQueue(chatId: string, queue: readonly QueuedDraft[], to: Store | undefined = store()): void {
-  try {
-    if (queue.length) to?.setItem(QUEUE + chatId, JSON.stringify(queue.map((d) => d.text)))
-    else to?.removeItem(QUEUE + chatId)
-  } catch {
-    // See writeDraft.
-  }
-}
+export const writeQueue = (chatId: string, queue: readonly QueuedDraft[], to?: Store): void =>
+  write(QUEUE + chatId, queue.length ? JSON.stringify(queue.map((d) => d.text)) : null, to)

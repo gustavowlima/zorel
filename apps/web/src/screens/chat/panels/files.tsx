@@ -10,18 +10,22 @@ import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
 import { Button, IconButton } from "@zorel/ui"
 import { ChevronDown, ChevronRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Save, X } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useResource } from "../../../state/resource"
 import { FindView, type FindMatch } from "./find"
 import { VirtualRows } from "../../../components/virtual-rows"
-import { between, defaultExpanded, followed, goneWith, lineRange, matching, movable, treeOf, visibleRows, type Row } from "./files-tree"
+import { goneWith, lineRange, movable, type Row } from "./files-tree"
 import { Choice, ContextMenu, TextPrompt, type ContextItem } from "./overlays"
 import { Splitter } from "./splitter"
 import type { ChangedTurn } from "./types"
 import { baseName, Empty, FileIcon, parentOf, StatusMark } from "./ui"
 import { Loading, Failed } from "../../../components/loaded"
+import { useFileTree } from "./use-file-tree"
+import { useOpenDocs, type Doc } from "./use-open-docs"
+import { useSelection } from "./use-selection"
 
-type Doc = { state: "loading" } | { state: "cant" } | { state: "ready"; saved: string; text: string; saving: boolean }
+/** What floats over the tab: a row's menu or a dialog, never both. */
+type Overlay = { kind: "menu"; x: number; y: number; items: ContextItem[] } | { kind: "dialog"; node: React.ReactNode } | null
 
 const TREE_MIN = 200
 const TREE_MAX = 480
@@ -45,14 +49,10 @@ interface FilesTabProps {
 
 export function FilesTab({ chatId, projectId, folder, local, version, turns, onAddToChat, onShowChanges }: FilesTabProps) {
   const files = useResource(() => (projectId ? engine.panels.files(projectId, chatId) : Promise.resolve([])), ["projects"])
-  const [expanded, setExpanded] = useState<ReadonlySet<string> | null>(null)
-  const [open, setOpen] = useState<string[]>([])
-  const [shown, setShown] = useState<string | null>(null)
-  const [docs, setDocs] = useState<Record<string, Doc>>({})
-  const [selected, setSelected] = useState<string[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
-  const [anchor, setAnchor] = useState<string | null>(null)
-  const [query, setQuery] = useState("")
+  const list = files.state.kind === "ready" ? files.state.data : undefined
+  const { rows, openFolders, searching, query, setQuery, toggleFolder } = useFileTree(list)
+  const { open, shown, setShown, docs, docsRef, readDoc, openFile, closeFile, follow, patchReady, dirty } = useOpenDocs(chatId, version, files.reload)
+  const [{ selected, cursor }, select] = useSelection()
   const [error, setError] = useState<string | null>(null)
   const [trashed, setTrashed] = useState<{ id: string; count: number } | null>(null)
   const [full, setFull] = useState(false)
@@ -60,70 +60,22 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const [treeWidth, setTreeWidth] = useState(TREE_DEFAULT)
   const [side, setSide] = useState<"files" | "find">("files")
   const [findSignal, setFindSignal] = useState(0)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null)
-  const [dialog, setDialog] = useState<React.ReactNode>(null)
+  const [overlay, setOverlay] = useState<Overlay>(null)
   const [reveal, setReveal] = useState<{ path: string; line: number; start: number; end: number } | null>(null)
   const dragged = useRef<string[]>([])
-  const docsRef = useRef(docs)
-  docsRef.current = docs
 
-  const list = files.state.kind === "ready" ? files.state.data : undefined
-  const tree = useMemo(() => treeOf(list ?? []), [list])
-  const open0 = expanded ?? defaultExpanded(tree)
-  const searching = query.trim() !== ""
-  const shownTree = searching ? matching(tree, query.trim()) : tree
-  const rows = useMemo(() => visibleRows(shownTree, open0, searching), [shownTree, open0, searching])
-  const dirty = (path: string) => {
-    const doc = docs[path]
-    return doc?.state === "ready" && doc.text !== doc.saved
-  }
   const changed = (path: string) => list?.some((f) => f.path === path && f.status !== null) ?? false
+  const showDialog = (node: React.ReactNode) => setOverlay({ kind: "dialog", node })
+  const closeOverlay = () => setOverlay(null)
 
   // ---------- documents ----------
-  const readDoc = (path: string) => {
-    setDocs((all) => ({ ...all, [path]: { state: "loading" } }))
-    engine.panels.readFile(chatId, path).then(
-      (file) => setDocs((all) => ({ ...all, [path]: file.contents === null ? { state: "cant" } : { state: "ready", saved: file.contents, text: file.contents, saving: false } })),
-      (e) => {
-        console.warn("read", path, e)
-        setDocs((all) => ({ ...all, [path]: { state: "cant" } }))
-      }
-    )
-  }
-  const openFile = (path: string) => {
-    setOpen((o) => (o.includes(path) ? o : [...o, path]))
-    setShown(path)
-    if (!docsRef.current[path]) readDoc(path)
-  }
-  // After a turn or an undo changed the folder: the open files nobody edited are read again.
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    files.reload()
-    for (const path of open) {
-      const doc = docsRef.current[path]
-      if (!doc || doc.state === "cant" || (doc.state === "ready" && doc.text === doc.saved)) readDoc(path)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new version reads again
-  }, [version])
-
-  const closeFile = (path: string) => {
-    setDocs(({ [path]: _gone, ...rest }) => rest)
-    const at = open.indexOf(path)
-    const rest = open.filter((p) => p !== path)
-    setOpen(rest)
-    if (shown === path) setShown(rest[Math.min(at, rest.length - 1)] ?? null)
-  }
   const askClose = (path: string) => {
     if (!dirty(path)) return closeFile(path)
-    setDialog(
+    showDialog(
       <Choice
         title={t("explorer.unsavedTitle", { name: baseName(path) })}
         body={t("explorer.unsavedBody")}
-        onClose={() => setDialog(null)}
+        onClose={closeOverlay}
         answers={[
           { label: t("explorer.save"), variant: "primary", run: () => void save(path, true) },
           { label: t("explorer.dontSave"), run: () => closeFile(path) },
@@ -133,22 +85,16 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     )
   }
   const write = async (path: string, text: string, thenClose: boolean) => {
-    setDocs((all) => (all[path]?.state === "ready" ? { ...all, [path]: { ...(all[path] as Extract<Doc, { state: "ready" }>), saving: true } } : all))
+    patchReady(path, { saving: true })
     try {
       await engine.panels.writeFile(chatId, path, text)
       setError(null)
       if (thenClose) return closeFile(path)
-      setDocs((all) => {
-        const doc = all[path]
-        return doc?.state === "ready" ? { ...all, [path]: { ...doc, saved: text, saving: false } } : all
-      })
+      patchReady(path, { saved: text, saving: false })
     } catch (e) {
       console.warn("save", path, e)
       setError(t("explorer.saveFailed"))
-      setDocs((all) => {
-        const doc = all[path]
-        return doc?.state === "ready" ? { ...all, [path]: { ...doc, saving: false } } : all
-      })
+      patchReady(path, { saving: false })
     }
   }
   // Before the write the file as it is on disk is read: changed since it was read or saved, the person decides.
@@ -156,7 +102,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     const doc = docsRef.current[path]
     if (doc?.state !== "ready" || doc.saving) return
     const { text, saved } = doc
-    setDocs((all) => ({ ...all, [path]: { ...doc, saving: true } }))
+    patchReady(path, { saving: true })
     let onDisk: string | null = null
     try {
       onDisk = (await engine.panels.readFile(chatId, path)).contents
@@ -164,12 +110,12 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       onDisk = null // a file that can't be read here (binary, over 1 MB, gone) can't be compared: it is written
     }
     if (onDisk !== null && onDisk !== saved) {
-      setDocs((all) => ({ ...all, [path]: { ...doc, saving: false } }))
-      setDialog(
+      patchReady(path, { saving: false })
+      showDialog(
         <Choice
           title={t("explorer.changedTitle", { name: baseName(path) })}
           body={t("explorer.changedBody")}
-          onClose={() => setDialog(null)}
+          onClose={closeOverlay}
           answers={[
             { label: t("explorer.overwrite"), variant: "danger", run: () => void write(path, text, thenClose) },
             { label: t("explorer.loadDisk"), run: () => readDoc(path) },
@@ -197,21 +143,13 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
         op.op === "rename" ? [[op.path, op.to]] : op.op === "move" ? op.paths.map((from) => [from, op.to === "" ? baseName(from) : `${op.to}/${baseName(from)}`]) : []
       if (renames.length > 0) follow(renames)
       if (["create", "rename", "delete", "restore", "move"].includes(op.op)) {
-        setSelected([])
-        setAnchor(null)
+        select({ type: "reset" })
         files.reload()
       }
     } catch (e) {
       console.warn("fs", op.op, e)
       setError(t("explorer.failed"))
     }
-  }
-  // A renamed or moved path: its open tab, the tab shown and its document follow it.
-  const follow = (renames: Array<[string, string]>) => {
-    const to = (path: string) => renames.reduce((p, [from, dest]) => followed(p, from, dest), path)
-    setOpen((o) => o.map(to))
-    setShown((s) => (s === null ? s : to(s)))
-    setDocs((all) => Object.fromEntries(Object.entries(all).map(([p, doc]) => [to(p), doc])))
   }
   const trash = (paths: string[]) => paths.length > 0 && void fs({ op: "delete", paths })
   const moveInto = (target: string, paths: string[]) => {
@@ -222,7 +160,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const copy = (text: string) => navigator.clipboard?.writeText(text).catch((e: unknown) => console.warn("copy", e))
 
   const newFileIn = (dir: string) =>
-    setDialog(
+    showDialog(
       <TextPrompt
         title={t("explorer.newFile")}
         description={t("explorer.newFileHint")}
@@ -234,11 +172,11 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           const typed = v.replace(/^\/+|\/+$/g, "")
           void fs({ op: "create", path: dir === "" ? typed : `${dir}/${typed}` })
         }}
-        onClose={() => setDialog(null)}
+        onClose={closeOverlay}
       />
     )
   const renameIn = (path: string) =>
-    setDialog(
+    showDialog(
       <TextPrompt
         title={t("explorer.rename")}
         initial={baseName(path)}
@@ -246,7 +184,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
         confirm={t("explorer.rename")}
         accept={(v) => v !== "" && !v.includes("/")}
         onSubmit={(v) => void fs({ op: "rename", path, to: parentOf(path) === "" ? v : `${parentOf(path)}/${v}` })}
-        onClose={() => setDialog(null)}
+        onClose={closeOverlay}
       />
     )
   const showChanges = (path: string) => {
@@ -265,45 +203,14 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   }
 
   // ---------- the tree ----------
-  const toggleFolder = (path: string, on?: boolean) =>
-    setExpanded((current) => {
-      const next = new Set(current ?? defaultExpanded(tree))
-      if (on ?? !next.has(path)) next.add(path)
-      else next.delete(path)
-      return next
-    })
+  const activate = (row: Row) => (row.folder ? toggleFolder(row.path) : openFile(row.path))
   const clickRow = (row: Row, event: React.MouseEvent) => {
-    if (event.metaKey || event.ctrlKey) {
-      setSelected((s) => (s.includes(row.path) ? s.filter((p) => p !== row.path) : [...s, row.path]))
-      setAnchor(row.path)
-      setCursor(row.path)
-    } else if (event.shiftKey) {
-      setSelected(between(rows, anchor ?? cursor ?? row.path, row.path))
-      setCursor(row.path)
-    } else {
-      setSelected([row.path])
-      setAnchor(row.path)
-      setCursor(row.path)
-      if (row.folder) toggleFolder(row.path)
-      else openFile(row.path)
-    }
+    const toggle = event.metaKey || event.ctrlKey
+    const extend = !toggle && event.shiftKey
+    select({ type: "click", path: row.path, rows, toggle, extend })
+    if (!toggle && !extend) activate(row)
   }
-  const stepCursor = (delta: number, extend: boolean) => {
-    if (rows.length === 0) return
-    const at = rows.findIndex((r) => r.path === cursor)
-    const next = at < 0 ? 0 : Math.min(Math.max(at + delta, 0), rows.length - 1)
-    const path = rows[next]?.path
-    if (path === undefined) return
-    if (extend) {
-      const from = anchor ?? cursor ?? path
-      setAnchor(from)
-      setSelected(between(rows, from, path))
-    } else {
-      setSelected([path])
-      setAnchor(path)
-    }
-    setCursor(path)
-  }
+  const stepCursor = (delta: number, extend: boolean) => select({ type: "step", delta, extend, rows })
   const treeKey = (event: React.KeyboardEvent) => {
     const focused = cursor ?? selected[0]
     const row = rows.find((r) => r.path === focused)
@@ -315,12 +222,11 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     else if (event.key === "Home") stepCursor(-rows.length, event.shiftKey)
     else if (event.key === "End") stepCursor(rows.length, event.shiftKey)
     else if (event.key === "Enter" && row) {
-      setSelected([row.path])
-      if (row.folder) toggleFolder(row.path)
-      else openFile(row.path)
+      select({ type: "only", path: row.path })
+      activate(row)
     } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && row?.folder) toggleFolder(row.path, event.key === "ArrowRight")
     else if (event.key === "Delete" || event.key === "Backspace") trash(selected.length > 0 ? selected : focused ? [focused] : [])
-    else if (event.key === "Escape") setSelected([])
+    else if (event.key === "Escape") select({ type: "clear" })
     else return
     event.preventDefault()
   }
@@ -346,7 +252,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           { id: "copy", label: t("explorer.copyPath"), run: () => copy(fullPath(row.path)) },
           { id: "rel", label: t("explorer.copyRelative"), run: () => copy(row.path) }
         ]
-    setMenu({ x: event.clientX, y: event.clientY, items })
+    setOverlay({ kind: "menu", x: event.clientX, y: event.clientY, items })
   }
 
   const treeView = (
@@ -393,7 +299,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
             }
           }}
           render={(row) => {
-            const isOpen = row.folder && (searching || open0.has(row.path))
+            const isOpen = row.folder && (searching || openFolders.has(row.path))
             const pick = selected.includes(row.path)
             return (
               <div
@@ -460,7 +366,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       changed={changed(shown)}
       reveal={reveal?.path === shown ? reveal : null}
       onRevealed={() => setReveal(null)}
-      onText={(text) => setDocs((all) => (all[shown]?.state === "ready" ? { ...all, [shown]: { ...(all[shown] as Extract<Doc, { state: "ready" }>), text } } : all))}
+      onText={(text) => patchReady(shown, { text })}
       onSave={() => void save(shown)}
       onOpenInApp={() => void fs({ op: "open", path: shown })}
       onShowChanges={() => showChanges(shown)}
@@ -508,8 +414,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
         {full && !treeHidden && sidebar}
         <div className="pn-file-main">{body}</div>
       </div>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} label={t("workspace.files")} onClose={() => setMenu(null)} />}
-      {dialog}
+      {overlay?.kind === "menu" && <ContextMenu x={overlay.x} y={overlay.y} items={overlay.items} label={t("workspace.files")} onClose={closeOverlay} />}
+      {overlay?.kind === "dialog" && overlay.node}
     </div>
   )
 }

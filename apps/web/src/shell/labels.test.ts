@@ -1,12 +1,13 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
 import { chatDetail, chatTitle, modelName, statusLabel } from "./labels"
-import type { Agent, Chat, ChatStatus } from "./types"
+import { agent, chat as makeChat, status as makeStatus } from "./test-support"
+import type { ChatStatus } from "./types"
 
 setLocale("en")
-const agents = [{ id: "a", name: "Atlas" }, { id: "b", name: "Vera" }] as unknown as Agent[]
-const chat = (ids: string[], model: string) => ({ id: "c", title: "c", agentIds: ids, model }) as unknown as Chat
-const status = (over: Partial<ChatStatus>) => ({ chatId: "c", state: "idle", label: "", agentId: "a", updatedAt: 0, unread: false, ...over }) as unknown as ChatStatus
+const agents = [agent("a", "Atlas"), agent("b", "Vera")]
+const chat = (ids: string[], model: string) => makeChat("c", "c", { agentIds: ids, model })
+const status = (over: Partial<ChatStatus>) => makeStatus("c", "idle", { agentId: "a", ...over })
 
 test("a chat tooltip names its agent and model", () => {
   expect(chatDetail(chat(["a"], "claude-cli/opus"), agents, [])).toBe("Atlas · Opus")

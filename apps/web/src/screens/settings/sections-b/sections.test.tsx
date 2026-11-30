@@ -1,5 +1,5 @@
 // The sections of part B against a fake engine and a fake shell: what each shows in its states, and what a click sends.
-import { setLocale } from "@zorel/i18n"
+import { setLocale, t } from "@zorel/i18n"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
@@ -185,6 +185,18 @@ test("Connectors: an OAuth connector opens the provider's page and waits for the
   view(<Connectors />)
   click(await screen.findByTestId("conn-add-linear"))
   await waitFor(() => expect(shell.openUrl).toHaveBeenCalledWith("https://auth.test/x"))
+})
+
+test("Connectors: a sign-in that fails to start says so", async () => {
+  fake.answer.signedIn = { signedIn: [], refused: [], accounts: {} }
+  fake.answer.google = { configured: false, connected: false, email: null }
+  fake.answer.servers = []
+  fake.answer.addServer = { id: "s1" }
+  fake.answer.signInServer = () => Promise.reject(new Error("down"))
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  view(<Connectors />)
+  click(await screen.findByTestId("conn-add-linear"))
+  expect(await screen.findByText(t("connectors.failed"))).toBeTruthy()
 })
 
 test("Team: an admin changes roles and invites; a member sees only the people", async () => {

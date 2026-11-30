@@ -3,20 +3,7 @@
 // app's preferences they live in localStorage under these keys, and the shell reads them.
 const KEYS = { name: "zorel.personName", skipped: "zorel.firstRunSkipped", login: "zorel.openAtLogin" } as const
 
-const read = (key: string): string | null => {
-  try {
-    return globalThis.localStorage?.getItem(key) ?? null
-  } catch {
-    return null // storage blocked
-  }
-}
-const write = (key: string, value: string) => {
-  try {
-    globalThis.localStorage?.setItem(key, value)
-  } catch (error) {
-    console.error("onboarding prefs:", error)
-  }
-}
+import { read, write } from "../../platform/local-store"
 
 export const personName = (): string => read(KEYS.name) ?? ""
 export const savePersonName = (name: string) => write(KEYS.name, name)

@@ -3,7 +3,7 @@
 // exposes them (list, switch, create from a copy, edit, remove, forget a server, reachability) the sidebar passes
 // `LOCAL_PLACES`, the one place it is bound to, and "New workspace" collects its fields but has nothing to create it
 // with. Pass a real `Places` (places and callbacks) to wire it; the UI below needs no change.
-import { t } from "@zorel/i18n"
+import { t, type MessageKey } from "@zorel/i18n"
 import { Button, CheckList, ColorPick, Dialog, Field, Menu, Note, Segmented } from "@zorel/ui"
 import { ChevronUp, Server } from "lucide-react"
 import { useState } from "react"
@@ -48,12 +48,22 @@ export const itemsQuery = (picked: readonly string[]) => ITEMS.filter((i) => pic
 
 const nameOf = (w: WorkspaceItem) => w.name || t("workspaces.firstName")
 
+/** The note after a place's name in the switcher (at most one: the first that holds). */
+const placeNotes = (p: Places["places"][number], current: string): MessageKey[] => {
+  const notes: [boolean, MessageKey][] = [
+    [p.id === current, "servers.here"],
+    [p.kind === "workspace", "workspaces.onThisComputer"],
+    [p.online === false, "servers.offline"]
+  ]
+  return notes.filter(([holds]) => holds).slice(0, 1).map(([, key]) => key)
+}
+
 export function PlaceSwitcher({ onNew, folded, places: { places, current, switchTo, connectServer } }: { onNew: () => void; folded: boolean; places: Places }) {
   const here = places.find((p) => p.id === current) ?? places[0]!
   const items = [
     ...places.map((p) => ({
       id: p.id,
-      label: `${nameOf(p)}${p.id === current ? ` · ${t("servers.here")}` : p.kind === "workspace" ? ` · ${t("workspaces.onThisComputer")}` : p.online === false ? ` · ${t("servers.offline")}` : ""}`
+      label: [nameOf(p), ...placeNotes(p, current).map((key) => t(key))].join(" · ")
     })),
     { id: "new", label: t("workspaces.new") },
     ...(connectServer ? [{ id: "connect", label: t("workspaces.connect") }] : [])

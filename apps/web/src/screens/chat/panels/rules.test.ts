@@ -81,7 +81,7 @@ test("a chat keeps its own servers, shells and sessions, and its totals leave ne
     ],
     connections: [],
     usage: { cpu: 10, memory: 1000, cores: 8, totalMemory: 16000, parts: [] }
-  } as unknown as ProcessList
+  } satisfies ProcessList
   const mine = ofChat(list, "c1")
   expect(mine.rows).toHaveLength(4)
   expect(mine.rows[0]?.stop).toEqual({ type: "server", pid: 40 })

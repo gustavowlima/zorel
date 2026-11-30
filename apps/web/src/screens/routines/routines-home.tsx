@@ -1,4 +1,5 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
+import { read, write } from "../../platform/local-store"
 import { Button, Segmented } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Plus } from "lucide-react"
@@ -13,7 +14,7 @@ import { RoutineSheet } from "./routine-sheet"
 import { WeekView } from "./week-view"
 
 const VIEW = "zorel.routines.list"
-const stored = (): boolean => { try { return localStorage.getItem(VIEW) === "1" } catch { return false } }
+const stored = (): boolean => read(VIEW) === "1"
 
 export function RoutinesHome() {
   const go = useNavigate()
@@ -22,7 +23,7 @@ export function RoutinesHome() {
   const [list, setList] = useState(stored)
   const [sheet, setSheet] = useState<{ id: string; run?: string } | null>(null)
   const [deleting, setDeleting] = useState<Routine | null>(null)
-  const pick = (id: string) => { setList(id === "list"); try { localStorage.setItem(VIEW, id === "list" ? "1" : "0") } catch { /* the choice just isn't remembered */ } }
+  const pick = (id: string) => { setList(id === "list"); write(VIEW, id === "list" ? "1" : "0") }
 
   const header = (
     <TopBar title={t("routines.title")}>

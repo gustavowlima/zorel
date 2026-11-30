@@ -1,5 +1,5 @@
 // The contract's data shapes, as types only (erased at build time: nothing of Effect reaches the page). Screens import
-// their types from `@zorel/client`, never from `@zorel/contracts` (a test in apps/desktop-tauri keeps it so).
+// their types from `@zorel/client`, never from `@zorel/contracts` (a test in apps/web keeps it so).
 import type {
   AgentRun as AgentRunSchema,
   AgentVersion as AgentVersionSchema,
