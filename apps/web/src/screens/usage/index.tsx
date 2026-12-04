@@ -147,11 +147,11 @@ export default function Usage() {
     const withReplies = data.agents.filter((a) => data.rows.some((r) => r.agentId === a.id && r.day + DAY > since))
     strip = (
       <div className="zr-usage-strip">
-        <Select label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />
+        <Select size="sm" label={t("usage.byAgent")} value={agentId ?? "all"} onChange={(id) => setAgentId(id === "all" ? null : id)} options={[{ id: "all", label: t("usage.allAgents") }, ...withReplies.map((a) => ({ id: a.id, label: a.name }))]} />
         <Segmented label={t("usage.metric")} value={metric} onChange={(id) => setMetric(id as Metric)} options={[{ id: "cost", label: t("usage.metricCost") }, { id: "tokens", label: t("usage.metricTokens") }]} />
         {/* Narrow, the range is a select: three tabs beside the agent overflow the strip. */}
         {narrow ? (
-          <Select label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={RANGES.map((r) => ({ id: r, label: rangeLabel(r) }))} />
+          <Select size="sm" label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={RANGES.map((r) => ({ id: r, label: rangeLabel(r) }))} />
         ) : (
           <Segmented label={t("usage.range")} value={range} onChange={(id) => setRange(id as Range)} options={RANGES.map((r) => ({ id: r, label: rangeLabel(r) }))} />
         )}

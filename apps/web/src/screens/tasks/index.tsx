@@ -105,8 +105,8 @@ export default function Tasks() {
     })
   }
 
-  const newButton = (id?: string) => (
-    <Button variant="primary" size="sm" id={id} onPress={() => setDialog({ start: true })}>
+  const newButton = (id?: string, variant: "primary" | "secondary" = "primary") => (
+    <Button variant={variant} id={id} onPress={() => setDialog({ start: true })}>
       <Plus size={16} strokeWidth={1.6} aria-hidden />
       {t("tasks.new.button")}
     </Button>
@@ -204,7 +204,7 @@ interface BoardProps {
   onSeeAll: (done: boolean) => void
   onStartSuggestion: (id: string) => void
   onHideSuggestion: (id: string) => void
-  newButton: (id?: string) => ReactNode
+  newButton: (id?: string, variant?: "primary" | "secondary") => ReactNode
 }
 
 function TasksBoard(p: BoardProps) {
@@ -280,7 +280,7 @@ function TasksBoard(p: BoardProps) {
     )
   } else if (nothing && !showSuggestions) {
     list = (
-      <EmptyState icon={AlarmClock} title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new")} />
+      <EmptyState icon={AlarmClock} title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
     )
   } else {
     const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))

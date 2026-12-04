@@ -31,8 +31,8 @@ export function NewAgentMenu({ project, style, label = t("nav.newAgent") }: { pr
       {style === "compact" && menu(<IconButton icon={Plus} label={label} variant="secondary" />)}
       {style === "split" && (
         <span className="ag-split">
-          <Button variant="primary" size="sm" onPress={() => navigate(builderPath(project))}><Plus size={14} aria-hidden />{label}</Button>
-          {menu(<IconButton icon={ChevronDown} label={label} variant="secondary" />)}
+          <Button variant="primary" onPress={() => navigate(builderPath(project))}><Plus size={14} aria-hidden />{label}</Button>
+          {menu(<IconButton icon={ChevronDown} label={label} variant="secondary" size="md" />)}
         </span>
       )}
       {importer.element}

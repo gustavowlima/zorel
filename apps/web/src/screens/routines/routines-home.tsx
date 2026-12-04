@@ -28,7 +28,7 @@ export function RoutinesHome() {
   const header = (
     <TopBar title={t("routines.title")}>
       <Segmented label={t("routines.view")} options={[{ id: "week", label: t("routines.week") }, { id: "list", label: t("routines.list") }]} value={list ? "list" : "week"} onChange={pick} />
-      <Button variant="primary" size="sm" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
+      <Button variant="primary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
   if (state.kind === "loading") return <section className="rt-page">{header}<Skeleton rows={4} label={t("common.loading")} /></section>
@@ -41,7 +41,7 @@ export function RoutinesHome() {
       {header}
       {list ? (
         around.routines.length === 0 ? (
-          <EmptyState icon={AlarmClock} title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="primary" size="sm" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
+          <EmptyState icon={AlarmClock} title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="secondary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
         ) : (
           <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
         )
