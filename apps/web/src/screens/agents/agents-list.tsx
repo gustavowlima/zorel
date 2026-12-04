@@ -66,7 +66,7 @@ export function AgentsList() {
               {team.length > SEARCH_AT && (
                 <div className="ag-search"><Field label={t("agents.search")} placeholder={t("agents.search")} value={query} onChange={setQuery} /></div>
               )}
-              {team.length === 0 && (
+              {team.length === 0 && !zorel && (
                 <div id="agents-empty">
                   <EmptyState icon={Users} title={t("agents.empty")} hint={t("agents.emptyHint")} />
                 </div>

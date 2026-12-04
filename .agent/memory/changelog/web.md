@@ -9,3 +9,4 @@
 2026-11-30 | TopBar slot + inset screen panel; Memory migrated | match Doop design QCZDK_vZug
 2026-12-04 | EmptyState everywhere an empty page/block exists; ProgressMeter shrinks in flex rows; one settings column width; audit search = SearchField | screen-by-screen QA sweep
 2026-12-04 | step hint for run = detail only; .chat-step-body > .zr-collapse takes the full row | duplicated command + opened step beside its title (QA)
+2026-12-04 | font scale collapsed to 12/13/14/15 (label 12, small 13, body-sm 14); task filters 36px; agent/usage row hover radius = radius-item; agents empty state hidden when the Zorel row is listed | critical-lens QA pass

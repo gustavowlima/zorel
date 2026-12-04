@@ -17,7 +17,7 @@
 @media (hover: hover) and (pointer: fine) { .ag-list > li:hover::before, .ag-list > li:hover + li::before { opacity: 0; } }
 .ag-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 56px; content-visibility: auto; transition: background 150ms ease; }
 @media (hover: hover) and (pointer: fine) { .ag-row:hover { background: var(--color-bg-control); } }
-.ag-row-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-row); padding: 4px 0; outline: none; }
+.ag-row-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-item); padding: 4px 0; outline: none; }
 .ag-row-main[data-focus-visible], .ag-row-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .ag-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ag-row-text { gap: 2px; }
