@@ -9,7 +9,7 @@ import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "..
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
 import type { RuntimeCore } from "./core.ts"
-import { ev, FAILOVER_KEY, parseFailover, replyTiming, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT } from "./policy.ts"
+import { ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
@@ -277,7 +277,18 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           route.model = r.model
           route.accountId = account?.id ?? r.accountId
           acc.error = undefined
-          const result = yield* attempt(r.model, account)
+          let result = yield* attempt(r.model, account)
+          // The last route failed in passing and nothing was acted on: wait and try it again, the reply started over each time.
+          for (let n = 0; last && acc.error && result.failure && !result.acted && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
+            yield* Effect.logInfo("retrying", { model: r.model, reason: result.failure.reason, attempt: n + 1 })
+            acc.text = ""
+            acc.steps.length = 0
+            timing.reset()
+            yield* store.savePartial(row.id, "")
+            yield* Effect.sleep(retryDelayMs(n))
+            acc.error = undefined
+            result = yield* attempt(r.model, account)
+          }
           const error = acc.error as string | undefined // set by the attempt's stream
           if (!error) return
           const f = result.failure
