@@ -69,15 +69,17 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
 
   return (
     <div className="zb-field-block" style={{ gap: 8, padding: "8px 0" }}>
-      {list.length === 0 && (
-        <div className="zb-actions zb-muted">
-          {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}
-          {fallsBack && onOpenDefaults && <button type="button" className="zb-linklike" onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</button>}
-        </div>
-      )}
-      <div className="zb-actions">
-        <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
-        {full && <span className="zb-muted">{t("failover.max", { max: MAX_BACKUPS })}</span>}
+      <div className="zb-actions" style={{ justifyContent: "space-between", gap: 16 }}>
+        {list.length === 0 ? (
+          <span className="zb-muted">
+            {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}
+            {fallsBack && onOpenDefaults && <button type="button" className="zb-linklike" onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</button>}
+          </span>
+        ) : <span />}
+        <span className="zb-actions">
+          {full && <span className="zb-muted">{t("failover.max", { max: MAX_BACKUPS })}</span>}
+          <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
+        </span>
       </div>
       {pending && (
         <div className="zb-panel zb-field-block" style={{ gap: 8 }} role="alert" data-testid="failover-terms">
@@ -126,7 +128,7 @@ export default function Backups() {
   const accounts = useResource(engine.settings.accounts)
   const navigate = useNavigate()
   return (
-    <div className="zb-section">
+    <>
       <SettingsGroup title={t("failover.title")} hint={t("failover.globalIntro")}>
         <Loaded resource={prefs.state} reload={prefs.reload}>
           {(p) => (
@@ -140,7 +142,7 @@ export default function Backups() {
           )}
         </Loaded>
       </SettingsGroup>
-    </div>
+    </>
   )
 }
 

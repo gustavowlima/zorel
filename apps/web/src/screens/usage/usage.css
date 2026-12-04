@@ -1,5 +1,5 @@
 /* Usage: the page's own layout; the look comes from tokens and @zorel/ui. */
-.zr-usage { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: 868px; margin: 0 auto; padding: 28px 24px 40px; box-sizing: border-box; }
+.zr-usage { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: var(--page-w-wide); margin: 0 auto; padding: 28px var(--page-pad) 40px; box-sizing: border-box; }
 .zr-usage-narrow { padding: 24px 20px; }
 .zr-usage-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .zr-usage-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
@@ -40,7 +40,7 @@
 .zr-usage-agent { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-menu); background: transparent; color: inherit; font: inherit; text-align: left; width: 100%; }
 .zr-usage-agent + .zr-usage-agent { border-top: 1px solid var(--color-border); border-top-left-radius: 0; border-top-right-radius: 0; }
 .zr-usage-agent-pick { cursor: default; }
-.zr-usage-agent-pick:hover { background: var(--color-bg-control); }
+@media (hover: hover) and (pointer: fine) { .zr-usage-agent-pick:hover { background: var(--color-bg-control); } }
 .zr-usage-agent[data-chosen] { border-color: var(--color-accent-line); background: var(--color-accent-faint); }
 .zr-usage-agent-pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-agent-head { display: flex; align-items: center; gap: 12px; }
@@ -55,7 +55,7 @@
 .zr-usage-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: var(--radius-tag); background: var(--color-bg-control); color: var(--color-text); font-size: var(--text-label); font-weight: 600; }
 .zr-usage-logo-lg { width: 32px; height: 32px; font-size: var(--text-body); }
 .zr-usage-account { display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--control-h-lg); padding: 6px 10px; border: 0; border-radius: var(--radius-menu); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
-.zr-usage-account:hover { background: var(--color-bg-control); }
+@media (hover: hover) and (pointer: fine) { .zr-usage-account:hover { background: var(--color-bg-control); } }
 .zr-usage-account:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-account-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: none; width: 224px; }
 .zr-usage-account-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -83,16 +83,17 @@
 .zr-usage-table td { padding: 10px; border-bottom: 1px solid var(--color-border); }
 .zr-usage-table .zr-usage-num { text-align: right; white-space: nowrap; }
 .zr-usage-col-reply { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zr-usage-turn:hover { background: var(--color-bg-control); }
+@media (hover: hover) and (pointer: fine) { .zr-usage-turn:hover { background: var(--color-bg-control); } }
 .zr-usage-turn-link { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-tag); cursor: default; }
 .zr-usage-turn-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-agent-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
 
 .zr-usage-loading { display: flex; flex-direction: column; gap: 40px; }
-.zr-usage-skeleton { min-height: 280px; display: flex; align-items: center; justify-content: center; }
+.zr-usage-skeleton { min-height: 280px; display: flex; align-items: stretch; }
+.zr-usage-skeleton .zr-skel { flex: 1; height: auto; }
 .zr-usage-skeleton-tall { min-height: 340px; }
 .zr-usage-failed, .zr-usage-empty { display: flex; align-items: center; gap: 16px; color: var(--color-text-muted); }
-.zr-usage-empty { justify-content: center; padding: 40px 16px; }
+.zr-usage-empty { justify-content: center; padding: 16px; }
 
 .zr-usage-sheet { display: flex; flex-direction: column; gap: 20px; }
 .zr-usage-sheet-head { display: flex; align-items: center; gap: 12px; }

@@ -1,5 +1,5 @@
-import { expect, test } from "vitest"
-import { MODES, PROJECT_AGENTS_MAX, addable, address, connectorBody, envLines, folderRefusalKey, hiddenInReadMode, liveAddedIds, parsePasted, projectCrew, statusKey, untitled, withProjectAgent, withoutProjectAgent } from "./rules"
+import { describe, expect, it, test } from "vitest"
+import { MODES, PROJECT_AGENTS_MAX, addable, address, connectorBody, envLines, folderRefusalKey, groupChats, hiddenInReadMode, liveAddedIds, parsePasted, projectCrew, statusKey, untitled, usageOf, withProjectAgent, withoutProjectAgent } from "./rules"
 import type { Agent, AgentTeam, ChatStatus } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent =>
@@ -75,4 +75,26 @@ test("a connector's address and what read-only hides", () => {
   expect(hiddenInReadMode(true, "write")).toBe(true)
   expect(hiddenInReadMode(true, "read")).toBe(false)
   expect(hiddenInReadMode(false, "sensitive")).toBe(false)
+})
+
+describe("groupChats", () => {
+  const chat = (id: string, createdAt: number) => ({ id, createdAt })
+  const st = (chatId: string, state: "running" | "waiting" | "failed" | "idle") => ({ chatId, state, agentId: null, label: "", unread: false, updatedAt: 0 }) as never
+  it("puts what needs the person first, then what runs, then the rest, newest first", () => {
+    const groups = groupChats([chat("a", 1), chat("b", 2), chat("c", 3), chat("d", 4)], { a: st("a", "idle"), b: st("b", "running"), c: st("c", "waiting"), d: st("d", "failed") })
+    expect(groups.map((g) => [g.group, g.chats.map((c) => c.id)])).toEqual([["needs", ["d", "c"]], ["working", ["b"]], ["idle", ["a"]]])
+  })
+  it("leaves empty groups out", () => {
+    expect(groupChats([chat("a", 1)], {}).map((g) => g.group)).toEqual(["idle"])
+  })
+})
+
+describe("usageOf", () => {
+  const row = (day: number, projectId: string | null, turns: number, cost: number | null) => ({ day, projectId, turns, inputTokens: 10, outputTokens: 5, cost })
+  it("adds this project's last days only, and leaves the cost empty when nothing is priced", () => {
+    const now = 100 * 86_400_000
+    const rows = [row(now - 86_400_000, "p", 2, 0.5), row(now - 2 * 86_400_000, "p", 1, null), row(now - 40 * 86_400_000, "p", 9, 9), row(now, "other", 7, 7)]
+    expect(usageOf(rows, "p", now)).toEqual({ turns: 3, tokens: 30, cost: 0.5 })
+    expect(usageOf([row(now, "p", 1, null)], "p", now).cost).toBeNull()
+  })
 })

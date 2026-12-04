@@ -118,7 +118,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     if (autoFocus) area.current?.focus()
   }, [autoFocus])
   useEffect(() => () => filesRef.current.forEach(release), [])
-  useEffect(() => onTextChange?.(text), [text])
+  useEffect(() => { onTextChange?.(text) }, [text])
 
   const write = (next: string, cursor: number = next.length) => {
     cursorTo.current = cursor

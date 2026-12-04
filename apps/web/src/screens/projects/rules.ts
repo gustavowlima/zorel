@@ -53,6 +53,17 @@ export function statusKey(status: ChatStatus): "status.running" | "status.runnin
   }
 }
 
+/** A project's chats by what they need from the person: those that wait or failed first, then those working, then the rest (newest first inside each). Empty groups are left out. */
+export type ChatGroup = "needs" | "working" | "idle"
+export function groupChats<C extends { id: string; createdAt: number }>(chats: readonly C[], statuses: Readonly<Record<string, ChatStatus>>): Array<{ group: ChatGroup; chats: C[] }> {
+  const of = (c: C): ChatGroup => {
+    const state = statuses[c.id]?.state
+    return state === "waiting" || state === "failed" ? "needs" : state === "running" ? "working" : "idle"
+  }
+  const sorted = [...chats].sort((a, b) => b.createdAt - a.createdAt)
+  return (["needs", "working", "idle"] as const).map((group) => ({ group, chats: sorted.filter((c) => of(c) === group) })).filter((g) => g.chats.length > 0)
+}
+
 /** The folder's refusal: the engine's reason for it (WorkspaceInvalid) as a catalog key, else null (its own message is used). */
 export function folderRefusalKey(body: unknown): "workspace.invalid.relative" | "workspace.invalid.missing" | "workspace.invalid.not_directory" | "workspace.invalid.forbidden" | null {
   const reason = typeof body === "object" && body !== null ? (body as { reason?: unknown }).reason : undefined
@@ -130,3 +141,15 @@ export function parsePasted(text: string): ConnectorForm | null {
 
 /** A tool is hidden from the agents when its server is read-only and the tool writes or is sensitive. */
 export const hiddenInReadMode = (readOnly: boolean, cls: "read" | "write" | "sensitive"): boolean => readOnly && cls !== "read"
+
+/** A project's use over the last `days` days: replies, tokens and the cost the replies would have at API prices (null: no price known for any of them). */
+export function usageOf(rows: ReadonlyArray<{ day: number; projectId: string | null; turns: number; inputTokens: number; outputTokens: number; cost: number | null }>, projectId: string, now: number, days = 30) {
+  const since = now - days * 86_400_000
+  const mine = rows.filter((r) => r.projectId === projectId && r.day >= since)
+  const priced = mine.filter((r) => r.cost !== null)
+  return {
+    turns: mine.reduce((n, r) => n + r.turns, 0),
+    tokens: mine.reduce((n, r) => n + r.inputTokens + r.outputTokens, 0),
+    cost: priced.length === 0 ? null : priced.reduce((n, r) => n + (r.cost ?? 0), 0)
+  }
+}

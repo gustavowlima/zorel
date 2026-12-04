@@ -1,7 +1,7 @@
 // Agenda's dialogs: a meeting's detail, New meeting / Edit (one form), and "Connect your calendar" for a person with no
 // calendar account. A save the calendar refuses keeps its dialog open with the calendar's own words.
 import { formatDuration, t } from "@zorel/i18n"
-import { Button, Dialog, Field, PillSelect } from "@zorel/ui"
+import { Button, DatePicker, Dialog, Field, PillSelect } from "@zorel/ui"
 import { Calendar, Link as LinkIcon, Lock } from "lucide-react"
 import { useState } from "react"
 import { engine } from "../../engine"
@@ -92,6 +92,12 @@ export function MeetingDetail({ item, account, now, onEdit, onClose }: DetailPro
 
 // ---- new meeting / edit ----------------------------------------------------------------------------------------
 
+/** An empty half hour of the grid the person pressed: where a new meeting starts. */
+export interface Slot {
+  day: Day
+  start: number
+}
+
 interface FormState {
   day: Day
   start: number
@@ -101,13 +107,14 @@ interface FormState {
 const LAST = 24 * 60 - agenda.STEP
 
 /** The form's first values: the meeting's own, or today at the next full hour for an hour. */
-export function startForm(item: AgendaItem | null, now: number, zone?: string): FormState {
+export function startForm(item: AgendaItem | null, now: number, zone?: string, slot?: Slot): FormState {
   if (item) {
     const [start, end] = [minutesOf(item.start, zone), minutesOf(item.end, zone)]
     // A meeting that ends on another day is cut at the end of its first.
     const sameDay = dayOf(item.start, zone) === dayOf(item.end, zone)
     return { day: dayOf(item.start, zone), start, end: sameDay && end > start ? end : LAST }
   }
+  if (slot) return { day: slot.day, start: slot.start, end: Math.min(slot.start + 60, LAST) }
   const start = Math.min((Math.floor(minutesOf(now, zone) / 60) + 1) * 60, 23 * 60)
   return { day: dayOf(now, zone), start, end: Math.min(start + 60, LAST) }
 }
@@ -125,13 +132,15 @@ interface EditProps {
   /** Null: a new meeting. */
   item: AgendaItem | null
   now: number
+  /** Where a new meeting starts, when it was made from the grid. */
+  slot?: Slot
   onClose: () => void
   /** Saved: the agenda reads again. */
   onSaved: () => void
 }
 
-export function MeetingForm({ item, now, onClose, onSaved }: EditProps) {
-  const [form, setForm] = useState(() => startForm(item, now))
+export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
+  const [form, setForm] = useState(() => startForm(item, now, undefined, slot))
   const [title, setTitle] = useState(item?.title ?? "")
   const [people, setPeople] = useState((item?.people ?? []).map((w) => w.email).join(", "))
   const [link, setLink] = useState(item?.link ?? "")
@@ -173,7 +182,7 @@ export function MeetingForm({ item, now, onClose, onSaved }: EditProps) {
         }}
       >
         <Field label={t("agenda.fieldTitle")} value={title} onChange={setTitle} autoFocus />
-        <Field label={t("agenda.fieldDay")} type="date" value={form.day} onChange={(day) => day && setForm((f) => ({ ...f, day }))} />
+        <DatePicker label={t("agenda.fieldDay")} value={form.day} onChange={(day) => setForm((f) => ({ ...f, day }))} />
         <div className="agenda-times">
           <div className="agenda-field">
             <span className="zr-field-label">{t("agenda.fieldStart")}</span>

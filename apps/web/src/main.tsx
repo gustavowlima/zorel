@@ -6,8 +6,13 @@ import "./styles.css"
 import { App } from "./app"
 import { choosePlatform } from "./choose-platform"
 import { setPlatform } from "./platform"
+import { applySavedAccent } from "./screens/settings/accent"
+import { applyMotion, pauseWhenAway } from "./screens/settings/local-prefs"
 
 setPlatform(await choosePlatform())
+applyMotion()
+pauseWhenAway()
+applySavedAccent() // the colour was only applied when Settings opened
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

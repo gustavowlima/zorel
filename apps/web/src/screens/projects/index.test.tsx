@@ -8,7 +8,8 @@ const project = (over: Record<string, unknown> = {}) => ({ id: "p1", name: "Atla
 const server = (id: string, projectId: string | null) => ({ id, projectId, name: id, command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 
 const api = vi.hoisted(() => ({ list: vi.fn(), agents: vi.fn(), teams: vi.fn(), chats: vi.fn(), statuses: vi.fn(), update: vi.fn(), connectors: vi.fn(), addConnector: vi.fn(), patchConnector: vi.fn(), removeConnector: vi.fn(), testConnector: vi.fn(), signInConnector: vi.fn(), team: vi.fn(), projectMembers: vi.fn(), setMember: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { projects: api, changes: () => () => {} } }))
+const extra = vi.hoisted(() => ({ days: vi.fn(), memories: vi.fn() }))
+vi.mock("../../engine", () => ({ engine: { projects: api, usage: { days: extra.days }, chats: { memories: extra.memories }, changes: () => () => {} } }))
 
 const show = async (path = "/p1") => {
   const { default: Projects } = await import("./index")
@@ -27,6 +28,8 @@ beforeEach(() => {
   api.teams.mockResolvedValue([])
   api.chats.mockResolvedValue([])
   api.statuses.mockReturnValue(() => {})
+  extra.days.mockResolvedValue([])
+  extra.memories.mockResolvedValue([])
   api.connectors.mockResolvedValue([])
   api.team.mockRejectedValue(new Error("404"))
   api.projectMembers.mockRejectedValue(new Error("404"))
@@ -91,7 +94,7 @@ test("the chats are the project's own, newest first, and a live one says what it
 
 test("a project with no chats says so", async () => {
   await show()
-  expect(await screen.findByText("No chats yet")).toBeTruthy()
+  expect(await screen.findByText(/No chats yet/)).toBeTruthy()
 })
 
 test("saving sends the changed fields, and a refused folder says why", async () => {
@@ -189,4 +192,40 @@ test("on a team server, who belongs is shown and an admin switches a member", as
   expect(screen.getByText("Sees every project")).toBeTruthy()
   fireEvent.click(screen.getByRole("switch", { name: "Bruna" }))
   await waitFor(() => expect(api.setMember).toHaveBeenCalledWith("p1", "u1", true))
+})
+
+test("the Memory tab lists what this project's agents kept and links to the Memory screen", async () => {
+  extra.memories.mockResolvedValue([
+    { id: "m1", scope: "project:p1", kind: "fact", title: "", text: "Deploys go out on Fridays", state: "active", origin: "auto", chatId: null },
+    { id: "m2", scope: "project:other", kind: "fact", title: "", text: "Not here", state: "active", origin: "auto", chatId: null }
+  ])
+  await show()
+  fireEvent.click(await screen.findByRole("radio", { name: /memory|memória/i }))
+  expect(await screen.findByText("Deploys go out on Fridays")).toBeTruthy()
+  expect(screen.queryByText("Not here")).toBeNull()
+})
+
+test("the Overview groups chats that need the person first", async () => {
+  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Old one", createdAt: 1 }, { id: "c2", projectId: "p1", parentId: null, title: "Waiting one", createdAt: 2 }])
+  api.statuses.mockImplementation((on: (s: unknown) => void) => {
+    on({ chatId: "c2", state: "waiting", agentId: null, label: "", unread: false, updatedAt: 0 })
+    return () => {}
+  })
+  await show()
+  const heads = await screen.findAllByRole("heading", { level: 3 })
+  expect(heads.map((h) => h.textContent?.replace(/\d+$/, "").trim())).toEqual(["Needs you", "Earlier"])
+  expect(screen.getByRole("status").textContent).toMatch(/1 waiting for you/)
+})
+
+test("a task waiting for you puts its parent chat in Needs you", async () => {
+  api.chats.mockResolvedValue([{ id: "c1", projectId: "p1", parentId: null, title: "Parent", createdAt: 1 }, { id: "t1", projectId: "p1", parentId: "c1", title: "Task", createdAt: 2 }, { id: "c2", projectId: "p1", parentId: null, title: "Other", createdAt: 3 }])
+  api.statuses.mockImplementation((on: (s: unknown) => void) => {
+    on({ chatId: "t1", state: "waiting", agentId: null, label: "", unread: false, updatedAt: 0 })
+    return () => {}
+  })
+  await show()
+  const heads = await screen.findAllByRole("heading", { level: 3 })
+  expect(heads.map((h) => h.textContent?.replace(/\d+$/, "").trim())).toEqual(["Needs you", "Earlier"])
+  expect(screen.getByRole("status").textContent).toMatch(/1 waiting for you/)
+  expect(screen.queryByText("Task")).toBeNull()
 })

@@ -26,6 +26,7 @@ export function LanguageSelect({ label }: { label: string }) {
   const [value, setValue] = useState<LanguagePref>(languagePref)
   return (
     <Select
+      size="sm"
       label={label}
       value={value}
       options={[
@@ -69,12 +70,12 @@ export default function General() {
         <SettingRow
           title={t("agentsLimit.atOnce")}
           hint={t("settings.general.agents.atOnceHint")}
-          control={<Select label={t("agentsLimit.atOnce")} value={String(prefs.maxRunning)} options={countOptions(MAX_RUNNING)} onChange={(v) => void put(() => engine.settings.setMaxRunning(Number(v)))} />}
+          control={<Select size="sm" label={t("agentsLimit.atOnce")} value={String(prefs.maxRunning)} options={countOptions(MAX_RUNNING)} onChange={(v) => void put(() => engine.settings.setMaxRunning(Number(v)))} />}
         />
         <SettingRow
           title={t("agentsLimit.perChat")}
           hint={t("agentsLimit.perChatHint")}
-          control={<Select label={t("agentsLimit.perChat")} value={String(prefs.maxPerChat)} options={countOptions(PER_CHAT)} onChange={(v) => void put(() => engine.settings.setMaxPerChat(Number(v)))} />}
+          control={<Select size="sm" label={t("agentsLimit.perChat")} value={String(prefs.maxPerChat)} options={countOptions(PER_CHAT)} onChange={(v) => void put(() => engine.settings.setMaxPerChat(Number(v)))} />}
         />
       </SettingsGroup>
       <BackupsGroup />

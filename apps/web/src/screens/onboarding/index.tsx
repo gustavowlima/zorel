@@ -13,14 +13,14 @@ import { HUES } from "@zorel/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
-import { AskStep } from "./ask-step"
+import { AskStep, type FirstAgent } from "./ask-step"
 import { Footer, Island } from "./chrome"
 import { HelloStep } from "./hello-step"
 import { OrbitBackdrop } from "./orbit"
 import { NO_PERMS, ACCESSIBILITY_PAGE, PermsStep, type Perms } from "./perms-step"
 import { personName, saveFirstRunSkipped, saveOpenAtLogin, savePersonName } from "./prefs"
 import { Ready } from "./ready"
-import { DEFAULT_TRUST, FALLBACK_MODEL, GENERAL, STEPS, builderModel, canAdvance, folderName, nextStep, prevStep, primary, takesKeys, templateFor, trustAfterKey, type CliId, type Move, type Step, type Trust } from "./rules"
+import { DEFAULT_TRUST, FALLBACK_MODEL, GENERAL, STEPS, TEMPLATES, builderModel, canAdvance, folderName, nextStep, prevStep, primary, takesKeys, templateFor, trustAfterKey, type CliId, type Move, type Step, type Trust } from "./rules"
 import { ScanStep } from "./scan-step"
 import { SuggestStep } from "./suggest-step"
 import { TrustStep } from "./trust-step"
@@ -47,7 +47,8 @@ export default function Onboarding() {
   const [visits, setVisits] = useState(0)
   const [name, setName] = useState(personName)
   const [invite, setInvite] = useState("")
-  const [wish, setWish] = useState("")
+  const [first, setFirst] = useState<FirstAgent>({ picked: null, wish: "", name: "", hue: null })
+  const wish = first.wish
   const [level, setLevel] = useState<Trust>(DEFAULT_TRUST)
   const [perms, setPerms] = useState<Perms>({ ...NO_PERMS, login: true })
   const [installing, setInstalling] = useState<ReadonlySet<CliId>>(new Set())
@@ -58,7 +59,7 @@ export default function Onboarding() {
   const [done, setDone] = useState<Agent | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const scan = useScan(installing.size > 0)
-  const template = useMemo(() => templateFor(wish), [wish])
+  const template = useMemo(() => TEMPLATES.find((tpl) => tpl.key === first.picked) ?? templateFor(first.wish), [first.picked, first.wish])
   const aiReady = scan.data !== null && builderModel(scan.data.models) !== null
   const allowed = canAdvance(step, { aiReady, template })
 
@@ -86,16 +87,17 @@ export default function Onboarding() {
       const chosen = template ?? GENERAL
       const agent = await engine.onboarding.createAgent({
         projectId: project?.id ?? null,
-        name: chosen.name,
+        name: first.name.trim() || chosen.name,
         title: t(`firstRun.agents.${chosen.key}.role` as "firstRun.agents.code.role"),
         description: "",
-        instructions: chosen.instructions,
+        // The general assistant also gets the person's own words: they are what it is for.
+        instructions: chosen === GENERAL && wish.trim() !== "" ? `${chosen.instructions}\n\nWhat I want from you: ${wish.trim()}` : chosen.instructions,
         model: (scan.data && builderModel(scan.data.models)) ?? FALLBACK_MODEL,
         accountId: null,
         effort: null,
         access: level,
         // The hue it was drawn in here, so Home and every other screen show the same agent.
-        color: HUES[chosen.tone] ?? null
+        color: HUES[first.hue ?? chosen.tone] ?? null
       })
       if (suggestions !== null) {
         try {
@@ -207,7 +209,7 @@ export default function Onboarding() {
       <div className="zr-onb" data-dir="1">
         <OrbitBackdrop step="ready" />
         <Island at={STEPS.length} ready />
-        <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}`)} onMore={() => navigate("/agents/builder")} />
+        <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}${wish.trim() === "" ? "" : `&draft=${encodeURIComponent(wish.trim())}`}`)} onMore={() => navigate("/agents/builder")} />
       </div>
     )
   }
@@ -236,7 +238,7 @@ export default function Onboarding() {
             onApiKey={() => navigate("/settings/providers")}
           />
         )}
-        {step === "ask" && <AskStep wish={wish} onWish={setWish} template={template} onEnter={advance} />}
+        {step === "ask" && <AskStep value={first} onChange={setFirst} template={template} onEnter={advance} onOnlyZorel={skip} />}
         {step === "trust" && <TrustStep template={template} level={level} onLevel={setLevel} />}
         {step === "perms" && <PermsStep perms={perms} onPerms={setPerms} agentName={template?.name ?? ""} onAllowNotices={() => void allowNotices()} onOpenAccessibility={() => openUrl(ACCESSIBILITY_PAGE)} />}
         {step === "suggest" && <SuggestStep />}

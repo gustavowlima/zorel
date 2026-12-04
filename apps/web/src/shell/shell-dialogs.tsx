@@ -1,6 +1,6 @@
 // The sidebar's dialogs: rename a chat, add a project (GPUI chat_actions.rs and sidebar_actions.rs).
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, IconButton, Note, Segmented } from "@zorel/ui"
+import { Button, Dialog, Field, IconButton, Note, Segmented, Skeleton } from "@zorel/ui"
 import { ArrowUp, FolderOpen, Home } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
@@ -53,7 +53,7 @@ function FolderBrowser({ start, onPick }: { start?: string; onPick: (dir: string
     }
   }, [dir])
   if (failed) return <Note tone="danger">{t("project.cantOpenFolder")}</Note>
-  if (!listing) return <Note>{t("common.loading")}</Note>
+  if (!listing) return <Skeleton rows={3} row="line" label={t("common.loading")} />
   return (
     <div className="sh-folders">
       <div className="sh-folders-bar">

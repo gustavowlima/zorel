@@ -1,13 +1,15 @@
 // The Overview tab: the crew's faces, the project's chats, who belongs (team servers), and the project's name, folder and brief.
 import { EngineError } from "@zorel/client"
-import { formatAge, t } from "@zorel/i18n"
+import { formatAge, formatCompact, formatCost, t } from "@zorel/i18n"
 import { AgentFace, Button, Field } from "@zorel/ui"
 import { MessageCircle } from "lucide-react"
 import { useEffect, useState } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { useResource } from "../../state/resource"
 import { People } from "./people"
-import { folderRefusalKey, projectCrew, statusKey, TEAM_SHOWN, untitled } from "./rules"
+import { m } from "./messages"
+import { folderRefusalKey, groupChats, projectCrew, statusKey, TEAM_SHOWN, untitled, usageOf } from "./rules"
 import type { Agent, Chat, ChatStatus, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
 
@@ -26,7 +28,8 @@ function statusText(status: ChatStatus, agents: readonly Agent[]): string {
 export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { project: Project; data: ProjectData; statuses: Record<string, ChatStatus>; onSaved: () => void; onMoreAgents: () => void }) {
   const navigate = useNavigate()
   const crew = projectCrew(project.id, project.agentIds, data.agents, data.teams).flatMap((id) => data.agents.find((a) => a.id === id) ?? [])
-  const chats = data.chats.filter((c) => c.projectId === project.id && c.parentId === null).sort((a, b) => b.createdAt - a.createdAt)
+  const chats = data.chats.filter((c) => c.projectId === project.id && c.parentId === null)
+  const groups = groupChats(chats, statuses)
   const now = Date.now()
   return (
     <div className="zr-projects-body">
@@ -48,25 +51,51 @@ export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { p
 
       <section className="zr-projects-block">
         <h2 className="zr-projects-heading">{t("project.chats")}</h2>
-        <div className="zr-card zr-projects-rows">
-          {chats.length === 0 && <p className="zr-projects-muted zr-projects-note">{t("project.noChats")}</p>}
-          {chats.map((c) => {
-            const status = statuses[c.id]
-            const live = status && status.state !== "idle" ? status : undefined
-            return (
-              <button key={c.id} type="button" className="zr-projects-chat" aria-label={chatTitle(c)} onClick={() => navigate(`/chat/${c.id}`)}>
-                {live ? <span className={`zr-projects-live zr-projects-live-${live.state}`} aria-hidden /> : <MessageCircle size={16} aria-hidden className="zr-projects-muted" />}
-                <span className="zr-projects-grow">{chatTitle(c)}</span>
-                <span className={live ? `zr-projects-state zr-projects-state-${live.state}` : "zr-projects-muted"}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>
-              </button>
-            )
-          })}
-        </div>
+        {chats.length === 0 && <div className="zr-card zr-projects-rows"><p className="zr-projects-muted zr-projects-note">{t("project.noChats")} {m("firstBatch")}</p></div>}
+        {groups.map(({ group, chats: list }) => (
+          <div key={group} className="zr-projects-group">
+            {groups.length > 1 && <h3 className="zr-projects-subheading">{m(group)} <span className="zr-projects-count">{list.length}</span></h3>}
+            <div className="zr-card zr-projects-rows">
+              {list.map((c) => {
+                const status = statuses[c.id]
+                const live = status && status.state !== "idle" ? status : undefined
+                return (
+                  <button key={c.id} type="button" className="zr-projects-chat" aria-label={chatTitle(c)} onClick={() => navigate(`/chat/${c.id}`)}>
+                    {live ? <span className={`zr-projects-live zr-projects-live-${live.state}`} aria-hidden /> : <MessageCircle size={16} aria-hidden className="zr-projects-muted" />}
+                    <span className="zr-projects-grow">{chatTitle(c)}</span>
+                    <span className={live ? `zr-projects-state zr-projects-state-${live.state}` : "zr-projects-muted"}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </section>
 
+      <Usage project={project} />
       <People project={project} />
       <About project={project} onSaved={onSaved} />
     </div>
+  )
+}
+
+/** The project's use over the last 30 days, from the usage the engine counts; the Usage screen has the rest. */
+function Usage({ project }: { project: Project }) {
+  const { state } = useResource(() => engine.usage.days(), ["chats"])
+  if (state.kind !== "ready") return null
+  const use = usageOf(state.data, project.id, Date.now())
+  return (
+    <section className="zr-projects-block">
+      <h2 className="zr-projects-heading">{m("usageHead")}</h2>
+      <div className="zr-card zr-projects-rows">
+        {use.turns === 0 ? (
+          <p className="zr-projects-muted zr-projects-note">{m("usageNone")}</p>
+        ) : (
+          <p className="zr-projects-note">{[m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")}</p>
+        )}
+      </div>
+      <Link to="/usage" className="zr-button zr-button-link zr-size-sm">{m("usageOpen")}</Link>
+    </section>
   )
 }
 

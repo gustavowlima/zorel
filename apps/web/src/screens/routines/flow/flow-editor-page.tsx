@@ -1,7 +1,7 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, Field, Segmented, Select } from "@zorel/ui"
+import { Button, Dialog, Field, Segmented, Select, Skeleton } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ArrowLeft, CircleAlert, Clock, Settings } from "lucide-react"
 import { useState } from "react"
@@ -76,11 +76,11 @@ export function FlowEditorPage() {
   const pickView = (v: string) => { setFlowView(v === "flow"); write(VIEW, v === "flow" ? "1" : "0") }
   const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.back")}</Link>
 
-  if (!around && state.kind !== "failed") return <section className="rt-page">{back}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
+  if (!around && state.kind !== "failed") return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
   if (ed.loadFailed || state.kind === "failed") return <section className="rt-page">{back}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
   if (ed.isNew && around && around.agents.every((a) => a.archivedAt !== null || a.builtin)) return <section className="rt-page">{back}<div className="rt-empty"><h2>{t("routines.noAgents")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p></div></section>
   const g = ed.graph
-  if (!g) return <section className="rt-page">{back}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
+  if (!g) return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
 
   const routine = around?.routines.find((r) => r.id === id)
   const problem = ed.blocked

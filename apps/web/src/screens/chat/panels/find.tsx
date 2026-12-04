@@ -4,7 +4,7 @@
 import { engine } from "../../../engine"
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { IconButton } from "@zorel/ui"
+import { IconButton, SearchField } from "@zorel/ui"
 import { CaseSensitive, ChevronDown, ChevronRight, Regex, SlidersHorizontal, WholeWord } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { baseName, FileIcon } from "./ui"
@@ -70,7 +70,7 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
   return (
     <div className="pn-find">
       <div className="pn-find-bar">
-        <input ref={field} className="zr-input" type="search" aria-label={t("explorer.findPlaceholder")} placeholder={t("explorer.findPlaceholder")} value={text} onChange={(e) => setText(e.target.value)} />
+        <SearchField fill inputRef={field} label={t("explorer.findPlaceholder")} value={text} onChange={setText} />
         {toggle("caseSensitive", t("explorer.caseSensitive"), CaseSensitive)}
         {toggle("wholeWord", t("explorer.wholeWord"), WholeWord)}
         {toggle("regex", t("explorer.regex"), Regex)}

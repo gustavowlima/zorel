@@ -84,7 +84,7 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, zorel, c
           )}
           {here.length > 0 && (
             <div className="ag-section">
-              <h3 className="ag-setting-title" style={{ margin: 0 }}>{t("teams.pick")}</h3>
+              <div className="ag-label"><span className="ag-setting-title">{t("teams.pick")}</span><span className="ag-setting-hint">{t("teams.pickHint")}</span></div>
               <div className="ag-settings">
                 {here.map((team) => (
                   <div key={team.id} className="ag-setting">
@@ -94,7 +94,6 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, zorel, c
                   </div>
                 ))}
               </div>
-              <span className="ag-hint">{t("teams.pickHint")}</span>
             </div>
           )}
         </div>
@@ -103,7 +102,7 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, zorel, c
         <SettingsGroup>
           <SettingRow title={t("agent.model")} hint={t("agent.modelHint")} control={model} />
           <div>
-            <div className="ag-setting-body" style={{ paddingBottom: 0 }}>
+            <div className="ag-setting-body ag-setting-body-head">
               <span className="ag-setting-title">{t("failover.title")}</span>
               <span className="ag-setting-hint">{t("failover.intro")}</span>
             </div>

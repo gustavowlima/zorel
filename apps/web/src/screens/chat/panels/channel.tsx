@@ -4,7 +4,7 @@
 // it would clash; owners join or discard an agent's copy, others read it).
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Section } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Menu, Section, SearchField } from "@zorel/ui"
 import { Folder, GitBranch, MoreHorizontal, Plus } from "lucide-react"
 import { useState } from "react"
 import { useResource } from "../../../state/resource"
@@ -44,7 +44,7 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
       </div>
       {owner && (
         <Section title={t("channel.panel.addPerson")}>
-          <input className="zr-input" type="search" aria-label={t("channel.searchPeople")} placeholder={t("channel.searchPeople")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <SearchField fill label={t("channel.searchPeople")} value={query} onChange={setQuery} />
           <p className="pn-muted">{t("channel.panel.addHint")}</p>
           {candidates.length > 0 && (
             <ul className="pn-rows">

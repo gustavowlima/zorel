@@ -4,7 +4,7 @@
 // here yet, up to 8 in all; what didn't fit is said). The chat-core header renders <MemberPicker>.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton } from "@zorel/ui"
+import { AgentFace, Button, IconButton, SearchField } from "@zorel/ui"
 import { Plus, Users, X } from "lucide-react"
 import { useState } from "react"
 import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
@@ -58,7 +58,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
         )}
       </AriaButton>
       <Popover className="zr-popover pn-picker-pop" placement="bottom end">
-        <Dialog className="pn-picker" aria-label={t("team.title")}>
+        <Dialog className="pn-roster" aria-label={t("team.title")}>
           {({ close }) => (
             <>
               <h3 className="pn-heading">{t("team.title")}</h3>
@@ -75,7 +75,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                     <AgentFace color={a.color} position={position(a.id)} size={24} />
                     <span className="pn-stack-tight pn-grow">
                       <span className="pn-truncate">{a.name}</span>
-                      <span className="pn-muted">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</span>
+                      <span className="pn-muted pn-truncate">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</span>
                     </span>
                   </AriaButton>
                   {i === 0 ? (
@@ -91,7 +91,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                 </div>
               ))}
               {shown.length > 0 || candidates.length > 0 ? <h3 className="pn-heading">{t("team.add")}</h3> : null}
-              {candidates.length > SEARCH_AT && <input className="zr-input" type="search" aria-label={t("agents.search")} placeholder={t("agents.search")} value={query} onChange={(e) => setQuery(e.target.value)} />}
+              {candidates.length > SEARCH_AT && <SearchField fill label={t("agents.search")} value={query} onChange={setQuery} />}
               {candidates.length > 0 && shown.length === 0 && <p className="pn-muted">{t("agents.noMatch")}</p>}
               {shown.map((a) => (
                 <AriaButton

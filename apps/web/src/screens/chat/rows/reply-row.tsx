@@ -104,12 +104,11 @@ export function ReplyRow({ index }: { index: number }) {
   let first = true
   const column = pieces.map((piece, n) => {
     if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} />
-    // A reply with a turn shows its steps in the trace (its chip, below); an older one keeps its fold.
-    if (message.turnId) return null
+    // The steps stay where they were while it worked: open for a reply with a turn (its chip below opens the full trace), folded for an older one.
     const all = [...(first ? thoughts : []), ...piece.steps]
     first = false
     const took = groups === 1 ? (message.durationMs ?? undefined) : all.reduce((sum, s) => sum + (s.ms ?? 0), 0)
-    return <Activity key={`${message.id}-g${n}`} groupKey={`${message.id}-g${n}`} steps={all} took={took} />
+    return <Activity key={`${message.id}-g${n}`} groupKey={`${message.id}-g${n}`} steps={all} took={took} openByDefault={!!message.turnId} />
   })
   const tone = toneOf(ctx.agents, message.agentId)
   const model = message.model ? modelName(message.model, ctx.models) : undefined

@@ -90,7 +90,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
     <div className="ag-page" style={{ padding: 0 }}>
       <Section title={t("agent.mem.title")} note={t("agent.mem.cardNote", { name: agent.name })}>
         <SettingsGroup>
-          <SettingRow title={t("agent.mem.learns")} hint={learns ? t("agent.mem.learnsUndo") : t("agent.mem.readHint")} control={<Switch isSelected={learns} onChange={(on) => void patch({ memory: on ? "ask" : "read" })}>{t("agent.mem.learns")}</Switch>} />
+          <SettingRow title={t("agent.mem.learns")} hint={learns ? t("agent.mem.learnsUndo") : t("agent.mem.readHint")} control={<Switch isSelected={learns} onChange={(on) => void patch({ memory: on ? "ask" : "read" })} aria-label={t("agent.mem.learns")}>{""}</Switch>} />
           {learns && blocker && (
             <div className="ag-notice"><strong>{t("agent.mem.sharedTitle")}</strong><span>{t("agent.mem.sharedRead", { other: blocker.name, name: agent.name })}</span></div>
           )}
@@ -167,7 +167,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
           )
         )}
         {(shared.length > 0 || fileList.length > 0) && <p className="ag-hint">{t("agent.skillsTab.limitsNote", { name: agent.name })}</p>}
-        <div className="ag-notice"><strong>{t("agent.skillsTab.nativeTitle")}</strong><span>{t("agent.skillsTab.nativeBody")}</span></div>
+        <div className="ag-settings"><div className="ag-notice"><strong>{t("agent.skillsTab.nativeTitle")}</strong><span>{t("agent.skillsTab.nativeBody")}</span></div></div>
       </Section>
     </div>
   )

@@ -2,9 +2,10 @@
 // server builds the rows (GET /api/turns/:id/trace: rows, why and slowest come ready); this lays them out. It reads itself
 // again, at most once a second, while its chat's turns and steps move.
 import { formatCompact, formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Dialog } from "@zorel/ui"
+import { AgentFace, Button, Dialog, SearchField, Skeleton } from "@zorel/ui"
 import { ArrowRight, ChevronDown, ChevronRight, Clock, FileText, MessageCircle, Minus, Repeat, Terminal, Wrench, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Failed } from "../../components/loaded"
 import { engine } from "../../engine"
 import { toneOf, useChatCtx } from "./chat-context"
 import { agentName, modelName, switchText } from "./model/labels"
@@ -114,15 +115,9 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
   }
 
   let body: ReactNode
-  if (load.kind === "loading") body = <p className="chat-note" role="status">{t("common.loading")}</p>
+  if (load.kind === "loading") body = <Skeleton rows={5} row="line" label={t("common.loading")} />
   else if (load.kind === "failed")
-    body = (
-      <div className="chat-note" role="alert">
-        <strong>{t("chat.trace.failed")}</strong>
-        <p>{t("chat.trace.failedHint")}</p>
-        <Button onPress={retry}>{t("common.retry")}</Button>
-      </div>
-    )
+    body = <Failed text={t("chat.trace.failed")} detail={t("chat.trace.failedHint")} onRetry={retry} />
   else {
     const trace = load.trace
     const first = trace.turns.find((x) => x.id === trace.turnId) ?? trace.turns[0]
@@ -152,7 +147,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
     body = (
       <>
         <p className="chat-tone-muted chat-small">{subtitle}</p>
-        <input className="zr-input chat-trace-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("chat.trace.search")} aria-label={t("chat.trace.search")} />
+        <SearchField fill value={query} onChange={setQuery} label={t("chat.trace.search")} />
         <dl className="chat-trace-stats">
           {stats.map(([label, value, bad]) => (
             <div key={label}>

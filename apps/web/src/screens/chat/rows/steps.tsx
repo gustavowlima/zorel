@@ -1,11 +1,11 @@
 // Steps: a run of them as one folded line that opens to each (finished and live), and each step's row.
 import { formatDuration, t, type MessageKey } from "@zorel/i18n"
 import { Brain, Check, ChevronRight, Clock, X } from "lucide-react"
-import { Spinner } from "@zorel/ui"
 import { engine } from "../../../engine"
 import { useChatCtx } from "../chat-context"
 import { joinNames } from "../model/labels"
 import type { Step, WorkStep } from "../types"
+import { Collapse } from "@zorel/ui"
 
 type StepState = "ok" | "failed" | "refused" | "waiting" | "running"
 
@@ -20,7 +20,7 @@ const FACT: Record<StepState, { text: () => string; tone: string } | undefined> 
 
 /** The round tile on a step's timeline: a check on green, a cross on red, a clock on amber, a spinner while it runs. */
 function Disc({ state }: { state: StepState }) {
-  const mark = { ok: <Check size={13} strokeWidth={1.6} />, failed: <X size={13} strokeWidth={1.6} />, refused: <Clock size={13} strokeWidth={1.6} />, waiting: <Clock size={13} strokeWidth={1.6} />, running: <Spinner label={t("activity.working")} /> }[state]
+  const mark = { ok: <Check size={13} strokeWidth={1.6} />, failed: <X size={13} strokeWidth={1.6} />, refused: <Clock size={13} strokeWidth={1.6} />, waiting: <Clock size={13} strokeWidth={1.6} />, running: <i className="chat-pulse" /> }[state]
   return (
     <span className="chat-disc" data-state={state} aria-hidden={state !== "running"}>
       {mark}
@@ -92,8 +92,8 @@ function StoredStep({ stepKey, step }: { stepKey: string; step: Step }) {
   }
   const title = step.title || ({ run: `$ ${step.args}`, read: `${step.tool} ${step.args}`, search: `${step.tool} ${step.args}`, edit: step.args } as Record<string, string>)[step.tool] || step.tool
   const command = step.tool === "run" ? step.args : (step.detail ?? "")
-  const detailHint = step.detail || (step.tool === "run" ? step.args : "")
-  const hint = detailHint && detailHint !== title ? detailHint : undefined
+  // A command is already its own title ("$ …"); the hint adds only what the title lacks.
+  const hint = step.detail && step.detail !== title ? step.detail : undefined
   const state = STATE_OF[step.status] ?? "ok"
   const canOpen = command !== "" || step.result !== ""
   const open = ctx.open.has(stepKey)
@@ -112,11 +112,11 @@ function StoredStep({ stepKey, step }: { stepKey: string; step: Step }) {
             {title}
           </button>
         ) : (
-          <span className="chat-step-title">{title}</span>
+          <span className={`chat-step-title${state === "running" ? " chat-shimmer" : ""}`}>{title}</span>
         )}
         {hint ? <span className="chat-step-hint">{hint}</span> : null}
         {f ? <span className={`chat-step-fact chat-tone-${f.tone}`}>{f.text}</span> : null}
-        {open ? (
+        <Collapse open={open}>
           <div id={bodyId} className="chat-step-open">
             {command === "" && step.tool !== "run" && step.args !== "" ? <CodeBox text={step.args} /> : null}
             {command !== "" ? <CodeBox text={command} /> : null}
@@ -127,31 +127,33 @@ function StoredStep({ stepKey, step }: { stepKey: string; step: Step }) {
               </button>
             ) : null}
           </div>
-        ) : null}
+        </Collapse>
       </div>
     </li>
   )
 }
 
 /** One folded line of work ("Read 2 files and ran 3 commands · 1 failed · 12s") that opens to its steps. */
-export function Activity({ groupKey, steps, took }: { groupKey: string; steps: ReadonlyArray<Step>; took: number | undefined }) {
+export function Activity({ groupKey, steps, took, openByDefault = false }: { groupKey: string; steps: ReadonlyArray<Step>; took: number | undefined; openByDefault?: boolean }) {
   const ctx = useChatCtx()
   const { summary, text } = summaryLine(steps.map((s) => ({ kind: s.tool, status: s.status, title: s.title ?? "", detail: s.detail || s.args, files: s.tool === "edit" ? s.args.split(", ").filter(Boolean) : [] })))
-  const open = ctx.open.has(groupKey)
+  // Open by default, the toggle then closes it (the live group's rule); folded by default, the toggle opens it.
+  const toggleKey = openByDefault ? `${groupKey}-toggled` : groupKey
+  const open = openByDefault ? !ctx.open.has(toggleKey) : ctx.open.has(toggleKey)
   const shown = steps.filter((s) => s.tool !== "thought" || (s.ms ?? 0) >= 1000)
   return (
     <div className="chat-fold">
-      <Head id={`${groupKey}-steps`} open={open} onToggle={() => ctx.actions.toggle(groupKey)}>
+      <Head id={`${groupKey}-steps`} open={open} onToggle={() => ctx.actions.toggle(toggleKey)}>
         <span className="chat-fold-text">{text}</span>
         <Counts failed={summary.failed} refused={summary.refused} took={took} />
       </Head>
-      {open ? (
+      <Collapse open={open}>
         <ul id={`${groupKey}-steps`} className="chat-steps">
           {shown.map((step, n) => (
             <StoredStep key={n} stepKey={`${groupKey}-${n}`} step={step} />
           ))}
         </ul>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
@@ -163,14 +165,15 @@ export function LiveGroup({ groupKey, steps, foldedByDefault = false }: { groupK
   const toggled = ctx.open.has(`${groupKey}-toggled`)
   const open = foldedByDefault ? toggled : !toggled
   const working = steps.find((s) => s.status === "running" || s.status === "waiting")
-  const lead = working ? working.status === "waiting" ? <Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /> : <Spinner label={t("activity.working")} /> : undefined
+  const lead = working?.status === "waiting" ? <Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /> : undefined
+  const running = working?.status === "running"
   return (
     <div className="chat-fold">
       <Head id={`${groupKey}-live`} open={open} lead={lead} onToggle={() => ctx.actions.toggle(`${groupKey}-toggled`)}>
-        <span className="chat-fold-text">{text}</span>
+        <span className={`chat-fold-text${running ? " chat-shimmer" : ""}`}>{text}</span>
         <Counts failed={summary.failed} refused={summary.refused} />
       </Head>
-      {open ? (
+      <Collapse open={open}>
         <ul id={`${groupKey}-live`} className="chat-steps">
           {steps.map((s) => {
             const state = STATE_OF[s.status] ?? "ok"
@@ -179,7 +182,7 @@ export function LiveGroup({ groupKey, steps, foldedByDefault = false }: { groupK
               <li key={s.id} className="chat-step chat-enter" data-dim={state === "failed" || state === "refused"}>
                 <Disc state={state} />
                 <div className="chat-step-body">
-                  <span className="chat-step-title">{s.title}</span>
+                  <span className={`chat-step-title${state === "running" ? " chat-shimmer" : ""}`}>{s.title}</span>
                   {s.detail && s.detail !== s.title ? <span className="chat-step-hint">{s.detail}</span> : null}
                   {f ? <span className={`chat-step-fact chat-tone-${f.tone}`}>{f.text}</span> : null}
                 </div>
@@ -187,7 +190,7 @@ export function LiveGroup({ groupKey, steps, foldedByDefault = false }: { groupK
             )
           })}
         </ul>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

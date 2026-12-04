@@ -3,8 +3,8 @@
 // Hidden until there are two versions, as the web's. Below it, the agent's routines: one row each (Run now, on or off, its
 // chat) and New routine, which starts one with this agent fixed.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { Button, Dialog, Section, Switch } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { Button, Dialog, EmptyState, Section, Switch } from "@zorel/ui"
+import { AlarmClock, Plus } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
@@ -62,11 +62,11 @@ export function ActivityTab({ agent, onRestored, names }: { agent: Agent; onRest
       </Loaded>
       <Section
         title={t("agent.routinesOf", { name: agent.name })}
-        note={String(mine.length)}
+        {...(mine.length > 0 ? { note: String(mine.length) } : {})}
         action={<Link to={`/routines?agent=${agent.id}`} className="zr-button zr-button-ghost zr-size-sm"><Plus size={14} aria-hidden />{t("routines.new")}</Link>}
       >
         {mine.length === 0 ? (
-          <p className="ag-hint">{t("routines.none")}</p>
+          <EmptyState icon={AlarmClock} title={t("routines.none")} />
         ) : (
           <ul className="ag-list">
             {mine.map((r) => (

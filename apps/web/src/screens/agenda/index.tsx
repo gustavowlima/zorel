@@ -4,7 +4,7 @@
 // grid, the next meeting in one strip with arrows and Join. Add and edit are one dialog; without an account a dialog offers
 // to connect one.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Segmented, Spinner } from "@zorel/ui"
+import { Button, IconButton, Menu, Segmented, Skeleton } from "@zorel/ui"
 import { AlarmClock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link as LinkIcon, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
@@ -20,7 +20,7 @@ import { openExternal } from "./external"
 import { useGoogleConnect } from "./google"
 import { Grid, Legend } from "./grid"
 import { m } from "./messages"
-import { ConnectDialog, MeetingDetail, MeetingForm, PeopleStack } from "./meeting-dialogs"
+import { ConnectDialog, MeetingDetail, MeetingForm, PeopleStack, type Slot } from "./meeting-dialogs"
 import { MonthGrid } from "./month"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, startOfDay } from "./time"
@@ -49,7 +49,7 @@ export default function Agenda() {
   const [tick, setTick] = useState(0)
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" })
   const [detail, setDetail] = useState<AgendaItem | null>(null)
-  const [form, setForm] = useState<{ item: AgendaItem | null } | null>(null)
+  const [form, setForm] = useState<{ item: AgendaItem | null; slot?: Slot } | null>(null)
   const [connect, setConnect] = useState(false)
   const now = Date.now()
 
@@ -159,7 +159,7 @@ export default function Agenda() {
         <div className="agenda-nav">
           <IconButton icon={ChevronLeft} label={labels[0]} onPress={() => move(-1)} />
           <IconButton icon={ChevronRight} label={labels[1]} onPress={() => move(1)} />
-          <Button size="sm" className="agenda-today-button" onPress={() => move(0)}>
+          <Button size="xs" className="agenda-today-button" onPress={() => move(0)}>
             {t("agenda.today")}
           </Button>
           <span className="agenda-range" key={`range-${offset}-${span}`}>
@@ -174,7 +174,7 @@ export default function Agenda() {
           )}
           <Menu
             trigger={
-              <Button size="sm" className="agenda-routines-button">
+              <Button size="xs" className="agenda-routines-button">
                 <AlarmClock size={16} strokeWidth={1.6} aria-hidden />
                 {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
                 <ChevronDown size={14} aria-hidden />
@@ -199,11 +199,11 @@ export default function Agenda() {
 
       <Strip meetings={meetings} id={strip} now={now} onId={setStrip} onOpen={setDetail} />
 
-      {loaded.kind === "loading" && <Spinner label={t("common.loading")} />}
+      {loaded.kind === "loading" && <Skeleton rows={4} label={t("common.loading")} />}
       {span === "month" ? (
         <MonthGrid month={fromDay} today={dayOf(now)} items={items} onPick={pick} onDay={goToDay} />
       ) : (
-        <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} slide={slide} slideKey={`${span}-${offset}`} />
+        <Grid from={from} days={days} items={items} face={face} dayStart={dayStart} quiet={quiet} now={now} onPick={pick} onSlot={(slot) => setForm({ item: null, slot })} slide={slide} slideKey={`${span}-${offset}`} />
       )}
       <Legend routines={showRoutines} />
       {loaded.kind === "failed" && (
@@ -224,7 +224,7 @@ export default function Agenda() {
           onClose={() => setDetail(null)}
         />
       )}
-      {form && <MeetingForm item={form.item} now={now} onClose={() => setForm(null)} onSaved={reload} />}
+      {form && <MeetingForm item={form.item} slot={form.slot} now={now} onClose={() => setForm(null)} onSaved={reload} />}
       {connect && <ConnectDialog onConnect={() => void google.start()} onClose={() => setConnect(false)} />}
       {google.dialog}
     </div>

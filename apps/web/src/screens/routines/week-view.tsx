@@ -18,6 +18,9 @@ const HOUR_PX = 44
 const BLOCK_PX = 38
 const DRAG_PX = 4
 
+/** The half hour (0 to 47) a pointer height inside a day column falls in. */
+const halfAt = (offsetY: number) => Math.min(47, Math.max(0, Math.floor((offsetY / HOUR_PX) * 2)))
+
 type Look = "needs" | "something" | "nothing" | "planned"
 interface Block {
   key: string
@@ -91,6 +94,8 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const scroller = useRef<HTMLDivElement>(null)
   const col = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  // The empty half hour under the pointer: a dashed placeholder with its time; pressing it starts a routine there.
+  const [ghost, setGhost] = useState<{ day: number; half: number } | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const [slide, setSlide] = useState(0)
 
@@ -176,11 +181,19 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                     <div
                       className="rt-slots"
                       aria-hidden
-                      onClick={(e) => {
-                        const half = Math.floor((e.nativeEvent.offsetY / HOUR_PX) * 2)
-                        go(`/routines/new?day=${weekday}&minutes=${Math.min(47, Math.max(0, half)) * 30}`)
+                      onPointerMove={(e) => {
+                        if (drag) return
+                        const half = halfAt(e.nativeEvent.offsetY)
+                        setGhost((g) => (g?.day === d && g.half === half ? g : { day: d, half }))
                       }}
+                      onPointerLeave={() => setGhost(null)}
+                      onClick={(e) => go(`/routines/new?day=${weekday}&minutes=${halfAt(e.nativeEvent.offsetY) * 30}`)}
                     />
+                    {ghost?.day === d && !drag && (
+                      <i className="rt-ghost" aria-hidden style={{ ["--half" as string]: ghost.half }}>
+                        <span>{hm(ghost.half * 30)}</span>
+                      </i>
+                    )}
                     {mine.map((b) => {
                       const moving = drag?.moved && drag.key === b.key ? drag : null
                       const [dx, dy] = moving ? [moving.at[0] - moving.from[0], moving.at[1] - moving.from[1]] : [0, 0]

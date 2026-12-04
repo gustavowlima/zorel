@@ -2,8 +2,7 @@
 // three ways, switched in the strip: its facts as a list, the same facts as a map, and its pages. The owner tab is shared
 // by the list and the map (as in the GPUI screen), and `?owner=` opens the list on one owner.
 import { t } from "@zorel/i18n"
-import { Segmented } from "@zorel/ui"
-import { Search } from "lucide-react"
+import { SearchField, Segmented } from "@zorel/ui"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
 import { read, write } from "../../platform/local-store"
@@ -38,7 +37,7 @@ export default function Memory() {
   return (
     <MemoryContext.Provider value={data}>
       <TopBar title={t("memory.title")}>
-        {current === "facts" && <SearchField value={query} onChange={setQuery} />}
+        {current === "facts" && <MemorySearch value={query} onChange={setQuery} />}
         <Segmented role="tabs"
           label={t("memory.view")}
           options={VIEWS.map((view) => ({ id: view.id, label: t(view.label) }))}
@@ -69,7 +68,7 @@ const FIND_KEY = { mac: "⌘F", other: "Ctrl F" } as const
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
 
 /** The search of the list, in the top bar; Mod+F focuses it. */
-function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function MemorySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -81,10 +80,6 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
     return () => window.removeEventListener("keydown", onKey)
   }, [])
   return (
-    <label className="mem-search">
-      <Search size={15} aria-hidden />
-      <input ref={input} type="search" aria-label={t("memory.search")} placeholder={t("memory.search")} value={value} onChange={(event) => onChange(event.target.value)} />
-      <kbd className="mem-search-key">{FIND_KEY[isMac ? "mac" : "other"]}</kbd>
-    </label>
+    <SearchField size="sm" label={t("memory.search")} value={value} onChange={onChange} inputRef={input} trailing={<kbd className="zr-search-key">{FIND_KEY[isMac ? "mac" : "other"]}</kbd>} />
   )
 }

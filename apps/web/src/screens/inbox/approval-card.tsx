@@ -1,7 +1,7 @@
 // An approval, a question or a routine's "Ask me" step as a card (GPUI screens/approval.rs). Shared by the inbox and the
 // chat: `onDecide` sends the decision (the caller owns the engine call), `onOpenChat` adds "Open the chat" when given.
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Field } from "@zorel/ui"
+import { AgentFace, Button, Card, Field, Collapse } from "@zorel/ui"
 import { ChevronDown, ChevronUp, TriangleAlert } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { agentName, chatTitle } from "../../shell/labels"
@@ -78,7 +78,7 @@ function Details({ a, name }: { a: Approval; name: string }) {
         {t("flows.form.args")}
         {open ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
       </Button>
-      {open && <pre className="ap-args">{a.args}</pre>}
+      <Collapse open={open}><pre className="ap-args">{a.args}</pre></Collapse>
     </div>
   )
 }

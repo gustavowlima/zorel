@@ -1,7 +1,7 @@
 // One run, step by step (apps/desktop routines/flow/trace.rs): when it started, how long it took, what it cost and the
 // flow version it ran on, then each step with its state, its output and (for a write that may have gone out when Zorel
 // stopped) the person's choice. A run still going is read again every two seconds.
-import { Button, Pill } from "@zorel/ui"
+import { Button, Pill, Skeleton } from "@zorel/ui"
 import { formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
 import { ArrowLeft, ShieldAlert } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -50,7 +50,7 @@ export function RunTrace() {
 
   const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.run.back")}</Link>
   if (failed && !detailState) return <section className="rt-page">{back}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
-  if (!detailState) return <section className="rt-page">{back}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
+  if (!detailState) return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
 
   const { run, steps } = detailState
   const now = Date.now()

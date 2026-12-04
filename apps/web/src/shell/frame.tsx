@@ -2,7 +2,7 @@
 // shortcuts: Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
-import { IconButton } from "@zorel/ui"
+import { IconButton, Skeleton } from "@zorel/ui"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
@@ -77,7 +77,7 @@ export function Frame() {
           </div>
           <main className="sh-screen">
             <TopBarSlot.Provider value={slot}>
-              <Suspense fallback={<p>{t("common.loading")}</p>}>
+              <Suspense fallback={<div className="zr-skel-page"><Skeleton rows={5} label={t("common.loading")} /></div>}>
                 <Outlet />
               </Suspense>
             </TopBarSlot.Provider>

@@ -1,7 +1,8 @@
 // Small pieces the panels share: +/− counts, a status letter (never colour alone), empty state,
 // and the file icon.
 import { t } from "@zorel/i18n"
-import { File, FileCode, FileImage, FileJson, FileText, Folder, type LucideIcon } from "lucide-react"
+import { EmptyState } from "@zorel/ui"
+import { File, FileCode, FileImage, FileJson, FileText, Folder, Inbox, type LucideIcon } from "lucide-react"
 import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
 
@@ -33,8 +34,7 @@ export function StatusMark({ status }: { status: FileStatus }) {
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="pn-empty">
-      <strong>{title}</strong>
-      {hint && <span>{hint}</span>}
+      <EmptyState icon={Inbox} title={title} {...(hint ? { hint } : {})} />
     </div>
   )
 }

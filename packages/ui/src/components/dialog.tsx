@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from "react-aria-components"
 
 export interface DialogProps {
@@ -10,14 +10,33 @@ export interface DialogProps {
   width?: number
 }
 
+/** The dialog's height follows its content: a step, a tab or an error that changes the size eases instead of jumping. */
+function useFitHeight() {
+  const inner = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState<number>()
+  useEffect(() => {
+    const el = inner.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  return { inner, height }
+}
+
 export function Dialog({ title, isOpen, onClose, children, width = 480 }: DialogProps) {
+  const { inner, height } = useFitHeight()
   return (
     <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay">
       <Modal className="zr-modal" style={{ maxWidth: width }}>
-        <AriaDialog className="zr-dialog">
-          <Heading slot="title" className="zr-dialog-title">{title}</Heading>
-          {children}
-        </AriaDialog>
+        <div className="zr-modal-fit" style={height === undefined ? undefined : { height }}>
+          <div ref={inner}>
+            <AriaDialog className="zr-dialog">
+              <Heading slot="title" className="zr-dialog-title">{title}</Heading>
+              {children}
+            </AriaDialog>
+          </div>
+        </div>
       </Modal>
     </ModalOverlay>
   )

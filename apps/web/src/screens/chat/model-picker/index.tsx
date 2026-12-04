@@ -4,10 +4,11 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, Popover } from "@zorel/ui"
+import { Button, Popover, ProgressMeter, SearchField } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { Check, ChevronDown, Settings } from "lucide-react"
 import { useMemo, useState } from "react"
+import { LogoTile } from "../../../components/logo-tile"
 import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import "./model-picker.css"
@@ -54,13 +55,9 @@ function windowLabel(id: string): string {
   return id.startsWith("model:") ? id.slice(6) : id
 }
 
-/** The provider's tile: a neutral round mark with its initial (provider logos are not in this app yet). */
+/** The provider's logo on its tile (components/logo-tile.tsx), its initial when no logo ships. */
 function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
-  return (
-    <span className="zr-model-mark" aria-hidden style={{ width: size, height: size }}>
-      {providerLabel(provider).slice(0, 1).toUpperCase()}
-    </span>
-  )
+  return <LogoTile kind="providers" name={providerLabel(provider)} ids={[provider]} className="zr-model-mark" style={{ width: size, height: size }} />
 }
 
 export function ModelPickerView({ value, onChange, models, accounts, automatic = false, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
@@ -169,7 +166,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
               if (id) choose(pick(entry, id, value))
             }}
           >
-            <input className="zr-model-field" aria-label={t("model.customId")} placeholder={t("model.customId")} value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <input className="zr-input" aria-label={t("model.customId")} placeholder={t("model.customId")} value={custom} onChange={(e) => setCustom(e.target.value)} />
             <Button size="sm" type="submit">
               {t("model.use")}
             </Button>
@@ -224,7 +221,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
               </Button>
             </div>
             <div className="zr-model-main">
-              <input className="zr-model-field" type="search" aria-label={t("model.search")} placeholder={t("model.search")} value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+              <SearchField fill label={t("model.search")} value={query} onChange={setQuery} autoFocus />
               {automatic && (
                 <button type="button" className="zr-model-option" role="option" aria-selected={isAutomatic} data-testid="model-auto" onClick={() => choose({ ...value, pinned: false })}>
                   <span className="zr-model-option-text">
@@ -263,7 +260,7 @@ function Limits({ account }: { account: AccountLike }) {
       {windows.map((w) => (
         <li key={w.id}>
           <span>{windowLabel(w.id)}</span>
-          <meter min={0} max={100} value={Math.min(100, Math.round(w.usedPercent))} aria-label={windowLabel(w.id)} />
+          <ProgressMeter kind="limit" used={w.usedPercent / 100} label={windowLabel(w.id)} />
           <span className="zr-model-muted">{Math.round(w.usedPercent)}%</span>
         </li>
       ))}

@@ -1,8 +1,8 @@
 // Routines: the week first (an empty slot starts a routine), or the agenda list. New routine in the header.
 import { read, write } from "../../platform/local-store"
-import { Button, Segmented } from "@zorel/ui"
+import { Button, EmptyState, Segmented, Skeleton } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Plus } from "lucide-react"
+import { AlarmClock, Plus } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -31,7 +31,7 @@ export function RoutinesHome() {
       <Button variant="primary" size="sm" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
-  if (state.kind === "loading") return <section className="rt-page">{header}<p className="rt-muted" role="status">{t("common.loading")}</p></section>
+  if (state.kind === "loading") return <section className="rt-page">{header}<Skeleton rows={4} label={t("common.loading")} /></section>
   if (state.kind === "failed") {
     return <section className="rt-page">{header}<div role="alert" className="rt-empty"><h2>{t("common.loadFailed")}</h2><p className="rt-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></div></section>
   }
@@ -41,7 +41,7 @@ export function RoutinesHome() {
       {header}
       {list ? (
         around.routines.length === 0 ? (
-          <div className="rt-empty"><h2>{t("routines.emptyTitle")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p></div>
+          <EmptyState icon={AlarmClock} title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="primary" size="sm" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
         ) : (
           <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
         )

@@ -6,13 +6,20 @@ import { Button, Field, Note, SettingRow, SettingsGroup, Switch } from "@zorel/u
 import { useState } from "react"
 import { DEFAULT_ACCENT, PRESET_ACCENTS, chooseAccent } from "./accent.ts"
 import { LanguageSelect } from "./general.tsx"
-import { liveStepsFolded, saveLiveStepsFolded, savedAccent } from "./local-prefs.ts"
+import { defineMessages } from "../../state/messages"
+import { applyMotion, liveStepsFolded, motionOn, saveLiveStepsFolded, saveMotion, savedAccent } from "./local-prefs.ts"
+
+const text = defineMessages({
+  en: { motion: "Animations and transitions", motionHint: "Small motions when screens, menus and dialogs open and when you press things. Turn off for a still interface." },
+  "pt-BR": { motion: "Animações e transições", motionHint: "Pequenos movimentos ao abrir telas, menus e diálogos e ao pressionar itens. Desative para uma interface estática." }
+})
 
 export default function Appearance() {
   const [accent, setAccent] = useState(savedAccent)
   const [typed, setTyped] = useState(savedAccent() || DEFAULT_ACCENT)
   const [refusal, setRefusal] = useState<"format" | "contrast" | null>(null)
   const [folded, setFolded] = useState(liveStepsFolded)
+  const [motion, setMotion] = useState(motionOn)
 
   const choose = (value: string) => {
     const result = chooseAccent(value)
@@ -50,6 +57,11 @@ export default function Appearance() {
           title={t("appearance.liveSteps")}
           hint={t("appearance.liveStepsHint")}
           control={<Switch aria-label={t("appearance.liveSteps")} isSelected={!folded} onChange={(on) => { setFolded(!on); saveLiveStepsFolded(!on) }}>{""}</Switch>}
+        />
+        <SettingRow
+          title={text("motion")}
+          hint={text("motionHint")}
+          control={<Switch aria-label={text("motion")} isSelected={motion} onChange={(on) => { setMotion(on); saveMotion(on); applyMotion(on) }}>{""}</Switch>}
         />
       </SettingsGroup>
     </div>

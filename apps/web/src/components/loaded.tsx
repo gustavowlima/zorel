@@ -1,6 +1,6 @@
 // How every screen draws a `useResource` that is not ready: loading, failed (with Try again), or the data.
 import { t } from "@zorel/i18n"
-import { Button, Note, Spinner } from "@zorel/ui"
+import { Button, Note, Skeleton } from "@zorel/ui"
 import type { ReactNode } from "react"
 import type { Resource } from "../state/resource"
 
@@ -8,7 +8,7 @@ import type { Resource } from "../state/resource"
 export function Loading({ label = t("common.loading"), children }: { label?: string; children?: ReactNode }) {
   return (
     <div className="zr-loading">
-      <Spinner label={label} />
+      <Skeleton rows={3} label={label} />
       {children}
     </div>
   )

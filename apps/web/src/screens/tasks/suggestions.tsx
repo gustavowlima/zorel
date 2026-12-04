@@ -48,10 +48,10 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
               </span>
             </span>
             <span className="task-row-actions">
-              <Button variant="ghost" size="sm" onPress={() => onHide(s.id)}>
+              <Button variant="ghost" size="xs" onPress={() => onHide(s.id)}>
                 {t("tasks.suggestHide")}
               </Button>
-              <Button size="sm" onPress={() => onStart(s.id)}>
+              <Button size="xs" onPress={() => onStart(s.id)}>
                 {t("tasks.suggestStart")}
               </Button>
             </span>

@@ -4,7 +4,9 @@ import { t } from "@zorel/i18n"
 import { Button, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
 import { Lock } from "lucide-react"
 import { useState } from "react"
+import { useNavigate } from "react-router"
 import { engine } from "../engine"
+import { defineMessages } from "../state/messages"
 import { CHAT_MEMBERS_MAX, callable, defaultAnswer, modelFor, projectCrew } from "./crew"
 import { holds, query } from "./rules"
 import { useShell } from "./store"
@@ -30,6 +32,10 @@ export function channelRequest(agentIds: readonly string[], model: string, proje
 }
 
 const NONE = "none"
+const m = defineMessages({
+  en: { noAgentsYet: "No agents yet", makeAgent: "Make an agent" },
+  "pt-BR": { noAgentsYet: "Nenhum agente ainda", makeAgent: "Criar um agente" }
+})
 
 export function ChannelNewDialog({
   projectId = null,
@@ -46,6 +52,7 @@ export function ChannelNewDialog({
   onOpened: (chatId: string) => void
 }) {
   const { agents, teams, chats, projects } = useShell()
+  const navigate = useNavigate()
   const [project, setProject] = useState<string | null>(projectId)
   const [chosen, setChosen] = useState<string[] | undefined>() // undefined: the suggestion for the place
   const [name, setName] = useState("")
@@ -55,6 +62,7 @@ export function ChannelNewDialog({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
 
+  const available = callable(agents, project)
   const on = chosen ?? suggested(agents, teams, chats, projects, project)
   const model = modelFor(agents, on, project)
   const others = (people ?? []).filter((p) => p.id !== me && holds(p.name, query(search)))
@@ -91,16 +99,26 @@ export function ChannelNewDialog({
         <div className="sh-form-group">
           <div className="sh-form-head">
             <span className="zr-field-label">{t("channel.agents")}</span>
-            <span className="zr-field-hint">{t("channel.chosen", { count: on.length })}</span>
+            {available.length > 0 && <span className="zr-field-hint">{t("channel.chosen", { count: on.length })}</span>}
           </div>
-          <CheckList
-            label={t("channel.agents")}
-            options={callable(agents, project).map((a) => ({ id: a.id, name: a.name }))}
-            value={on}
-            // A channel holds eight agents: the ninth is not taken.
-            onChange={(next) => next.length <= CHAT_MEMBERS_MAX && setChosen(next)}
-          />
-          <p className="zr-field-hint">{t("channel.agentsLater")}</p>
+          {available.length === 0 ? (
+            <div className="sh-empty-card">
+              <strong>{m("noAgentsYet")}</strong>
+              <span>{t("channel.noAgent")}</span>
+              <Button variant="secondary" size="sm" onPress={() => (onClose(), navigate(project ? `/agents/builder?project=${encodeURIComponent(project)}` : "/agents/builder"))}>{m("makeAgent")}</Button>
+            </div>
+          ) : (
+            <>
+              <CheckList
+                label={t("channel.agents")}
+                options={available.map((a) => ({ id: a.id, name: a.name }))}
+                value={on}
+                // A channel holds eight agents: the ninth is not taken.
+                onChange={(next) => next.length <= CHAT_MEMBERS_MAX && setChosen(next)}
+              />
+              <p className="zr-field-hint">{t("channel.agentsLater")}</p>
+            </>
+          )}
         </div>
         {people ? (
           <div className="sh-form-group">
@@ -132,7 +150,7 @@ export function ChannelNewDialog({
             <span>{t("channel.localNote")}</span>
           </div>
         )}
-        {model === undefined && <p className="zr-field-hint">{t("channel.noAgent")}</p>}
+        {model === undefined && available.length > 0 && <p className="zr-field-hint">{t("channel.noAgent")}</p>}
         {problem && <Note tone="danger">{problem}</Note>}
         <div className="zr-dialog-actions">
           <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>

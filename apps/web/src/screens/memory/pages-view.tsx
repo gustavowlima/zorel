@@ -3,8 +3,8 @@
 // the right: read as Markdown, edited in place, pinned (its title then goes into every turn there), and every save a
 // version that can come back. "New page" asks for a title, an owner and the text. Routes: pages, pages/new, pages/:id.
 import { t, formatAge } from "@zorel/i18n"
-import { Button, Dialog, Field, Select } from "@zorel/ui"
-import { Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
+import { Button, Dialog, EmptyState, Field, Select, SearchField } from "@zorel/ui"
+import { FileText, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { engine } from "../../engine"
@@ -38,7 +38,7 @@ export function PagesView() {
         <Button size="sm" onPress={() => navigate("/memory/pages/new")}>
           <Plus size={14} aria-hidden /> {t("pages.new")}
         </Button>
-        <input className="zr-input" type="search" aria-label={t("common.search")} placeholder={t("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />
         {scopes.length > 1 && (
           <Select
             label={t("knowledge.scope")}
@@ -96,8 +96,7 @@ export function PagesView() {
 function NoPage({ none }: { none: boolean }) {
   return (
     <div className="mem-empty mem-empty-main">
-      <div className="mem-strong">{none ? t("pages.emptyTitle") : t("pages.select")}</div>
-      {none && <div className="mem-meta">{t("pages.empty")}</div>}
+      <EmptyState icon={FileText} title={none ? t("pages.emptyTitle") : t("pages.select")} {...(none ? { hint: t("pages.empty") } : {})} />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now (a light sweeps
 // across it; plainly while it waits), the time only after 5 s, and Stop beside it. Only this row draws per token.
 import { formatDuration, t } from "@zorel/i18n"
-import { Button, Spinner } from "@zorel/ui"
+import { IconButton } from "@zorel/ui"
 import { Clock, Square } from "lucide-react"
 import { useEffect, useState } from "react"
 import { engine } from "../../../engine"
@@ -69,13 +69,10 @@ export function LiveReply({ turnId }: { turnId: string }) {
       {thought.now && !proposalOut && lastWords(thought.text, 240) ? <p className="chat-thinking">{lastWords(thought.text, 240)}</p> : null}
       {!proposalOut ? (
         <div className="chat-status" role="status">
-          <span className="chat-status-mark">{waiting ? <Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /> : <Spinner label={t("activity.working")} />}</span>
+          {waiting ? <span className="chat-status-mark"><Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /></span> : null}
           <span className={waiting ? "chat-tone-warning" : idle ? "chat-tone-muted" : "chat-shimmer"}>{label}</span>
           {elapsed ? <span className="chat-tone-dim chat-tabular">· {elapsed}</span> : null}
-          <Button size="sm" variant="secondary" onPress={() => ctx.actions.stop(stopTurn)}>
-            <Square size={12} strokeWidth={1.6} aria-hidden />
-            {t("composer.stop")}
-          </Button>
+          <IconButton icon={Square} label={t("composer.stop")} className="chat-status-stop" onPress={() => ctx.actions.stop(stopTurn)} />
         </div>
       ) : null}
     </>

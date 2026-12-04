@@ -5,11 +5,11 @@
 .zr-settings-find .zr-settings-find-input { font-size: var(--text-body-sm); }
 .zr-settings-link { display: flex; align-items: center; gap: 10px; height: var(--nav-h); padding: 0 12px; border-radius: var(--radius-row); font-size: var(--text-body); font-weight: 500; color: var(--color-text-secondary); text-decoration: none; transition: background 150ms ease, color 150ms ease; }
 .zr-settings-link > span:first-of-type { flex: 1; }
-.zr-settings-link:hover { background: var(--color-bg-hover); color: var(--color-text); }
+@media (hover: hover) and (pointer: fine) { .zr-settings-link:hover { background: var(--color-bg-hover); color: var(--color-text); } }
 .zr-settings-link.is-active { background: var(--color-select); box-shadow: inset 0 0 0 1px var(--color-select-line); color: var(--color-text); }
 .zr-settings-count { font-size: var(--text-small); color: var(--color-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .zr-settings-body { flex: 1; min-width: 0; overflow-y: auto; }
-.zr-settings-col { max-width: 760px; padding: 24px 28px; }
+.zr-settings-col { padding: 24px var(--page-pad); max-width: 960px; }
 .zr-set-stack { display: flex; flex-direction: column; gap: 24px; padding-bottom: 24px; }
 .zr-set-stack-tight { display: flex; flex-direction: column; gap: 8px; }
 .zr-set-sub { color: var(--color-text-muted); }
@@ -20,7 +20,7 @@
 .zr-status-ok { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-small); color: var(--color-success); }
 .zr-status-warn { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-small); color: var(--color-warning); }
 .zr-link-row { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
-.zr-link-row:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .zr-link-row:hover { text-decoration: underline; } }
 .zr-tag { padding: 0 6px; border-radius: var(--radius-tag); background: var(--color-bg-control); font-size: var(--text-small); }
 
 /* providers */
@@ -67,7 +67,6 @@
 .zr-audit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The filters read as pills (design: "Todas as alterações", "Qualquer dia"); their labels stay for screen readers only. */
 .zr-audit-filters .zr-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.zr-audit-filters .zr-input { height: var(--control-h-sm); border-radius: var(--radius-control); }
 .zr-audit-day { display: flex; flex-direction: column; }
 .zr-audit-row { align-items: flex-start; gap: 12px; }
 .zr-settings-col .zr-audit-row { min-height: 0; }
@@ -102,7 +101,7 @@
 .zr-picker { display: flex; flex-direction: column; gap: 12px; }
 .zr-picker-list { list-style: none; margin: 0; padding: 0; max-height: var(--menu-max-h); overflow: auto; display: flex; flex-direction: column; }
 .zr-picker-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--radius-item); background: transparent; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
-.zr-picker-row:hover { background: var(--color-bg-control); }
+@media (hover: hover) and (pointer: fine) { .zr-picker-row:hover { background: var(--color-bg-control); } }
 .zr-picker-row[aria-pressed="true"] { background: var(--color-accent-soft); }
 .zr-picker-name { flex: 1; }
 
@@ -118,20 +117,12 @@
 .zr-settings-col .zr-set-card { padding: 0 20px; }
 .zr-settings-col .zr-set-row { min-height: 64px; }
 .zr-settings-col .zr-set-name { font-size: var(--text-body); line-height: var(--leading-body); }
-.zr-settings-col .zr-set-head:has(> p) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
-.zr-settings-col .zr-set-head p { margin: 0; font-size: var(--text-body-xs); color: var(--color-text-muted); }
 .zr-settings-col .zr-mark { width: 36px; height: 36px; border-radius: var(--radius-item); }
 .zr-settings-col .zr-provider-grid { gap: 10px; }
-/* A group head with a hint reads as one line, "Title · hint", its action pushed to the right. */
-.zr-settings-col .zr-set-head:has(> p) .zr-set-title { display: contents; }
-.zr-settings-col .zr-set-head:has(> p) .zr-set-title > :not(h2) { order: 1; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .zr-audit-chev svg { transition: none; } }
-/* DeskButton sm is 30px with 14px text; the shared sm size uses 12.5px, so Ajustes sets its own (see report). */
-.zr-settings .zr-size-sm { font-size: var(--text-body); }
-.zr-settings-col .zr-set-hint, .zr-settings-col .zb-row-hint { max-width: 420px; }
+.zr-settings-col .zb-row-hint { max-width: 64ch; }
 .zr-audit-filters > * { flex: none; }
-.zr-audit-filters .zr-input { width: 136px; padding: 0 12px; border-color: transparent; background: var(--color-bg-control); }
-.zr-audit-filters button { height: var(--control-h-sm); }
+.zr-audit-search { width: 200px; }
 /* DeskButton danger rests as red text and fills only on hover. */
 .zr-settings .zr-button-danger { background: transparent; }
 .zr-settings .zr-button-danger[data-hovered] { background: var(--color-danger-soft); }
