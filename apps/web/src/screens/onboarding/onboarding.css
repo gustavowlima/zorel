@@ -11,7 +11,7 @@
 .zr-onb-dots .zr-onb-dot-now { width: 22px; background: var(--color-text); }
 .zr-onb-skip { position: absolute; z-index: 5; top: 18px; right: 24px; }
 .zr-onb-hero { display: flex; align-items: center; justify-content: center; height: 160px; }
-.zr-onb-hero-col { flex-direction: column; gap: 10px; height: 160px; }
+.zr-onb-hero-col { flex-direction: column; gap: 10px; height: 128px; }
 .zr-onb-head { width: 100%; max-width: 640px; margin-top: 20px; text-align: center; }
 .zr-onb-title { margin: 0; font-size: var(--text-headline); line-height: 1.15; font-weight: 700; letter-spacing: -0.03em; }
 .zr-onb-lede { margin: 8px 0 0; font-size: var(--text-lead); line-height: 1.45; color: var(--color-text-muted); }
