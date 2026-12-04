@@ -49,11 +49,12 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
       cost?: number | null | undefined
       outside?: boolean | undefined // text from outside (spec 011): kept on the row, not sent to the client
       roundOf?: string | null | undefined
+      memoryIds?: ReadonlyArray<string> | undefined // the facts this reply's prompt carried (the memory scorecard)
     }
   ) =>
     Effect.gen(function* () {
-      const { attachmentIds = [], switches = [], turnId = null, changes = [], accountId = null, cost = null, durationMs = null, outside = false, roundOf = null, ...rest } = input
-      const base = { id: crypto.randomUUID(), ...rest, switches, turnId, changes, accountId, cost, durationMs, roundOf, revertedAt: null, at: now() }
+      const { attachmentIds = [], switches = [], turnId = null, changes = [], accountId = null, cost = null, durationMs = null, outside = false, roundOf = null, memoryIds = [], ...rest } = input
+      const base = { id: crypto.randomUUID(), ...rest, switches, turnId, changes, accountId, cost, durationMs, roundOf, memoryIds, revertedAt: null, at: now() }
       yield* db.insert(messages).values({ ...base, steps: JSON.stringify(base.steps), outside })
       let files: Attachment[] = []
       if (attachmentIds.length) {
@@ -64,6 +65,7 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
           .returning()
         files = linked.map(({ id, name, mime, size }) => ({ id, name, mime, size }))
       }
-      return { ...base, attachments: files } satisfies Message
+      const { memoryIds: _, ...message } = base // the reply goes to clients: its facts stay on the server
+      return { ...message, attachments: files } satisfies Message
     }).pipe(Effect.orDie)
 })

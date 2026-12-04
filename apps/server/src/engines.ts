@@ -53,6 +53,7 @@ export interface Turn {
   readonly dynamic?: string // part sent with the message each turn in a native session
   readonly memories?: ReadonlyArray<{ readonly id: string; readonly text: string }> // the memories in `stable`
   readonly activeMemoryIds?: ReadonlyArray<string> // every memory still active in scope (in `stable` or not)
+  readonly shownMemoryIds?: ReadonlyArray<string> // the facts this turn gave the model: pinned and recalled (the memory scorecard)
   readonly messages: ReadonlyArray<TurnMessage> // ends with a user message
   readonly cwd: string // empty directory: the CLI gets nobody's files
   readonly tools?: TurnTools | undefined

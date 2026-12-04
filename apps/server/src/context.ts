@@ -299,7 +299,8 @@ export function buildTurn(i: TurnInput): Turn {
     HISTORY_CHARS
   )
   const memories = i.pinned.map((m) => ({ id: m.id, text: m.text }))
-  return { model: i.model, system, stable, frame, dynamic, messages, cwd: i.cwd, tools: i.tools, parts, memories, activeMemoryIds: i.activeIds ?? memories.map((m) => m.id) }
+  const shownMemoryIds = [...i.pinned, ...i.retrieved].map((m) => m.id)
+  return { model: i.model, system, stable, frame, dynamic, messages, cwd: i.cwd, tools: i.tools, parts, memories, activeMemoryIds: i.activeIds ?? memories.map((m) => m.id), shownMemoryIds }
 }
 
 // The newest messages whose text fits the budget (the last one always goes, whatever its size).

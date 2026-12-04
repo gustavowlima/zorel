@@ -1,7 +1,7 @@
 # server
-keywords: send now, steer, steering, queue, never interrupt, chat members, inChat, members only, outside the chat, signals, detectors, suggestion runner, spec 033, tasks, tasks by hand, new task, task board, zorel_task, zorel_start_task, tasks table, outcome, Status line, worktree reclaim, access card title, local network names, model choice, model pinned, model_pinned, modelPinned, automatic, pinned, answerSetting, pinnedAfter, viewport, phone size, pictures, file raw, runs, commands, step line, browser-tools, file-routes, chatFolder, WorkStep, git branches, checkout, commit files, conflicts, browser lease, take over, leaseEndsAt, canGoBack, zorel builtin, built-in teammate, builder, agent color, colour, server, api, sqlite, db, engine, teams, chat, context, memory, consolidation, mcp, tools, approval, channel, mention, secrets, skills, outside, webhook, failover, routines, today, brief, quiet hours, delivery, flows, flow, run steps, versions, agenda, calendar, meetings, push, push token, expo push
+keywords: memory scorecard, memory_ids, shown memories, friction, send now, steer, steering, queue, never interrupt, chat members, inChat, members only, outside the chat, signals, detectors, suggestion runner, spec 033, tasks, tasks by hand, new task, task board, zorel_task, zorel_start_task, tasks table, outcome, Status line, worktree reclaim, access card title, local network names, model choice, model pinned, model_pinned, modelPinned, automatic, pinned, answerSetting, pinnedAfter, viewport, phone size, pictures, file raw, runs, commands, step line, browser-tools, file-routes, chatFolder, WorkStep, git branches, checkout, commit files, conflicts, browser lease, take over, leaseEndsAt, canGoBack, zorel builtin, built-in teammate, builder, agent color, colour, server, api, sqlite, db, engine, teams, chat, context, memory, consolidation, mcp, tools, approval, channel, mention, secrets, skills, outside, webhook, failover, routines, today, brief, quiet hours, delivery, flows, flow, run steps, versions, agenda, calendar, meetings, push, push token, expo push
 status: active
-updated: 2026-11-30
+updated: 2026-12-04
 
 ## current
 - members only (2026-11-26): work reaches only agents in the chat (`chat.agentIds`). zorel_start_task to an agent outside it is refused ("X isn't in this chat. Suggest the user add them here, or do the work yourself.") and makes no task; zorel_task create with an outside `agent` is refused the same way; zorel_list_agents marks each agent `inChat`. The channel text tells agents to suggest adding the person, or do the work themselves. A task chat holds only its target, so it can't pass work on. The caller itself is a valid target (2026-11-26, owner): zorel_start_task with its own handle runs the work in its own task chat, the answer comes back to the asking chat, and no access card is asked (the task runs at the level its turn has: an outside turn's task asks, as that turn would). A task chat (`chat.parentId` set) can't hand itself more. Reason: a chat with only Tech Leader handed work to three agents outside it, visible only in Tarefas; the owner then asked that an agent can also take its own long work to a chat of its own, as agentes-chat does.
@@ -336,3 +336,13 @@ updated: 2026-11-30
 ## turn retry (2026-12-03)
 
 - A turn that fails in passing (`network`, `timeout`, `rate_limit`) on its last route, with nothing acted on, is tried again up to `RETRY.max` (2) times on the same route: wait doubles from `RETRY.baseMs` (1 s) with up to 50% jitter, the partial reply is dropped each time (`runtime/run-turn.ts`, `runtime/policy.ts`). With other routes left, failover moves on at once instead. Limit, billing, auth and stalled engines ("unavailable") are never retried. Tests set `RETRY.baseMs = 0`.
+
+## memory scorecard (2026-12-04)
+
+- Each assistant reply stores the ids of the facts its prompt carried (`messages.memory_ids`, pinned plus recalled).
+  Server only: `toMessage` and `addMessage` strip it, so clients never receive it.
+- Friction = facts carried that are now forgotten, split into corrected (replaced by a newer fact) and removed.
+  Read it with `bun apps/server/scripts/memory-scorecard.ts <zorel.db>` (read-only).
+- Why: no learning rule changes without this signal. Revisit word-based duplicate checks and source weights only with these numbers.
+- Avoid: reading `memory_ids` into any response, and treating a missing list as "no facts": replies from before 2026-12-04 have none.
+
