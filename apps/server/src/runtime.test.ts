@@ -14,7 +14,9 @@ import { BrowserService } from "./browser.ts"
 import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat.ts"
 import { type Repository, Store } from "./db.ts"
 import { Engines, type EngineEvent } from "./engines.ts"
-import { backupsOf, parseFailover, quietly, Runtime, replyTiming, runawayGuard } from "./runtime.ts"
+import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthRetrying } from "./runtime.ts"
+
+RETRY.baseMs = 0 // a retry waits no time in tests
 import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
@@ -815,17 +817,47 @@ test("failover: the default list as stored: unreadable or malformed reads as non
 test("failover: when every route fails, the turn fails once and lists each attempt", () => {
   const calls: string[] = []
   const down = { message: "fetch failed", failure: { reason: "network" as const } }
-  return runWith(":memory:", scripted({ "a/m": [down], "b/m": [down] }, calls), Effect.gen(function* () {
+  return runWith(":memory:", scripted({ "a/m": [down], "b/m": [down, down, down] }, calls), Effect.gen(function* () {
     const store = yield* Store
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     yield* store.setPreference("failover", JSON.stringify([{ model: "b/m", accountId: null }]))
     const events = yield* sendAndWait(chat.id, "hi")
-    expect(calls).toEqual(["a/m", "b/m"])
+    // a/m fails and the turn moves on at once; b/m is the last route, so a passing failure is tried again (twice) before giving up.
+    expect(calls).toEqual(["a/m", "b/m", "b/m", "b/m"])
     expect(events.filter((e) => e._tag === "turn-failed")).toHaveLength(1)
     const error = (yield* store.messages(chat.id)).at(-1)!.error!
     expect(error).toContain("a/m: network")
     expect(error).toContain("b/m: network")
   }))
+})
+
+test("retry: a passing failure on the only route is tried again and the reply comes through; a sign-in problem is not", async () => {
+  const calls: string[] = []
+  const flaky = { message: "fetch failed", failure: { reason: "network" as const } }
+  await runWith(":memory:", scripted({ "a/m": [flaky] }, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
+    yield* sendAndWait(chat.id, "hi")
+    expect(calls).toEqual(["a/m", "a/m"])
+    expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ text: "from a/m", error: null }) // the half reply of the first try is gone
+  }))
+  const other: string[] = []
+  await runWith(":memory:", scripted({ "a/m": [{ message: "not signed in", failure: { reason: "auth" as const } }] }, other), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
+    yield* sendAndWait(chat.id, "hi")
+    expect(other).toEqual(["a/m"])
+  }))
+})
+
+test("retry: which failures are worth it, and the wait doubles with a little jitter", () => {
+  expect(["network", "timeout", "rate_limit"].every((r) => worthRetrying(r as never))).toBe(true)
+  expect(["limit", "billing", "auth", "unavailable"].some((r) => worthRetrying(r as never))).toBe(false)
+  const keep = RETRY.baseMs
+  RETRY.baseMs = 1000
+  expect([retryDelayMs(0, 0), retryDelayMs(1, 0), retryDelayMs(2, 0)]).toEqual([1000, 2000, 4000])
+  expect(retryDelayMs(0, 1)).toBe(1500)
+  RETRY.baseMs = keep
 })
 
 // ---------- workspace (ARCHITECTURE §9.1) ----------

@@ -1,5 +1,5 @@
 // The runtime's pure parts: stored settings parsed, the runaway guard, the reply's timing and the constants turns run by.
-import { type Agent, type FailoverTarget, MAX_RUNNING_DEFAULT, type Step } from "@zorel/contracts"
+import { type Agent, type FailoverTarget, type FailureReason, MAX_RUNNING_DEFAULT, type Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat.ts"
@@ -43,6 +43,15 @@ export const SESSION_MAX_CONTEXT = 60_000 // input tokens; past it, the next tur
 export const MEMORY_NOTE_MAX = 2_000 // characters of memory changes carried as a note before the session starts over with them
 const SAME_STEP_MAX = 4 // the same step with the same result this many times in a row: a loop
 const ERRORS_MAX = 6 // this many failed steps in a row: stuck
+
+// A passing provider failure (the network dropped, a call timed out, a short rate limit) is tried again on the same route
+// before the turn gives up, but only when no other route is left to move to and nothing was acted on. Not a limit, billing or
+// sign-in problem, and not a stalled engine ("unavailable"): waiting does not fix those.
+export const RETRY = { max: 2, baseMs: 1_000 } // mutable so tests need not wait
+const RETRYABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout", "rate_limit"])
+export const worthRetrying = (reason: FailureReason): boolean => RETRYABLE.has(reason)
+/** The wait before retry number `n` (0 first): doubles each time, plus up to half again at random so turns do not retry in step. */
+export const retryDelayMs = (n: number, random: number = Math.random()): number => Math.round(RETRY.baseMs * 2 ** n * (1 + random / 2))
 
 // A decision on an approval card, as its waiter gets it.
 export type Decision = { readonly outcome: ApprovalOutcome; readonly reason: string | null; readonly overrides: ReadonlyArray<AgentOverride> }
