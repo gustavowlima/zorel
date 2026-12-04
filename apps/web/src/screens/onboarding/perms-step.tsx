@@ -56,7 +56,7 @@ export function PermsStep({ perms, onPerms, agentName, home, onAllowNotices, onO
             tile={<Tile color="var(--color-accent)"><FolderOpen size={17} /></Tile>}
             title={t("firstRun.perms.folder.title")}
             hint={folder === "" ? t("firstRun.perms.folder.none", { name }) : t("firstRun.perms.folder.hint", { folder: tilde(folder, home), name })}
-            control={<input className="zr-input zr-onb-folder" aria-label={t("firstRun.perms.folder.title")} placeholder={t("workspace.folderPlaceholder")} value={perms.folder} onChange={(e) => onPerms({ ...perms, folder: e.target.value })} />}
+            control={<input className="zr-input zr-onb-folder" data-size="sm" aria-label={t("firstRun.perms.folder.title")} placeholder={t("workspace.folderPlaceholder")} value={perms.folder} onChange={(e) => onPerms({ ...perms, folder: e.target.value })} />}
           />
           {mac && (
             <Row
