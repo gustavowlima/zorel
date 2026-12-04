@@ -186,6 +186,7 @@ export const messages = sqliteTable(
     error: text(),
     steps: text().notNull().default("[]"), // JSON of Step[]
     switches: text({ mode: "json" }).$type<ReadonlyArray<Switch>>().notNull().default([]), // failover moves before this reply
+    memoryIds: text("memory_ids", { mode: "json" }).$type<ReadonlyArray<string>>().notNull().default([]), // the facts in this reply's prompt (the memory scorecard)
     turnId: text("turn_id"), // the turn that wrote this reply (its workspace changes and checkpoint)
     changes: text({ mode: "json" }).$type<ReadonlyArray<FileChange>>().notNull().default([]), // files the turn changed
     revertedAt: integer("reverted_at"), // the turn's changes were undone

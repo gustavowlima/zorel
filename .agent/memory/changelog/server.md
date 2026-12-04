@@ -205,3 +205,4 @@
 2026-11-30 | one queue owner, atomic turn end, allowed-tool set, SQL reads | server review fixes
 2026-11-30 | server split: db.ts -> repo/, main.ts -> http/, runtime.ts -> runtime/ + turn-tools/ | files over 2000 lines, one closure each
 2026-12-03 | same-route retry for passing provider failures | a failed network call went straight to failure when no backup route was set
+2026-12-04 | reply keeps the facts its prompt carried; memory scorecard script | measure friction before changing how facts are kept

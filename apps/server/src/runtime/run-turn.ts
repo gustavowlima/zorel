@@ -22,7 +22,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       const agent = team.find((a) => a.id === row.agentId)
       // Pinned: the chat's effort; automatic: this agent's own.
       const effort = answerSetting(chat, agent ?? chat).effort
-      const acc = { text: "", error: undefined as string | undefined, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, steps: [] as Step[], saved: false }
+      const acc = { text: "", error: undefined as string | undefined, usage: { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }, steps: [] as Step[], saved: false, memoryIds: [] as ReadonlyArray<string> }
       const route = { model: row.model, accountId: row.accountId }
       const switches: Switch[] = []
       const timing = replyTiming()
@@ -52,7 +52,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               yield* store.addModelCalls(rows.map((c, seq) => ({ turnId: row.id, seq, model: c.model, accountId: c.accountId, startedAt: c.startedAt, firstTokenAt: c.firstTokenAt, endedAt: c.endedAt, inputTokens: c.usage.inputTokens, outputTokens: c.usage.outputTokens, cachedTokens: c.usage.cachedTokens ?? 0, cost: pricing.cost(c.model, { cachedTokens: 0, ...c.usage }), estimated: c.estimated })))
               const message = yield* store.addMessage({
                 chatId, role: "assistant", agentId: agent?.id ?? null, text: acc.text, model: route.model, error, steps: timing.steps(acc.steps, engineLabel(route.model), Date.now()), switches,
-                turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf,
+                turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf, memoryIds: acc.memoryIds,
                 durationMs: started.startedAt ? Date.now() - started.startedAt : null
               })
               const turn = yield* store.finishTurn(row.id, { state, error, messageId: message.id, usage: acc.usage, cost, route: { ...route, switches }, ...(trees && { trees }) })
@@ -163,6 +163,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             })
           )
           const turn = yield* prepare(ownedStore(store, yield* rt.personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
+          acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
           const zorel = agent?.builtin === "zorel" // no web search or fetch, no harness skills
           const nativeSkills = !zorel && (yield* store.preference("nativeSkills")) === "1"
           const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, zorel ? [] : (permissionsOf(agent).hosts ?? []), (set) => {

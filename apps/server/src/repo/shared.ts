@@ -17,7 +17,11 @@ let last = 0
 export const now = () => (last = Math.max(Date.now(), last + 1))
 
 export type Row = Record<string, any>
-export const toMessage = (r: typeof messages.$inferSelect, files: ReadonlyArray<Attachment> = []): Message => ({ ...r, steps: JSON.parse(r.steps), attachments: files })
+// memoryIds stays on the server (the memory scorecard): the client never sees which facts a reply had.
+export const toMessage = (r: typeof messages.$inferSelect, files: ReadonlyArray<Attachment> = []): Message => {
+  const { memoryIds: _, ...rest } = r
+  return { ...rest, steps: JSON.parse(r.steps), attachments: files }
+}
 export type AttachmentRow = typeof attachments.$inferSelect
 export const toMcpServer = (r: typeof mcpServers.$inferSelect): McpServer => ({ ...r, args: JSON.parse(r.args), envKeys: JSON.parse(r.envKeys) })
 export const toMemory = (r: typeof memories.$inferSelect): Memory => {
