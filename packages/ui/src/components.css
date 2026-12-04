@@ -114,7 +114,7 @@ a.zr-button { text-decoration: none; }
 .zr-set-lead { flex: none; display: inline-flex; color: var(--color-text-muted); }
 .zr-set-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .zr-set-name { font-weight: 500; }
-.zr-set-hint { max-width: 64ch; font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); }
+.zr-set-hint { max-width: 64ch; text-wrap: balance; font-size: var(--text-small); line-height: var(--leading-small); color: var(--color-text-muted); }
 .zr-set-warn { color: var(--color-warning); }
 .zr-set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-top: 4px; }
 .zr-set-control { flex: none; display: flex; align-items: center; gap: 8px; }
@@ -195,6 +195,8 @@ a.zr-button { text-decoration: none; }
 .zr-pill-group { padding: 8px 12px 4px; font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; color: var(--color-text-muted); }
 .zr-load-failed { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .zr-set-card .zr-load-failed { padding-bottom: 12px; }
+/* A section that fails as a whole reads as the card it would have been. */
+.zb-section > .zr-load-failed { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-surface); }
 .zr-load-detail { margin: 0; font-size: var(--text-small); color: var(--color-text-dim); }
 .zr-loading { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 24px; color: var(--color-text-muted); }
 
