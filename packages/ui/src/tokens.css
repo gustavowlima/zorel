@@ -67,10 +67,10 @@
   --color-agent-10: rgba(153, 187, 159, 1);
   --color-agent-11: rgba(198, 172, 143, 1);
   --color-agent-12: rgba(167, 178, 193, 1);
-  --text-label: 11.5px;
-  --text-small: 12.5px;
+  --text-label: 12px;
+  --text-small: 13px;
   --text-body: 14px;
-  --text-body-sm: 13.5px; /* fields, banners and the teach line */
+  --text-body-sm: 14px; /* fields, banners and the teach line */
   --text-body-xs: 13px; /* group headings */
   --text-small-sm: 12px; /* a banner's second line */
   --text-lead: 15px;

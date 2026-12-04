@@ -37,7 +37,7 @@
 .zr-usage-chart { height: 280px; }
 
 .zr-usage-list { display: flex; flex-direction: column; padding: 8px; }
-.zr-usage-agent { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-menu); background: transparent; color: inherit; font: inherit; text-align: left; width: 100%; }
+.zr-usage-agent { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-item); background: transparent; color: inherit; font: inherit; text-align: left; width: 100%; }
 .zr-usage-agent + .zr-usage-agent { border-top: 1px solid var(--color-border); border-top-left-radius: 0; border-top-right-radius: 0; }
 .zr-usage-agent-pick { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .zr-usage-agent-pick:hover { background: var(--color-bg-control); } }
@@ -54,7 +54,7 @@
 .zr-usage-provider-name { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px; font-size: var(--text-small); font-weight: 600; color: var(--color-text-secondary); }
 .zr-usage-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: var(--radius-tag); background: var(--color-bg-control); color: var(--color-text); font-size: var(--text-label); font-weight: 600; }
 .zr-usage-logo-lg { width: 32px; height: 32px; font-size: var(--text-body); }
-.zr-usage-account { display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--control-h-lg); padding: 6px 10px; border: 0; border-radius: var(--radius-menu); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
+.zr-usage-account { display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--control-h-lg); padding: 6px 10px; border: 0; border-radius: var(--radius-item); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
 @media (hover: hover) and (pointer: fine) { .zr-usage-account:hover { background: var(--color-bg-control); } }
 .zr-usage-account:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-account-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: none; width: 224px; }

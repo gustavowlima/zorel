@@ -4,7 +4,7 @@
 .task-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px 0 0 var(--page-pad); }
 .task-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
 .task-panel .task-filters { padding-right: var(--page-pad); }
-.task-filters .zr-pill-trigger { height: var(--control-h-xs); padding: 0 10px; gap: 4px; font-size: var(--text-small); }
+.task-filters .zr-pill-trigger { height: var(--control-h); padding: 0 14px; gap: 4px; font-size: var(--text-small); }
 .task-filters .zr-pill-lead { color: inherit; }
 .task-count { margin-left: auto; font-size: var(--text-small); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .task-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 0 var(--page-pad) 26px 0; }
