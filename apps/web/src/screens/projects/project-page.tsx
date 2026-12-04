@@ -56,7 +56,7 @@ export function ProjectPage() {
   return (
     <section className="zr-projects" aria-label={project.name}>
       <TopBar title={`${t("nav.projects")} / ${project.name}`}>
-        <Button variant="primary" size="sm" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}>{t("nav.newChat")}</Button>
+        <Button variant="primary" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}>{t("nav.newChat")}</Button>
       </TopBar>
       <header className="zr-projects-head">
         <h1 className="zr-projects-title">{project.name}</h1>

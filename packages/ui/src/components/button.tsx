@@ -17,9 +17,10 @@ export interface IconButtonProps extends Omit<ButtonProps, "children"> {
   label: string
 }
 
-export function IconButton({ icon: Icon, label, className, ...props }: IconButtonProps) {
+/** Square, 30px by default (the "sm" control); `size="md"` is 36px, level with a md button beside it. */
+export function IconButton({ icon: Icon, label, className, size = "sm", ...props }: IconButtonProps) {
   return (
-    <Button {...props} aria-label={label} variant={props.variant ?? "ghost"} className={`zr-icon-button${className ? ` ${String(className)}` : ""}`}>
+    <Button {...props} size={size} aria-label={label} variant={props.variant ?? "ghost"} className={`zr-icon-button${className ? ` ${String(className)}` : ""}`}>
       <Icon size={16} strokeWidth={1.6} aria-hidden />
     </Button>
   )

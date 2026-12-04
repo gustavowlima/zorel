@@ -149,7 +149,7 @@ export default function Agenda() {
             move(0)
           }}
         />
-        <Button variant="primary" size="sm" onPress={() => setForm({ item: null })}>
+        <Button variant="primary" onPress={() => setForm({ item: null })}>
           <Plus size={16} strokeWidth={1.6} aria-hidden />
           {t("agenda.newMeeting")}
         </Button>
