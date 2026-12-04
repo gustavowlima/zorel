@@ -3,8 +3,8 @@
 // would write) and Remove, asked first. The engine's list holds every server, so this project's are picked out here.
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Segmented, Switch } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { Button, ConfirmDialog, EmptyState, Segmented, Skeleton, Switch } from "@zorel/ui"
+import { Plug, Plus } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ConnectorDialog } from "./connector-dialog"
@@ -71,7 +71,7 @@ export function ToolsTab({ project }: { project: Project }) {
         <Button variant="secondary" onPress={() => void load()}>{t("common.retry")}</Button>
       </div>
     ) : (
-      <div className="zr-card" aria-busy>{t("common.loading")}</div>
+      <Skeleton rows={3} label={t("common.loading")} />
     )
   }
   const mine = list.filter((s) => s.projectId === project.id)
@@ -85,10 +85,8 @@ export function ToolsTab({ project }: { project: Project }) {
       <p className="zr-projects-muted">{t("mcp.projectIntro")}</p>
       {error && <p className="zr-projects-error" role="alert">{error}</p>}
       {mine.length === 0 ? (
-        <div className="zr-card zr-projects-empty" data-testid="project-tools-empty">
-          <strong>{t("mcp.empty")}</strong>
-          <span className="zr-projects-muted">{t("mcp.emptyHint")}</span>
-          <div>{add}</div>
+        <div data-testid="project-tools-empty">
+          <EmptyState icon={Plug} title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
         </div>
       ) : (
         <div className="zr-card zr-projects-rows">

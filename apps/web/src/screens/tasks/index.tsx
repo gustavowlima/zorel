@@ -3,7 +3,7 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, PillSelect, Segmented, type PillOption } from "@zorel/ui"
+import { Button, EmptyState, PillSelect, Segmented, type PillOption } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
 import { AlarmClock, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
@@ -280,11 +280,7 @@ function TasksBoard(p: BoardProps) {
     )
   } else if (nothing && !showSuggestions) {
     list = (
-      <div className="task-center">
-        <p className="task-empty-title">{t("tasks.empty")}</p>
-        <p className="task-row-meta">{t("tasks.emptyDesc")}</p>
-        {p.newButton("tasks-empty-new")}
-      </div>
+      <EmptyState icon={AlarmClock} title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new")} />
     )
   } else {
     const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))
@@ -343,9 +339,7 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   const routines = data.routines.filter((r) => r.enabled).sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity))
   if (routines.length === 0) {
     return (
-      <div className="task-center">
-        <p className="task-empty-title">{t("tasks.scheduledEmpty")}</p>
-      </div>
+      <EmptyState icon={AlarmClock} title={t("tasks.scheduledEmpty")} />
     )
   }
   const now = Date.now()

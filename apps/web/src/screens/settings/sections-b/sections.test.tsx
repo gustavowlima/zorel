@@ -171,6 +171,7 @@ test("Connectors: a list that failed offers Try again; Playwright connects as a 
   fake.answer.addServer = { id: "s9" }
   fake.answer.testServer = { tools: [{ name: "browser_click", description: "Click", cls: "write" }], error: null }
   view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
   click(await screen.findByTestId("conn-add-playwright"))
   await waitFor(() => expect(called("addServer")[0]?.[0]).toMatchObject({ command: "npx", args: ["-y", "@playwright/mcp@latest"], mode: "approve", auth: "none", projectId: null }))
   await waitFor(() => expect(called("testServer")).toEqual([["s9"]]))
@@ -183,6 +184,7 @@ test("Connectors: an OAuth connector opens the provider's page and waits for the
   fake.answer.addServer = { id: "s1" }
   fake.answer.signInServer = { authorizeUrl: "https://auth.test/x" }
   view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
   click(await screen.findByTestId("conn-add-linear"))
   await waitFor(() => expect(shell.openUrl).toHaveBeenCalledWith("https://auth.test/x"))
 })
@@ -195,6 +197,7 @@ test("Connectors: a sign-in that fails to start says so", async () => {
   fake.answer.signInServer = () => Promise.reject(new Error("down"))
   vi.spyOn(console, "error").mockImplementation(() => {})
   view(<Connectors />)
+  click(await screen.findByTestId("conn-explore"))
   click(await screen.findByTestId("conn-add-linear"))
   expect(await screen.findByText(t("connectors.failed"))).toBeTruthy()
 })

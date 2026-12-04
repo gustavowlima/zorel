@@ -49,6 +49,23 @@ export const CATALOG: readonly CatalogEntry[] = [
   { id: "playwright", name: "Playwright", url: "", command: "npx -y @playwright/mcp@latest", auth: "none" }
 ]
 
+export type Category = "dev" | "work" | "design" | "business"
+export const CATEGORIES: readonly Category[] = ["dev", "work", "design", "business"]
+
+/** Each catalog entry's category (a lookup, so a new connector is one line here). */
+const CATEGORY: Record<string, Category> = {
+  github: "dev", sentry: "dev", vercel: "dev", supabase: "dev", context7: "dev", playwright: "dev", huggingface: "dev",
+  notion: "work", linear: "work", atlassian: "work", todoist: "work", clickup: "work", monday: "work", airtable: "work", gamma: "work",
+  figma: "design", canva: "design", webflow: "design", wix: "design",
+  stripe: "business", paypal: "business", square: "business", intercom: "business"
+}
+
+/** The entries a marketplace search shows: in the category (or any) and with every typed word in the name or id. */
+export function marketplaceList(entries: readonly CatalogEntry[], query: string, category: Category | "all"): CatalogEntry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return entries.filter((c) => (category === "all" || CATEGORY[c.id] === category) && words.every((w) => `${c.name} ${c.id}`.toLowerCase().includes(w)))
+}
+
 /** The catalog entry a server was added from, if any. */
 export function catalogOf(s: Pick<McpServer, "command" | "args" | "url">): CatalogEntry | undefined {
   const command = [s.command, ...s.args].join(" ")

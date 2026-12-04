@@ -2,10 +2,10 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Brain, Gauge, KeyRound, ListChecks, Plug, Puzzle, Search as SearchIcon, Shield, SlidersHorizontal, Smartphone, Sun, Users, Box, X } from "lucide-react"
+import { Brain, Gauge, KeyRound, ListChecks, Plug, Puzzle, Shield, SlidersHorizontal, Smartphone, Sun, Users, Box, X } from "lucide-react"
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router"
-import { IconButton } from "@zorel/ui"
+import { IconButton, SearchField } from "@zorel/ui"
 import { engine } from "../../engine.ts"
 import { platform } from "../../platform"
 import { useResource } from "../../state/resource.ts"
@@ -135,11 +135,19 @@ export default function Settings() {
   return (
     <div className="zr-settings">
       <TopBar title={t("settings.title")}>
-        <label className="mem-search zr-settings-find">
-          <SearchIcon size={15} aria-hidden />
-          <input ref={findInput} className="zr-settings-find-input" type="search" role="combobox" aria-expanded={searching} aria-controls="settings-found" aria-label={t("settings.find.placeholder")} placeholder={t("settings.find.placeholder")} value={query} onChange={(e) => { setQuery(e.target.value); setLit(0) }} onKeyDown={onKeyDown} />
-          {searching ? <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="mem-search-key">{FIND_KEY[IS_MAC ? "mac" : "other"]}</kbd>}
-        </label>
+        <SearchField
+          size="sm"
+          className="zr-settings-find"
+          inputRef={findInput}
+          role="combobox"
+          aria-expanded={searching}
+          aria-controls="settings-found"
+          label={t("settings.find.placeholder")}
+          value={query}
+          onChange={(next) => { setQuery(next); setLit(0) }}
+          onKeyDown={onKeyDown}
+          trailing={searching ? <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="zr-search-key">{FIND_KEY[IS_MAC ? "mac" : "other"]}</kbd>}
+        />
       </TopBar>
       <nav className="zr-settings-nav" aria-label={t("settings.sections")}>
         {sections.filter((s) => !s.hidden).map((s) => (

@@ -99,24 +99,24 @@ export function TaskRow({ task, state, crew, onOpen, onStart, onDone }: RowProps
       </button>
       <span className="task-row-actions">
         {state === "needs" && (
-          <Button variant="primary" size="sm" onPress={() => onOpen(chat)}>
+          <Button variant="primary" size="xs" onPress={() => onOpen(chat)}>
             {t("tasks.seeRequest")}
           </Button>
         )}
         {state === "yours" && (
           <>
-            <Button size="sm" onPress={() => onOpen(chat)}>
+            <Button size="xs" onPress={() => onOpen(chat)}>
               {t("tasks.review")}
             </Button>
             {onDone && (
-              <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("tasks.markDone")} onPress={() => onDone(task)}>
+              <Button variant="ghost" size="xs" className="zr-icon-button" aria-label={t("tasks.markDone")} onPress={() => onDone(task)}>
                 <Check size={16} strokeWidth={1.6} aria-hidden />
               </Button>
             )}
           </>
         )}
         {state === "queued" && task.taskChatId === null && onStart && (
-          <Button size="sm" onPress={() => onStart(task)}>
+          <Button size="xs" onPress={() => onStart(task)}>
             {t("tasks.begin")}
           </Button>
         )}

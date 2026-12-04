@@ -1,5 +1,5 @@
 /* Settings part B (spec 036): the rows and groups the ported sections share. Tokens only. */
-.zb-section { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
+.zb-section { display: flex; flex-direction: column; gap: 18px; }
 .zb-group { display: flex; flex-direction: column; gap: 8px; }
 .zb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--control-h-sm); }
 .zb-title { margin: 0; font-size: var(--text-body-xs); line-height: var(--leading-small); font-weight: 400; color: var(--color-text-muted); }
@@ -36,7 +36,7 @@
 .zb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 /* ConnectorCard: the tile and Conectar on top, then the name and one line; three to a row. */
 .zb-conn-card { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); transition: border-color 150ms ease; }
-.zb-conn-card:hover { border-color: var(--color-border-strong); }
+@media (hover: hover) and (pointer: fine) { .zb-conn-card:hover { border-color: var(--color-border-strong); } }
 .zb-conn-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
 .zb-conn-name { font-size: var(--text-body); line-height: 20px; font-weight: 600; }
 .zb-grid:has(> .zb-conn-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -88,7 +88,9 @@
 .zb-open-main .zb-row-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zb-badge[data-danger] { color: var(--color-danger); }
 .zb-open-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
-button.zb-open-row[data-hovered], button.zb-open-row:hover { background: var(--color-bg-hover); }
+@media (hover: hover) and (pointer: fine) { button.zb-open-row[data-hovered], button.zb-open-row:hover { background: var(--color-bg-hover); } }
 .zb-open-row:focus-visible, .zb-open-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zb-open-main { display: flex; flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
 @media (max-width: 640px) { .zb-grid:has(> .zb-conn-card) { grid-template-columns: minmax(0, 1fr); } }
+.zb-market { height: 360px; overflow-y: auto; margin: 12px -4px 0; padding: 4px; }
+.zb-market .zb-grid:has(> .zb-conn-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

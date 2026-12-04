@@ -131,6 +131,7 @@ test("Edit first opens the agent's setup; what is changed shows on the card and 
   fireEvent.click(await screen.findByRole("button", { name: "Edit first" }))
   const sheet = await screen.findByTestId("proposal-editor")
   expect(within(sheet).getByText("Reviews code")).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole("tab", { name: "Tools and access" }))
   fireEvent.click(within(sheet).getByRole("radio", { name: "Everything" }))
   fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
   await waitFor(() => expect(screen.queryByTestId("proposal-editor")).toBeNull())

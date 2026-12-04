@@ -69,7 +69,7 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
         <Server size={14} aria-hidden /> {mine.rows.length}
       </AriaButton>
       <Popover className="zr-popover pn-processes" placement="bottom end">
-        <Dialog className="pn-picker" aria-label={t("processes.title")}>
+        <Dialog className="pn-roster" aria-label={t("processes.title")}>
           <div className="pn-head-line">
             <strong className="pn-grow">{t("processes.inChat", { count: mine.rows.length })}</strong>
             <span className="pn-muted">{usage(mine.cpu, mine.memory)}</span>

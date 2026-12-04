@@ -3,8 +3,8 @@ import type { LucideIcon } from "lucide-react"
 
 export interface ButtonProps extends AriaButtonProps {
   /** `primary` is the one solid action of a place; `secondary` the default; `ghost` for quiet actions. */
-  variant?: "primary" | "secondary" | "ghost" | "danger"
-  size?: "sm" | "md" | "lg"
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "link"
+  size?: "xs" | "sm" | "md" | "lg"
 }
 
 export function Button({ variant = "secondary", size = "md", className, ...props }: ButtonProps) {

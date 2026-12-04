@@ -1,6 +1,6 @@
 /* The agents screens: list, teams, the agent page, the builder. Tokens only. */
 /* The design's column: 712px wide, 22px under the panel's top edge, 10px between blocks. */
-.ag-page { width: 100%; box-sizing: border-box; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 22px 24px 48px; }
+.ag-page { width: 100%; box-sizing: border-box; max-width: var(--page-w); margin: 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 22px var(--page-pad) 48px; }
 .ag-page .zr-section { margin-top: 8px; }
 .ag-panel { display: flex; flex-direction: column; gap: 12px; }
 .ag-lead { color: var(--color-text-muted); margin: 0; font-size: var(--text-body-xs); padding-left: 4px; }
@@ -14,9 +14,9 @@
 .ag-list > li { position: relative; }
 /* Inset separator: from the text column (16px pad + 28px face + 12px gap) to the row's end; hidden next to a hovered row. */
 .ag-list > li + li::before { content: ""; position: absolute; top: 0; left: 56px; right: 16px; height: 1px; background: var(--color-border); pointer-events: none; }
-.ag-list > li:hover::before, .ag-list > li:hover + li::before { opacity: 0; }
+@media (hover: hover) and (pointer: fine) { .ag-list > li:hover::before, .ag-list > li:hover + li::before { opacity: 0; } }
 .ag-row { display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 56px; content-visibility: auto; transition: background 150ms ease; }
-.ag-row:hover { background: var(--color-bg-control); }
+@media (hover: hover) and (pointer: fine) { .ag-row:hover { background: var(--color-bg-control); } }
 .ag-row-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-row); padding: 4px 0; outline: none; }
 .ag-row-main[data-focus-visible], .ag-row-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .ag-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -29,9 +29,6 @@
 .ag-faces { display: inline-flex; }
 .ag-faces .zr-face { margin-left: -6px; box-shadow: 0 0 0 2px var(--color-bg-surface); }
 .ag-faces .zr-face:first-child { margin-left: 0; }
-.ag-empty { text-align: center; padding: 32px 16px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
-.ag-empty strong { font-weight: 500; }
-.ag-empty span { color: var(--color-text-muted); }
 .ag-search { max-width: 280px; margin-left: auto; }
 .ag-error { color: var(--color-danger); font-size: var(--text-small); margin: 0; }
 
@@ -45,16 +42,19 @@
 .ag-dot-warning { background: var(--color-warning); }
 .ag-dot-danger { background: var(--color-danger); }
 .ag-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.ag-settings { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); display: flex; flex-direction: column; }
+.ag-settings { background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); display: flex; flex-direction: column; padding: 0 12px; }
 .ag-settings > * + * { border-top: 1px solid var(--color-border); }
-.ag-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; flex-wrap: wrap; }
+.ag-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; flex-wrap: wrap; }
+.ag-setting-stack { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
 .ag-setting-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 240px; }
+.ag-label { display: flex; flex-direction: column; }
 .ag-setting-title { font-weight: 500; }
 .ag-setting-hint { font-size: var(--text-small); color: var(--color-text-muted); }
 .ag-conn-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-item); background: var(--color-bg-control); color: var(--color-text-secondary); font-weight: 600; }
-.ag-setting-body { padding: 12px 20px; display: flex; flex-direction: column; gap: 12px; }
+.ag-setting-body { padding: 12px 0; display: flex; flex-direction: column; gap: 12px; }
+.ag-setting-body-head { padding-bottom: 0; }
 .ag-lit { border: 1px solid var(--color-warning); }
-.ag-notice { padding: 12px 20px; display: flex; flex-direction: column; gap: 2px; }
+.ag-notice { padding: 12px 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-notice strong { font-weight: 500; }
 .ag-notice span { font-size: var(--text-small); color: var(--color-text-muted); }
 .ag-saved { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--color-success-soft); color: var(--color-success); font-size: var(--text-small); font-weight: 500; }
@@ -78,4 +78,9 @@
 @media (prefers-reduced-motion: reduce) { .ag-sort-item, .ag-seg-item { transition: none; } }
 /* The design's group labels: 13px muted, regular weight, 4px in from the card edge. */
 .ag-page .zr-section-title { font-size: var(--text-body-xs); font-weight: 400; color: var(--color-text-muted); padding-left: 4px; }
+.ag-page .zr-section-note { padding-left: 4px; }
 .ag-page .zr-section-head { min-height: 28px; }
+
+/* The Settings groups used on an agent's page (computer apps) take the page's group-label look and its text size. */
+.ag-page .zr-set-head h2 { font-size: var(--text-body-xs); font-weight: 400; padding-left: 4px; }
+.ag-page .zr-set-card .zr-note { margin: 12px 0 0; font-size: var(--text-small); color: var(--color-text-muted); }

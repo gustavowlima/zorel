@@ -55,7 +55,7 @@ test("Enter walks the steps (Ask waits for words that make an agent), the arrows
   fireEvent.keyDown(wish, { key: "Enter" })
   expect(screen.getByLabelText("What you want to hand off")).toBeTruthy()
   fireEvent.change(wish, { target: { value: "responder meus clientes" } })
-  expect(await screen.findByText("Duda")).toBeTruthy()
+  expect(await screen.findByPlaceholderText("Duda")).toBeTruthy()
   fireEvent.keyDown(wish, { key: "Enter" })
   await screen.findByText("How much can Duda do without asking you?")
   expect(screen.getByRole("radio", { name: /Works in the project folder/ }).getAttribute("aria-checked")).toBe("true")
@@ -191,5 +191,31 @@ test("the ready screen starts talking with the agent, or brings in someone else"
   await toStep(5)
   fireEvent.click(await screen.findByRole("button", { name: "Turn on suggestions" }))
   fireEvent.click(await screen.findByRole("button", { name: "Start talking" }))
-  expect(screen.getByTestId("where").textContent).toBe("/?agent=a1")
+  expect(screen.getByTestId("where").textContent).toBe("/?agent=a1&draft=responder%20meus%20clientes")
+})
+
+test("a ready-made card fills the agent, and its name and colour can change before it is made", async () => {
+  await start()
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } })
+  fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
+  await waitFor(() => expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+  fireEvent.click(await screen.findByRole("radio", { name: /Lia/ }))
+  fireEvent.change(screen.getByPlaceholderText("Lia"), { target: { value: "Agenda da Ana" } })
+  fireEvent.click(screen.getByRole("radio", { name: "Colour 3" }))
+  for (let i = 0; i < 3; i++) {
+    await waitFor(() => expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+  }
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on suggestions" }))
+  await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
+  expect(api.createAgent.mock.calls[0]![0]).toMatchObject({ name: "Agenda da Ana", instructions: TEMPLATES[1]!.instructions, color: "rose" })
+})
+
+test("'only Zorel' leaves the first run without making an agent", async () => {
+  await start()
+  await toStep(2)
+  fireEvent.click(await screen.findByRole("button", { name: /talk to Zorel/ }))
+  expect(api.createAgent).not.toHaveBeenCalled()
+  expect(screen.getByTestId("where").textContent).toBe("/")
 })

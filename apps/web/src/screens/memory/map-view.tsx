@@ -6,8 +6,8 @@
 // Drawn as SVG by hand, not with FlowCanvas: that component is a node editor (it has no point selection, no per-point
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Segmented } from "@zorel/ui"
-import { Link as LinkIcon, Maximize2, Minus, Plus, Unlink, X } from "lucide-react"
+import { Button, EmptyState, IconButton, Menu, Segmented } from "@zorel/ui"
+import { Link as LinkIcon, Maximize2, Network, Minus, Plus, Unlink, X } from "lucide-react"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -172,8 +172,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
   if (data.points.length === 0)
     return (
       <div className="mem-empty mem-empty-main">
-        <div className="mem-strong">{t("memory.mapEmpty")}</div>
-        <div className="mem-meta">{t("memory.mapEmptyHint")}</div>
+        <EmptyState icon={Network} title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} />
       </div>
     )
 

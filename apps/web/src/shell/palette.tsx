@@ -98,7 +98,9 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
 
   const flat = groups.flatMap(([, items]) => items)
   const confirm = (at = selected) => flat[at] && onPick(flat[at].target)
-  useEffect(() => list.current?.querySelector(`#palette-option-${selected}`)?.scrollIntoView?.({ block: "nearest" }), [selected])
+  useEffect(() => {
+    list.current?.querySelector(`#palette-option-${selected}`)?.scrollIntoView?.({ block: "nearest" })
+  }, [selected])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (flat.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {

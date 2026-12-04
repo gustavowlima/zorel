@@ -8,7 +8,7 @@
 // upgrade when it is asked for.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, IconButton } from "@zorel/ui"
+import { Button, IconButton, SearchField } from "@zorel/ui"
 import { ChevronDown, ChevronRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Save, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useResource } from "../../../state/resource"
@@ -258,7 +258,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const treeView = (
     <div className="pn-tree-wrap">
       <div className="pn-tree-bar">
-        <input className="zr-input" type="search" aria-label={t("explorer.search")} placeholder={t("explorer.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <SearchField fill label={t("explorer.search")} value={query} onChange={setQuery} />
         <IconButton icon={RefreshCw} label={t("common.reload")} onPress={files.reload} />
       </div>
       {error && (

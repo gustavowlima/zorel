@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, CircleCheck, CircleX, Clock, Copy, Check } from
 import { useChatCtx } from "../chat-context"
 import { commandOf, extraArgs, receiptTitle } from "../model/rules"
 import type { Receipt } from "../types"
+import { Collapse } from "@zorel/ui"
 
 const WORD: Record<string, MessageKey> = {
   "question.true": "question.answered",
@@ -35,7 +36,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt }) {
         <span className="chat-receipt-summary">{reason ? `“${reason}”` : summary}</span>
         {open ? <ChevronUp size={13} strokeWidth={1.6} aria-hidden /> : <ChevronDown size={13} strokeWidth={1.6} aria-hidden />}
       </button>
-      {open ? (
+      <Collapse open={open}>
         <div className="chat-receipt-body chat-enter">
           {question || !summary.includes(command) ? <p>{summary}</p> : null}
           {command ? (
@@ -54,7 +55,7 @@ export function ReceiptLine({ receipt }: { receipt: Receipt }) {
             </div>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

@@ -5,7 +5,8 @@
 // replies. Subscriptions show the API equivalent, not a charge.
 import type { Agent, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, Card, Segmented, Select, Spinner } from "@zorel/ui"
+import { BarChart3 } from "lucide-react"
+import { Button, Card, EmptyState, Segmented, Select, Skeleton } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -123,8 +124,8 @@ export default function Usage() {
   if (state.kind === "loading") {
     body = (
       <div className="zr-usage-loading">
-        <Card className="zr-usage-skeleton zr-usage-skeleton-tall"><Spinner label={t("common.loading")} /></Card>
-        <Card className="zr-usage-skeleton" />
+        <Skeleton rows={1} label={t("common.loading")} className="zr-usage-skeleton zr-usage-skeleton-tall" />
+        <div className="zr-usage-skeleton" aria-hidden><span className="zr-skel" /></div>
       </div>
     )
   } else if (state.kind === "failed") {
@@ -161,7 +162,7 @@ export default function Usage() {
       <>
         {turns === 0 ? (
           <>
-            <Card className="zr-usage-empty">{t("usage.empty")}</Card>
+            <Card className="zr-usage-empty"><EmptyState icon={BarChart3} title={t("usage.empty")} /></Card>
             {subscriptions}
           </>
         ) : (

@@ -16,7 +16,7 @@ export function FindBar({ messages, onMatch, onClose }: { messages: ReadonlyArra
 
   useEffect(() => input.current?.focus(), [])
   useEffect(() => setAt(matches.length === 0 ? 0 : matches.length - 1), [query]) // eslint-disable-line react-hooks/exhaustive-deps -- a new search starts at the latest match
-  useEffect(() => onMatch(current), [current]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onMatch(current) }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const step = (by: number) => matches.length > 0 && setAt((now) => (Math.min(now, matches.length - 1) + by + matches.length) % matches.length)
   return (

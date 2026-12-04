@@ -2,7 +2,7 @@
 // newest first by day, with who did it and the fields before -> after. Filters by kind, words and days run on the server
 // (one page of 50 and the total); each change opens to everything recorded.
 import { formatTime, t } from "@zorel/i18n"
-import { Button, Field, IconButton, Note, Select, SettingsGroup } from "@zorel/ui"
+import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse } from "@zorel/ui"
 import { ArrowRight, Check, ChevronRight, Folder, KeyRound, Orbit, Plug, Shield, Undo2, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
@@ -52,10 +52,10 @@ export default function Audit() {
   return (
     <div className="zr-set-stack">
       <div className="zr-audit-filters">
-        <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} />
-        <Field label={t("audit.search")} value={words} onChange={setWords} placeholder={t("audit.search")} />
-        <label className="zr-audit-day"><span className="zr-field-label">{t("dateRange.from")}</span><input className="zr-input" type="date" max={today} value={first} onChange={(e) => { setFirst(e.target.value); if (!last) setLast(e.target.value); setPage(0) }} /></label>
-        <label className="zr-audit-day"><span className="zr-field-label">{t("dateRange.to")}</span><input className="zr-input" type="date" max={today} min={first || undefined} value={last} onChange={(e) => { setLast(e.target.value); if (!first) setFirst(e.target.value); setPage(0) }} /></label>
+        <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} size="sm" />
+        <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" className="zr-audit-search" />
+        <DatePicker size="sm" label={t("dateRange.from")} max={today} value={first} onChange={(day) => { setFirst(day); if (!last) setLast(day); setPage(0) }} />
+        <DatePicker size="sm" label={t("dateRange.to")} max={today} min={first || undefined} value={last} onChange={(day) => { setLast(day); if (!first) setFirst(day); setPage(0) }} />
         {filtered && <Button variant="ghost" size="sm" onPress={clear}>{t("audit.clearFilters")}</Button>}
       </div>
       {state.kind === "loading" && <Loading />}
@@ -112,7 +112,7 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
       <div className="zr-set-body">
         <div className="zr-set-name">{sentence(e)}</div>
         <div className="zr-set-hint">{meta}</div>
-        {open && (
+        <Collapse open={open}>
           <dl className="zr-audit-details" id={id}>
             {e.changes.length === 0 ? (
               <><dt>{t("audit.target")}</dt><dd>{e.target.type} · {e.target.id}</dd></>
@@ -128,7 +128,7 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
               ))
             )}
           </dl>
-        )}
+        </Collapse>
       </div>
       <span className="zr-audit-outcome" data-outcome={e.outcome}><Outcome size={13} strokeWidth={2.4} aria-hidden /> {t(`audit.outcomes.${e.outcome}`)}</span>
       <span className="zr-audit-chev" data-open={open || undefined}>

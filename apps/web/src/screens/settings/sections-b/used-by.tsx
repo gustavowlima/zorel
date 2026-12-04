@@ -2,7 +2,7 @@
 // editors: everyone, or a pick of agents (ticked ones first, as they were when the field opened). A removed or archived
 // agent stays listed so it can be unticked; the engine refuses it.
 import { t } from "@zorel/i18n"
-import { AgentFace, Segmented, Switch, SettingRow } from "@zorel/ui"
+import { AgentFace, Segmented, Switch, SettingRow, SearchField } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { gone, isTeammate, toggleMember, usedBy, usedByLabel } from "../../agents/rules"
 import type { Agent } from "./types"
@@ -81,7 +81,7 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
       {!state.all && (
         <>
           {rows.length > SEARCH_FROM && (
-            <input className="zr-input" type="search" aria-label={t("usedBy.search")} placeholder={t("usedBy.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <SearchField fill label={t("usedBy.search")} value={query} onChange={setQuery} />
           )}
           <div className="zr-set-card">
             {shown.map(({ id, agent, position }) => (

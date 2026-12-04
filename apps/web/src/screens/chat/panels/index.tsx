@@ -7,8 +7,8 @@
 // Opened tabs stay mounted (hidden) while the chat is open, so a shell, a browser or an unsaved file survives a switch.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu } from "@zorel/ui"
-import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
+import { Button, EmptyState, IconButton, Menu } from "@zorel/ui"
+import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, PanelRight, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { read, write } from "../../../platform/local-store"
 import { useResource } from "../../../state/resource"
@@ -226,14 +226,22 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
         {current === undefined && (
           // No tab open: what can open, as a centred column of buttons.
           <div className="pn-launcher">
-            {offeredTabs.map((tab) => {
-              const Icon = ICONS[tab]
-              return (
-                <Button key={tab} className="pn-launch" onPress={() => open(tab)}>
-                  <Icon size={16} aria-hidden /> {LABELS[tab]()}
-                </Button>
-              )
-            })}
+            <EmptyState
+              icon={PanelRight}
+              title={t("workspace.launcher")}
+              action={
+                <div className="pn-launch-list">
+                  {offeredTabs.map((tab) => {
+                    const Icon = ICONS[tab]
+                    return (
+                      <Button key={tab} className="pn-launch" onPress={() => open(tab)}>
+                        <Icon size={16} aria-hidden /> {LABELS[tab]()}
+                      </Button>
+                    )
+                  })}
+                </div>
+              }
+            />
           </div>
         )}
         {tabs.map((tab) => (

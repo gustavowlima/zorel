@@ -4,8 +4,8 @@
 // as deciding in the chat.
 // Like the GPUI inbox, a long list builds only the rows in view (the waiting cards and the history; short ones render plainly).
 import { formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Note, Segmented, Spinner } from "@zorel/ui"
-import { ShieldAlert } from "lucide-react"
+import { AgentFace, Button, Card, EmptyState, Note, Segmented, Skeleton } from "@zorel/ui"
+import { Inbox as InboxIcon, ShieldAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -91,12 +91,9 @@ export default function Inbox() {
       </TopBar>
       {shell.failed && <Note tone="danger">{t("common.loadFailed")}: {shell.failed}</Note>}
       {problem && <Note tone="danger">{problem}</Note>}
-      {!shell.loaded && !shell.failed && <Spinner label={t("common.loading")} />}
+      {!shell.loaded && !shell.failed && <Skeleton rows={4} label={t("common.loading")} />}
       {shell.loaded && empty && (
-        <div className="ib-empty">
-          <strong>{t("inbox.empty")}</strong>
-          <p>{t("inbox.emptyDesc")}</p>
-        </div>
+        <EmptyState icon={InboxIcon} title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
       )}
       {waiting.length + yours.length > 0 && (
         <>
@@ -122,7 +119,7 @@ export default function Inbox() {
         <>
           <GroupHead
             title={t("notifications.today")}
-            action={past.some((p) => p.unread) && <Button variant="ghost" size="sm" className="ib-mark" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
+            action={past.some((p) => p.unread) && <Button variant="link" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
           />
           <VirtualRows list className="ib-past" items={past} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
         </>

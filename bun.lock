@@ -159,6 +159,7 @@
     "packages/ui": {
       "name": "@zorel/ui",
       "dependencies": {
+        "@internationalized/date": "^3.12.4",
         "lucide-react": "^1.84.0",
         "react-aria-components": "^1.22.1",
       },

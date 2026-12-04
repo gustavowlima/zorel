@@ -1,7 +1,7 @@
 // A step's own settings, by kind (apps/desktop routines/flow/fields.rs): a name, then what the kind needs. The trigger
 // says what starts the routine; a tool step picks a connector's tool and fills its inputs; the agent gets what to do; a
 // check, a condition and an "Ask me" decide which way it goes. Test now tries a step alone.
-import { Button, Field, Select, Switch } from "@zorel/ui"
+import { Button, DatePicker, Field, Select, Switch, TimeField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Trash2 } from "lucide-react"
 import { useState } from "react"
@@ -152,21 +152,12 @@ function ScheduleFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
           <Button variant="ghost" size="sm" onPress={() => write(EVERY_DAY)}>{t("newRoutine.everyDay")}</Button>
         </div>
       </div>
-      <TimeInput label={t("flows.panel.time")} value={time} onChange={(v) => { const [hh, mm] = v.split(":"); write(days, Number(hh), Number(mm)) }} />
+      <TimeField label={t("flows.panel.time")} value={time} onChange={(v) => { const [hh, mm] = v.split(":"); write(days, Number(hh), Number(mm)) }} />
       <div><Button variant="ghost" size="sm" onPress={() => setRaw(true)}>{t("flows.panel.cron")}</Button></div>
     </>
   )
 }
 
-/** The native time input: any minute of the day. */
-function TimeInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="zr-field">
-      <span className="zr-field-label">{label}</span>
-      <input type="time" className="zr-input" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} />
-    </label>
-  )
-}
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 
@@ -187,11 +178,8 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       {on === "schedule" && <ScheduleFields ed={ed} n={n} />}
       {on === "once" && (
         <>
-          <label className="zr-field">
-            <span className="zr-field-label">{t("flows.panel.date")}</span>
-            <input type="date" className="zr-input" min={today()} value={text(n, "date")} onChange={(e) => ed.set(n.id, "date", e.target.value || undefined)} />
-          </label>
-          <TimeInput label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
+          <DatePicker label={t("flows.panel.date")} min={today()} value={text(n, "date")} onChange={(day) => ed.set(n.id, "date", day)} />
+          <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
           {oncePassed(text(n, "date"), text(n, "time"), Date.now()) && <p role="alert" className="rt-danger">{t("newRoutine.past")}</p>}
         </>
       )}
@@ -202,7 +190,7 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
             <Select label={t("flows.panel.day")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
             <span className="zr-field-hint">{t("flows.panel.dayHint")}</span>
           </div>
-          <TimeInput label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
+          <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
         </>
       )}
       {(on === "watch" || on === "message") && <WatchFields ed={ed} n={n} />}

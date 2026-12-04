@@ -1,9 +1,10 @@
 // The chat in Builder mode ("create agents", builder.rs): Zorel's intro, its proposal as a card to Create or Discard, the
 // "Creating…" line while the decision is in, and the agents this conversation made (each opens its page).
 // "Edit first" opens a drawer per proposed agent (its model and what it may reach); Create sends those edits as overrides.
+import { defineMessages } from "../../../state/messages"
 import { t, type MessageKey } from "@zorel/i18n"
 import { AgentFace, Button, IconButton } from "@zorel/ui"
-import { Pencil } from "lucide-react"
+import { ChevronRight, Pencil } from "lucide-react"
 import { useState } from "react"
 import { toneOf, useChatCtx } from "../chat-context"
 import { accessKey, factsOf, overridesOf, type DraftEdit, type ProposedAgent } from "../model/builder"
@@ -11,6 +12,12 @@ import { proposalOf } from "../model/rules"
 import { ProposalEditor } from "./proposal-editor"
 
 const SUGGESTIONS = ["review", "triage", "docs", "team"] as const
+// Roles beyond programming (support, planning, research): the catalog's four are all for code.
+const ROLES = defineMessages({
+  en: { support: "An agent that drafts replies to my customers", week: "An agent that organises my week and reminds me", research: "An agent that researches a topic and summarises it with sources" },
+  "pt-BR": { support: "Um agente que escreve respostas para meus clientes", week: "Um agente que organiza minha semana e me lembra", research: "Um agente que pesquisa um assunto e resume com as fontes" }
+})
+const ROLE_KEYS = ["support", "week", "research"] as const
 
 export function IntroRow() {
   const ctx = useChatCtx()
@@ -30,6 +37,11 @@ export function IntroRow() {
             </Button>
           )
         })}
+        {ROLE_KEYS.map((key) => (
+          <Button key={key} onPress={() => ctx.actions.say(ROLES(key))}>
+            {ROLES(key)}
+          </Button>
+        ))}
       </div>
     </div>
   )
@@ -51,8 +63,10 @@ function Proposal({ drafts }: { drafts: ReadonlyArray<ProposedAgent> }) {
   const open = editing === undefined ? undefined : drafts[editing]
   return (
     <section className="chat-proposal" aria-label={t("builder.proposal")}>
-      <h3>{t("builder.proposal")}</h3>
-      {team ? <p className="chat-tone-muted">{t("builder.teamHint")}</p> : null}
+      <header className="chat-proposal-head">
+        <h3>{t("builder.proposal")}</h3>
+        {team ? <p>{t("builder.teamHint")}</p> : null}
+      </header>
       <ul>
         {drafts.map((draft, i) => {
           const facts = factsOf(draft, edits[i], ctx.models)
@@ -61,10 +75,10 @@ function Proposal({ drafts }: { drafts: ReadonlyArray<ProposedAgent> }) {
               <AgentFace position={ctx.agents.length + i} size={36} />
               <div className="chat-proposal-main">
                 <strong>{draft.name}</strong>
-                <p className="chat-tone-muted chat-small">{draft.title ? `${draft.title} · ${t("builder.proposedBy")}` : t("builder.proposedBy")}</p>
-                {draft.description ? <p className="chat-tone-secondary">{draft.description}</p> : null}
-                <p className="chat-tone-muted chat-small chat-facts">
-                  {[facts.model, t(accessKey(facts.access)), facts.powers > 0 ? t("builder.powerCount", { count: facts.powers }) : ""].filter(Boolean).join(" · ")}
+                <p className="chat-proposal-role">{draft.title ? `${draft.title} · ${t("builder.proposedBy")}` : t("builder.proposedBy")}</p>
+                {draft.description ? <p className="chat-proposal-about">{draft.description}</p> : null}
+                <p className="chat-proposal-facts">
+                  {[facts.model, t(accessKey(facts.access)), facts.powers > 0 ? t("builder.powerCount", { count: facts.powers }) : ""].filter(Boolean).map((fact) => <span key={fact}>{fact}</span>)}
                 </p>
               </div>
               <IconButton icon={Pencil} label={t("builder.editFirst")} onPress={() => setEditing(i)} />
@@ -93,15 +107,20 @@ export function CreatedRow() {
   if (made.length === 0) return null
   return (
     <section className="chat-proposal" aria-label={t("builder.created")}>
-      <h3>{t("builder.created")}</h3>
-      <p className="chat-tone-muted chat-small">{t("builder.createdHint")}</p>
+      <header className="chat-proposal-head">
+        <h3>{t("builder.created")}</h3>
+        <p>{t("builder.createdHint")}</p>
+      </header>
       <ul>
         {made.map((agent) => {
           const tone = toneOf(ctx.agents, agent.id)
           return (
-            <li key={agent.id}>
-              <AgentFace color={tone.color} position={tone.position} size={26} />
-              <Button variant="ghost" onPress={() => ctx.actions.openAgent(agent.id)}>{agent.name}</Button>
+            <li key={agent.id} className="chat-created">
+              <Button variant="ghost" className="chat-created-open" onPress={() => ctx.actions.openAgent(agent.id)}>
+                <AgentFace color={tone.color} position={tone.position} size={28} />
+                <span className="chat-created-name">{agent.name}</span>
+                <ChevronRight size={16} strokeWidth={1.6} aria-hidden />
+              </Button>
             </li>
           )
         })}

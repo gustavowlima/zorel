@@ -1,5 +1,8 @@
 /* The design tokens (dark only). Brought from the GPUI client's palette when it was retired (spec 036); this file is the source now. */
 :root {
+  color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
   --color-eye: rgba(11, 12, 16, 1);
   --color-bg-frame: rgba(0, 0, 0, 1);
   --color-bg-glass: rgba(0, 0, 0, 1);
@@ -101,6 +104,16 @@
   --radius-sheet: 22px;
   --radius-dialog: 24px;
   --radius-menu: 14px;
+  --page-pad: 24px; /* the side space of every screen's content */
+  --page-w: 760px; /* the one content column: lists, forms, reading pages */
+  --page-w-wide: 880px; /* a page with tables or a second column */
+  --dur-fast: 120ms; /* press, hover */
+  --dur: 180ms; /* enter, leave */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* A spring (response 0.34 s, damping 0.8) sampled as linear(): a small settle past 1 instead of a flat stop. */
+  --ease-spring: linear(0, 0.157 6.5%, 0.48 15%, 0.752 24%, 0.923 33%, 1.012 42%, 1.04 50%, 1.036 58%, 1.017 70%, 1.003 82%, 1);
+  --dur-spring: 340ms;
+  --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
   --radius-item: 10px; /* an item inside a menu or list: the menu's radius minus its padding */
   --radius-panel: 24px;
   --radius-bubble: 16px; /* your own message in a chat */

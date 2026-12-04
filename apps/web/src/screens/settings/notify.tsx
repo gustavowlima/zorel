@@ -34,9 +34,9 @@ export function NotifyGroup() {
         actions={
           prefs.enabled ? (
             <>
-              <Button variant="ghost" size="sm" onPress={() => shell.sendTestNotice(t("app.name"), t("notify.test")).catch(logFailure("notify: test"))}>{t("notify.sendTest")}</Button>
+              <Button variant="link" onPress={() => shell.sendTestNotice(t("app.name"), t("notify.test")).catch(logFailure("notify: test"))}>{t("notify.sendTest")}</Button>
               {hasSystemPage && (
-                <Button variant="ghost" size="sm" onPress={() => shell.openNotifySettings().catch(logFailure("notify: open"))}>{t("notify.systemSettings")}</Button>
+                <Button variant="link" onPress={() => shell.openNotifySettings().catch(logFailure("notify: open"))}>{t("notify.systemSettings")}</Button>
               )}
             </>
           ) : undefined
@@ -46,7 +46,7 @@ export function NotifyGroup() {
         title={t("settings.general.notify.sound")}
         hint={t("settings.general.notify.soundHint")}
         control={<Switch aria-label={t("settings.general.notify.sound")} isSelected={prefs.sound} onChange={(sound) => save({ ...prefs, sound })}>{""}</Switch>}
-        actions={<Button variant="ghost" size="sm" onPress={() => shell.playChime().catch(logFailure("notify: chime"))}>{t("notify.listen")}</Button>}
+        actions={<Button variant="link" onPress={() => shell.playChime().catch(logFailure("notify: chime"))}>{t("notify.listen")}</Button>}
       />
     </SettingsGroup>
   )

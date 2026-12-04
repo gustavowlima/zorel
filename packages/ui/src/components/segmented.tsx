@@ -1,4 +1,4 @@
-import { Tab, TabList, Tabs, ToggleButton, ToggleButtonGroup } from "react-aria-components"
+import { SelectionIndicator, Tab, TabList, Tabs, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 
 export interface SegmentedProps {
   label: string
@@ -15,8 +15,11 @@ export interface SegmentedProps {
 export function Segmented({ label, options, value, onChange, role }: SegmentedProps) {
   const body = (option: SegmentedProps["options"][number]) => (
     <>
-      {option.label}
-      {option.count !== undefined && <span className="mem-count">{option.count}</span>}
+      <SelectionIndicator className="zr-sel" />
+      <span className="zr-sel-label">
+        {option.label}
+        {option.count !== undefined && <span className="mem-count">{option.count}</span>}
+      </span>
     </>
   )
   if (role === "tabs") {

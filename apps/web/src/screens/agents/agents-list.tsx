@@ -4,7 +4,7 @@
 // deletes it (never the last one: every chat needs an agent, so that row has no menu). "New agent" is one menu; archived
 // agents fold away at the end. A team past 8 agents gets a search field.
 import { t } from "@zorel/i18n"
-import { Button, Field, Section } from "@zorel/ui"
+import { Button, EmptyState, Field, Section } from "@zorel/ui"
 import { Users } from "lucide-react"
 import { useState } from "react"
 import { engine } from "../../engine"
@@ -67,10 +67,8 @@ export function AgentsList() {
                 <div className="ag-search"><Field label={t("agents.search")} placeholder={t("agents.search")} value={query} onChange={setQuery} /></div>
               )}
               {team.length === 0 && (
-                <div className="ag-list ag-empty" id="agents-empty">
-                  <Users size={20} aria-hidden />
-                  <strong>{t("agents.empty")}</strong>
-                  <span>{t("agents.emptyHint")}</span>
+                <div id="agents-empty">
+                  <EmptyState icon={Users} title={t("agents.empty")} hint={t("agents.emptyHint")} />
                 </div>
               )}
               {team.length > 0 && shown === 0 && !zorel && <p className="ag-lead">{t("agents.noMatch")}</p>}

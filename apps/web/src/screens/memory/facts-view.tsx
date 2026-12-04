@@ -4,8 +4,8 @@
 // view) and the facts in groups, each with where it came from and what can be done with it. What leaves the list leaves
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Segmented } from "@zorel/ui"
-import { ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
+import { Button, Dialog, EmptyState, Segmented } from "@zorel/ui"
+import { Brain, ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover } from "react-aria-components"
 import { VirtualRows } from "../../components/virtual-rows"
@@ -131,9 +131,8 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
 
       {/* A read that failed with nothing kept would read "Nothing kept yet" as if the read had worked. */}
       {empty && !(failed && facts.length === 0) && (
-        <div className="mem-empty" id="memory-empty-state">
-          <div className="mem-strong">{empty.title}</div>
-          {empty.hint && <div className="mem-meta">{empty.hint}</div>}
+        <div id="memory-empty-state">
+          <EmptyState icon={Brain} title={empty.title} {...(empty.hint ? { hint: empty.hint } : {})} />
         </div>
       )}
 

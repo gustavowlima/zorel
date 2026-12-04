@@ -1,7 +1,7 @@
 // The Teams section of the agents list: the title with a count, its hint, "New team"; one row per team (a click edits it,
 // ⋯ edits, adds an agent in the team or deletes it) and, with none, what a team is for.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Section } from "@zorel/ui"
+import { AgentFace, Button, EmptyState, IconButton, Menu, Section } from "@zorel/ui"
 import { MoreHorizontal, Plus, Users } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -25,10 +25,8 @@ export function TeamsSection({ teams, agents, projects, onChanged }: { teams: re
   return (
     <Section title={title} note={t("teams.hint")} action={<Button size="sm" onPress={() => setEditing("new")}><Plus size={14} aria-hidden />{t("teams.new")}</Button>}>
       {teams.length === 0 ? (
-        <div className="ag-list ag-empty" id="teams-empty">
-          <Users size={20} aria-hidden />
-          <strong>{t("teams.emptyTitle")}</strong>
-          <span>{t("teams.emptyHint")}</span>
+        <div id="teams-empty">
+          <EmptyState icon={Users} title={t("teams.emptyTitle")} hint={t("teams.emptyHint")} />
         </div>
       ) : (
         <ul className="ag-list">

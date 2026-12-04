@@ -2,7 +2,8 @@
 // what it may reach (the agent page's Tools editor, on a draft). What changes here is what Create makes. A modal sheet,
 // not an inline drawer: the card lives in the scrolling list, whose rows are transformed and clip anything positioned in them.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Dialog } from "@zorel/ui"
+import { AgentFace, Button, Dialog, Section, Segmented, SettingRow, SettingsGroup } from "@zorel/ui"
+import { useState } from "react"
 import { AccessTab } from "../../agents/access-tab"
 import { blankDraft, type Draft } from "../../agents/rules"
 import "../../agents/agents.css"
@@ -13,47 +14,65 @@ import { ModelPicker, type ModelChoice } from "../model-picker"
 /** The agent's model as the picker holds it: the edit, else what Zorel proposed. */
 const modelOf = (draft: ProposedAgent, edit: DraftEdit | undefined): ModelChoice => edit?.model ?? { model: draft.model, accountId: null, effort: null, pinned: true }
 
-function Field({ title, children }: { title: string; children: React.ReactNode }) {
+type Tab = "profile" | "tools"
+
+/** A read-only fact of the proposal: its label and, under it, the words. */
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="chat-drawer-field">
-      <h3>{title}</h3>
-      {children}
-    </section>
+    <div className="chat-fact-row">
+      <span className="chat-fact-label">{label}</span>
+      <p>{children}</p>
+    </div>
   )
 }
 
+/** The setup of one proposed agent, laid out like the agent page: its head, two tabs (Profile, Tools and access), Done at the foot. */
 export function ProposalEditor({ draft, edit, tone, onChange, onClose }: { draft: ProposedAgent; edit: DraftEdit | undefined; tone: number; onChange: (change: DraftEdit) => void; onClose: () => void }) {
   const ctx = useChatCtx()
+  const [tab, setTab] = useState<Tab>("profile")
   // The Tools editor works on a profile draft: only the access and permissions of this one matter.
   const profile: Draft = { ...blankDraft(null), access: edit?.access ?? draft.access, permissions: edit?.permissions ?? draft.permissions }
   return (
-    <Dialog title={draft.name} isOpen onClose={onClose} width={560}>
+    <Dialog title={draft.name} isOpen onClose={onClose} width={640}>
       <div className="chat-editor" data-testid="proposal-editor">
-        <p className="chat-editor-who">
-          <AgentFace position={tone} size={28} />
-          <span className="chat-small chat-tone-muted">{t("builder.proposedBy")}</span>
-        </p>
-        <Field title={t("builder.details", { name: draft.name })}>
-          <p className="chat-tone-secondary">{draft.title}</p>
-          {draft.description ? <p className="chat-tone-secondary">{draft.description}</p> : null}
-          {draft.reason ? <p className="chat-tone-muted"><strong>{t("builder.why")}</strong> {draft.reason}</p> : null}
-          {draft.instructions ? (
-            <details>
-              <summary>{t("builder.seeInstructions")}</summary>
-              <pre className="chat-instructions">{draft.instructions}</pre>
-            </details>
-          ) : null}
-        </Field>
-        <Field title={t("builder.model")}>
-          <div className="chat-drawer-picker">
-            <ModelPicker value={modelOf(draft, edit)} onChange={(model) => onChange({ model })} above={false} />
-          </div>
-        </Field>
-        <Field title={t("agent.tabs.tools")}>
-          <AccessTab draft={profile} setDraft={(next) => onChange({ access: next.access, permissions: next.permissions })} home={ctx.record?.projectId ?? null} />
-        </Field>
-        <div className="chat-viewer-actions">
-          <Button variant="primary" size="sm" onPress={onClose}>{t("builder.done")}</Button>
+        <div className="chat-editor-head">
+          <AgentFace position={tone} size={36} />
+          <span className="chat-editor-sub">{draft.title ? `${draft.title} · ${t("builder.proposedBy")}` : t("builder.proposedBy")}</span>
+          <Segmented
+            role="tabs"
+            label={draft.name}
+            value={tab}
+            onChange={(next) => setTab(next as Tab)}
+            options={[{ id: "profile", label: t("agent.tabs.profile") }, { id: "tools", label: t("agent.tabs.tools") }]}
+          />
+        </div>
+        <div className="chat-editor-body">
+          {tab === "profile" ? (
+            <>
+              <Section title={t("builder.details", { name: draft.name })}>
+                <div className="zr-card chat-facts-card">
+                  {draft.title ? <Fact label={t("agent.role")}>{draft.title}</Fact> : null}
+                  {draft.description ? <Fact label={t("agent.description")}>{draft.description}</Fact> : null}
+                  {draft.reason ? <Fact label={t("builder.why")}>{draft.reason}</Fact> : null}
+                </div>
+              </Section>
+              <Section title={t("agent.brain")}>
+                <SettingsGroup>
+                  <SettingRow title={t("builder.model")} hint={t("agent.modelHint")} control={<ModelPicker value={modelOf(draft, edit)} onChange={(model) => onChange({ model })} above={false} />} />
+                </SettingsGroup>
+              </Section>
+              {draft.instructions ? (
+                <Section title={t("builder.seeInstructions")}>
+                  <pre className="chat-instructions">{draft.instructions}</pre>
+                </Section>
+              ) : null}
+            </>
+          ) : (
+            <AccessTab draft={profile} setDraft={(next) => onChange({ access: next.access, permissions: next.permissions })} home={ctx.record?.projectId ?? null} />
+          )}
+        </div>
+        <div className="chat-editor-foot">
+          <Button variant="primary" onPress={onClose}>{t("builder.done")}</Button>
         </div>
       </div>
     </Dialog>

@@ -2,8 +2,8 @@
 // adds (Remove takes one out; the agent stays on the Agents screen). At most 8 can be added; the list holds only ids that
 // still name a global agent.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Menu, Select } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { AgentFace, Button, EmptyState, Menu, Select } from "@zorel/ui"
+import { Plus, Users } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -49,20 +49,17 @@ export function AgentsTab({ project, data, onChanged }: { project: Project; data
         {full ? (
           <span className="zr-projects-muted">{m("addFull", { max: PROJECT_AGENTS_MAX })}</span>
         ) : (
-          options.length > 0 && <Select label={t("project.addAgent")} placeholder={t("project.addAgent")} value={null} options={options} onChange={(id) => { const next = withProjectAgent(addedIds, id); if (next) void save(next) }} />
+          options.length > 0 && <Select size="sm" label={t("project.addAgent")} placeholder={t("project.addAgent")} value={null} options={options} onChange={(id) => { const next = withProjectAgent(addedIds, id); if (next) void save(next) }} />
         )}
         <Menu
-          trigger={<Button variant="primary" size="sm"><Plus size={14} aria-hidden />{t("nav.newAgent")}</Button>}
+          trigger={<Button variant="primary"><Plus size={14} aria-hidden />{t("nav.newAgent")}</Button>}
           items={[{ id: "builder", label: t("agents.withAi") }, { id: "blank", label: t("agents.blank") }]}
           onAction={(id) => navigate(id === "builder" ? `/agents/builder${project_q}` : `/agents/new${project_q}`)}
         />
       </div>
       {error && <p className="zr-projects-error" role="alert">{t("project.crewFailed")}</p>}
       {own.length + added.length === 0 ? (
-        <div className="zr-card zr-projects-empty">
-          <strong>{t("project.ownAgentsEmpty")}</strong>
-          <span className="zr-projects-muted">{t("project.ownAgentsHint")}</span>
-        </div>
+        <EmptyState icon={Users} title={t("project.ownAgentsEmpty")} hint={t("project.ownAgentsHint")} />
       ) : (
         <div className="zr-card zr-projects-rows">{own.map((a) => row(a, false))}{added.map((a) => row(a, true))}</div>
       )}

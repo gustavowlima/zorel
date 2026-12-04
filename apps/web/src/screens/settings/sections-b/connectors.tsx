@@ -4,14 +4,16 @@
 // sign-in lands), GitHub takes a personal key, the rest need nothing and are tested at once. Writes always wait for approval
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
-import { Button, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { AlertTriangle, Check, Clock, Plus } from "lucide-react"
+import { Button, EmptyState, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
+import { AlertTriangle, Check, Clock, Plug, Plus } from "lucide-react"
 import { useCallback, useState } from "react"
 import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { CATALOG, catalogBody, connectedOf, connectorBody, customServers, MODES, rowState, type CatalogEntry, type Mode, type Tested } from "./rules/connectors"
+import { Marketplace } from "./connector-marketplace"
+import { m } from "./connector-messages"
 import { CustomDialog, CustomRow, Mark, TestedView, TokenDialog } from "./connector-dialogs"
 import { YourAccounts } from "./google-accounts"
 import { shell } from "./shell"
@@ -27,6 +29,7 @@ export default function Connectors() {
   const [waiting, setWaiting] = useState<string | undefined>()
   const [tokenFor, setTokenFor] = useState<CatalogEntry | undefined>()
   const [adding, setAdding] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const [ask, confirm] = useConfirm()
   const reloadAll = useCallback(() => {
     servers.reload()
@@ -89,7 +92,11 @@ export default function Connectors() {
     reloadAll()
   }
   const custom = servers.state.kind === "ready" ? customServers(servers.state.data) : []
-  const startConnecting = (c: CatalogEntry) => (c.auth === "token" ? setTokenFor(c) : void connect(c))
+  const startConnecting = (c: CatalogEntry) => {
+    setBrowsing(false)
+    if (c.auth === "token") setTokenFor(c)
+    else void connect(c)
+  }
 
   return (
     <div className="zb-section">
@@ -106,8 +113,11 @@ export default function Connectors() {
           const available = CATALOG.filter((c) => !connected.some((x) => x.c.id === c.id))
           return (
             <>
-              {connected.length > 0 && (
-                <SettingsGroup title={`${t("connectors.groupConnected")} · ${connected.length}`}>
+              <SettingsGroup
+                title={connected.length > 0 ? `${t("connectors.groupConnected")} · ${connected.length}` : t("connectors.groupConnected")}
+                action={<Button size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("explore")}</Button>}
+              >
+                {connected.length === 0 && <EmptyState icon={Plug} title={m("emptyTitle")} hint={m("empty")} />}
                   {connected.map(({ c, s }) => {
                     const state = rowState(s, sign, waiting)
                     const attention = state === "attention" || state === "notSignedIn"
@@ -165,22 +175,7 @@ export default function Connectors() {
                     )
                   })}
                 </SettingsGroup>
-              )}
-              <section className="zb-group">
-                <div className="zb-head"><h2 className="zb-title">{t("connectors.groupAvailable")}</h2></div>
-                <div className="zb-grid">
-                  {available.map((c) => (
-                    <div key={c.id} className="zb-conn-card">
-                      <span className="zb-conn-top">
-                        <Mark name={c.name} id={c.id} />
-                        <Button size="sm" onPress={() => startConnecting(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>
-                      </span>
-                      <span className="zb-conn-name">{c.name}</span>
-                      <span className="zb-row-hint">{t(`connectors.about.${c.id}` as never)}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
+              {browsing && <Marketplace available={available} onConnect={startConnecting} onClose={() => setBrowsing(false)} />}
             </>
           )
         }}

@@ -5,7 +5,7 @@
 // Restore; a file's with where it comes from, its switch, who uses it and the file itself.
 import { EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow } from "@zorel/ui"
+import { Button, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField } from "@zorel/ui"
 import { Archive, ChevronRight, Pencil, Plus, Undo2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import Markdown from "react-markdown"
@@ -127,7 +127,7 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
         />
       </SettingsGroup>
       {(total > SEARCH_FROM || query !== "") && (
-        <input className="zr-input" type="search" aria-label={t("common.search")} placeholder={t("common.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />
       )}
       {query !== "" && total === 0 && files.state.kind === "ready" && <Note>{t("skills.noMatch")}</Note>}
       <SettingsGroup

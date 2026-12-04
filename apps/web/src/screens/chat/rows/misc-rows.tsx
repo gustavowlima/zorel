@@ -1,8 +1,8 @@
 // The timeline's smaller rows: the chat's summary of its earlier messages, a memory an agent kept here, the empty chat
 // and its loading state, and the notes between messages.
 import { t } from "@zorel/i18n"
-import { Button, Menu } from "@zorel/ui"
-import { Brain, Sparkles } from "lucide-react"
+import { Button, Collapse, EmptyState, Menu } from "@zorel/ui"
+import { Brain, MessageCircle, Sparkles } from "lucide-react"
 import { Loading } from "../../../components/loaded"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
@@ -22,12 +22,12 @@ export function SummaryRow() {
         <Sparkles size={14} strokeWidth={1.6} aria-hidden />
         {t("chat.summaryTitle")}
       </Button>
-      {open ? (
+      <Collapse open={open}>
         <div id="chat-summary-body" className="chat-summary-body">
           <p className="chat-tone-dim">{t("chat.summaryHint")}</p>
           <p className="chat-tone-secondary">{ctx.record?.summary}</p>
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
@@ -69,10 +69,10 @@ export function EmptyRow({ loaded }: { loaded: boolean }) {
   const ctx = useChatCtx()
   if (!loaded) return <Loading />
   return (
-    <div className="chat-empty">
-      <h2>{t("chat.empty")}</h2>
-      <p>{t("chat.emptyHint")}</p>
-      {(ctx.record?.agentIds.length ?? 0) > 1 ? <p>{t("team.mentionHint")}</p> : null}
-    </div>
+    <EmptyState
+      icon={MessageCircle}
+      title={t("chat.empty")}
+      hint={(ctx.record?.agentIds.length ?? 0) > 1 ? `${t("chat.emptyHint")} ${t("team.mentionHint")}` : t("chat.emptyHint")}
+    />
   )
 }

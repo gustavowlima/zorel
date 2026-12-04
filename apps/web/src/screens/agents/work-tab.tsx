@@ -2,8 +2,8 @@
 // waiting on you first), and its sessions: every run it made, newest first, each with its project and chat, how it ended,
 // when, how long, its steps, errors and tokens; a run opens its chat on its reply.
 import { formatAge, formatCompact, formatDuration, t } from "@zorel/i18n"
-import { Section, Spinner } from "@zorel/ui"
-import { CircleCheck, CircleStop, CircleX } from "lucide-react"
+import { EmptyState, Section, Spinner } from "@zorel/ui"
+import { CircleCheck, CircleStop, CircleX, History } from "lucide-react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
@@ -80,7 +80,7 @@ export function WorkTab({ agent, statuses }: { agent: Agent; statuses: readonly 
         <Loaded resource={runs.state} reload={runs.reload}>
           {(list) =>
             list.length === 0 ? (
-              <p className="ag-hint">{t("agent.work.noSessions")}</p>
+              <EmptyState icon={History} title={t("agent.work.noSessions")} />
             ) : (
               <ul className="ag-list">
                 {list.map((run) => {

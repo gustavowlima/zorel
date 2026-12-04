@@ -23,6 +23,7 @@
 .zr-onb-block { display: block; }
 .zr-onb-grow { flex: 1; min-width: 0; }
 .zr-onb-success { color: var(--color-success); }
+.zr-onb-note { margin: 12px 0 0; text-align: center; color: var(--color-text-muted); font-size: var(--text-small); }
 .zr-onb-error { margin: 12px 0 0; text-align: center; color: var(--color-danger); }
 .zr-onb-error-foot { position: absolute; bottom: 96px; left: 0; right: 0; }
 
@@ -63,13 +64,12 @@
 .zr-onb-invite { width: 100%; }
 .zr-onb-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .zr-onb-pill { height: 28px; padding: 0 12px; border: 0; box-shadow: inset 0 0 0 1px var(--color-border); border-radius: 999px; background: var(--color-bg-hover); color: var(--color-text-secondary); font: inherit; font-size: var(--text-small); cursor: default; }
-.zr-onb-pill:hover, .zr-onb-pill[aria-pressed="true"] { background: var(--color-select); }
+@media (hover: hover) and (pointer: fine) { .zr-onb-pill:hover, .zr-onb-pill[aria-pressed="true"] { background: var(--color-select); } }
 .zr-onb-pill[aria-pressed="true"] { color: var(--color-text); }
 .zr-onb-pill:focus-visible, .zr-onb-option:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 /* The name and wish fields show their focus with the blue ring they always wear. */
 .zr-onb-field:focus-visible { outline: none; }
 /* DeskButton sm: 30px with 14px text. */
-.zr-onb .zr-size-sm { font-size: var(--text-body); }
 .zr-onb-who { text-align: center; animation: zr-onb-rise 300ms ease-out both; }
 .zr-onb-who-name { font-size: var(--text-title); font-weight: 600; }
 @keyframes zr-onb-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -94,7 +94,7 @@
 .zr-onb-folder { width: 150px; }
 .zr-onb-options { display: flex; flex-direction: column; gap: 8px; }
 .zr-onb-option { display: flex; align-items: flex-start; gap: 12px; padding: 8px 14px; border: 1px solid transparent; border-radius: 18px; background: var(--color-bg-hover); color: inherit; font: inherit; text-align: left; cursor: default; }
-.zr-onb-option:hover { background: var(--color-select); }
+@media (hover: hover) and (pointer: fine) { .zr-onb-option:hover { background: var(--color-select); } }
 .zr-onb-option[aria-checked="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .zr-onb-radio { flex: none; width: 18px; height: 18px; margin-top: 2px; box-sizing: border-box; border: 1.5px solid var(--color-text-muted); border-radius: 50%; }
 .zr-onb-option[aria-checked="true"] .zr-onb-radio { border: 6px solid var(--color-accent); background: var(--color-on-accent); }
@@ -123,3 +123,19 @@
 .zr-onb-arrival i + i { animation-delay: 1200ms; }
 @keyframes zr-onb-ripple { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .zr-onb-arrival i { animation: none; opacity: 0; } }
+
+/* First agent: ready-made cards, then your own words, name and colour */
+.zr-onb-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.zr-onb-agent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 0; border-radius: var(--radius-card, 12px); background: var(--color-bg-hover); box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text); font: inherit; text-align: left; cursor: default; transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.zr-onb-agent-card[aria-checked="true"] { box-shadow: inset 0 0 0 1px var(--color-accent), 0 0 0 3px var(--color-accent-soft); }
+.zr-onb-agent-card:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .zr-onb-agent-card:hover { background: var(--color-select); } }
+.zr-onb-agent-card:focus-visible, .zr-onb-swatch:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.zr-onb-agent-card-name { font-weight: 500; }
+.zr-onb-gap { margin-top: 16px; margin-bottom: 8px; }
+.zr-onb-editor { display: flex; align-items: flex-end; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+.zr-onb-editor-name { display: flex; flex-direction: column; gap: 4px; flex: 1 1 180px; }
+.zr-onb-swatches { display: flex; gap: 4px; }
+.zr-onb-swatch { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: default; }
+.zr-onb-swatch[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--color-accent); }
+@media (max-width: 560px) { .zr-onb-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -3,6 +3,7 @@
 // asks for the Google account the first time `agy` runs. Local models (Ollama, LM Studio) are running on this computer.
 import type { ProviderAccount } from "@zorel/client"
 import { BrandMark } from "../../shell/brand-mark"
+import { defineMessages } from "../../state/messages"
 import { t } from "@zorel/i18n"
 import { Button, Spinner } from "@zorel/ui"
 import { Check, Copy, RefreshCw } from "lucide-react"
@@ -58,11 +59,20 @@ export function ScanStep(p: ScanProps) {
           <Button variant="ghost" size="sm" onPress={p.onApiKey}>{t("firstRun.useKey")}</Button>
           <Button variant="ghost" size="sm" onPress={p.onAgain}>{t("firstRun.checkAgain")}</Button>
         </div>
+        {loaded && !hasAnyAi(p.scan) && <p className="zr-onb-note" role="note">{note("noAi")}</p>}
         {p.error && <p className="zr-onb-error" role="alert">{p.error}</p>}
       </div>
     </>
   )
 }
+
+/** Something that can answer already: a signed-in account or an available model. */
+const hasAnyAi = (scan: ScanProps["scan"]): boolean => (scan?.accounts ?? []).some((a) => a.loggedIn) || (scan?.models ?? []).some((m) => m.available)
+
+const note = defineMessages({
+  en: { noAi: "No AI is connected yet, so your agent can't reply for now. You can go on and connect one later in Settings, under Providers." },
+  "pt-BR": { noAi: "Nenhuma IA conectada ainda, então seu agente ainda não consegue responder. Dá para continuar e conectar uma depois em Configurações, em Provedores." }
+})
 
 function Subscription({ provider, cli, account, loaded, installing, links, onInstall, onSignIn, onOpenLink }: ScanProps & { provider: "claude" | "codex"; cli: CliId; account: ProviderAccount | undefined; loaded: boolean }) {
   const busy = installing.has(cli)

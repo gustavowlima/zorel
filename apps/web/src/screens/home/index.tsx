@@ -52,6 +52,14 @@ export default function Home() {
   const draftChat = useRef<string | undefined>(undefined) // a chat made but not sent to yet: a retry goes on in it
   const lastPing = useRef<number | undefined>(undefined)
 
+  // `?draft` (the first run's "Start"): the person's own words wait in the box, unsent, and the address forgets them.
+  const draftParam = params.get("draft")
+  useEffect(() => {
+    if (draftParam === null) return
+    box.current?.setDraft({ text: draftParam, files: [] })
+    setParams((p) => (p.delete("draft"), p), { replace: true })
+  }, [draftParam, setParams])
+
   // Another place or another asked agent: a fresh scope.
   useEffect(() => {
     setChosen(agentParam)
@@ -164,6 +172,16 @@ export default function Home() {
           <h2 className="hm-title">{t("home.title")}</h2>
         </header>
         <div className="hm-box">
+          <div className="hm-chips">
+            <Select
+              label={t("home.project")}
+              value={project ?? NO_PROJECT}
+              onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
+              options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
+            />
+            <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
+            <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
+          </div>
           <MessageBox
             ref={box}
             large
@@ -172,18 +190,6 @@ export default function Home() {
             sources={sources}
             blocked={blocked}
             onSubmit={submit}
-            bar={
-              <>
-                <Select
-                  label={t("home.project")}
-                  value={project ?? NO_PROJECT}
-                  onChange={(id) => setParams(id === NO_PROJECT ? {} : { project: id })}
-                  options={[{ id: NO_PROJECT, label: t("home.noProject") }, ...shell.projects.map((p) => ({ id: p.id, label: p.name }))]}
-                />
-                <Who crew={crew} callable={callableNow} single={singleOf(lists, project, chosen)} onPick={setChosen} />
-                <ModelPicker value={choiceFor([])} onChange={setPicked} automatic above={false} onSetUp={(provider) => navigate(`/settings/providers?provider=${provider}`)} />
-              </>
-            }
           />
           {busy && <Spinner label={t("common.loading")} />}
         </div>
@@ -279,7 +285,7 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
   const navigate = useNavigate()
   if (shown !== "rows") return <Section title={t("home.needsYou")}><Skeleton rows={2} /></Section>
   return (
-    <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="ghost" size="sm" className="hm-link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
+    <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
       <Card className="hm-rows">
         {approvals.slice(0, 3).map((a) => {
           const i = agents.findIndex((g) => g.id === a.agentId)
@@ -375,7 +381,7 @@ function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key
       </div>
       <div className="hm-ideas">
         {IDEAS.map(({ key, icon: Icon }) => (
-          <Button key={key} size="sm" onPress={() => onIdea(key)}>
+          <Button key={key} size="xs" onPress={() => onIdea(key)}>
             <Icon size={14} aria-hidden /> {t(key)}
           </Button>
         ))}

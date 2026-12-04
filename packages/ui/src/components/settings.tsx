@@ -37,14 +37,14 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor }
   )
 }
 
-/** A titled block of a page (a title, a note beside it, an action at its end) over whatever the caller lays out. */
+/** A titled block of a page (a title with an action at its end, a note under them) over whatever the caller lays out. */
 export function Section({ title, note, action, children }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="zr-section">
       <div className="zr-section-head">
         <h2 className="zr-section-title">{title}</h2>
-        <span className="zr-section-note">{note}</span>
-        {action}
+        {action && <div className="zr-section-action">{action}</div>}
+        {note ? <p className="zr-section-note">{note}</p> : null}
       </div>
       {children}
     </section>

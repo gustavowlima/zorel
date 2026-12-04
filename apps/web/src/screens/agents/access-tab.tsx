@@ -2,9 +2,9 @@
 // level, the web, its own browser, its own computer, each connector in reach (the global ones and its project's), and what
 // was allowed for good (each removable). Edits the draft that the page's Save sends. Destructive tools always ask.
 import { t } from "@zorel/i18n"
-import { IconButton, Section, Segmented } from "@zorel/ui"
+import { EmptyState, IconButton, Section, Segmented } from "@zorel/ui"
 import { Link } from "react-router"
-import { X } from "lucide-react"
+import { Plug, X } from "lucide-react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import "../settings/settings.css"
@@ -43,29 +43,31 @@ export function AccessTab({ draft, setDraft, home, agentId }: { draft: Draft; se
   )
   return (
     <div className="ag-page" style={{ padding: 0 }}>
-      <Section title={t("agent.perm.accessTitle")} note={<strong>{t("agent.perm.granted", { n: accessGranted(p), total: POWERS })}</strong>}>
+      <Section title={t("agent.perm.accessTitle")} action={<strong className="ag-hint">{t("agent.perm.granted", { n: accessGranted(p), total: POWERS })}</strong>}>
         <div className="ag-settings">
           {row("files", t("agent.perm.files"), t(`agent.perm.filesHint.${level}`), <Segmented label={t("agent.perm.files")} value={draft.access} options={ACCESS.map((a) => ({ id: a.id, label: levelName(a.level) }))} onChange={(access) => setDraft({ ...draft, access: access as Access })} />, draft.access === "full")}
           {row("web", t("agent.perm.web"), t("agent.perm.webHint"), flag("web", levelName("read")))}
           {row("browser", t("agent.perm.browser"), t("agent.perm.browserHint"), flag("browser", levelName("use")))}
         </div>
-        <OwnComputer agentId={agentId ?? null} own={computer} lent={p.lent ?? []} onChange={({ own, lent }) => setPerm({ computer: own, lent })} />
+        <div className="ag-settings"><OwnComputer agentId={agentId ?? null} own={computer} lent={p.lent ?? []} onChange={({ own, lent }) => setPerm({ computer: own, lent })} /></div>
       </Section>
       <ComputerApps apps={p.apps ?? []} onChange={(apps) => setPerm({ apps })} />
       <Section title={t("agent.perm.always")}>
         <div className="ag-settings">
-          <div className="ag-setting">
-            <div className="ag-chips">
-              {p.always.map((key) => {
-                const label = alwaysLabel(key, connectors.state.kind === "ready" ? connectors.state.data : [])
-                return (
-                  <span key={key} className="ag-chip">
-                    {label}
-                    <IconButton icon={X} label={t("agent.perm.removeAlways", { name: label })} onPress={() => setPerm({ always: p.always.filter((k) => k !== key) })} />
-                  </span>
-                )
-              })}
-            </div>
+          <div className="ag-setting ag-setting-stack">
+            {p.always.length > 0 && (
+              <div className="ag-chips">
+                {p.always.map((key) => {
+                  const label = alwaysLabel(key, connectors.state.kind === "ready" ? connectors.state.data : [])
+                  return (
+                    <span key={key} className="ag-chip">
+                      {label}
+                      <IconButton icon={X} label={t("agent.perm.removeAlways", { name: label })} onPress={() => setPerm({ always: p.always.filter((k) => k !== key) })} />
+                    </span>
+                  )
+                })}
+              </div>
+            )}
             <span className="ag-hint">{t("agent.perm.guardCard")}</span>
           </div>
         </div>
@@ -74,7 +76,7 @@ export function AccessTab({ draft, setDraft, home, agentId }: { draft: Draft; se
         <Loaded resource={connectors.state} reload={connectors.reload}>
           {(all) => {
             const inReach = all.filter((s) => s.projectId === null || s.projectId === home)
-            if (inReach.length === 0) return <p className="ag-hint">{t("agent.perm.noConnectorsHint")}</p>
+            if (inReach.length === 0) return <EmptyState icon={Plug} title={t("agent.perm.noConnectorsHint")} />
             return (
               <div className="ag-settings">
                 {inReach.map((s) => {
@@ -91,7 +93,6 @@ export function AccessTab({ draft, setDraft, home, agentId }: { draft: Draft; se
           }}
         </Loaded>
       </Section>
-      <p className="ag-hint">{t("agent.perm.guard")}</p>
     </div>
   )
 }

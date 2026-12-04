@@ -135,7 +135,7 @@ export default function Storage() {
           })}
         </SettingsGroup>
       )}
-      <SettingsGroup title={t("storage.cleanUp")} hint={freeable > 0 ? t("storage.canFreeNote", { size: formatBytes(freeable) }) : t("storage.nothing")}>
+      <SettingsGroup title={t("storage.cleanUp")} hint={freeable > 0 ? t("storage.canFreeNote", { size: formatBytes(freeable) }) : undefined}>
         {report.cleanup.map((c) => {
           const name = t(`storage.cleanups.${c.id}`)
           return (

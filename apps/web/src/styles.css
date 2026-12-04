@@ -3,6 +3,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+html, body { overflow: hidden; } /* the app fills the window; only its panels scroll */
 body {
   background: var(--color-bg-canvas);
   color: var(--color-text);

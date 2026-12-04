@@ -2,7 +2,7 @@
 // lines, quiet hours, the usual day start, the now line) and the blocks on it. Meetings are blue blocks; a routine's run
 // is a muted block with the agent's face.
 import { t } from "@zorel/i18n"
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 import { clock, weekdayShort } from "./format"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, minutesOf, weekdayOfDay, type Day } from "./time"
@@ -37,12 +37,14 @@ interface GridProps {
   quiet: readonly [number, number] | null
   now: number
   onPick: (item: AgendaItem) => void
+  /** An empty half hour was pressed. */
+  onSlot: (slot: { day: Day; start: number }) => void
   /** Which way the last move went (-1, 0, 1): the new days slide in from that side. */
   slide: number
   slideKey: string
 }
 
-export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, slide, slideKey }: GridProps) {
+export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, onSlot, slide, slideKey }: GridProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const placed = items.flatMap((item) => {
     const at = agenda.place(item, from, days)
@@ -111,6 +113,7 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, sl
                 blocks={placed.filter((p) => p.at.day === d)}
                 face={face}
                 onPick={onPick}
+                onSlot={(start) => onSlot({ day, start })}
                 nowAt={d === today ? nowMinutes : null}
               />
             ))}
@@ -128,6 +131,7 @@ function DayColumn({
   blocks,
   face,
   onPick,
+  onSlot,
   nowAt
 }: {
   weekday: number
@@ -136,8 +140,12 @@ function DayColumn({
   blocks: { item: AgendaItem; at: agenda.Placed }[]
   face: (item: AgendaItem) => ReactNode
   onPick: (item: AgendaItem) => void
+  onSlot: (start: number) => void
   nowAt: number | null
 }) {
+  // The empty half hour under the pointer: a dashed placeholder with its time; pressing it starts a meeting there.
+  const [ghost, setGhost] = useState<number | null>(null)
+  const halfAt = (offsetY: number) => Math.min(47, Math.max(0, Math.floor((offsetY / HOUR_PX) * 2)))
   const lanes = agenda.lanes(blocks.map(({ at }) => [at.minutes, at.minutes + at.span] as const))
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
@@ -149,6 +157,12 @@ function DayColumn({
         <i key={s} className="agenda-quiet" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
       ))}
       {weekday < 5 && <i className="agenda-day-start" style={{ top: topOf(dayStart, 38) }} />}
+      <div className="agenda-slots" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
+      {ghost !== null && (
+        <i className="agenda-ghost" aria-hidden style={{ transform: `translateY(${(ghost * HOUR_PX) / 2}px)` }}>
+          <span>{clock30(ghost * 30)}</span>
+        </i>
+      )}
       {blocks.map(({ item, at }, i) => {
         const meeting = item.kind === "meeting"
         const height = meeting ? Math.max((at.span / 60) * HOUR_PX - 2, MEETING_MIN_PX) : ROUTINE_PX
@@ -178,6 +192,8 @@ function DayColumn({
     </div>
   )
 }
+
+const clock30 = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
 
 /** What the colours mean, under the grid. */
 export function Legend({ routines }: { routines: boolean }) {
