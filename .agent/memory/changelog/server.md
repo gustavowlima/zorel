@@ -204,3 +204,4 @@
 2026-11-30 | web build path is apps/web/dist (bun run build:web), not apps/desktop-tauri's output | spec 036 phase 4b rename
 2026-11-30 | one queue owner, atomic turn end, allowed-tool set, SQL reads | server review fixes
 2026-11-30 | server split: db.ts -> repo/, main.ts -> http/, runtime.ts -> runtime/ + turn-tools/ | files over 2000 lines, one closure each
+2026-12-03 | same-route retry for passing provider failures | a failed network call went straight to failure when no backup route was set

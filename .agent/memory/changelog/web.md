@@ -7,3 +7,5 @@
 2026-11-30 | note that apps/web now names the React app's browser entry, not this deprecated app | name reuse in spec 036/037
 2026-11-30 | apps/web names the React application itself (not a browser entry of packages/app) | UI folded into apps/web
 2026-11-30 | TopBar slot + inset screen panel; Memory migrated | match Doop design QCZDK_vZug
+2026-12-04 | EmptyState everywhere an empty page/block exists; ProgressMeter shrinks in flex rows; one settings column width; audit search = SearchField | screen-by-screen QA sweep
+2026-12-04 | step hint for run = detail only; .chat-step-body > .zr-collapse takes the full row | duplicated command + opened step beside its title (QA)

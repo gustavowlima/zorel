@@ -35,3 +35,9 @@ updated: 2026-11-30
 
 - `bun run desktop:build` runs `apps/desktop/scripts/stage-engine.ts` (compiled server, migrations, playwright-core, onnxruntime-node, licenses into `src-tauri/engine`, git-ignored) and `tauri build` bundles it as the `engine` resource (set on the build command, not in tauri.conf.json: `tauri dev` has no staged folder). `Launch::packaged` looks in `Contents/Resources/engine` (macOS), beside the executable (Windows, AppImage) and `../lib/Zorel/engine` (deb). Verified on macOS only: the staged server starts from inside the .app; the Windows and Linux layouts are untested.
 - `ci.yml` job `desktop-release` (tags `v*`) builds the unsigned bundles on three systems and uploads them to the release.
+
+## project page and first run (2026-11-30)
+
+- A project's Overview groups its chats by what they need (`groupChats` in `screens/projects/rules.ts`: needs you, working, earlier); the header says how many wait. The page has a Memory tab (facts with scope `project:<id>`) and a 30-day usage block (`usageOf`, from `engine.usage.days()`).
+- The first run's "Start" opens Home with `?agent=<id>&draft=<the person's wish>`: Home puts it in the box unsent and drops the param. The scan step says when no AI is connected (continuing is allowed).
+- Not done: pausing a project (needs an engine field and scheduler/runtime checks), importing an agent from the first run, a 4-step first run.

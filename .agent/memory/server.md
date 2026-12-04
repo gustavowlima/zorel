@@ -332,3 +332,7 @@ updated: 2026-11-30
 - `main.ts` is boot only; each HTTP group is a layer in `http/<group>.ts` (`guard.ts` = session secret, local-only, change guard).
 - `runtime.ts` is the service wiring; the turn, queue, worker, chain, approvals, failover and sessions live in `runtime/` as `make*(rt)` factories typed through `Shared` in `runtime/core.ts`; the agent tools are one module per family in `turn-tools/`, dispatched by the `HANDLERS` table (`turn-tools/open.ts`) behind the `allows(name)` filter.
 - Avoid: new code in the closure files; a new tool goes in a family module, a new query in its section.
+
+## turn retry (2026-12-03)
+
+- A turn that fails in passing (`network`, `timeout`, `rate_limit`) on its last route, with nothing acted on, is tried again up to `RETRY.max` (2) times on the same route: wait doubles from `RETRY.baseMs` (1 s) with up to 50% jitter, the partial reply is dropped each time (`runtime/run-turn.ts`, `runtime/policy.ts`). With other routes left, failover moves on at once instead. Limit, billing, auth and stalled engines ("unavailable") are never retried. Tests set `RETRY.baseMs = 0`.
