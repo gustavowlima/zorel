@@ -2,6 +2,7 @@
 // own copies and your attachments. A real engine client over a fake transport, as chat-screen.test.tsx does.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
+import { ASK_TOOL_NAME } from "@zorel/client"
 import { setLocale } from "@zorel/i18n"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -53,7 +54,7 @@ import { ChatScreen } from "./chat-screen"
 import { forgetPictures } from "./attachments"
 
 const baseChat = { id: "c1", projectId: null, agentIds: ["a1"], title: "Checkout", parentId: null, accountId: null, effort: null, access: null, model: "claude-cli/sonnet", modelPinned: false, summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: 1, visibility: "private", people: [], createdAt: 0 }
-const agent = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, projectId: null, name, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
+const agent = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
 const message = (id: string, over: Record<string, unknown> = {}) => ({ id, chatId: "c1", role: "user", text: "Hello there", agentId: null, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, roundOf: null, at: 1000, ...over })
 const status = { chatId: "c1", state: "idle", agentId: null, label: "", unread: false, updatedAt: 1 }
 const snapshot = (messages: unknown[] = [], over: Record<string, unknown> = {}) => ({ _tag: "snapshot", snapshot: { messages, turns: [], partial: [], steps: [], approvals: [], status, ...over } })
@@ -109,11 +110,11 @@ test("on a local engine (no team) every message is a bubble and no person shows"
   expect(document.querySelector(".chat-avatar")).toBeNull()
 })
 
-// ---------- the Builder ----------
+// ---------- an agent's proposal of new agents (any agent, spec 042) ----------
 
 const builderChat = () => {
-  ctl.answers["/api/chats"] = [{ ...baseChat, agentIds: ["z1"] }]
-  ctl.answers["/api/agents"] = [agent("z1", "Zorel", { builtin: "zorel" })]
+  ctl.answers["/api/chats"] = [{ ...baseChat, agentIds: ["a1"] }]
+  ctl.answers["/api/agents"] = [agent("a1", "Ada")]
 }
 
 test("Create sends no edits as one empty override per proposed agent", async () => {
@@ -158,9 +159,11 @@ test("a memory an agent kept here can move to another owner", async () => {
 test("a decision that arrives after the request ended says it is gone", async () => {
   ctl.rpcFail = new Error(JSON.stringify({ _tag: "ApprovalNotFound", approvalId: "q1" }))
   await open()
-  const question = { id: "q1", chatId: "c1", turnId: "t1", stepId: null, agentId: "a1", kind: "question", tool: "zorel_ask_user", summary: "Which one?", args: JSON.stringify({ options: ["A", "B"] }), cwd: null, alwaysKey: null, createdAt: 1, expiresAt: 2 }
+  const question = { id: "q1", chatId: "c1", turnId: "t1", stepId: null, agentId: "a1", kind: "question", tool: ASK_TOOL_NAME, summary: "Which one?", args: JSON.stringify({ options: ["A", "B"] }), cwd: null, alwaysKey: null, createdAt: 1, expiresAt: 2 }
   await push(snapshot([message("m1")], { approvals: [question] }))
-  fireEvent.click(await screen.findByRole("button", { name: "A" }))
+  const option = await screen.findByRole("radio", { name: "A" })
+  fireEvent.click(option)
+  fireEvent.click(within(option.closest("section")!).getByRole("button", { name: "Send" }))
   expect(await screen.findByText("That request was already decided or expired.")).toBeTruthy()
 })
 

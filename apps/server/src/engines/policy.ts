@@ -3,7 +3,8 @@
 //   ask:       read only; every edit and command waits for the person
 //   full:      everything
 import { type Access, normalizeAccessHost } from "@zorel/contracts"
-import { isAbsolute, relative, resolve } from "node:path"
+import { resolve } from "node:path"
+import { real, within as under } from "#server/engines/fs-scope.ts"
 import type { NativeApproval } from "#server/engines/session.ts"
 
 type Decision = "allow" | "ask"
@@ -12,9 +13,16 @@ type Decision = "allow" | "ask"
 // /usr/bin/curl, "curl"). A heuristic: the OS sandbox is the boundary (claude-sdk.ts); without one, see SAFE below.
 const RISKY = /(^|[\s;&|(/"'])(sudo|rm\s+-[a-z]*[rf]|git\s+(push|reset\s+--hard|clean|checkout\s+--|rebase)|npm\s+publish|bun\s+publish|curl|wget|ssh|scp|rsync|nc|chmod\s+-R|chown|mkfs|dd\s|kill|pkill|shutdown|reboot)\b/
 
-export const inside = (cwd: string, path: string) => {
-  const rel = relative(cwd, isAbsolute(path) ? path : resolve(cwd, path))
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+// By real path: a symlink in the folder that points out of it is out (`ln -s ~/.ssh x` then `x/id_rsa`), and so is `..`.
+// A path not there yet (a file to write) is judged by its nearest existing parent.
+export const inside = (cwd: string, path: string) => under(real(cwd), real(resolve(cwd, path)))
+// In the folder, or in one of the others the agent owns (its own folder), and not in a closed folder (`hidden`: Zorel's
+// data, credentials; fs-scope.ts) narrower than the open one that holds it: the narrowest wins, as in the sandboxes.
+const within = (cwd: string, also: ReadonlyArray<string>, path: string, hidden: ReadonlyArray<string>) => {
+  const p = real(resolve(cwd, path))
+  const deepest = (roots: ReadonlyArray<string>) => Math.max(-1, ...roots.map(real).filter((r) => under(r, p)).map((r) => r.length))
+  const open = deepest([cwd, ...also])
+  return open >= 0 && open > deepest(hidden)
 }
 
 // With no OS sandbox under the shell (Windows; Linux without bubblewrap) a pattern can't keep a command inside the
@@ -35,15 +43,23 @@ export function decideCommand(access: Access, command: string, cwd: string, conf
   return confined || readOnly(cwd, command) ? "allow" : "ask"
 }
 
-export function decideEdit(access: Access, cwd: string, path: string): Decision {
+export function decideEdit(access: Access, cwd: string, path: string, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []): Decision {
   if (access === "full") return "allow"
   if (access === "ask") return "ask"
-  return inside(cwd, path) ? "allow" : "ask"
+  return within(cwd, also, path, hidden) ? "allow" : "ask"
 }
 
-export function decideRead(access: Access, cwd: string, path: string | undefined): Decision {
-  if (access === "full" || !path) return "allow"
-  return inside(cwd, path) ? "allow" : "ask"
+// No path: the tool works in the folder (Glob and Grep default to cwd).
+export function decideRead(access: Access, cwd: string, path: string | undefined, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []): Decision {
+  if (access === "full") return "allow"
+  return within(cwd, also, path ?? cwd, hidden) ? "allow" : "ask"
+}
+
+// Where a glob pattern reads: its part before the first wildcard, from `base` ("../../.ssh/*" and "/etc/*" leave it).
+export const globRoot = (base: string, pattern: string) => {
+  const parts = pattern.split(/[\\/]/)
+  const wild = parts.findIndex((p) => /[*?[{]/.test(p))
+  return resolve(base, parts.slice(0, wild < 0 ? parts.length : wild).join("/") || ".")
 }
 
 // What an approval card shows is what runs: the person approves the whole thing or nothing. Zorel's own tools refuse

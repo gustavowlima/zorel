@@ -17,13 +17,15 @@ import { Engines, type EngineEvent } from "./engines.ts"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
+import { STEP_RESULT_CHARS } from "./runtime/policy.ts"
 import { Secrets } from "./secrets.ts"
+import { ASK_TOOL } from "./team.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
 
 // Every chat needs an agent (spec 015): tests that don't care who answers get a plain one, on the chat's model.
-const plainAgent = (store: Repository) => store.createAgent({ projectId: null, name: "Tester", instructions: "", model: "x/y" })
+const plainAgent = (store: Repository) => store.createAgent({ name: "Tester", instructions: "", model: "x/y" })
 
 // Prices for tests (USD per million tokens): no network.
 const PRICES = { anthropic: { "claude-sonnet-5-5": { cost: { input: 2, output: 10, cache_read: 0.1 }, family: "claude-sonnet", release_date: "2026-09-28" } } }
@@ -77,6 +79,18 @@ test("resending the same clientId returns the same turn and doesn't duplicate th
     // per-turn metrics: start, first text and end recorded, in order
     const t = (yield* store.turnRow(a.turnId))!
     expect(t.startedAt! <= t.firstTokenAt! && t.firstTokenAt! <= t.endedAt!).toBe(true)
+  })))
+
+test("the artifact open beside the chat is kept on the turn it was sent with", () =>
+  runWith(":memory:", Echo, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    const artifact = { artifactId: "a1", kind: "sheet", version: 2, label: "B2:D9", target: "B2:D9" } as const
+    const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "client-art", text: "hi", artifact })
+    yield* c.done
+    expect((yield* store.turnRow(turnId))!.artifactContext).toEqual(artifact)
   })))
 
 test("a turn's end is one write: a failing finishTurn leaves no reply and no model calls behind", () => {
@@ -316,8 +330,8 @@ const Steering = (steered: Array<[string, string]>, started: string[]) =>
 const steerSetup = Effect.gen(function* () {
   const store = yield* Store
   const runtime = yield* Runtime
-  const lee = yield* store.createAgent({ projectId: null, name: "Lee", instructions: "I am Lee", model: "claude-cli/haiku" })
-  const bee = yield* store.createAgent({ projectId: null, name: "Bee", instructions: "I am Bee", model: "claude-cli/haiku" })
+  const lee = yield* store.createAgent({ name: "Lee", instructions: "I am Lee", model: "claude-cli/haiku" })
+  const bee = yield* store.createAgent({ name: "Bee", instructions: "I am Bee", model: "claude-cli/haiku" })
   const chat = yield* store.createChat({ projectId: null, agentIds: [lee.id, bee.id], model: "claude-cli/haiku" })
   return { store, runtime, lee, bee, chat }
 })
@@ -600,7 +614,7 @@ test("effort: automatic, each agent answers with its own level; the chat's level
   runWith(":memory:", Sessions, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const agent = yield* store.createAgent({ projectId: null, name: "Tester", instructions: "", model: "claude-cli/haiku", effort: "low" })
+    const agent = yield* store.createAgent({ name: "Tester", instructions: "", model: "claude-cli/haiku", effort: "low" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "claude-cli/haiku", effort: "high" })
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "think" })
@@ -618,8 +632,8 @@ test("model: automatic, each agent answers with its own model; a pinned chat ans
   const calls: string[] = []
   return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
     const store = yield* Store
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "b/m" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "a/m" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "", model: "b/m" })
     const auto = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "z/chat" })
     yield* sendAndWait(auto.id, "hi")
     yield* sendAndWait(auto.id, "@helper hi")
@@ -636,7 +650,7 @@ test("model: a model sent with a message pins the chat to it", () => {
   const calls: string[] = []
   return runWith(":memory:", scripted({}, calls), Effect.gen(function* () {
     const store = yield* Store
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "a/m" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "a/m" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "z/chat" })
     const runtime = yield* Runtime
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
@@ -697,7 +711,7 @@ test("failover: a provider error before acting moves the turn to the next route;
   const calls: string[] = []
   return runWith(":memory:", scripted({ "a/m": [{ message: "529 overloaded", failure: { reason: "unavailable" } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const agent = yield* store.createAgent({ projectId: null, name: "Dev", instructions: "", model: "a/m", failover: [{ model: "b/m", accountId: null }] })
+    const agent = yield* store.createAgent({ name: "Dev", instructions: "", model: "a/m", failover: [{ model: "b/m", accountId: null }] })
     const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "a/m" })
 
     const events = yield* sendAndWait(chat.id, "hi")
@@ -718,7 +732,7 @@ test("failover: errors another model would repeat, or a turn without alternative
   const calls: string[] = []
   return runWith(":memory:", scripted({ "a/m": [{ message: "prompt too long" }, { message: "529", failure: { reason: "unavailable" } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
-    const agent = yield* store.createAgent({ projectId: null, name: "Dev", instructions: "", model: "a/m", failover: [{ model: "b/m", accountId: null }] })
+    const agent = yield* store.createAgent({ name: "Dev", instructions: "", model: "a/m", failover: [{ model: "b/m", accountId: null }] })
     const withList = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "a/m" })
     yield* sendAndWait(withList.id, "hi")
     expect(calls).toEqual(["a/m"]) // content error: no switch
@@ -800,7 +814,7 @@ test("failover: the agent's own list first, else the default list in Settings, e
     expect(calls).toEqual(["a/m", "a/m", "g/m"])
 
     // The agent's own list wins over the default one (a/m is set aside by now, so the turn starts on the backup).
-    const own = yield* store.createAgent({ projectId: null, name: "Own", instructions: "", model: "a/m", failover: [{ model: "o/m", accountId: null }] })
+    const own = yield* store.createAgent({ name: "Own", instructions: "", model: "a/m", failover: [{ model: "o/m", accountId: null }] })
     expect(backupsOf(own, [{ model: "g/m", accountId: null }])).toEqual([{ model: "o/m", accountId: null }])
     const mine = yield* store.createChat({ projectId: null, agentIds: [own.id], model: "a/m" })
     yield* sendAndWait(mine.id, "hi")
@@ -1030,8 +1044,8 @@ test("start_task: the teammate's answer comes back to the asking chat and the as
   runWith(":memory:", Delegating, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y", access: "workspace" }) // the teammate is in the channel
     const seen: ChatStatus[] = []
     yield* Effect.forkDetach(Stream.runForEach(runtime.subscribeStatus, (s) => Effect.sync(() => s.chatId === chat.id && seen.push(s))))
@@ -1078,8 +1092,8 @@ test("start_task keeps a task: 'Status: done' leaves it open for the person (Sua
   runWith(":memory:", Reporting, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y", access: "workspace" }) // the teammate is in the channel
     yield* runtime.send({ chatId: chat.id, clientId: "task-done", text: "delegate" })
     yield* waitFor(() => Effect.map(store.tasks({ open: true, limit: 50 }), (ts) => ts.some((t) => t.outcome === "done")))
@@ -1119,7 +1133,7 @@ test("zorel_task: the agent keeps its plan in its own chat, and is refused for a
   runWith(":memory:", Planning, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     const elsewhere = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     foreignTask = (yield* store.createTask({ chatId: elsewhere.id, taskChatId: null, agentId: lead.id, byAgentId: null, title: "Not here" })).id
@@ -1150,7 +1164,7 @@ test("zorel_task: a hand-off's task is not closed by the agent's close (its repo
   runWith(":memory:", HandOffClose, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     const hand = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     handOffTask = (yield* store.createTask({ chatId: chat.id, taskChatId: hand.id, agentId: lead.id, byAgentId: null, title: "Hand-off" })).id
@@ -1164,7 +1178,7 @@ const Asking = Layer.succeed(Engines, {
   run: (t) =>
     Stream.unwrap(
       Effect.promise(async () => {
-        const r = await t.tools!.call("zorel_ask_user", { question: "Which port?", options: ["3000", "8080"] })
+        const r = await t.tools!.call(ASK_TOOL.name, { question: "Which port?", options: ["3000", "8080"] })
         const text = r.content.map((c) => ("text" in c ? c.text : "")).join("")
         return Stream.make<EngineEvent[]>({ type: "text", delta: text }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
       })
@@ -1187,6 +1201,63 @@ test("ask_user: the question waits as a card and the answer comes back to the ag
     yield* c.done
     const msgs = yield* store.messages(chat.id)
     expect(msgs.at(-1)!.text).toBe("The user answered: 8080")
+    // The question and its answer stay on the reply, so the chat shows them after a reload.
+    expect(msgs.at(-1)!.steps.filter((s) => s.tool === ASK_TOOL.name).map((s) => [s.title, s.status, s.result])).toEqual([["Which port?", "ok", "8080"]])
+    // The live step says the same as the kept one.
+    expect(c.events.flatMap((e) => (e._tag === "step-finished" && e.step.tool === ASK_TOOL.name && e.step.status !== "waiting" ? [[e.step.status, e.step.output]] : []))).toEqual([["ok", "8080"]])
+  })))
+
+// A long answer reads the same while the turn runs and after it ends: the live step and the kept one share one cap (STEP_RESULT_CHARS).
+test.each([[1500, 1500], [5000, STEP_RESULT_CHARS]])("ask_user: an answer of %i characters shows %i live and kept", (length, shown) =>
+  runWith(":memory:", Asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: `ask-long-${length}`, text: "start the server" })
+    while (!c.events.some((e) => e._tag === "approval")) yield* Effect.sleep("10 millis")
+    const card = c.events.find((e) => e._tag === "approval")!
+    if (card._tag === "approval") yield* runtime.decide(card.approval.id, "approved", "x".repeat(length))
+    yield* c.done
+    const kept = (yield* store.messages(chat.id)).at(-1)!.steps.find((s) => s.tool === ASK_TOOL.name)!
+    const live = c.events.flatMap((e) => (e._tag === "step-finished" && e.step.tool === ASK_TOOL.name && e.step.status !== "waiting" ? [e.step] : []))[0]!
+    expect([live.output.length, kept.result.length]).toEqual([shown, shown])
+  })))
+
+test("ask_user: a skipped question stays on the reply as refused", () =>
+  runWith(":memory:", Asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+    yield* runtime.send({ chatId: chat.id, clientId: "ask-2", text: "start the server" })
+    while (!c.events.some((e) => e._tag === "approval")) yield* Effect.sleep("10 millis")
+    const card = c.events.find((e) => e._tag === "approval")!
+    if (card._tag === "approval") yield* runtime.decide(card.approval.id, "denied")
+    yield* c.done
+    const msgs = yield* store.messages(chat.id)
+    expect(msgs.at(-1)!.steps.filter((s) => s.tool === ASK_TOOL.name).map((s) => [s.title, s.status, s.result])).toEqual([["Which port?", "refused", ""]])
+    // Skipped (and expired) end the live step as refused with nothing shown.
+    expect(c.events.flatMap((e) => (e._tag === "step-finished" && e.step.tool === ASK_TOOL.name && e.step.status !== "waiting" ? [[e.step.status, e.step.output]] : []))).toEqual([["refused", ""]])
+  })))
+
+// A turn that ends with its question still open (stopped here; a stall did it in QA): the question lets go at once and
+// the chat rests, never "running" again. Before, the waiter sat 30 minutes and then set "running" that nothing cleared.
+test("ask_user: a turn that ends with the question open leaves the chat at rest", () =>
+  runWith(":memory:", Asking, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+    const seen: ChatStatus[] = []
+    yield* Effect.forkDetach(Stream.runForEach(runtime.subscribeStatus, (s) => Effect.sync(() => s.chatId === chat.id && seen.push(s))))
+    const c = yield* collect(chat.id, (e) => e._tag === "step-finished" && e.step.tool === ASK_TOOL.name && e.step.status === "refused")
+    yield* runtime.send({ chatId: chat.id, clientId: "ask-open-end", text: "start the server" })
+    while (!c.events.some((e) => e._tag === "approval")) yield* Effect.sleep("10 millis")
+    yield* runtime.interrupt(chat.id)
+    yield* c.done // the question let go (refused), not 30 minutes later
+    yield* waitFor(() => Effect.succeed(seen.at(-1)?.state === "idle"))
+    yield* Effect.sleep("50 millis")
+    expect(seen.at(-1)?.state).toBe("idle")
   })))
 
 // A lead that gives a teammate a task and also names it ("handed to @helper") hands the work over once.
@@ -1209,8 +1280,8 @@ test("start_task: naming the teammate it tasked doesn't also chain it in the cha
   runWith(":memory:", TaskAndMention, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "tm-1", text: "go" })
     for (let i = 0; i < 100 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
@@ -1245,15 +1316,15 @@ test("members only: start_task to an agent outside the chat is refused and makes
   runWith(":memory:", Outsider, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
-    yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y" }) // only the lead is here
     yield* runtime.send({ chatId: chat.id, clientId: "mem-1", text: "delegate" })
     for (let i = 0; i < 300 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
     yield* Effect.sleep("100 millis")
     const msgs = yield* store.messages(chat.id)
     expect(msgs.at(-1)!.text).toContain("refused:")
-    expect(msgs.at(-1)!.text).toContain("Helper isn't in this chat")
+    expect(msgs.at(-1)!.text).toContain('No agent \\"@helper\\" here') // not placed here (spec 041)
     expect(yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })).toEqual([])
   })))
 
@@ -1261,14 +1332,14 @@ test("members only: the board's task for an agent outside the chat is refused", 
   runWith(":memory:", Outsider, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
-    yield* store.createAgent({ projectId: null, name: "Helper", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+    yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mem-2", text: "board" })
     for (let i = 0; i < 300 && runtime.busy(chat.id); i++) yield* Effect.sleep("10 millis")
     yield* Effect.sleep("100 millis")
     const msgs = yield* store.messages(chat.id)
-    expect(msgs.at(-1)!.text).toContain("Helper isn't in this chat")
+    expect(msgs.at(-1)!.text).toContain('No agent \\"@helper\\" here') // not placed here (spec 041)
     expect(yield* store.tasks({ open: true, chatId: chat.id, limit: 10 })).toEqual([])
   })))
 
@@ -1296,7 +1367,7 @@ test("self task: a lone lead's long work runs in its own chat, its answer comes 
   runWith(":memory:", SelfTask, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" }) // only the lead is here
     yield* runtime.send({ chatId: chat.id, clientId: "self-1", text: "delegate self" })
     let msgs = yield* store.messages(chat.id)
@@ -1318,7 +1389,7 @@ test("self task from an outside text asks no approval: the task runs at the leve
   runWith(":memory:", SelfTask, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "", model: "x/y", access: "workspace" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y", access: "workspace" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id], model: "x/y", access: "workspace" })
     yield* runtime.send({ chatId: chat.id, clientId: "self-2", text: "delegate self" }, { outside: true })
     let msgs = yield* store.messages(chat.id)
@@ -1350,8 +1421,8 @@ test("mention hand-off: a task from the lead to the teammate, closed when the te
   runWith(":memory:", MentionTask(false), Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Writes summaries.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mt-1", text: "get the summary" })
     yield* Effect.sleep("50 millis")
@@ -1365,8 +1436,8 @@ test("mention hand-off: a teammate whose turn fails leaves its task open", () =>
   runWith(":memory:", MentionTask(true), Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Writes summaries.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mt-2", text: "get the summary" })
     yield* Effect.sleep("50 millis")
@@ -1380,8 +1451,8 @@ test("mention hand-off: a teammate who reports blocked keeps its task open, with
   runWith(":memory:", MentionTask(false, "Status: blocked\nResult: no data yet.\nEvidence: none."), Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Writes summaries.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mt-3", text: "get the summary" })
     yield* Effect.sleep("50 millis")
@@ -1395,8 +1466,8 @@ test("mention hand-off: a teammate who reports done closes its task", () =>
   runWith(":memory:", MentionTask(false, "Status: done\nResult: summary written.\nEvidence: none."), Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Writes summaries.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mt-4", text: "get the summary" })
     yield* Effect.sleep("50 millis")
@@ -1424,8 +1495,8 @@ test("mention hand-off: a teammate's report back to the one who asked opens no t
   runWith(":memory:", ReportBack, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Writes summaries.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Writes summaries.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "mt-5", text: "get the summary" })
     yield* Effect.sleep("50 millis")
@@ -1453,7 +1524,7 @@ const Script = (calls: Map<string, number>, reply: (me: string, n: number, total
 const teamOf = (names: string[]) =>
   Effect.gen(function* () {
     const store = yield* Store
-    return yield* Effect.forEach(names, (name) => store.createAgent({ projectId: null, name, instructions: `${name} works.`, model: "x/y" }))
+    return yield* Effect.forEach(names, (name) => store.createAgent({ name, instructions: `${name} works.`, model: "x/y" }))
   })
 
 test("chain: five hand-offs, each with new work, run to the end (the depth limit used to stop them at three)", () => {
@@ -1575,8 +1646,8 @@ test("teams: the agent that handed over by mention wraps up; a follow-up stays w
   runWith(":memory:", Team, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Helps.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Helps.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     const settle = Effect.gen(function* () {
       yield* Effect.sleep("50 millis")
@@ -1621,8 +1692,8 @@ test("pass: a teammate with nothing to do leaves no reply, its task is dropped, 
   runWith(":memory:", Passing, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", instructions: "Helps.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", instructions: "Helps.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: "p-1", text: "go" })
     yield* Effect.sleep("50 millis")
@@ -1650,7 +1721,7 @@ test("model calls: one row per request the engine reports; none reported, one es
   runWith(":memory:", TwoCalls, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const a = yield* store.createAgent({ projectId: null, name: "Solo", instructions: "", model: "x/y" })
+    const a = yield* store.createAgent({ name: "Solo", instructions: "", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     const { turnId } = yield* runtime.send({ chatId: chat.id, clientId: "mc-1", text: "two" })
     yield* waitFor(() => Effect.map(store.turnRow(turnId), (r) => r?.state === "completed"))
@@ -1678,8 +1749,8 @@ test("router: a message naming no one goes to the teammate the router picks", ()
   runWith(":memory:", Routed, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lead = yield* store.createAgent({ projectId: null, name: "Lead", instructions: "Leads.", model: "x/y" })
-    const helper = yield* store.createAgent({ projectId: null, name: "Helper", title: "Writes tests", instructions: "Helps.", model: "x/y" })
+    const lead = yield* store.createAgent({ name: "Lead", instructions: "Leads.", model: "x/y" })
+    const helper = yield* store.createAgent({ name: "Helper", title: "Writes tests", instructions: "Helps.", model: "x/y" })
     const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
     const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
     yield* runtime.send({ chatId: chat.id, clientId: "r-1", text: "we need tests for sum" })
@@ -1759,7 +1830,7 @@ test("a reply past its agent's token limit stops there; Retry has the agent answ
   runWith(":memory:", BigThenEcho(), Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const a = yield* store.createAgent({ projectId: null, name: "Writer", instructions: "", model: "x/y" })
+    const a = yield* store.createAgent({ name: "Writer", instructions: "", model: "x/y" })
     yield* store.updateAgent(a.id, { replyTokens: 1000 })
     const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "write it all" })
@@ -1775,7 +1846,7 @@ test("an agent over its month's tokens doesn't start, and says so", () =>
   runWith(":memory:", Spends, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const a = yield* store.createAgent({ projectId: null, name: "Spender", instructions: "", model: "x/y" })
+    const a = yield* store.createAgent({ name: "Spender", instructions: "", model: "x/y" })
     yield* store.updateAgent(a.id, { monthlyTokens: 1000 })
     const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "one" }) // spends 1500: over the month's 1000
@@ -1789,7 +1860,7 @@ test("an archived agent answers no one in its chats, and nothing answers in its 
   runWith(":memory:", Echo, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const a = yield* store.createAgent({ projectId: null, name: "Gone", instructions: "", model: "x/y" })
+    const a = yield* store.createAgent({ name: "Gone", instructions: "", model: "x/y" })
     yield* store.updateAgent(a.id, { archivedAt: Date.now() })
     const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     const sent = yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "hello" }).pipe(Effect.flip)
@@ -1980,8 +2051,8 @@ const twoWriters = (folder: string) =>
   Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
-    const lee = yield* store.createAgent({ projectId: null, name: "Lee", instructions: "I am Lee", model: "claude-cli/haiku" })
-    const bee = yield* store.createAgent({ projectId: null, name: "Bee", instructions: "I am Bee", model: "claude-cli/haiku" })
+    const lee = yield* store.createAgent({ name: "Lee", instructions: "I am Lee", model: "claude-cli/haiku" })
+    const bee = yield* store.createAgent({ name: "Bee", instructions: "I am Bee", model: "claude-cli/haiku" })
     const project = yield* store.createProject({ name: "app", brief: "", path: folder })
     const chat = yield* store.createChat({ projectId: project.id, agentIds: [lee.id, bee.id], model: "claude-cli/haiku" })
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "@lee @bee slow" })
@@ -2060,7 +2131,7 @@ const withFakeSsh = <A>(f: (ran: string) => Promise<A>) => {
 }
 const installerChat = Effect.gen(function* () {
   const store = yield* Store
-  const installer = yield* store.createAgent({ projectId: null, name: "Installer", instructions: "Install Zorel", model: "x/y", builtin: "installer" })
+  const installer = yield* store.createAgent({ name: "Installer", instructions: "Install Zorel", model: "x/y", builtin: "installer" })
   return yield* store.createChat({ projectId: null, agentIds: [installer.id], model: "x/y" })
 })
 

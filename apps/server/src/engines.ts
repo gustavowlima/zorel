@@ -17,6 +17,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { openClaudeSession } from "#server/engines/claude-sdk.ts"
+import type { Reach } from "#server/engines/fs-scope.ts"
 import { openCodexSession } from "#server/engines/codex.ts"
 import type { Approver } from "#server/engines/session.ts"
 import type { EngineSession } from "#server/engines/session.ts"
@@ -56,6 +57,9 @@ export interface Turn {
   readonly shownMemoryIds?: ReadonlyArray<string> // the facts this turn gave the model: pinned and recalled (the memory scorecard)
   readonly messages: ReadonlyArray<TurnMessage> // ends with a user message
   readonly cwd: string // empty directory: the CLI gets nobody's files
+  // The agent's own folder and what a confined engine closes or opens around it (engines/fs-scope.ts). Required: without
+  // it a sandbox wouldn't know Zorel's data folder to close. Internal tasks (titles, memory) name a folder of their own.
+  readonly reach: Reach
   readonly tools?: TurnTools | undefined
   readonly access?: Access | undefined // what the agent may do without asking (ACP agents ask through Zorel)
   readonly approve?: Approver | undefined // the turn's approval card, for an engine that asks mid-turn (ACP at "ask")
@@ -548,6 +552,7 @@ interface OpenSession {
   readonly model: string
   readonly system: string // stable part of the context
   readonly cwd: string
+  readonly reach: Reach // the agent's own folder and what a confined engine closes or opens around it
   readonly gatewayUrl: string // stable for the session; the runtime swaps the tools behind it each turn
   readonly dataDir: string // where Zorel-owned account folders live (e.g. CODEX_HOME)
   readonly account?: { readonly id: string; readonly home: string | null } | undefined // §6.1: whose login runs this session
@@ -670,7 +675,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
           const acp = ACP[provider]
           if (acp) {
             const { model } = splitModel(t.model)
-            return acpRun({ ...acp(model, t.account?.home ?? null), model, cwd: t.cwd, prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve })
+            return acpRun({ ...acp(model, t.account?.home ?? null), model, cwd: t.cwd, reach: t.reach, prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`, access: t.access ?? "workspace", web: t.web ?? false, gatewayUrl: t.tools?.url, approve: t.approve })
           }
           // An API-key model in a chat turn runs in OpenCode (files, shell, edits, its tools) when it's installed;
           // internal tasks (summaries, titles) and machines without it keep the direct API engine.
@@ -684,6 +689,7 @@ export class Engines extends Context.Service<Engines, EnginesService>()("Engines
               ...ACP.opencode!("default", null),
               model: "default", // the injected config already names the model
               cwd: t.cwd,
+              reach: t.reach,
               prompt: `${t.system}\n\n${transcript(t.messages)}${imagesNotShown(t.messages)}`,
               access: t.access ?? "workspace",
               web: t.web ?? false,

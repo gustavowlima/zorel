@@ -18,7 +18,7 @@ import { decideApproval, type Fetch } from "./pairing.ts"
 import { fetchFor, listMemories, session, setMemoryState, statusOf } from "./server.ts"
 import { color, margin, radius, space } from "./theme.ts"
 import { T } from "./ui-text.tsx"
-import { needsYou, splitMine } from "./view.ts"
+import { splitMine } from "./view.ts"
 
 const SETTLE_MS = 400
 const TOAST_MS = 5000
@@ -58,7 +58,7 @@ export function useWhoDecides<A extends Approval>(approvals: ReadonlyArray<A>, c
 }
 
 export function PendingProvider({ children }: { children: ReactNode }) {
-  const { device, live, statuses, agents, report } = useLink()
+  const { device, live, statuses, report } = useLink()
   const { chats } = useChats()
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -152,8 +152,7 @@ export function PendingProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [shown])
 
-  const requests = useMemo(() => needsYou(open, agents), [open, agents])
-  const { mine: approvals, others } = useWhoDecides(requests, chats)
+  const { mine: approvals, others } = useWhoDecides(open, chats)
   const value = useMemo<PendingValue>(
     () => ({
       loaded,

@@ -1,0 +1,71 @@
+// "Where it works" (spec 041): an agent acts only in the channels and projects it was added to. The cell says how many
+// ("3 channels · 1 project", "Nowhere yet"); pressing it lists every channel and project, ticked where the agent is, and
+// a choice adds it there or takes it out (a full one, 8 agents, can't take more).
+import { t } from "@zorel/i18n"
+import { Menu } from "@zorel/ui"
+import { ChevronDown } from "lucide-react"
+import { useState } from "react"
+import { Button as AriaButton } from "react-aria-components"
+import { engine } from "../../engine"
+import { chatTitle } from "../../shell/labels"
+import { type Places, toggled } from "./rules.ts"
+import type { Agent, Chat, Project } from "./types.ts"
+
+/** The places in a few words: "2 channels · 1 project", or "Nowhere yet". */
+export function placesText({ channels, projects }: Places): string {
+  const parts = [
+    channels.length === 0 ? "" : channels.length === 1 ? t("agents.channelsOne") : t("agents.channelsMany", { count: channels.length }),
+    projects.length === 0 ? "" : projects.length === 1 ? t("agents.projectsOne") : t("agents.projectsMany", { count: projects.length })
+  ].filter((p) => p !== "")
+  return parts.length > 0 ? parts.join(" · ") : t("agents.nowhere")
+}
+
+/** A long title kept to one menu line (the menu sizes to its widest item). */
+const short = (text: string) => (text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text)
+
+export function WhereMenu({ agent, places, channels, projects, onFailed }: {
+  agent: Agent
+  places: Places
+  /** Every channel outside projects (top-level chats). */
+  channels: readonly Chat[]
+  projects: readonly Project[]
+  onFailed: (message: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const inChannel = (c: Chat) => places.channels.some((x) => x.id === c.id)
+  const inProject = (p: Project) => places.projects.some((x) => x.id === p.id)
+  const items = [
+    ...channels.map((c) => ({ id: `chat:${c.id}`, label: `# ${short(chatTitle(c))}`, checked: inChannel(c), disabled: busy || (!inChannel(c) && toggled(c.agentIds, agent.id) === null) })),
+    ...projects.map((p) => ({ id: `project:${p.id}`, label: short(p.name), checked: inProject(p), disabled: busy || (!inProject(p) && toggled(p.agentIds, agent.id) === null) }))
+  ]
+  // The lists reload when the engine says chats or projects changed.
+  const toggle = async (key: string) => {
+    const [kind, id] = key.split(/:(.*)/s) as [string, string]
+    const chat = kind === "chat" ? channels.find((c) => c.id === id) : undefined
+    const project = kind === "project" ? projects.find((p) => p.id === id) : undefined
+    const next = toggled(chat?.agentIds ?? project?.agentIds ?? [], agent.id)
+    if (next === null || (!chat && !project)) return
+    setBusy(true)
+    try {
+      if (chat) await engine.panels.setTeam(chat.id, next)
+      else await engine.projects.update(id, { agentIds: next })
+    } catch (e) {
+      console.error("where it works:", e)
+      onFailed(t("agents.whereFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Menu
+      trigger={
+        <AriaButton className="ag-where" aria-label={`${t("agents.whereLabel", { name: agent.name })}: ${placesText(places)}`}>
+          <span className="ag-where-text">{placesText(places)}</span>
+          <ChevronDown size={14} aria-hidden />
+        </AriaButton>
+      }
+      items={items.length > 0 ? items : [{ id: "none", label: t("agents.whereNone"), disabled: true }]}
+      onAction={(key) => void toggle(key)}
+    />
+  )
+}

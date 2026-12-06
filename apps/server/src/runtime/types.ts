@@ -1,8 +1,10 @@
 // The runtime's public interface: what the HTTP routes, routines, flows and tests call.
 import type { Agent, Chat, Memory } from "@zorel/contracts"
+import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { AgentOverride, Approval, ApprovalNotFound, ApprovalOutcome, ChatEvent, ChatNeedsAgent, ChatNotFound, ChatStatus } from "@zorel/contracts/events"
 import type { Effect, Stream } from "effect"
 import type { ApprovalAbout } from "../approval-words.ts"
+import type { ArtifactPorts } from "../turn-tools/context.ts"
 
 export interface SendInput {
   readonly chatId: string
@@ -10,11 +12,14 @@ export interface SendInput {
   readonly text: string
   readonly model?: string | undefined
   readonly attachmentIds?: ReadonlyArray<string> | undefined
+  readonly artifact?: SelectionContext | undefined // the artifact open beside the chat (spec 044), kept for the turn's tools
 }
 
 export type FinishedTurn = { readonly turnId: string; readonly chatId: string; readonly clientId: string | null; readonly state: "completed" | "failed" | "interrupted"; readonly messageId: string; readonly error: string | null; readonly cost: number | null }
 
 export interface RuntimeService {
+  // The live core (live/service.ts) registers the artifact tools' ports here; the returned function takes them back.
+  readonly attachArtifactPorts: (ports: ArtifactPorts) => () => void
   // opts.outside (spec 011): the text came from outside (a webhook or a watched connector); its turns run at "ask".
   // Server-only: no RPC field sets it.
   readonly send: (input: SendInput, opts?: { readonly outside?: boolean; readonly personId?: string }) => Effect.Effect<{ turnId: string }, ChatNotFound | ChatNeedsAgent>

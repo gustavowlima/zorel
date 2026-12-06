@@ -4,14 +4,15 @@ import { t } from "@zorel/i18n"
 import { Button, Dialog, Spinner } from "@zorel/ui"
 import { Paperclip } from "lucide-react"
 import { useEffect, useState } from "react"
-import { isImage, openAttachment, pictureUrl } from "../attachments"
+import { ContentView, type ViewerSource } from "../../../components/viewers"
+import { attachmentBytes, isImage, openAttachment, pictureUrl } from "../attachments"
 import { m } from "../messages"
 import type { Attachment } from "../types"
 
 type Picture = { state: "loading" } | { state: "ready"; url: string } | { state: "failed" }
 
 function usePicture(a: Attachment): Picture {
-  const image = isImage(a.mime)
+  const image = isImage(a)
   const [picture, setPicture] = useState<Picture>(image ? { state: "loading" } : { state: "failed" })
   useEffect(() => {
     if (!image) return
@@ -26,6 +27,9 @@ function usePicture(a: Attachment): Picture {
   }, [a.id, image])
   return picture
 }
+
+// The dialog shows the attachment through the viewer table, from the bytes the thumbnail already fetched.
+const attachmentSource = (a: Attachment, open: () => void): ViewerSource => ({ key: a.id, name: a.name, mime: a.mime, bytes: () => attachmentBytes(a.id), openInApp: open })
 
 function Chip({ attachment, onFail }: { attachment: Attachment; onFail: (error: unknown) => void }) {
   return (
@@ -47,7 +51,7 @@ function Thumb({ attachment, onFail }: { attachment: Attachment; onFail: (error:
       </button>
       <Dialog title={attachment.name} isOpen={viewing} onClose={() => setViewing(false)} width={960}>
         <div className="chat-viewer">
-          {picture.state === "ready" ? <img src={picture.url} alt={attachment.name} /> : <Spinner label={t("common.loading")} />}
+          <ContentView source={attachmentSource(attachment, () => openAttachment(attachment).catch(onFail))} />
         </div>
         <div className="chat-viewer-actions">
           <Button size="sm" onPress={() => openAttachment(attachment).catch(onFail)}>{t("chat.openOriginal")}</Button>
@@ -66,7 +70,7 @@ export function Attachments({ attachments }: { attachments: ReadonlyArray<Attach
     <>
       <ul className="chat-attachments">
         {attachments.map((a) => (
-          <li key={a.id}>{isImage(a.mime) ? <Thumb attachment={a} onFail={fail} /> : <Chip attachment={a} onFail={fail} />}</li>
+          <li key={a.id}>{isImage(a) ? <Thumb attachment={a} onFail={fail} /> : <Chip attachment={a} onFail={fail} />}</li>
         ))}
       </ul>
       {failed ? <p className="chat-small chat-tone-danger" role="alert">{t("common.loadFailed")}</p> : null}

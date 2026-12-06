@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import type { Message } from "../types"
-import { chip, continueText, continues, endingOf, findMessages, isPass, lastWords, report, revealStep, round, wantedRows, commandOf, extraArgs, ending } from "./rules"
+import { ASK_TOOL_NAME } from "@zorel/client"
+import type { Message, Step, WorkStep } from "../types"
+import { chip, continueText, continues, endingOf, askedOf, cutAtQuestions, findMessages, isAskTool, isPass, lastWords, report, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf, extraArgs, ending } from "./rules"
 import { handleOf, mentions, toJoin, modelName } from "./labels"
 
 const msg = (id: string, agent: string, turn: string, roundOf: string | null, at: number, ms: number, steps: string[], text = "ok"): Message =>
@@ -65,9 +66,26 @@ describe("rows", () => {
     const rows = wantedRows({ ...base, memories: [memory("x", null), memory("y", "a")], chat: chat([msg("a", "a", "t", null, 1, 1, [])]) })
     expect(rows.map((r) => r.key)).toEqual(["a", "memory-y"])
   })
-  it("the Builder's conversation shows its intro, then its cards", () => {
-    expect(wantedRows({ ...base, builder: { busy: false }, chat: chat([]) })[0]?.kind).toBe("intro")
-    expect(wantedRows({ ...base, builder: { busy: true }, chat: chat([msg("a", "a", "t", null, 1, 1, [])]) }).at(-1)?.kind).toBe("creating")
+  it.each([
+    { name: "between the messages by its creation time", at: [1500], keys: ["a", "handoff-t1", "b"] },
+    { name: "before the first message", at: [500], keys: ["handoff-t1", "a", "b"] },
+    { name: "after the last message", at: [3000], keys: ["a", "b", "handoff-t1"] },
+    { name: "two hand-offs in time order", at: [2500, 1500], keys: ["a", "handoff-t2", "b", "handoff-t1"] }
+  ])("a hand-off sits $name", ({ at, keys }) => {
+    const handoffs = at.map((createdAt, i) => ({ id: `t${i + 1}`, createdAt }))
+    const rows = wantedRows({ ...base, handoffs, chat: chat([msg("a", "a", "t", null, 1000, 1, []), msg("b", "a", "t", null, 2000, 1, [])]) })
+    expect(rows.map((r) => r.key)).toEqual(keys)
+  })
+  it("a chat with only a hand-off is not empty", () => {
+    expect(wantedRows({ ...base, handoffs: [{ id: "t1", createdAt: 1 }], chat: chat([]) })).toEqual([{ kind: "handoff", key: "handoff-t1", id: "t1" }])
+  })
+  it("handoffsOf takes the task chats of one parent", () => {
+    const chats = [{ id: "x", parentId: "c", createdAt: 3 }, { id: "y", parentId: "other", createdAt: 4 }, { id: "c", parentId: null, createdAt: 1 }]
+    expect(handoffsOf(chats, "c")).toEqual([{ id: "x", createdAt: 3 }])
+  })
+  it("an open agent proposal closes the chat with its card", () => {
+    expect(wantedRows({ ...base, proposal: true, chat: chat([msg("a", "a", "t", null, 1, 1, [])]) }).at(-1)?.kind).toBe("proposal")
+    expect(wantedRows({ ...base, chat: chat([msg("a", "a", "t", null, 1, 1, [])]) }).some((r) => r.kind === "proposal")).toBe(false)
   })
 })
 
@@ -104,5 +122,73 @@ describe("small rules", () => {
     const ms = [msg("a", "x", "t", null, 1, 1, [], "Café au lait"), msg("b", "x", "t", null, 2, 1, [], "tea")]
     expect(findMessages(ms, "cafe")).toEqual([0])
     expect(findMessages(ms, " ")).toEqual([])
+  })
+})
+
+describe("turn marks", () => {
+  const you = (id: string, text: string) => ({ ...msg(id, "a", "t", null, 1, 0, [], text), role: "user", agentId: null }) as Message
+  it("lists each question with the start of its first answer, as plain lines", () => {
+    const marks = turnMarks([
+      you("q1", "como rodo ele em dev ?"),
+      msg("a1", "lead", "t1", null, 2, 0, [], "**Você** quer saber:\n- como rodar o Zorel em modo de desenvolvimento"),
+      you("q2", "a spec está atualizada ?"),
+      you("q3", "   "),
+      you("q4", "e agora?")
+    ])
+    expect(marks).toEqual([
+      { id: "q1", title: "como rodo ele em dev ?", preview: "Você quer saber: como rodar o Zorel em modo de desenvolvimento" },
+      { id: "q2", title: "a spec está atualizada ?" },
+      { id: "q4", title: "e agora?" }
+    ])
+  })
+  it("cuts a long question", () => {
+    expect(turnMarks([you("q", "x".repeat(300))])[0]!.title).toHaveLength(120)
+  })
+})
+
+describe("a question the agent asked", () => {
+  const saved = (over: Partial<Step> = {}): Step => ({ tool: ASK_TOOL_NAME, args: '{"options":["a","b"]}', status: "ok", result: "8080", title: "Which port?", ...over })
+  const live = (over: Partial<WorkStep> = {}): WorkStep =>
+    ({ id: "s1", turnId: "t1", kind: "tool", title: "Which port?", detail: "", tool: ASK_TOOL_NAME, files: [], status: "ok", startedAt: 0, durationMs: null, changes: [], output: "8080", ...over }) as WorkStep
+  const other = (tool: string): Step => ({ tool, args: "", status: "ok", result: "" })
+
+  it("is the exact tool name, nothing that merely ends with it", () => {
+    expect(isAskTool(ASK_TOOL_NAME)).toBe(true)
+    expect([isAskTool("mcp__zorel__zorel_ask_user"), isAskTool(null), isAskTool(undefined), isAskTool("read")]).toEqual([false, false, false, false])
+  })
+  it("reads a saved step and a live one the same way", () => {
+    expect(askedOf(saved(), "m1-q0")).toEqual({ id: "m1-q0", question: "Which port?", answer: "8080" })
+    expect(askedOf(live())).toEqual({ id: "s1", question: "Which port?", answer: "8080" })
+  })
+  it("answers nothing for a skipped or failed question, and the raw arguments are never the question", () => {
+    expect(askedOf(saved({ status: "refused", result: "" }), "x")?.answer).toBe("")
+    expect(askedOf(live({ status: "error", output: "boom" }))?.answer).toBe("")
+    expect(askedOf(saved({ title: undefined }), "x")).toBeUndefined()
+    expect(askedOf(saved({ title: "  " }), "x")).toBeUndefined()
+  })
+  it("is not a card while the question still waits (its card is the question)", () => {
+    expect(askedOf(live({ status: "waiting" }))).toBeUndefined()
+    expect(askedOf(live({ status: "running" }))).toBeUndefined()
+    expect(askedOf({ ...saved(), tool: "read" })).toBeUndefined()
+  })
+  it("cuts a run at each question: the questions on their own, the rest runs", () => {
+    const parts = cutAtQuestions([other("a"), other("b"), saved(), saved({ result: "x" }), other("c")], (s) => `q-${s.result}`)
+    expect(parts.map((p) => (p.kind === "asked" ? `asked:${p.asked.id}` : p.steps.map((s) => s.tool).join("+")))).toEqual(["a+b", "asked:q-8080", "asked:q-x", "c"])
+    expect(cutAtQuestions([other("a")], () => "")).toEqual([{ kind: "steps", steps: [other("a")] }])
+    expect(cutAtQuestions([], () => "")).toEqual([])
+  })
+  it("leaves a question that cannot be shown inside its run", () => {
+    expect(cutAtQuestions([other("a"), saved({ title: undefined })], () => "").map((p) => p.kind)).toEqual(["steps"])
+    expect(cutAtQuestions([live({ status: "waiting" })], () => "").map((p) => p.kind)).toEqual(["steps"])
+  })
+})
+
+describe("waitsOnCard", () => {
+  const state = (pending: number, lives: string[], approvals: string[]) => ({ pending, lives: lives.map((turnId) => ({ turnId })), approvals: approvals.map((turnId) => ({ turnId })) }) as unknown as Parameters<typeof waitsOnCard>[0]
+  it("holds only when every running reply has a card open and nothing is queued", () => {
+    expect(waitsOnCard(state(0, ["t1", "t2"], ["t1", "t2", "t3"]))).toBe(true)
+    expect(waitsOnCard(state(0, ["t1", "t2"], ["t1"]))).toBe(false)
+    expect(waitsOnCard(state(1, ["t1"], ["t1"]))).toBe(false)
+    expect(waitsOnCard(state(0, [], []))).toBe(false)
   })
 })

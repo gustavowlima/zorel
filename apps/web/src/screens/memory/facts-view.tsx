@@ -4,8 +4,8 @@
 // view) and the facts in groups, each with where it came from and what can be done with it. What leaves the list leaves
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Segmented } from "@zorel/ui"
-import { Brain, ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
+import { Button, Dialog, EmptyState, Page, Segmented } from "@zorel/ui"
+import { ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover } from "react-aria-components"
 import { VirtualRows } from "../../components/virtual-rows"
@@ -69,7 +69,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
   })()
 
   return (
-    <div className="mem-page">
+    <Page className="mem-page">
       <div className="mem-head">
         <div className="mem-tabs-row">
           <Segmented role="tabs"
@@ -132,7 +132,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
       {/* A read that failed with nothing kept would read "Nothing kept yet" as if the read had worked. */}
       {empty && !(failed && facts.length === 0) && (
         <div id="memory-empty-state">
-          <EmptyState icon={Brain} title={empty.title} {...(empty.hint ? { hint: empty.hint } : {})} />
+          <EmptyState scene="memory" title={empty.title} {...(empty.hint ? { hint: empty.hint } : {})} />
         </div>
       )}
 
@@ -206,17 +206,17 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
           </Button>
         </div>
       </Dialog>
-    </div>
+    </Page>
   )
 }
 
 function FactsSkeleton() {
   return (
-    <div className="mem-page" role="status" aria-label={t("common.loading")}>
+    <Page className="mem-page" role="status" aria-label={t("common.loading")}>
       {[0, 1, 2, 3, 4].map((row) => (
         <div key={row} className="mem-skeleton" />
       ))}
-    </div>
+    </Page>
   )
 }
 

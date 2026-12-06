@@ -1,4 +1,4 @@
-// The top bar's slot: the frame renders one element beside Back and Forward, and a screen fills it with <TopBar>,
+// The top bar's slot: the frame renders one element beside Back, and a screen fills it with <TopBar>,
 // its title and its actions, through a portal. A screen with no <TopBar> leaves only the arrows. Outside the frame
 // (a screen alone in a test) <TopBar> renders in place, so its controls stay reachable.
 import { createContext, useContext, type ReactNode } from "react"

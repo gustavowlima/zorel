@@ -84,7 +84,42 @@ function Preview({ text }: { text: string }) {
   )
 }
 
+/** A service to connect (`zorel_connect`, summary = its name): connecting happens on the computer, so the phone says
+ * where and offers Not now; once connected there, the agent goes on by itself. */
+function ConnectCard({ approval: a, chatTitle }: { approval: Approval } & Where) {
+  const { agents, report } = useLink()
+  const { decide } = usePending()
+  const [busy, setBusy] = useState(false)
+  const agent = agents.find((x) => x.id === a.agentId)
+  return (
+    <View style={styles.card}>
+      <View style={styles.head}>
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <View style={ui.grow}>
+          <T kind="label" strong="semibold" tone="warning">
+            {t("chat.connect.asks", { agent: agentName(agents, a.agentId), name: a.summary })}
+          </T>
+          <T kind="body" tone="secondary">
+            {t("chat.connect.onComputer", { name: a.summary })}
+          </T>
+          {chatTitle !== undefined && (
+            <T kind="small" tone="muted" numberOfLines={1}>
+              {`${chatTitle} · ${formatAge(a.createdAt)}`}
+            </T>
+          )}
+        </View>
+      </View>
+      <Button compact variant="secondary" label={t("chat.connect.notNow")} busy={busy} disabled={busy} onPress={() => (setBusy(true), decide(a, "denied").catch(report).finally(() => setBusy(false)))} />
+    </View>
+  )
+}
+
 export function RequestCard({ approval: a, chatTitle, withFace = true, tray }: { approval: Approval; tray?: TrayNav | undefined } & Where) {
+  if (a.tool === "zorel_connect") return <ConnectCard approval={a} chatTitle={chatTitle} />
+  return <ActionCard approval={a} chatTitle={chatTitle} withFace={withFace} tray={tray} />
+}
+
+function ActionCard({ approval: a, chatTitle, withFace = true, tray }: { approval: Approval; tray?: TrayNav | undefined } & Where) {
   const { agents } = useLink()
   const [sheet, setSheet] = useState<"ask" | "deny" | undefined>(undefined)
   const who = agentName(agents, a.agentId)
@@ -112,7 +147,7 @@ export function RequestCard({ approval: a, chatTitle, withFace = true, tray }: {
   return (
     <View style={styles.card} accessible={false}>
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("mobile.pending.waiting")}
@@ -196,7 +231,7 @@ function DecisionSheet({ approval: a, start, onClose }: { approval: Approval; st
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.l }]}>
         <ScrollView contentContainerStyle={styles.sheetBody}>
           <View style={styles.head}>
-            <Face tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state="waiting" />
+            <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.xl} state="waiting" />
             <View style={ui.grow}>
               <T kind="label" strong="semibold" tone="warning">
                 {t("mobile.pending.waiting")}
@@ -258,7 +293,7 @@ export function QuestionCard({ approval: a, chatTitle, from = "pending" }: { app
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("mobile.pending.asks", { name: agentName(agents, a.agentId) })}
@@ -303,7 +338,7 @@ export function MemoryCard({ memory: m }: { memory: Memory }) {
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.l} state="waiting" />
         <View style={ui.grow}>
           <T kind="label" strong="semibold" tone="warning">
             {t("memory.chipWants", { name: agent?.name ?? t("common.assistant") })}

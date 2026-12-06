@@ -78,7 +78,7 @@ function AgentFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   // What the step's agent may reach: its connectors with the grant it has (the server's own rule).
   const grants = ((agent?.permissions as { grants?: Record<string, string> } | undefined)?.grants ?? {})
   const reach = ed.servers
-    .filter((s) => s.enabled && (s.projectId === null || s.projectId === (agent?.projectId ?? null)))
+    .filter((s) => s.enabled && (s.projectId === null || ed.homes.includes(s.projectId)))
     .flatMap((s) => {
       const grant = grants[s.id] ?? (s.mode === "read" ? "read" : "write")
       return grant === "none" ? [] : [t(grant === "read" ? "flows.panel.readOnly" : "flows.panel.readWrite", { name: s.name })]

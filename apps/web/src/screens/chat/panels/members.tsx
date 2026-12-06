@@ -8,9 +8,10 @@ import { AgentFace, Button, IconButton, SearchField } from "@zorel/ui"
 import { Plus, Users, X } from "lucide-react"
 import { useState } from "react"
 import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
+import { useOpenNewAgent } from "../../agents/new-agent/new-agent-host"
 import { useAction } from "./action"
 import type { ChatContext } from "./context"
-import { callable, CHAT_MEMBERS_MAX, handleOf, matches, teamsIn, withLead, withTeam } from "./rules"
+import { callable, CHAT_MEMBERS_MAX, crewOf, handleOf, matches, teamsIn, withLead, withTeam } from "./rules"
 
 /** Past this many candidates the list gets a search field. */
 const SEARCH_AT = 8
@@ -27,13 +28,14 @@ interface MemberPickerProps {
 export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPickerProps) {
   const chat = ctx.chat
   const action = useAction()
+  const openNewAgent = useOpenNewAgent()
   const [query, setQuery] = useState("")
   const [overflow, setOverflow] = useState(0)
   if (!chat) return null
   const position = (id: string) => Math.max(0, ctx.agents.findIndex((a) => a.id === id))
   const members = chat.agentIds.flatMap((id) => ctx.agents.find((a) => a.id === id) ?? [])
   const names = members.map((a) => a.name).join(", ")
-  const reach = callable(ctx.agents, chat.projectId)
+  const reach = callable(ctx.agents, crewOf(ctx))
   const candidates = reach.filter((a) => !chat.agentIds.includes(a.id))
   const typed = candidates.length > SEARCH_AT ? query : ""
   const shown = candidates.filter((a) => matches(typed, a.name, [handleOf(a.name), a.title]))
@@ -52,7 +54,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
         ) : (
           members.map((a, i) => (
             <span key={a.id} className="pn-face-ring" style={{ marginLeft: i > 0 ? -6 : 0 }}>
-              <AgentFace color={a.color} position={position(a.id)} size={22} />
+              <AgentFace name={a.name} color={a.color} position={position(a.id)} size={22} />
             </span>
           ))
         )}
@@ -72,7 +74,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                       onSession(a.id)
                     }}
                   >
-                    <AgentFace color={a.color} position={position(a.id)} size={24} />
+                    <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
                     <span className="pn-stack-tight pn-grow">
                       <span className="pn-truncate">{a.name}</span>
                       <span className="pn-muted pn-truncate">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</span>
@@ -102,7 +104,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                   // The first one in also brings the chat its model.
                   onPress={() => void apply([...chat.agentIds, a.id], first ? { model: a.model, unpin: true } : {})}
                 >
-                  <AgentFace color={a.color} position={position(a.id)} size={24} />
+                  <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
                   <span className="pn-stack-tight pn-grow">
                     <span className="pn-truncate">{a.name}</span>
                     {a.title && <span className="pn-muted pn-truncate">{a.title}</span>}
@@ -110,6 +112,14 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                   <Plus size={14} aria-hidden />
                 </AriaButton>
               ))}
+              {/* Spec 042: a new agent made from here joins this channel (or this chat's project). */}
+              <AriaButton
+                className="pn-member-open pn-add-row"
+                onPress={() => (close(), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))}
+              >
+                <span className="pn-grow">{t("newAgent.create")}</span>
+                <Plus size={14} aria-hidden />
+              </AriaButton>
               <TeamRows chatId={chatId} ctx={ctx} onAdd={(ids, model, spill) => (setOverflow(spill), apply(ids, model ? { model, unpin: first } : {}))} />
               {overflow > 0 && <p className="pn-muted">{t("teams.overflow", { count: overflow })}</p>}
               {members.length === 0 && candidates.length === 0 && (
@@ -134,7 +144,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
 function TeamRows({ ctx, onAdd }: { chatId: string; ctx: ChatContext; onAdd: (ids: string[], model: string | undefined, overflow: number) => void }) {
   const chat = ctx.chat
   if (!chat) return null
-  const reach = callable(ctx.agents, chat.projectId).map((a) => a.id)
+  const reach = callable(ctx.agents, crewOf(ctx)).map((a) => a.id)
   const teams = teamsIn(ctx.teams, chat.projectId)
   if (teams.length === 0) return null
   return (

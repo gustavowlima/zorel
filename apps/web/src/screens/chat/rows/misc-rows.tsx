@@ -2,7 +2,7 @@
 // and its loading state, and the notes between messages.
 import { t } from "@zorel/i18n"
 import { Button, Collapse, EmptyState, Menu } from "@zorel/ui"
-import { Brain, MessageCircle, Sparkles } from "lucide-react"
+import { Brain, Sparkles } from "lucide-react"
 import { Loading } from "../../../components/loaded"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
@@ -48,18 +48,19 @@ export function MemoryRow({ memory }: { memory: Memory }) {
   const lead = memory.agentId ? t("memory.chipKept", { name: agentName(ctx.agents, memory.agentId) }) : t("memory.chipLearned")
   return (
     <div className="chat-memory">
-      <Brain size={16} strokeWidth={1.6} className="chat-tone-muted" aria-hidden />
-      <p>
-        <span className="chat-tone-muted">{lead} </span>
-        <span className="chat-tone-secondary">{memory.title.trim() ? memory.title : memory.text}</span>
-      </p>
-      <span className="chat-scope">{scopeLabel(memory.scope, ctx)}</span>
-      <Menu
-        trigger={<Button variant="ghost" size="sm" isDisabled={places.length === 0}>{t("memory.move")}</Button>}
-        items={places.map((scope) => ({ id: scope, label: `${t("memory.moveTo")} ${ownerName(scope, owners(ctx))}` }))}
-        onAction={(scope) => ctx.actions.moveMemory(memory.id, scope)}
-      />
-      <Button variant="ghost" size="sm" onPress={() => ctx.actions.forgetMemory(memory.id)}>{t("memory.undo")}</Button>
+      <span className="chat-memory-mark" aria-hidden><Brain size={14} strokeWidth={1.6} /></span>
+      <div className="chat-memory-text">
+        <span className="chat-memory-meta">{lead.replace(/:\s*$/, "")} · {scopeLabel(memory.scope, ctx)}</span>
+        <p>{memory.title.trim() ? memory.title : memory.text}</p>
+      </div>
+      <div className="chat-memory-actions">
+        <Menu
+          trigger={<Button variant="ghost" size="sm" isDisabled={places.length === 0}>{t("memory.move")}</Button>}
+          items={places.map((scope) => ({ id: scope, label: `${t("memory.moveTo")} ${ownerName(scope, owners(ctx))}` }))}
+          onAction={(scope) => ctx.actions.moveMemory(memory.id, scope)}
+        />
+        <Button variant="ghost" size="sm" onPress={() => ctx.actions.forgetMemory(memory.id)}>{t("memory.undo")}</Button>
+      </div>
     </div>
   )
 }
@@ -70,7 +71,7 @@ export function EmptyRow({ loaded }: { loaded: boolean }) {
   if (!loaded) return <Loading />
   return (
     <EmptyState
-      icon={MessageCircle}
+      scene="chat"
       title={t("chat.empty")}
       hint={(ctx.record?.agentIds.length ?? 0) > 1 ? `${t("chat.emptyHint")} ${t("team.mentionHint")}` : t("chat.emptyHint")}
     />

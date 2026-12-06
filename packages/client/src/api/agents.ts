@@ -8,6 +8,8 @@ import {
   AgentTeam,
   AgentVersion,
   Chat,
+  DraftAgentOutput,
+  type DraftAgentInput,
   FileSkill,
   McpServer,
   Memory,
@@ -24,7 +26,7 @@ import type { Client } from "../client.ts"
 /** What an edit sends: any of the profile's fields (the engine validates every one). */
 type AgentChanges = typeof AgentPatch.Type
 /** A new agent: the engine's defaults fill what is left out. `teamIds` joins it to those teams as it is made. */
-type NewAgentInput = { projectId: string | null; name: string; instructions: string; model: string } & Partial<
+type NewAgentInput = { name: string; instructions: string; model: string } & Partial<
   Omit<AgentChanges, "name" | "instructions" | "model" | "archived" | "monthlyTokens" | "replyTokens">
 > & { color?: string | null }
 type TeamInput = { name?: string; agentIds?: string[] }
@@ -39,9 +41,9 @@ export const agentsApi = (client: Client) => ({
   runs: (id: string) => client.get(`/api/agents/${id}/runs`, Schema.Array(AgentRun)),
   versions: (id: string) => client.get(`/api/agents/${id}/versions`, Schema.Array(AgentVersion)),
   restore: (id: string, n: number) => client.post(`/api/agents/${id}/versions/${n}/restore`, {}, Agent),
-  /** Zorel's direct chat that builds agents, in a project (null: every project). */
-  builder: (projectId: string | null, model: string) => client.post("/api/agents/builder", { projectId, model }, Chat),
-
+  /** Spec 042: a draft of new agents from the person's words. Stateless: send back `previous` and the fields the person
+   * edited as `locked` (the reply never changes those). Saves nothing; create with `create`. Fails with DraftFailed. */
+  draft: (input: DraftAgentInput) => client.post("/api/agents/draft", input, DraftAgentOutput),
   teams: () => client.get("/api/teams", Schema.Array(AgentTeam)),
   createTeam: (input: { projectId: string | null; name: string; agentIds: string[] }) => client.post("/api/teams", input, AgentTeam),
   updateTeam: (id: string, changes: TeamInput) => client.patch(`/api/teams/${id}`, changes, AgentTeam),
@@ -50,9 +52,9 @@ export const agentsApi = (client: Client) => ({
   // What the page reads around an agent.
   projects: () => client.get("/api/projects", Schema.Array(Project)),
   chats: () => client.get("/api/chats", Schema.Array(Chat)),
-  /** A chat with one agent ("Chat with"): in the agent's project, on its model. */
-  createChat: (agent: { id: string; projectId: string | null; model: string }) =>
-    client.post("/api/chats", { projectId: agent.projectId, agentIds: [agent.id], model: agent.model }, Chat),
+  /** A chat with one agent ("Chat with"): a channel of its own, on its model. */
+  createChat: (agent: { id: string; model: string }) =>
+    client.post("/api/chats", { projectId: null, agentIds: [agent.id], model: agent.model }, Chat),
   models: () => client.get("/api/models", Schema.Array(ModelInfo)),
   accounts: () => client.get("/api/accounts", Schema.Array(ProviderAccount)),
   connectors: () => client.get("/api/mcp", Schema.Array(McpServer)),

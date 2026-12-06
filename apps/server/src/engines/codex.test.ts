@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { Access } from "@zorel/contracts"
 import type { EngineEvent } from "#server/engines.ts"
 import { openCodexSession, sandboxFor } from "#server/engines/codex.ts"
+import { reachOf } from "./fs-scope.ts"
 import type { EngineSession } from "#server/engines/session.ts"
 
 const fake = join(import.meta.dir, "fixtures", "fake-codex-app-server.ts")
@@ -12,7 +13,7 @@ const open = (env?: string, over: { access?: Access; approve?: () => Promise<boo
   if (env) process.env.FAKE_CODEX = env
   else delete process.env.FAKE_CODEX
   const s = openCodexSession({
-    model: "codex-cli/default", system: "S", cwd: join(tmpdir(), "zorel-codex-test"), home: join(tmpdir(), "zorel-codex-home"), web: false,
+    model: "codex-cli/default", system: "S", cwd: join(tmpdir(), "zorel-codex-test"), reach: reachOf(join(tmpdir(), "zorel-codex-data"), "c", undefined), home: join(tmpdir(), "zorel-codex-home"), web: false,
     gatewayUrl: "http://127.0.0.1:9/mcp", access: over.access ?? "ask", approve: over.approve ?? (async () => false), command: [process.execPath, fake]
   })
   if (typeof s === "string") throw new Error(s)

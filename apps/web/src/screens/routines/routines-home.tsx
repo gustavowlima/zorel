@@ -2,7 +2,7 @@
 import { read, write } from "../../platform/local-store"
 import { Button, EmptyState, Segmented, Skeleton } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { AlarmClock, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -41,7 +41,7 @@ export function RoutinesHome() {
       {header}
       {list ? (
         around.routines.length === 0 ? (
-          <EmptyState icon={AlarmClock} title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="secondary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
+          <EmptyState scene="agenda" title={t("routines.emptyTitle")} hint={t("routines.emptyHint")} action={<Button variant="secondary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>} />
         ) : (
           <AgendaList around={around} error={acts.error} acts={{ run: (id) => void acts.run(id), toggle: (id, on) => void acts.toggle(id, on), history: (id) => setSheet({ id }), askDelete: setDeleting }} />
         )

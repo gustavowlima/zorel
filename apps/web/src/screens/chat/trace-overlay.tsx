@@ -181,7 +181,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
                   <button type="button" className="chat-trace-agent" aria-expanded={!isFolded} onClick={() => setFolded((f) => { const n = new Set(f); if (!n.delete(ti)) n.add(ti); return n })}>
                     <span className="chat-trace-label">
                       {isFolded ? <ChevronRight size={13} strokeWidth={1.6} aria-hidden /> : <ChevronDown size={13} strokeWidth={1.6} aria-hidden />}
-                      <AgentFace color={tone.color} position={tone.position} size={20} />
+                      <AgentFace name={tone.name} color={tone.color} position={tone.position} size={20} />
                       <span>
                         <strong>{name(turn.agentId)}</strong>
                         <span className="chat-small chat-tone-muted">{model ? `${why} · ${modelName(model, ctx.models)}` : why}</span>
@@ -229,7 +229,7 @@ export function TraceOverlay({ turnId, onClose }: { turnId: string; onClose: () 
     <Dialog title={t("chat.trace.title")} isOpen onClose={onClose} width={1120}>
       {body}
       <div className="zr-dialog-actions">
-        <Button variant="ghost" onPress={onClose}>{t("chat.trace.close")}</Button>
+        <Button onPress={onClose}>{t("chat.trace.close")}</Button>
       </div>
     </Dialog>
   )

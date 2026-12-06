@@ -1,0 +1,17 @@
+/* Artefatos list: layout only; the look is tokens and @zorel/ui. */
+.art-screen { display: flex; flex: 1; min-height: 0; min-width: 0; height: 100%; }
+.art-main { position: relative; display: flex; flex-direction: column; gap: 16px; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 16px var(--page-pad, 16px); }
+.art-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.art-groups { display: flex; flex-direction: column; gap: 24px; min-height: 120px; }
+.art-group { display: flex; flex-direction: column; gap: 10px; }
+.art-heading { margin: 0; font-size: var(--text-small); line-height: var(--leading-small); font-weight: 500; color: var(--color-text-muted); }
+.art-rows { list-style: none; margin: 0; padding: 0; }
+.art-rows .art-heading { padding: 12px 12px 4px; }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.art-thumb { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--color-text-dim); }
+.art-thumb-img { width: 100%; height: 100%; object-fit: cover; }
+.art-panel { flex: 0 0 min(560px, 55%); min-width: 360px; border-left: 1px solid var(--color-border); background: var(--color-bg-surface); display: flex; flex-direction: column; min-height: 0; }
+
+/* Dropping files on the list: a dashed edge and a hint, nothing moves. */
+.art-main[data-dropping] { outline: 1px dashed var(--color-accent); outline-offset: -4px; }
+.art-drop-hint { position: absolute; inset: auto 0 var(--space-6) 0; text-align: center; pointer-events: none; color: var(--color-text-muted); }

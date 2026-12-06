@@ -85,8 +85,23 @@ test("the reasoning level shows for Claude and Codex and changes the choice", ()
   const changed = vi.fn()
   render(<ModelPickerView value={defaultChoice()} models={models} accounts={accounts} onChange={changed} />)
   open()
-  fireEvent.click(screen.getByTestId("model-effort-high"))
+  const slider = screen.getByRole("slider", { name: "Reasoning" }) as HTMLInputElement
+  expect(slider.getAttribute("aria-valuetext")).toBe("Default")
+  fireEvent.change(slider, { target: { value: "3" } })
   expect(changed).toHaveBeenCalledWith({ ...defaultChoice(), effort: "high" })
+  fireEvent.change(slider, { target: { value: "4" } })
+  expect(changed).toHaveBeenLastCalledWith({ ...defaultChoice(), effort: "max" })
+})
+
+test("the slider shows the chosen level and the first stop clears the effort", () => {
+  const changed = vi.fn()
+  render(<ModelPickerView value={{ ...defaultChoice(), effort: "medium" }} models={models} accounts={accounts} onChange={changed} />)
+  open()
+  const slider = screen.getByRole("slider") as HTMLInputElement
+  expect(slider.value).toBe("2")
+  expect(slider.getAttribute("aria-valuetext")).toBe("Medium")
+  fireEvent.change(slider, { target: { value: "0" } })
+  expect(changed).toHaveBeenLastCalledWith({ ...defaultChoice(), effort: null })
 })
 
 test("a search lists models across providers and offers any typed id; Escape closes", () => {

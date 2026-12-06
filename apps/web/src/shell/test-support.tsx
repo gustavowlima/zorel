@@ -5,7 +5,7 @@ import { ShellContext, type ShellData } from "./store"
 import type { Agent, Approval, Chat, ChatStatus, Project, Task, Team } from "./types"
 
 export const agent = (id: string, name: string, over: Partial<Agent> = {}) =>
-  ({ id, name, title: "", model: `claude-cli/${id}`, projectId: null, archivedAt: null, color: null, ...over }) as unknown as Agent
+  ({ id, name, title: "", model: `claude-cli/${id}`, archivedAt: null, color: null, ...over }) as unknown as Agent
 export const chat = (id: string, title: string, over: Partial<Chat> = {}) =>
   ({ id, title, projectId: null, parentId: null, agentIds: [], model: "claude-cli/sonnet", position: null, lastAt: null, createdAt: 1, ...over }) as unknown as Chat
 export const project = (id: string, name: string) => ({ id, name, agentIds: [], teamIds: [] }) as unknown as Project

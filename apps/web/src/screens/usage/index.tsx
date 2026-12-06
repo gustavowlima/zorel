@@ -3,71 +3,20 @@
 // the range (this month, 7 or 30 days; a select when the page is narrow). The page, top to bottom, 40 px between sections:
 // the hero (the total and the days as lines), by agent, subscriptions, by model beside by project, the most expensive
 // replies. Subscriptions show the API equivalent, not a charge.
-import type { Agent, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { BarChart3 } from "lucide-react"
-import { Button, Card, EmptyState, Segmented, Select, Skeleton } from "@zorel/ui"
+import { Button, Card, EmptyState, Page, Segmented, Select, Skeleton } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
 import { useResource } from "../../state/resource"
 import { AccountSheet } from "./account-sheet"
+import { loadUsage, rangeLabel, useNarrow } from "./load"
 import { Hero } from "./hero"
 import { agentOf, type Lookup, type Metric, type TopTurn } from "./model"
 import { ByAgent, ByModel, ByProject, Subscriptions, TopTurns } from "./sections"
 import { DAY, RANGES, scoped, startOf, type Range , type UsageRow } from "./rules"
 import "./usage.css"
-
-/** Below this content width the hero stacks and the tables drop their secondary columns (the GPUI client's PAGE_W). */
-const NARROW_W = 760
-
-interface UsageData {
-  rows: UsageRow[]
-  top: TopTurn[]
-  history: UsageSample[]
-  accounts: ProviderAccount[]
-  agents: Agent[]
-  models: ModelInfo[]
-  projects: Project[]
-}
-
-/** A list the page can do without: a failure is logged and the list reads as empty (the days are what the page is for). */
-const optional = <T,>(name: string, load: Promise<readonly T[]>): Promise<readonly T[]> =>
-  load.catch((error: unknown) => {
-    console.error(`usage: ${name}`, error)
-    return []
-  })
-
-async function loadUsage(range: Range): Promise<UsageData> {
-  const since = startOf(range, Date.now())
-  const [rows, top, history, accounts, agents, models, projects] = await Promise.all([
-    engine.usage.days(),
-    optional("top", engine.usage.top(since)),
-    optional("history", engine.usage.history()),
-    optional("accounts", engine.usage.accounts()),
-    optional("agents", engine.usage.agents()),
-    optional("models", engine.usage.models()),
-    optional("projects", engine.usage.projects())
-  ])
-  return { rows: [...rows], top: [...top], history: [...history], accounts: [...accounts], agents: [...agents], models: [...models], projects: [...projects] }
-}
-
-/** Whether the page's own column is narrower than NARROW_W (unmeasured, as in a test, it reads as wide). */
-function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [narrow, setNarrow] = useState(false)
-  useEffect(() => {
-    const node = ref.current
-    if (!node || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0
-      if (width > 0) setNarrow(width < NARROW_W)
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [ref])
-  return narrow
-}
 
 export default function Usage() {
   const [metric, setMetric] = useState<Metric>("cost")
@@ -162,7 +111,7 @@ export default function Usage() {
       <>
         {turns === 0 ? (
           <>
-            <Card className="zr-usage-empty"><EmptyState icon={BarChart3} title={t("usage.empty")} /></Card>
+            <Card className="zr-usage-empty"><EmptyState scene="usage" title={t("usage.empty")} /></Card>
             {subscriptions}
           </>
         ) : (
@@ -194,12 +143,11 @@ export default function Usage() {
   }
 
   return (
-    <section ref={page} className={`zr-usage${narrow ? " zr-usage-narrow" : ""}`} aria-label={t("usage.title")}>
+    <Page ref={page} className={`zr-usage${narrow ? " zr-usage-narrow" : ""}`} aria-label={t("usage.title")}>
       {/* Title and strip in the top bar, as in the design (which drops the subtitle). */}
       <TopBar title={t("usage.title")}>{strip}</TopBar>
       {body}
-    </section>
+    </Page>
   )
 }
 
-const rangeLabel = (range: Range): string => (range === "month" ? t("usage.thisMonth") : t("usage.rangeDays", { count: Number(range) }))

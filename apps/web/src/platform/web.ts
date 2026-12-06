@@ -12,6 +12,8 @@ const FEATURES: Record<Feature, boolean> = {
   updates: false,
   places: false,
   teamPairing: false,
+  // The phone link is started by the desktop app; a browser cannot pair a phone.
+  phoneLink: false,
   folderPicker: false,
   tray: false,
   notifySettingsPage: false
@@ -107,6 +109,13 @@ const bytesOf = (raw: Uint8Array | undefined) => {
   return raw as BodyInit
 }
 
+function uploadTarget(headers: Record<string, string>): string {
+  const path = headers["x-upload-path"]
+  if (path === undefined) return `/api/chats/${encodeURIComponent(headers["x-chat-id"] ?? "")}/attachments`
+  if (path.split("?")[0] !== "/api/artifacts/upload") throw new Error(`not an upload path: ${path}`)
+  return path
+}
+
 const COMMANDS: Record<string, Command> = {
   // The engine: the page's own origin.
   engine_base: async ({ options }) => options.origin ?? location.origin,
@@ -116,9 +125,10 @@ const COMMANDS: Record<string, Command> = {
     streams.get(a.id as number)?.()
     streams.delete(a.id as number)
   },
+  // A chat attachment (`x-chat-id`) or an artifact (`x-upload-path`: only the artifacts upload route, like the desktop shell).
   engine_upload: async ({ t }, _a, { body, headers = {} }) => {
-    const chat = encodeURIComponent(headers["x-chat-id"] ?? "")
-    const response = await t.raw("POST", `/api/chats/${chat}/attachments`, {
+    const target = uploadTarget(headers)
+    const response = await t.raw("POST", target, {
       body: bytesOf(body),
       headers: { "content-type": headers["x-file-type"] ?? "application/octet-stream", "x-file-name": headers["x-file-name"] ?? "file" }
     })
@@ -174,8 +184,14 @@ const COMMANDS: Record<string, Command> = {
     return { status: "staged", projects: counts.projects ?? 0, chats: counts.chats ?? 0 }
   },
 
-  // The web is always a team server's page, and it holds no device key.
-  is_team_server: async () => true,
+  // The engine says whether it is a team server: `/api/server` answers `mode: "server"`; a local engine has no such route.
+  is_team_server: async ({ t }) => {
+    const response = await t.raw("GET", "/api/server").catch(() => null)
+    if (!response?.ok) return false
+    const info = (await response.json().catch(() => null)) as { mode?: string } | null
+    return info?.mode === "server"
+  },
+  // The web holds no device key, so it cannot pair anything itself.
   team_device: async () => null,
   team_pairing: unsupported("pairing from the browser (it holds no device key)"),
   places_check_server: unsupported("places"),

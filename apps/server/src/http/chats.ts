@@ -71,9 +71,6 @@ const ChatCore = Effect.gen(function* () {
         const chat = yield* store.chat(params.id)
         if (!chat || (payload.agentIds && !(yield* validAgents(store, payload.agentIds, chat.projectId)))) return yield* notFound()
         if (payload.agentIds?.length === 0) return yield* new ChatNeedsAgentError()
-        // Zorel talks to its own chat: it is never added to another chat's crew (out of reach, like any agent not offered).
-        const zorelIds = new Set((yield* store.agents()).filter((a) => a.builtin === "zorel").map((a) => a.id))
-        if (payload.agentIds?.some((id) => zorelIds.has(id) && !chat.agentIds.includes(id))) return yield* notFound()
         // Picking a model (or its account) pins the chat to it; "Automatic" (modelPinned: false) unpins it and gives the
         // chat its leader's model and account back, which the chat's own work (summary, memory, context meter) uses.
         const pinned = pinnedAfter(payload)

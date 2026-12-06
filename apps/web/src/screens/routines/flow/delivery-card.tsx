@@ -32,7 +32,7 @@ export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
   const agent = ed.agentRow
   const own = new Set(ed.routinesList.map((r) => r.chatId))
   const chats = ed.chats.filter((c) => !own.has(c.id)).sort((a, b) => b.at - a.at)
-  const fits = (scope: string) => scope === "user" || (!!agent && (scope === `agent:${agent.id}` || (agent.projectId !== null && scope === `project:${agent.projectId}`)))
+  const fits = (scope: string) => scope === "user" || (!!agent && (scope === `agent:${agent.id}` || ed.homes.some((h) => scope === `project:${h}`)))
   const pages = ed.pages.filter((p) => fits(p.scope))
   const out = outside(g)
   const summary = [tk(`routines.tell.${d.tell}`), d.channels.map((c) => tk(`routines.channels.${c}`)).join(", ")].filter(Boolean).join(" · ")

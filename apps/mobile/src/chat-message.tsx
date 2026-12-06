@@ -77,7 +77,7 @@ function Shell({ agentId, agents, at, working = false, children }: { agentId: st
     <View style={styles.reply}>
       <View style={[styles.line, { backgroundColor: hueOf(agentId, agents) }]} />
       <View style={styles.head}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={working ? "working" : "idle"} />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={working ? "working" : "idle"} />
         <T kind="body" strong="medium" numberOfLines={1} style={styles.name}>
           {agent?.name ?? t("common.assistant")}
         </T>

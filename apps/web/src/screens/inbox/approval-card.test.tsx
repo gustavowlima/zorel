@@ -46,16 +46,35 @@ test("a command shows on one line, anything else opens its arguments", () => {
 test("a question is answered by an option or by typing; an empty answer cannot be sent; Skip denies", () => {
   const q = approval("q", { kind: "question", summary: "Which folder?", args: '{"options":["src","docs"]}' })
   const onDecide = show(q)
-  expect(screen.getByText("Ana asks you")).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "docs" }))
-  expect(onDecide).toHaveBeenLastCalledWith("q", "approved", "docs")
+  expect(screen.getByRole("region", { name: "Ana asks you" })).toBeTruthy()
   const send = screen.getByRole("button", { name: "Send" })
   expect((send as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole("radio", { name: "docs" }))
+  expect((screen.getByRole("radio", { name: "docs" }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(send)
+  expect(onDecide).toHaveBeenLastCalledWith("q", "approved", "docs")
   fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "  lib  " } })
   fireEvent.click(screen.getByRole("button", { name: "Send" }))
   expect(onDecide).toHaveBeenLastCalledWith("q", "approved", "lib")
   fireEvent.click(screen.getByRole("button", { name: "Skip" }))
   expect(onDecide).toHaveBeenLastCalledWith("q", "denied")
+})
+
+test("a question's options are one native radio group (one Tab stop, the arrows move the choice)", () => {
+  show(approval("q", { kind: "question", summary: "Which folder?", args: '{"options":["src","docs"]}' }))
+  const [src, docs] = screen.getAllByRole("radio") as HTMLInputElement[]
+  expect([src!.type, src!.name === docs!.name && src!.name !== ""]).toEqual(["radio", true])
+})
+
+test("a question's draft can live with the caller: it comes back after the card is unmounted", () => {
+  const q = approval("q", { kind: "question", summary: "Which folder?", args: '{"options":["src","docs"]}' })
+  const onDraft = vi.fn()
+  const { unmount } = render(<Shell data={data}><ApprovalCard approval={q} onDecide={vi.fn()} draft={{ picked: null, typed: "" }} onDraft={onDraft} /></Shell>)
+  fireEvent.click(screen.getByRole("radio", { name: "docs" }))
+  expect(onDraft).toHaveBeenLastCalledWith({ picked: "docs", typed: "" })
+  unmount()
+  render(<Shell data={data}><ApprovalCard approval={q} onDecide={vi.fn()} draft={{ picked: null, typed: "my own" }} onDraft={onDraft} /></Shell>)
+  expect((screen.getByLabelText("Your answer") as HTMLInputElement).value).toBe("my own")
 })
 
 test("an Ask me step is edited first, then approved with its text", () => {

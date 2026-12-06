@@ -1,0 +1,14 @@
+{
+  "name": "@zorel/sheet-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./preview": "./src/preview.ts",
+    "./yjs": "./src/yjs.ts"
+  },
+  "dependencies": {
+    "@zorel/contracts": "workspace:*",
+    "yjs": "13.6.33"
+  }
+}

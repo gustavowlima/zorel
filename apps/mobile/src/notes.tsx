@@ -20,7 +20,7 @@ const MEMORY_LINES = 3
 
 function SmallFace({ id, agents }: { id: string; agents: ReadonlyArray<Agent> }) {
   const agent = agents.find((a) => a.id === id)
-  return <Face tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
+  return <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
 }
 
 export function NoteLineView({ line }: { line: NoteLine }) {

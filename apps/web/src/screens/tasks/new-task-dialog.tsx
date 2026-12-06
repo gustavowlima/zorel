@@ -6,6 +6,7 @@ import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, PillSelect, Switch } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
+import { useShortcut } from "../../shell/shortcuts"
 import { callable, defaultAgent, newTask, type NewTaskProblem, type TaskPlace } from "./rules"
 import { Face } from "./task-row"
 import type { Agent, Chat, Project, Task } from "./types"
@@ -23,13 +24,18 @@ export function placeOf(id: string): TaskPlace | null {
   return (kind === "chat" || kind === "project") && rest.length > 0 ? { kind, id: rest.join(":") } : null
 }
 
-/** The project a place answers in: a channel's, or the project itself. */
-const projectOf = (chats: readonly Chat[], place: TaskPlace | null): string | null =>
-  place === null ? null : place.kind === "project" ? place.id : (chats.find((c) => c.id === place.id)?.projectId ?? null)
+/** Who is placed where the task goes (spec 041): a channel's members and its project's crew, or the project's crew. */
+function placedIn(chats: readonly Chat[], projects: readonly Project[], place: TaskPlace | null): string[] | null {
+  if (place === null) return null
+  const crew = (id: string | null) => projects.find((p) => p.id === id)?.agentIds ?? []
+  if (place.kind === "project") return [...crew(place.id)]
+  const chat = chats.find((c) => c.id === place.id)
+  return [...(chat?.agentIds ?? []), ...crew(chat?.projectId ?? null)]
+}
 
 /** The agent the place starts with, keeping the one chosen when it can still answer there. */
-function agentFor(agents: readonly Agent[], chats: readonly Chat[], place: TaskPlace | null, kept: string | null): string | null {
-  const ids = callable(agents, projectOf(chats, place)).map((a) => a.id)
+function agentFor(agents: readonly Agent[], chats: readonly Chat[], projects: readonly Project[], place: TaskPlace | null, kept: string | null): string | null {
+  const ids = callable(agents, placedIn(chats, projects, place)).map((a) => a.id)
   if (kept && ids.includes(kept)) return kept
   const channel = place?.kind === "chat" ? (chats.find((c) => c.id === place.id) ?? null) : null
   return defaultAgent(channel, chats, ids)
@@ -52,7 +58,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
   const [title, setTitle] = useState("")
   const [detail, setDetail] = useState("")
   const [place, setPlace] = useState<TaskPlace | null>(first)
-  const [agent, setAgent] = useState<string | null>(() => agentFor(agents, chats, first, null))
+  const [agent, setAgent] = useState<string | null>(() => agentFor(agents, chats, projects, first, null))
   const [start, setStart] = useState(startFirst)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -61,7 +67,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
     ...chats.filter((c) => c.parentId === null).map((c) => ({ id: placeId({ kind: "chat", id: c.id }), label: `# ${chatTitle(c)}`, group: t("tasks.new.whereChannels") })),
     ...projects.map((p) => ({ id: placeId({ kind: "project", id: p.id }), label: p.name, group: t("tasks.new.whereProjects") }))
   ]
-  const choices = callable(agents, projectOf(chats, place))
+  const choices = callable(agents, placedIn(chats, projects, place))
 
   const send = () => {
     if (busy) return
@@ -82,6 +88,10 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
       })
   }
 
+  // Mod+Enter sends from any field (the detail keeps a plain Enter for its new line). The dialog is modal and mounted only
+  // while open, so the document-wide shortcut fires only where the focus is trapped.
+  useShortcut("submit", send)
+
   return (
     <Dialog title={t("tasks.new.button")} isOpen onClose={onClose}>
       <form
@@ -89,13 +99,6 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
         onSubmit={(event) => {
           event.preventDefault()
           send()
-        }}
-        // Ctrl/Cmd+Enter sends from any field (the detail keeps a plain Enter for its new line).
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault()
-            send()
-          }
         }}
       >
         <Field label={t("tasks.new.titleField")} placeholder={t("tasks.new.titlePlaceholder")} value={title} onChange={setTitle} autoFocus />
@@ -110,7 +113,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
             onChange={(id) => {
               const next = placeOf(id)
               setPlace(next)
-              setAgent((kept) => agentFor(agents, chats, next, kept))
+              setAgent((kept) => agentFor(agents, chats, projects, next, kept))
             }}
             placeholder={t("select.choose")}
           />

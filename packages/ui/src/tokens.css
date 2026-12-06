@@ -1,8 +1,6 @@
 /* The design tokens (dark only). Brought from the GPUI client's palette when it was retired (spec 036); this file is the source now. */
 :root {
   color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-strong) transparent;
   --color-eye: rgba(11, 12, 16, 1);
   --color-bg-frame: rgba(0, 0, 0, 1);
   --color-bg-glass: rgba(0, 0, 0, 1);
@@ -26,6 +24,9 @@
   --color-bg-code: rgba(255, 255, 255, 0.05);
   --color-border: rgba(255, 255, 255, 0.09);
   --color-border-strong: rgba(255, 255, 255, 0.14);
+  /* Scrollbar thumb: faint at rest, a step brighter while its scroll area is hovered (styles.css). */
+  --color-scrollbar: rgba(255, 255, 255, 0.12);
+  --color-scrollbar-hover: rgba(255, 255, 255, 0.26);
   --color-select: rgba(255, 255, 255, 0.08);
   --color-select-line: rgba(255, 255, 255, 0.09);
   --color-text: rgba(255, 255, 255, 1);
@@ -49,12 +50,21 @@
   --color-diff-add: rgba(48, 209, 88, 0.1);
   --color-diff-del: rgba(255, 69, 58, 0.1);
   --color-on-accent: rgba(255, 255, 255, 1);
+  /* Illustration scale (the EmptyState scenes, empty-scenes.tsx): flat surfaces and strokes a step apart, and the light tones of a paper sheet. */
+  --color-illus-1: rgba(21, 21, 23, 1);
+  --color-illus-2: rgba(27, 27, 30, 1);
+  --color-illus-3: rgba(37, 37, 40, 1);
+  --color-illus-line-1: rgba(59, 59, 65, 1);
+  --color-illus-line-2: rgba(86, 86, 94, 1);
+  --color-illus-sheet: rgba(169, 169, 177, 1);
+  --color-illus-sheet-1: rgba(112, 112, 122, 1);
+  --color-illus-sheet-2: rgba(140, 140, 150, 1);
+  --color-illus-prong: rgba(163, 163, 171, 1);
   --color-bg-float: rgba(17, 17, 18, 1);
   --color-highlight: rgba(255, 255, 255, 0);
   --color-top-light: rgba(255, 255, 255, 0);
   --color-overlay: rgba(0, 0, 0, 0.6);
   --color-provider-anthropic: rgba(217, 119, 87, 1);
-  --color-focus: rgba(122, 169, 255, 0.72);
   --color-agent-1: rgba(157, 107, 245, 1);
   --color-agent-2: rgba(20, 184, 166, 1);
   --color-agent-3: rgba(240, 71, 154, 1);
@@ -105,8 +115,8 @@
   --radius-dialog: 24px;
   --radius-menu: 14px;
   --page-pad: 24px; /* the side space of every screen's content */
-  --page-w: 760px; /* the one content column: lists, forms, reading pages */
-  --page-w-wide: 880px; /* a page with tables or a second column */
+  --chat-w: 980px; /* the conversation's column: wider than Home's, so replies, code and tables breathe */
+  --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
   --dur-fast: 120ms; /* press, hover */
   --dur: 180ms; /* enter, leave */
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);

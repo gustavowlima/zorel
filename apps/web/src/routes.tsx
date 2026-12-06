@@ -19,6 +19,7 @@ export const routes: AppRoute[] = [
   { path: "agents/*", nav: "agents.title", Component: lazy(() => import("./screens/agents")) },
   { path: "memory/*", nav: "memory.title", Component: lazy(() => import("./screens/memory")) },
   { path: "projects/*", nav: "nav.projects", Component: lazy(() => import("./screens/projects")) },
+  { path: "artifacts/*", nav: "nav.artifacts", Component: lazy(() => import("./screens/artifacts")) },
   { path: "usage", nav: "usage.title", Component: lazy(() => import("./screens/usage")) },
   { path: "settings/*", nav: "settings.title", Component: lazy(() => import("./screens/settings")) },
   { path: "chat/:chatId", Component: lazy(() => import("./screens/chat")) },

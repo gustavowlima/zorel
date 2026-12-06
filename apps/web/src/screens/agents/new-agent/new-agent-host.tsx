@@ -1,0 +1,41 @@
+// Where the New agent modal opens (spec 042): on any screen, in place, from `?newAgent=` on the current address. The value is
+// the place it was opened from ("project:<id>", "chat:<id>") or "1" (no place). Closing takes the parameter away.
+import { useSearchParams } from "react-router"
+import { chatTitle } from "../../../shell/labels"
+import { useShell } from "../../../shell/store"
+import { NewAgentDialog, type Place } from "./new-agent-dialog.tsx"
+
+const PARAM = "newAgent"
+type PlaceRef = { kind: Place["kind"]; id: string }
+
+const valueOf = (place?: PlaceRef | null) => (place ? `${place.kind}:${place.id}` : "1")
+
+/** The address that opens the modal on the Agents page (palette, onboarding). */
+export const newAgentHref = (place?: PlaceRef | null) => `/agents?${PARAM}=${encodeURIComponent(valueOf(place))}`
+
+/** Opens the modal over the current screen. */
+export function useOpenNewAgent() {
+  const [params, setParams] = useSearchParams()
+  return (place?: PlaceRef | null) => {
+    const next = new URLSearchParams(params)
+    next.set(PARAM, valueOf(place))
+    setParams(next)
+  }
+}
+
+export function NewAgentHost() {
+  const [params, setParams] = useSearchParams()
+  const { chats, projects } = useShell()
+  const raw = params.get(PARAM)
+  if (raw === null) return null
+  const [kind, id = ""] = raw.split(/:(.*)/s)
+  const chat = kind === "chat" ? chats.find((c) => c.id === id) : undefined
+  const project = kind === "project" ? projects.find((p) => p.id === id) : undefined
+  const place: Place | null = chat ? { kind: "chat", id, name: `# ${chatTitle(chat)}` } : project ? { kind: "project", id, name: project.name } : null
+  const close = () => {
+    const next = new URLSearchParams(params)
+    next.delete(PARAM)
+    setParams(next, { replace: true })
+  }
+  return <NewAgentDialog key={raw} place={place} onClose={close} />
+}

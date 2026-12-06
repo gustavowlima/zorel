@@ -12,6 +12,7 @@ import { Button } from "@zorel/ui"
 import { HUES } from "@zorel/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
+import { newAgentHref } from "../agents/new-agent/new-agent-host"
 import { engine } from "../../engine"
 import { AskStep, type FirstAgent } from "./ask-step"
 import { Footer, Island } from "./chrome"
@@ -86,7 +87,6 @@ export default function Onboarding() {
       const project = folder === "" ? null : await engine.onboarding.createProject({ name: folderName(folder), brief: "", path: folder })
       const chosen = template ?? GENERAL
       const agent = await engine.onboarding.createAgent({
-        projectId: project?.id ?? null,
         name: first.name.trim() || chosen.name,
         title: t(`firstRun.agents.${chosen.key}.role` as "firstRun.agents.code.role"),
         description: "",
@@ -99,6 +99,9 @@ export default function Onboarding() {
         // The hue it was drawn in here, so Home and every other screen show the same agent.
         color: HUES[first.hue ?? chosen.tone] ?? null
       })
+      // Spec 041: an agent works only where it was added; the first one joins the first project's crew. Without a
+      // project, the first message on Home opens a channel with it.
+      if (project) await engine.projects.update(project.id, { agentIds: [agent.id] })
       if (suggestions !== null) {
         try {
           await engine.onboarding.setSuggestions(suggestions)
@@ -209,7 +212,7 @@ export default function Onboarding() {
       <div className="zr-onb" data-dir="1">
         <OrbitBackdrop step="ready" />
         <Island at={STEPS.length} ready />
-        <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}${wish.trim() === "" ? "" : `&draft=${encodeURIComponent(wish.trim())}`}`)} onMore={() => navigate("/agents/builder")} />
+        <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}${wish.trim() === "" ? "" : `&draft=${encodeURIComponent(wish.trim())}`}`)} onMore={() => navigate(newAgentHref())} />
       </div>
     )
   }

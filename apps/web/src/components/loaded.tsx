@@ -1,6 +1,7 @@
 // How every screen draws a `useResource` that is not ready: loading, failed (with Try again), or the data.
 import { t } from "@zorel/i18n"
-import { Button, Note, Skeleton } from "@zorel/ui"
+import { isStatusLine } from "@zorel/client"
+import { Button, EmptyState, Skeleton } from "@zorel/ui"
 import type { ReactNode } from "react"
 import type { Resource } from "../state/resource"
 
@@ -14,17 +15,18 @@ export function Loading({ label = t("common.loading"), children }: { label?: str
   )
 }
 
-/** The read failed: what happened (`text`), a quiet `detail`, and a way to ask again. */
+/** The read failed: the offline scene, what happened (`text`), a quiet `detail`
+ * (the engine's reason; a bare HTTP status line is left out), and a way to ask again. */
 export function Failed({ onRetry, text = t("common.loadFailed"), detail }: { onRetry?: () => void; text?: string; detail?: string }) {
+  const reason = detail && !isStatusLine(detail) ? detail : undefined
   return (
-    <div className="zr-load-failed">
-      <Note tone="danger">{text}</Note>
-      {detail ? <p className="zr-load-detail">{detail}</p> : null}
-      {onRetry && (
-        <Button variant="secondary" size="sm" onPress={onRetry}>
-          {t("common.retry")}
-        </Button>
-      )}
+    <div className="zr-load-failed" role="alert">
+      <EmptyState
+        scene="offline"
+        title={text}
+        {...(reason ? { hint: reason } : {})}
+        action={onRetry ? <Button variant="secondary" size="sm" onPress={onRetry}>{t("common.retry")}</Button> : undefined}
+      />
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 const engine = vi.hoisted(() => ({
   routines: { list: vi.fn(), servers: vi.fn(), waitingChats: vi.fn(), time: vi.fn(), pages: vi.fn(), chats: vi.fn(), flow: vi.fn(), saveFlow: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() },
   agents: { list: vi.fn() },
+  projects: { list: vi.fn(async () => []) },
   changes: () => () => {}
 }))
 vi.mock("../../../engine", () => ({ engine }))

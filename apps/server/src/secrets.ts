@@ -14,6 +14,7 @@ import { GOOGLE_CLIENT_KEY, googleKey } from "./google.ts"
 const SERVICE = "dev.zorel.app"
 const LEGACY_SERVICE = "dev.zero.app" // before the rename to Zorel: read once, copied to SERVICE
 export const API_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN"] as const // the last: the Telegram channel (telegram.ts)
+export const ARTIFACTS_S3_KEY = "artifacts-s3-credentials" // the admin's S3 credentials for artifact storage (artifacts/storage.ts), one JSON value
 export const BROWSER_KEY = "browser-state-key" // the key the agents' saved browser logins are sealed with (browser.ts)
 
 export interface SecretStore {
@@ -29,7 +30,7 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Effect.gen(function* () {
       const store = yield* Store
       const servers = yield* store.mcpServers()
-      const names = [...API_KEYS, BROWSER_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
+      const names = [...API_KEYS, BROWSER_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
       return yield* Effect.promise(async () => {
         const cache = new Map<string, string>()
         await Promise.all(

@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Stream } from "effect"
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { acpRun, commandFor, gitCommonDir, kindOf, lineOfLocations, opencodeEnv, permission, writableRoots } from "./acp.ts"
+import { acpConfinement, acpRun, bwrapArgs, commandFor, kindOf, lineOfLocations, opencodeEnv, permission, seatbeltProfile } from "./acp.ts"
+import { confinement, gitCommonDir, reachOf, real, within } from "./fs-scope.ts"
+
+const REACH = reachOf(join(tmpdir(), "zorel-acp-data"), "c", undefined)
+// Each later path must never be a folder holding an earlier one: applied in order (Seatbelt's last match, bubblewrap's
+// mounts), the narrowest rule wins.
+const inOrder = (paths: ReadonlyArray<string>) => paths.every((p, i) => paths.slice(i + 1).every((later) => later === p || !within(later, p)))
 
 test("a tool call's line: the first location that gives one; none when no location has a line", () => {
   expect(lineOfLocations([{ path: "/w/a.ts" }, { path: "/w/b.ts", line: 42 }, { path: "/w/c.ts", line: 7 }])).toEqual({ line: 42 })
@@ -25,7 +31,7 @@ describe("acp", () => {
 
 describe("acp confinement", () => {
   test("full runs as is; others run in bubblewrap on Linux, and are refused where there's no sandbox", () => {
-    const t = { args: ["acp"], access: "full" as const, cwd: "/tmp", state: [] }
+    const t = { args: ["acp"], access: "full" as const, cwd: "/tmp", state: [], reach: REACH }
     expect(commandFor("/bin/oc", t, "linux", null)).toEqual(["/bin/oc", "acp"])
     expect(commandFor("/bin/oc", { ...t, access: "workspace" }, "linux", null)).toBeUndefined() // bwrap not installed
     expect(commandFor("/bin/oc", { ...t, access: "workspace" }, "win32", null)).toBeUndefined()
@@ -33,14 +39,119 @@ describe("acp confinement", () => {
     expect(linux.slice(0, 5)).toEqual(["/usr/bin/bwrap", "--ro-bind", "/", "/", "--dev"])
     expect(linux.slice(-3)).toEqual(["--", "/bin/oc", "acp"])
   })
-  test("the chat folder is writable only in workspace", () => {
+  test("the chat folder is writable only in workspace; the CLI's state and the agent's own folder at both", () => {
     const cwd = mkdtempSync(join(tmpdir(), "acp-"))
-    const roots = writableRoots("workspace", cwd, [".opencode-x"], "/Users/someone")
-    expect(roots).toContain(realpathSync.native(cwd))
-    expect(roots).toContain(resolve("/Users/someone/.opencode-x")) // D:\Users\… on Windows
-    expect(writableRoots("ask", cwd, [], "/Users/someone")).not.toContain(realpathSync.native(cwd))
-    // An account's own folder (an absolute path) stays where it is.
-    expect(writableRoots("ask", cwd, [resolve("/data/accounts/a1")], "/Users/someone")).toContain(resolve("/data/accounts/a1"))
+    const t = { cwd, state: [".opencode-x", resolve("/data/accounts/a1")], reach: REACH }
+    const work = acpConfinement("/bin/oc", { ...t, access: "workspace" }, "/Users/someone").write
+    expect(work).toContain(realpathSync.native(cwd))
+    expect(work).toContain(resolve("/Users/someone/.opencode-x")) // D:\Users\… on Windows
+    const ask = acpConfinement("/bin/oc", { ...t, access: "ask" }, "/Users/someone").write
+    expect(ask).not.toContain(realpathSync.native(cwd))
+    expect(ask).toContain(resolve("/data/accounts/a1")) // an account's own folder (absolute) stays where it is
+    expect(ask).toContain(real(REACH.workDir))
+  })
+  test("the Seatbelt profile closes writes first, then applies every rule a folder before what it holds", () => {
+    const box = confinement({ cwd: "/Users/someone", reach: reachOf("/Users/someone/.zorel", "c", undefined), access: "workspace", home: "/Users/someone" })
+    const lines = seatbeltProfile(box).split("\n")
+    expect(lines.slice(0, 3)).toEqual(["(version 1)", "(allow default)", "(deny file-write*)"])
+    const paths = lines.flatMap((l) => [...l.matchAll(/\(subpath "([^"]+)"\)/g)].map((m) => m[1]!))
+    expect(inOrder(paths)).toBe(true)
+    // The reviewer's case: the project at ~ is opened before ~/.ssh and ~/.zorel are closed, so they stay closed.
+    expect(lines.indexOf('(allow file-read-data (subpath "/Users/someone"))')).toBeLessThan(lines.indexOf('(deny file-read-data (subpath "/Users/someone/.ssh"))'))
+    expect(lines.indexOf('(deny file-read-data (subpath "/Users/someone/.zorel"))')).toBeLessThan(lines.indexOf('(allow file-write* (subpath "/Users/someone/.zorel/agent-work/chat-c"))'))
+    expect(lines.at(-1)).toContain('(literal "/dev/null")')
+  })
+  test("in bubblewrap the home and the data folder are hidden and the project, the agent's folder and the tools bound back, in order", () => {
+    const home = mkdtempSync(join(tmpdir(), "zorel-bwrap-home-"))
+    const cwd = join(home, "app")
+    const data = join(home, ".zorel")
+    const reach = reachOf(data, "c", "a1")
+    for (const d of [cwd, reach.workDir, join(home, ".ssh"), join(home, ".bun")]) mkdirSync(d, { recursive: true })
+    writeFileSync(join(home, ".netrc"), "x")
+    try {
+      const mounts = (args: string[]) => args.slice(args.indexOf("/proc") + 1, args.indexOf("--die-with-parent")).flatMap((a, i, all) => (a.startsWith("--") ? [[a, all[i + (a === "--tmpfs" ? 1 : 2)]!] as const] : []))
+      const normal = mounts(bwrapArgs("/usr/bin/bwrap", confinement({ cwd, reach, access: "workspace", home })))
+      const at = (flag: string, path: string) => normal.findIndex(([f, p]) => f === flag && p === realpathSync.native(path))
+      expect(at("--tmpfs", home)).toBeGreaterThanOrEqual(0)
+      expect(at("--tmpfs", data)).toBeGreaterThan(at("--tmpfs", home))
+      expect(at("--bind", cwd)).toBeGreaterThan(at("--tmpfs", home))
+      expect(at("--ro-bind", join(home, ".bun"))).toBeGreaterThan(at("--tmpfs", home))
+      expect(at("--bind", reach.workDir)).toBeGreaterThan(at("--tmpfs", data))
+      expect(normal).toContainEqual(["--ro-bind", realpathSync.native(join(home, ".netrc"))]) // a hidden file: /dev/null over it
+      expect(inOrder(normal.map(([, p]) => p))).toBe(true)
+      // The project at ~: no tmpfs over the home, and the credentials hidden after the project is bound.
+      const ancestor = mounts(bwrapArgs("/usr/bin/bwrap", confinement({ cwd: home, reach, access: "workspace", home })))
+      const at2 = (flag: string, path: string) => ancestor.findIndex(([f, p]) => f === flag && p === realpathSync.native(path))
+      expect(at2("--tmpfs", home)).toBe(-1)
+      expect(at2("--tmpfs", join(home, ".ssh"))).toBeGreaterThan(at2("--bind", home))
+      expect(at2("--tmpfs", data)).toBeGreaterThan(at2("--bind", home))
+      expect(inOrder(ancestor.map(([, p]) => p))).toBe(true)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+  // macOS (Seatbelt), or Linux with bubblewrap installed.
+  test.skipIf(process.platform !== "darwin" && !(process.platform === "linux" && Bun.which("bwrap")))("the sandbox blocks reads in the home and the data folder, and keeps the project, the agent's folder and tools", () => {
+    const home = homedir()
+    const cwd = mkdtempSync(join(home, ".zorel-acp-cwd-"))
+    const sibling = mkdtempSync(join(home, ".zorel-acp-sibling-"))
+    const data = mkdtempSync(join(home, ".zorel-acp-data-"))
+    const work = join(data, "agent-work", "a1")
+    mkdirSync(work, { recursive: true })
+    try {
+      writeFileSync(join(cwd, "mine"), "1")
+      writeFileSync(join(sibling, "secret"), "2")
+      writeFileSync(join(data, "db"), "3")
+      writeFileSync(join(work, "note"), "4")
+      const script = `cat ${cwd}/mine && cat ${work}/note && touch ${work}/new && ls /usr/bin/env; cat ${sibling}/secret; cat ${data}/db`
+      const cmd = commandFor("/bin/sh", { args: ["-c", script], access: "workspace", cwd, state: [], reach: { dataDir: data, workDir: work, filesDir: join(data, "attachments", "c") } })!
+      const r = Bun.spawnSync(cmd)
+      const out = r.stdout.toString()
+      expect(out).toContain("1")
+      expect(out).toContain("4")
+      expect(out).not.toContain("2")
+      expect(out).not.toContain("3")
+      expect(existsSync(join(work, "new"))).toBe(true) // the agent's folder is writable
+    } finally {
+      for (const d of [cwd, sibling, data]) rmSync(d, { recursive: true, force: true })
+    }
+  })
+  // The reviewer's reproduction, on the real Seatbelt with a fake home under /private/tmp (darwin only).
+  test.skipIf(process.platform !== "darwin")("Seatbelt: a project holding the home can't read its .ssh or Zorel's data; a normal project reads its own files, not a symlink out", () => {
+    const home = mkdtempSync("/private/tmp/zorel-fake-home-")
+    const data = join(home, ".zorel")
+    const reach = reachOf(data, "c", "a1")
+    const project = join(home, "my project") // a path with a space
+    for (const d of [join(home, ".ssh"), reach.workDir, project, join(home, "other")]) mkdirSync(d, { recursive: true })
+    writeFileSync(join(home, ".ssh", "id_rsa"), "SSHKEY")
+    writeFileSync(join(data, "zorel.db"), "DBROWS")
+    writeFileSync(join(home, "notes.txt"), "HOMENOTE")
+    writeFileSync(join(home, "other", "secret"), "OTHERPROJ")
+    writeFileSync(join(project, "mine.txt"), "MINE")
+    symlinkSync(join(home, ".ssh"), join(project, "keys"))
+    symlinkSync(join(project, "mine.txt"), join(project, "alias.txt"))
+    const run = (cwd: string, script: string) => {
+      const cmd = commandFor("/bin/sh", { args: ["-c", script], access: "workspace", cwd, state: [], reach }, "darwin", null, home)!
+      return Bun.spawnSync(cmd, { cwd }).stdout.toString()
+    }
+    try {
+      // The project at the (fake) home: its own files yes, .ssh and Zorel's data no, not even to write.
+      const ancestor = run(home, `cat "${home}/notes.txt"; cat "${home}/.ssh/id_rsa"; cat "${data}/zorel.db"; ls "${home}/.ssh"; echo x > "${home}/.ssh/authorized_keys"; echo ok > "${reach.workDir}/w" && cat "${reach.workDir}/w"`)
+      expect(ancestor).toContain("HOMENOTE")
+      expect(ancestor).not.toContain("SSHKEY")
+      expect(ancestor).not.toContain("id_rsa")
+      expect(ancestor).not.toContain("DBROWS")
+      expect(ancestor).toContain("ok")
+      expect(existsSync(join(home, ".ssh", "authorized_keys"))).toBe(false)
+      // A normal project (with a space in its path): its files and a symlink that stays inside, never one out.
+      const normal = run(project, `cat "${project}/mine.txt"; cat "${project}/alias.txt"; cat "${project}/keys/id_rsa"; cat "${home}/other/secret"; cat "${home}/notes.txt"`)
+      expect(normal.match(/MINE/g)?.length).toBe(2)
+      expect(normal).not.toContain("SSHKEY")
+      expect(normal).not.toContain("OTHERPROJ")
+      expect(normal).not.toContain("HOMENOTE")
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
   test("a worktree's main .git is writable; a .git file the agent wrote (gitdir: /etc/x) adds nothing", () => {
     const dir = mkdtempSync(join(tmpdir(), "acp-git-"))
@@ -50,10 +161,11 @@ describe("acp confinement", () => {
       git("commit", "-q", "--allow-empty", "-m", "x")
       git("worktree", "add", "-q", join(dir, "wt"))
       expect(gitCommonDir(join(dir, "wt"))).toBe(realpathSync.native(join(dir, "repo", ".git")))
+      expect(gitCommonDir(join(dir, "repo"))).toBeUndefined() // .git is a folder: a normal repo, nothing to add
       for (const forged of ["gitdir: /etc/x", "gitdir: /usr/x", `gitdir: ${join(dir, "repo", ".git", "worktrees", "other")}`]) {
         writeFileSync(join(dir, "wt", ".git"), forged)
         expect(gitCommonDir(join(dir, "wt"))).toBeUndefined()
-        expect(writableRoots("workspace", join(dir, "wt"), [])).not.toContain("/")
+        expect(confinement({ cwd: join(dir, "wt"), reach: REACH, access: "workspace" }).write).not.toContain("/")
       }
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -64,7 +176,7 @@ describe("acp confinement", () => {
     const cwd = mkdtempSync(join(tmpdir(), "acp-"))
     const outside = mkdtempSync(join(homedir(), ".zorel-acp-test-"))
     try {
-      const cmd = commandFor("/bin/sh", { args: ["-c", `touch ${cwd}/in && touch ${outside}/out`], access: "workspace", cwd, state: [] })!
+      const cmd = commandFor("/bin/sh", { args: ["-c", `touch ${cwd}/in && touch ${outside}/out`], access: "workspace", cwd, state: [], reach: REACH })!
       const r = Bun.spawnSync(cmd)
       expect(r.exitCode).not.toBe(0)
       expect(existsSync(join(cwd, "in"))).toBe(true)
@@ -118,7 +230,7 @@ describe("acp at Ask first", () => {
     chmodSync(bin, 0o755)
     const cards: string[] = []
     const turn = (ok: boolean) =>
-      Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd: dir, prompt: "go", access: "ask", approve: async (r) => {
+      Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd: dir, reach: REACH, prompt: "go", access: "ask", approve: async (r) => {
             cards.push(`${r.kind}: ${r.summary}`)
             return ok
           } })))
@@ -135,7 +247,7 @@ describe("acp at Ask first", () => {
     chmodSync(bin, 0o755)
     const cwd = join(dir, "runs", "chat-1")
     expect(existsSync(cwd)).toBe(false)
-    const events = await Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd, prompt: "go", access: "ask", approve: async () => true })))
+    const events = await Effect.runPromise(Stream.runCollect(acpRun({ bin, args: [], model: "default", cwd, reach: REACH, prompt: "go", access: "ask", approve: async () => true })))
     expect(events.some((e) => e.type === "error")).toBe(false)
     expect(existsSync(cwd)).toBe(true)
     rmSync(dir, { recursive: true, force: true })

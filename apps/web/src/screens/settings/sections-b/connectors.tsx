@@ -5,7 +5,7 @@
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
 import { Button, EmptyState, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { AlertTriangle, Check, Clock, Plug, Plus } from "lucide-react"
+import { AlertTriangle, Check, Clock, Plus } from "lucide-react"
 import { useCallback, useState } from "react"
 import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
@@ -117,7 +117,7 @@ export default function Connectors() {
                 title={connected.length > 0 ? `${t("connectors.groupConnected")} · ${connected.length}` : t("connectors.groupConnected")}
                 action={<Button size="sm" onPress={() => setBrowsing(true)} data-testid="conn-explore"><Plus size={16} aria-hidden />{m("explore")}</Button>}
               >
-                {connected.length === 0 && <EmptyState icon={Plug} title={m("emptyTitle")} hint={m("empty")} />}
+                {connected.length === 0 && <EmptyState scene="settings" title={m("emptyTitle")} hint={m("empty")} />}
                   {connected.map(({ c, s }) => {
                     const state = rowState(s, sign, waiting)
                     const attention = state === "attention" || state === "notSignedIn"

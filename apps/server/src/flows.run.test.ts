@@ -94,7 +94,7 @@ let agent: Agent
 beforeAll(async () => {
   server = await go(withStore((s) => s.createMcpServer({ projectId: null, name: "Chat", command: "", args: [], url: `http://127.0.0.1:${mcp.port}`, envKeys: [], mode: "auto", auth: "none" })))
   // Write on the connector given outright: a new one would be read-only.
-  agent = await go(withStore((s) => s.createAgent({ projectId: null, name: "Atlas", instructions: "", model: "x/y", access: "workspace", permissions: { ...DEFAULT_PERMISSIONS, grants: { [server.id]: "write" } } })))
+  agent = await go(withStore((s) => s.createAgent({ name: "Atlas", instructions: "", model: "x/y", access: "workspace", permissions: { ...DEFAULT_PERMISSIONS, grants: { [server.id]: "write" } } })))
   flowTiming.retryMs = 1
 })
 beforeEach(() => {
@@ -122,7 +122,7 @@ const routineWith = (graph: FlowGraph, perms?: AgentPermissions) =>
   go(
     Effect.gen(function* () {
       const store = yield* Store
-      const who = perms ? yield* store.createAgent({ projectId: null, name: `A${crypto.randomUUID().slice(0, 4)}`, instructions: "", model: "x/y", access: "workspace", permissions: perms }) : agent
+      const who = perms ? yield* store.createAgent({ name: `A${crypto.randomUUID().slice(0, 4)}`, instructions: "", model: "x/y", access: "workspace", permissions: perms }) : agent
       const r = yield* createRoutineFor(store, who, { name: "Flow", prompt: "x", cron: null, webhook: true }).pipe(Effect.orDie)
       yield* store.addVersion(r.id, graph)
       return (yield* store.routine(r.id))!

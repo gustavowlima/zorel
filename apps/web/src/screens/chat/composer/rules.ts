@@ -13,7 +13,7 @@ export type Trigger = "mention" | "skill" | "command" | "more"
 
 export type Icon = "file" | "users" | "zap" | "layers" | "minimize" | "new-chat" | "diff" | "terminal"
 /** What an option shows before its name: an agent's face in its hue, or an icon. */
-export type Mark = { kind: "face"; color?: string | null; position: number } | { kind: "icon"; icon: Icon }
+export type Mark = { kind: "face"; name?: string; color?: string | null; position: number } | { kind: "icon"; icon: Icon }
 
 /** One option of a menu: its handle (what the text carries), its name, a line beside it, and an action for Zorel's own commands. */
 export interface MenuOption {
@@ -131,7 +131,8 @@ export interface MentionAgent {
   color?: string | null
   builtin?: string | null
   archivedAt?: number | null
-  projectId: string | null
+  /** false: not placed in this chat nor its project's crew, so it can't be called here (spec 041). */
+  placed?: boolean
 }
 export interface MentionTeam {
   name: string
@@ -140,8 +141,8 @@ export interface MentionTeam {
   agentIds: readonly string[]
 }
 
-export function callable(agents: readonly MentionAgent[], projectId: string | null): MentionAgent[] {
-  return agents.filter((a) => !a.builtin && a.archivedAt == null && (a.projectId == null || a.projectId === projectId))
+export function callable(agents: readonly MentionAgent[]): MentionAgent[] {
+  return agents.filter((a) => !a.builtin && a.archivedAt == null && a.placed !== false)
 }
 
 export function teamsIn(teams: readonly MentionTeam[], projectId: string | null): MentionTeam[] {
@@ -175,7 +176,7 @@ export function joining(
   agents: readonly MentionAgent[],
   teams: readonly MentionTeam[]
 ): string[] | undefined {
-  const named = toJoin(text, members, callable(agents, projectId), teamsIn(teams, projectId))
+  const named = toJoin(text, members, callable(agents), teamsIn(teams, projectId))
     .slice(0, Math.max(0, CHAT_MEMBERS_MAX - members.length))
   return named.length ? [...members, ...named] : undefined
 }

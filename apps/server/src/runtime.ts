@@ -67,6 +67,12 @@ const makeRuntime = Effect.gen(function* () {
         const [chatId = "", agentId = "-"] = key.split(":")
         return { key, chatId, agentId: agentId === "-" ? null : agentId, provider: live.provider, usedAt: live.used, pid: live.session.pid?.() }
       }),
+    attachArtifactPorts: (ports) => {
+      rt.artifactPorts.current = ports
+      return () => {
+        if (rt.artifactPorts.current === ports) rt.artifactPorts.current = undefined
+      }
+    },
     closeSession: (key) => (running.get(key.split(":")[0] ?? "")?.size ? Effect.void : closeSession(key)), // never under a running turn
     send: (input, opts) =>
       Effect.gen(function* () {
@@ -82,7 +88,7 @@ const makeRuntime = Effect.gen(function* () {
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
         yield* rt.addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
-        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside) }
+        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact) }
       }),
 
     // "Send now". The message goes into a running reply when that reply is the recipient's own (the one named, or the

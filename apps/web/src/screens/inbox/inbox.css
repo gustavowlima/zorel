@@ -1,5 +1,5 @@
 /* Notifications and the approval card (shared with the chat). */
-.ib { width: 100%; max-width: var(--page-w); margin: 0 auto; padding: 26px var(--page-pad); display: flex; flex-direction: column; gap: 12px; }
+.ib { gap: 12px; }
 /* a group's head: small caps label, the count as a pill, a dim note, an action at the end */
 .ib-group { display: flex; align-items: center; gap: 8px; min-height: 26px; margin: 6px 0 -4px; padding: 0 4px; }
 .ib-group h2 { margin: 0; font-size: var(--text-label); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
@@ -7,8 +7,9 @@
 .ib-note { color: var(--color-text-dim); font-size: var(--text-label); font-weight: 500; }
 /* both groups are one card each, their rows split by a hairline that starts after the face */
 .ib-cards, .ib-past { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
-.ib-cards > *, .ib-past > * { position: relative; }
-.ib-cards > * + *::before, .ib-past > * + *::before { content: ""; position: absolute; z-index: 1; top: 0; left: 54px; right: 14px; height: 1px; background: var(--color-border); }
+/* a windowed list (VirtualRows) wraps each row in an element carrying its index, so the rows are no longer siblings */
+.ib-cards > *, .ib-past > *, .ib-cards [data-index], .ib-past [data-index] { position: relative; }
+.ib-cards > * + *::before, .ib-past > * + *::before, .ib-cards [data-index]:not([data-index="0"])::before, .ib-past [data-index]:not([data-index="0"])::before { content: ""; position: absolute; z-index: 1; top: 0; left: 54px; right: 14px; height: 1px; background: var(--color-border); }
 .ib-cards .ap-card { padding: 12px 16px; gap: 8px; background: none; border: 0; border-radius: 0; box-shadow: none; }
 .ib-cards .ap-title { font-size: var(--text-body); font-weight: 600; line-height: 20px; }
 .ib-cards .ap-meta { font-size: var(--text-small); line-height: var(--leading-small); }
@@ -22,7 +23,6 @@
 .ib-yours i { width: 7px; height: 7px; border-radius: 999px; box-shadow: inset 0 0 0 2px currentColor; }
 .ib-past-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--row-h); padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; transition: background 150ms ease; }
 @media (hover: hover) and (pointer: fine) { .ib-past-row:hover { background: var(--color-bg-hover); } }
-.ib-past-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .ib-past-row .ap-title { font-size: var(--text-body-sm); line-height: 19px; color: var(--color-text-secondary); }
 .ib-past-row[data-unread] .ap-title { color: var(--color-text); }
 .ib-past-row .ap-meta { font-size: var(--text-small-sm); line-height: 17px; }
@@ -43,7 +43,22 @@
 .ap-command { display: block; padding: 10px 14px; border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 .ap-details { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ap-args { margin: 0; padding: 10px 14px; width: 100%; border-radius: var(--radius-block); background: var(--color-bg-code); font: var(--text-small) ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
-.ap-asking { display: flex; align-items: center; gap: 8px; color: var(--color-warning); font-size: var(--text-small); }
-.ap-question { font-size: var(--text-lead); font-weight: 600; }
-.ap-options { display: flex; flex-direction: column; gap: 6px; }
-.ap-option { justify-content: flex-start; height: auto; padding: 10px 14px; }
+
+/* The question card (design "Chat · Pergunta"): the question, options picked like radios, your own answer on one line,
+   then Skip / Send in a footer under a rule. */
+.ap-ask { display: flex; flex-direction: column; max-width: 560px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg-surface); overflow: hidden; }
+.ap-ask-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.ap-ask-question { margin: 0; font-size: var(--text-body-sm); font-weight: 500; color: var(--color-text); }
+.ap-ask-options { display: flex; flex-direction: column; gap: 4px; }
+.ap-ask-option { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--control-h-sm); padding: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-item); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-body-sm); text-align: left; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .ap-ask-option:hover { background: var(--color-bg-hover); } }
+.ap-ask-option:has(input:checked) { border-color: var(--color-accent-line); background: var(--color-accent-faint); }
+.ap-ask-radio-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.ap-ask-radio { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--color-text-dim); color: var(--color-on-accent); }
+.ap-ask-option:has(input:checked) .ap-ask-radio { border-color: var(--color-accent); background: var(--color-accent); }
+.ap-ask-own { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-small); color: var(--color-text-muted); }
+.ap-ask-input { height: var(--control-h-sm); padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-item); background: var(--color-bg-field); color: var(--color-text); font: inherit; font-size: var(--text-body-sm); outline: none; }
+.ap-ask-input::placeholder { color: var(--color-text-dim); }
+.ap-ask-input:focus-visible { border-color: var(--color-accent-line); }
+.ap-ask-foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--color-border); }
+@media (prefers-reduced-motion: reduce) { .ap-ask-option { transition: none; } }

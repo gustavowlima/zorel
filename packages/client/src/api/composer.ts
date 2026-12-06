@@ -2,6 +2,7 @@
 // accounts its picker lists, the chat's slash commands, and the chat patches it makes (who joins, the model).
 // A file's bytes do not travel here: the page uploads them through the shell (apps/web `upload.ts`), and
 // `attachment` decodes the answer.
+import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { Attachment, Chat, EngineCommand, ModelInfo, ProviderAccount } from "@zorel/contracts"
 import { Schema } from "effect"
 import type { Client } from "../client.ts"
@@ -15,6 +16,8 @@ interface SendInput {
   clientId: string
   text: string
   attachmentIds?: readonly string[]
+  /** The artifact open beside the chat and its selection (the Conversa panel). */
+  artifact?: SelectionContext
 }
 
 /** What a picker may change on a chat: absent keys stay as they are. */
@@ -32,8 +35,8 @@ export const composerApi = (client: Client) => ({
   accounts: () => client.get("/api/accounts", Schema.Array(ProviderAccount)),
   /** The slash commands the chat's engine offers (Claude Code's built-in and custom ones). */
   commands: (chatId: string) => client.get(`/api/chats/${encodeURIComponent(chatId)}/commands`, Schema.Array(EngineCommand)),
-  send: ({ chatId, clientId, text, attachmentIds }: SendInput) =>
-    client.rpc("send", { chatId, clientId, text, ...(attachmentIds?.length ? { attachmentIds } : {}) }, Sent),
+  send: ({ chatId, clientId, text, attachmentIds, artifact }: SendInput) =>
+    client.rpc("send", { chatId, clientId, text, ...(attachmentIds?.length ? { attachmentIds } : {}), ...(artifact ? { artifact } : {}) }, Sent),
   /** "Send now": joins the reply in progress (`joined`), else that reply stops and this is a turn of its own. */
   steer: (chatId: string, text: string, attachmentIds: readonly string[] = []) =>
     client.rpc("steer", { chatId, text, ...(attachmentIds.length ? { attachmentIds } : {}) }, Steered),

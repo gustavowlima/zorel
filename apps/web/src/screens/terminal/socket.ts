@@ -11,6 +11,7 @@
 // SocketEvent (JSON): { kind: "open" } once connected · { kind: "text", text } · { kind: "binary", bytes } a binary frame
 // as an ArrayBuffer / Uint8Array / number[] / base64 string · { kind: "close", code: number | null }.
 import { platform } from "../../platform"
+import { toBytes } from "../../platform/bytes"
 
 export type SocketEvent =
   | { kind: "open" }
@@ -25,15 +26,6 @@ export interface SocketHandle {
 
 interface SocketBridge {
   open(path: string, onEvent: (event: SocketEvent) => void): SocketHandle
-}
-
-/** What the shell may send for a binary frame. */
-function toBytes(raw: unknown): Uint8Array {
-  if (raw instanceof Uint8Array) return raw
-  if (raw instanceof ArrayBuffer) return new Uint8Array(raw)
-  if (Array.isArray(raw)) return Uint8Array.from(raw as number[])
-  if (typeof raw === "string") return Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))
-  throw new Error("socket: a binary frame of an unknown shape")
 }
 
 /** The platform's implementation: the shell's three commands in Tauri, a browser WebSocket on the web (see the contract above). */

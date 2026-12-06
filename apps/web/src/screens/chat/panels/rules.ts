@@ -1,5 +1,6 @@
 // Pure rules of the channel parts, the team picker and the processes list, ported from crates/zorel-model
 // (people.rs, worktrees.rs, crew.rs, processes.rs, search.rs) so they are tested without a screen.
+import { projectCrew } from "../../../shell/crew"
 import type { AgentRow, AgentTeamRow, ProcessList, Worktree } from "./types"
 
 // ---------- people (spec 030) ----------
@@ -58,9 +59,13 @@ export function keepsTurn(only: string | null, agentId: string | null, copies: r
 /** A chat holds 8 agents. */
 export const CHAT_MEMBERS_MAX = 8
 
-/** Agents that can be picked in a project: teammates only (not built-in, not archived), global or the project's. */
-export const callable = (agents: readonly AgentRow[], projectId: string | null) =>
-  agents.filter((a) => !a.builtin && a.archivedAt === null && (a.projectId === null || a.projectId === projectId))
+/** Agents that can be picked (spec 041): teammates only (not built-in, not archived); in a project, its crew; null: any. */
+export const callable = (agents: readonly AgentRow[], crew: readonly string[] | null) =>
+  agents.filter((a) => !a.builtin && a.archivedAt === null && (crew === null || crew.includes(a.id)))
+
+/** Who a chat can take in: its project's crew, or any teammate in a channel (adding it there is what places it). */
+export const crewOf = (ctx: { project: { id: string; agentIds: readonly string[] } | undefined; agents: readonly AgentRow[]; teams: readonly AgentTeamRow[] }) =>
+  ctx.project ? projectCrew(ctx.project.id, ctx.project.agentIds, ctx.agents, ctx.teams) : null
 
 export const teamsIn = (teams: readonly AgentTeamRow[], projectId: string | null) =>
   teams.filter((team) => team.projectId === null || team.projectId === projectId)

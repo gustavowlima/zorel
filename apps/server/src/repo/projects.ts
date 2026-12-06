@@ -1,7 +1,7 @@
 import { type Project } from "@zorel/contracts"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { agents, entities, pages, chats, memories, projects } from "../schema.ts"
+import { entities, pages, chats, memories, projects } from "../schema.ts"
 import { now, defined } from "./shared.ts"
 import type { Core } from "./core.ts"
 
@@ -37,13 +37,12 @@ export const projectsRepo = ({ db, first, pageLock, removePageFiles, project, ag
         Effect.gen(function* () {
           const gone = yield* db.transaction((tx) =>
             Effect.gen(function* () {
-              const own = yield* tx.select({ id: agents.id }).from(agents).where(eq(agents.projectId, id))
-              const scopes = [`project:${id}`, ...own.map((a) => `agent:${a.id}`)]
+              const scopes = [`project:${id}`]
               const files = yield* tx.select({ file: pages.file }).from(pages).where(inArray(pages.scope, scopes))
               yield* tx.delete(memories).where(inArray(memories.scope, scopes))
               yield* tx.delete(entities).where(inArray(entities.scope, scopes)) // its map: links and bridges cascade
               yield* tx.delete(pages).where(inArray(pages.scope, scopes)) // versions cascade
-              yield* tx.delete(projects).where(eq(projects.id, id)) // agents, chats and MCP servers cascade
+              yield* tx.delete(projects).where(eq(projects.id, id)) // chats and MCP servers cascade
               return files
             })
           )

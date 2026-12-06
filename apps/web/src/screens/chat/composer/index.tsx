@@ -8,6 +8,7 @@ import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { ModelPicker, type ModelChoice } from "../model-picker"
 import type { EffortLevel } from "../model-picker/rules"
+import { useComposerExtras } from "./extras"
 import { readDraft, readQueue, writeDraft, writeQueue, type QueuedDraft } from "./drafts"
 import { MessageBox, type Draft, type MessageBoxHandle } from "./message-box"
 import { m } from "./messages"
@@ -19,6 +20,7 @@ import { uploadFile } from "./upload"
 export { MessageBox, type Draft, type MessageBoxHandle, type MessageBoxProps } from "./message-box"
 export { PendingTray, step, type Decision, type Outcome } from "./pending-tray"
 export { QueueTray } from "./queue-tray"
+export { ComposerExtrasProvider, type ComposerExtras } from "./extras"
 export * from "./rules"
 
 interface ComposerChat {
@@ -45,13 +47,15 @@ export interface ComposerProps {
   files?: readonly string[]
   /** A reply runs: messages queue, Stop and Send now show. */
   busy: boolean
+  /** Every running reply waits on a card (approve, answer, connect): its own buttons decide, so no Stop beside Send. */
+  waitsOnCard?: boolean
   /** How many replies run (the tray says "N replies ahead"). */
   repliesAhead?: number
   /** The model of the running turn: Send now joins it only for engines that take messages mid-reply. */
   runningModel?: string
   /** Who answers the next message ("Reply to Ana…"). */
   replyName?: string
-  /** Overrides the placeholder (the Builder's "Want to change something?"). */
+  /** Overrides the placeholder ("Reply to Ada"). */
   placeholder?: string
   /** The project has a folder: "what changed" and "commands run" are offered. */
   hasFolder?: boolean
@@ -60,8 +64,6 @@ export interface ComposerProps {
   /** Every agent of the chat is gone: the scene asks to add one instead of the box. */
   needsAgent?: boolean
   onAddAgent?: () => void
-  /** Takes the text instead of sending it (the Builder's proposal is declined with it); true: handled. */
-  interceptSubmit?: (text: string) => boolean
   /** Someone joined, the model changed, the chat was summarized or a message left: read the chats again. */
   onChatChanged?: () => void
   /** At the far right under the box: the context ring. */
@@ -78,7 +80,10 @@ function whyFailed(error: unknown, file?: string): string {
 }
 
 function ChatComposer(props: ComposerProps) {
-  const { chat, agents, teams, busy, onChatChanged, interceptSubmit, onCommand } = props
+  const { chat, agents, teams, busy, onChatChanged, onCommand } = props
+  const { bar, artifact } = useComposerExtras()
+  const artifactRef = useRef(artifact)
+  artifactRef.current = artifact
   const box = useRef<MessageBoxHandle>(null)
   const [queue, setQueue] = useState<QueuedDraft[]>(() => readQueue(chat.id))
   const [note, setNote] = useState<string | null>(null)
@@ -136,7 +141,7 @@ function ChatComposer(props: ComposerProps) {
         }
       }
       try {
-        await engine.composer.send({ chatId: chat.id, clientId: clientId(), text: draft.text, attachmentIds })
+        await engine.composer.send({ chatId: chat.id, clientId: clientId(), text: draft.text, attachmentIds, ...(artifactRef.current ? { artifact: artifactRef.current } : {}) })
       } catch (error) {
         console.error("send:", error)
         return whyFailed(error)
@@ -153,7 +158,6 @@ function ChatComposer(props: ComposerProps) {
   }
 
   const submit = (draft: Draft) => {
-    if (interceptSubmit?.(draft.text)) return
     if (props.needsAgent) return box.current?.restore(draft, t("chat.needsAgent"))
     // While the queue's head is on its way, this one waits too, so they reach the engine in order.
     if (draining.current || busy || queueRef.current.length > 0) return save([...queueRef.current, draft])
@@ -287,11 +291,12 @@ function ChatComposer(props: ComposerProps) {
         sources={sources}
         more={more}
         queueing={busy}
-        onStop={busy ? stop : undefined}
+        onStop={busy && !props.waitsOnCard ? stop : undefined}
         onSubmit={submit}
         initialText={readDraft(chat.id)}
         onTextChange={(text) => writeDraft(chat.id, text)}
         autoFocus
+        bar={bar}
         tools={
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <ModelPicker value={value} onChange={changeModel} automatic above onSetUp={onCommand && ((provider) => onCommand("set-up", provider))} />

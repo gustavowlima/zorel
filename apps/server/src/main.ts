@@ -32,10 +32,11 @@ import { Runtime } from "./runtime.ts"
 import { RoutineScheduler } from "./routines.ts"
 import { Tools } from "./tools.ts"
 import { AgendaGroup } from "./agenda-routes.ts"
+import { ArtifactsRoutes } from "./artifacts/routes.ts"
 import { SuggestionRunner, SuggestionsGroup } from "./suggestions.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
-import { AttachmentFile, RawFile } from "./file-routes.ts"
+import { AttachmentFile, RawFile, SheetFile } from "./file-routes.ts"
 import { applyPendingImport } from "./transfer.ts"
 import { TerminalSocket } from "./terminals.ts"
 import { BrowserPicture, BrowserService, BrowserSocket } from "./browser.ts"
@@ -61,7 +62,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
-    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup])),
+    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])),
     RoutineScheduler,
     SuggestionRunner,
     TelegramChannel,
@@ -69,6 +70,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     AttachmentUpload,
     AttachmentFile,
     RawFile,
+    SheetFile,
     WorkspaceExport,
     WorkspaceImport,
     OAuthCallback,

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { afterEach, expect, test, vi } from "vitest"
+import { ShortcutsProvider } from "../../../shell/shortcuts"
 import { MessageBox, type MessageBoxHandle } from "./message-box"
 import { MAX_FILE_BYTES, type MenuOption, type Trigger } from "./rules"
 
@@ -146,4 +147,14 @@ test("a Stop button shows while a reply can be stopped", () => {
   render(<MessageBox placeholder="Message" onSubmit={() => {}} onStop={stop} />)
   fireEvent.click(screen.getByRole("button", { name: "Stop" }))
   expect(stop).toHaveBeenCalled()
+})
+
+test("Mod+U in the box opens the file picker; the other platform's modifier and Shift do not", () => {
+  render(<ShortcutsProvider defaultOptions={{ platform: "windows" }}><MessageBox placeholder="Message" onSubmit={() => {}} /></ShortcutsProvider>)
+  const click = vi.spyOn(screen.getByTestId("composer-file-input"), "click")
+  key("u", { metaKey: true })
+  key("u", { ctrlKey: true, shiftKey: true })
+  expect(click).not.toHaveBeenCalled()
+  key("u", { ctrlKey: true })
+  expect(click).toHaveBeenCalledTimes(1)
 })

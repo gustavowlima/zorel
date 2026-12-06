@@ -12,7 +12,7 @@ import { namedIn } from "./visibility.ts"
 // Team-wide by design: lists the handlers filter per person (main.ts `seen`), creating one's own things, and the
 // team's shared crew and connectors (members use them, admins change them).
 const SHARED = [
-  "GET /api/projects", "POST /api/projects", "GET /api/chats", "POST /api/chats", "GET /api/agents", "POST /api/agents", "POST /api/agents/builder",
+  "GET /api/projects", "POST /api/projects", "GET /api/chats", "POST /api/chats", "GET /api/agents", "POST /api/agents", "POST /api/agents/draft",
   "GET /api/teams", "POST /api/teams", "PATCH /api/teams/:id", "DELETE /api/teams/:id", "GET /api/models", "GET /api/search",
   "GET /api/memories", "POST /api/memories", "GET /api/memories/map", "POST /api/memories/map/links", "POST /api/memories/map/links/remove",
   "GET /api/pages", "POST /api/pages", "GET /api/routines", "POST /api/routines", "POST /api/routines/test-trigger", "GET /api/routine-runs",
@@ -27,7 +27,11 @@ const SHARED = [
   "GET /api/agenda", "POST /api/agenda/meetings", "PATCH /api/agenda/meetings/:id",
   // Spec 032: the caller's own Google sign-in.
   "GET /api/agenda/google", "POST /api/agenda/google/connect", "DELETE /api/agenda/google",
-  "GET /api/agenda/google/client" // the client id and the redirect URI only (never the secret); setting it is admins'
+  "GET /api/agenda/google/client", // the client id and the redirect URI only (never the secret); setting it is admins'
+  // Spec 044: ArtifactService decides per artifact inside (canRead / writable; not allowed answers not found), never the route.
+  "GET /api/artifacts", "POST /api/artifacts", "GET /api/artifacts/:id", "POST /api/artifacts/:id/trash", "POST /api/artifacts/:id/untrash", "DELETE /api/artifacts/:id",
+  "GET /api/artifacts/:id/versions", "GET /api/artifacts/:id/versions/:n", "POST /api/artifacts/:id/versions/:n/restore", "PUT /api/artifacts/:id/versions/:n/name",
+  "POST /api/artifacts/:id/versions/:n/copy", "GET /api/artifacts/:id/share", "PUT /api/artifacts/:id/share", "GET /api/artifacts/:id/chats", "PUT /api/artifacts/:id/chats/:chatId"
 ]
 
 const member = { role: "member", sessionAt: Date.now() }
@@ -68,5 +72,5 @@ test("ids of other kinds name what they belong to; words in those paths don't", 
   expect(namedIn("/api/turns/t1/undo", new URLSearchParams())).toEqual({ ref: { kind: "turns", id: "t1" } })
   expect(namedIn("/api/approvals/a1", new URLSearchParams())).toEqual({ ref: { kind: "approvals", id: "a1" } })
   expect(namedIn("/api/memories/map", new URLSearchParams())).toEqual({})
-  expect(namedIn("/api/agents/builder", new URLSearchParams())).toEqual({})
+  expect(namedIn("/api/agents/draft", new URLSearchParams())).toEqual({})
 })

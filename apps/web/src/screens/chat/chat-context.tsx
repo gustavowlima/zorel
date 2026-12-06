@@ -1,6 +1,9 @@
 // What every row of the timeline reads: the chat's state, the lists around it (agents, models…), what is open or copied,
 // and the intents a control raises (retry, stop, open the trace…). One context, so a row takes no long prop list.
+import { t } from "@zorel/i18n"
 import { createContext, useContext } from "react"
+import type { QuestionDraft } from "../inbox/approval-card"
+import type { Outcome } from "./composer"
 import type { Names } from "./model/rules"
 import type { Person } from "./people"
 import type { ProjectRow } from "./panels/types"
@@ -28,9 +31,11 @@ export interface ChatActions {
   continueChain: (note: number, text: string) => void
   /** Opens the Inbox (a decision waits there). */
   openPending: () => void
-  /** Writes a message at once (a suggestion of the Builder's intro). */
-  say: (text: string) => void
-  /** The Builder's proposal: Create (approved, with what "Edit first" changed: one override per agent) or Discard (denied). */
+  /** Sends the person's decision on a card (once per card: a second one for the same id is dropped). A question's answer rides as `reason`; a Connect card also opens Settings › Connectors, which its caller does. */
+  decide: (approvalId: string, outcome: Outcome, reason?: string) => void
+  /** Keeps what the person has picked or typed on a question card, so it outlives the row that unmounts when the list scrolls away. */
+  draft: (approvalId: string, draft: QuestionDraft) => void
+  /** An agent's proposal of new agents: Create (approved, with what "Edit first" changed: one override per agent) or Discard (denied). */
   decideProposal: (approve: boolean, overrides?: ReadonlyArray<Record<string, unknown>>) => void
   /** Moves a memory the chat's line shows to another owner (`user`, `project:<id>`, `agent:<id>`). */
   moveMemory: (id: string, scope: string) => void
@@ -54,16 +59,16 @@ export interface ChatCtxValue {
   projects: ReadonlyArray<ProjectRow>
   /** Whether a turn is queued or running. */
   busy: boolean
-  /** Whether this is a conversation with Zorel that creates agents. */
-  builder: boolean
-  /** The Builder's decision is on its way ("Creating…" lasts until its turn ends). */
-  builderBusy: boolean
+  /** The decision on the open agent proposal is on its way. */
+  deciding: boolean
   open: ReadonlySet<string>
   copied: string | undefined
   /** The message a link opened the chat at, marked for a moment. */
   marked: string | undefined
   sending: Readonly<Record<number, SendState>>
   undoErrors: Readonly<Record<string, string>>
+  /** The answers being written on question cards, by approval id. */
+  drafts: Readonly<Record<string, QuestionDraft>>
   /** Whether the person's own client may undo and rewind. */
   actions: ChatActions
 }
@@ -78,7 +83,7 @@ export function useChatCtx(): ChatCtxValue {
 }
 
 /** An agent's position among all agents (its hue when it chose none). */
-export const toneOf = (agents: ReadonlyArray<Agent>, id: string | null | undefined): { color: string | null | undefined; position: number } => {
+export const toneOf = (agents: ReadonlyArray<Agent>, id: string | null | undefined): { name: string; color: string | null | undefined; position: number } => {
   const at = agents.findIndex((agent) => agent.id === id)
-  return { color: at >= 0 ? agents[at]?.color : undefined, position: Math.max(0, at) }
+  return { name: agents[at]?.name ?? t("app.name"), color: at >= 0 ? agents[at]?.color : undefined, position: Math.max(0, at) }
 }

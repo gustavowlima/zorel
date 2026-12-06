@@ -34,7 +34,7 @@ export function Marketplace({ available, onConnect, onClose }: { available: read
           ))}
         </div>
       </div>
-      <div className="zr-dialog-actions"><Button variant="ghost" onPress={onClose}>{m("close")}</Button></div>
+      <div className="zr-dialog-actions"><Button onPress={onClose}>{m("close")}</Button></div>
     </Dialog>
   )
 }

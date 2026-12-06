@@ -11,7 +11,7 @@ export function TrustStep({ template, level, onLevel }: { template: Template | n
       <div className="zr-onb-hero">
         {template && (
           <span className="zr-onb-trust-face">
-            <AgentFace color={HUES[template.tone]} size={44} />
+            <AgentFace name={template.name} color={HUES[template.tone]} size={44} />
             <span className="zr-onb-badge" aria-hidden><Shield size={13} /></span>
           </span>
         )}

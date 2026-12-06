@@ -4,7 +4,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../engine"
 import { useResource } from "../state/resource"
-import { needsYou as visibleApprovals, waitingOnYou } from "./rules"
+import { waitingOnYou } from "./rules"
 import type { Agent, Approval, Chat, ChatStatus, ModelInfo, Project, Statuses, Task, Team } from "./types"
 
 export interface ShellData {
@@ -18,7 +18,7 @@ export interface ShellData {
   teams: readonly Team[]
   models: readonly ModelInfo[]
   statuses: Statuses
-  /** Every open approval, and the ones the person decides (without Zorel's own agent proposals). */
+  /** Every open approval, and the ones the person decides (all of them, agent proposals included). */
   approvals: readonly Approval[]
   needsYou: readonly Approval[]
   tasks: readonly Task[]
@@ -92,7 +92,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ShellData>(() => {
     const agentList = ready(agents.state, [])
     const approvalList = ready(approvals.state, [])
-    const visible = visibleApprovals(approvalList, agentList)
+    // Every approval waits on the person, an agent's proposal of a new agent too (spec 042).
+    const visible = approvalList
     const taskList = ready(tasks.state, [])
     const failure = [chats, projects, agents, approvals].map((r) => r.state).find((s) => s.kind === "failed")
     return {

@@ -160,6 +160,15 @@ export const gitBranch = (d: Device, chatId: string, name: string, c: Confirmati
 export const listTerminals = (d: Device, chatId: string): Promise<ReadonlyArray<TerminalSession>> => request(d, (api) => api.chats.terminals({ params: { id: chatId } }))
 export const closeTerminal = (d: Device, chatId: string, terminal: string): Promise<void> => request(d, (api) => api.chats.closeTerminal({ params: { id: chatId, terminal } }))
 
+// One raw request (not through the contracts' client) with this phone's bearer; a 401 mid-session signs a new one once.
+export async function authedFetch(d: Device, url: string, init: Omit<RequestInit, "headers"> & { readonly headers?: Record<string, string> } = {}): Promise<Response> {
+  const once = async () => fetchFor(d)(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${(await session(d)).token}` } })
+  const res = await once()
+  if (res.status !== 401) return res
+  dropSession()
+  return once()
+}
+
 // A file the person picked (a photo or a document), as the pickers describe it.
 export type Picked = { readonly uri: string; readonly name: string; readonly mime: string; readonly size: number | undefined }
 export class TooBig extends Error {}
@@ -171,19 +180,11 @@ export async function uploadAttachment(d: Device, chatId: string, file: Picked):
   if ((file.size ?? 0) > MAX_ATTACHMENT_BYTES) throw new TooBig(file.name)
   const body = await (await globalThis.fetch(file.uri)).blob()
   if (body.size > MAX_ATTACHMENT_BYTES) throw new TooBig(file.name)
-  const once = async () => {
-    const s = await session(d)
-    return fetchFor(d)(`${d.server}/api/chats/${chatId}/attachments`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${s.token}`, "content-type": file.mime || "application/octet-stream", [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name) },
-      body
-    })
-  }
-  let res = await once()
-  if (res.status === 401) {
-    dropSession()
-    res = await once()
-  }
+  const res = await authedFetch(d, `${d.server}/api/chats/${chatId}/attachments`, {
+    method: "POST",
+    headers: { "content-type": file.mime || "application/octet-stream", [ATTACHMENT_NAME_HEADER]: encodeURIComponent(file.name) },
+    body
+  })
   if (!res.ok) throw new Error(`zorel: upload refused (${res.status})`)
   return decodeAttachment(await res.json())
 }
@@ -193,15 +194,7 @@ export async function uploadAttachment(d: Device, chatId: string, file: Picked):
 export async function attachmentPicture(d: Device, id: string): Promise<string> {
   const url = `${d.server}/api/attachments/${id}`
   if (isRelayDevice(d)) return relayPicture(d, url)
-  const once = async () => {
-    const s = await session(d)
-    return fetchFor(d)(url, { headers: { authorization: `Bearer ${s.token}` } })
-  }
-  let res = await once()
-  if (res.status === 401) {
-    dropSession()
-    res = await once()
-  }
+  const res = await authedFetch(d, url)
   if (!res.ok) throw new Error(`zorel: picture refused (${res.status})`)
   const type = res.headers.get("content-type") ?? "application/octet-stream"
   return `data:${type};base64,${Base64.encode(new Uint8Array(await res.arrayBuffer()))}`

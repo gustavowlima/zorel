@@ -1,6 +1,6 @@
 // Find in this chat (Ctrl/Cmd+F): the match runs on the model (the messages), not on the rows on screen, so it finds what a
 // virtualised list has not mounted. Enter and Shift+Enter move between matches; Esc closes.
-import { IconButton } from "@zorel/ui"
+import { IconButton, SearchField } from "@zorel/ui"
 import { ChevronDown, ChevronUp, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { m } from "./messages"
@@ -21,22 +21,24 @@ export function FindBar({ messages, onMatch, onClose }: { messages: ReadonlyArra
   const step = (by: number) => matches.length > 0 && setAt((now) => (Math.min(now, matches.length - 1) + by + matches.length) % matches.length)
   return (
     <div className="chat-find" role="search">
-      <input
-        ref={input}
-        className="zr-input"
-        type="search"
-        value={query}
+      <SearchField
+        inputRef={input}
+        size="sm"
+        fill
+        label={m("findLabel")}
         placeholder={m("findPlaceholder")}
-        aria-label={m("findLabel")}
-        onChange={(e) => setQuery(e.target.value)}
+        value={query}
+        onChange={setQuery}
         onKeyDown={(e) => {
           if (e.key === "Enter") step(e.shiftKey ? -1 : 1)
           if (e.key === "Escape") onClose()
         }}
+        trailing={
+          <span className="chat-find-count chat-tabular" aria-live="polite">
+            {query.trim() === "" ? "" : matches.length === 0 ? m("findNone") : m("findCount", { at: Math.min(at, matches.length - 1) + 1, total: matches.length })}
+          </span>
+        }
       />
-      <span className="chat-small chat-tone-muted chat-tabular" aria-live="polite">
-        {query.trim() === "" ? "" : matches.length === 0 ? m("findNone") : m("findCount", { at: Math.min(at, matches.length - 1) + 1, total: matches.length })}
-      </span>
       <IconButton icon={ChevronUp} label={m("findPrev")} onPress={() => step(-1)} isDisabled={matches.length === 0} />
       <IconButton icon={ChevronDown} label={m("findNext")} onPress={() => step(1)} isDisabled={matches.length === 0} />
       <IconButton icon={X} label={m("findClose")} onPress={onClose} />

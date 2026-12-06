@@ -3,7 +3,42 @@
 // as the reply grows. A blank line inside a list does not end it, and an unclosed fence stays one open block.
 
 const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s/
-const FENCE = /^\s*(```|~~~)/
+// CommonMark fences: up to 3 spaces, then 3+ backticks or tildes. An opening fence may carry an info string (never a
+// backtick after backticks); a closing one is the same character, at least as long, then only spaces. So a longer outer
+// fence holds shorter ones, and "```ts" inside a block never closes it.
+const OPEN_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
+const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+
+/** The fence open after `line`: `fence` is the one open before it (undefined: none). */
+export function fenceAfter(fence: string | undefined, line: string): string | undefined {
+  if (fence === undefined) {
+    const m = OPEN_FENCE.exec(line)
+    return m && !(m[1]!.startsWith("`") && m[2]!.includes("`")) ? m[1] : undefined
+  }
+  const m = CLOSE_FENCE.exec(line)
+  return m && m[1]![0] === fence[0] && m[1]!.length >= fence.length ? undefined : fence
+}
+
+// A link reference or footnote definition line ("[1]: https://…", "[^note]: text"), outside code.
+const DEFINITION = /^ {0,3}(\[[^\]]+\]:\s*\S.*)$/
+
+/** The link reference and footnote definitions of `blocks` (one line each, code left out), so each block, parsed on its
+ * own, can resolve `[text][1]` and `[^1]` defined in another one. "" when there are none. */
+export function definitions(blocks: ReadonlyArray<string>): string {
+  const found: string[] = []
+  for (const block of blocks) {
+    let fence: string | undefined
+    for (const line of block.split("\n")) {
+      const def = fence === undefined ? DEFINITION.exec(line)?.[1] : undefined
+      fence = fenceAfter(fence, line)
+      if (def && fence === undefined) found.push(def)
+    }
+  }
+  return found.join("\n")
+}
+
+/** Whether `block` ends inside a code fence (text appended to it would be code). */
+export const endsInFence = (block: string) => block.split("\n").reduce<string | undefined>(fenceAfter, undefined) !== undefined
 
 export interface Blocks {
   /** Blocks that cannot change any more. */
@@ -23,8 +58,7 @@ export function splitBlocks(text: string): Blocks {
   for (; i < lines.length; i++) {
     const line = lines[i]!
     const last = i === lines.length - 1
-    const marker = FENCE.exec(line)?.[1]
-    if (marker) fence = fence === undefined ? marker : fence === marker ? undefined : fence
+    fence = fenceAfter(fence, line)
     push(line, last)
     if (fence !== undefined || line.trim() !== "" || last) continue
     // A blank line: a boundary unless the text goes on as part of a list or an indented continuation.

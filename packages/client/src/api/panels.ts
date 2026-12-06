@@ -15,6 +15,7 @@ import {
   Project,
   WorkspaceFile
 } from "@zorel/contracts"
+import { SheetPreview } from "@zorel/contracts/files"
 import { TeamView } from "@zorel/contracts/routes"
 import { Schema } from "effect"
 import { EngineError, type Client } from "../client.ts"
@@ -130,6 +131,10 @@ export const panelsApi = (client: Client) => {
       client.get(`/api/projects/${enc(projectId)}/files?chatId=${enc(chatId)}`, Schema.Array(WorkspaceFile)),
     /** contents null: binary, over 1 MB or unreadable. */
     readFile: (chatId: string, path: string) => client.get(chatPath(chatId, `/file?path=${enc(path)}`), FileText),
+    /** The engine path of a file's own bytes (pictures, audio, video), for the shell's download. */
+    rawPath: (chatId: string, path: string) => chatPath(chatId, `/file/raw?path=${enc(path)}`),
+    /** A csv or xlsx parsed by the engine into rows of text, capped (rejects when the file is not a sheet). */
+    sheet: (chatId: string, path: string) => client.get(chatPath(chatId, `/file/sheet?path=${enc(path)}`), SheetPreview),
     writeFile: (chatId: string, path: string, contents: string) => client.put(chatPath(chatId, "/file"), { path, contents }, Saved),
     /** create / rename / move / delete / restore / open / reveal; a delete answers the trash id that Undo restores. */
     fs: (chatId: string, op: FsOp) => client.post(chatPath(chatId, "/fs"), op, Trashed),

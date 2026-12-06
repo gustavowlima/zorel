@@ -2,16 +2,18 @@
 // how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
 import { Button, Menu } from "@zorel/ui"
-import { Check, ChevronDown, CircleAlert, Copy, Info, RefreshCw } from "lucide-react"
+import { Check, ChevronDown, CircleAlert, Copy, RefreshCw } from "lucide-react"
 import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
-import { continues, ending, isPass, report, workOf } from "../model/rules"
+import { continues, cutAtQuestions, ending, isPass, report, workOf } from "../model/rules"
 import type { Message, Step } from "../types"
+import { AskedCard } from "./asked-card"
 import { BrowserCard } from "./browser-card"
-import { PassLine, TraceChip } from "./trace-row"
+import { InfoButton, PassLine } from "./trace-row"
 import { ReplyFrame, Separator } from "./reply-frame"
+import { ReceiptLine } from "./receipt"
 import { Activity } from "./steps"
 import { TaskCard } from "./task-card"
 import { TurnChanges } from "./turn-changes"
@@ -105,22 +107,30 @@ export function ReplyRow({ index }: { index: number }) {
   const column = pieces.map((piece, n) => {
     if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} />
     // The steps stay where they were while it worked: open for a reply with a turn (its chip below opens the full trace), folded for an older one.
-    const all = [...(first ? thoughts : []), ...piece.steps]
-    first = false
-    const took = groups === 1 ? (message.durationMs ?? undefined) : all.reduce((sum, s) => sum + (s.ms ?? 0), 0)
-    return <Activity key={`${message.id}-g${n}`} groupKey={`${message.id}-g${n}`} steps={all} took={took} openByDefault={!!message.turnId} />
+    // A question the agent asked is its own card, with the answer; the rest of the run stays one fold.
+    return cutAtQuestions(piece.steps, (s) => `${message.id}-q${message.steps.indexOf(s)}`).map((part) => {
+      if (part.kind === "asked") return <AskedCard key={part.asked.id} asked={part.asked} />
+      const all = [...(first ? thoughts : []), ...part.steps]
+      first = false
+      const took = groups === 1 ? (message.durationMs ?? undefined) : all.reduce((sum, s) => sum + (s.ms ?? 0), 0)
+      // A group is named by its first step's place in the reply, so a question cut in around it does not make it a new one.
+      const groupKey = `${message.id}-g${message.steps.indexOf(part.steps[0]!)}`
+      return <Activity key={groupKey} groupKey={groupKey} steps={all} took={took} openByDefault={!!message.turnId} />
+    })
   })
   const tone = toneOf(ctx.agents, message.agentId)
   const model = message.model ? modelName(message.model, ctx.models) : undefined
   const details = detailsOf(message, ctx)
   const time = formatTime(message.at)
   const copied = ctx.copied === message.id
+  const end = ending(message.error)
+  const failed = !!end && end.tone !== "warning"
   const waits = !!message.turnId && ctx.chat.approvals.some((a) => a.turnId === message.turnId && a.kind !== "question")
   const body = (
     <>
       {column}
+      {ctx.chat.receipts.filter((r) => r.approval.turnId === message.turnId && r.approval.kind !== "question").map((r) => <ReceiptLine key={r.approval.id} receipt={r} />)}
       {found ? <TaskCard report={found} /> : null}
-      <TraceChip index={index} />
       <TurnChanges message={message} />
       <BrowserCard message={message} />
       <Ending message={message} last={last} />
@@ -134,11 +144,7 @@ export function ReplyRow({ index }: { index: number }) {
             {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
           </button>
         ) : null}
-        {details.length > 0 ? (
-          <button type="button" className="chat-icon-button" aria-label={t("chat.details")} title={details.join("\n")}>
-            <Info size={13} strokeWidth={1.6} aria-hidden />
-          </button>
-        ) : null}
+        <InfoButton index={index} details={details} />
         {continued ? <span className="chat-tone-dim chat-small">{time}</span> : null}
       </div>
       {waits ? (
@@ -153,7 +159,7 @@ export function ReplyRow({ index }: { index: number }) {
       {message.switches.map((sw, n) => (
         <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
       ))}
-      <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), color: tone.color, position: tone.position, model }} time={time} column={body} tail={tail} />
+      <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), agentId: message.agentId, color: tone.color, position: tone.position, model }} time={time} column={body} tail={tail} />
     </div>
   )
 }

@@ -13,6 +13,7 @@ import { Logo } from "../logo.tsx"
 import { CollapsingPage, Count } from "../nav.tsx"
 import { usePending } from "../pending.tsx"
 import { useTasks, useWaitingCount } from "../tasks-live.tsx"
+import { m as artifactText } from "../artifacts-messages.ts"
 import { useProjects, useRoutines } from "../use-load.ts"
 import { color, space } from "../theme.ts"
 import { Card, Row, Section } from "../ui-lists.tsx"
@@ -65,6 +66,7 @@ function MenuPage() {
   const places: Item[] = [
     { id: "home", href: "/", label: t("mobile.menu.home"), line: t("mobile.menu.line.home"), Glyph: HomeGlyph },
     { id: "projects", href: "/projects", label: t("mobile.menu.projects"), line: projects === undefined ? "" : projects.length ? t("mobile.menu.line.projects", { count: projects.length }) : t("mobile.menu.line.noProjects"), Glyph: FolderGlyph },
+    { id: "artifacts", href: "/artifacts", label: artifactText("title"), line: artifactText("menuLine"), Glyph: FolderGlyph },
     { id: "agents", href: "/agents", label: t("mobile.menu.agents"), line: t("mobile.menu.line.agents", { count: agents.length }), Glyph: AgentGlyph },
     { id: "agenda", href: "/agenda", label: t("mobile.menu.agenda"), line: t("mobile.menu.line.agenda"), Glyph: CalendarGlyph },
     { id: "routines", href: "/routines", label: t("mobile.menu.routines"), line: on === undefined ? "" : t("mobile.menu.line.routines", { count: on }), Glyph: ClockGlyph },

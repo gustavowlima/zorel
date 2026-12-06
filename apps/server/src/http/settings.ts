@@ -280,7 +280,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("telegramAgent", ({ payload }) =>
         Effect.gen(function* () {
           const a = yield* store.agent(payload.agentId)
-          if (!a || !isTeammate(a) || a.projectId !== null) return yield* notFound() // a global teammate answers a channel
+          if (!a || !isTeammate(a)) return yield* notFound() // a teammate answers the channel: picking it puts it there
           yield* store.setPreference(TELEGRAM_AGENT, a.id)
           return yield* telegramStatus
         })

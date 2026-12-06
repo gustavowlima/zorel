@@ -60,7 +60,7 @@ export const nobodyAnswers = (c: Pick<Chat, "agentIds">, agents: ReadonlyArray<A
 
 // For a new chat: the agent of the newest chat first (the one used last), then the other teammates.
 export function newChatChoices(chats: ReadonlyArray<Chat>, agents: ReadonlyArray<Agent>): Agent[] {
-  const team = agents.filter((a) => isTeammate(a) && a.projectId === null)
+  const team = agents.filter(isTeammate)
   const last = [...chats].sort((a, b) => (b.lastAt ?? -1) - (a.lastAt ?? -1)).find((c) => team.some((a) => a.id === c.agentIds[0]))
   const first = team.find((a) => a.id === last?.agentIds[0])
   return first ? [first, ...team.filter((a) => a !== first)] : team
@@ -111,11 +111,6 @@ export function endingOf(m: Pick<Message, "role" | "error">): Ending | undefined
 }
 
 // ---------- Pendências ----------
-
-// What waits on the person (the web's needsYou): every request and question, except the Agent creator's own proposals,
-// which are decided in its conversation, on their card.
-export const needsYou = (approvals: ReadonlyArray<Approval>, agents: ReadonlyArray<Pick<Agent, "id" | "builtin">>) =>
-  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((x) => x.id === a.agentId)?.builtin === "zorel"))
 
 // Of the open approvals, the ones that wait on me and the ones that wait on someone else (spec 030 D5/D6).
 export function splitMine<A extends Pick<Approval, "personId" | "chatId">>(approvals: ReadonlyArray<A>, me: string | undefined, chats: ReadonlyArray<Chat> | undefined) {

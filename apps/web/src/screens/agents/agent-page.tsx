@@ -1,11 +1,11 @@
 // An agent's page (the web app's agent.tsx), in tabs: Work (what it does now, Chat with it, its sessions), Profile (who it
 // is, its teams, its model and backup models, its token limits, its instructions), Tools and access, Memory and skills,
-// Activity (every saved version, any older one restorable, and its routines). Profile and access edit a draft that one Save
+// Activity (every saved version, any older one restorable, and its routines), Usage (its own figures, as the Usage page has them). Profile and access edit a draft that one Save
 // (in the head) saves, with Discard; the limits, the colour, learning and skills apply at once. A new agent (the blank form,
 // route "new") has the profile and the tools only, and Create makes it. Unsaved edits are kept per agent (or per new agent
 // in a place), so leaving the page and coming back shows them again. ⋯ exports, archives or deletes it (never the last).
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Segmented, type MenuEntry } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Menu, Page as Screen, Segmented, type MenuEntry } from "@zorel/ui"
 import { Check, MoreHorizontal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
@@ -13,21 +13,22 @@ import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { AccessTab } from "./access-tab.tsx"
 import { ActivityTab } from "./activity-tab.tsx"
-import { useModelCatalog, useStatuses } from "./data.ts"
+import { placeInProject, useModelCatalog, useStatuses } from "./data.ts"
 import { MemoryTab } from "./memory-tab.tsx"
 import { ProfileTab } from "./profile-tab.tsx"
-import { blankDraft, canSave, directChat, type Draft, draftChanged, draftKey, draftPayload, isTeammate, isZorel, savedDraft, termsPending } from "./rules.ts"
+import { AgentUsage } from "../usage/agent-usage"
+import { blankDraft, canSave, directChat, type Draft, draftChanged, draftKey, draftPayload, isTeammate, placesOf, savedDraft, termsPending } from "./rules.ts"
+import { placesText } from "./where-menu.tsx"
 import { exportAgent } from "./transfer.tsx"
-import { WorkTab } from "./work-tab.tsx"
 import { Confirm, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
 import { TopBar } from "../../shell/top-bar"
 
-export type Tab = "work" | "profile" | "tools" | "memory" | "activity"
-const LABELS: Record<Tab, () => string> = { work: () => t("agent.tabs.work"), profile: () => t("agent.tabs.profile"), tools: () => t("agent.tabs.tools"), memory: () => t("agent.tabs.memory"), activity: () => t("agent.tabs.activity") }
+export type Tab = "profile" | "tools" | "memory" | "activity" | "usage"
+const LABELS: Record<Tab, () => string> = { profile: () => t("agent.tabs.profile"), tools: () => t("agent.tabs.tools"), memory: () => t("agent.tabs.memory"), activity: () => t("agent.tabs.activity"), usage: () => t("usage.title") }
 
-/** The tabs a page shows: a new agent has its profile and its tools only; Zorel its work and profile. */
-const tabsShown = (isNew: boolean, zorel: boolean): Tab[] => (isNew ? ["profile", "tools"] : zorel ? ["work", "profile"] : ["work", "profile", "tools", "memory", "activity"])
+/** The tabs a page shows: profile comes first; a new agent has its profile and its tools only. */
+const tabsShown = (isNew: boolean): Tab[] => (isNew ? ["profile", "tools"] : ["profile", "tools", "memory", "activity", "usage"])
 
 /** Unsaved profiles, kept for this run: leaving the page never loses them. */
 const kept = new Map<string, Draft>()
@@ -46,7 +47,8 @@ export function AgentPage() {
 function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof engine.agents.list>>; id: string | null; params: URLSearchParams; setParams: (p: URLSearchParams, o?: { replace: boolean }) => void }) {
   const navigate = useNavigate()
   const agent = id ? all.find((a) => a.id === id) : undefined
-  const project = agent ? agent.projectId : (params.get("project") ?? null)
+  // A new agent made from a project's page goes into its crew (spec 041).
+  const project = agent ? null : (params.get("project") ?? null)
   const teams = useResource(() => engine.agents.teams(), ["teams"])
   const catalog = useModelCatalog()
   const prefs = useResource(() => engine.agents.preferences())
@@ -80,23 +82,23 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     else kept.delete(key)
   }, [draft, changed, id, key])
 
-  if (id && !agent) return <div className="ag-page"><p className="ag-lead">{t("agents.empty")}</p></div>
-  if (!draft || !saved || catalog.state.kind !== "ready") return <div className="ag-page"><Loaded resource={catalog.state} reload={catalog.reload}>{() => null}</Loaded></div>
+  if (id && !agent) return <Screen className="ag-page"><p className="ag-lead">{t("agents.empty")}</p></Screen>
+  if (!draft || !saved || catalog.state.kind !== "ready") return <Screen className="ag-page"><Loaded resource={catalog.state} reload={catalog.reload}>{() => null}</Loaded></Screen>
 
-  const zorel = agent ? isZorel(agent) : false
   const isNew = !agent
   const accountsList = catalog.state.data.accounts
   const termsAccepted = accepted || (prefs.state.kind === "ready" ? prefs.state.data.failoverTermsAcceptedAt !== null : undefined)
   const pending = termsPending({ model: draft.model, accountId: draft.accountId }, draft.backups, accountsList, termsAccepted ?? true)
   const tab: Tab = ((): Tab => {
     const asked = params.get("tab") as Tab | null
-    const shown = tabsShown(isNew, zorel)
-    return asked && shown.includes(asked) ? asked : isNew ? "profile" : "work"
+    const shown = tabsShown(isNew)
+    return asked && shown.includes(asked) ? asked : "profile"
   })()
   const position = agent ? all.indexOf(agent) : all.length
   const only = all.filter(isTeammate).length <= 1 && (!agent || agent.archivedAt === null)
   const names = (aid: string) => all.find((a) => a.id === aid)?.name ?? t("usedBy.removedAgent")
-  const home = agent ? agent.projectId : project
+  const places = agent ? placesOf(agent.id, chats.state.kind === "ready" ? chats.state.data : [], projects.state.kind === "ready" ? projects.state.data : [], all, teamList) : undefined
+  const homes = places ? places.projects.map((p) => p.id) : project ? [project] : []
 
   const discard = () => { setDraft(saved); setError(null) }
   const save = async () => {
@@ -104,15 +106,16 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     setBusy(true)
     setError(null)
     try {
-      const payload = draftPayload(draft, zorel)
+      const payload = draftPayload(draft)
       const teamsChanged = JSON.stringify([...draft.teams].sort()) !== JSON.stringify([...saved.teams].sort())
       if (agent) {
-        await engine.agents.update(agent.id, { ...payload, ...(teamsChanged && !zorel ? { teamIds: draft.teams } : {}) })
+        await engine.agents.update(agent.id, { ...payload, ...(teamsChanged ? { teamIds: draft.teams } : {}) })
         // What the engine trims is what is saved now: the draft matches it, so it no longer reads as changed.
-        if (!zorel) setDraft({ ...draft, name: draft.name.trim(), title: draft.title.trim(), description: draft.description.trim() })
+        setDraft({ ...draft, name: draft.name.trim(), title: draft.title.trim(), description: draft.description.trim() })
         teams.reload()
       } else {
-        const made = await engine.agents.create({ ...(payload as Required<ReturnType<typeof draftPayload>>), projectId: project, ...(draft.teams.length > 0 ? { teamIds: draft.teams } : {}) } as never)
+        const made = await engine.agents.create({ ...(payload as Required<ReturnType<typeof draftPayload>>), ...(draft.teams.length > 0 ? { teamIds: draft.teams } : {}) } as never)
+        if (project) await placeInProject(project, made.id)
         kept.delete(key)
         navigate(`/agents/${made.id}`)
       }
@@ -133,9 +136,8 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     }
   }
 
-  const projectName = projects.state.kind === "ready" ? projects.state.data.find((p) => p.id === home)?.name : undefined
-  const subtitle = zorel ? t("agents.zorelDescription") : projectName ? t("agent.of", { project: projectName }) : t("agent.globalHint")
-  const menu: MenuEntry[] = agent && !zorel ? [{ id: "export", label: t("agent.export") }, ...(only ? [{ id: "last", label: t("agent.lastAgent"), disabled: true }] : [{ id: "archive", label: agent.archivedAt ? t("agent.restoreArchived") : t("agent.archive") }, { id: "delete", label: t("agent.deleteAction"), danger: true }])] : []
+  const subtitle = places ? placesText(places) : (projects.state.kind === "ready" && projects.state.data.find((p) => p.id === project)?.name) || placesText({ channels: [], projects: [] })
+  const menu: MenuEntry[] = agent ? [{ id: "export", label: t("agent.export") }, ...(only ? [{ id: "last", label: t("agent.lastAgent"), disabled: true }] : [{ id: "archive", label: agent.archivedAt ? t("agent.restoreArchived") : t("agent.archive") }, { id: "delete", label: t("agent.deleteAction"), danger: true }])] : []
   const onMenu = (action: string) => {
     if (!agent) return
     if (action === "export") exportAgent(agent)
@@ -143,41 +145,40 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     else if (action === "delete") setConfirmDelete(true)
   }
 
-  const profile = <ProfileTab agent={agent} position={position} draft={draft} setDraft={setDraft} changed={changed} zorel={zorel} catalog={catalog.state.data} teams={teamList} home={home} terms={{ accepted: termsAccepted, pending, onAccepted: () => { setAccepted(true); prefs.reload() } }} />
+  const profile = <ProfileTab agent={agent} position={position} draft={draft} setDraft={setDraft} changed={changed} catalog={catalog.state.data} teams={teamList} terms={{ accepted: termsAccepted, pending, onAccepted: () => { setAccepted(true); prefs.reload() } }} />
   const panels: Record<Tab, React.ReactNode> = {
-    work: agent && <WorkTab agent={agent} statuses={statuses} />,
     profile,
-    tools: <AccessTab draft={draft} setDraft={setDraft} home={home} agentId={agent?.id ?? null} />,
+    tools: <AccessTab draft={draft} setDraft={setDraft} homes={homes} agentId={agent?.id ?? null} />,
     memory: agent && <MemoryTab agent={agent} team={all} chats={chats.state.kind === "ready" ? chats.state.data : []} />,
-    activity: agent && <ActivityTab agent={agent} names={names} onRestored={() => kept.delete(key)} />
+    activity: agent && <ActivityTab agent={agent} statuses={statuses} names={names} onRestored={() => kept.delete(key)} />,
+    usage: agent && <AgentUsage agentId={agent.id} />
   }
 
   const dirty = isNew || changed
   return (
-    <div className="ag-page">
-      {/* The tabs live in the top bar, beside the agent's name (as in the design). */}
-      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`}>
-        <Segmented role="tabs"
-          label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
-          options={tabsShown(isNew, zorel).map((id) => ({ id, label: LABELS[id]() }))}
-          value={tab}
-          onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
-        />
-      </TopBar>
-      <div className="zr-card ag-card-head">
-        <AgentFace color={agent?.color} position={position} size={44} />
+    <Screen className="ag-page">
+      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} />
+      <div className="ag-head ag-head-page">
+        <AgentFace name={agent ? agent.name : draft.name} color={agent?.color} position={position} size={56} />
         <div className="ag-grow">
           <h1>{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
-          <span className="ag-status">{!zorel && <span className="ag-dot" aria-hidden />}{subtitle}</span>
+          <span className="ag-status"><span className="ag-dot" aria-hidden />{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
         </div>
         {dirty && agent && (<><span className="ag-hint">{t("agent.unsaved")}</span><Button variant="ghost" size="sm" onPress={discard}>{t("agent.discard")}</Button></>)}
         {menu.length > 0 && <Menu trigger={<IconButton icon={MoreHorizontal} label={t("common.more")} variant="secondary" />} items={menu} onAction={onMenu} />}
-        {agent && !zorel && <Button size="sm" onPress={() => navigate(`/usage?agent=${agent.id}`)}>{t("usage.title")}</Button>}
         {dirty ? (
           <Button variant="primary" size="sm" isDisabled={!canSave(draft, busy, pending)} onPress={() => void save()}>{agent ? t("common.save") : t("agent.create")}</Button>
         ) : (
           <Button variant="primary" size="sm" onPress={() => void talk()}>{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
         )}
+      </div>
+      <div className="ag-tabs-row">
+        <Segmented role="tabs"
+          label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
+          options={tabsShown(isNew).map((id) => ({ id, label: LABELS[id]() }))}
+          value={tab}
+          onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
+        />
       </div>
       {error && <p className="ag-error" role="alert">{error}</p>}
       {agent?.archivedAt != null && (
@@ -191,6 +192,6 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
       {confirmDelete && agent && (
         <Confirm isOpen title={t("agent.deleteTitle", { name: agent.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setConfirmDelete(false)} onConfirm={() => void engine.agents.remove(agent.id).then(() => navigate("/agents"), (e: unknown) => setError(refusal(e, t("agent.saveFailed"))))} />
       )}
-    </div>
+    </Screen>
   )
 }

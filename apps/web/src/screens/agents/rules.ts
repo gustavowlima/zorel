@@ -3,13 +3,13 @@
 // changed, a team's reach and members, which agents a skill reaches, what a grant amounts to, an agent's file, and the
 // profile draft. Pure, so they are tested without a window.
 import type { MessageKey } from "@zorel/i18n"
-import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types.ts"
+import { projectCrew } from "../../shell/crew"
+import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, Project, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types.ts"
 
 // ---------- who is a teammate ----------
 
-/** A teammate: not Zorel's own (Zorel, the Installer) and not archived. */
+/** A teammate: not a built-in (the hidden Installer) and not archived. */
 export const isTeammate = (a: Pick<Agent, "builtin" | "archivedAt">) => !a.builtin && !a.archivedAt
-export const isZorel = (a: Pick<Agent, "builtin">) => a.builtin === "zorel"
 
 /** How a message names an agent or a team: its name without accents, lowercased, runs of other characters as "-". */
 export function handleOf(name: string): string {
@@ -71,7 +71,7 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
   return out
 }
 
-/** The model the Builder starts on: Claude Code's Sonnet when it's there, else a Codex model, else the first
+/** The model the New agent modal starts on (and drafts with): Claude Code's Sonnet when it's there, else a Codex model, else the first
  *  subscription model ready, else any ready one. */
 export function builderModel(models: readonly ModelInfo[]): string | undefined {
   const ready = models.filter((m) => m.available && !m.id.endsWith("…"))
@@ -108,9 +108,8 @@ export function changedFields<K extends string>(now: Record<string, unknown>, be
 /** How many agents a team holds (the contract's TEAM_MAX). */
 export const TEAM_MAX = 20
 
-/** The agents a team can hold: teammates that are global or in the team's project. */
-export const teamReach = (agents: readonly Agent[], teamProject: string | null): Agent[] =>
-  agents.filter((a) => isTeammate(a) && (a.projectId === null || a.projectId === teamProject))
+/** The agents a team can hold: any teammate (spec 041: agents belong to the workspace). */
+export const teamReach = (agents: readonly Agent[]): Agent[] => agents.filter(isTeammate)
 
 /** A member ticked or unticked: a new one joins at the end, so the order the person set stays. */
 export function toggleMember(ids: readonly string[], id: string, on: boolean): string[] {
@@ -129,8 +128,6 @@ export function moveMember(ids: readonly string[], index: number, up: boolean): 
 /** A team's agents, in its order, that are in reach (the members a team keeps when saved). */
 export const teamMembers = (team: Pick<AgentTeam, "agentIds">, reach: readonly Agent[]): string[] => team.agentIds.filter((id) => reach.some((a) => a.id === id))
 
-/** The teams an agent can belong to: a global agent any team, a project's agent that project's teams. */
-export const teamsHere = (teams: readonly AgentTeam[], home: string | null): AgentTeam[] => teams.filter((t) => home === null || t.projectId === null || t.projectId === home)
 
 // ---------- skills: who sees them ----------
 
@@ -173,11 +170,10 @@ export function withAgent(ids: readonly string[], agent: string, team: readonly 
 }
 
 /** "Stop using" for one agent: the others written out. Undefined when nobody else would be left (an empty list would mean
- *  everyone) or the list would pass the limit: the person edits the skill instead. A skill that names no agent reaches the
- *  teammates its scope reaches (a project's: its own agents and the global ones). */
-export function withoutAgent(ids: readonly string[], agent: string, team: readonly Agent[], scope: string | null): string[] | undefined {
-  const project = scope?.startsWith("project:") ? scope.slice("project:".length) : null
-  const rest = (ids.length === 0 ? team.filter((a) => isTeammate(a) && (project === null || a.projectId === null || a.projectId === project)).map((a) => a.id) : active(ids, team)).filter((id) => id !== agent)
+ *  everyone) or the list would pass the limit: the person edits the skill instead. A skill that names no agent reaches
+ *  every teammate. */
+export function withoutAgent(ids: readonly string[], agent: string, team: readonly Agent[]): string[] | undefined {
+  const rest = (ids.length === 0 ? team.filter(isTeammate).map((a) => a.id) : active(ids, team)).filter((id) => id !== agent)
   return rest.length > 0 && rest.length <= MAX_AGENTS ? rest : undefined
 }
 
@@ -187,9 +183,9 @@ export const gone = (ids: readonly string[], team: readonly Agent[]) => ids.filt
 /** What a skill row's button does for this agent: put it in, take it out, or (when it is the only one using it) edit. */
 export type SkillAct = { kind: "use"; agents: string[] } | { kind: "stop"; agents: string[] } | { kind: "edit" }
 
-export function skillAct(agent: string, ids: readonly string[], team: readonly Agent[], scope: string | null): SkillAct {
+export function skillAct(agent: string, ids: readonly string[], team: readonly Agent[]): SkillAct {
   if (!sees(ids, agent)) return { kind: "use", agents: withAgent(ids, agent, team) }
-  const rest = withoutAgent(ids, agent, team, scope)
+  const rest = withoutAgent(ids, agent, team)
   return rest ? { kind: "stop", agents: rest } : { kind: "edit" }
 }
 
@@ -233,7 +229,6 @@ export function exportAgentFile(agent: Pick<Agent, "name" | "title" | "descripti
 type ImportRefusal = "not-an-agent" | "unreadable"
 type ImportResult = { ok: true; payload: ImportedAgent } | { ok: false; refusal: ImportRefusal }
 interface ImportedAgent {
-  projectId: string | null
   name: string
   title: string
   description: string
@@ -248,9 +243,8 @@ interface ImportedAgent {
 
 const choice = <T extends string>(value: unknown, options: readonly T[], fallback: T): T => (options.includes(value as T) ? (value as T) : fallback)
 
-/** The create payload for a file's text, in the project the import started from (null: every project). Text fields the file
- *  lacks are empty; a choice it doesn't hold takes the default. */
-export function importAgentFile(text: string, projectId: string | null): ImportResult {
+/** The create payload for a file's text. Text fields the file lacks are empty; a choice it doesn't hold takes the default. */
+export function importAgentFile(text: string): ImportResult {
   let file: Record<string, unknown>
   try {
     const parsed: unknown = JSON.parse(text)
@@ -267,7 +261,6 @@ export function importAgentFile(text: string, projectId: string | null): ImportR
   return {
     ok: true,
     payload: {
-      projectId,
       name: str("name"),
       title: str("title"),
       description: str("description"),
@@ -292,8 +285,6 @@ export const TITLE_MAX = 60
 export const DESCRIPTION_MAX = 300
 export const INSTRUCTIONS_MAX = 8000
 /** The limits' steps: the monthly and the per-reply token caps the selects offer. */
-export const MONTHLY = [1e6, 5e6, 20e6, 50e6, 100e6]
-export const PER_REPLY = [1e5, 2.5e5, 5e5, 1e6, 2e6]
 
 /** What the profile holds: what Save sends, and what "changed" compares. */
 export interface Draft {
@@ -345,9 +336,8 @@ const draftJson = (d: Draft): string => JSON.stringify({ ...d, teams: [...d.team
 
 export const draftChanged = (now: Draft, saved: Draft) => draftJson(now) !== draftJson(saved)
 
-/** The fields Save sends (trimmed where the engine trims them). Zorel takes only its model, account and effort. */
-export function draftPayload(d: Draft, zorel: boolean) {
-  if (zorel) return { model: d.model, accountId: d.accountId, effort: d.effort }
+/** The fields Save sends (trimmed where the engine trims them). */
+export function draftPayload(d: Draft) {
   return {
     name: d.name.trim(),
     title: d.title.trim(),
@@ -368,8 +358,13 @@ export const draftKey = (id: string | null, project: string | null) => (id ? `ag
 /** Whether Save can run: a name, and no terms waiting. */
 export const canSave = (d: Draft, busy: boolean, termsWaiting: boolean) => !busy && !termsWaiting && d.name.trim() !== ""
 
-/** The limit select's values: no limit, the steps, and the current value when it is none of them. */
-export const limitValues = (steps: readonly number[], current: number | null): Array<number | null> => [null, ...steps, ...(current !== null && !steps.includes(current) ? [current] : [])]
+/** A typed token limit: empty is no limit (null), a whole number above zero is the limit, anything else is invalid (undefined). */
+export const parseLimit = (text: string): number | null | undefined => {
+  const digits = text.trim()
+  if (digits === "") return null
+  const n = Number(digits)
+  return /^\d+$/.test(digits) && n > 0 && Number.isSafeInteger(n) ? n : undefined
+}
 
 // ---------- the agents list ----------
 
@@ -379,17 +374,23 @@ export const SEARCH_AT = 8
 export const matchesQuery = (a: Pick<Agent, "name" | "title" | "description">, query: string) =>
   query === "" || `${a.name} ${a.title} ${a.description}`.toLowerCase().includes(query.trim().toLowerCase())
 
-interface AgentGroup {
-  /** The project's id; null: the global group. */
-  projectId: string | null
-  agents: Agent[]
+/** Where an agent works (spec 041): the channels (top-level chats outside projects) that hold it, and the projects
+ *  whose crew holds it. */
+export interface Places {
+  channels: Chat[]
+  projects: Project[]
+}
+export function placesOf(agentId: string, chats: readonly Chat[], projects: readonly Project[], agents: readonly Agent[], teams: readonly AgentTeam[]): Places {
+  return {
+    channels: chats.filter((c) => c.parentId === null && c.projectId === null && c.agentIds.includes(agentId)),
+    projects: projects.filter((p) => projectCrew(p.id, p.agentIds, agents, teams).includes(agentId))
+  }
 }
 
-/** The teammates grouped as the list shows them: global first, then each project (in the projects' order), the empty ones
- *  left out; a search narrows the agents. */
-export function groupAgents(agents: readonly Agent[], projects: ReadonlyArray<{ id: string }>, query: string): AgentGroup[] {
-  const team = agents.filter((a) => isTeammate(a) && matchesQuery(a, query))
-  return [null, ...projects.map((p) => p.id)].map((projectId) => ({ projectId, agents: team.filter((a) => a.projectId === projectId) })).filter((g) => g.agents.length > 0)
+/** The agent ids with this one added or taken out; null when adding to a place that is full (8, as chats and projects hold). */
+export function toggled(ids: readonly string[], agentId: string, max = 8): string[] | null {
+  if (ids.includes(agentId)) return ids.filter((id) => id !== agentId)
+  return ids.length >= max ? null : [...ids, agentId]
 }
 
 /** A hint as the tail of a title: no final full stop, the first letter lower case. */
@@ -398,6 +399,3 @@ export const lowered = (text: string) => {
   return t.charAt(0).toLowerCase() + t.slice(1)
 }
 
-/** The line under an agent's name: what it is doing, else Zorel's description, its title, its description, its first line. */
-export const rowLine = (a: Agent, statusLabel: string | undefined, zorelText: string): string =>
-  (statusLabel && statusLabel !== "" ? statusLabel : undefined) ?? (isZorel(a) ? zorelText : undefined) ?? (a.title !== "" ? a.title : undefined) ?? (a.description !== "" ? a.description : undefined) ?? (a.instructions.split("\n")[0] ?? "")

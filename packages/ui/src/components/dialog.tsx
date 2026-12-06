@@ -8,6 +8,10 @@ export interface DialogProps {
   children: ReactNode
   /** Dialog width in px; sheets in the prototype are 480 or 640 wide. */
   width?: number
+  /** Extra class on the modal (a dialog with its own fixed layout). */
+  className?: string
+  /** Lays out the header around the title (Back, a hint, Close); the title stays the dialog's accessible name. */
+  header?: (title: ReactNode) => ReactNode
 }
 
 /** The dialog's height follows its content: a step, a tab or an error that changes the size eases instead of jumping. */
@@ -24,15 +28,15 @@ function useFitHeight() {
   return { inner, height }
 }
 
-export function Dialog({ title, isOpen, onClose, children, width = 480 }: DialogProps) {
+export function Dialog({ title, isOpen, onClose, children, width = 480, className, header }: DialogProps) {
   const { inner, height } = useFitHeight()
   return (
     <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay">
-      <Modal className="zr-modal" style={{ maxWidth: width }}>
+      <Modal className={className ? `zr-modal ${className}` : "zr-modal"} style={{ maxWidth: width }}>
         <div className="zr-modal-fit" style={height === undefined ? undefined : { height }}>
           <div ref={inner}>
             <AriaDialog className="zr-dialog">
-              <Heading slot="title" className="zr-dialog-title">{title}</Heading>
+              {header ? header(<Heading slot="title" className="zr-dialog-title">{title}</Heading>) : <Heading slot="title" className="zr-dialog-title">{title}</Heading>}
               {children}
             </AriaDialog>
           </div>

@@ -10,6 +10,7 @@ import { AgentFace, IconButton, Menu, Spinner, hueColor } from "@zorel/ui"
 import { ArrowUp, File as FileIcon, FileDiff, Layers, Minimize2, Plus, Square, SquarePen, SquareTerminal, Users, X, Zap } from "lucide-react"
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import "./composer.css"
+import { useShortcut } from "../../../shell/shortcuts"
 import { MAX_FILES, admit, handleSpans, isPicture, rank, sigilOf, triggerAt, type Icon, type MenuOption, type Trigger } from "./rules"
 
 /** What the person sends: the text and the files chosen. */
@@ -58,7 +59,7 @@ export interface MessageBoxProps {
 const ICONS: Record<Icon, typeof FileIcon> = { file: FileIcon, users: Users, zap: Zap, layers: Layers, minimize: Minimize2, "new-chat": SquarePen, diff: FileDiff, terminal: SquareTerminal }
 
 function MarkView({ mark }: { mark: MenuOption["mark"] }) {
-  if (mark.kind === "face") return <AgentFace color={mark.color} position={mark.position} size={18} />
+  if (mark.kind === "face") return <AgentFace name={mark.name} color={mark.color} position={mark.position} size={18} />
   const Glyph = ICONS[mark.icon]
   return <Glyph size={16} strokeWidth={1.6} aria-hidden />
 }
@@ -95,6 +96,8 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const [dropping, setDropping] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
+  // Mod+U from the box opens the file picker.
+  useShortcut("attach", () => picker.current?.click(), { target: area })
   const forced = useRef<{ trigger: Trigger; start: number } | null>(null)
   const cursorTo = useRef<number | null>(null)
   const filesRef = useRef(files)
@@ -214,11 +217,6 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   }))
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "u") {
-      event.preventDefault()
-      picker.current?.click()
-      return
-    }
     if (menu) {
       const step = (by: number) => setMenu({ ...menu, selected: (menu.selected + by + menu.options.length) % menu.options.length })
       if (event.key === "ArrowDown") return void (event.preventDefault(), step(1))
@@ -347,12 +345,14 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             ))}
           </ul>
         )}
+        <div className="zr-box-row">
+        <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} />} items={entries} onAction={onMore} />
         <div className="zr-box-text">
           <div className="zr-box-mirror" aria-hidden>{segments}</div>
           <textarea
             ref={area}
             className="zr-box-input"
-            rows={large ? 2 : 1}
+            rows={1}
             value={text}
             placeholder={placeholder}
             aria-label={t("composer.label")}
@@ -371,16 +371,13 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             }}
           />
         </div>
-        <div className="zr-box-bar">
-          <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} />} items={entries} onAction={onMore} />
-          <div className="zr-box-bar-slot">{bar}</div>
-          {onStop && <IconButton icon={Square} label={t("composer.stop")} onPress={onStop} />}
-          <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} variant={canSend ? "primary" : "secondary"} isDisabled={!canSend} onPress={submit} />
+        {onStop && <IconButton icon={Square} label={t("composer.stop")} onPress={onStop} />}
+        <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => (attach([...(event.target.files ?? [])]), (event.target.value = ""))} />
         {showDrop && <div className="zr-box-drop">{t("composer.dropHere")}</div>}
       </div>
-      {tools && <div className="zr-box-tools">{tools}</div>}
+      {(bar || tools) && <div className="zr-box-tools">{bar}{tools}</div>}
       {why && <p className="zr-box-why">{why}</p>}
       {error && <p className="zr-box-error" role="alert">{error}</p>}
     </div>

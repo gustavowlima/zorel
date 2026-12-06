@@ -4,8 +4,8 @@
 // as deciding in the chat.
 // Like the GPUI inbox, a long list builds only the rows in view (the waiting cards and the history; short ones render plainly).
 import { formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, EmptyState, Note, Segmented, Skeleton } from "@zorel/ui"
-import { Inbox as InboxIcon, ShieldAlert } from "lucide-react"
+import { AgentFace, Button, Card, EmptyState, Note, Page, Segmented, Skeleton } from "@zorel/ui"
+import { ShieldAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -21,7 +21,7 @@ import { history, type Past } from "./history"
 import { TopBar } from "../../shell/top-bar"
 import "./inbox.css"
 
-type Filter = "all" | "unread"
+type Filter = "all" | "pending" | "unread"
 
 /** A card's height before it is measured. */
 const CARD_PX = 120
@@ -71,13 +71,13 @@ export default function Inbox() {
     Date.now()
   )
     .map((p) => ({ past: p, unread: p.at > readBefore }))
-    .filter((p) => filter !== "unread" || p.unread)
+    .filter((p) => filter === "all" || (filter === "unread" && p.unread))
   const cards: Card[] = [...waiting, ...yours.map((task): Card => ({ kind: "yours", task }))]
   const firstCard = waiting.find((w) => w.kind === "card")?.key
 
   const empty = waiting.length + yours.length === 0 && past.length === 0
   return (
-    <section className="ib" aria-label={t("notifications.title")}>
+    <Page className="ib" aria-label={t("notifications.title")}>
       <TopBar title={t("notifications.title")}>
         <Segmented
           label={t("notifications.title")}
@@ -85,6 +85,7 @@ export default function Inbox() {
           onChange={(id) => setFilter(id as Filter)}
           options={[
             { id: "all", label: t("notifications.tabs.all") },
+            { id: "pending", label: t("notifications.tabs.pending") },
             { id: "unread", label: t("notifications.tabs.unread") }
           ]}
         />
@@ -93,7 +94,7 @@ export default function Inbox() {
       {problem && <Note tone="danger">{problem}</Note>}
       {!shell.loaded && !shell.failed && <Skeleton rows={4} label={t("common.loading")} />}
       {shell.loaded && empty && (
-        <EmptyState icon={InboxIcon} title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
+        <EmptyState scene="inbox" title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
       )}
       {waiting.length + yours.length > 0 && (
         <>
@@ -125,7 +126,7 @@ export default function Inbox() {
         </>
       )}
       {shell.loaded && !empty && <p className="ib-end">{t("inbox.thatsAll")}</p>}
-    </section>
+    </Page>
   )
 }
 
@@ -164,7 +165,7 @@ function YoursCard({ task, onReview, onDone }: { task: Task; onReview: () => voi
   return (
     <Card className="ap-card ib-row">
       <div className="ap-head">
-        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
+        <AgentFace name={agentName(agents, task.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <div className="ap-who">
           <span className="ap-title">{task.title}</span>
           <span className="ap-meta">{agentName(agents, task.agentId)}</span>
@@ -185,7 +186,7 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
   return (
     <>
       <button type="button" className="ib-past-row" data-unread={unread || undefined} onClick={onOpen}>
-        <AgentFace color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
+        <AgentFace name={agentName(agents, past.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
         <span className="ap-who">
           <span className="ap-title">{past.title}</span>
           <span className="ap-meta">{past.meta}</span>

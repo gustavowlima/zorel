@@ -3,6 +3,7 @@
 // (runtime/*.ts) is made from the core and reads the other parts through it at call time, so they may call one another
 // (a turn queues a turn, the worker runs one) without import cycles.
 import type { Access, Agent, Chat, Step } from "@zorel/contracts"
+import type { SelectionContext } from "@zorel/contracts/artifacts"
 import { PASS_TOOL_NAME } from "@zorel/contracts"
 import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { type Deferred, Effect, type Fiber } from "effect"
@@ -20,6 +21,7 @@ import { Pricing } from "../pricing.ts"
 import { effectiveAccess } from "../team.ts"
 import { type GatewayHandle, Tools } from "../tools.ts"
 import { Workspace } from "../workspace.ts"
+import type { ArtifactPorts } from "../turn-tools/context.ts"
 import type { Events } from "./events.ts"
 import type { Failover } from "./failover.ts"
 import type { Previews } from "./previews.ts"
@@ -54,6 +56,7 @@ export const makeBase = Effect.gen(function* () {
     inBackground: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.forkIn(work, background),
     // ponytail: in memory per chat, lost on restart (the agent just reads the page again)
     pagesReadBy: new Map<string, Map<string, number>>(),
+    artifactPorts: { current: undefined as ArtifactPorts | undefined }, // registered by the live core (live/service.ts) when it starts
     workers: new Map<string, { kicked: boolean; signal: Deferred.Deferred<void> }>(),
     running,
     runsOf: (chatId: string) => running.get(chatId) ?? running.set(chatId, new Map()).get(chatId)!,
@@ -89,8 +92,8 @@ export interface Shared {
   readonly personOfTurn: (chatId: string, row: Pick<TurnRow, "personId">) => Effect.Effect<string>
   readonly addUserMessage: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside?: boolean, authorPersonId?: string | null) => Effect.Effect<void>
   readonly recipientsOf: (chat: Chat, text: string) => Effect.Effect<Recipients>
-  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean) => Effect.Effect<string | undefined>
-  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean) => Effect.Effect<string>
+  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean, artifactContext?: SelectionContext) => Effect.Effect<string | undefined>
+  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean, artifactContext?: SelectionContext) => Effect.Effect<string>
   // chain.ts
   readonly teamCalls: (chat: Chat, team: ReadonlyArray<Agent>, text: string, from?: string) => Effect.Effect<Array<{ first: Agent; teamId: string }>>
   readonly chain: (row: TurnRow, done: TurnDone | undefined) => Effect.Effect<void>

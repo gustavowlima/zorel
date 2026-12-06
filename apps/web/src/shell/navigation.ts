@@ -1,7 +1,7 @@
 // Where each thing lives in the app's routes (routes.tsx is the source of screens). The GPUI app navigates with a Route
 // enum; the page navigates with paths, built only here.
 import type { MessageKey } from "@zorel/i18n"
-import { AlarmClock, Bell, Brain, Calendar, House, ListChecks, Orbit } from "lucide-react"
+import { AlarmClock, Bell, Brain, Calendar, FolderOpen, House, ListChecks, Orbit } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
 export const paths = {
@@ -31,7 +31,8 @@ export const PLACES: readonly Place[] = [
   { id: "nav-inbox", label: "nav.notifications", icon: Bell, path: "inbox" },
   { id: "nav-agents", label: "nav.agents", icon: Orbit, path: "agents" },
   { id: "nav-routines", label: "nav.routines", icon: AlarmClock, path: "routines" },
-  { id: "nav-memory", label: "nav.memory", icon: Brain, path: "memory" }
+  { id: "nav-memory", label: "nav.memory", icon: Brain, path: "memory" },
+  { id: "nav-artifacts", label: "nav.artifacts", icon: FolderOpen, path: "artifacts" }
 ]
 
 /**

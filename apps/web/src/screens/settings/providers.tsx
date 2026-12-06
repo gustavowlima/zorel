@@ -27,6 +27,14 @@ export default function Providers() {
 const statesOf = (data: ProviderData) =>
   PROVIDERS.map((p) => ({ provider: p, state: stateOf(p, dataOf(data.accounts.state) ?? [], dataOf(data.keys.state), dataOf(data.models.state) ?? []) }))
 
+/** A card's line and whether it is amber. The amber line says why: a newer CLI is out, so the note is in the text too, not only in the colour. */
+function cardLine(provider: Provider, state: ProviderState, behind: boolean): { hint: string; warn: boolean } {
+  const { text, warn } = summary(provider, state)
+  const what = t(`providers.blurb.${provider.id}`)
+  const base = provider.account === null && provider.key === null ? `${what} · ${text.toLowerCase()}` : what
+  return { hint: behind ? `${base} · ${t("cli.updateShort")}` : base, warn: warn || behind }
+}
+
 function ProviderList({ data }: { data: ProviderData }) {
   const navigate = useNavigate()
   const open = (id: string) => navigate(`/settings/providers/${id}`)
@@ -71,9 +79,8 @@ function ProviderList({ data }: { data: ProviderData }) {
           <header className="zr-set-head"><h2>{t("providers.others")}</h2></header>
           <div className="zr-provider-grid">
             {cards.map(({ provider, state }) => {
-              const warn = summary(provider, state).warn || (provider.program !== null && cliUpdate(data.cli.clis, provider.program))
-              const what = t(`providers.blurb.${provider.id}`)
-              const hint = provider.account === null && provider.key === null ? `${what} · ${summary(provider, state).text.toLowerCase()}` : what
+              const behind = provider.program !== null && cliUpdate(data.cli.clis, provider.program)
+              const { hint, warn } = cardLine(provider, state, behind)
               // The first action that applies: manage what is connected, else sign in, else add a key, else look again.
               const actions = [[isConnected(state), t("providers.manage")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
               const label = actions.find(([applies]) => applies)![1]

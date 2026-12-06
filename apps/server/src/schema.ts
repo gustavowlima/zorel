@@ -1,6 +1,7 @@
 // Database schema (Drizzle). Mirrors the tables the MVP created with hand-written SQL, column by column,
 // so the existing database is adopted without copying (see migrate.ts). Changed something here? `bun run db:generate`.
 import type { AccountUsage, AgentPermissions, AgentWorktree, FailoverTarget, FileChange, FlowGraph, RoutineDelivery, RoutineSchedule, RoutineWatch, Switch } from "@zorel/contracts"
+import type { SelectionContext } from "@zorel/contracts/artifacts"
 import type { Phrase, ProposalOf } from "@zorel/contracts/events"
 import { sql } from "drizzle-orm"
 import { type AnySQLiteColumn, check, index, integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core"
@@ -37,6 +38,9 @@ export const projects = sqliteTable("projects", {
 
 export const agents = sqliteTable("agents", {
   id: text().primaryKey(),
+  // HACK: unused since spec 041 (agents have no scope; they act where a channel or a project crew holds them). Kept
+  // because dropping a foreign-key column rebuilds the table, and DROP TABLE inside the migration transaction cascades
+  // into turns, routines and tasks. Drop it when the agents table is rebuilt for another reason with that handled.
   projectId: text("project_id").references(() => projects.id, { onDelete: "cascade" }),
   name: text().notNull(),
   title: text().notNull().default(""), // the role in a few words ("Team lead"), shown by the name
@@ -48,7 +52,7 @@ export const agents = sqliteTable("agents", {
   failover: text({ mode: "json" }).$type<ReadonlyArray<FailoverTarget>>().notNull().default([]), // alternatives in order (§6.1)
   access: text({ enum: ["workspace", "ask", "full"] }).notNull().default("workspace"), // §9.2, chosen only by you
   permissions: text({ mode: "json" }).$type<AgentPermissions>().notNull().default({ web: true, browser: true, grants: {}, always: [] }),
-  builtin: text({ enum: ["zorel", "installer"] }), // Zorel's own agents: Zorel (the built-in teammate) and the Installer (spec 017, hidden)
+  builtin: text({ enum: ["installer"] }), // Zorel's own agents: the Installer (spec 017, hidden). "zorel" was dropped (spec 042)
   archivedAt: integer("archived_at"), // archived: answers no one, out of lists; history kept
   monthlyTokens: integer("monthly_tokens"), // a month's (UTC) token limit; null: none
   replyTokens: integer("reply_tokens"), // one reply's token limit; null: none
@@ -314,6 +318,7 @@ export const turns = sqliteTable(
     model: text().notNull(),
     accountId: text("account_id"),
     clientId: text("client_id").unique(), // `send` idempotency; chained turns have none
+    artifactContext: text("artifact_context", { mode: "json" }).$type<SelectionContext>(), // the artifact open beside the chat when the message was sent (spec 044); null: none
     state: text({ enum: ["queued", "running", "completed", "failed", "interrupted"] }).notNull(),
     depth: integer().notNull().default(0), // consecutive agent replies without a message from you
     route: integer({ mode: "boolean" }).notNull().default(false), // who answers is picked (router.ts) when it starts
@@ -702,3 +707,7 @@ export const signals = sqliteTable(
   },
   (t) => [unique("signals_item").on(t.personId, t.source, t.kind, t.key), index("signals_by_person").on(t.personId, t.at)]
 )
+
+// Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.
+export * from "./schema/artifacts.ts"
+export * from "./schema/live.ts"

@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs"
 import type { Access, AccountWindow, FailureReason } from "@zorel/contracts"
 import { basename, relative } from "node:path"
 import { type CliModel, classifyMessage, CODEX_DISABLED, commandStep, type EngineEvent, type EngineFailure, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, toMillis, type Usage } from "#server/engines.ts"
+import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type SessionTurnInput, withoutAppEnv } from "#server/engines/session.ts"
 import { lines } from "#server/proc.ts"
@@ -191,6 +192,7 @@ interface CodexSessionOptions {
   readonly model: string // "<provider>/<model>"; "default" uses Codex's default
   readonly system: string // stable context → developerInstructions
   readonly cwd: string
+  readonly reach: Reach // the agent's own folder: Codex may write there too (its reads are NOT narrowed: fs-scope.ts)
   readonly home: string // Zorel-owned CODEX_HOME for the account
   readonly gatewayUrl: string // this session's stable gateway URL (tools change per turn behind it)
   readonly access: Access
@@ -206,7 +208,11 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
   const bin = o.command?.[0] ?? which("codex")
   if (!bin) return "codex isn't installed or isn't on the PATH."
   mkdirSync(o.cwd, { recursive: true })
+  ensureReach(o.reach)
   mkdirSync(o.home, { recursive: true })
+  // Only the writes of fs-scope.ts's rules reach Codex (writable_roots; its own sandbox adds cwd and tmp). Its reads
+  // stay open: Zorel sets no read restriction on Codex (none is wired or tested here).
+  const box = confinement({ cwd: o.cwd, reach: o.reach, access: o.access })
   // Skills on this machine (~/.agents/skills…) are the person's, not Zorel's (D8): host discovery off unless the person lets Codex use its own.
   const args = o.command?.slice(1) ?? [
     "app-server", "-c", "project_doc_max_bytes=0", "-c", `web_search="${o.web ? "live" : "disabled"}"`,
@@ -232,7 +238,7 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
     }
     if (method === "item/fileChange/requestApproval") {
       const files = pendingFiles.get(String(p.itemId)) ?? []
-      if (files.length && files.every((f) => decideEdit(o.access, o.cwd, f) === "allow")) return { decision: "accept" }
+      if (files.length && files.every((f) => decideEdit(o.access, o.cwd, f, [o.reach.workDir], box.read.deny) === "allow")) return { decision: "accept" }
       const ok = await o.approve(approvalFor("edit", "apply_patch", `Edit ${files.join(", ") || "files"}`, { files, reason: p.reason ?? null }, o.cwd)).catch(() => false)
       return { decision: ok ? "accept" : "decline" }
     }
@@ -267,7 +273,8 @@ export function openCodexSession(o: CodexSessionOptions): EngineSession | string
       config: {
         "mcp_servers.zorel.url": o.gatewayUrl,
         "mcp_servers.zorel.default_tools_approval_mode": "approve", // the gateway decides
-        "mcp_servers.zorel.tool_timeout_sec": GATEWAY_TOOL_TIMEOUT_MS / 1000 // outlasts an approval card
+        "mcp_servers.zorel.tool_timeout_sec": GATEWAY_TOOL_TIMEOUT_MS / 1000, // outlasts an approval card
+        "sandbox_workspace_write.writable_roots": box.write
       }
     })
     return String(started.thread.id)

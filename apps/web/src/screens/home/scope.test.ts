@@ -5,10 +5,10 @@ import { joining, membersOf, nobody } from "./scope"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}) => makeAgent(id, name, { model: `m-${id}`, ...over })
 const lists = {
-  agents: [agent("a", "Atlas"), agent("b", "Vera"), agent("own", "Own", { projectId: "p" })],
+  agents: [agent("a", "Atlas"), agent("b", "Vera"), agent("own", "Own")],
   teams: [] as Team[],
   chats: [chat("c", "c", { agentIds: ["b"] })],
-  projects: [project("p", "p")]
+  projects: [{ ...project("p", "p"), agentIds: ["own"] }] // its crew (spec 041)
 }
 
 test("outside a project the agent used last answers, unless one was picked", () => {

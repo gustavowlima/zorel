@@ -3,7 +3,7 @@ import { createClient, EngineError, type Transport } from "../client.ts"
 import { agentsApi } from "./agents.ts"
 
 const agent = {
-  id: "a1", projectId: null, name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
+  id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
   failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0
 }
@@ -23,4 +23,12 @@ test("restoring a version POSTs its number", async () => {
 
 test("an agent the contract does not know fails loudly", async () => {
   await expect(api([{ ...agent, access: "root" }]).list()).rejects.toBeInstanceOf(EngineError)
+})
+
+test("a draft POSTs the request with the previous draft and the locked fields, and answers the checked agents", async () => {
+  const drafted = { name: "Rita", title: "Revisora", description: "", instructions: "Review.", model: "claude-cli/sonnet", effort: null, access: "workspace", permissions: { web: true, browser: false, grants: {}, always: [] }, reason: "" }
+  const input = { request: "revisar PRs", model: "claude-cli/sonnet", locked: { name: "Rita" } }
+  expect((await api({ agents: [drafted] }).draft(input)).agents[0]?.name).toBe("Rita")
+  expect(sent.at(-1)).toEqual(["POST", "/api/agents/draft", input])
+  await expect(api({ agents: [{ ...drafted, access: "root" }] }).draft(input)).rejects.toBeInstanceOf(EngineError)
 })

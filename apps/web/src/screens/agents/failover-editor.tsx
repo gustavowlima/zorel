@@ -1,9 +1,9 @@
 // Backup models: the models a turn falls back to, in order, when the one before fails before it acts. The page shows a
-// summary and "Manage"; the dialog edits the list: a grip (drag, or Alt+↑/↓), a model picker, Remove, and Add, which starts
+// setting row (title and note, the summary under them, "Manage" at its end); the dialog edits the list: a grip (drag, or Alt+↑/↓), a model picker, Remove, and Add, which starts
 // on the first model no row uses yet. Two subscriptions of one provider in the chain show the terms notice, and the
 // owner's Save waits until it is accepted.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, IconButton, SortableList } from "@zorel/ui"
+import { Button, Dialog, IconButton, SettingRow, SortableList } from "@zorel/ui"
 import { Plus, X } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -35,18 +35,25 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
     engine.agents.acceptFailoverTerms().then(onAccepted, (e: Error) => setError(e.message))
   }
   return (
-    <div className="ag-setting-body">
-      {targets.length === 0 && (
-        <div className="ag-hint">
-          {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}{" "}
-          {fallsBack && <Link to="/settings">{t("failover.openDefaults")}</Link>}
-        </div>
-      )}
-      {targets.length > 0 && <ol className="ag-chips" style={{ listStyle: "none", margin: 0, padding: 0 }}>{targets.map((target, i) => <li key={i} className="ag-tag">{i + 1}. {modelLabel(target.model, catalog.models)}</li>)}</ol>}
-      <div className="ag-chips">
-        <Button size="sm" onPress={() => setOpen(true)}>{t("failover.manage")}</Button>
-        {full && <span className="ag-hint">{t("failover.max", { max: MAX_BACKUPS })}</span>}
-      </div>
+    <div>
+      <SettingRow
+        title={t("failover.title")}
+        hint={t("failover.intro")}
+        actions={
+          targets.length === 0 ? (
+            <span className="ag-hint">
+              {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}{" "}
+              {fallsBack && <Link to="/settings">{t("failover.openDefaults")}</Link>}
+            </span>
+          ) : (
+            <>
+              <ol className="ag-chips" style={{ listStyle: "none", margin: 0, padding: 0 }}>{targets.map((target, i) => <li key={i} className="ag-tag">{i + 1}. {modelLabel(target.model, catalog.models)}</li>)}</ol>
+              {full && <span className="ag-hint">{t("failover.max", { max: MAX_BACKUPS })}</span>}
+            </>
+          )
+        }
+        control={<Button size="sm" onPress={() => setOpen(true)}>{t("failover.manage")}</Button>}
+      />
       {pending && (
         <div className="zr-card" role="alert" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <strong>{t("failover.termsTitle")}</strong>

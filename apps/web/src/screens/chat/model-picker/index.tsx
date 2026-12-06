@@ -4,7 +4,7 @@
 // for engines that reason, the level as a segmented choice. Picking closes it. Where `automatic` is offered the list's
 // first row is "Automatic": each agent answers with its own model (not pinned).
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, Popover, ProgressMeter, SearchField } from "@zorel/ui"
+import { Button, Popover, ProgressMeter, SearchField, StepSlider } from "@zorel/ui"
 import { Button as AriaButton } from "react-aria-components"
 import { Check, ChevronDown, Settings } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -25,6 +25,7 @@ import {
   triggerLabel,
   validId,
   type AccountLike,
+  type EffortLevel,
   type Entry,
   type ModelChoice,
   type ModelInfoLike
@@ -237,13 +238,12 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
           {takesEffort(value) && (
             <div className="zr-model-effort">
               <span className="zr-model-muted">{t("model.effort")}</span>
-              <div role="radiogroup" aria-label={t("model.effort")} className="zr-model-segments">
-                {EFFORTS.map((e) => (
-                  <button key={e} type="button" role="radio" aria-checked={e === level} data-testid={`model-effort-${e}`} className="zr-model-segment" onClick={() => onChange({ ...value, effort: e === "default" ? null : e })}>
-                    {t(`model.effortLevel.${e}`)}
-                  </button>
-                ))}
-              </div>
+              <StepSlider
+                label={t("model.effort")}
+                options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
+                value={level}
+                onChange={(e) => onChange({ ...value, effort: e === "default" ? null : (e as EffortLevel) })}
+              />
             </div>
           )}
       </Popover>

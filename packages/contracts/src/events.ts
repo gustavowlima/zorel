@@ -4,6 +4,8 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Access, AgentPermissions, AgentWorktree, Effort, Id, MAX_ATTACHMENTS, Message, Millis, ModelId, Switch, WorkStep } from "./index.ts"
+import { SelectionContext } from "./artifacts.ts"
+import { ProposedAgent } from "./inputs.ts"
 
 export { WorkStep }
 
@@ -47,21 +49,11 @@ export type Turn = typeof Turn.Type
 
 // ---------- approvals (ARCHITECTURE §9.2) ----------
 
+// The tool an agent asks the person a question with (a "question" approval). Its steps use exactly this name: servers and clients compare for equality.
+export const ASK_TOOL_NAME = "zorel_ask_user"
 const ApprovalKind = Schema.Literals(["command", "edit", "tool", "network", "question"]) // question: zorel_ask_user (summary: the question; args: {"options": [...]})
-// One agent in a proposal to create agents (zorel_create_agent), as it would be created: what the Builder's panel
-// shows and edits (never parsed back from the card's text).
-export const ProposedAgent = Schema.Struct({
-  name: Schema.String,
-  title: Schema.String,
-  description: Schema.String,
-  instructions: Schema.String,
-  model: Schema.String,
-  access: Access,
-  permissions: AgentPermissions,
-  scope: Schema.Literals(["project", "global"]),
-  reason: Schema.String // why it's the one ("" when not said)
-}).annotate({ identifier: "ProposedAgent" })
-export type ProposedAgent = typeof ProposedAgent.Type
+// One agent in a proposal to create agents: inputs.ts (the card and the New agent form share it).
+export { ProposedAgent }
 // What a proposal card is about, as data, so each screen words it in the person's language.
 export const ProposalOf = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("create"), agents: Schema.Array(ProposedAgent) }),
@@ -106,7 +98,7 @@ export const Approval = Schema.Struct({
 }).annotate({ identifier: "Approval" })
 export type Approval = typeof Approval.Type
 
-// What the person set on a proposed agent before approving it (the builder's panel): its AI and its powers.
+// What the person set on a proposed agent before approving it (on the card): its AI and its powers.
 export const AgentOverride = Schema.Struct({
   model: Schema.optional(ModelId),
   accountId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
@@ -197,7 +189,8 @@ const SendPayload = {
   clientId: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(64)),
   text: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100_000)),
   model: Schema.optional(ModelId),
-  attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))) // uploaded first (POST /api/chats/:id/attachments)
+  attachmentIds: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_ATTACHMENTS))), // uploaded first (POST /api/chats/:id/attachments)
+  artifact: Schema.optional(SelectionContext) // the artifact open beside the chat and what is selected in it (spec 044 plan 3.6), structured, not pasted text
 }
 
 // What a routine run tells the person (spec 012): the web app turns it into a desktop notification.
@@ -215,7 +208,7 @@ export type Notice = typeof Notice.Type
 
 // A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
 // itself comes filtered by what the reader may see.
-export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks"]) }).annotate({ identifier: "ListChanged" })
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts"]) }).annotate({ identifier: "ListChanged" })
 export type ListChanged = typeof ListChanged.Type
 
 export const ZorelRpc = RpcGroup.make(

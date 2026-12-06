@@ -1,6 +1,8 @@
 // The files open as tabs: which ones, the one shown and each one's text (as read, as edited, while saving).
 // A new `version` (a turn or a git step changed the folder) reads again the open files nobody edited.
 import { useEffect, useRef, useState } from "react"
+import { kindOfFile } from "@zorel/client"
+import { EDITABLE } from "../../../components/viewers"
 import { engine } from "../../../engine"
 import { followed } from "./files-tree"
 
@@ -14,6 +16,7 @@ export function useOpenDocs(chatId: string, version: number, onVersion: () => vo
   docsRef.current = docs
 
   const readDoc = (path: string) => {
+    if (!EDITABLE.has(kindOfFile(path).kind)) return // a picture, media or sheet is read by its viewer, not as text
     setDocs((all) => ({ ...all, [path]: { state: "loading" } }))
     engine.panels.readFile(chatId, path).then(
       (file) => setDocs((all) => ({ ...all, [path]: file.contents === null ? { state: "cant" } : { state: "ready", saved: file.contents, text: file.contents, saving: false } })),

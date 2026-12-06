@@ -35,7 +35,6 @@
 .sh-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--control-h); padding: 4px 10px; border-radius: var(--radius-row); color: var(--color-text-secondary); cursor: default; outline: none; user-select: none; transition: background var(--dur-fast) ease, color var(--dur-fast) ease; }
 @media (hover: hover) and (pointer: fine) { .sh-row:hover { background: var(--color-bg-hover); } }
 .sh-row[data-active] { background: var(--color-bg-control); color: var(--color-text); }
-.sh-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .sh-row[data-lifted] { opacity: 0.5; }
 .sh-side[data-folded] .sh-place-row { justify-content: center; width: var(--control-h); padding: 0; }
 .sh-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -107,7 +106,6 @@
 .sh-usage-percent { text-align: right; font-weight: 500; }
 .sh-usage-note { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
 .sh-usage-open { align-self: flex-start; height: var(--control-h-sm); padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-border-strong); background: var(--color-bg-control); color: var(--color-text); font: inherit; font-size: var(--text-label); }
-.sh-usage-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 /* parity-d: DeskSidebar (island skin), value by value. */
 .sh-brand { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-lead); font-weight: 700; letter-spacing: -0.02em; }
 .sh-brand-mark { flex: none; width: 16px; height: 16px; }

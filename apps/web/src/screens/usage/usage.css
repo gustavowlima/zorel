@@ -1,5 +1,5 @@
 /* Usage: the page's own layout; the look comes from tokens and @zorel/ui. */
-.zr-usage { display: flex; flex-direction: column; gap: 40px; width: 100%; max-width: var(--page-w-wide); margin: 0 auto; padding: 28px var(--page-pad) 40px; box-sizing: border-box; }
+.zr-usage { gap: 40px; }
 .zr-usage-narrow { padding: 24px 20px; }
 .zr-usage-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .zr-usage-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
@@ -40,9 +40,8 @@
 .zr-usage-agent { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-item); background: transparent; color: inherit; font: inherit; text-align: left; width: 100%; }
 .zr-usage-agent + .zr-usage-agent { border-top: 1px solid var(--color-border); border-top-left-radius: 0; border-top-right-radius: 0; }
 .zr-usage-agent-pick { cursor: default; }
-@media (hover: hover) and (pointer: fine) { .zr-usage-agent-pick:hover { background: var(--color-bg-control); } }
+@media (hover: hover) and (pointer: fine) { .zr-usage-agent-pick:hover { background: var(--color-bg-hover); } }
 .zr-usage-agent[data-chosen] { border-color: var(--color-accent-line); background: var(--color-accent-faint); }
-.zr-usage-agent-pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-agent-head { display: flex; align-items: center; gap: 12px; }
 .zr-usage-agent-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .zr-usage-agent-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,8 +54,7 @@
 .zr-usage-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: var(--radius-tag); background: var(--color-bg-control); color: var(--color-text); font-size: var(--text-label); font-weight: 600; }
 .zr-usage-logo-lg { width: 32px; height: 32px; font-size: var(--text-body); }
 .zr-usage-account { display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--control-h-lg); padding: 6px 10px; border: 0; border-radius: var(--radius-item); background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; }
-@media (hover: hover) and (pointer: fine) { .zr-usage-account:hover { background: var(--color-bg-control); } }
-.zr-usage-account:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .zr-usage-account:hover { background: var(--color-bg-hover); } }
 .zr-usage-account-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: none; width: 224px; }
 .zr-usage-account-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zr-usage-sub-bar { display: flex; align-items: center; gap: 10px; }
@@ -83,9 +81,8 @@
 .zr-usage-table td { padding: 10px; border-bottom: 1px solid var(--color-border); }
 .zr-usage-table .zr-usage-num { text-align: right; white-space: nowrap; }
 .zr-usage-col-reply { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) { .zr-usage-turn:hover { background: var(--color-bg-control); } }
+@media (hover: hover) and (pointer: fine) { .zr-usage-turn:hover { background: var(--color-bg-hover); } }
 .zr-usage-turn-link { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-tag); cursor: default; }
-.zr-usage-turn-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zr-usage-agent-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
 
 .zr-usage-loading { display: flex; flex-direction: column; gap: 40px; }
@@ -105,3 +102,8 @@
 .zr-usage-sheet-stats { display: flex; gap: 12px; padding-top: 10px; border-top: 1px solid var(--color-border); }
 .zr-usage-sheet-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .zr-usage-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* An agent's Usage tab: the page's blocks, 28px apart like the agent page's other tabs, the strip at the end of its own line. */
+.zr-usage-agent-tab { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.zr-usage-strip-end { justify-content: flex-end; }
+.zr-usage-agent-tab .zr-usage-pair { gap: 28px; }

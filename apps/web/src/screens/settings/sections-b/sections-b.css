@@ -89,7 +89,6 @@
 .zb-badge[data-danger] { color: var(--color-danger); }
 .zb-open-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
 @media (hover: hover) and (pointer: fine) { button.zb-open-row[data-hovered], button.zb-open-row:hover { background: var(--color-bg-hover); } }
-.zb-open-row:focus-visible, .zb-open-main:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .zb-open-main { display: flex; flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: default; }
 @media (max-width: 640px) { .zb-grid:has(> .zb-conn-card) { grid-template-columns: minmax(0, 1fr); } }
 .zb-market { height: 360px; overflow-y: auto; margin: 12px -4px 0; padding: 4px; }

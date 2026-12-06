@@ -10,6 +10,7 @@ export type Preferences = Awaited<ReturnType<Api["preferences"]>>
 export type TimeProfile = Preferences["timeProfile"]
 export type AuditPage = Awaited<ReturnType<Api["audit"]>>
 export type AuditEntry = AuditPage["entries"][number]
+export type StorageStatus = Awaited<ReturnType<Engine["artifacts"]["storage"]>>
 export type StorageReport = Awaited<ReturnType<Api["storage"]>>
 export type ComputerStatus = Awaited<ReturnType<Api["computer"]>>
 export type ComputerState = Awaited<ReturnType<Api["computerState"]>>

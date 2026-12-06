@@ -1,11 +1,12 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, Field, Segmented, Select, Skeleton } from "@zorel/ui"
+import { Button, Dialog, Field, Page, Segmented, Select, Skeleton } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ArrowLeft, CircleAlert, Clock, Settings } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
+import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
 import { useAround } from "../data"
 import { CanvasView } from "./canvas-view"
 import { DeliveryCard } from "./delivery-card"
@@ -14,6 +15,7 @@ import { node as nodeOf, trigger } from "./model"
 import { StepList } from "./step-list"
 import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
+import { newAgentHref } from "../../agents/new-agent/new-agent-host"
 
 const VIEW = "zorel.routines.stepsFlow"
 const stored = (): boolean => read(VIEW) === "1"
@@ -73,26 +75,29 @@ export function FlowEditorPage() {
     routines: around?.routines ?? [],
     agents: around?.agents ?? []
   })
+  const create = async () => { const made = await ed.create(); if (made) go(`/routines/${made}`, { replace: true }) }
+  // Mod+Enter creates a new routine from anywhere on the page, its settings dialog included.
+  useShortcut("submit", () => void create(), { enabled: ed.isNew })
+  const keycap = useShortcutLabel()
   const pickView = (v: string) => { setFlowView(v === "flow"); write(VIEW, v === "flow" ? "1" : "0") }
   const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.back")}</Link>
 
   if (!around && state.kind !== "failed") return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
   if (ed.loadFailed || state.kind === "failed") return <section className="rt-page">{back}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
-  if (ed.isNew && around && around.agents.every((a) => a.archivedAt !== null || a.builtin)) return <section className="rt-page">{back}<div className="rt-empty"><h2>{t("routines.noAgents")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p></div></section>
+  if (ed.isNew && around && around.agents.every((a) => a.archivedAt !== null || a.builtin)) return <section className="rt-page">{back}<div className="rt-empty"><h2>{t("routines.noAgents")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p><Button variant="primary" size="sm" onPress={() => go(newAgentHref())}>{t("nav.newAgent")}</Button></div></section>
   const g = ed.graph
   if (!g) return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
 
   const routine = around?.routines.find((r) => r.id === id)
   const problem = ed.blocked
   const ready = ed.todo === undefined && !ed.busy
-  const create = async () => { const made = await ed.create(); if (made) go(`/routines/${made}`, { replace: true }) }
   const status = ed.dirty ? t("flows.unsaved") : ed.version !== null ? t("flows.savedVersion", { n: ed.version }) : t("flows.notSaved")
   const touched = ed.tried || (ed.isNew && (ed.name !== "" || ed.dirty))
   const trig = trigger(g)
   const summary = [trig ? detail(trig, ed.servers) : "", ed.delivery?.connectors.length ? t("newRoutine.summary.posts", { tools: ed.delivery.connectors.map((c) => c.tool).join(", ") }) : ""].filter(Boolean).join(" ")
 
   return (
-    <section className="rt-page rt-editor" onKeyDown={(e) => { if (ed.isNew && e.key === "Enter" && (e.metaKey || e.ctrlKey)) void create() }}>
+    <section className="rt-page rt-editor">
       <header className="rt-header">
         {back}
         <h1>{ed.isNew ? t("routines.new") : routine?.name ?? t("flows.title")}</h1>
@@ -125,11 +130,11 @@ export function FlowEditorPage() {
       )}
       <div className="rt-editor-body">
         {flowView ? <CanvasView ed={ed} g={g} /> : (
-          <div className="rt-column">
+          <Page className="rt-column">
             {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} />}
             <StepList ed={ed} g={g} />
             <DeliveryCard ed={ed} />
-          </div>
+          </Page>
         )}
       </div>
       {ed.isNew && (
@@ -139,7 +144,7 @@ export function FlowEditorPage() {
               <CircleAlert size={14} aria-hidden /> {todoText(ed, ed.todo)}
             </button>
           ) : <span className="rt-muted"><Clock size={14} aria-hidden /> {summary}</span>}
-          {ready && <span className="rt-dim">{navigator.platform.includes("Mac") ? "⌘↵" : "Ctrl ↵"}</span>}
+          {ready && <span className="rt-dim">{keycap("submit")}</span>}
         </footer>
       )}
       <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)} width={640}>

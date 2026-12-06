@@ -49,6 +49,7 @@ fn main() {
             engine_bridge::open_attachment,
             engine_bridge::engine_socket_open,
             engine_bridge::engine_socket_send,
+            engine_bridge::engine_socket_send_binary,
             engine_bridge::engine_socket_close,
             os::app_version,
             shell::updates::check_updates,

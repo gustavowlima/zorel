@@ -306,8 +306,8 @@ test("CSRF: a cookie's change needs our header and this site; a bearer isn't amb
 
 test("sockets: the cookie opens /rpc and the browser socket from this origin or a named one, never another; logout closes them", async () => {
   const who = await joinWith(inviteCode("admin"), "Sockets", "sockets@x.test")
-  const agents = (await (await api("/api/agents", who.jar)).json()) as Array<{ id: string }>
-  const chat = (await (await api("/api/chats", who.change, "POST", { projectId: null, agentIds: [agents[0]!.id], model: "claude-cli/sonnet" })).json()) as { id: string }
+  const agent = (await (await api("/api/agents", who.change, "POST", { name: "Sockets agent", instructions: "", model: "claude-cli/sonnet" })).json()) as { id: string }
+  const chat = (await (await api("/api/chats", who.change, "POST", { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" })).json()) as { id: string }
   const own = hold("/rpc", { cookie: who.cookie, origin: base })
   const named = hold("/rpc", { cookie: who.cookie, origin: "http://localhost:5173" })
   const evil = hold("/rpc", { cookie: who.cookie, origin: "https://evil.example" })

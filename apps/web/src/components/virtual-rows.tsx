@@ -1,8 +1,9 @@
-// A long list that mounts only the rows in view (spec 036 front gaps B; `@tanstack/react-virtual`). The list sits inside a
-// screen that scrolls as a whole (a page with a header above it, or a panel), so it follows the nearest scrolling ancestor
-// and offsets by where it starts in it. Rows are keyed (`getKey`), measured as they mount (a row may grow: editing, a
-// disclosure) and placed by transform. A short list (up to `threshold` rows) renders plainly, with the callers' own markup.
-import { useVirtualizer } from "@tanstack/react-virtual"
+// A long list that mounts only the rows in view (spec 036 front gaps B; LegendList, `@legendapp/list/react`). The list sits
+// inside a screen that scrolls as a whole (a page with a header above it, or a panel), so it follows the nearest scrolling
+// ancestor (`scrollElement`; the window when it is the document). Rows are keyed (`getKey`), measured as they mount (a row may
+// grow: editing, a disclosure) and placed by the list. A short list (up to `threshold` rows) renders plainly, with the callers'
+// own markup. LegendList draws divs only, so a windowed `list` is a `role="list"` of `role="listitem"` rows, not a ul of li.
+import { LegendList, type LegendListRef } from "@legendapp/list/react"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react"
 
 /** Rows that render plainly: the cost of measuring is not worth it, and focus and tab order stay as written. */
@@ -15,7 +16,11 @@ interface VirtualRowsProps<T> {
   getKey: (item: T, index: number) => string
   /** A row's height before it is measured, in px. */
   estimate: number
-  /** The row's content; with `list` it goes inside the `li` this component makes. */
+  /**
+   * The row's content; with `list` it goes inside the `li` this component makes. A windowed row is re-drawn only when its item or
+   * `render` changes (LegendList caches a row by key, item and `extraData`, and `render` is the `extraData`): a `render` that reads
+   * caller state (an open editor, the current page) must be a fresh function when that state changes. An inline arrow is.
+   */
   render: (item: T, index: number) => ReactNode
   /** A `ul` of `li` rows instead of a `div` of the callers' own row elements. */
   list?: boolean
@@ -36,66 +41,64 @@ interface VirtualRowsProps<T> {
   reveal?: number | undefined
 }
 
+/** What the list hands back for its scroll view (LegendList does not export the type). */
+type ScrollHandle = ReturnType<LegendListRef["getNativeScrollRef"]>
+
 const scrolls = (el: HTMLElement) => /(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY)
 
-/** The nearest ancestor that scrolls; the document when none does. */
-function scrollParent(el: HTMLElement): HTMLElement {
+/** The nearest ancestor that scrolls; "window" when none does (the document scrolls). */
+function scrollParent(el: HTMLElement): HTMLElement | "window" {
   for (let p = el.parentElement; p; p = p.parentElement) if (scrolls(p)) return p
-  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement
+  return "window"
 }
 
 function Virtual<T>({ items, getKey, estimate, render, list, className, rowClassName, own, separated, label, hostProps, rowRole, reveal }: VirtualRowsProps<T>) {
-  const host = useRef<HTMLDivElement & HTMLUListElement>(null)
-  const [scroller, setScroller] = useState<HTMLElement | null>(null)
-  const [margin, setMargin] = useState(0)
-  // Where the list starts inside its scroller can move (a card above it opens): read again after every render, set only on a change.
+  const listRef = useRef<LegendListRef>(null)
+  const host = useRef<ScrollHandle>(null)
+  // The ancestor can only be found once the list is in the page (state: the list follows it from the next render, before paint).
+  const [scroller, setScroller] = useState<HTMLElement | "window" | null>(null)
   useLayoutEffect(() => {
-    const el = host.current
-    if (!el) return
-    const parent = own ? el : scrollParent(el)
-    setScroller(parent)
-    setMargin(own ? 0 : Math.round(el.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop))
-  })
-  const virtual = useVirtualizer({
-    count: items.length,
-    getScrollElement: () => scroller,
-    estimateSize: () => estimate,
-    overscan: OVERSCAN,
-    scrollMargin: margin,
-    getItemKey: (index) => getKey(items[index] as T, index)
+    if (own || scroller) return
+    const box = host.current && "getContentNode" in host.current ? host.current.getContentNode?.()?.parentElement : null
+    if (box) setScroller(scrollParent(box))
   })
   useEffect(() => {
-    if (reveal !== undefined && reveal >= 0 && reveal < items.length) virtual.scrollToIndex(reveal)
-    // Only a new index scrolls; the virtualizer object changes every render.
+    if (reveal !== undefined && reveal >= 0 && reveal < items.length) void listRef.current?.scrollIndexIntoView({ index: reveal, animated: false })
+    // Only a new index scrolls.
   }, [reveal]) // eslint-disable-line react-hooks/exhaustive-deps
-  // An own scroller holds a taller inner box, so a `ul` could not hold the rows directly: ARIA says list and item instead.
-  const Tag = list && !own ? "ul" : "div"
-  const Row = list && !own ? "li" : "div"
-  const rows = virtual.getVirtualItems().map((item) => (
-    <Row
-      key={item.key}
-      ref={virtual.measureElement}
-      role={rowRole ?? (list && own ? "listitem" : undefined)}
-      className={rowClassName}
-      data-index={item.index}
-      data-key={String(item.key)}
-      style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start - margin}px)`, ...(separated && item.index > 0 ? { borderTop: "1px solid var(--color-border)" } : {}) }}
-    >
-      {render(items[item.index] as T, item.index)}
-    </Row>
-  ))
-  const box = { position: "relative", height: virtual.getTotalSize() } as const
-  if (own) {
-    return (
-      <div ref={host} className={className} role={list ? "list" : undefined} aria-label={label} {...hostProps} style={{ overflowY: "auto" }}>
-        <div style={box}>{rows}</div>
-      </div>
-    )
-  }
+  const itemRole = rowRole ?? (list ? "listitem" : undefined)
+  // Only the rows mounted are in the page: a screen reader is told how many there are and which one this is.
+  const ranked = !!itemRole && itemRole !== "none"
+  // Without an own scroller the list follows its nearest scrolling ancestor, or the window when the document scrolls.
+  const follow = own ? {} : scroller === "window" ? { useWindowScroll: true } : { scrollElement: scroller }
   return (
-    <Tag ref={host} className={className} aria-label={label} {...hostProps} style={{ ...box, listStyle: "none", margin: 0, padding: 0 }}>
-      {rows}
-    </Tag>
+    <LegendList
+      ref={listRef}
+      refScrollView={host}
+      data={items}
+      keyExtractor={(item, index) => getKey(item, index)}
+      estimatedItemSize={estimate}
+      drawDistance={OVERSCAN * estimate}
+      className={className}
+      aria-label={label}
+      role={list ? "list" : undefined}
+      {...(hostProps as Omit<HTMLAttributes<HTMLDivElement>, "onLoad" | "onScroll">)}
+      {...follow}
+      extraData={render}
+      renderItem={({ item, index }) => (
+        <div
+          role={itemRole}
+          className={rowClassName}
+          aria-setsize={ranked ? items.length : undefined}
+          aria-posinset={ranked ? index + 1 : undefined}
+          data-index={index}
+          data-key={getKey(item, index)}
+          style={separated && index > 0 ? { borderTop: "1px solid var(--color-border)" } : undefined}
+        >
+          {render(item, index)}
+        </div>
+      )}
+    />
   )
 }
 

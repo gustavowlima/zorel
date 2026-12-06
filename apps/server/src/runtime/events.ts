@@ -74,6 +74,10 @@ export const makeEvents = ({ store }: RuntimeBase) =>
         const lead = [...at.values()].find((w) => w.state === "waiting") ?? [...at.values()][0]!
         return publishStatus(chatId, lead.state, lead.agentId, lead.label)
       })
-    return { hubs, hubOf, gone, publish, announce, remembered, statusHub, finishedHub, statuses, idle, waitsOf, setStatus, clearStatus }
+    // A card closed: its agent is back at work, but only while its turn still holds the chat (a card closed by the
+    // turn's end, or its 30-minute timer firing later, must not bring back a "running" nobody will clear).
+    const backToWork = (chatId: string, agentId: string | null, label: string) =>
+      Effect.suspend(() => (working.get(chatId)?.has(agentId ?? "-") ? setStatus(chatId, "running", agentId, label) : Effect.void))
+    return { hubs, hubOf, gone, publish, announce, remembered, statusHub, finishedHub, statuses, idle, waitsOf, setStatus, clearStatus, backToWork }
   })
 export type Events = Effect.Success<ReturnType<typeof makeEvents>>

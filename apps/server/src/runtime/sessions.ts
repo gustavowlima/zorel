@@ -68,7 +68,8 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
         const provider = splitModel(row.model).provider
         // Tool names are part of the stable context: a session lists tools once, so a new set means a new session.
         // The account too: switching accounts opens a new session with the checkpoint (§6.1, no shared native session).
-        // So are the folder, the access level and the sites: the engine's sandbox is set when the session opens.
+        // So are the folder, the access level and the sites: the engine's sandbox is set when the session opens. The
+        // agent's own folder (turn.reach) needs no entry: it follows from the chat and the agent, already in the key.
         // The memories aren't part of it (turn.frame): they reach a live session as a note (memoryNote).
         const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}\n#hosts:${hosts.join(",")}`
         let live = sessions.get(key)
@@ -83,7 +84,7 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
         }
         if (!live) {
           const opened = engines.open?.({
-            model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
+            model: row.model, system: turn.stable ?? turn.system, cwd: turn.cwd, reach: turn.reach, gatewayUrl: gatewayOf(key).url, dataDir, account: account && { id: account.id, home: account.home },
             access, web, nativeSkills, hosts: [...hosts], approve: (req) => (approvers.get(key) ?? (async () => false))(req)
           })
           if (opened === undefined) return engines.run({ ...turn, access, web, account: account && { id: account.id, home: account.home }, approve: (req) => (approvers.get(key) ?? (async () => false))(req) })

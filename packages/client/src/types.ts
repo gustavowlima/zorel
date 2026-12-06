@@ -14,7 +14,11 @@ export type {
   Agent,
   AgentPermissions,
   AgentTeam,
+  AgentTemplate,
   Attachment,
+  DraftAgentInput,
+  DraftedAgent,
+  DraftLocked,
   Chat,
   CliState,
   FailoverTarget,
@@ -29,6 +33,7 @@ export type {
   Routine,
   Step,
   Switch,
+  TemplateCategory,
   ToolInfo,
   Trace,
   TraceRow,
@@ -38,3 +43,15 @@ export type {
 } from "@zorel/contracts"
 export type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus } from "@zorel/contracts/events"
 export type { ChatState, LiveTurn, Note, Receipt, Thinking } from "@zorel/contracts/chat-state"
+/** Spec 044: artifacts, as types only (the screens and editors under apps/web/src/artifacts take them from here). */
+export type {
+  AccessLevel,
+  ArtifactChat,
+  ArtifactKind,
+  ArtifactMeta,
+  ArtifactShare,
+  ArtifactVersion,
+  EditableKind,
+  MenuEntry,
+  SelectionContext
+} from "@zorel/contracts/artifacts"

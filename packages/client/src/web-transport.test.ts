@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test"
-import { createWebTransport, type SocketLike } from "./web-transport.ts"
+import { createWebTransport, isStatusLine, type SocketLike } from "./web-transport.ts"
+
+test("isStatusLine: a bare HTTP status line is told apart from the engine's reason", () => {
+  expect(isStatusLine("404 Not Found")).toBe(true)
+  expect(isStatusLine("Engine is busy: try again")).toBe(false)
+})
 
 class FakeSocket implements SocketLike {
   static all: FakeSocket[] = []

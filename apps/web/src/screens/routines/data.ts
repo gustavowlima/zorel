@@ -45,5 +45,5 @@ export function useAround(): { state: Resource<Around>; reload: () => void } {
 export const agentName = (agents: readonly Agent[], id: string) => agents.find((a) => a.id === id)?.name ?? "?"
 export const agentLook = (agents: readonly Agent[], id: string) => {
   const i = agents.findIndex((a) => a.id === id)
-  return { color: agents[i]?.color ?? null, position: Math.max(0, i) }
+  return { name: agentName(agents, id), color: agents[i]?.color ?? null, position: Math.max(0, i) }
 }

@@ -1,28 +1,18 @@
 // A project page's pure rules (ported from zorel-model's crew.rs, labels.rs and the settings screen's connector rules).
-import type { Agent, AgentTeam, ChatStatus } from "./types"
+import type { Agent, ChatStatus } from "./types"
 
-/** A project holds 8 agents it adds from the global list (the engine's ProjectPatch agentIds). */
+/** A project holds 8 agents it adds (the engine's ProjectPatch agentIds). */
 export const PROJECT_AGENTS_MAX = 8
 /** The team's faces before "+N more". */
 export const TEAM_SHOWN = 8
 
 const takesPart = (a: Agent) => !a.builtin && a.archivedAt === null
 
-/** Only a global agent can be added to a project: not Zorel's own, not archived, not another project's. */
-export const addable = (a: Agent): boolean => takesPart(a) && a.projectId === null
+/** Any teammate can be added to a project (spec 041): not Zorel's own, not archived. */
+export const addable = (a: Agent): boolean => takesPart(a)
 
-/**
- * A project's crew: the agents whose project it is, then the agents the project adds (its `agentIds`, in their order), then
- * the members of the teams whose project it is, once each. Built-in agents and archived ones never take part, and an added or
- * team member must be global or this project's. Not capped: a chat starts with at most 8.
- */
-export function projectCrew(projectId: string, addedIds: readonly string[], agents: readonly Agent[], teams: readonly AgentTeam[]): string[] {
-  const reachable = (id: string) => agents.some((a) => a.id === id && takesPart(a) && (a.projectId === null || a.projectId === projectId))
-  const out = agents.filter((a) => takesPart(a) && a.projectId === projectId).map((a) => a.id)
-  for (const id of addedIds) if (reachable(id) && !out.includes(id)) out.push(id)
-  for (const team of teams.filter((t) => t.projectId === projectId)) for (const id of team.agentIds) if (reachable(id) && !out.includes(id)) out.push(id)
-  return out
-}
+/** A project's crew: the shell's rule (shell/crew.ts), one copy. */
+export { projectCrew } from "../../shell/crew"
 
 /** The project's agentIds with one more agent added, or null when it is there already or the list is full. */
 export function withProjectAgent(current: readonly string[], id: string): string[] | null {
@@ -33,7 +23,7 @@ export function withProjectAgent(current: readonly string[], id: string): string
 /** The project's agentIds without this agent. */
 export const withoutProjectAgent = (current: readonly string[], id: string): string[] => current.filter((c) => c !== id)
 
-/** The agents a project adds that still name a global agent: a deleted agent's id must not take a place (or make the PATCH 404). */
+/** The agents a project adds that still name a teammate: a deleted agent's id must not take a place (or make the PATCH 404). */
 export const liveAddedIds = (addedIds: readonly string[], agents: readonly Agent[]): string[] => addedIds.filter((id) => agents.some((a) => a.id === id && addable(a)))
 
 /** A chat's title: "New chat" for an empty one. */

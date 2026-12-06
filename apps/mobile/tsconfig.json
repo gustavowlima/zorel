@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2023", "DOM"], "types": ["react-native"] },
-  "include": ["src", "../../packages/contracts/src", "../../packages/i18n/src"],
+  "include": ["src", "../../packages/contracts/src", "../../packages/i18n/src", "../../packages/sheet-core/src/preview.ts", "../../packages/board-core/src/json.ts"],
   "exclude": ["../../packages/**/*.test.ts", "src/**/*.test.ts"]
 }

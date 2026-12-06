@@ -22,7 +22,8 @@ import { useShell } from "../../shell/store"
 import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
-import { crewOf, joining, membersOf, nobody, singleOf } from "./scope"
+import { callable } from "../../shell/crew"
+import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
 
 const IDEAS = [
@@ -42,8 +43,7 @@ export default function Home() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const agentParam = params.get("agent")
-  // `?project` wins; `?agent` alone puts the box in that agent's project.
-  const asked = params.get("project") ?? shell.agents.find((a) => a.id === agentParam)?.projectId ?? null
+  const asked = params.get("project")
   const project = shell.projects.find((p) => p.id === asked) ? asked : null
   const [chosen, setChosen] = useState<string | null>(agentParam)
   const [picked, setPicked] = useState<ModelChoice | null>(null)
@@ -88,7 +88,8 @@ export default function Home() {
 
   const lists = { agents: shell.agents, teams: shell.teams, chats: shell.chats, projects: shell.projects }
   const members = membersOf(lists, project, chosen)
-  const callableNow = shell.agents.filter((a) => !a.builtin && a.archivedAt === null && (a.projectId === null || a.projectId === project))
+  const place = placeOf(lists, project)
+  const callableNow = callable(shell.agents, place)
   const crew = crewOf(lists, project)
   const inProject = (chatProject: string | null) => project === null || chatProject === project
   const needs = shell.needsYou.filter((a) => inProject(shell.chats.find((c) => c.id === a.chatId)?.projectId ?? null))
@@ -107,7 +108,7 @@ export default function Home() {
   const memories = useResource(() => engine.chats.memories())
   const sources = useCallback(
     (trigger: Trigger): MenuOption[] => {
-      if (trigger === "mention") return people(shell.agents, shell.teams, project, undefined)
+      if (trigger === "mention") return people(shell.agents.map((a) => ({ ...a, placed: place === null || place.includes(a.id) })), shell.teams, project, undefined)
       if (trigger === "skill") return skills(memories.state.kind === "ready" ? memories.state.data : [], skillScopes(project, members.map((a) => a.id)))
       return []
     },
@@ -220,7 +221,7 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
   if (crew.length > 0) {
     return (
       <span className="hm-crew">
-        {crew.slice(0, 3).map((a, i) => <AgentFace key={a.id} color={a.color} position={i} size={20} />)}
+        {crew.slice(0, 3).map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={20} />)}
         <span>{crew.length === 1 ? t("home.answers", { name: crew[0]!.name }) : t("home.crew", { count: crew.length })}</span>
       </span>
     )
@@ -290,7 +291,7 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
         {approvals.slice(0, 3).map((a) => {
           const i = agents.findIndex((g) => g.id === a.agentId)
           return (
-            <Row key={a.id} icon={<AgentFace color={agents[i]?.color} position={Math.max(i, 0)} size={28} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
+            <Row key={a.id} icon={<AgentFace name={agentName(agents, a.agentId)} color={agents[i]?.color} position={Math.max(i, 0)} size={28} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
           )
         })}
       </Card>
@@ -309,7 +310,7 @@ function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats
           const lead = agents.findIndex((a) => a.id === c.agentIds[0])
           const status = statuses.get(c.id)
           return (
-            <Row key={c.id} icon={lead >= 0 ? <AgentFace color={agents[lead]!.color} position={lead} size={28} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="hm-working" aria-hidden />} />
+            <Row key={c.id} icon={lead >= 0 ? <AgentFace name={agents[lead]!.name} color={agents[lead]!.color} position={lead} size={28} working={status?.state === "running"} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="hm-working" aria-hidden />} />
           )
         })}
       </Card>
@@ -373,7 +374,7 @@ function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key
   return (
     <Card className={`hm-start${wide ? " hm-wide" : ""}`}>
       <div className="hm-start-head">
-        <AgentFace position={0} size={34} />
+        <AgentFace name={t("app.name")} position={0} size={34} />
         <div className="hm-row-text">
           <span className="hm-start-title">{t("home.start.title")}</span>
           <span className="hm-row-detail">{t("home.start.hint")}</span>

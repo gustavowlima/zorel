@@ -10,6 +10,7 @@ import type { LucideIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../engine"
 import { chatTitle } from "./labels"
+import { newAgentHref } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
 import { holds, query, SEARCH_PAUSE_MS, searchesMessages } from "./rules"
 import { useShell } from "./store"
@@ -35,14 +36,13 @@ function placeEntries(): Entry[] {
     place("nav.agenda", Calendar, { go: "/agenda" }),
     place("nav.notifications", Bell, { go: paths.inbox }),
     place("nav.agents", Orbit, { go: paths.agents }),
-    place("nav.newAgent", Plus, { go: `${paths.agents}/new` }),
+    place("nav.newAgent", Plus, { go: newAgentHref() }),
     place("nav.routines", AlarmClock, { go: "/routines" }),
     place("nav.memory", Brain, { go: "/memory" }, "nav.knowledge"),
     place("nav.pages", FileText, { go: "/memory/pages" }, "nav.knowledge"),
     place("nav.skills", Layers, { go: `${paths.settings}/skills` }),
     place("nav.usage", ChartColumn, { go: paths.usage }),
     place("nav.settings", Settings, { go: paths.settings }),
-    place("agents.withAi", Plus, { go: `${paths.agents}/builder` }),
     place("nav.newChat", Plus, { go: paths.home() }),
     place("palette.toggleSidebar", PanelLeftClose, { toggleSidebar: true })
   ]

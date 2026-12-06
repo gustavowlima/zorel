@@ -9,7 +9,7 @@
 .zr-settings-link.is-active { background: var(--color-select); box-shadow: inset 0 0 0 1px var(--color-select-line); color: var(--color-text); }
 .zr-settings-count { font-size: var(--text-small); color: var(--color-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .zr-settings-body { flex: 1; min-width: 0; overflow-y: auto; }
-.zr-settings-col { padding: 24px var(--page-pad); max-width: 960px; }
+.zr-settings-col { padding: 24px var(--page-pad); }
 .zr-set-stack { display: flex; flex-direction: column; gap: 24px; padding-bottom: 24px; }
 .zr-set-stack-tight { display: flex; flex-direction: column; gap: 8px; }
 .zr-set-sub { color: var(--color-text-muted); }
@@ -101,7 +101,7 @@
 .zr-picker { display: flex; flex-direction: column; gap: 12px; }
 .zr-picker-list { list-style: none; margin: 0; padding: 0; max-height: var(--menu-max-h); overflow: auto; display: flex; flex-direction: column; }
 .zr-picker-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--radius-item); background: transparent; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .zr-picker-row:hover { background: var(--color-bg-control); } }
+@media (hover: hover) and (pointer: fine) { .zr-picker-row:hover { background: var(--color-bg-hover); } }
 .zr-picker-row[aria-pressed="true"] { background: var(--color-accent-soft); }
 .zr-picker-name { flex: 1; }
 
@@ -109,7 +109,6 @@
 .zr-swatches { display: flex; gap: 8px; }
 .zr-swatch { width: 24px; height: 24px; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
 .zr-swatch.is-chosen { box-shadow: 0 0 0 2px var(--color-text); }
-.zr-swatch:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 /* Design parity (DeskSettingRow): 20px card inset, 64px rows, 13px group headings 8px above the card, 18px between groups. */
 .zr-settings-col .zr-set-stack { gap: 18px; }
@@ -122,6 +121,7 @@
 @media (prefers-reduced-motion: reduce) { .zr-audit-chev svg { transition: none; } }
 .zr-settings-col .zb-row-hint { max-width: 64ch; }
 .zr-audit-filters > * { flex: none; }
+.zr-audit-dates { display: flex; align-items: center; gap: 8px; }
 .zr-audit-search { width: 200px; }
 /* DeskButton danger rests as red text and fills only on hover. */
 .zr-settings .zr-button-danger { background: transparent; }

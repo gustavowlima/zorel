@@ -40,14 +40,16 @@ export const makeApprovals = (rt: RuntimeCore) => {
         Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(chat.id, approval.id)))
       )
       waiting.delete(approval.id)
-      yield* rt.setStatus(chat.id, "running", agent?.id ?? null, `${nameOf(agent)} is working`)
+      yield* rt.backToWork(chat.id, agent?.id ?? null, `${nameOf(agent)} is working`)
       return decision
     })
 
   const expire = (chatId: string, id: string) =>
     store.resolveApproval(id, "expired", null, "expiry").pipe(
       Effect.tap((a) => (a ? rt.publish(chatId, ev("approval-resolved", { approvalId: id, outcome: "expired", reason: null, by: "expiry" })) : Effect.void)),
-      Effect.as<Decision>({ outcome: "expired", reason: null, overrides: [] })
+      Effect.as<Decision>({ outcome: "expired", reason: null, overrides: [] }),
+      // Closed by its turn's end: the one waiting on it (a question tool, an approver) lets go now, not in 30 minutes.
+      Effect.tap((d) => { const w = waiting.get(id); return w ? Deferred.succeed(w, d) : Effect.void })
     )
 
   const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>) =>

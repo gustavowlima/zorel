@@ -2,6 +2,7 @@
 import { tasksChanged } from "../changes.ts"
 import { sameWork, taskTitle } from "../tasks.ts"
 import { effectiveAccess, findAgent, MAX_OPEN_TASKS, MAX_TASK_DEPTH, narrower, TASK_BOARD_TOOL, TASK_TOOL, visibleTo } from "../team.ts"
+import { crewIds } from "../route-helpers.ts"
 import { textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
@@ -9,7 +10,7 @@ import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 // works on the person's OK (delegating is not a way around one's own access).
 const taskCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, args: Record<string, unknown>) => {
   const { store, run, askApproval, startTask, tasked, turnAccess, nameOf } = rt
-  const target = findAgent(visibleTo(await run(store.agents()), chat.projectId), args.agent)
+  const target = findAgent(visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))]), args.agent)
   if (!target || target.builtin) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
   // The caller itself is a target too: its long work runs in its own chat while this conversation stays free.
   const self = target.id === agent?.id
@@ -50,7 +51,7 @@ const taskCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, arg
 // zorel_task (spec 027): the plan of this chat. Create for anyone in it; retitle or close only the tasks of this chat.
 const boardTaskCall = async ({ rt, chat, agent }: TurnToolCtx, args: Record<string, unknown>) => {
   const { store, run, nameOf } = rt
-  const all = visibleTo(await run(store.agents()), chat.projectId)
+  const all = visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))])
   const title = typeof args.title === "string" ? taskTitle(args.title) : ""
   if (args.action === "create") {
     if (!title) return textResult("Give the task a title.", true)

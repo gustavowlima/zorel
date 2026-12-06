@@ -61,6 +61,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
   const [servers, setServers] = useState<Server[]>([])
   const [pages, setPages] = useState<PageRef[]>([])
   const [chats, setChats] = useState<ChatRef[]>([])
+  const [crews, setCrews] = useState<ReadonlyArray<{ id: string; agentIds: readonly string[] }>>([])
   const [initial, setInitial] = useState<Graph | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
 
@@ -73,6 +74,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
     const log = (what: string) => (e: Error) => console.error(`routines: reading ${what} failed`, e)
     void engine.routines.servers().then((s) => live && setServers([...s]), log("connectors"))
     void engine.routines.pages().then((p) => live && setPages(p.map((x) => ({ id: x.id, scope: x.scope, title: x.title }))), log("pages"))
+    void engine.projects.list().then((p) => live && setCrews(p.map((x) => ({ id: x.id, agentIds: x.agentIds }))), log("projects"))
     void engine.routines.chats().then((c) => live && setChats(c.map((x) => ({ id: x.id, title: x.title, at: x.lastAt ?? x.createdAt }))), log("chats"))
     return () => { live = false }
   }, [])
@@ -119,6 +121,8 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
   }, [id, reloadTick, fixedAgent, slot?.day, slot?.minutes, agents.length > 0, routines.length > 0])
 
   const agentRow = useMemo(() => agents.find((a) => a.id === (isNew ? agent : routines.find((r) => r.id === id)?.agentId)), [agents, agent, isNew, routines, id])
+  // The projects the step's agent was added to (spec 041): their pages and connectors are in its reach.
+  const homes = useMemo(() => crews.filter((p) => agentRow !== undefined && p.agentIds.includes(agentRow.id)).map((p) => p.id), [crews, agentRow])
 
   const steps = graph !== null && saved !== null && !same(graph, saved)
   const dirty = steps || (delivery !== null && !same(delivery, deliverySaved))
@@ -281,7 +285,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
   }, [adding, id])
 
   return {
-    routineId: id, routinesList: routines, isNew, graph, saved, version, delivery, name, agent, failure, loadFailed, open, restored, busy, tried, adding, tests, catalogs, servers, pages, chats, dirty, steps, todo, agentRow,
+    routineId: id, routinesList: routines, isNew, graph, saved, version, delivery, name, agent, failure, loadFailed, open, restored, busy, tried, adding, tests, catalogs, servers, pages, chats, dirty, steps, todo, agentRow, homes,
     argsJson: kept.argsJson,
     setName, setAgent: (a: string) => { setAgent(a); setCatalogs({}) }, setOpen, setAdding, setFailure, edit, set, config, changeDelivery, save, create, discard, startOver, loadCatalog, setArgsJson, test, testDestination,
     clearTest: (k: string) => setTests((t0) => { const n = { ...t0 }; delete n[k]; return n }),

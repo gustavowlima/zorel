@@ -4,8 +4,7 @@ import { Editor, getSchema } from "@tiptap/core"
 import { describe, expect, test } from "vitest"
 import { markdownOf, treeOf } from "./editor"
 import { extensions } from "./extensions"
-import { parse, write } from "./markdown"
-import { fromTree, type PMNode } from "./prose"
+import { fromTree, parse, type PMNode, write } from "@zorel/doc-core"
 
 const CORPUS = [
   "Hello world\n\nSecond paragraph\n",

@@ -2,7 +2,7 @@
 // and the file icon.
 import { t } from "@zorel/i18n"
 import { EmptyState } from "@zorel/ui"
-import { File, FileCode, FileImage, FileJson, FileText, Folder, Inbox, type LucideIcon } from "lucide-react"
+import { File, FileCode, FileImage, FileJson, FileText, Folder, type LucideIcon } from "lucide-react"
 import { publicUrl } from "../../../components/logo-tile"
 import type { FileStatus } from "./types"
 
@@ -34,7 +34,7 @@ export function StatusMark({ status }: { status: FileStatus }) {
 export function Empty({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="pn-empty">
-      <EmptyState icon={Inbox} title={title} {...(hint ? { hint } : {})} />
+      <EmptyState scene="terminal" title={title} {...(hint ? { hint } : {})} />
     </div>
   )
 }

@@ -7,7 +7,7 @@
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
 import { Button, EmptyState, IconButton, Menu, Segmented } from "@zorel/ui"
-import { Link as LinkIcon, Maximize2, Network, Minus, Plus, Unlink, X } from "lucide-react"
+import { Link as LinkIcon, Maximize2, Minus, Plus, Unlink, X } from "lucide-react"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -65,6 +65,9 @@ interface View {
   k: number
 }
 type Drag = { kind: "point"; index: number } | { kind: "pan"; at: { x: number; y: number }; view: View }
+/** "2 pontos · 1 ligação": each count agrees with its own noun. */
+export const mapSummary = (points: number, links: number) => `${t("memory.mapPoints", { count: points })} · ${t("memory.mapLinks", { count: links })}`
+
 const clampZoom = (k: number) => Math.min(3, Math.max(0.3, k))
 
 function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly Point[]; scope: string; reload: () => void }) {
@@ -172,7 +175,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
   if (data.points.length === 0)
     return (
       <div className="mem-empty mem-empty-main">
-        <EmptyState icon={Network} title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} />
+        <EmptyState scene="memory" title={t("memory.mapEmpty")} hint={t("memory.mapEmptyHint")} />
       </div>
     )
 
@@ -200,7 +203,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
           ref={svg}
           className="mem-svg"
           role="group"
-          aria-label={t("memory.mapLabel", { points: data.points.length, links: data.links.length })}
+          aria-label={`${t("memory.mapLabel")}: ${mapSummary(data.points.length, data.links.length)}`}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -271,7 +274,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
           <IconButton icon={Maximize2} label={t("memory.zoomFit")} onPress={() => setView({ x: 0, y: 0, k: 1 })} />
           <IconButton icon={Plus} label={t("memory.zoomIn")} onPress={() => zoom(1.2)} />
         </div>
-        <div className="mem-meta mem-map-count">{t("memory.mapCount", { points: data.points.length, links: data.links.length })}</div>
+        <div className="mem-meta mem-map-count">{mapSummary(data.points.length, data.links.length)}</div>
       </div>
       {point && (
         <PointPanel

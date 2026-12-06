@@ -169,7 +169,6 @@ export const AgentColor = Schema.String.check(Schema.isPattern(new RegExp(`^(${A
 
 export const Agent = Schema.Struct({
   id: Id,
-  projectId: Schema.NullOr(Id), // null: global agent
   name: Schema.String,
   title: Schema.String, // the role in a few words ("Team lead")
   description: Schema.String, // what it does, one sentence (other agents read it)
@@ -180,9 +179,9 @@ export const Agent = Schema.Struct({
   failover: FailoverList,
   access: Access,
   permissions: AgentPermissions,
-  // Zorel's own agents. "zorel": the built-in teammate named Zorel (always there; builds and tunes the team through
-  // approval cards; only its model, account and effort change; can't be deleted). "installer" (spec 017): hidden.
-  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["zorel", "installer"]))),
+  // Zorel's own agents. "installer" (spec 017): hidden. There is no built-in "Zorel" agent (spec 042: the server deletes
+  // such a row left by an older version at startup).
+  builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["installer"]))),
   // Archived: out of the lists and pickers, answers no one and runs no routine; its history stays. Restorable.
   archivedAt: Schema.NullOr(Schema.Number),
   // Token limits (input + output): a month's (UTC) total, and one reply's. null: none. Over the month's, it doesn't
@@ -201,8 +200,7 @@ export const Agent = Schema.Struct({
 export type Agent = typeof Agent.Type
 export const MemoryMode = Schema.Literals(["auto", "ask", "read"])
 export const KnowledgeAccess = Schema.Literals(["write", "read", "none"])
-// The agents that are teammates: not Zorel's own (Zorel, the Installer), not archived. Zorel is callable in chats
-// but stays out of teams, delegation, skills' and channels' agents, and workspace copies.
+// The agents that are teammates: not Zorel's own (the Installer), not archived.
 export const isTeammate = (a: Pick<Agent, "builtin" | "archivedAt">) => !a.builtin && !a.archivedAt
 export const TOKEN_LIMIT = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 1_000_000_000 })))
 

@@ -104,7 +104,7 @@ export function canAdvance(step: Step, state: { aiReady: boolean; template: Temp
   return true
 }
 
-/** The model the first agent (and the Builder) starts on: Claude Code's Sonnet when it's there, else a Codex model, else the first subscription model ready, else any ready one. */
+/** The model the first agent starts on: Claude Code's Sonnet when it's there, else a Codex model, else the first subscription model ready, else any ready one. */
 export function builderModel(models: ReadonlyArray<{ id: string; available: boolean; kind: string }>): string | null {
   const ready = models.filter((m) => m.available && !m.id.endsWith("…"))
   const hit = ready.find((m) => m.id === "claude-cli/sonnet") ?? ready.find((m) => m.id.startsWith("codex-cli/")) ?? ready.find((m) => m.kind === "subscription") ?? ready[0]

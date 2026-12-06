@@ -3,8 +3,8 @@
 // the right: read as Markdown, edited in place, pinned (its title then goes into every turn there), and every save a
 // version that can come back. "New page" asks for a title, an owner and the text. Routes: pages, pages/new, pages/:id.
 import { t, formatAge } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Field, Select, SearchField } from "@zorel/ui"
-import { FileText, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
+import { Button, Dialog, EmptyState, Field, Page as Screen, Select, SearchField } from "@zorel/ui"
+import { Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { engine } from "../../engine"
@@ -27,9 +27,10 @@ export function PagesView() {
   const location = useLocation()
   const openId = location.pathname.split("/memory/pages/")[1]?.split("/")[0]
 
-  if (state.kind === "loading") return <div className="mem-page" role="status" aria-label={t("common.loading")}><div className="mem-skeleton" /><div className="mem-skeleton" /></div>
+  if (state.kind === "loading") return <Screen className="mem-page" role="status" aria-label={t("common.loading")}><div className="mem-skeleton" /><div className="mem-skeleton" /></Screen>
   const pages: readonly Page[] = state.kind === "ready" ? state.data : []
   const shown = shownPages(pages, query, scope)
+  const listEmpty = shown.length === 0 && state.kind === "ready"
   const scopes = pageScopes(pages)
 
   return (
@@ -56,9 +57,8 @@ export function PagesView() {
             </Button>
           </div>
         )}
-        {shown.length === 0 && state.kind === "ready" ? (
-          <div className="mem-meta mem-pad">{pages.length === 0 ? t("pages.emptyTitle") : t("knowledge.noMatch")}</div>
-        ) : (
+        {/* Nothing to list: a search with no match says so; with no pages at all, the empty state on the right does. */}
+        {!listEmpty && (
           <VirtualRows
             list
             className="mem-page-rows"
@@ -78,6 +78,7 @@ export function PagesView() {
             )}
           />
         )}
+        {listEmpty && pages.length > 0 && <div className="mem-meta mem-pad">{t("knowledge.noMatch")}</div>}
       </nav>
       <div className="mem-pages-main">
         <Routes>
@@ -96,7 +97,7 @@ export function PagesView() {
 function NoPage({ none }: { none: boolean }) {
   return (
     <div className="mem-empty mem-empty-main">
-      <EmptyState icon={FileText} title={none ? t("pages.emptyTitle") : t("pages.select")} {...(none ? { hint: t("pages.empty") } : {})} />
+      <EmptyState scene="memory" title={none ? t("pages.emptyTitle") : t("pages.select")} {...(none ? { hint: t("pages.empty") } : {})} />
     </div>
   )
 }
@@ -123,7 +124,7 @@ function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (
     }
   }
   return (
-    <div className="mem-column">
+    <Screen className="mem-column">
       <h1 className="mem-title">{t("pages.new")}</h1>
       <div className="mem-row mem-row-top">
         <div className="mem-grow">
@@ -147,7 +148,7 @@ function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (
           {t("common.cancel")}
         </Button>
       </div>
-    </div>
+    </Screen>
   )
 }
 
@@ -189,7 +190,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
 
   if (editing) {
     return (
-      <div className="mem-column">
+      <Screen className="mem-column">
         <Field label={t("pages.titleField")} value={title} onChange={setTitle} />
         <div>
           <div className="mem-label">{t("pages.body")}</div>
@@ -227,12 +228,12 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
             </Button>
           </div>
         </Dialog>
-      </div>
+      </Screen>
     )
   }
 
   return (
-    <div className="mem-column">
+    <Screen className="mem-column">
       <div className="mem-row mem-row-top">
         <div className="mem-grow">
           <h1 className="mem-title">{page.title}</h1>
@@ -276,6 +277,6 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
           </ul>
         </section>
       )}
-    </div>
+    </Screen>
   )
 }

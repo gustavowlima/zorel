@@ -40,7 +40,7 @@ export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { p
           <div className="zr-projects-chips">
             {crew.slice(0, TEAM_SHOWN).map((a) => (
               <button key={a.id} type="button" className="zr-projects-chip" onClick={() => navigate(`/agents/${a.id}`)}>
-                <AgentFace color={a.color} position={data.agents.indexOf(a)} size={22} />
+                <AgentFace name={a.name} color={a.color} position={data.agents.indexOf(a)} size={22} />
                 {a.name}
               </button>
             ))}

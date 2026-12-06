@@ -10,9 +10,10 @@ import type { Access, AccountWindow } from "@zorel/contracts"
 import { Effect, Queue, Stream } from "effect"
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
-import { basename, relative } from "node:path"
+import { basename, relative, resolve } from "node:path"
 import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type NativeStep, splitModel, STEP_DETAIL_MAX, STEP_TITLE_MAX, type TurnFile } from "#server/engines.ts"
-import { approvalFor, decideCommand, decideEdit, decideRead, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
+import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
+import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
 import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
 
@@ -114,7 +115,8 @@ function stepTracker(cwd: string, lineOf: typeof editLine = editLine) {
 }
 
 // canUseTool: the access level decides; what needs the person goes to Zorel's approval card.
-export function permissions(access: Access, cwd: string, approve: Approver, web = false, skills = false, confined = false): CanUseTool {
+// also: folders the agent may edit besides cwd (its own); hidden: closed ones that win inside them (fs-scope.ts).
+export function permissions(access: Access, cwd: string, approve: Approver, web = false, skills = false, confined = false, also: ReadonlyArray<string> = [], hidden: ReadonlyArray<string> = []): CanUseTool {
   return async (tool, input, { blockedPath }) => {
     const allow = { behavior: "allow" as const, updatedInput: input }
     const deny = { behavior: "deny" as const, message: DENIED }
@@ -130,10 +132,13 @@ export function permissions(access: Access, cwd: string, approve: Approver, web 
       decision = decideCommand(access, command, cwd, confined)
       request = approvalFor("command", "Bash", `Run ${command.slice(0, 200)}`, command, cwd)
     } else if (tool === "Edit" || tool === "Write") {
-      decision = decideEdit(access, cwd, path ?? "")
+      decision = decideEdit(access, cwd, path ?? "", also, hidden)
       request = approvalFor("edit", tool, `${tool === "Write" ? "Write" : "Edit"} ${path ? relative(cwd, path) || path : "a file"}`, input, cwd)
     } else if (tool === "Read" || tool === "Glob" || tool === "Grep") {
-      decision = decideRead(access, cwd, path)
+      // Glob's pattern can leave the folder by itself ("/etc/*", "../../.ssh/*"), and Grep's glob filter too.
+      const pattern = tool === "Glob" ? input.pattern : tool === "Grep" ? input.glob : undefined
+      const reads = [path, ...(typeof pattern === "string" ? [globRoot(resolve(cwd, path ?? "."), pattern)] : [])]
+      decision = reads.every((p) => decideRead(access, cwd, p, also, hidden) === "allow") ? "allow" : "ask"
       request = approvalFor("tool", tool, `Read ${path ?? "outside the project"}`, input, cwd)
     } else return deny // not a tool Zorel turned on
     if (decision === "allow") return allow
@@ -196,10 +201,18 @@ export const SANDBOX_FLAG = {
 // own list, which the user's settings can't change. Checked with the SDK's resolveSettings: the policy keeps the hosts.
 // The sandbox allows hosts, not ports: a site's :port is left out here, so a port-only grant allows the whole host.
 export const sandboxPolicy = (hosts: ReadonlyArray<string>) => ({ ...SANDBOX_POLICY, network: { ...SANDBOX_POLICY.network, allowedDomains: [...new Set(hosts.map((h) => h.replace(/:\d+$/, "")))] } })
+// The sandboxed shell's files (fs-scope.ts confinement, in the SDK's syntax): the project and tmp are the SDK's own;
+// the agent's folder and a worktree's main .git are added to writes, and the closed folders to both lists. The SDK
+// applies the narrower rule where they overlap, as Seatbelt and bubblewrap do with the rules in order.
+export function sandboxFiles(cwd: string, reach: Reach, access: Access = "workspace") {
+  const box = confinement({ cwd, reach, access })
+  return { denyRead: box.read.deny, allowRead: box.read.allow, allowWrite: box.write, denyWrite: box.read.deny }
+}
 // The settings layers a session opens with. Without a sandbox (full access, or Windows) only the policy lock remains.
-export const settingsLayers = (confined: boolean, hosts: ReadonlyArray<string> = []) => ({
+// The folders go in the flag layer: they widen (allowRead, allowWrite), which the policy tier would drop.
+export const settingsLayers = (confined: boolean, hosts: ReadonlyArray<string> = [], files?: ReturnType<typeof sandboxFiles>) => ({
   managedSettings: { ...SETTINGS.managedSettings, ...(confined && { sandbox: sandboxPolicy(hosts) }) },
-  ...(confined && { sandbox: SANDBOX_FLAG })
+  ...(confined && { sandbox: { ...SANDBOX_FLAG, ...(files && { filesystem: files }) } })
 })
 
 // Shell output the sandbox stopped (policy.ts sandboxBlock) gets a note for the model: the output itself is left as it
@@ -400,6 +413,7 @@ interface ClaudeSessionOptions {
   readonly model: string // "<provider>/<model>"
   readonly system: string // stable part of the context; a change means a new session
   readonly cwd: string
+  readonly reach: Reach // the agent's own folder and what the sandbox closes around it
   readonly gatewayUrl: string
   readonly configDir?: string | undefined // account login folder (§6.1); undefined = the CLI's default login
   readonly access: Access
@@ -413,6 +427,8 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
   const bin = which("claude")
   if (!bin) return "claude isn't installed or isn't on the PATH."
   mkdirSync(o.cwd, { recursive: true })
+  ensureReach(o.reach)
+  const files = sandboxFiles(o.cwd, o.reach, o.access)
   const box = inbox()
   const confined = o.access !== "full" && canSandbox()
   let model = splitModel(o.model).model
@@ -440,10 +456,10 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
       // The Skill tool only when the person lets Claude Code use its own skills (Settings › Skills).
       tools: [...NATIVE_TOOLS, ...(o.web ? WEB_TOOLS : []), ...(o.nativeSkills ? ["Skill"] : [])],
       allowedTools: [`mcp__${GATEWAY}`], // the gateway applies policy and approvals
-      canUseTool: permissions(o.access, o.cwd, o.approve, o.web, o.nativeSkills, confined),
+      canUseTool: permissions(o.access, o.cwd, o.approve, o.web, o.nativeSkills, confined, [o.reach.workDir], files.denyRead),
       ...SETTINGS,
       // Policy tier (the user's own settings can't loosen it) plus the flag layer for what the tier would drop.
-      ...settingsLayers(confined, o.hosts ?? []),
+      ...settingsLayers(confined, o.hosts ?? [], files),
       // Only a sandboxed shell can be stopped by the sandbox, so only then is its refusal noted for the model.
       ...(confined && { hooks: { PostToolUse: [{ matcher: "Bash", hooks: [sandboxHook] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [sandboxHook] }] } }),
       mcpServers: { [GATEWAY]: { type: "http", url: o.gatewayUrl, timeout: GATEWAY_TOOL_TIMEOUT_MS } }, // also the idle-abort floor

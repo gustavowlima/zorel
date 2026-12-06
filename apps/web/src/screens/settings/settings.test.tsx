@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 // The engine and the shell are fakes: no test reaches a real provider or the Rust process.
@@ -10,7 +10,8 @@ const settings = vi.hoisted(() => ({
   computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
   desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn()
 }))
-vi.mock("../../engine.ts", () => ({ engine: { settings, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
+// The team section reads its members from settingsB.team; this file only checks where the route lands, so that read stays pending.
+vi.mock("../../engine.ts", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))
 const shellMock = vi.hoisted(() => ({
   appVersion: vi.fn(async () => "1.2.3"), checkUpdates: vi.fn(async () => "latest"), opensAtLogin: vi.fn(async () => false), setOpensAtLogin: vi.fn(async (on: boolean) => on),
   setKeepAwake: vi.fn(async () => {}), notifyPrefs: vi.fn(async () => ({ enabled: true, sound: false })), setNotifyPrefs: vi.fn(async () => {}), sendTestNotice: vi.fn(async () => {}),
@@ -242,4 +243,27 @@ test("the settings search opens what it found, and Team is hidden off a team ser
   expect(await screen.findByRole("switch", { name: "Suggest what to do today" })).toBeTruthy()
   fireEvent.change(field, { target: { value: "zzzzqq" } })
   expect(await screen.findByText("Nothing found for “zzzzqq”")).toBeTruthy()
+})
+
+// Shows where the router is, so a redirect is visible even when the page it lands on would draw fine.
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>
+}
+
+test("a team section opened by its link waits for the team-server answer instead of redirecting to General", async () => {
+  let answer: (on: boolean) => void = () => {}
+  shellMock.isTeamServer.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve }))
+  render(<MemoryRouter initialEntries={["/settings/team"]}><Routes><Route path="/settings/*" element={<><Settings /><Where /></>} /></Routes></MemoryRouter>)
+  expect(screen.getByTestId("where").textContent).toBe("/settings/team")
+  answer(true)
+  expect(await screen.findByRole("link", { name: "Team" })).toBeTruthy()
+  expect(screen.getByTestId("where").textContent).toBe("/settings/team")
+})
+
+test("a provider whose CLI is out of date says so in its line, not only in the amber colour", async () => {
+  settings.clis.mockResolvedValue([{ id: "opencode", name: "OpenCode", version: "0.9", latest: "1.0", keeper: "zorel", behind: true, update: true }])
+  page("/settings/providers", <Providers />)
+  const card = (await screen.findByText("OpenCode")).closest(".zr-provider-card") as HTMLElement
+  expect(card.querySelector(".zr-set-hint")?.textContent).toMatch(/update available$/)
+  expect(card.querySelector(".zr-set-warn")).toBeTruthy()
 })

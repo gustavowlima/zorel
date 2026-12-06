@@ -9,6 +9,7 @@ import { type Agent, type Chat, isPassReply, MENTION_RE, type Memory, type Messa
 import { Option, Schema } from "effect"
 import { handleFromName, normalize, STOPWORDS } from "./db.ts"
 import type { Turn, TurnMessage, TurnTools } from "./engines.ts"
+import type { Reach } from "./engines/fs-scope.ts"
 
 export const WINDOW = 30 // messages kept verbatim after a consolidation
 export const MAX_AFTER = 50 // more than this since the summary triggers a consolidation
@@ -189,6 +190,7 @@ interface TurnInput {
   readonly messages: ReadonlyArray<Message> // since the summary, in order; the last is from the user or another agent
   readonly cwd: string
   readonly filesDir?: string | undefined // where this chat's attachments live (<dataDir>/attachments/<chat>)
+  readonly reach: Reach // the agent's own folder and the data folder a sandbox closes (engines/fs-scope.ts)
   readonly tools?: TurnTools | undefined
   readonly ownCopy?: { readonly path: string; readonly branch: string } | undefined // the agent's copy of the project (spec 016), when it has one
 }
@@ -240,6 +242,7 @@ export function buildTurn(i: TurnInput): Turn {
         `You work in the project folder: ${i.project.path}. Read, edit and run commands in it with your tools; Zorel asks for the user's approval when your access level requires it. Every turn becomes a restore point, and the user can undo what you changed.`
       )
   ]
+  const ownFolder = i.agent && section("Your folder", `Your own folder is ${i.reach.workDir}. It is yours alone and stays between chats and projects: keep scratch files, downloads and notes to yourself there, and deliver project work in the project folder.`)
   const workMemories = [i.project && section("Project memories", bullets(of(`project:${i.project.id}`))), i.agent && section("Your work memories", bullets(of(`agent:${i.agent.id}`)))]
   // Titles only (a file skill's own description too): the steps come with zorel_read_skill when the task matches.
   const skillList = section(
@@ -248,11 +251,11 @@ export function buildTurn(i: TurnInput): Turn {
   )
   // Pinned pages: titles only (stable, cheap); the body comes with zorel_knowledge_read when needed.
   const pageList = section("Pinned knowledge pages (read more with zorel_knowledge_read; search others with zorel_knowledge_search)", pinnedPagesText(i.pages ?? []))
-  const stable = [...instructions, userMemories, ...projectParts, ...workMemories, skillList, pageList].filter(Boolean).join("\n\n")
+  const stable = [...instructions, userMemories, ...projectParts, ownFolder, ...workMemories, skillList, pageList].filter(Boolean).join("\n\n")
   // What a native session is tied to: the stable part without the memories. They go in when it opens and stay as
   // they were; what changes later reaches the session as a note with the turn (memoryNote), so approving,
   // confirming or forgetting a memory doesn't reopen it and resend the whole history.
-  const frame = [...instructions, ...projectParts, skillList, pageList].filter(Boolean).join("\n\n")
+  const frame = [...instructions, ...projectParts, ownFolder, skillList, pageList].filter(Boolean).join("\n\n")
   // Dynamic: depends on the current message; in a native session it goes with the turn's message.
   const skillBodies = i.skills.relevant.map((s) => section(`Skill: ${s.title}`, s.text))
   // Per turn, so it follows the copy being made or removed. The agent says at the end what is left in it.
@@ -300,7 +303,7 @@ export function buildTurn(i: TurnInput): Turn {
   )
   const memories = i.pinned.map((m) => ({ id: m.id, text: m.text }))
   const shownMemoryIds = [...i.pinned, ...i.retrieved].map((m) => m.id)
-  return { model: i.model, system, stable, frame, dynamic, messages, cwd: i.cwd, tools: i.tools, parts, memories, activeMemoryIds: i.activeIds ?? memories.map((m) => m.id), shownMemoryIds }
+  return { model: i.model, system, stable, frame, dynamic, messages, cwd: i.cwd, reach: i.reach, tools: i.tools, parts, memories, activeMemoryIds: i.activeIds ?? memories.map((m) => m.id), shownMemoryIds }
 }
 
 // The newest messages whose text fits the budget (the last one always goes, whatever its size).

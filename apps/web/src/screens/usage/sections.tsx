@@ -42,7 +42,7 @@ export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { ro
 }
 
 function AgentLine({ row, lookup, chosen, onPick }: { row: AgentRow; lookup: Lookup; chosen: boolean; onPick: (id: string | null) => void }) {
-  const face = row.agent ? <AgentFace color={row.agent.color} position={agentPosition(lookup.agents, row.agent.id)} size={32} /> : <span className="zr-usage-nobody" aria-hidden />
+  const face = row.agent ? <AgentFace name={row.agent.name} color={row.agent.color} position={agentPosition(lookup.agents, row.agent.id)} size={32} /> : <span className="zr-usage-nobody" aria-hidden />
   const body = (
     <>
       <span className="zr-usage-agent-head">

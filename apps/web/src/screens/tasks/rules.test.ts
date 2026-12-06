@@ -58,9 +58,9 @@ test("the default agent is the channel's lead, else the last used", () => {
 })
 
 test("only teammates of the place can take a task", () => {
-  const agents = [agent("a1"), agent("zorel", { builtin: "zorel" }), agent("old", { archivedAt: 5 }), agent("p1only", { projectId: "p1" }), agent("p2only", { projectId: "p2" })]
-  expect(callable(agents, "p1").map((a) => a.id)).toEqual(["a1", "p1only"])
-  expect(callable(agents, null).map((a) => a.id)).toEqual(["a1"])
+  const agents = [agent("a1"), agent("zorel", { builtin: "installer" }), agent("old", { archivedAt: 5 }), agent("p1only"), agent("p2only")]
+  expect(callable(agents, ["p1only", "zorel"]).map((a) => a.id)).toEqual(["p1only"]) // placed there (spec 041)
+  expect(callable(agents, null).map((a) => a.id)).toEqual(["a1", "p1only", "p2only"])
 })
 
 test("the count adds the tasks in your turn", () => {

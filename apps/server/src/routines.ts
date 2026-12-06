@@ -87,7 +87,7 @@ const runChat = (r: RoutineRow, at: number) =>
     if (!agent) return null
     const zone = (yield* profileOf(store)).zone
     const when = new Date(at).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" })
-    const chat = yield* store.createChat({ projectId: agent.projectId, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: own?.ownerId ?? null })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: own?.ownerId ?? null })
     yield* store.updateChat(chat.id, { title: `${r.name} · ${when}` })
     return chat.id
   })
