@@ -2122,13 +2122,6 @@
         "permissions": {
           "$ref": "#/$defs/AgentPermissions"
         },
-        "scope": {
-          "type": "string",
-          "enum": [
-            "project",
-            "global"
-          ]
-        },
         "reason": {
           "type": "string"
         }
@@ -2141,7 +2134,6 @@
         "model",
         "access",
         "permissions",
-        "scope",
         "reason"
       ],
       "additionalProperties": true
@@ -3222,7 +3214,8 @@
             "teams",
             "routines",
             "memories",
-            "tasks"
+            "tasks",
+            "artifacts"
           ]
         }
       },
@@ -3260,6 +3253,420 @@
     },
     "ExpiredApprovalsError": {
       "not": {}
+    },
+    "ArtifactMeta": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "sheet",
+            "board",
+            "image",
+            "pdf",
+            "html",
+            "diagram",
+            "file"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "ownerType": {
+          "type": "string",
+          "enum": [
+            "person",
+            "agent"
+          ]
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "chatId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "attachment",
+            "page",
+            "file",
+            "own"
+          ]
+        },
+        "currentVersion": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "trashedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hasThumb": {
+          "type": "boolean"
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "view",
+            "edit"
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "excerpt",
+        "ownerType",
+        "ownerId",
+        "chatId",
+        "projectId",
+        "source",
+        "currentVersion",
+        "trashedAt",
+        "hasThumb",
+        "access",
+        "createdAt",
+        "updatedAt"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArtifactMeta"
+      }
+    },
+    "ArtifactsCreateSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "NewArtifact": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "sheet",
+            "board"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsCreatePayload": {
+      "$ref": "#/$defs/NewArtifact"
+    },
+    "ArtifactsGetSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsTrashSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsRestoreSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactVersion": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contentType": {
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "authorType": {
+          "type": "string",
+          "enum": [
+            "person",
+            "agent"
+          ]
+        },
+        "authorId": {
+          "type": "string"
+        },
+        "runId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "n",
+        "name",
+        "contentType",
+        "size",
+        "sha256",
+        "authorType",
+        "authorId",
+        "runId",
+        "createdAt"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsVersionsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArtifactVersion"
+      }
+    },
+    "ArtifactsVersionSuccess": {
+      "$ref": "#/$defs/ArtifactVersion"
+    },
+    "ArtifactsRestoreVersionSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsNameVersionSuccess": {
+      "$ref": "#/$defs/ArtifactVersion"
+    },
+    "ArtifactsNameVersionPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsCopyVersionSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactShare": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "string",
+          "enum": [
+            "none",
+            "view",
+            "edit"
+          ]
+        },
+        "agents": {
+          "type": "string",
+          "enum": [
+            "none",
+            "view",
+            "edit"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "view",
+                  "edit"
+                ]
+              }
+            },
+            "required": [
+              "subject",
+              "id",
+              "level"
+            ],
+            "additionalProperties": true
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "workspace",
+        "agents",
+        "rows"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsShareSuccess": {
+      "$ref": "#/$defs/ArtifactShare"
+    },
+    "ArtifactsSetShareSuccess": {
+      "$ref": "#/$defs/ArtifactShare"
+    },
+    "ArtifactsSetSharePayload": {
+      "$ref": "#/$defs/ArtifactShare"
     },
     "Project": {
       "type": "object",
@@ -3616,16 +4023,6 @@
         "id": {
           "type": "string"
         },
-        "projectId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "name": {
           "type": "string"
         },
@@ -3690,7 +4087,6 @@
             {
               "type": "string",
               "enum": [
-                "zorel",
                 "installer"
               ]
             },
@@ -3797,7 +4193,6 @@
       },
       "required": [
         "id",
-        "projectId",
         "name",
         "title",
         "description",
@@ -3829,16 +4224,6 @@
     "AgentsCreatePayload": {
       "type": "object",
       "properties": {
-        "projectId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "name": {
           "type": "string",
           "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
@@ -4006,7 +4391,6 @@
         }
       },
       "required": [
-        "projectId",
         "name",
         "instructions",
         "model"
@@ -4400,6 +4784,244 @@
       },
       "additionalProperties": true
     },
+    "DraftedAgent": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "ask",
+            "full"
+          ]
+        },
+        "permissions": {
+          "$ref": "#/$defs/AgentPermissions"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "description",
+        "instructions",
+        "model",
+        "access",
+        "permissions",
+        "reason",
+        "effort"
+      ],
+      "additionalProperties": true
+    },
+    "DraftAgentOutput": {
+      "type": "object",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DraftedAgent"
+          }
+        }
+      },
+      "required": [
+        "agents"
+      ],
+      "additionalProperties": true
+    },
+    "AgentsDraftSuccess": {
+      "$ref": "#/$defs/DraftAgentOutput"
+    },
+    "DraftLocked": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 8000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "access": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "workspace",
+                "ask",
+                "full"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "DraftAgentInput": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ProposedAgent"
+              },
+              "maxItems": 8
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "locked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DraftLocked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "model"
+      ],
+      "additionalProperties": true
+    },
+    "AgentsDraftPayload": {
+      "$ref": "#/$defs/DraftAgentInput"
+    },
     "ChatPerson": {
       "type": "object",
       "properties": {
@@ -4680,33 +5302,6 @@
         "visibility",
         "people",
         "createdAt"
-      ],
-      "additionalProperties": true
-    },
-    "AgentsBuilderSuccess": {
-      "$ref": "#/$defs/Chat"
-    },
-    "AgentsBuilderPayload": {
-      "type": "object",
-      "properties": {
-        "projectId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "model": {
-          "type": "string",
-          "maxLength": 200
-        }
-      },
-      "required": [
-        "projectId",
-        "model"
       ],
       "additionalProperties": true
     },

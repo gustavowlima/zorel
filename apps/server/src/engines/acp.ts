@@ -11,12 +11,16 @@
 // temporary folders, caches and the CLI's own state. Reads, network and process starts stay open, as the access
 // level says. On Linux the same rule runs in bubblewrap (bwrap: the whole system read-only, the roots bound writable),
 // when it is installed. On Windows there is no such sandbox yet: below "full" the turn is refused.
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs"
+// Reads: the person's home is closed except the project, the agent's own folder, the chat's attachments, the CLI's own
+// folder and the tools a shell needs; Zorel's data and the credential folders stay closed even inside the project
+// (fs-scope.ts, which also says what is not covered). This file only writes those rules in each sandbox's syntax.
+import { existsSync, mkdirSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { basename, dirname, join, resolve } from "node:path"
+import { basename, dirname } from "node:path"
 import type { Access } from "@zorel/contracts"
 import { Stream } from "effect"
 import { commandStep, type EngineEvent, type NativeStep, STEP_DETAIL_MAX, STEP_TITLE_MAX } from "../engines.ts"
+import { CACHE_PATHS, type Confinement, confinement, ensureReach, type Reach, real, type Rule, within } from "./fs-scope.ts"
 import { approvalFor, decideCommand } from "./policy.ts"
 import { type Approver, type NativeApproval, withoutAppEnv } from "./session.ts"
 import { which } from "../cli/index.ts"
@@ -32,6 +36,7 @@ interface AcpTurn {
   readonly gatewayUrl?: string | undefined
   readonly web?: boolean // the agent may fetch and search the web
   readonly state?: ReadonlyArray<string> // folders (under home, or absolute) the CLI writes its own data to
+  readonly reach: Reach // the agent's own folder, the chat's attachments and Zorel's data: what the sandbox opens or closes
   readonly env?: Readonly<Record<string, string>> // extra environment (OpenCode's injected config and the API key)
   readonly approve?: Approver | undefined // at "ask", each permission request becomes the turn's approval card
 }
@@ -79,75 +84,65 @@ export function permission(options: ReadonlyArray<{ optionId: string; kind: stri
 }
 
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-// .native: on Windows it also expands short names (RUNNER~1), so a path compares equal however it was written.
-const real = (p: string) => {
-  try {
-    return realpathSync.native(p)
-  } catch {
-    return resolve(p)
-  }
-}
 const quote = (p: string) => JSON.stringify(p) // Seatbelt strings use the same escapes as JSON
 
-// A git worktree keeps its index and refs in the main repository's .git: commits there need it writable. cwd/.git is
-// a file the agent itself can write, so its "gitdir:" is believed only for a real worktree: <repo>/.git/worktrees/<name>
-// whose own gitdir file (outside cwd, out of the agent's reach) points back at this .git.
-export function gitCommonDir(cwd: string): string | undefined {
-  const dotGit = join(cwd, ".git")
-  if (!existsSync(dotGit)) return undefined
-  const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, "utf8").toString().trim())
-  if (!m) return undefined
-  const gitdir = real(resolve(cwd, m[1]!.trim()))
-  const common = dirname(dirname(gitdir))
-  if (basename(dirname(gitdir)) !== "worktrees" || basename(common) !== ".git") return undefined
-  try {
-    return real(readFileSync(join(gitdir, "gitdir"), "utf8").trim()) === real(dotGit) ? common : undefined
-  } catch {
-    return undefined
-  }
+// What a confined ACP agent may write besides the project and its own folder: tmp, toolchain caches, the CLI's state.
+const writeExtra = (state: ReadonlyArray<string>) => [tmpdir(), "/tmp", "/private/tmp", ...CACHE_PATHS, ...state]
+
+// The CLI's own folder when it lives in the person's home (the binary, and its install folder when it sits in <root>/bin,
+// like ~/.opencode/bin/opencode), so a closed home doesn't stop it starting. Elsewhere the folder is open already.
+const cliFolders = (path: string, home = real(homedir())): string[] => {
+  const dir = dirname(real(path))
+  const folders = basename(dir) === "bin" ? [dir, dirname(dir)] : [dir]
+  return folders.filter((f) => within(home, f) && f !== home)
 }
 
-// The folders a confined agent may write, by access level.
-export function writableRoots(access: Access, cwd: string, state: ReadonlyArray<string>, home = homedir()): string[] {
-  const roots = [tmpdir(), "/tmp", "/private/tmp", join(home, ".cache"), join(home, "Library/Caches"), ...state.map((s) => resolve(home, s))] // an absolute folder stays as is
-  if (access === "workspace") {
-    roots.push(cwd)
-    try {
-      const common = gitCommonDir(cwd)
-      if (common) roots.push(common)
-    } catch {
-      // .git is a folder (a normal repo inside cwd): already writable
-    }
-  }
-  return [...new Set(roots.map(real))]
-}
+/** The rules of an ACP turn (fs-scope.ts confinement with what the CLI itself needs). */
+export const acpConfinement = (path: string, t: Pick<AcpTurn, "access" | "cwd" | "state" | "reach">, home = homedir()): Confinement =>
+  confinement({ cwd: t.cwd, reach: t.reach, access: t.access, read: cliFolders(path, real(home)), write: writeExtra(t.state ?? []), home })
 
-// Seatbelt profile: everything allowed except writing outside the roots (and the terminal devices a shell needs).
-function seatbeltProfile(roots: ReadonlyArray<string>): string {
-  return [
+// Seatbelt profile: everything allowed except writing outside the open folders (and the terminal devices a shell
+// needs). Reads: file-read-data (contents and listings) is closed under a hidden folder and opened again under an open
+// one; stat stays open so a path through a closed folder still resolves. Seatbelt applies the LAST rule that matches, so
+// the rules go out a folder before what lies inside it: the narrowest wins.
+const SEATBELT: Record<Rule["mode"], (p: string) => string[]> = {
+  hide: (p) => [`(deny file-read-data (subpath ${p}))`, `(deny file-write* (subpath ${p}))`],
+  read: (p) => [`(allow file-read-data (subpath ${p}))`, `(deny file-write* (subpath ${p}))`],
+  write: (p) => [`(allow file-read-data (subpath ${p}))`, `(allow file-write* (subpath ${p}))`]
+}
+export const seatbeltProfile = (box: Confinement): string =>
+  [
     "(version 1)",
     "(allow default)",
     "(deny file-write*)",
-    `(allow file-write* ${roots.map((r) => `(subpath ${quote(r)})`).join(" ")})`,
+    ...box.rules.flatMap((r) => SEATBELT[r.mode](quote(r.path))),
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))'
   ].join("\n")
+
+// bubblewrap: everything read-only, devices and /proc as usual, then the rules in the same order (mounts apply in
+// order, a later one over an earlier): a hidden folder behind an empty tmpfs (a hidden file behind /dev/null), an open
+// one bound back read-only or writable. Only what exists can be mounted. Network and process starts stay open, as on
+// macOS. Exits with Zorel (--die-with-parent).
+const isDir = (p: string) => statSync(p).isDirectory()
+const BWRAP: Record<Rule["mode"], (p: string) => string[]> = {
+  hide: (p) => (isDir(p) ? ["--tmpfs", p] : ["--ro-bind", "/dev/null", p]),
+  read: (p) => ["--ro-bind", p, p],
+  write: (p) => ["--bind", p, p]
 }
+export const bwrapArgs = (bwrap: string, box: Confinement) => [
+  // --unshare-pid: the agent's /proc shows its own processes only, never the server's (its environment, its memory).
+  bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "--proc", "/proc",
+  ...box.rules.filter((r) => existsSync(r.path)).flatMap((r) => BWRAP[r.mode](r.path)),
+  "--die-with-parent", "--"
+]
 
 // The command line for a turn: confined below "full"; undefined when it can't be confined here.
-export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state">, platform = process.platform, bwrap = which("bwrap")): string[] | undefined {
+export function commandFor(path: string, t: Pick<AcpTurn, "args" | "access" | "cwd" | "state" | "reach">, platform = process.platform, bwrap = which("bwrap"), home = homedir()): string[] | undefined {
   if (t.access === "full") return [path, ...t.args]
-  const roots = () => writableRoots(t.access, t.cwd, t.state ?? [])
-  if (platform === "darwin" && existsSync(SANDBOX_EXEC)) return [SANDBOX_EXEC, "-p", seatbeltProfile(roots()), path, ...t.args]
-  if (platform === "linux" && bwrap) return [...bwrapArgs(bwrap, roots().filter((r) => existsSync(r))), path, ...t.args]
+  if (platform === "darwin" && existsSync(SANDBOX_EXEC)) return [SANDBOX_EXEC, "-p", seatbeltProfile(acpConfinement(path, t, home)), path, ...t.args]
+  if (platform === "linux" && bwrap) return [...bwrapArgs(bwrap, acpConfinement(path, t, home)), path, ...t.args]
   return undefined
 }
-
-// bubblewrap: everything read-only, then each root bound writable over it; devices and /proc as usual. Network and
-// process starts stay open, as on macOS. Exits with Zorel (--die-with-parent).
-const bwrapArgs = (bwrap: string, roots: ReadonlyArray<string>) => [
-  // --unshare-pid: the agent's /proc shows its own processes only, never the server's (its environment, its memory).
-  bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "--proc", "/proc", ...roots.flatMap((r) => ["--bind", r, r]), "--die-with-parent", "--"
-]
 
 export function acpRun(t: AcpTurn): Stream.Stream<EngineEvent> {
   return Stream.fromAsyncIterable(run(t), (e) => e).pipe(Stream.catch((e) => Stream.make<EngineEvent[]>({ type: "error", message: String(e instanceof Error ? e.message : e), failure: { reason: "unavailable" } })))
@@ -159,6 +154,7 @@ async function* run(t: AcpTurn): AsyncGenerator<EngineEvent> {
     yield { type: "error", message: `${t.bin} is not installed or not on the PATH.`, failure: { reason: "unavailable" } }
     return
   }
+  ensureReach(t.reach) // before the sandbox is built: bubblewrap binds only folders that exist
   const cmd = commandFor(path, t)
   if (!cmd) {
     yield { type: "error", message: process.platform === "linux" ? `${t.bin} runs confined in bubblewrap, which isn't installed (install the bubblewrap package), or give this agent Full access.` : `${t.bin} can't be confined on this system yet. Give this agent Full access to run it here.`, failure: { reason: "unavailable" } }

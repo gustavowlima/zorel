@@ -76,7 +76,7 @@ export function namedIn(path: string, query: URLSearchParams): { chat?: string; 
   return {}
 }
 
-const RESERVED = new Set(["order", "builder", "map", "test-trigger"]) // words in those paths that aren't ids
+const RESERVED = new Set(["order", "draft", "map", "test-trigger"]) // words in those paths that aren't ids
 
 // Whether the viewer may reach what the request names: unknown ids pass (the handler answers "not found" itself).
 export const mayReach = (v: Viewer, path: string, query: URLSearchParams) =>
@@ -100,17 +100,13 @@ export const mayReach = (v: Viewer, path: string, query: URLSearchParams) =>
     return !c || scope.chat(c)
   })
 
-// A memory, page or agent: by its scope. A person's own facts ("user") are theirs alone; a project's or a project
-// agent's, the project's people; a global agent's, everyone's.
+// A memory, page or agent: by its scope. A person's own facts ("user") are theirs alone; a project's, the project's
+// people; an agent's, everyone's (agents belong to the workspace, spec 041).
 const reachesRef = (v: Viewer, r: Ref, project: (id: string) => boolean) =>
   Effect.gen(function* () {
     if (r.projectId) return project(r.projectId)
     if (r.scope === "user") return r.owner === undefined || r.owner === v.id
     if (r.scope?.startsWith("project:")) return project(r.scope.slice(8))
-    if (r.scope?.startsWith("agent:")) {
-      const agent = yield* (yield* Store).refOf("agents", r.scope.slice(6))
-      return !agent?.projectId || project(agent.projectId)
-    }
     return true
   })
 

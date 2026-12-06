@@ -2,6 +2,7 @@
 // folder picker or system-settings opener yet (they come with the shell's plugins), so the work folder is typed and
 // Accessibility opens by link; both stay in place for the shell to swap.
 import { BrandMark } from "../../shell/brand-mark"
+import { IS_MAC } from "../../shell/platform"
 import { t } from "@zorel/i18n"
 import { Button, Switch } from "@zorel/ui"
 import { Bell, Eye, FolderOpen, Zap } from "lucide-react"
@@ -21,10 +22,8 @@ export interface Perms {
 export const NO_PERMS: Perms = { notifications: false, login: false, folder: "" }
 export const ACCESSIBILITY_PAGE = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 
-export const isMac = (): boolean => /mac/i.test(globalThis.navigator?.platform ?? "")
-
 export function PermsStep({ perms, onPerms, agentName, home, onAllowNotices, onOpenAccessibility }: { perms: Perms; onPerms: (p: Perms) => void; agentName: string; home?: string; onAllowNotices: () => void; onOpenAccessibility: () => void }) {
-  const mac = isMac()
+  const mac = IS_MAC
   const name = agentName === "" ? t("firstRun.defaultName") : agentName
   const loginKey = mac ? "loginMac" : "loginOther"
   const folder = perms.folder.trim()

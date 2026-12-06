@@ -8,6 +8,9 @@
 // socket: it reconnects with backoff and asks for each live stream again (the engine starts every stream with a snapshot).
 import type { Method, RpcTag, Transport } from "./client.ts"
 
+/** The status line the transport writes when the engine sent no reason (`404 Not Found`): not something a person can act on. */
+export const isStatusLine = (message: string): boolean => /^\d{3} /.test(message)
+
 /** The part of a browser WebSocket this file uses (a test passes a fake). */
 export interface SocketLike {
   readonly readyState: number

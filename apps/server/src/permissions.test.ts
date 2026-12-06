@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { DEFAULT_PERMISSIONS } from "@zorel/contracts"
-import { accessChange, browserRoute, mcpRoute, privateHost, sitesNote, withAlways } from "./permissions.ts"
+import { type AccessOutcome, accessChange, browserRoute, mcpRoute, privateHost, sitesNote, withAlways } from "./permissions.ts"
+
+const why = (o: AccessOutcome) => (o._tag === "refused" ? o.why : `not refused: ${o._tag}`)
 
 const server = { id: "s1", mode: "approve" as const }
 const p = (over = {}) => ({ ...DEFAULT_PERMISSIONS, grants: { s1: "write" as const }, ...over })
@@ -39,31 +41,31 @@ test("risky clicks always ask; the rest asks only when the agent asks first", ()
 test("an access request names what changes, or why it can't", () => {
   const servers = [{ id: "s1", name: "GitHub", mode: "approve" as const }]
   const agent = (over = {}, access: "workspace" | "ask" | "full" = "workspace") => ({ access, permissions: p(over) })
-  expect(accessChange(agent({ web: false }), { what: "web" }, servers)).toEqual({ label: "use the web", phrase: { key: "approval.titles.accessWeb" }, next: p({ web: true }), access: "workspace" })
-  expect(accessChange(agent(), { what: "web" }, servers)).toBe("You already have web access.")
-  expect(accessChange(agent({ grants: { s1: "none" } }), { what: "github", level: "read" }, servers)).toEqual({ label: "read GitHub", phrase: { key: "approval.titles.accessRead", params: { connector: "GitHub" } }, next: p({ grants: { s1: "read" } }), access: "workspace" })
-  expect(typeof accessChange(agent(), { what: "linear", level: "read" }, servers)).toBe("string")
+  expect(accessChange(agent({ web: false }), { what: "web" }, servers)).toEqual({ _tag: "change", label: "use the web", phrase: { key: "approval.titles.accessWeb" }, next: p({ web: true }), access: "workspace" })
+  expect(why(accessChange(agent(), { what: "web" }, servers))).toBe("You already have web access.")
+  expect(accessChange(agent({ grants: { s1: "none" } }), { what: "github", level: "read" }, servers)).toEqual({ _tag: "change", label: "read GitHub", phrase: { key: "approval.titles.accessRead", params: { connector: "GitHub" } }, next: p({ grants: { s1: "read" } }), access: "workspace" })
+  expect(accessChange(agent(), { what: "linear", level: "read" }, servers)).toEqual({ _tag: "missing", service: "linear" })
 })
 
 test("full access: the agent's level goes up to full, and says so when it already has it", () => {
   expect(accessChange({ access: "workspace", permissions: p() }, { what: "full" }, [])).toMatchObject({ access: "full", next: p() })
   expect(accessChange({ access: "ask", permissions: p() }, { what: "full" }, [])).toMatchObject({ access: "full" })
-  expect(accessChange({ access: "full", permissions: p() }, { what: "full" }, [])).toBe("You already have full access.")
+  expect(why(accessChange({ access: "full", permissions: p() }, { what: "full" }, []))).toBe("You already have full access.")
 })
 
 test("hosts: sites are added to the agent's list, normalized, without repeats, and the list is capped", () => {
   const change = accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["Registry.npmjs.org", "*.cloudflare.com:443", "registry.npmjs.org"] }, [])
-  expect(change).toEqual({ label: "reach registry.npmjs.org, *.cloudflare.com:443", phrase: { key: "approval.titles.accessHosts", params: { sites: "registry.npmjs.org, *.cloudflare.com:443" } }, next: p({ hosts: ["registry.npmjs.org", "*.cloudflare.com:443"] }), access: "workspace", sites: ["registry.npmjs.org", "*.cloudflare.com:443"] })
+  expect(change).toEqual({ _tag: "change", label: "reach registry.npmjs.org, *.cloudflare.com:443", phrase: { key: "approval.titles.accessHosts", params: { sites: "registry.npmjs.org, *.cloudflare.com:443" } }, next: p({ hosts: ["registry.npmjs.org", "*.cloudflare.com:443"] }), access: "workspace", sites: ["registry.npmjs.org", "*.cloudflare.com:443"] })
   // Already on the list: nothing new to grant. Added to what's there: the old ones stay.
-  expect(accessChange({ access: "workspace", permissions: p({ hosts: ["api.x.com"] }) }, { what: "hosts", hosts: ["api.x.com"] }, [])).toBe("You can already reach those sites.")
+  expect(why(accessChange({ access: "workspace", permissions: p({ hosts: ["api.x.com"] }) }, { what: "hosts", hosts: ["api.x.com"] }, []))).toBe("You can already reach those sites.")
   expect(accessChange({ access: "workspace", permissions: p({ hosts: ["api.x.com"] }) }, { what: "hosts", hosts: ["b.y.com"] }, [])).toMatchObject({ next: p({ hosts: ["api.x.com", "b.y.com"] }) })
   // What isn't a site, nothing given, too many asked at once, or a list already full.
-  expect(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["https://x.com/a"] }, [])).toContain('Not a site: https://x.com/a')
-  expect(accessChange({ access: "workspace", permissions: p() }, { what: "hosts" }, [])).toContain("Name the sites")
-  expect(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["a.com", 7] }, [])).toContain("Not a site: 7")
-  expect(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: Array.from({ length: 51 }, (_, i) => `h${i}.example.com`) }, [])).toContain("50 at most")
+  expect(why(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["https://x.com/a"] }, []))).toContain('Not a site: https://x.com/a')
+  expect(why(accessChange({ access: "workspace", permissions: p() }, { what: "hosts" }, []))).toContain("Name the sites")
+  expect(why(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: ["a.com", 7] }, []))).toContain("Not a site: 7")
+  expect(why(accessChange({ access: "workspace", permissions: p() }, { what: "hosts", hosts: Array.from({ length: 51 }, (_, i) => `h${i}.example.com`) }, []))).toContain("50 at most")
   const full = Array.from({ length: 50 }, (_, i) => `h${i}.example.com`)
-  expect(accessChange({ access: "workspace", permissions: p({ hosts: full }) }, { what: "hosts", hosts: ["new.example.com"] }, [])).toContain("holds 50 sites at most")
+  expect(why(accessChange({ access: "workspace", permissions: p({ hosts: full }) }, { what: "hosts", hosts: ["new.example.com"] }, []))).toContain("holds 50 sites at most")
 })
 
 test("sites change nothing where there is no sandbox: full access, another engine, a computer without one", () => {
@@ -79,4 +81,8 @@ test("a local-network page asks before an agent opens it; its own servers and th
   for (const u of ["http://localhost:5173", "http://127.0.0.1:3000", "https://example.com", "example.com/path", undefined, ""]) expect(privateHost(u)).toBe(false)
   expect(browserRoute(p(), { url: "http://192.168.0.1" }, true, false)).toEqual({ approve: true, alwaysKey: null })
   expect(browserRoute(p(), { ref: "e3" }, true, false).approve).toBe(false)
+})
+
+test("a connector that isn't here comes back as missing, for the Connect card", () => {
+  expect(accessChange({ access: "workspace", permissions: p() }, { what: " Notion " }, [])).toEqual({ _tag: "missing", service: "Notion" })
 })

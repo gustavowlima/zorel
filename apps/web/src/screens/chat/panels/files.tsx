@@ -6,17 +6,21 @@
 // move them. The button at the end of the tabs takes the editor full window, where the sidebar also searches the files.
 // ponytail: the editor is a plain text area (no syntax colours, folding or indent guides); a code editor widget is the
 // upgrade when it is asked for.
+import { kindOfFile } from "@zorel/client"
 import { engine } from "../../../engine"
+import { ContentView, EDITABLE } from "../../../components/viewers"
+import { chatFileSource } from "./file-source"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, SearchField } from "@zorel/ui"
+import { Button, IconButton, SearchField, Segmented, Splitter } from "@zorel/ui"
 import { ChevronDown, ChevronRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Save, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useResource } from "../../../state/resource"
+import { IS_MAC } from "../../../shell/platform"
+import { useShortcut } from "../../../shell/shortcuts"
 import { FindView, type FindMatch } from "./find"
 import { VirtualRows } from "../../../components/virtual-rows"
 import { goneWith, lineRange, movable, type Row } from "./files-tree"
 import { Choice, ContextMenu, TextPrompt, type ContextItem } from "./overlays"
-import { Splitter } from "./splitter"
 import type { ChangedTurn } from "./types"
 import { baseName, Empty, FileIcon, parentOf, StatusMark } from "./ui"
 import { Loading, Failed } from "../../../components/loaded"
@@ -63,6 +67,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [reveal, setReveal] = useState<{ path: string; line: number; start: number; end: number } | null>(null)
   const dragged = useRef<string[]>([])
+  const panel = useRef<HTMLDivElement>(null)
 
   const changed = (path: string) => list?.some((f) => f.path === path && f.status !== null) ?? false
   const showDialog = (node: React.ReactNode) => setOverlay({ kind: "dialog", node })
@@ -202,6 +207,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
     setFindSignal((n) => n + 1)
   }
 
+  // Mod+Shift+F with the focus in the panel opens Find in files.
+  useShortcut("findInFiles", startFind, { target: panel })
+
   // ---------- the tree ----------
   const activate = (row: Row) => (row.folder ? toggleFolder(row.path) : openFile(row.path))
   const clickRow = (row: Row, event: React.MouseEvent) => {
@@ -214,8 +222,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const treeKey = (event: React.KeyboardEvent) => {
     const focused = cursor ?? selected[0]
     const row = rows.find((r) => r.path === focused)
-    const mac = /Mac/i.test(navigator.platform)
-    if (event.key === "F2" || (mac && event.key === "Enter" && !event.shiftKey)) {
+    if (event.key === "F2" || (IS_MAC && event.key === "Enter" && !event.shiftKey)) {
       if (focused && selected.length <= 1) renameIn(focused)
     } else if (event.key === "ArrowDown") stepCursor(1, event.shiftKey)
     else if (event.key === "ArrowUp") stepCursor(-1, event.shiftKey)
@@ -342,13 +349,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   // ---------- tabs and the shown file ----------
   const sidebar = full ? (
     <div className="pn-sidebar" style={{ width: treeWidth }}>
-      <div className="pn-segmented" role="tablist" aria-label={t("explorer.label")}>
-        <button role="tab" aria-selected={side === "files"} onClick={() => setSide("files")}>
-          {t("workspace.files")}
-        </button>
-        <button role="tab" aria-selected={side === "find"} onClick={() => (setSide("find"), setFindSignal((n) => n + 1))}>
-          {t("explorer.find")}
-        </button>
+      <div className="pn-segmented">
+        <Segmented role="tabs" label={t("explorer.label")} value={side} onChange={(id) => (setSide(id as "files" | "find"), id === "find" && setFindSignal((n) => n + 1))}
+          options={[{ id: "files", label: t("workspace.files") }, { id: "find", label: t("explorer.find") }]} />
       </div>
       {side === "files" ? treeView : <FindView chatId={chatId} focusSignal={findSignal} onOpen={openMatch} />}
       <Splitter label={t("explorer.resizeTree")} edge="right" value={treeWidth} min={TREE_MIN} max={TREE_MAX} onChange={setTreeWidth} />
@@ -358,6 +361,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const doc = shown ? docs[shown] : undefined
   const body = shown ? (
     <FileView
+      chatId={chatId}
+      version={version}
       path={shown}
       doc={doc}
       saving={doc?.state === "ready" && doc.saving}
@@ -378,7 +383,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   )
 
   return (
-    <div className={`pn-files${full ? " pn-files-full" : ""}`} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f" && (e.preventDefault(), startFind())}>
+    <div className={`pn-files${full ? " pn-files-full" : ""}`} ref={panel}>
       <div className="pn-file-tabs" role="tablist" aria-label={t("workspace.files")}>
         {full && (
           <IconButton
@@ -420,7 +425,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   )
 }
 
-function FileView({ path, doc, saving, dirty, local, changed, reveal, onRevealed, onText, onSave, onOpenInApp, onShowChanges }: {
+function FileView({ chatId, version, path, doc, saving, dirty, local, changed, reveal, onRevealed, onText, onSave, onOpenInApp, onShowChanges }: {
+  chatId: string
+  version: number
   path: string
   doc: Doc | undefined
   saving: boolean
@@ -436,6 +443,8 @@ function FileView({ path, doc, saving, dirty, local, changed, reveal, onRevealed
 }) {
   const area = useRef<HTMLTextAreaElement>(null)
   const ready = doc?.state === "ready" ? doc : null
+  // Mod+S in the editor saves; always handled, so the browser never opens its own save dialog.
+  useShortcut("save", onSave, { target: area })
   // A match from Find: selected once the text is there.
   useEffect(() => {
     if (!reveal || !ready || !area.current) return
@@ -446,13 +455,19 @@ function FileView({ path, doc, saving, dirty, local, changed, reveal, onRevealed
     area.current.scrollTop = Math.max(0, (reveal.line - 3) * lineHeight)
     onRevealed()
   }, [reveal, ready, onRevealed])
+  // The viewer table decides how a file shows; the text kinds keep this panel's own editor (open, edit, save).
+  const editable = EDITABLE.has(kindOfFile(path).kind)
+  const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local]) // eslint-disable-line react-hooks/exhaustive-deps
+  const editor = ready ? (
+    <textarea ref={area} className="pn-editor" aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />
+  ) : null
   return (
     <div className="pn-file">
       <div className="pn-file-head">
         <FileIcon path={path} />
         <span className="pn-grow pn-mono pn-truncate">{path}</span>
         {dirty && <span className="pn-muted">{t("explorer.unsaved")}</span>}
-        {ready && (
+        {editable && ready && (
           <Button size="sm" variant={dirty ? "primary" : "secondary"} isDisabled={!dirty || saving} onPress={onSave}>
             <Save size={14} aria-hidden /> {saving ? t("explorer.saving") : t("explorer.save")}
           </Button>
@@ -468,19 +483,10 @@ function FileView({ path, doc, saving, dirty, local, changed, reveal, onRevealed
           </Button>
         )}
       </div>
-      {(!doc || doc.state === "loading") && <Loading />}
-      {doc?.state === "cant" && <Empty title={t("explorer.cantShow")} />}
-      {ready && (
-        <textarea
-          ref={area}
-          className="pn-editor"
-          aria-label={path}
-          spellCheck={false}
-          value={ready.text}
-          onChange={(e) => onText(e.target.value)}
-          onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !e.shiftKey && (e.preventDefault(), onSave())}
-        />
-      )}
+      {!editable && <ContentView source={source} />}
+      {editable && (!doc || doc.state === "loading") && <Loading />}
+      {editable && doc?.state === "cant" && <Empty title={t("explorer.cantShow")} />}
+      {editable && ready && <ContentView source={source} text={ready.text} editor={editor} />}
     </div>
   )
 }

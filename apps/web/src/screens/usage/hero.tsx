@@ -59,12 +59,15 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
       <div className="zr-usage-plot">
         <div className="zr-usage-plot-head">
           <h3 className="zr-usage-chart-title">{title}</h3>
-          <Segmented
-            label={t("usage.splitBy")}
-            value={agent ? "model" : split}
-            options={[{ id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
-            onChange={(id) => onSplit(id as "model" | "agent")}
-          />
+          {/* With one agent chosen the days are by model alone: there is nothing to split. */}
+          {agent === undefined && (
+            <Segmented
+              label={t("usage.splitBy")}
+              value={split}
+              options={[{ id: "model", label: t("usage.byModel") }, { id: "agent", label: t("usage.byAgent") }]}
+              onChange={(id) => onSplit(id as "model" | "agent")}
+            />
+          )}
         </div>
         <div className="zr-usage-chart">
           <Chart label={title} labels={days.labels} series={days.series} top={days.top} show={(v) => showMetric(metric, v)} mark={days.mark} total={t("usage.total")} />

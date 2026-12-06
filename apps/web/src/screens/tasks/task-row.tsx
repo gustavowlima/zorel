@@ -19,7 +19,7 @@ export const agentName = (agents: readonly Agent[], id: string | null | undefine
 
 export function Face({ agents, id, size = 28 }: { agents: readonly Agent[]; id: string; size?: number }) {
   const at = agents.findIndex((a) => a.id === id)
-  return <AgentFace color={agents[at]?.color ?? null} position={Math.max(at, 0)} size={size} />
+  return <AgentFace name={agentName(agents, id)} color={agents[at]?.color ?? null} position={Math.max(at, 0)} size={size} />
 }
 
 /** What the state says about a task: its age, what the agent is doing, when it closed; null when the state says it all. */

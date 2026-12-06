@@ -14,7 +14,6 @@ import type { Task } from "./types"
 /** How long the "columns move by themselves" hint stays after a refused drop. */
 const REFUSED_HINT_MS = 4000
 /** Columns that stay open when empty. */
-const FULL: ReadonlySet<TaskState> = new Set(["queued", "done"])
 
 export interface BoardProps {
   /** Open tasks with their live state, filtered. */
@@ -73,12 +72,10 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
         {columns.map(({ state, tasks }) => {
           const done = state === "done"
           const takes = drag ? columnTakes(drag.closed, done) : null
-          // An empty live column folds into a slim strip (its name runs upward); Queued keeps its "+", Done its drop area.
-          const folded = tasks.length === 0 && !FULL.has(state)
           return (
             <section
               key={state}
-              className={`task-col task-col-${state}${folded ? " task-col-folded" : ""}${takes === true ? " task-col-takes" : ""}${takes === false ? " task-col-dim" : ""}`}
+              className={`task-col task-col-${state}${takes === true ? " task-col-takes" : ""}${takes === false ? " task-col-dim" : ""}`}
               aria-label={t(`tasks.group.${state}`)}
               data-testid={`tasks-col-${state}`}
               onDragOver={(event) => drag && event.preventDefault()}

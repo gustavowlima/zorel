@@ -5,10 +5,11 @@
 import { hueColor } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Check, Copy, PanelRight } from "lucide-react"
-import { Children, createContext, isValidElement, memo, useContext, useState, type ReactNode } from "react"
+import { Children, createContext, isValidElement, memo, useContext, useState, type CSSProperties, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { splitBlocks } from "./model/blocks"
+import { definitions, endsInFence, splitBlocks } from "./model/blocks"
+import { taskName } from "./model/labels"
 
 interface MentionPerson {
   id: string
@@ -36,8 +37,8 @@ export const copyText = (text: string): Promise<void> => navigator.clipboard.wri
 function Mention({ person }: { person: MentionPerson }) {
   const env = useContext(Env)
   return (
-    <button type="button" className="chat-mention" onClick={() => env?.openAgent(person.id)}>
-      <span className="chat-mention-dot" style={{ background: hueColor(person.color, person.position) }} aria-hidden />@{person.name}
+    <button type="button" className="chat-mention" style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
+      @{person.name}
     </button>
   )
 }
@@ -72,7 +73,7 @@ function Link({ href, children }: { href?: string | undefined; children?: ReactN
     return (
       <button type="button" className="chat-task-chip" onClick={() => env?.openTask(task)}>
         <PanelRight size={13} strokeWidth={1.6} aria-hidden />
-        {title ? t("task.openNamed", { title: title.replace(/^[^:]*:\s*/, "") }) : children}
+        {title ? t("task.openNamed", { title: taskName(title) }) : children}
       </button>
     )
   }
@@ -108,7 +109,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
         </button>
       </div>
-      <pre>{children}</pre>
+      {/* Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design). */}
+      <pre tabIndex={0} role="region" aria-label={t("common.codeRegion")}>{children}</pre>
     </div>
   )
 }
@@ -131,16 +133,18 @@ const components: Components = {
   pre: CodeBlock,
   img: ({ alt }) => <span>{alt}</span>,
   table: ({ children }) => (
-    <div className="chat-table">
+    <div className="chat-table" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
       <table>{children}</table>
     </div>
   )
 }
 
-const Block = memo(function Block({ text }: { text: string }) {
+// `defs`: the message's link reference and footnote definitions, appended so a block resolves those defined in another
+// block. A plain string, so a memoized block renders again only when the set of definitions changes.
+const Block = memo(function Block({ text, defs }: { text: string; defs: string }) {
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-      {text}
+      {defs && !endsInFence(text) ? `${text}\n\n${defs}` : text}
     </ReactMarkdown>
   )
 })
@@ -148,13 +152,15 @@ const Block = memo(function Block({ text }: { text: string }) {
 /** Markdown text. `streaming`: the text still grows (only its last block is read again). */
 export function Markdown({ text }: { text: string }) {
   const { closed, open } = splitBlocks(text)
+  // Definitions usually come last, in the tail, so every block sees them all. The string changes only while a definition
+  // line is being written: just then the closed blocks render again, otherwise they stay memoized.
+  const defs = definitions([...closed, open])
   return (
     <div className="chat-md">
       {closed.map((block, i) => (
-        <Block key={i} text={block} />
+        <Block key={i} text={block} defs={defs} />
       ))}
-      {open.trim() ? <Block text={open} /> : null}
+      {open.trim() ? <Block text={open} defs={defs} /> : null}
     </div>
   )
 }
-

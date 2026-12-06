@@ -33,7 +33,7 @@ import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
-import { ZOREL_TOOLS } from "./team.ts"
+import { DRAFT_INTRO } from "./agent-draft.ts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -81,6 +81,7 @@ let routeNext = "" // the router's answer (empty: the fake echoes, which names n
 let triageNext = '{"act": false, "why": "nothing to do"}' // the cheap check's answer for routines that look first (spec 012)
 let manyMemories = 0 // > 0: the fake consolidation proposes this many user memories
 let manyWord = "subject" // ...worded "Likes <word><letter>x"
+let draftNext: string[] = [] // the agent drafter's replies, one per call (spec 042)
 
 async function useTool(t: Turn, name: string, args: Record<string, unknown>) {
   const client = new Client({ name: "fake-cli", version: "1" })
@@ -106,6 +107,7 @@ const FakeEngines = Layer.succeed(Engines, {
       )
     const last = t.messages.at(-1)!.text
     if (last.startsWith("A routine watches for events")) return Stream.make<EngineEvent[]>({ type: "text", delta: triageNext }, { type: "done", usage: { inputTokens: 40, outputTokens: 5 } })
+    if (last.startsWith(DRAFT_INTRO)) return Stream.make<EngineEvent[]>({ type: "text", delta: draftNext.shift() ?? "no json" }, { type: "done", usage: { inputTokens: 5, outputTokens: 5 } })
     if (routeNext && last.startsWith("You route a message")) return Stream.make<EngineEvent[]>({ type: "text", delta: routeNext }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
     const me = /## You are (.+)\n/.exec(t.system)?.[1]
     const call = /^tool:(\S+)(?:\s+(\{[\s\S]*\}))?/m.exec(last) // any line: a routine's prompt comes after its title
@@ -160,9 +162,23 @@ beforeAll(async () => {
   for (let i = 0; i < 750 && !failed && !(await fetch(`${base}/api/models`).catch(() => null)); i++) await Bun.sleep(20)
   if (failed) throw new Error(`the test server didn't start:\n${failed}`)
   // Every chat needs an agent (spec 015): the tests that don't care who answers use this global one.
-  PLAIN = (await api((c) => c.agents.create({ payload: { projectId: null, name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
+  PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)
 let PLAIN = ""
+// An agent put in a project's crew (spec 041: agents act only where they were added); null: in no place yet.
+const agentIn = async (projectId: string | null, payload: Parameters<HttpApiClient.ForApi<typeof Api>["agents"]["create"]>[0]["payload"]) => {
+  const a = await api((c) => c.agents.create({ payload }))
+  if (projectId) {
+    const p = (await api((c) => c.projects.list())).find((x) => x.id === projectId)!
+    await api((c) => c.projects.update({ params: { id: projectId }, payload: { agentIds: [...p.agentIds, a.id] } }))
+  }
+  return a
+}
+// Puts agents in a project's crew (spec 041), keeping who is there.
+const crew = async (projectId: string, ...ids: string[]) => {
+  const p = (await api((c) => c.projects.list())).find((x) => x.id === projectId)!
+  await api((c) => c.projects.update({ params: { id: projectId }, payload: { agentIds: [...new Set([...p.agentIds, ...ids])] } }))
+}
 afterAll(() => stop())
 
 const api = <A, E>(f: (c: HttpApiClient.ForApi<typeof Api>) => Effect.Effect<A, E>) =>
@@ -216,7 +232,7 @@ const dones = (events: ChatEvent[]): Message[] => events.flatMap((e) => ((e._tag
 
 test("project → agent → chat: streaming, layered context, model switch, consolidation with memories and skills", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Site", brief: "Astro landing page." } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Dev", instructions: "Writes lean code.", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Dev", instructions: "Writes lean code.", model: "claude-cli/sonnet" })
   await api((c) => c.memories.create({ payload: { scope: "user", kind: "fact", title: "", text: "Prefers short answers" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
 
@@ -276,7 +292,7 @@ test("project → agent → chat: streaming, layered context, model switch, cons
 
 test("channel: an @mention picks who answers; an agent hands off by mentioning another; the handoff limit", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Channel", brief: "" } }))
-  const mk = (name: string, model: string) => api((c) => c.agents.create({ payload: { projectId: project.id, name, instructions: `I am ${name}.`, model } }))
+  const mk = (name: string, model: string) => agentIn(project.id, { name, instructions: `I am ${name}.`, model })
   const [lia, leo, nico] = [await mk("Lia", "claude-cli/haiku"), await mk("Leo", "codex-cli/default"), await mk("Nico", "ollama/llama3")]
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [lia.id, leo.id, nico.id], model: "claude-cli/sonnet" } }))
 
@@ -316,7 +332,7 @@ test("channel: an @mention picks who answers; an agent hands off by mentioning a
 
 test("teams: handles are unique with agents, members stay in reach, @team routes to one member, deleting keeps the agents", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Teams", brief: "" } }))
-  const mk = (name: string, title: string, projectId: string | null = project.id) => api((c) => c.agents.create({ payload: { projectId, name, title, instructions: `I am ${name}.`, model: "claude-cli/haiku" } }))
+  const mk = (name: string, title: string, projectId: string | null = project.id) => agentIn(projectId, { name, title, instructions: `I am ${name}.`, model: "claude-cli/haiku" })
   const [ana, ted, lead] = [await mk("Ana", "UI design"), await mk("Ted", "Writes tests"), await mk("Boss", "Lead")]
   const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
 
@@ -324,7 +340,6 @@ test("teams: handles are unique with agents, members stay in reach, @team routes
   expect(team).toMatchObject({ handle: "front-end", agentIds: [ana.id, ted.id] })
   expect(await err(api((c) => c.agents.createTeam({ payload: { projectId: project.id, name: "Ana", agentIds: [] } })))).toBe("TeamHandleTaken")
   expect(await err(api((c) => c.agents.update({ params: { id: lead.id }, payload: { name: "Front End" } })))).toBe("TeamHandleTaken")
-  expect(await err(api((c) => c.agents.createTeam({ payload: { projectId: null, name: "Everyone", agentIds: [ana.id] } })))).toBe("TeamInvalid") // a global team holds global agents
   // Joining a team from the agent's side: last in line.
   await api((c) => c.agents.update({ params: { id: lead.id }, payload: { teamIds: [team.id] } }))
   expect((await api((c) => c.agents.teams())).find((t) => t.id === team.id)!.agentIds).toEqual([ana.id, ted.id, lead.id])
@@ -362,7 +377,7 @@ test("MCP tools: read mode hides writes; approve mode asks and respects the deci
   expect(inspected).toEqual({ tools: [{ name: "search_docs", description: "Searches the docs", cls: "read" }, { name: "delete_page", description: "Deletes a page", cls: "sensitive" }], error: null })
 
   // A new connector is read-only for agents (spec 015 era default): this one is given write to test the server's modes.
-  const writer = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Writer", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  const writer = await agentIn(project.id, { name: "Writer", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [writer.id], model: "claude-cli/sonnet" } }))
   let r = await send(chat.id, { text: "tool:docs__search_docs" })
   let msg = dones(r.events)[0]!
@@ -440,9 +455,16 @@ test("errors at the boundary: invalid input 400, missing chat 404, another proje
   expect(JSON.stringify(missing)).toContain("ChatNotFound")
 
   const other = await api((c) => c.projects.create({ payload: { name: "Other", brief: "" } }))
-  const foreign = await api((c) => c.agents.create({ payload: { projectId: other.id, name: "X", instructions: "", model: "ollama/llama3" } }))
-  const res = await fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: null, agentIds: [foreign.id], model: "ollama/llama3" }) })
-  expect(res.status).toBe(404)
+  // Spec 041: a project's chat holds only its crew; the same agent joins once it is added there.
+  const outside = await agentIn(null, { name: "X", instructions: "", model: "ollama/llama3" })
+  const body = JSON.stringify({ projectId: other.id, agentIds: [outside.id], model: "ollama/llama3" })
+  const create = () => fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body })
+  expect((await create()).status).toBe(404)
+  await crew(other.id, outside.id)
+  expect((await create()).status).toBe(200)
+  // A channel outside projects takes any agent: adding it there is what puts it there.
+  const loose = await fetch(`${base}/api/chats`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: null, agentIds: [outside.id], model: "ollama/llama3" }) })
+  expect(loose.status).toBe(200)
 })
 
 test("a channel may start with no agent, but nothing is sent to it until one is added", async () => {
@@ -453,9 +475,9 @@ test("a channel may start with no agent, but nothing is sent to it until one is 
 })
 
 test("an agent's colour: a named hue or #rrggbb, null goes back to its place's hue, anything else 400", async () => {
-  const plain = await api((c) => c.agents.create({ payload: { projectId: null, name: "Uncoloured", instructions: "", model: "ollama/llama3" } }))
+  const plain = await api((c) => c.agents.create({ payload: { name: "Uncoloured", instructions: "", model: "ollama/llama3" } }))
   expect(plain.color ?? null).toBeNull() // absent: the client derives it from the agent's place
-  const a = await api((c) => c.agents.create({ payload: { projectId: null, name: "Coloured", instructions: "", model: "ollama/llama3", color: "sky" } }))
+  const a = await api((c) => c.agents.create({ payload: { name: "Coloured", instructions: "", model: "ollama/llama3", color: "sky" } }))
   expect(a.color).toBe("sky")
   expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { color: "#3a7bd5" } }))).color).toBe("#3a7bd5")
   expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { color: null } }))).color).toBeNull()
@@ -585,7 +607,9 @@ test("sidebar order: projects in the given order (new ones on top); chats only r
   expect(ids.indexOf(fresh.id)).toBeLessThan(ids.indexOf(a.id)) // not placed yet: on top
   expect(ids.indexOf(a.id)).toBeLessThan(ids.indexOf(b.id))
 
+  await crew(a.id, PLAIN)
   const inA = await api((c) => c.chats.create({ payload: { projectId: a.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
+  await crew(b.id, PLAIN)
   const inB = await api((c) => c.chats.create({ payload: { projectId: b.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
   await api((c) => c.chats.reorder({ payload: { projectId: a.id, ids: [inB.id, inA.id] } }))
   const chats = await api((c) => c.chats.list())
@@ -596,7 +620,7 @@ test("sidebar order: projects in the given order (new ones on top); chats only r
 })
 
 test("audit log: changes with before → after; an API key only by name, never its value", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Audited", instructions: "", model: "ollama/llama3" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Audited", instructions: "", model: "ollama/llama3" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/qwen", name: "Audited" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/llama3" } }))
   await api((c) => c.agents.update({ params: { id: agent.id }, payload: { model: "ollama/qwen" } })) // the same change again, at once: kept too
@@ -665,6 +689,7 @@ test("find in files: the chat's folder only, .gitignore and node_modules respect
   writeFileSync(join(folder, "node_modules", "x", "i.js"), "needle\n")
   writeFileSync(join(folder, "build", "out.js"), "needle\n")
   const project = await api((c) => c.projects.create({ payload: { name: "Find", brief: "", path: folder } }))
+  await crew(project.id, PLAIN)
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
   const found = await api((c) => c.chats.findInFiles({ params: { id: chat.id }, query: { text: "needle" } }))
   expect(found.files.map((f) => f.path)).toEqual(["src/a.ts"])
@@ -685,6 +710,7 @@ test("a chat's pictures: a raster picture in the folder is its own bytes; an SVG
   writeFileSync(join(folder, "img", "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   writeFileSync(join(folder, "img", "logo.svg"), "<svg></svg>")
   const project = await api((c) => c.projects.create({ payload: { name: "Raw", brief: "", path: folder } }))
+  await crew(project.id, PLAIN)
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "ollama/llama3" } }))
   // The commands list: a chat with no run steps yet is empty; a missing chat is not found.
   expect(await api((c) => c.chats.runs({ params: { id: chat.id } }))).toEqual([])
@@ -698,6 +724,17 @@ test("a chat's pictures: a raster picture in the folder is its own bytes; an SVG
   expect((await picture("../../etc/hosts.png")).status).toBe(404) // out of the folder
   expect((await picture("img/missing.png")).status).toBe(404)
   expect((await picture("img/logo.png", rawFetch)).status).not.toBe(200) // no session
+  // Media is served with Range so a player can seek; a range past the end is 416.
+  writeFileSync(join(folder, "img", "clip.mp3"), Buffer.from("0123456789"))
+  const partial = await fetch(`${base}/api/chats/${chat.id}/file/raw?path=img%2Fclip.mp3`, { headers: { range: "bytes=2-5" } })
+  expect([partial.status, partial.headers.get("content-range"), partial.headers.get("content-type"), await partial.text()]).toEqual([206, "bytes 2-5/10", "audio/mpeg", "2345"])
+  expect((await fetch(`${base}/api/chats/${chat.id}/file/raw?path=img%2Fclip.mp3`, { headers: { range: "bytes=50-" } })).status).toBe(416)
+  // A csv read as rows; a picture is not a sheet; the folder's edge holds.
+  writeFileSync(join(folder, "img", "t.csv"), "a,b\n1,2\n")
+  const sheet = (path: string) => fetch(`${base}/api/chats/${chat.id}/file/sheet?path=${encodeURIComponent(path)}`)
+  expect(((await (await sheet("img/t.csv")).json()) as { tabs: Array<{ rows: string[][] }> }).tabs[0]!.rows).toEqual([["a", "b"], ["1", "2"]])
+  expect((await sheet("img/logo.png")).status).toBe(415)
+  expect((await sheet("../x.csv")).status).toBe(404)
 })
 
 test("context: estimates the next turn part by part; messages count", async () => {
@@ -714,7 +751,7 @@ test("context: estimates the next turn part by part; messages count", async () =
 })
 
 test("routines: created with their own chat, invalid cron 400, the webhook sends the message with the body, turned off doesn't run", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Ops", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Ops", instructions: "", model: "claude-cli/sonnet" } }))
   const bad = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "X", prompt: "p", cron: "not a cron!", webhook: false } })).catch((e: unknown) => e)
   expect((bad as { _tag?: string })._tag).toBe("CronInvalid")
   const noServer = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "W", prompt: "p", cron: null, webhook: false, watch: { serverId: "missing", tool: "list_issues", args: {} } } })).catch((e: unknown) => e)
@@ -767,13 +804,13 @@ test("edit from here: the conversation goes back to before the message and it co
   expect((notUser as { _tag?: string })._tag).toBe("NotFound") // only a message of yours
 })
 
-test("who joins a project's chats: agents and teams, only global ones or the project's own", async () => {
+test("who joins a project's chats: any teammate, and teams global or the project's own", async () => {
   const p = await api((c) => c.projects.create({ payload: { name: "Def", brief: "" } }))
   const other = await api((c) => c.projects.create({ payload: { name: "Other", brief: "" } }))
-  const foreign = await api((c) => c.agents.create({ payload: { projectId: other.id, name: "Foreign", instructions: "", model: "claude-cli/sonnet" } }))
-  const global = await api((c) => c.agents.create({ payload: { projectId: null, name: "Global", instructions: "", model: "claude-cli/sonnet" } }))
-  const bad = await api((c) => c.projects.update({ params: { id: p.id }, payload: { agentIds: [global.id, foreign.id] } })).catch((e: unknown) => e)
-  expect((bad as { _tag?: string })._tag).toBe("NotFound")
+  const foreign = await agentIn(other.id, { name: "Foreign", instructions: "", model: "claude-cli/sonnet" })
+  const global = await api((c) => c.agents.create({ payload: { name: "Global", instructions: "", model: "claude-cli/sonnet" } }))
+  const bad = await api((c) => c.projects.update({ params: { id: p.id }, payload: { agentIds: [global.id, crypto.randomUUID()] } })).catch((e: unknown) => e)
+  expect((bad as { _tag?: string })._tag).toBe("NotFound") // a missing agent
   const otherTeam = await api((c) => c.agents.createTeam({ payload: { projectId: other.id, name: "Elsewhere", agentIds: [foreign.id] } }))
   const badTeam = await api((c) => c.projects.update({ params: { id: p.id }, payload: { teamIds: [otherTeam.id] } })).catch((e: unknown) => e)
   expect((badTeam as { _tag?: string })._tag).toBe("NotFound")
@@ -784,11 +821,16 @@ test("who joins a project's chats: agents and teams, only global ones or the pro
   expect([listed.agentIds, listed.teamIds]).toEqual([[global.id], [team.id]])
 })
 
-test("pages by agents: writing in the project becomes a version, search and read; the pinned one enters the context", async () => {
+test("pages by agents: a new page waits for Save, then becomes a version, search and read; the pinned one enters the context", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Wiki", brief: "" } }))
+  await crew(project.id, PLAIN)
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
-  const write = dones((await send(chat.id, { text: 'tool:zorel_knowledge_write {"title":"Deploy","body":"We deploy on Fly.io.","scope":"project"}' })).events)[0]!
+  const create = 'tool:zorel_knowledge_write {"title":"Deploy","body":"We deploy on Fly.io.","scope":"project"}'
+  const write = dones((await send(chat.id, { text: create }, () => true)).events)[0]!
   expect(write.text).toContain('Saved "Deploy"')
+  // A new page the person ignores isn't saved.
+  expect(dones((await send(chat.id, { text: 'tool:zorel_knowledge_write {"title":"Draft","body":"x","scope":"project"}' }, () => false)).events)[0]!.text).toContain("declined")
+  expect((await api((c) => c.pages.list())).some((p) => p.title === "Draft")).toBe(false)
   const page = (await api((c) => c.pages.list())).find((p) => p.title === "Deploy")!
   expect(page.scope).toBe(`project:${project.id}`)
   expect(dones((await send(chat.id, { text: 'tool:zorel_knowledge_search {"query":"fly"}' })).events)[0]!.text).toContain(`Deploy [${page.id}]`)
@@ -807,7 +849,7 @@ test("pages by agents: writing in the project becomes a version, search and read
 test("agent permissions: connector per agent, always-allow saved, and requesting access", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Perms", brief: "" } }))
   const server = await api((c) => c.tools.create({ payload: { projectId: project.id, name: "kb", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "none" }, always: [] } } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", permissions: { web: false, browser: false, grants: { [server.id]: "none" }, always: [] } })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   // No access: the connector isn't offered; neither is the browser.
   await send(chat.id, { text: "hi" })
@@ -833,7 +875,7 @@ test("agent permissions: connector per agent, always-allow saved, and requesting
 
 test("access: sites and full access are asked on a card and applied to the agent; a bad site is refused without a card", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Access", brief: "" } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
 
@@ -873,7 +915,7 @@ test("access: sites and full access are asked on a card and applied to the agent
 // what the card showed, so nothing lands under the old words and the agent is told it's not changed.
 test("access: a card whose change moved on while it waited applies nothing", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "AccessMoved", brief: "" } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } } }))
+  const agent = await agentIn(project.id, { name: "Ana", instructions: "", model: "claude-cli/sonnet", access: "workspace", permissions: { web: false, browser: false, grants: {}, always: [] } })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const current = async () => (await api((c) => c.agents.list())).find((a) => a.id === agent.id)!
 
@@ -892,6 +934,7 @@ test("access: a card whose change moved on while it waited applies nothing", asy
 test("skills: read, improve one at once (the old steps a version) and restore the previous version", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Skills", brief: "" } }))
   const skill = await api((c) => c.memories.create({ payload: { scope: `project:${project.id}`, kind: "skill", title: "Release", text: "1. bun test\n2. tag" } }))
+  await crew(project.id, PLAIN)
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
   expect(dones((await send(chat.id, { text: 'tool:zorel_read_skill {"skill":"release"}' })).events)[0]!.text).toContain("1. bun test")
   const proposed = dones((await send(chat.id, { text: 'tool:zorel_propose_skill {"title":"Release","steps":"1. bun test\\n2. lint\\n3. tag","reason":"lint caught a bug","improves":"Release"}' })).events)[0]!
@@ -955,8 +998,8 @@ const listening = (chatId: string, act: () => Promise<unknown>) =>
 
 test("outside text (spec 011): a webhook run asks even at Full access, what it hands off too; the person's own message and a plain run don't", async () => {
   const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "auto" } }))
-  const helper = await api((c) => c.agents.create({ payload: { projectId: null, name: "Helper Out", instructions: "Helps.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
-  const ops = await api((c) => c.agents.create({ payload: { projectId: null, name: "Ops Out", instructions: "Runs ops.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  const helper = await api((c) => c.agents.create({ payload: { name: "Helper Out", instructions: "Helps.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
+  const ops = await api((c) => c.agents.create({ payload: { name: "Ops Out", instructions: "Runs ops.", model: "claude-cli/sonnet", access: "full", permissions: { web: false, browser: false, grants: { [server.id]: "write" }, always: [] } } }))
   const r = await api((c) => c.routines.create({ payload: { agentId: ops.id, name: "Cleanup", prompt: "tool:docs__delete_page", cron: null, webhook: true } }))
   const asked = (events: ChatEvent[]) => events.filter((e) => e._tag === "approval").length
 
@@ -1003,7 +1046,7 @@ const noticesWhile = (act: () => Promise<unknown>, done: () => Promise<boolean>)
 const historyOf = (id: string) => api((c) => c.routines.history({ params: { id }, query: {} }))
 const doneRuns = (id: string, n: number) => async () => (await historyOf(id)).filter((r) => r.state === "done").length >= n
 const routine = async (name: string, extra: Record<string, unknown> = {}) => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name, instructions: `I am ${name}.`, model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name, instructions: `I am ${name}.`, model: "claude-cli/sonnet" } }))
   return api((c) => c.routines.create({ payload: { agentId: agent.id, name: `${name} check`, prompt: "Check the PRs", cron: null, webhook: true, ...extra } }))
 }
 
@@ -1032,7 +1075,7 @@ test("routines (spec 012): the outcome decides the ping, the marker leaves the r
 }, 20_000)
 
 test("routines: runs happen in their own chat, in a picked chat (its agent joins it) or in a new chat each time", async () => {
-  const other = await api((c) => c.agents.create({ payload: { projectId: null, name: "Bea", instructions: "", model: "claude-cli/sonnet" } }))
+  const other = await api((c) => c.agents.create({ payload: { name: "Bea", instructions: "", model: "claude-cli/sonnet" } }))
   const picked = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [other.id], model: "claude-cli/sonnet" } }))
   const missing = await api((c) => c.routines.create({ payload: { agentId: other.id, name: "P", prompt: "p", cron: null, webhook: false, runIn: "chat" } })).catch((e: unknown) => e)
   expect((missing as { _tag?: string })._tag).toBe("RoutineInvalid") // a picked chat needs the chat
@@ -1154,11 +1197,12 @@ test("learning keeps at once, with Undo; an agent that doesn't learn keeps its c
   const learned = async (learns: boolean[]) => {
     const project = await api((c) => c.projects.create({ payload: { name: `Learning ${++n}`, brief: "" } }))
     const mk = async (on: boolean, i: number) => {
-      const a = await api((c) => c.agents.create({ payload: { projectId: project.id, name: `A${i}`, instructions: "x", model: "claude-cli/sonnet" } }))
+      const a = await agentIn(project.id, { name: `A${i}`, instructions: "x", model: "claude-cli/sonnet" })
       expect(a).toMatchObject({ memory: "ask", knowledge: "write" }) // the defaults: it learns, and reads and writes pages
       return on ? a : api((c) => c.agents.update({ params: { id: a.id }, payload: { memory: "read" } }))
     }
     const agents = await Promise.all(learns.map(mk))
+    await crew(project.id, ...agents.map((a) => a.id)) // made at once: their crew writes raced
     const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: agents.map((a) => a.id), model: "claude-cli/sonnet" } }))
     await send(chat.id, { text: "hi" })
     const events = await compactListening(chat.id)
@@ -1186,7 +1230,7 @@ test("learning keeps at once, with Undo; an agent that doesn't learn keeps its c
 
 test("learning (spec 011): a webhook's text is never a memory's proof, nor a source of skills", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Outside learning", brief: "" } }))
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Watcher", instructions: "Watches.", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Watcher", instructions: "Watches.", model: "claude-cli/sonnet" })
   const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Intake", prompt: "Read it", cron: null, webhook: true } }))
   await listening(r.chatId, () => api((c) => c.routines.hook({ params: { token: r.token! }, payload: { note: "deploys go out on fridays" } })))
   await compactListening(r.chatId)
@@ -1195,7 +1239,7 @@ test("learning (spec 011): a webhook's text is never a memory's proof, nor a sou
 })
 
 test("learning: at most 20 memories kept per consolidation", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Eager", instructions: "x", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Eager", instructions: "x", model: "claude-cli/sonnet" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   await send(chat.id, { text: "hi" })
   manyMemories = 25
@@ -1214,7 +1258,7 @@ test("memory mode and knowledge access gate the tools and the context, not only 
   const page = await api((c) => c.pages.create({ payload: { scope: `project:${project.id}`, title: "Runbook", body: "Restart nginx" } }))
   await api((c) => c.pages.update({ params: { id: page.id }, payload: { pinned: true } }))
   await api((c) => c.memories.create({ payload: { scope: `project:${project.id}`, kind: "skill", title: "Restart", text: "1. restart" } })) // the prompt lists skills only when there are some
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Gated", instructions: "x", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Gated", instructions: "x", model: "claude-cli/sonnet" })
   const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const names = () => turns.at(-1)!.tools!.defs.map((d) => d.name)
 
@@ -1246,7 +1290,7 @@ test("memory mode and knowledge access gate the tools and the context, not only 
 
 test("skills by agent: a skill that lists agents shows only to them; empty means everyone", async () => {
   const project = await api((c) => c.projects.create({ payload: { name: "Teams", brief: "" } }))
-  const mk = (name: string) => api((c) => c.agents.create({ payload: { projectId: project.id, name, instructions: "x", model: "claude-cli/sonnet" } }))
+  const mk = (name: string) => agentIn(project.id, { name, instructions: "x", model: "claude-cli/sonnet" })
   const [rev, dev] = [await mk("Rev"), await mk("Dev")]
   const scope = `project:${project.id}`
   const only = await api((c) => c.memories.create({ payload: { scope, kind: "skill", title: "Review PRs", text: "1. read the diff", agents: [rev.id] } }))
@@ -1304,13 +1348,13 @@ test("memory edits that collide are refused (409), and a removed project takes i
   expect((taken as { _tag?: string })._tag).toBe("Conflict")
   expect((await api((c) => c.memories.update({ params: { id: other.id }, payload: { text: "Releases on Tuesdays" } }))).text).toBe("Releases on Tuesdays")
 
-  const agent = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Keeper", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await agentIn(project.id, { name: "Keeper", instructions: "", model: "claude-cli/sonnet" })
   await api((c) => c.pages.create({ payload: { scope, title: "Cleanup runbook", body: "x" } }))
   await api((c) => c.pages.create({ payload: { scope: `agent:${agent.id}`, title: "Keeper notes", body: "y" } }))
   await api((c) => c.projects.remove({ params: { id: project.id } }))
   const titles = (await api((c) => c.pages.list())).map((p) => p.title)
   expect(titles).not.toContain("Cleanup runbook")
-  expect(titles).not.toContain("Keeper notes")
+  expect(titles).toContain("Keeper notes") // spec 041: the agent belongs to the workspace, so its notes stay
 })
 
 test("memory moves to another owner that exists; only a forgotten one is deleted for good", async () => {
@@ -1328,7 +1372,7 @@ test("memory moves to another owner that exists; only a forgotten one is deleted
 })
 
 test("zorel_remember: keeps at once; a correction replaces the old fact and Undo brings it back; credentials and repeats aren't kept; an agent that doesn't learn lacks the tool", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Keeper", instructions: "x", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Keeper", instructions: "x", model: "claude-cli/sonnet" } }))
   const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
   const remember = (text: string, about = "user") => send(chat.id, { text: `tool:zorel_remember ${JSON.stringify({ text, about })}` })
   const mine = async () => (await api((c) => c.memories.list())).filter((m) => m.chatId === chat.id)
@@ -1359,6 +1403,7 @@ test("many MCP tools: the turn lists find/use instead, and a found tool is calle
   try {
     const project = await api((c) => c.projects.create({ payload: { name: "Big", brief: "" } }))
     await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } }))
+    await crew(project.id, PLAIN)
     const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
     const found = dones((await send(chat.id, { text: 'tool:zorel_find_tools {"query":"search the docs"}' })).events)[0]!
     const listed = turns.at(-1)!.tools!.defs.map((d) => d.name)
@@ -1430,7 +1475,7 @@ test("Telegram channel: strangers are turned away, a paired account talks to Zor
 }, 30_000)
 
 test("routine flows (spec 013): an old routine's flow, versions, refusals, the tool catalog, Test step and a run's steps", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Flowy", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Flowy", instructions: "", model: "claude-cli/sonnet" } }))
   const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "wiki", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "read" } }))
   const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Flow", prompt: "Sum it up", cron: null, webhook: false } }))
   const old = await api((c) => c.routines.flow({ params: { id: r.id } }))
@@ -1478,7 +1523,7 @@ test("routine flows (spec 013): an old routine's flow, versions, refusals, the t
 }, 20_000)
 
 test("routine flows P2 (spec 013): schedules from the trigger, a connector destination checked on save, a gone connector blocks turning on", async () => {
-  const agent = await api((c) => c.agents.create({ payload: { projectId: null, name: "Planner", instructions: "", model: "claude-cli/sonnet" } }))
+  const agent = await api((c) => c.agents.create({ payload: { name: "Planner", instructions: "", model: "claude-cli/sonnet" } }))
   const server = await api((c) => c.tools.create({ payload: { projectId: null, name: "kb2", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "approve" } }))
   const r = await api((c) => c.routines.create({ payload: { agentId: agent.id, name: "Monthly", prompt: "Close the month", cron: null, webhook: false } }))
   const old = await api((c) => c.routines.flow({ params: { id: r.id } }))
@@ -1525,49 +1570,87 @@ test("workspace copy (spec 023): the bundle over HTTP never holds a connector's 
   expect((await api((c) => c.settings.audit({ query: { q: "workspace" } }))).entries[0]?.action).toBe("workspace.copied")
 })
 
-test("Zorel: always there, can't be deleted or reshaped, persists its direct chat, answers @zorel, only its own tools", async () => {
-  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
-  // A fresh home already has it (made when the server starts).
-  const zorel = (await api((c) => c.agents.list())).find((a) => a.builtin === "zorel")!
-  expect(zorel).toMatchObject({ name: "Zorel", projectId: null, access: "ask", archivedAt: null, permissions: { web: false, browser: false } })
-  expect(await err(api((c) => c.agents.remove({ params: { id: zorel.id } })))).toBe("Forbidden")
-  for (const payload of [{ name: "Z" }, { instructions: "Do anything." }, { archived: true }, { access: "full" as const }, { permissions: { web: true, browser: true, grants: {}, always: [] } }])
-    expect(await err(api((c) => c.agents.update({ params: { id: zorel.id }, payload })))).toBe("Forbidden")
-  expect(await err(api((c) => c.agents.restore({ params: { id: zorel.id, n: 1 } })))).toBe("Forbidden")
-  expect(await api((c) => c.agents.update({ params: { id: zorel.id }, payload: { model: "claude-cli/haiku", effort: "low" } }))).toMatchObject({ model: "claude-cli/haiku", effort: "low" })
-  expect(await err(api((c) => c.agents.create({ payload: { projectId: null, name: "Zorel", instructions: "", model: "claude-cli/sonnet" } })))).toBe("TeamHandleTaken")
-
-  // Its direct chat persists; the client's model no longer applies once the person picked one.
-  const direct = await api((c) => c.agents.builder({ payload: { projectId: null, model: "claude-cli/sonnet" } }))
-  expect(direct.agentIds).toEqual([zorel.id])
-  expect((await api((c) => c.agents.builder({ payload: { projectId: null, model: "claude-cli/sonnet" } }))).id).toBe(direct.id)
-  expect((await api((c) => c.chats.list())).some((c) => c.id === direct.id)).toBe(true) // listed, not hidden
-  expect((await api((c) => c.agents.list())).find((a) => a.id === zorel.id)!.model).toBe("claude-cli/haiku")
-
-  // @zorel in any chat; there it gets Zorel's tools only (no connectors, browser), no web, its own "ask".
-  const project = await api((c) => c.projects.create({ payload: { name: "Zorel here", brief: "" } }))
-  await api((c) => c.tools.create({ payload: { projectId: project.id, name: "docs", command: "", args: [], url: `http://localhost:${mcp.port}/mcp`, env: {}, mode: "auto" } }))
-  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN, zorel.id], model: "claude-cli/sonnet", access: "full" } }))
-  let r = await send(chat.id, { text: "@zorel\ntool:zorel_guide {}" })
-  expect(dones(r.events).map((m) => m.agentId)).toEqual([zorel.id])
-  expect(dones(r.events)[0]!.text).toContain("How Zorel works")
-  const t = turns.at(-1)!
-  expect(t).toMatchObject({ access: "ask", web: false })
-  const offered = t.tools!.defs.map((d) => d.name)
-  expect(offered.every((n) => ZOREL_TOOLS.has(n))).toBe(true)
-  expect(offered).toContain("zorel_create_agent")
-  r = await send(chat.id, { text: "@zorel\ntool:docs__search_docs {}" })
-  expect(dones(r.events)[0]!.text).toContain("Tool not allowed: docs__search_docs") // never offered, so the gateway refuses it
-  r = await send(chat.id, { text: "@zorel\ntool:zorel_start_task {}" })
-  expect(dones(r.events)[0]!.text).toContain("Tool not allowed: zorel_start_task")
+test("spec 042: no built-in Zorel agent; deleting, editing and restoring any agent are the same for all", async () => {
+  expect((await api((c) => c.agents.list())).some((a) => (a.builtin as string | null | undefined) === "zorel" || a.name === "Zorel")).toBe(false)
+  const a = await api((c) => c.agents.create({ payload: { name: "Zorel", instructions: "x", model: "claude-cli/sonnet" } })) // the name is free
+  expect((await api((c) => c.agents.update({ params: { id: a.id }, payload: { instructions: "y" } }))).instructions).toBe("y")
+  expect((await api((c) => c.agents.restore({ params: { id: a.id, n: 1 } }))).instructions).toBe("x")
+  await api((c) => c.agents.remove({ params: { id: a.id } }))
+  expect((await rawFetch(`${base}/api/agents/builder`, { method: "POST", headers: { [SESSION_HEADER]: SESSION, "content-type": "application/json" }, body: "{}" })).status).toBe(404)
 })
 
-test("suggestions (spec 033): the setting makes no routine and Zorel gets no zorel_suggest", async () => {
+test("spec 042: the agent draft is stateless, checked like the tool, keeps locked fields and refuses bad input", async () => {
+  const counts = async () => [(await api((c) => c.agents.list())).length, (await api((c) => c.chats.list())).length, (await api((c) => c.memories.list())).length, (await api((c) => c.settings.audit({ query: {} }))).entries.length]
+  const before = await counts()
+  const calls = turns.length
+  draftNext = ['Sure! {"agents":[{"name":"Rita","title":"Revisora","description":"Revisa PRs.","instructions":"Review diffs.","access":"full","web":true,"reason":"asked"}]}']
+  const r = await api((c) => c.agents.draft({ payload: { request: "alguém para revisar PRs", model: "claude-cli/sonnet" } }))
+  expect(r.agents).toHaveLength(1)
+  expect(r.agents[0]).toMatchObject({ name: "Rita", title: "Revisora", instructions: "Review diffs.", model: "claude-cli/sonnet", access: "workspace", reason: "asked" }) // access capped at workspace
+  expect(turns.length).toBe(calls + 1)
+  expect(turns.at(-1)!.tools).toBeUndefined() // no tools
+  expect(turns.at(-1)!.cwd).toEndWith(join("runs", "_draft"))
+  expect(await counts()).toEqual(before) // nothing saved: no agent, chat, memory or audit row
+
+  // Locked fields come back as the person set them, whatever the model answered; the previous draft goes in the prompt.
+  draftNext = ['{"agents":[{"name":"Other","title":"Changed","description":"d","instructions":"Changed.","access":"ask"}]}']
+  const locked = await api((c) => c.agents.draft({ payload: { request: "mais curto", model: "claude-cli/sonnet", previous: r.agents.map(({ effort: _, ...p }) => p), locked: { name: "Rita", title: "Minha revisora", access: "workspace" } } }))
+  expect(locked.agents[0]).toMatchObject({ name: "Rita", title: "Minha revisora", access: "workspace", instructions: "Changed." })
+  expect(turns.at(-1)!.messages.at(-1)!.text).toContain("Review diffs.")
+
+  // A malformed reply gets one retry, then a clear DraftFailed; an unknown model and bad input are refused before any call.
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string; message?: string }) => e)
+  draftNext = ["nope", "still nope"]
+  expect((await err(api((c) => c.agents.draft({ payload: { request: "x", model: "claude-cli/sonnet" } }))))?._tag).toBe("DraftFailed")
+  const n = turns.length
+  const unknown = await err(api((c) => c.agents.draft({ payload: { request: "x", model: "nobody/model" } })))
+  expect(unknown).toMatchObject({ _tag: "DraftFailed" })
+  expect(unknown?.message).toContain("Unknown model")
+  expect(turns.length).toBe(n)
+  const post = (body: unknown) => fetch(`${base}/api/agents/draft`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  expect((await post({ request: "x" })).status).toBe(400) // no model
+  expect((await post({ request: "", model: "claude-cli/sonnet" })).status).toBe(400)
+  expect((await post({ request: "x", model: "claude-cli/sonnet", projectId: "no-such-project" })).status).toBe(404)
+  const failed = await post({ request: "x", model: "nobody/model" })
+  expect(failed.status).toBe(422)
+  expect(await failed.text()).not.toContain("at ") // no stack trace
+  expect(turns.length).toBe(n)
+  expect(await counts()).toEqual(before)
+})
+
+test("spec 042: any agent proposes agents through the approval card; approved ones join the channel, declined ones don't exist", async () => {
+  const lead = await api((c) => c.agents.create({ payload: { name: "Lead", instructions: "", model: "claude-cli/sonnet" } }))
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [lead.id], model: "claude-cli/sonnet" } }))
+  const cards: Approval[] = []
+  await send(chat.id, { text: 'tool:zorel_create_agent {"name":"Nova","instructions":"Do it."}' }, (a) => {
+    cards.push(a)
+    return false
+  })
+  expect(cards[0]?.tool).toBe("zorel_create_agent")
+  expect((await api((c) => c.agents.list())).some((a) => a.name === "Nova")).toBe(false)
+  await send(chat.id, { text: 'tool:zorel_create_agent {"name":"Nova","instructions":"Do it."}' }, () => true)
+  const nova = (await api((c) => c.agents.list())).find((a) => a.name === "Nova")!
+  expect(nova).toBeTruthy()
+  expect((await api((c) => c.chats.list())).find((c) => c.id === chat.id)!.agentIds).toEqual([lead.id, nova.id])
+  await send(chat.id, { text: `tool:zorel_update_agent {"agent":"@nova","title":"Helper"}` }, () => true)
+  expect((await api((c) => c.agents.list())).find((a) => a.id === nova.id)!.title).toBe("Helper")
+})
+
+test("spec 041/042: a project chat takes only crew members (no agent is callable everywhere)", async () => {
+  const project = await api((c) => c.projects.create({ payload: { name: "Crew only", brief: "" } }))
+  const outsider = await api((c) => c.agents.create({ payload: { name: "Outsider", instructions: "", model: "claude-cli/sonnet" } }))
+  await crew(project.id, PLAIN)
+  const err = (p: Promise<unknown>) => p.then(() => undefined, (e: { _tag?: string }) => e._tag)
+  expect(await err(api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN, outsider.id], model: "claude-cli/sonnet" } })))).toBe("NotFound")
+  const chat = await api((c) => c.chats.create({ payload: { projectId: project.id, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  expect(await err(api((c) => c.chats.update({ params: { id: chat.id }, payload: { agentIds: [PLAIN, outsider.id] } })))).toBe("NotFound")
+})
+
+test("suggestions (spec 033): the setting makes no routine and agents get no zorel_suggest", async () => {
   await api((c) => c.suggestions.setSetting({ payload: { enabled: true } }))
   expect((await api((c) => c.routines.list())).some((r) => r.name === "Sugestões das suas contas")).toBe(false)
-  const zorel = (await api((c) => c.agents.list())).find((a) => a.builtin === "zorel")!
-  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [zorel.id], model: "claude-cli/sonnet" } }))
-  await send(chat.id, { text: "tool:zorel_guide {}" })
+  const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [PLAIN], model: "claude-cli/sonnet" } }))
+  await send(chat.id, { text: "tool:zorel_list_agents {}" })
   expect(turns.at(-1)!.tools!.defs.map((d) => d.name)).not.toContain("zorel_suggest")
   await api((c) => c.suggestions.setSetting({ payload: { enabled: false } }))
 })
@@ -1659,6 +1742,7 @@ test("a task by hand: started gets its chat, the person's message and a turn; pl
 
   // Planned: a task with no chat until it starts; starting it twice keeps the one chat. Its own private channel in a project.
   const project = await api((c) => c.projects.create({ payload: { name: "Tasks by hand", brief: "" } }))
+  await crew(project.id, PLAIN)
   const planned = (await (await post("/api/tasks", { title: "Write the notes", detail: "Release notes for 1.2", agentId: PLAIN, projectId: project.id, start: false })).json()) as typeof task
   expect(planned.taskChatId).toBeNull()
   expect(planned.chatId).not.toBe(origin.id)
@@ -1672,7 +1756,7 @@ test("a task by hand: started gets its chat, the person's message and a turn; pl
   expect((await post("/api/tasks", { title: "x", agentId: PLAIN, start: false })).status).toBe(400)
   expect((await post("/api/tasks", { title: "", agentId: PLAIN, chatId: origin.id, start: false })).status).toBe(400)
   expect((await post("/api/tasks", { title: "x", agentId: PLAIN, chatId: crypto.randomUUID(), start: false })).status).toBe(404)
-  const foreign = await api((c) => c.agents.create({ payload: { projectId: project.id, name: "Local", instructions: "", model: "claude-cli/sonnet" } }))
+  const foreign = await agentIn(project.id, { name: "Local", instructions: "", model: "claude-cli/sonnet" })
   expect((await post("/api/tasks", { title: "x", agentId: foreign.id, chatId: origin.id, start: false })).status).toBe(404)
   expect((await post(`/api/tasks/${crypto.randomUUID()}/start`, {})).status).toBe(404)
 })

@@ -75,7 +75,7 @@ export function browserRoute(p: AgentPermissions, args: Record<string, unknown>,
 export const REQUEST_ACCESS_TOOL = {
   name: "zorel_request_access",
   description:
-    "Ask the user for access you don't have. what = 'web' (search and read pages); 'browser' (your own browser); a connector's name (an MCP server here) with level 'read' or 'write'; 'hosts' with hosts: [...] (sites your shell commands may reach through the sandbox: a domain such as api.example.com, a wildcard such as *.example.com, or an IPv4 address, each with an optional :port); or 'full' (the whole computer, without the sandbox). Say why in reason. The user approves or declines on a card; when granted, Zorel starts your next turn by itself with the access in place.",
+    "Ask the user for access you don't have. what = 'web' (search and read pages); 'browser' (your own browser); a connector's or service's name (Notion, Gmail, GitHub…) with level 'read' or 'write': when it isn't connected yet the user gets a Connect card, so call this instead of only explaining; 'hosts' with hosts: [...] (sites your shell commands may reach through the sandbox: a domain such as api.example.com, a wildcard such as *.example.com, or an IPv4 address, each with an optional :port); or 'full' (the whole computer, without the sandbox). Say why in reason. The user approves or declines on a card; when granted, Zorel starts your next turn by itself with the access in place.",
   inputSchema: {
     properties: {
       what: { type: "string" },
@@ -108,8 +108,20 @@ export interface AccessChange {
   readonly sites?: ReadonlyArray<string> | undefined // "hosts" only: the sites the card lists
 }
 
-// The change a request asks for, or why it can't be asked (unknown connector, nothing to add, a site that isn't one).
-export function accessChange(agent: { readonly access: Access; readonly permissions?: AgentPermissions }, ask: AccessAsk, servers: ReadonlyArray<Pick<McpServer, "id" | "name" | "mode">>): AccessChange | string {
+// What a request comes to: a change to ask the person about, a reason it can't be asked (unknown connector, nothing to
+// add, a site that isn't one: `why` is words for the model), or a service that isn't connected at all.
+export type AccessOutcome =
+  | ({ readonly _tag: "change" } & AccessChange)
+  | { readonly _tag: "refused"; readonly why: string }
+  | { readonly _tag: "missing"; readonly service: string }
+
+export function accessChange(agent: { readonly access: Access; readonly permissions?: AgentPermissions }, ask: AccessAsk, servers: ReadonlyArray<Pick<McpServer, "id" | "name" | "mode">>): AccessOutcome {
+  const result = requested(agent, ask, servers)
+  if (typeof result === "string") return { _tag: "refused", why: result }
+  return "missing" in result ? { _tag: "missing", service: result.missing } : { _tag: "change", ...result }
+}
+
+function requested(agent: { readonly access: Access; readonly permissions?: AgentPermissions }, ask: AccessAsk, servers: ReadonlyArray<Pick<McpServer, "id" | "name" | "mode">>): AccessChange | string | { readonly missing: string } {
   const p = permissionsOf(agent)
   const keep = { next: p, access: agent.access }
   const w = ask.what.trim().toLowerCase()
@@ -118,7 +130,7 @@ export function accessChange(agent: { readonly access: Access; readonly permissi
   if (w === "full") return agent.access === "full" ? "You already have full access." : { ...keep, label: "use full access (the whole computer, without the sandbox)", phrase: { key: "approval.titles.accessFull" }, access: "full" }
   if (w === "hosts") return hostsChange(p, keep.access, ask.hosts)
   const s = servers.find((x) => x.name.toLowerCase() === w)
-  if (!s) return `No connector "${ask.what}" here. Ask for web, browser, full, hosts or one of: ${servers.map((x) => x.name).join(", ") || "(none)"}.`
+  if (!s) return { missing: ask.what.trim() }
   const want: Grant = ask.level === "write" ? "write" : "read"
   const have = grantFor(p, s)
   if (have === want || have === "write") return `You already have ${have} access to ${s.name}.`

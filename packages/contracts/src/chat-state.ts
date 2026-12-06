@@ -132,7 +132,7 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
       const message = e.message
       const messages = message && !s.messages.some((m) => m.id === message.id) ? [...s.messages, message] : s.messages
       const notes = s.notes.filter((n) => n.kind !== "failover" || n.turnId !== e.turn.id) // now on the message
-      return { ...s, messages, notes, pending: Math.max(0, s.pending - 1), lives: s.lives.filter((l) => l.turnId !== e.turn.id), receipts: [] }
+      return { ...s, messages, notes, pending: Math.max(0, s.pending - 1), lives: s.lives.filter((l) => l.turnId !== e.turn.id) } // receipts stay: the saved reply shows what was decided in it
     }
     case "status":
       return { ...s, status: e.status, pending: e.status.state === "idle" ? 0 : s.pending }

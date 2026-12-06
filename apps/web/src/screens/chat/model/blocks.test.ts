@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { splitBlocks } from "./blocks"
+import { definitions, endsInFence, fenceAfter, splitBlocks } from "./blocks"
 
 describe("splitBlocks", () => {
   it("cuts at blank lines and keeps every character", () => {
@@ -25,5 +25,44 @@ describe("splitBlocks", () => {
     const text = "- one\n\n- two\n\n- three"
     expect(splitBlocks(text).closed).toEqual([])
     expect(splitBlocks("- one\n- two\n\nAfter it").closed).toEqual(["- one\n- two\n\n"])
+  })
+  it("a fence closes only with the same character, at least as long, and nothing after it (CommonMark)", () => {
+    const text = "````md\n```ts\nconst a = 1\n\n```\n````\n\nAfter"
+    expect(splitBlocks(text).closed).toEqual(["````md\n```ts\nconst a = 1\n\n```\n````\n\n"])
+    // "```js" has an info string: it never closes; "~~~" doesn't close a backtick fence.
+    expect(splitBlocks("```\na\n```js\n\n~~~\n\nb").closed).toEqual([])
+    // Every streaming prefix keeps the invariant and never closes the outer fence early.
+    for (let n = 0; n <= text.length; n++) {
+      const { closed, open } = splitBlocks(text.slice(0, n))
+      expect(closed.join("") + open).toBe(text.slice(0, n))
+      if (n < text.indexOf("````\n\n", 5) + 5) expect(closed).toEqual([])
+    }
+  })
+})
+
+describe("fenceAfter", () => {
+  const cases: Array<[string | undefined, string, string | undefined]> = [
+    [undefined, "```ts title", "```"],
+    [undefined, "   ~~~", "~~~"],
+    [undefined, "    ```", undefined], // 4 spaces: indented code, not a fence
+    [undefined, "``` a`b", undefined], // a backtick in a backtick fence's info string
+    [undefined, "~~~ a`b", "~~~"],
+    ["```", "```  ", undefined],
+    ["```", "````", undefined],
+    ["````", "```", "````"],
+    ["```", "```ts", "```"],
+    ["```", "~~~", "```"]
+  ]
+  it.each(cases)("open %s, line %j → %s", (open, line, after) => expect(fenceAfter(open, line)).toBe(after))
+})
+
+describe("definitions", () => {
+  it("collects link reference and footnote definitions, never from code", () => {
+    expect(definitions(["See [x][1].\n\n", "[1]: https://a.example\n[^n]: A note.\n\n", "```\n[2]: https://b.example\n```"])).toBe("[1]: https://a.example\n[^n]: A note.")
+    expect(definitions(["plain"])).toBe("")
+  })
+  it("knows a block that ends inside a fence", () => {
+    expect(endsInFence("```ts\nconst a")).toBe(true)
+    expect(endsInFence("```ts\nconst a\n```")).toBe(false)
   })
 })

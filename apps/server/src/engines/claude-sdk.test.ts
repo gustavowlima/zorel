@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { resolveSettings } from "@anthropic-ai/claude-agent-sdk"
-import { mkdtempSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, settingsLayers, steerGate } from "./claude-sdk.ts"
+import { childEnv, commandOf, describeTool, editLine, mergeResults, SANDBOX_FLAG, SANDBOX_POLICY, sandboxFiles, settingsLayers, steerGate } from "./claude-sdk.ts"
 
 const commands = [{ name: "review", description: "", argumentHint: null }, { name: "plugin:fix", description: "", argumentHint: null }]
 
@@ -213,6 +213,26 @@ describe("sandbox layers", () => {
     expect(l.sandbox).toEqual(SANDBOX_FLAG)
     expect(l.sandbox?.network.allowLocalBinding).toBe(true)
     expect(l.sandbox?.autoAllowBashIfSandboxed).toBe(false)
+  })
+
+  test("the folders go in the flag layer (they widen, which the policy tier would drop), never in the policy tier", () => {
+    const reach = { dataDir: "/Users/someone/data", workDir: "/Users/someone/data/agent-work/a1", filesDir: "/Users/someone/data/attachments/c" }
+    const files = sandboxFiles("/Users/someone/dev/app", reach)
+    const l = settingsLayers(true, [], files) as Record<string, any>
+    expect(l.sandbox.filesystem).toEqual(files)
+    expect(l.sandbox.network.allowLocalBinding).toBe(true) // the other choices stay
+    expect(JSON.stringify(l.managedSettings)).not.toContain("filesystem")
+    expect(files.allowWrite).toEqual(expect.arrayContaining(["/Users/someone/dev/app", "/Users/someone/data/agent-work/a1"]))
+    expect(sandboxFiles("/Users/someone/dev/app", reach, "ask").allowWrite).not.toContain("/Users/someone/dev/app")
+    expect(files.denyRead).toEqual(expect.arrayContaining([realpathSync.native(homedir()), "/Users/someone/data", join(realpathSync.native(homedir()), ".ssh")]))
+    expect(files.denyWrite).toEqual(files.denyRead)
+    expect(files.allowRead).toEqual(expect.arrayContaining(["/Users/someone/dev/app", "/Users/someone/data/agent-work/a1", "/Users/someone/data/attachments/c"]))
+    // A project at the home: the home isn't closed (it is the project), its credentials and Zorel's data still are;
+    // the SDK applies the narrower rule, so they stay closed inside the wider allow.
+    const ancestor = sandboxFiles(homedir(), { dataDir: join(homedir(), ".zorel-x"), workDir: join(homedir(), ".zorel-x/agent-work/a1"), filesDir: join(homedir(), ".zorel-x/attachments/c") })
+    expect(ancestor.denyRead).not.toContain(realpathSync.native(homedir()))
+    expect(ancestor.denyRead).toEqual(expect.arrayContaining([join(realpathSync.native(homedir()), ".ssh"), join(realpathSync.native(homedir()), ".zorel-x")]))
+    expect(settingsLayers(true).sandbox).toEqual(SANDBOX_FLAG) // no folders given: as before
   })
 
   test("without a sandbox (full access, Windows) there is no sandbox block at all, and the lock stays", () => {

@@ -4,7 +4,7 @@
 // removing one leaves it on the Agents screen), and building one for it. Tools: the connectors only this project's chats get.
 // On a team server, Overview also has who belongs and whether the agents' browser sign-ins are shared.
 import { t } from "@zorel/i18n"
-import { Button, Card, Segmented, Skeleton } from "@zorel/ui"
+import { Button, Card, Page, Segmented, Skeleton } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { m } from "./messages"
@@ -28,33 +28,33 @@ export function ProjectPage() {
   // Another project is the same page with its own tab.
   useEffect(() => { setTab("overview") }, [projectId])
 
-  if (state.kind === "loading") return <section className="zr-projects"><Skeleton rows={4} label={t("common.loading")} /></section>
+  if (state.kind === "loading") return <Page className="zr-projects"><Skeleton rows={4} label={t("common.loading")} /></Page>
   if (state.kind === "failed") {
     return (
-      <section className="zr-projects">
+      <Page className="zr-projects">
         <Card className="zr-projects-failed" role="alert">
           <span>{t("common.loadFailed")}</span>
           <Button variant="secondary" onPress={reload}>{t("common.retry")}</Button>
         </Card>
-      </section>
+      </Page>
     )
   }
   const { data } = state
   const project = data.projects.find((p) => p.id === projectId)
   if (!project) {
     return (
-      <section className="zr-projects">
+      <Page className="zr-projects">
         <h1 className="zr-projects-title">{t("notFound.title")}</h1>
         <p className="zr-projects-muted">{t("notFound.body")}</p>
         <Link to="/projects">{t("nav.projects")}</Link>
-      </section>
+      </Page>
     )
   }
   // A task's "waiting for you" counts on the chat it belongs to (the task itself is not listed).
   const shown = Object.fromEntries(lifted(data.chats, new Map(Object.entries(statuses))))
   const waiting = data.chats.filter((c) => c.projectId === project.id && c.parentId === null && ["waiting", "failed"].includes(shown[c.id]?.state ?? "")).length
   return (
-    <section className="zr-projects" aria-label={project.name}>
+    <Page className="zr-projects" aria-label={project.name}>
       <TopBar title={`${t("nav.projects")} / ${project.name}`}>
         <Button variant="primary" onPress={() => navigate(`/?project=${encodeURIComponent(project.id)}`)}>{t("nav.newChat")}</Button>
       </TopBar>
@@ -63,6 +63,7 @@ export function ProjectPage() {
         {waiting > 0 && <span className="zr-projects-attention" role="status">{m("needsDot", { count: waiting })}</span>}
       </header>
       <Segmented
+        role="tabs"
         label={t("project.overview")}
         value={tab}
         onChange={(id) => setTab(id as Tab)}
@@ -72,6 +73,6 @@ export function ProjectPage() {
       {tab === "agents" && <AgentsTab project={project} data={data} onChanged={reload} />}
       {tab === "tools" && <ToolsTab project={project} />}
       {tab === "memory" && <MemoryTab project={project} />}
-    </section>
+    </Page>
   )
 }

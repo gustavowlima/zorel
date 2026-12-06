@@ -82,8 +82,9 @@ export function lastUsed(chats: readonly Chat[], callable: readonly string[]): s
   return callable[0] ?? null
 }
 
-export function callable(agents: readonly Agent[], projectId: string | null): Agent[] {
-  return agents.filter((a) => a.builtin == null && a.archivedAt === null && (a.projectId === null || a.projectId === projectId))
+/** Teammates placed where the task goes (spec 041): `placed` is the place's agents; null: anywhere (no place yet). */
+export function callable(agents: readonly Agent[], placed: readonly string[] | null): Agent[] {
+  return agents.filter((a) => a.builtin == null && a.archivedAt === null && (placed === null || placed.includes(a.id)))
 }
 
 /** The agent a new task starts with: the lead (first callable agent) of the channel it comes from, else the agent used last. */

@@ -248,7 +248,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
                   <View pointerEvents="none" style={[styles.cursor, { left: cursor.x, top: cursor.y }]}>
                     <PointerGlyph color={actingHue} />
                     <View style={[styles.cursorTag, { backgroundColor: actingHue }]}>
-                      {acting && <Face tone={toneOf(acting, agents)} size={face.xs} />}
+                      {acting && <Face name={acting.name} tone={toneOf(acting, agents)} size={face.xs} />}
                       <T kind="label" strong="semibold" numberOfLines={1} style={styles.onHue}>
                         {actingName}
                       </T>
@@ -285,7 +285,7 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
           <>
             {state && tabs.length > 0 ? (
               <View style={styles.strip}>
-                {acting && <Face tone={toneOf(acting, agents)} size={face.l} state={act && !act.done ? "working" : "idle"} />}
+                {acting && <Face name={acting.name} tone={toneOf(acting, agents)} size={face.l} state={act && !act.done ? "working" : "idle"} />}
                 <View style={ui.grow}>
                   <T kind="body" strong="medium" numberOfLines={1}>
                     {mode === "masked" ? t("mobile.browser.masked") : act && !act.done ? t("mobile.browser.usingShort", { name: actingName }) : t("mobile.browser.agentTab", { name: actingName })}

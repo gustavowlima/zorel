@@ -33,14 +33,26 @@ export function useContextUsage(chatId: string, turns: string): { usage: Context
   return { usage, reload }
 }
 
-function Ring({ ratio, warn }: { ratio: number; warn: boolean }) {
-  const r = 8
+/** The integer percent inside the ring: 1 (not 0) while anything is used, 99 (not 100) until the window is really full. */
+export function percentOf(usage: ContextUsage): number | undefined {
+  const ratio = ratioOf(usage)
+  if (ratio === undefined) return undefined
+  const whole = Math.round(ratio * 100)
+  if (usage.usedTokens <= 0) return 0
+  return Math.min(usage.windowTokens !== null && usage.usedTokens >= usage.windowTokens ? 100 : 99, Math.max(1, whole))
+}
+
+function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undefined; warn: boolean }) {
+  const r = 11
   const c = 2 * Math.PI * r
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
-      <circle cx="10" cy="10" r={r} fill="none" stroke="var(--color-control-active)" strokeWidth="2.5" />
-      <circle cx="10" cy="10" r={r} fill="none" stroke={warn ? "var(--color-warning)" : "var(--color-text-muted)"} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${c * ratio} ${c}`} transform="rotate(-90 10 10)" />
-    </svg>
+    <span className={`chat-context-ring${warn ? " is-warn" : ""}`} aria-hidden>
+      <svg width="26" height="26" viewBox="0 0 26 26">
+        <circle cx="13" cy="13" r={r} fill="none" stroke="var(--color-control-active)" strokeWidth="2" />
+        <circle cx="13" cy="13" r={r} fill="none" stroke={warn ? "var(--color-warning)" : "var(--color-text-muted)"} strokeWidth="2" strokeLinecap="round" strokeDasharray={`${c * ratio} ${c}`} transform="rotate(-90 13 13)" />
+      </svg>
+      {percent !== undefined ? <b>{percent}</b> : null}
+    </span>
   )
 }
 
@@ -51,7 +63,7 @@ export function ContextMeter({ usage, reload, onCompact, onNewChat }: { usage: C
   return (
     <DialogTrigger onOpenChange={(open) => open && reload()}>
       <AriaButton className="chat-context-trigger" aria-label={name}>
-        <Ring ratio={ratio ?? 0} warn={(ratio ?? 0) >= ALERT} />
+        <Ring ratio={ratio ?? 0} percent={usage ? percentOf(usage) : undefined} warn={(ratio ?? 0) >= ALERT} />
       </AriaButton>
       <Popover className="zr-popover chat-context-pop" placement="top end">
         <Dialog className="chat-context" aria-label={t("context.title")}>

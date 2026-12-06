@@ -74,6 +74,15 @@ test("engine_upload posts the raw bytes with the name and type headers and answe
   expect(seen[0]!.init.body).toBe(bytes)
 })
 
+test("engine_upload honours x-upload-path for the artifacts route only", async () => {
+  const { platform, seen } = make(() => new Response('{"id":"art1"}'))
+  const bytes = new Uint8Array([1])
+  const headers = { "x-file-name": "a.csv", "x-file-type": "text/csv" }
+  expect(await platform.call("engine_upload", bytes, { headers: { ...headers, "x-upload-path": "/api/artifacts/upload?chat=c1" } })).toEqual({ id: "art1" })
+  expect(seen[0]!.url).toBe("https://zorel.example/api/artifacts/upload?chat=c1")
+  await expect(platform.call("engine_upload", bytes, { headers: { ...headers, "x-upload-path": "/api/chats/c1/attachments" } })).rejects.toThrow("not an upload path")
+})
+
 test("engine_download returns the bytes of an engine path only", async () => {
   const { platform, seen } = make(() => new Response(new Uint8Array([7, 8])))
   const buffer = await platform.call<ArrayBuffer>("engine_download", { path: "/api/attachments/a1" })
@@ -147,8 +156,15 @@ test("notification preferences are kept in the browser; a test notice and the ch
   expect(await platform.call("notify_system_settings_available")).toBe(false)
 })
 
+// A local engine has no /api/server: it is not a team server, and a browser never offers the phone link.
+test("a local engine is not a team server, and a browser offers no phone link", async () => {
+  const { platform } = make(() => new Response("", { status: 404 }))
+  expect(await platform.call("is_team_server")).toBe(false)
+  expect(platform.supports("phoneLink")).toBe(false)
+})
+
 test("version, team and the desktop-only commands", async () => {
-  const { platform } = make()
+  const { platform } = make((url) => (url.endsWith("/api/server") ? new Response("{\"mode\":\"server\"}") : new Response("", { status: 404 })))
   expect(await platform.call("app_version")).toBe("9.9.9")
   expect(await platform.call("is_team_server")).toBe(true)
   expect(await platform.call("team_device")).toBeNull()

@@ -1,10 +1,10 @@
-// Agent page › Activity: every saved version of the profile, newest first, what each one changed (the fields by name, or
+// Agent page › Activity: first what the agent is working on and every session it ran (work-sections.tsx), then every saved version of the profile, newest first, what each one changed (the fields by name, or
 // "No visible change"; the first one is "Created"), and any older one restorable (restoring is itself a new version).
 // Hidden until there are two versions, as the web's. Below it, the agent's routines: one row each (Run now, on or off, its
 // chat) and New routine, which starts one with this agent fixed.
 import { formatAge, formatTime, t } from "@zorel/i18n"
 import { Button, Dialog, EmptyState, Section, Switch } from "@zorel/ui"
-import { AlarmClock, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
@@ -12,6 +12,8 @@ import { useResource } from "../../state/resource"
 import { changedFields, VERSION_FIELDS } from "./rules.ts"
 import type { Agent, AgentVersion, Routine } from "./types.ts"
 import { refusal } from "./ui.tsx"
+import type { ChatStatus } from "./data.ts"
+import { WorkSections } from "./work-sections.tsx"
 import { Loaded } from "../../components/loaded"
 
 /** What a version changed, in words: the fields by name, "Created" for the first, "No visible change" for none. */
@@ -22,7 +24,7 @@ function versionWhat(versions: readonly AgentVersion[], i: number): string {
   return fields.length === 0 ? t("agent.noFieldChange") : fields.map((f) => t(`agent.field.${f}`)).join(", ")
 }
 
-export function ActivityTab({ agent, onRestored, names }: { agent: Agent; onRestored: () => void; names: (id: string) => string }) {
+export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Agent; statuses: readonly ChatStatus[]; onRestored: () => void; names: (id: string) => string }) {
   const versions = useResource(() => engine.agents.versions(agent.id), ["agents"])
   const routines = useResource(() => engine.agents.routines(), ["routines"])
   const [restoring, setRestoring] = useState<number | null>(null)
@@ -40,6 +42,7 @@ export function ActivityTab({ agent, onRestored, names }: { agent: Agent; onRest
 
   return (
     <div className="ag-page" style={{ padding: 0 }}>
+      <WorkSections agent={agent} statuses={statuses} />
       <Loaded resource={versions.state} reload={versions.reload}>
         {(list) =>
           list.length < 2 ? null : (
@@ -66,7 +69,7 @@ export function ActivityTab({ agent, onRestored, names }: { agent: Agent; onRest
         action={<Link to={`/routines?agent=${agent.id}`} className="zr-button zr-button-ghost zr-size-sm"><Plus size={14} aria-hidden />{t("routines.new")}</Link>}
       >
         {mine.length === 0 ? (
-          <EmptyState icon={AlarmClock} title={t("routines.none")} />
+          <EmptyState compact scene="agenda" title={t("routines.none")} />
         ) : (
           <ul className="ag-list">
             {mine.map((r) => (

@@ -194,11 +194,11 @@ export const TelegramChannel = Layer.effectDiscard(
   })
 )
 
-// Who answers a channel: the chosen agent while it's a global teammate, else the agent of the most recent chat that
+// Who answers a channel: the chosen teammate (picking it puts it in Telegram, spec 041), else the agent of the most recent chat that
 // has one, else the first teammate; none when the person has no agents.
 export const channelAgent = (store: Repository, chosen: string | null | undefined) =>
   Effect.gen(function* () {
-    const agents = (yield* store.agents()).filter((a) => isTeammate(a) && a.projectId === null)
+    const agents = (yield* store.agents()).filter(isTeammate)
     const pick = agents.find((a) => a.id === chosen)
     if (pick) return pick
     const recent = [...(yield* store.chats())].sort((a, b) => (b.lastAt ?? b.createdAt) - (a.lastAt ?? a.createdAt))

@@ -1,0 +1,126 @@
+// The artifact routes end to end through the real app (AppLive): the HttpApi group, the raw upload / bytes / thumb
+// routes, Range, ETag and the safety headers. Its own server and data folder.
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { BunHttpServer } from "@effect/platform-bun"
+import { SESSION_HEADER } from "@zorel/contracts/session"
+import { Cause, Effect, Fiber, Layer, Stream } from "effect"
+import { HttpRouter } from "effect/http"
+import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Actor } from "../access.ts"
+import { Accounts } from "../accounts.ts"
+import { Audit } from "../audit.ts"
+import { BrowserService } from "../browser.ts"
+import { DataDir, DbPath } from "../chat.ts"
+import { Store } from "../db.ts"
+import { Engines } from "../engines.ts"
+import { AppLive, SESSION } from "../main.ts"
+import { freePort } from "../preview.ts"
+import { Pricing } from "../pricing.ts"
+import { Runtime } from "../runtime.ts"
+import { Secrets } from "../secrets.ts"
+import { Tools } from "../tools.ts"
+import { Workspace } from "../workspace.ts"
+
+const port = await freePort()
+const base = `http://localhost:${port}`
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-artifact-routes-")))
+let stop = () => Promise.resolve()
+
+beforeAll(async () => {
+  const store = Store.layer(":memory:")
+  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(Layer.succeed(Engines, { run: () => Stream.empty } as never), Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(":memory:"))
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
+  let failed = ""
+  const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
+  stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
+  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/artifacts`, { headers: { [SESSION_HEADER]: SESSION } }).catch(() => null)); i++) await Bun.sleep(20)
+  if (failed) throw new Error(failed)
+}, 20_000)
+afterAll(async () => {
+  await stop()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const api = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { ...init, headers: { [SESSION_HEADER]: SESSION, ...init.headers } })
+const upload = (body: BodyInit, name = "nota.txt", type = "text/plain") => api("/api/artifacts/upload", { method: "POST", body, headers: { "x-file-name": encodeURIComponent(name), "content-type": type } })
+
+test("upload, list, bytes with Range and ETag, and the safety headers", async () => {
+  const sent = await upload("0123456789")
+  expect(sent.status).toBe(201)
+  const meta = (await sent.json()) as { id: string; kind: string; currentVersion: number }
+  expect([meta.kind, meta.currentVersion]).toEqual(["file", 1])
+  expect(((await (await api("/api/artifacts")).json()) as Array<{ id: string }>).map((m) => m.id)).toContain(meta.id)
+
+  const full = await api(`/api/artifacts/${meta.id}/bytes`)
+  expect(full.status).toBe(200)
+  expect(await full.text()).toBe("0123456789")
+  expect(full.headers.get("x-content-type-options")).toBe("nosniff")
+  expect(full.headers.get("content-security-policy")).toContain("sandbox")
+  expect(full.headers.get("referrer-policy")).toBe("no-referrer")
+  expect(full.headers.get("accept-ranges")).toBe("bytes")
+  const etag = full.headers.get("etag")!
+  expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+
+  const part = await api(`/api/artifacts/${meta.id}/bytes`, { headers: { range: "bytes=2-4" } })
+  expect([part.status, part.headers.get("content-range"), await part.text()]).toEqual([206, "bytes 2-4/10", "234"])
+  const tail = await api(`/api/artifacts/${meta.id}/bytes`, { headers: { range: "bytes=-3" } })
+  expect(await tail.text()).toBe("789")
+  const beyond = await api(`/api/artifacts/${meta.id}/bytes`, { headers: { range: "bytes=50-" } })
+  expect([beyond.status, beyond.headers.get("content-range")]).toEqual([416, "bytes */10"])
+  expect((await api(`/api/artifacts/${meta.id}/bytes`, { headers: { "if-none-match": etag } })).status).toBe(304)
+  expect((await api(`/api/artifacts/nothing/bytes`)).status).toBe(404)
+})
+
+test("an HTML upload is only ever a download, never a page", async () => {
+  const meta = (await (await upload("<script>1</script>", "x.html", "text/html")).json()) as { id: string; kind: string }
+  expect(meta.kind).toBe("html")
+  const res = await api(`/api/artifacts/${meta.id}/bytes`)
+  expect(res.headers.get("content-disposition")).toStartWith("attachment")
+})
+
+test("an empty upload is refused and leaves nothing behind", async () => {
+  const before = ((await (await api("/api/artifacts")).json()) as unknown[]).length
+  expect((await upload("")).status).toBe(400)
+  expect(((await (await api("/api/artifacts")).json()) as unknown[]).length).toBe(before)
+})
+
+test("the group routes: create, get, versions, trash, restore, delete, share", async () => {
+  const created = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "document", title: "Plano" }) })
+  expect(created.status).toBe(201)
+  const meta = (await created.json()) as { id: string; access: string }
+  expect(meta.access).toBe("edit")
+  expect((await api(`/api/artifacts/${meta.id}`)).status).toBe(200)
+  expect((await (await api(`/api/artifacts/${meta.id}/versions`)).json()) as unknown[]).toEqual([])
+  expect((await api(`/api/artifacts/${meta.id}/trash`, { method: "POST" })).status).toBe(200)
+  expect(((await (await api("/api/artifacts?trashed=1")).json()) as Array<{ id: string }>).map((m) => m.id)).toContain(meta.id)
+  expect((await api(`/api/artifacts/${meta.id}/untrash`, { method: "POST" })).status).toBe(200)
+  const share = await api(`/api/artifacts/${meta.id}/share`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspace: "view", agents: "none", rows: [] }) })
+  expect(share.status).toBe(200)
+  expect(((await (await api(`/api/artifacts/${meta.id}/share`)).json()) as { workspace: string }).workspace).toBe("view")
+  expect((await api(`/api/artifacts/${meta.id}`, { method: "DELETE" })).status).toBe(204)
+  const gone = await api(`/api/artifacts/${meta.id}`)
+  expect([gone.status, ((await gone.json()) as { _tag: string })._tag]).toEqual([404, "artifact.not_found"])
+})
+
+test("a csv artifact reads as rows and opens as a new live sheet; other files are refused", async () => {
+  const csv = (await (await upload("name,qty\nbolt,3\n", "stock.csv", "text/csv")).json()) as { id: string }
+  const rows = (await (await api(`/api/artifacts/${csv.id}/sheet`)).json()) as { tabs: Array<{ rows: string[][] }> }
+  expect(rows.tabs[0]!.rows).toEqual([["name", "qty"], ["bolt", "3"]])
+
+  const made = await api(`/api/artifacts/${csv.id}/as-sheet`, { method: "POST" })
+  expect(made.status).toBe(201)
+  const sheet = (await made.json()) as { id: string; kind: string; title: string; currentVersion: number }
+  expect([sheet.kind, sheet.title, sheet.currentVersion]).toEqual(["sheet", "stock", 1])
+  const saved = JSON.parse(await (await api(`/api/artifacts/${sheet.id}/bytes`)).text()) as { format: string; values: { tabs: Array<{ rows: unknown[][] }> } }
+  expect(saved.format).toBe("zorel-sheet")
+  expect(saved.values.tabs[0]!.rows[1]!.slice(0, 2)).toEqual(["bolt", 3])
+
+  const note = (await (await upload("hello", "note.txt")).json()) as { id: string }
+  expect((await api(`/api/artifacts/${note.id}/sheet`)).status).toBe(415)
+  expect((await api(`/api/artifacts/${note.id}/as-sheet`, { method: "POST" })).status).toBe(415)
+  expect((await api(`/api/artifacts/nothing/sheet`)).status).toBe(404)
+})

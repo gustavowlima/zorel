@@ -41,7 +41,7 @@ export default function Skills() {
       const { kind, id } = scopeParts(scope)
       if (kind === "project") return projects.state.kind === "ready" ? (projects.state.data.find((p) => p.id === id)?.name ?? id) : id
       if (kind === "agent") return team.find((a) => a.id === id)?.name ?? t("scope.unknown")
-      return t("agents.global")
+      return t("scope.user")
     }
   }
   return (

@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test"
+import { applyOps, outline, parse, sections, textDiff, toTree, write } from "./index"
+import { markdownOfBlocks } from "./outline"
+
+const DOC = "Intro line\n\n# One\n\nalpha beta\n\n## Sub\n\ngamma\n\n# Two\n\ndelta beta\n"
+const tree = () => toTree(parse(DOC))
+const text = (t: ReturnType<typeof tree>) => markdownOfBlocks(t.content ?? [])
+
+test("sections nest by heading level and start with a preface", () => {
+  expect(sections(tree()).map((s) => [s.id, s.level, s.title])).toEqual([["s0", 0, ""], ["s1", 1, "One"], ["s2", 2, "Sub"], ["s3", 1, "Two"]])
+  const one = sections(tree())[1]!
+  expect(one.end - one.start).toBe(4) // heading, paragraph, sub heading, paragraph
+})
+
+test("outline lists headings with sizes, one section as Markdown, caps, and names valid ids on a miss", () => {
+  expect(outline(tree()).split("\n")).toHaveLength(4)
+  expect(outline(tree(), { section: "s2" })).toBe("## Sub\n\ngamma\n")
+  expect(outline(tree(), { maxChars: 10 })).toContain("cut at 10")
+  expect(() => outline(tree(), { section: "s9" })).toThrow("s0, s1, s2, s3")
+})
+
+const run = (...ops: Parameters<typeof applyOps>[1]) => {
+  const r = applyOps(tree(), ops)
+  return r.ok ? text(r.doc) : r.error
+}
+
+test("replace_section replaces a heading with its nested sections", () => {
+  expect(run({ op: "replace_section", section: "s1", markdown: "# Uno\n\nnovo" })).toBe("Intro line\n\n# Uno\n\nnovo\n\n# Two\n\ndelta beta\n")
+})
+test("insert_after goes after the section's last block", () => {
+  expect(run({ op: "insert_after", section: "s2", markdown: "extra" })).toContain("gamma\n\nextra\n\n# Two")
+})
+test("replace_text needs exactly one match in scope", () => {
+  expect(run({ op: "replace_text", find: "alpha", replace: "ALFA" })).toContain("ALFA beta")
+  expect(run({ op: "replace_text", find: "beta", replace: "x" })).toContain("2 times")
+  expect(run({ op: "replace_text", find: "beta", replace: "x", section: "s3" })).toContain("delta x")
+  expect(run({ op: "replace_text", find: "nope", replace: "x" })).toContain("not found")
+})
+test("append adds blocks at the end and fills an empty document", () => {
+  expect(run({ op: "append", markdown: "# Three" })).toEndWith("delta beta\n\n# Three\n")
+  const r = applyOps(toTree(parse("")), [{ op: "append", markdown: "hello" }])
+  expect(r.ok && text(r.doc)).toBe("hello\n")
+})
+test("a failing op fails the batch and leaves the input alone", () => {
+  const input = tree()
+  const before = JSON.stringify(input)
+  expect(applyOps(input, [{ op: "append", markdown: "x" }, { op: "replace_section", section: "s9", markdown: "y" }].map((o) => o as never)).ok).toBe(false)
+  expect(JSON.stringify(input)).toBe(before)
+})
+
+test("textDiff marks added, removed and unchanged lines", () => {
+  expect(textDiff("a\nb\nc", "a\nx\nc\nd")).toEqual([
+    { kind: "same", text: "a" }, { kind: "del", text: "b" }, { kind: "add", text: "x" }, { kind: "same", text: "c" }, { kind: "add", text: "d" }
+  ])
+  expect(textDiff("", "a")).toEqual([{ kind: "add", text: "a" }])
+  expect(textDiff("same", "same")).toEqual([{ kind: "same", text: "same" }])
+})

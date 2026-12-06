@@ -1,0 +1,81 @@
+// The live socket end to end through the real app (AppLive): two real sockets of the real client converge, an unknown
+// artifact is a 404 before any upgrade. Its own server and data folder.
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { joinRoom, type LiveBridge } from "../../../../packages/client/src/live.ts"
+import { BunHttpServer } from "@effect/platform-bun"
+import { SESSION_HEADER } from "@zorel/contracts/session"
+import { Cause, Effect, Fiber, Layer, Stream } from "effect"
+import { HttpRouter } from "effect/http"
+import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Actor } from "../access.ts"
+import { Accounts } from "../accounts.ts"
+import { Audit } from "../audit.ts"
+import { BrowserService } from "../browser.ts"
+import { DataDir, DbPath } from "../chat.ts"
+import { Store } from "../db.ts"
+import { Engines } from "../engines.ts"
+import { AppLive, SESSION } from "../main.ts"
+import { freePort } from "../preview.ts"
+import { Pricing } from "../pricing.ts"
+import { Runtime } from "../runtime.ts"
+import { Secrets } from "../secrets.ts"
+import { Tools } from "../tools.ts"
+import { Workspace } from "../workspace.ts"
+
+const port = await freePort()
+const base = `http://localhost:${port}`
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-live-routes-")))
+let stop = () => Promise.resolve()
+
+beforeAll(async () => {
+  const store = Store.layer(":memory:")
+  const secrets = Layer.provideMerge(Secrets.memory(), store)
+  const core = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(Layer.succeed(Engines, { run: () => Stream.empty } as never), Tools.layer), secrets), DataDir.layer(dir), DbPath.layer(":memory:"))
+  const services = Layer.mergeAll(Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed({}), Audit.layer, BrowserService.layer), core)), Actor.local)
+  const server = AppLive().pipe(HttpRouter.serve, Layer.provide(services), Layer.provide(BunHttpServer.layer({ port })))
+  let failed = ""
+  const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
+  stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
+  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/artifacts`, { headers: { [SESSION_HEADER]: SESSION } }).catch(() => null)); i++) await Bun.sleep(20)
+  if (failed) throw new Error(failed)
+}, 20_000)
+afterAll(async () => {
+  await stop()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const api = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, { ...init, headers: { [SESSION_HEADER]: SESSION, ...init.headers } })
+
+// The client's bridge over a Bun WebSocket (it takes the session header; a browser sends the cookie instead).
+const bridge: LiveBridge = {
+  open: (path, onEvent) => {
+    const ws = new WebSocket(`ws://localhost:${port}${path}`, { headers: { [SESSION_HEADER]: SESSION } } as never)
+    ws.binaryType = "arraybuffer"
+    ws.onopen = () => onEvent({ kind: "open" })
+    ws.onmessage = ({ data }) => onEvent({ kind: "binary", bytes: new Uint8Array(data as ArrayBuffer) })
+    ws.onclose = (e) => onEvent({ kind: "close", code: e.code })
+    return { send: (b) => ws.send(b as Uint8Array<ArrayBuffer>), close: () => ws.close() }
+  }
+}
+const until = async (ok: () => boolean, what: string) => {
+  for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(10)
+  expect(ok(), what).toBe(true)
+}
+
+test("two sockets of one artifact converge over the real route; an unknown artifact is a 404", async () => {
+  expect((await api("/api/live/nope")).status).toBe(404)
+  const made = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "document", title: "Plano" }) })
+  const { id } = (await made.json()) as { id: string }
+  const open = () => joinRoom(id, { open: (_p, e) => bridge.open(`/api/live/${id}`, e) })
+  const a = open()
+  const b = open()
+  await until(() => a.status() === "open" && b.status() === "open" && a.writable() && b.writable(), "both open and writable")
+  a.doc.getText("t").insert(0, "hello")
+  await until(() => b.doc.getText("t").toString() === "hello", "b gets the text")
+  b.doc.getText("t").insert(5, "!")
+  await until(() => a.doc.getText("t").toString() === "hello!", "a gets the answer")
+  a.destroy()
+  b.destroy()
+})

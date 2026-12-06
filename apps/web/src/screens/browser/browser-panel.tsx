@@ -38,7 +38,7 @@ interface BrowserPanelProps {
   chatId: string
   /** An agent's name by id (null: the assistant). */
   agentName: (id: string | null) => string
-  agentColor?: (id: string | null) => { color?: string | null; position: number }
+  agentColor?: (id: string | null) => { name: string; color?: string | null; position: number }
   /** Open a page in a new tab without taking the browser from the agents (a server, a Run); `seq` makes each ask new. */
   open?: { url: string; seq: number } | null
   /** An agent's browser asked for from a reply's card ("Take over", full screen). */
@@ -186,7 +186,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             return (
               <button key={owner} className="pn-browser-card" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
                 <span className="pn-browser-card-head">
-                  {!isYours(owner) && <AgentFace color={look?.color} position={look?.position ?? 0} size={20} />}
+                  {!isYours(owner) && <AgentFace name={look?.name} color={look?.color} position={look?.position ?? 0} size={20} />}
                   <strong className="pn-truncate pn-grow">{ownerLabel(owner)}</strong>
                   <span className="pn-muted">{t("browser.tabCount", { count: mine.length })}</span>
                 </span>
@@ -214,7 +214,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <span>{t("browser.otherHolds")}</span>
     ) : act ? (
       <span className="pn-line-flex">
-        {act.done ? <AgentFace color={agentColor?.(act.agentId)?.color} position={agentColor?.(act.agentId)?.position ?? 0} size={16} /> : <span className="zr-spinner" role="status" aria-label={t("common.loading")} />}
+        {act.done ? <AgentFace name={agentColor?.(act.agentId)?.name} color={agentColor?.(act.agentId)?.color} position={agentColor?.(act.agentId)?.position ?? 0} size={16} /> : <span className="zr-spinner" role="status" aria-label={t("common.loading")} />}
         <span className="pn-truncate">{doing}</span>
       </span>
     ) : !mayControl ? (

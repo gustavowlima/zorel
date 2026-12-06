@@ -33,7 +33,7 @@ export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentI
   return (
     <aside className="chat-drawer chat-slide" aria-label={agent.name}>
       <header>
-        <AgentFace color={tone.color} position={tone.position} size={36} />
+        <AgentFace name={tone.name} color={tone.color} position={tone.position} size={36} />
         <div>
           <h2>{agent.name}</h2>
           <p className="chat-small chat-tone-muted">{i === 0 ? `${t("team.lead")} · ${line}` : line}</p>

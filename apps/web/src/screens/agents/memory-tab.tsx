@@ -40,10 +40,11 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
   const live = all.filter((m) => m.state === "active")
   const count = (scope: string) => live.filter((m) => m.scope === scope && m.kind === "fact").length
   const own = `agent:${agent.id}`
-  const project = projects.state.kind === "ready" ? projects.state.data.find((p) => p.id === agent.projectId) : undefined
+  // The projects it was added to (spec 041): their memory reaches it in their chats.
+  const homes = projects.state.kind === "ready" ? projects.state.data.filter((p) => p.agentIds.includes(agent.id)) : []
   const places = [
     { scope: "user", title: t("memory.aboutYou"), hint: t("agent.mem.seenByAll") },
-    ...(project ? [{ scope: `project:${project.id}`, title: project.name, hint: t("agent.mem.seenByProject", { name: project.name }) }] : [])
+    ...homes.map((p) => ({ scope: `project:${p.id}`, title: p.name, hint: t("agent.mem.seenByProject", { name: p.name }) }))
   ]
   const memoryLink = (scope: string) => `/memory?owner=${encodeURIComponent(scope)}`
 
@@ -79,7 +80,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
 
   const skills = live.filter((m) => m.kind === "skill")
   const ownSkills = skills.filter((m) => m.scope === own)
-  const shared = skills.filter((m) => m.scope === "user" || m.scope === (agent.projectId ? `project:${agent.projectId}` : ""))
+  const shared = skills.filter((m) => m.scope === "user" || homes.some((p) => m.scope === `project:${p.id}`))
   const fileList: FileSkill[] = files.state.kind === "ready" ? enabledFiles(files.state.data) : []
   const seen = (ids: readonly string[] | undefined) => Number(sees(ids ?? [], agent.id))
   const total = ownSkills.length + shared.length + fileList.length
@@ -119,7 +120,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
       </Section>
       <Section
         title={t("agent.skillsTab.title")}
-        note={t("agent.skillsTab.inUse", { n: inUse, total })}
+        {...(total > 0 ? { note: t("agent.skillsTab.inUse", { n: inUse, total }) } : {})}
         action={<Link to="/settings" className="zr-button zr-button-ghost zr-size-sm"><Plus size={14} aria-hidden />{t("skills.new")}</Link>}
       >
         {failed && (
@@ -144,7 +145,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
         {shared.length > 0 && (
           <>
             <h3 className="ag-section-title">{t("agent.skillsTab.shared")}</h3>
-            <ul className="ag-list">{shared.map((m) => skillRow(m.id, m.title, firstLine(m.text), m.agents ?? [], skillAct(agent.id, m.agents ?? [], team, m.scope), (agents) => ({ kind: "memory", id: m.id, agents })))}</ul>
+            <ul className="ag-list">{shared.map((m) => skillRow(m.id, m.title, firstLine(m.text), m.agents ?? [], skillAct(agent.id, m.agents ?? [], team), (agents) => ({ kind: "memory", id: m.id, agents })))}</ul>
           </>
         )}
         <Loaded resource={files.state} reload={files.reload}>
@@ -152,7 +153,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
             fileList.length === 0 ? null : (
               <>
                 <h3 className="ag-section-title">{t("agent.skillsTab.machine")}</h3>
-                <ul className="ag-list">{fileList.map((f) => skillRow(f.path, f.name, f.description, f.agents ?? [], skillAct(agent.id, f.agents ?? [], team, null), (agents) => ({ kind: "file", path: f.path, agents })))}</ul>
+                <ul className="ag-list">{fileList.map((f) => skillRow(f.path, f.name, f.description, f.agents ?? [], skillAct(agent.id, f.agents ?? [], team), (agents) => ({ kind: "file", path: f.path, agents })))}</ul>
               </>
             )
           }
@@ -167,7 +168,7 @@ export function MemoryTab({ agent, team, chats }: { agent: Agent; team: readonly
           )
         )}
         {(shared.length > 0 || fileList.length > 0) && <p className="ag-hint">{t("agent.skillsTab.limitsNote", { name: agent.name })}</p>}
-        <div className="ag-settings"><div className="ag-notice"><strong>{t("agent.skillsTab.nativeTitle")}</strong><span>{t("agent.skillsTab.nativeBody")}</span></div></div>
+        <p className="ag-hint"><strong>{t("agent.skillsTab.nativeTitle")}.</strong> {t("agent.skillsTab.nativeBody")}</p>
       </Section>
     </div>
   )

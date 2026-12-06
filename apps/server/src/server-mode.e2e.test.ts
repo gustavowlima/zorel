@@ -19,6 +19,7 @@ import { Store } from "./db.ts"
 import { Engines } from "./engines.ts"
 import { AppLive } from "./main.ts"
 import { Pricing } from "./pricing.ts"
+import { freePort } from "./preview.ts"
 import { Runtime } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
 import { serverModeFrom } from "./server-mode.ts"
@@ -27,7 +28,7 @@ import { type ServerIdentity, serverIdentity, verifyDevice } from "./devices.ts"
 import { Tools } from "./tools.ts"
 import { Workspace } from "./workspace.ts"
 
-const port = 4400 + Math.floor(Math.random() * 500)
+const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it
 const base = `http://localhost:${port}`
 const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_LISTEN: `127.0.0.1:${port}` })!
 const dir = mkdtempSync(join(tmpdir(), "zorel-server-"))
@@ -146,7 +147,7 @@ test("what stays a person's own (M3): private chats, projects by membership, per
   const api = async <T>(path: string, h: Record<string, string>, body: unknown, method = "POST") => (await post(path, body, h, method)).json() as Promise<T>
 
   // The owner's agent and private chat: Bia sees neither the chat in the list nor by its id.
-  const agent = await api<{ id: string }>("/api/agents", owner, { projectId: null, name: "Iris", instructions: "", model: "claude-cli/sonnet" })
+  const agent = await api<{ id: string }>("/api/agents", owner, { name: "Iris", instructions: "", model: "claude-cli/sonnet" })
   const mine = await api<{ id: string }>("/api/chats", owner, { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" })
   expect(((await (await get("/api/chats", owner)).json()) as Array<{ id: string }>).some((c) => c.id === mine.id)).toBe(true)
   expect(((await (await get("/api/chats", bia)).json()) as Array<{ id: string }>).some((c) => c.id === mine.id)).toBe(false)
@@ -157,6 +158,7 @@ test("what stays a person's own (M3): private chats, projects by membership, per
 
   // A project: invisible to Bia until an admin adds her.
   const project = await api<{ id: string }>("/api/projects", owner, { name: "Site", brief: "" })
+  await api(`/api/projects/${project.id}`, owner, { agentIds: [agent.id] }, "PATCH") // its crew (spec 041)
   const inProject = await api<{ id: string }>("/api/chats", owner, { projectId: project.id, agentIds: [agent.id], model: "claude-cli/sonnet" })
   expect(((await (await get("/api/projects", bia)).json()) as Array<{ id: string }>).some((p) => p.id === project.id)).toBe(false)
   expect((await get(`/api/chats/${inProject.id}/messages`, bia)).status).toBe(404)

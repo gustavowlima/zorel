@@ -3,13 +3,13 @@ import { MODES, PROJECT_AGENTS_MAX, addable, address, connectorBody, envLines, f
 import type { Agent, AgentTeam, ChatStatus } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent =>
-  ({ id, projectId: null, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over }) as Agent
+  ({ id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over }) as Agent
 const team = (id: string, projectId: string | null, agentIds: string[]): AgentTeam => ({ id, projectId, name: id, handle: id, agentIds, createdAt: 0, updatedAt: 0 })
 
-test("a project's crew is its own agents, then the ones it adds, then its teams' members, once each", () => {
-  const agents = [agent("a", { projectId: "p" }), agent("b", { projectId: "p" }), agent("g"), agent("t"), agent("other", { projectId: "q" }), agent("old", { archivedAt: 1 }), agent("zorel", { builtin: "zorel" })]
-  expect(projectCrew("p", [], agents, [])).toEqual(["a", "b"])
-  expect(projectCrew("p", ["g", "a", "other", "old", "zorel", "gone"], agents, [team("tm", "p", ["t", "g"]), team("elsewhere", "q", ["a"])])).toEqual(["a", "b", "g", "t"])
+test("a project's crew is the ones it adds, then its teams' members, once each (spec 041)", () => {
+  const agents = [agent("a"), agent("g"), agent("t"), agent("old", { archivedAt: 1 }), agent("zorel", { builtin: "installer" })]
+  expect(projectCrew("p", [], agents, [])).toEqual([])
+  expect(projectCrew("p", ["g", "a", "old", "zorel", "gone"], agents, [team("tm", "p", ["t", "g"]), team("elsewhere", "q", ["x"])])).toEqual(["g", "a", "t"])
 })
 
 test("an agent is added once, never past eight, and taken out by its id", () => {
@@ -20,10 +20,10 @@ test("an agent is added once, never past eight, and taken out by its id", () => 
   expect(withoutProjectAgent(["a", "b"], "a")).toEqual(["b"])
 })
 
-test("a deleted agent's id does not take a place, and only a global teammate is addable", () => {
-  const agents = [agent("g1"), agent("mine", { projectId: "p" }), agent("zorel", { builtin: "zorel" })]
-  expect(liveAddedIds(["gone1", "gone2", "g1", "mine", "zorel"], agents)).toEqual(["g1"])
-  expect(addable(agents[1]!)).toBe(false)
+test("a deleted agent's id does not take a place, and any teammate is addable", () => {
+  const agents = [agent("g1"), agent("mine"), agent("zorel", { builtin: "installer" })]
+  expect(liveAddedIds(["gone1", "gone2", "g1", "mine", "zorel"], agents)).toEqual(["g1", "mine"])
+  expect(addable(agents[1]!)).toBe(true)
   expect(addable(agents[2]!)).toBe(false)
 })
 

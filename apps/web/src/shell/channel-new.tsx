@@ -4,7 +4,7 @@ import { t } from "@zorel/i18n"
 import { Button, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
 import { Lock } from "lucide-react"
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { useOpenNewAgent } from "../screens/agents/new-agent/new-agent-host"
 import { engine } from "../engine"
 import { defineMessages } from "../state/messages"
 import { CHAT_MEMBERS_MAX, callable, defaultAnswer, modelFor, projectCrew } from "./crew"
@@ -52,7 +52,7 @@ export function ChannelNewDialog({
   onOpened: (chatId: string) => void
 }) {
   const { agents, teams, chats, projects } = useShell()
-  const navigate = useNavigate()
+  const openNewAgent = useOpenNewAgent()
   const [project, setProject] = useState<string | null>(projectId)
   const [chosen, setChosen] = useState<string[] | undefined>() // undefined: the suggestion for the place
   const [name, setName] = useState("")
@@ -62,9 +62,11 @@ export function ChannelNewDialog({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
 
-  const available = callable(agents, project)
+  // In a project, its crew; a new channel outside one takes any teammate (spec 041).
+  const home = projects.find((p) => p.id === project)
+  const available = callable(agents, home ? projectCrew(home.id, home.agentIds, agents, teams) : null)
   const on = chosen ?? suggested(agents, teams, chats, projects, project)
-  const model = modelFor(agents, on, project)
+  const model = modelFor(agents, on)
   const others = (people ?? []).filter((p) => p.id !== me && holds(p.name, query(search)))
 
   const create = () => {
@@ -105,7 +107,7 @@ export function ChannelNewDialog({
             <div className="sh-empty-card">
               <strong>{m("noAgentsYet")}</strong>
               <span>{t("channel.noAgent")}</span>
-              <Button variant="secondary" size="sm" onPress={() => (onClose(), navigate(project ? `/agents/builder?project=${encodeURIComponent(project)}` : "/agents/builder"))}>{m("makeAgent")}</Button>
+              <Button variant="secondary" size="sm" onPress={() => (onClose(), openNewAgent(project ? { kind: "project", id: project } : null))}>{m("makeAgent")}</Button>
             </div>
           ) : (
             <>

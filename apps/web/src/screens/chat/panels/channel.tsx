@@ -99,9 +99,8 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
         <ul className="pn-rows">
           {agents.map((a) => (
             <li key={a.id} className="pn-row-static">
-              <AgentFace color={a.color} position={agentPosition(ctx, a.id)} size={24} />
+              <AgentFace name={a.name} color={a.color} position={agentPosition(ctx, a.id)} size={24} />
               <span className="pn-grow pn-truncate">{a.name}</span>
-              {a.projectId && projectName(a.projectId) && <span className="pn-muted">{t("channel.panel.fromProject", { name: projectName(a.projectId) ?? "" })}</span>}
             </li>
           ))}
         </ul>
@@ -185,7 +184,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
           const agent = w.agentId
           return (
             <li key={w.path} className="pn-worktree">
-              {agent ? <AgentFace color={ctx.agents.find((a) => a.id === agent)?.color} position={agentPosition(ctx, agent)} size={28} /> : <GitBranch size={16} aria-hidden />}
+              {agent ? <AgentFace name={name} color={ctx.agents.find((a) => a.id === agent)?.color} position={agentPosition(ctx, agent)} size={28} /> : <GitBranch size={16} aria-hidden />}
               <div className="pn-grow pn-stack-tight">
                 <div className="pn-mono pn-truncate">{w.branch}</div>
                 <div className="pn-muted">{line.join(" · ")}</div>

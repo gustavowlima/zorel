@@ -6,6 +6,8 @@ export interface MenuEntry {
   label: string
   danger?: boolean
   disabled?: boolean
+  /** The one in use (the open workspace, the current choice): a check at the row's end. */
+  checked?: boolean
 }
 
 export interface MenuProps {
@@ -22,8 +24,8 @@ export function Menu({ trigger, items, onAction }: MenuProps) {
       <Popover className="zr-popover" placement="bottom end">
         <AriaMenu className="zr-menu" onAction={(key) => onAction(String(key))}>
           {items.map((item) => (
-            <MenuItem key={item.id} id={item.id} isDisabled={item.disabled} className={`zr-menu-item${item.danger ? " zr-danger" : ""}`}>
-              {item.label}
+            <MenuItem key={item.id} id={item.id} isDisabled={item.disabled} className={`zr-menu-item${item.danger ? " zr-danger" : ""}`} data-checked={item.checked || undefined} aria-current={item.checked || undefined}>
+              <span className="zr-menu-label">{item.label}</span>
             </MenuItem>
           ))}
         </AriaMenu>

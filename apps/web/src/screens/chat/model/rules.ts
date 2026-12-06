@@ -1,9 +1,10 @@
 // The chat's own rules (crates/zorel-model trace.rs and steps.rs, screens/chat task.rs, feed.rs and reply.rs): which rows
 // the timeline has, how a reply ended, what the trace chip counts, a teammate's report, a decided request in words.
 // Pure and without React, so each is tested alone.
+import { ASK_TOOL_NAME } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { m } from "../messages"
-import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Step } from "../types"
+import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
 
 const lastIndex = <T>(items: ReadonlyArray<T>, test: (item: T) => boolean): number => {
@@ -17,19 +18,21 @@ const CONTINUES_MS = 5 * 60 * 1000
 /** The tool an agent passes with ("nothing to add"): the contract's PASS_TOOL_NAME. */
 const PASS_TOOL = "zorel_pass"
 
+/** Every reply at work is stopped on a card the person must answer (and none is queued): Stop has nothing to stop, the card is the way on. */
+export const waitsOnCard = (chat: Pick<ChatState, "pending" | "lives" | "approvals">): boolean =>
+  chat.pending === 0 && chat.lives.length > 0 && chat.lives.every((l) => chat.approvals.some((a) => a.turnId === l.turnId))
+
 // ---------- the timeline's rows (feed.rs wanted_rows) ----------
 
 export type Row =
   | { kind: "message"; key: string; index: number }
   | { kind: "note"; key: string; index: number }
   | { kind: "memory"; key: string; id: string }
+  | { kind: "handoff"; key: string; id: string }
   | { kind: "live"; key: string; turnId: string }
   | { kind: "summary"; key: string }
   | { kind: "empty"; key: string }
-  | { kind: "intro"; key: string }
   | { kind: "proposal"; key: string }
-  | { kind: "creating"; key: string }
-  | { kind: "created"; key: string }
 
 interface RowsInput {
   chat: Pick<ChatState, "messages" | "notes" | "lives" | "approvals">
@@ -37,33 +40,65 @@ interface RowsInput {
   /** The chat's summary of its earlier messages (blank: none). */
   summary: string
   memories: ReadonlyArray<Memory>
-  /** The Builder's mode (a conversation with Zorel that creates agents), when on. */
-  builder?: { busy: boolean }
+  /** The tasks handed from this chat (task chats whose parent it is), each placed by when it was created. */
+  handoffs?: ReadonlyArray<HandOff>
+  /** An agent's proposal of new agents waits: its card closes the chat. */
+  proposal?: boolean
 }
+
+/** A task chat handed from this chat: its id and when the hand-off happened. */
+export interface HandOff {
+  id: string
+  createdAt: number
+}
+
+/** The task chats whose parent is `chatId`, as hand-offs (any order). */
+export const handoffsOf = (chats: ReadonlyArray<{ id: string; parentId: string | null; createdAt: number }>, chatId: string): HandOff[] =>
+  chats.filter((c) => c.parentId === chatId).map((c) => ({ id: c.id, createdAt: c.createdAt }))
 
 /** What an agent kept from this chat on its own and did not forget: a fact it saved here (a memory the engine extracted by itself stays on Memory). */
 const keptHere = (memory: Memory, chatId: string): boolean =>
   !!memory.agentId && memory.chatId === chatId && memory.kind === "fact" && memory.origin === "auto" && memory.state !== "forgotten"
 
-/** The Builder's open proposal: its latest `zorel_create_agent` request. */
+/** The open agent proposal: the latest `zorel_create_agent` request (any agent may propose, always through this card). */
 export const proposalOf = (approvals: ReadonlyArray<Approval>): Approval | undefined => findLast(approvals, (a) => a.tool === "zorel_create_agent")
 
-/** Messages, notes and the memories learned here in time order, then the turns that run, then the Builder's cards. */
-export function wantedRows({ chat, chatId, summary, memories, builder }: RowsInput): Row[] {
+/** A memory kept mid-turn goes under the reply that kept it (a reply is stamped when it ends, after the memory). */
+const underReply = (messages: ReadonlyArray<Message>, memory: Memory): number => {
+  const reply = messages.find((m) => m.role === "assistant" && m.agentId === memory.agentId && m.at >= memory.createdAt)
+  return reply ? reply.at + 0.5 : memory.createdAt
+}
+
+/** Messages, notes and the memories learned here in time order, then the turns that run, then the proposal's card. */
+export function wantedRows({ chat, chatId, summary, memories, handoffs = [], proposal }: RowsInput): Row[] {
   const timed: { at: number; row: Row }[] = [
     ...chat.messages.map((message, index) => ({ at: message.at, row: { kind: "message", key: message.id, index } as Row })),
     ...chat.notes.map((note, index) => ({ at: note.at, row: { kind: "note", key: `note-${index}`, index } as Row })),
-    ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: memory.createdAt, row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
+    ...handoffs.map((h) => ({ at: h.createdAt, row: { kind: "handoff", key: `handoff-${h.id}`, id: h.id } as Row })),
+    ...memories.filter((memory) => keptHere(memory, chatId)).map((memory) => ({ at: underReply(chat.messages, memory), row: { kind: "memory", key: `memory-${memory.id}`, id: memory.id } as Row }))
   ]
   timed.sort((a, b) => a.at - b.at)
   const rows: Row[] = [...timed.map((x) => x.row), ...chat.lives.map((live): Row => ({ kind: "live", key: live.turnId, turnId: live.turnId }))]
-  if (builder) {
-    if (rows.length === 0) return [{ kind: "intro", key: "intro" }]
-    const tail = proposalOf(chat.approvals) ? "proposal" : builder.busy ? "creating" : "created"
-    return [...rows, { kind: tail, key: tail } as Row]
-  }
   if (summary.trim()) rows.unshift({ kind: "summary", key: "summary" })
+  if (proposal) rows.push({ kind: "proposal", key: "proposal" })
   return rows.length === 0 ? [{ kind: "empty", key: "empty" }] : rows
+}
+
+/** A message as one plain line: no markdown marks or list dashes, whitespace collapsed, cut at `max` characters. */
+const plainLine = (text: string, max: number): string => {
+  const line = text.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, "").replace(/^\s*[-+]\s+/gm, "").replace(/\s+/g, " ").trim()
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+}
+
+/** The landmarks of a long thread: each question you asked (its text) with the start of the first answer to it. Keyed by the message, which is its row's key. */
+export function turnMarks(messages: ReadonlyArray<Message>): Array<{ id: string; title: string; preview?: string }> {
+  return messages.flatMap((message, i) => {
+    const title = message.role === "user" ? plainLine(message.text, 120) : ""
+    if (title === "") return []
+    const answer = messages.slice(i + 1).find((next) => next.role === "assistant" || next.role === "user")
+    const preview = answer?.role === "assistant" ? plainLine(answer.text, 160) : ""
+    return [preview === "" ? { id: message.id, title } : { id: message.id, title, preview }]
+  })
 }
 
 /** Whether a reply continues the previous one: the same agent answers within five minutes, with no failover move in between. */
@@ -146,6 +181,44 @@ export function lastWords(text: string, max: number): string {
 
 /** The steps that are work in a saved reply (not Zorel's timing rows). */
 export const workOf = (steps: ReadonlyArray<Step>): Step[] => steps.filter((s) => s.tool !== "thought" && s.tool !== "reply")
+
+/** A question's tool (zorel_ask_user): its step is the question and the answer, shown as a card in the reply. Servers name it exactly. */
+export const isAskTool = (tool: string | null | undefined): boolean => tool === ASK_TOOL_NAME
+
+/** A question the agent asked and what the person answered. `answer` is "" for a skipped question (an expired one is kept the same way). */
+export interface Asked {
+  id: string
+  question: string
+  answer: string
+}
+
+/**
+ * The one reading of a question's step, saved (`Step`) or live (`WorkStep`), for both renderers: undefined unless the step is a
+ * finished question with its text (one still waiting is the card above, and an old step without a title has none to show).
+ * A saved step has no id of its own: `id` is the one the caller names for it.
+ */
+export function askedOf(step: Step | WorkStep, id = ""): Asked | undefined {
+  if (!isAskTool(step.tool) || step.status === "running" || step.status === "waiting") return undefined
+  const question = (step.title ?? "").trim()
+  if (question === "") return undefined
+  const answer = step.status !== "ok" ? "" : "output" in step ? step.output : step.result
+  return { id: "id" in step ? step.id : id, question, answer }
+}
+
+export type Cut<S> = { kind: "steps"; steps: S[] } | { kind: "asked"; asked: Asked }
+
+/** A run of steps cut at each answered question: the questions come out on their own (as `asked`), the rest stay runs. `idOf` names a saved step. */
+export function cutAtQuestions<S extends Step | WorkStep>(steps: ReadonlyArray<S>, idOf: (step: S) => string): Cut<S>[] {
+  const parts: Cut<S>[] = []
+  for (const step of steps) {
+    const asked = askedOf(step, idOf(step))
+    const last = parts.at(-1)
+    if (asked) parts.push({ kind: "asked", asked })
+    else if (last?.kind === "steps") last.steps.push(step)
+    else parts.push({ kind: "steps", steps: [step] })
+  }
+  return parts
+}
 
 /** The text a live reply shows: its first `shown` characters (UTF-16 units, as the reducer's step offsets count them). */
 export const shownText = (text: string, shown: number): string => {

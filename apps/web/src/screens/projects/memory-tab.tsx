@@ -18,7 +18,7 @@ export function MemoryTab({ project }: { project: Project }) {
         <h2 className="zr-projects-heading">{m("memoryHead")}</h2>
         <p className="zr-projects-muted">{m("memoryHint")}</p>
         {facts.length === 0 ? (
-          <EmptyState icon={Brain} title={m("memoryEmpty")} />
+          <EmptyState scene="memory" title={m("memoryEmpty")} />
         ) : (
           <div className="zr-card zr-projects-rows">
             {facts.map((f) => (

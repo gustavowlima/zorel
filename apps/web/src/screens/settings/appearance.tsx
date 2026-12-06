@@ -46,7 +46,7 @@ export default function Appearance() {
           control={<div className="zr-swatches">{[null, ...PRESET_ACCENTS].map(swatch)}</div>}
           actions={
             <div className="zr-set-control">
-              <Field label={t("appearance.accent")} value={typed} onChange={setTyped} onBlur={() => typed.trim() !== (accent || DEFAULT_ACCENT) && choose(typed)} onKeyDown={(e) => e.key === "Enter" && choose(typed)} isInvalid={refusal !== null} />
+              <Field label={t("appearance.accent")} hideLabel value={typed} onChange={setTyped} onBlur={() => typed.trim() !== (accent || DEFAULT_ACCENT) && choose(typed)} onKeyDown={(e) => e.key === "Enter" && choose(typed)} isInvalid={refusal !== null} />
               <Button variant="ghost" size="sm" onPress={() => choose("")}>{t("appearance.accentReset")}</Button>
             </div>
           }

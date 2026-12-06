@@ -8,6 +8,7 @@ export type Feature =
   | "updates"
   | "places"
   | "teamPairing"
+  | "phoneLink"
   | "folderPicker"
   | "tray"
   | "notifySettingsPage"

@@ -7,7 +7,7 @@ import { Actor, People } from "./access.ts"
 import { hasOwner, personOf, roleOf, sessionCookie, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
-import { capabilityOf, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
+import { capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
 import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } from "./devices.ts"
 import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
@@ -16,8 +16,8 @@ import { GOOGLE_CALLBACK } from "./google.ts"
 import { CSRF_HEADER, webRoutes } from "./web.ts"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
-// signature), OAuth returns (state-bound), routine webhooks (token-bound) and whether this is a server.
-export const isReturnPath = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/")
+// signature), OAuth returns (state-bound), routine webhooks and public artifact links (token-bound) and whether this is a server.
+export const isReturnPath = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/") || path.startsWith("/api/public/")
 export const openPath = (path: string) => (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || isReturnPath(path)
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
@@ -53,6 +53,7 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const check = yield* Effect.promise(() => signatures(deviceId, req.method, url.pathname + url.search, req.headers, raw))
       if (check === "invalid") return { denied: deny(403, "bad_signature") }
       const kind = deviceKindOf(a.db, deviceId)
+      if (kind === "phone" && phoneCheck(req.method, url.pathname)) return { denied: deny(403, "read_only_on_phone") }
       const capability = capabilityOf(req.method, url.pathname, { body: withBody ? jsonOf(raw) : undefined, deviceId, upgrade })
       const signed = check === "valid"
       if (kind === "phone" && SIGNED_CAPABILITIES.has(capability) && !signed && !isSelfSigned(req.method, url.pathname))

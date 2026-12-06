@@ -1,6 +1,6 @@
 import { setLocale } from "@zorel/i18n"
 import { expect, test } from "vitest"
-import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, needsYou, optionsOf, query, receiptTitle, searchesMessages, unreadDot, waitingOnYou } from "./rules"
+import { approvalTitle, briefRows, contextLine, feedIn, holds, isAskMe, isQuestion, isYours, optionsOf, query, receiptTitle, searchesMessages, unreadDot, waitingOnYou } from "./rules"
 import { agent as makeAgent, approval as makeApproval, task as makeTask } from "./test-support"
 
 setLocale("en")
@@ -45,12 +45,6 @@ test("a question's options are the non-blank strings of its args", () => {
   expect(optionsOf({ args: '{"options":["Yes"," ","No",3]}' })).toEqual(["Yes", "No"])
   expect(optionsOf({ args: "not json" })).toEqual([])
   expect(optionsOf({ args: "{}" })).toEqual([])
-})
-
-test("Zorel's own agent proposals are decided in their chat, not counted", () => {
-  const agents = [makeAgent("z", "z", { builtin: "zorel" }), makeAgent("a", "a", { builtin: null })]
-  const list = [approval({ id: "1", tool: "zorel_create_agent", agentId: "z" }), approval({ id: "2", tool: "zorel_create_agent", agentId: "a" }), approval({ id: "3" })]
-  expect(needsYou(list, agents).map((a) => a.id)).toEqual(["2", "3"])
 })
 
 test("one count: approvals and the tasks in Your turn", () => {

@@ -1,13 +1,13 @@
 import { expect, test } from "vitest"
 import {
-  blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, groupAgents,
-  handleOf, importAgentFile, limitValues, moveItem, moveMember, notLearning, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
+  blankDraft, builderModel, changedFields, directChat, draftChanged, draftPayload, exportAgentFile, fileSlug, freshTarget, gone, placesOf, toggled,
+  handleOf, importAgentFile, moveItem, moveMember, notLearning, parseLimit, skillAct, teamMembers, teamReach, termsPending, toggleMember, usedBy, usedByLabel, withAgent, withoutAgent, sees
 } from "./rules.ts"
 import { chat as makeChat } from "../../shell/test-support"
-import type { Agent, Chat, ModelInfo, ProviderAccount } from "./types.ts"
+import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from "./types.ts"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
-  id, projectId: null, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
+  id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
   failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
@@ -58,11 +58,10 @@ test("members move and toggle without losing the order", () => {
   expect(moveItem(ids, 1, 1)).toEqual(ids)
 })
 
-test("a team holds the teammates in its reach, in its order", () => {
-  const agents = [agent("g"), agent("p1", { projectId: "p1" }), agent("p2", { projectId: "p2" }), agent("z", { builtin: "zorel" }), agent("old", { archivedAt: 1 })]
-  expect(teamReach(agents, "p1").map((a) => a.id)).toEqual(["g", "p1"])
-  expect(teamReach(agents, null).map((a) => a.id)).toEqual(["g"])
-  expect(teamMembers({ agentIds: ["p1", "x", "g"] }, teamReach(agents, "p1"))).toEqual(["p1", "g"])
+test("a team holds any teammate (spec 041), in its order", () => {
+  const agents = [agent("g"), agent("h"), agent("z", { builtin: "installer" }), agent("old", { archivedAt: 1 })]
+  expect(teamReach(agents).map((a) => a.id)).toEqual(["g", "h"])
+  expect(teamMembers({ agentIds: ["h", "x", "g"] }, teamReach(agents))).toEqual(["h", "g"])
 })
 
 test("a skill reads as everyone, nobody or its agents", () => {
@@ -82,17 +81,16 @@ test("a chat learns only when every agent in it does", () => {
 })
 
 test("a skill is used and stopped one agent at a time", () => {
-  const team = [agent("a", { projectId: "p1" }), agent("b", { projectId: "p2" }), agent("c")]
+  const team = [agent("a"), agent("b"), agent("c")]
   expect(sees([], "a") && sees(["a"], "a") && !sees(["a"], "b")).toBe(true)
   expect(withAgent(["a", "gone"], "b", team)).toEqual(["a", "b"])
   expect(withAgent(["a"], "a", team)).toEqual(["a"])
-  expect(withoutAgent(["a", "b"], "a", team, null)).toEqual(["b"])
-  expect(withoutAgent(["a"], "a", team, null)).toBeUndefined()
-  expect(withoutAgent([], "a", team, null)).toEqual(["b", "c"])
-  expect(withoutAgent([], "a", team, "project:p1")).toEqual(["c"])
-  expect(skillAct("b", ["a"], team, null)).toEqual({ kind: "use", agents: ["a", "b"] })
-  expect(skillAct("a", ["a"], team, null)).toEqual({ kind: "edit" })
-  expect(skillAct("a", ["a", "b"], team, null)).toEqual({ kind: "stop", agents: ["b"] })
+  expect(withoutAgent(["a", "b"], "a", team)).toEqual(["b"])
+  expect(withoutAgent(["a"], "a", team)).toBeUndefined()
+  expect(withoutAgent([], "a", team)).toEqual(["b", "c"])
+  expect(skillAct("b", ["a"], team)).toEqual({ kind: "use", agents: ["a", "b"] })
+  expect(skillAct("a", ["a"], team)).toEqual({ kind: "edit" })
+  expect(skillAct("a", ["a", "b"], team)).toEqual({ kind: "stop", agents: ["b"] })
 })
 
 test("handles drop accents and join words", () => {
@@ -106,17 +104,17 @@ test("an export carries the profile and no account, and imports as a create payl
   expect(file.kind).toBe("zorel.agent")
   expect(file.failover).toEqual([{ model: "codex/gpt", accountId: null }])
   expect("accountId" in file || "id" in file).toBe(false)
-  const imported = importAgentFile(JSON.stringify(file), "p1")
-  expect(imported.ok && imported.payload).toMatchObject({ projectId: "p1", name: "Mira", access: "full", memory: "read", effort: "high" })
-  expect(importAgentFile(JSON.stringify(file), null)).toMatchObject({ ok: true, payload: { projectId: null } })
+  const imported = importAgentFile(JSON.stringify(file))
+  expect(imported.ok && imported.payload).toMatchObject({ name: "Mira", access: "full", memory: "read", effort: "high" })
+  expect(imported.ok && "projectId" in imported.payload).toBe(false) // no scope (spec 041)
 })
 
 test("the older kind imports, other kinds are not agents and a choice not held takes the default", () => {
-  expect(importAgentFile(JSON.stringify({ kind: "zero.agent", name: "Old" }), null)).toMatchObject({ ok: true, payload: { name: "Old" } })
-  expect(importAgentFile(JSON.stringify({ kind: "zorel.workspace" }), null)).toEqual({ ok: false, refusal: "not-an-agent" })
-  expect(importAgentFile("[1, 2]", null)).toEqual({ ok: false, refusal: "not-an-agent" })
-  expect(importAgentFile("{not json", null)).toEqual({ ok: false, refusal: "unreadable" })
-  expect(importAgentFile(JSON.stringify({ kind: "zorel.agent", access: "root", effort: "ultra" }), null)).toMatchObject({
+  expect(importAgentFile(JSON.stringify({ kind: "zero.agent", name: "Old" }))).toMatchObject({ ok: true, payload: { name: "Old" } })
+  expect(importAgentFile(JSON.stringify({ kind: "zorel.workspace" }))).toEqual({ ok: false, refusal: "not-an-agent" })
+  expect(importAgentFile("[1, 2]")).toEqual({ ok: false, refusal: "not-an-agent" })
+  expect(importAgentFile("{not json")).toEqual({ ok: false, refusal: "unreadable" })
+  expect(importAgentFile(JSON.stringify({ kind: "zorel.agent", access: "root", effort: "ultra" }))).toMatchObject({
     ok: true, payload: { access: "workspace", effort: null, memory: "ask", knowledge: "read", name: "", failover: [] }
   })
   expect(fileSlug("Revisão Já!")).toBe("revis-o-j")
@@ -134,20 +132,27 @@ test("the draft: a change is told from the saved profile, Zorel sends only its m
   expect(draftChanged({ ...saved, teams: [] }, saved)).toBe(false)
   expect(draftChanged({ ...saved, name: "x" }, saved)).toBe(true)
   expect(draftChanged({ ...saved, teams: ["b", "a"] }, { ...saved, teams: ["a", "b"] })).toBe(false)
-  expect(draftPayload({ ...saved, name: " Ana " }, false).name).toBe("Ana")
-  expect(draftPayload({ ...saved, model: "m/x" }, true)).toEqual({ model: "m/x", accountId: null, effort: null })
+  expect(draftPayload({ ...saved, name: " Ana " }).name).toBe("Ana")
 })
 
-test("a limit select keeps a current value that is none of the steps", () => {
-  expect(limitValues([1, 2], null)).toEqual([null, 1, 2])
-  expect(limitValues([1, 2], 7)).toEqual([null, 1, 2, 7])
+test("a typed token limit is empty (none), a whole number above zero, or invalid", () => {
+  expect(parseLimit("")).toBeNull()
+  expect(parseLimit(" 5000000 ")).toBe(5_000_000)
+  expect([parseLimit("0"), parseLimit("-3"), parseLimit("1.5"), parseLimit("5m")]).toEqual([undefined, undefined, undefined, undefined])
 })
 
-test("the list groups teammates globally first, then by project, and a search narrows them", () => {
-  const agents = [agent("g", { name: "Gus" }), agent("p", { name: "Pia", projectId: "p1" }), agent("z", { builtin: "zorel" }), agent("old", { archivedAt: 5 })]
-  const groups = groupAgents(agents, [{ id: "p1" }, { id: "p2" }], "")
-  expect(groups.map((g) => [g.projectId, g.agents.map((a) => a.id)])).toEqual([[null, ["g"]], ["p1", ["p"]]])
-  expect(groupAgents(agents, [{ id: "p1" }], "pia").map((g) => g.projectId)).toEqual(["p1"])
+test("where an agent works (spec 041): channels outside projects that hold it, projects whose crew holds it", () => {
+  const agents = [agent("a"), agent("b")]
+  const chat = (id: string, agentIds: string[], over: Partial<Chat> = {}) => ({ id, agentIds, projectId: null, parentId: null, ...over }) as Chat
+  const chats = [chat("c1", ["a"]), chat("c2", ["a", "b"]), chat("task", ["a"], { parentId: "c1" }), chat("inP", ["a"], { projectId: "p1" })]
+  const projects = [{ id: "p1", agentIds: ["a"] }, { id: "p2", agentIds: [] }, { id: "p3", agentIds: [] }] as unknown as Project[]
+  const teams = [{ id: "t", projectId: "p3", agentIds: ["a"] }] as unknown as AgentTeam[]
+  const places = placesOf("a", chats, projects, agents, teams)
+  expect([places.channels.map((c) => c.id), places.projects.map((p) => p.id)]).toEqual([["c1", "c2"], ["p1", "p3"]])
+  expect(placesOf("b", [], projects, agents, [])).toEqual({ channels: [], projects: [] })
+  expect(toggled(["a"], "b")).toEqual(["a", "b"])
+  expect(toggled(["a", "b"], "a")).toEqual(["b"])
+  expect(toggled(Array.from({ length: 8 }, (_, i) => `x${i}`), "b")).toBeNull()
 })
 
 test("usedByLabel words each reach", () => {

@@ -44,7 +44,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-// "Connect your calendar" is asked once per session: a module flag, so a test that needs it loads a fresh module.
+// "Connect your calendar" is offered on every visit: each time the screen mounts, the first answer without an account asks again.
 const show = () =>
   render(
     <MemoryRouter initialEntries={["/agenda"]}>
@@ -205,16 +205,22 @@ const showFresh = async () => {
   )
 }
 
-test("with no account the first answer offers to connect, and a failed account says what the calendar said", async () => {
+test("with no account the first answer offers to connect on every visit, and a failed account says what the calendar said", async () => {
   e.list.mockResolvedValue({ account: null, items: [] })
-  await showFresh()
+  show()
   expect(await screen.findByRole("dialog", { name: "Connect your calendar" })).toBeTruthy()
   expect(screen.getByText("Coming soon")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Not now" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   cleanup()
+  // A second visit asks again: dismissing it does not stick for the session.
+  show()
+  expect(await screen.findByRole("dialog", { name: "Connect your calendar" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Not now" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  cleanup()
   e.list.mockResolvedValue({ account: { ...account, error: "token expired" }, items: [] })
-  await showFresh()
+  show()
   expect(await screen.findByText(/Your calendar didn't answer: token expired/)).toBeTruthy()
 })
 

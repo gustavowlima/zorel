@@ -5,7 +5,7 @@
 // as the server's own guard apply: a signature that is wrong is refused; a request that decides for everyone needs the
 // phone's signature (the lock's proof); a browser socket drives only when it was opened signed.
 // Frames match apps/relay/src/protocol.ts.
-import { adminCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
+import { adminCheck, phoneCheck, SIGNED_CAPABILITIES, capabilityOf } from "@zorel/contracts/capabilities"
 import { type RelayRequest, SocketKind, decodeRequest, decodeSocket, encodeResponse, encodeSocket } from "@zorel/contracts/relay-http"
 import { type Channel, acceptClaim, acceptHandshake } from "@zorel/contracts/seal"
 import { clip } from "./pairing.ts"
@@ -186,6 +186,8 @@ export function createBridge(keys: BridgeKeys, now: () => number = Date.now) {
     // whatever the method, the signature or the body.
     const refused = adminCheck(request.method, request.path.split("?")[0] ?? "/", { role: "member" })
     if (refused) return session.channel.seal(json(403, { error: refused }))
+    const readOnly = phoneCheck(request.method, request.path.split("?")[0] ?? "/")
+    if (readOnly) return session.channel.seal(json(403, { error: readOnly }))
     const capability = capabilityOf(request.method, request.path.split("?")[0] ?? "/", { body: bodyJson(request.body), deviceId: session.deviceId })
     if (SIGNED_CAPABILITIES.has(capability) && verdict !== "valid") return session.channel.seal(json(403, { error: "signature_required", capability }))
     return session.channel.seal(await serveRequest(request))

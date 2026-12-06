@@ -26,7 +26,7 @@ interface SectionB {
 
 export const sectionsB: SectionB[] = [
   { id: "team", labelKey: "settings.team", Component: Team, onlyOnTeamServer: true },
-  { id: "phone", labelKey: "settings.phone.title", Component: Phone },
+  { id: "phone", labelKey: "settings.phone.title", Component: Phone, needs: "phoneLink" },
   { id: "connectors", labelKey: "settings.mcp", Component: Connectors },
   { id: "skills", labelKey: "settings.skills", Component: Skills },
   { id: "processes", labelKey: "settings.processes", Component: Processes },

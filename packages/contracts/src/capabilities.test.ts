@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { capabilityOf, isSelfSigned, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities.ts"
+import { capabilityOf, isSelfSigned, phoneCheck, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities.ts"
 import { Api } from "./index.ts"
 
 type Endpoint = { readonly method: string; readonly path: string }
@@ -79,5 +79,20 @@ describe("capabilities", () => {
     expect(isSelfSigned("POST", "/api/approvals/a1")).toBe(false)
     const text = signedRequestText({ deviceId: "d1", method: "patch", path: "/api/agents/a1?x=1", bodySha256: "h", signedAt: 5, nonce: "n" })
     expect(text).toBe("zorel-request\nd1\nPATCH\n/api/agents/a1?x=1\nh\n5\nn")
+  })
+
+  test("a phone reads artifacts and every artifact write is refused for it", () => {
+    const writes: Array<[string, string]> = [
+      ["POST", "/api/artifacts"], ["POST", "/api/artifacts/upload"], ["POST", "/api/artifacts/a1/trash"], ["POST", "/api/artifacts/a1/untrash"],
+      ["DELETE", "/api/artifacts/a1"], ["POST", "/api/artifacts/a1/versions/2/restore"], ["PUT", "/api/artifacts/a1/versions/2/name"],
+      ["POST", "/api/artifacts/a1/versions/2/copy"], ["PUT", "/api/artifacts/a1/share"], ["POST", "/api/artifacts/a1/as-sheet"],
+      ["PUT", "/api/artifacts/a1/chats/c1"], ["POST", "/api/artifacts/a1/links"], ["DELETE", "/api/artifact-links/l1"],
+      ["PUT", "/api/artifact-storage/s3"], ["POST", "/api/artifact-storage/activate"], ["PUT", "/api/artifact-storage/public-links"]
+    ]
+    for (const [method, path] of writes) expect(phoneCheck(method, path)).toBe("read_only_on_phone")
+    for (const path of ["/api/artifacts", "/api/artifacts/a1/bytes", "/api/artifacts/a1/versions"]) expect(phoneCheck("GET", path)).toBeUndefined()
+    for (const method of ["GET", "POST", "PUT"]) expect(phoneCheck(method, "/api/live/a1")).toBe("read_only_on_phone") // the socket can write
+    expect(phoneCheck("POST", "/api/artifactsx")).toBeUndefined()
+    expect(phoneCheck("POST", "/api/chats")).toBeUndefined()
   })
 })

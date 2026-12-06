@@ -6,7 +6,6 @@
 .hm-greeting { flex: 1; min-width: 0; }
 .hm-badge { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); font: inherit; cursor: default; }
 @media (hover: hover) and (pointer: fine) { .hm-badge:hover { color: var(--color-text); } }
-.hm-badge:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-tag); }
 .hm-badge i { width: 7px; height: 7px; border-radius: 999px; }
 .hm-badge i[data-tone="warning"] { background: var(--color-warning); }
 .hm-badge i[data-tone="accent"] { background: var(--color-accent); }
@@ -36,7 +35,6 @@
 .hm-rows > * + *::before { content: ""; position: absolute; top: 0; left: 60px; right: 16px; height: 1px; background: var(--color-border); }
 .hm-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: default; transition: background 150ms ease; }
 @media (hover: hover) and (pointer: fine) { .hm-row:not(:disabled):hover { background: var(--color-bg-hover); } }
-.hm-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .hm-row > svg { flex: none; color: var(--color-text-dim); }
 .hm-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .hm-row-title { font-size: var(--text-body); line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -53,7 +51,6 @@
 .hm-brief > * + *::before { left: 38px; right: 14px; }
 .hm-br { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: var(--text-body-xs); text-align: left; cursor: default; transition: background 150ms ease; }
 @media (hover: hover) and (pointer: fine) { .hm-br:not(:disabled):hover { background: var(--color-bg-hover); } }
-.hm-br:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .hm-br-text { flex: 1; min-width: 0; }
 .hm-br-text b { font-weight: 500; color: var(--color-text); }
 .hm-br-next { color: var(--color-text-muted); }

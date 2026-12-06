@@ -1,5 +1,5 @@
 import { folderAllowed, FolderRoots, listFolders, sameFolder } from "../folders.ts"
-import { Api, GitFailed, WorkspaceInvalid } from "@zorel/contracts"
+import { Api, GitFailed, isTeammate, WorkspaceInvalid } from "@zorel/contracts"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { DataDir } from "../chat.ts"
@@ -66,11 +66,11 @@ export const Projects = HttpApiBuilder.group(Api, "projects", (h) =>
       .handle("update", ({ params, payload }) =>
         Effect.gen(function* () {
           const before = yield* store.project(params.id)
-          // Who joins its chats must be in reach of them: global, or of this project (agents and teams alike).
-          const near = (x: { projectId: string | null } | undefined) => !!x && (x.projectId === null || x.projectId === params.id)
-          const inReach = (ids: ReadonlyArray<string> | undefined, all: ReadonlyArray<{ id: string; projectId: string | null }>) => (ids ?? []).every((id) => near(all.find((x) => x.id === id)))
-          if (payload.agentIds?.length && !inReach(payload.agentIds, yield* store.agents())) return yield* notFound()
-          if (payload.teamIds?.length && !inReach(payload.teamIds, yield* store.teams())) return yield* notFound()
+          // Its crew (spec 041): any teammate can be added; a team must be global or this project's.
+          const agents = yield* store.agents()
+          if (!(payload.agentIds ?? []).every((id) => agents.some((a) => a.id === id && isTeammate(a)))) return yield* notFound()
+          const teams = yield* store.teams()
+          if (!(payload.teamIds ?? []).every((id) => teams.some((t) => t.id === id && (t.projectId === null || t.projectId === params.id)))) return yield* notFound()
           yield* folderChoice(payload, before?.path)
           const after = yield* Effect.flatMap(withPath(payload), (p) => found(store.updateProject(params.id, p)))
           if (before) yield* audit.record(Actions.projectUpdated, { target: after, ...changed(before, after, ["name", "brief", "path", "agentIds", "teamIds", "sharedBrowser"]) })

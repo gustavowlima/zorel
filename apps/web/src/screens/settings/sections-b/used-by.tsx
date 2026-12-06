@@ -87,7 +87,7 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
             {shown.map(({ id, agent, position }) => (
               <SettingRow
                 key={id}
-                lead={agent ? <AgentFace color={agent.color} position={position} size={24} /> : <span style={{ width: 24 }} />}
+                lead={agent ? <AgentFace name={agent.name} color={agent.color} position={position} size={24} /> : <span style={{ width: 24 }} />}
                 title={agent ? agent.name : t("usedBy.removedAgent")}
                 hint={agent ? (agent.archivedAt ? t("usedBy.archived") : agent.title) : t("usedBy.removed")}
                 control={

@@ -83,10 +83,12 @@ test("memories: the same fact in other small words confirms the existing one; an
       expect(yield* add("The API runs on port 8081")).toBeDefined()
       expect(yield* add("The user uses Neovim as their editor", "user", { owner: "bob" })).toBeDefined()
       expect(yield* add("API runs on port 8080", "project:q")).toBeDefined()
-      // A forgotten fact is not "the same" as a new one.
+      // Forgotten, then said again in other words: the same fact, so automatic learning doesn't bring it back.
+      // A different fact is still learned.
       const old = (yield* add("Likes emojis", "user"))!
       yield* r.updateMemory(old.id, { state: "forgotten" })
-      expect(yield* add("Likes the emojis", "user")).toBeDefined()
+      expect(yield* add("Likes the emojis", "user")).toBeUndefined()
+      expect(yield* add("Likes emoji stickers", "user")).toBeDefined()
       expect(canonical("The user uses Neovim as their editor")).toBe(canonical("Uses Neovim as the editor"))
     })
   ))
@@ -114,15 +116,15 @@ test("chats: members in order, and cascade when the project is deleted", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
       const p = yield* r.createProject({ name: "P", brief: "" })
-      const a = yield* r.createAgent({ projectId: p.id, name: "Dev", instructions: "", model: "x/y" })
-      const b = yield* r.createAgent({ projectId: p.id, name: "Rev", instructions: "", model: "x/y" })
+      const a = yield* r.createAgent({ name: "Dev", instructions: "", model: "x/y" })
+      const b = yield* r.createAgent({ name: "Rev", instructions: "", model: "x/y" })
       const c = yield* r.createChat({ projectId: p.id, agentIds: [b.id, a.id, b.id], model: "x/y" })
       expect(c.agentIds).toEqual([b.id, a.id])
       yield* r.addMessage({ chatId: c.id, role: "user", agentId: null, text: "hi", model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
       expect((yield* r.messages(c.id)).map((m) => m.text)).toEqual(["hi"])
       yield* r.removeProject(p.id)
       expect(yield* r.chat(c.id)).toBeUndefined()
-      expect(yield* r.agents()).toEqual([])
+      expect((yield* r.agents()).length).toBe(2) // agents belong to the workspace (spec 041): they stay
     })
   ))
 
@@ -200,7 +202,7 @@ test("a memory about the person only reaches its owner; a project's, the project
 test("agent versions: one per real change, with who made it; deleting the agent drops them", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const a = yield* r.createAgent({ projectId: null, name: "Dev", instructions: "v1", model: "x/y" })
+      const a = yield* r.createAgent({ name: "Dev", instructions: "v1", model: "x/y" })
       yield* r.updateAgent(a.id, { instructions: "v2" }, "Lead")
       yield* r.updateAgent(a.id, { instructions: "v2" }) // no change: no version
       yield* r.updateAgent(a.id, { access: "ask" })
@@ -604,7 +606,7 @@ test("recall by meaning: a fact sharing no word with the question comes back, ne
 test("routine runs (spec 012): old finished runs go, the newest 50 of each routine and unfinished ones stay", () =>
   run(":memory:", (store) =>
     Effect.gen(function* () {
-      const agent = yield* store.createAgent({ projectId: null, name: "Keeper", instructions: "", model: "a/m" })
+      const agent = yield* store.createAgent({ name: "Keeper", instructions: "", model: "a/m" })
       const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: "a/m" })
       const r = yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: "R", prompt: "p", cron: null, token: null, nextRunAt: null, watch: null })
       expect(r).toMatchObject({ onDayStart: false, lookFirst: false, delivery: { channels: ["notify"] }, tell: "something", urgent: false })
@@ -661,7 +663,7 @@ test("approvals: plain words and the preview are kept with the card; an unanswer
 test("chats: the preview says who wrote it, an agent's reply or the person (null)", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const ana = yield* r.createAgent({ projectId: null, name: "Ana", instructions: "", model: "x/y" })
+      const ana = yield* r.createAgent({ name: "Ana", instructions: "", model: "x/y" })
       const c = yield* r.createChat({ projectId: null, agentIds: [ana.id], model: "x/y" })
       expect((yield* r.chat(c.id))!.previewAgentId).toBeNull() // nothing written yet
       const say = (role: "user" | "assistant", text: string) =>
@@ -692,8 +694,8 @@ test("steps: an edit's line is kept and read back; a step with no line has none"
 test("deleting an agent takes its id out of the agent lists of projects", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const gone = yield* r.createAgent({ projectId: null, name: "Gone", instructions: "x", model: "x/y" })
-      const kept = yield* r.createAgent({ projectId: null, name: "Kept", instructions: "y", model: "x/y" })
+      const gone = yield* r.createAgent({ name: "Gone", instructions: "x", model: "x/y" })
+      const kept = yield* r.createAgent({ name: "Kept", instructions: "y", model: "x/y" })
       const p = yield* r.createProject({ name: "app", brief: "", path: null })
       yield* r.updateProject(p.id, { agentIds: [gone.id, kept.id] })
       yield* r.removeAgent(gone.id)
@@ -706,8 +708,8 @@ test("deleting an agent takes its id out of the agent lists of projects", () =>
 test("tasks: open, reported, closed and reopened; lists filter by chat and project, closed ones page", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const lead = yield* r.createAgent({ projectId: null, name: "Lead", instructions: "x", model: "x/y" })
-      const dev = yield* r.createAgent({ projectId: null, name: "Dev", instructions: "y", model: "x/y" })
+      const lead = yield* r.createAgent({ name: "Lead", instructions: "x", model: "x/y" })
+      const dev = yield* r.createAgent({ name: "Dev", instructions: "y", model: "x/y" })
       const p = yield* r.createProject({ name: "app", brief: "", path: null })
       const other = yield* r.createProject({ name: "other", brief: "", path: null })
       const origin = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
@@ -751,7 +753,7 @@ test("tasks: open, reported, closed and reopened; lists filter by chat and proje
 test("tasks: hidden chats are left out before the limit", () =>
   run(":memory:", (r) =>
     Effect.gen(function* () {
-      const lead = yield* r.createAgent({ projectId: null, name: "Lead", instructions: "x", model: "x/y" })
+      const lead = yield* r.createAgent({ name: "Lead", instructions: "x", model: "x/y" })
       const p = yield* r.createProject({ name: "app", brief: "", path: null })
       const mine = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
       const theirs = yield* r.createChat({ projectId: p.id, agentIds: [lead.id], model: "x/y" })
@@ -795,5 +797,40 @@ test("reads in SQL: a chat's last messages in order, one message by id, the open
       expect((yield* r.openTasks({ chatId: c.id })).map((t) => t.id)).toEqual([t1.id])
       expect((yield* r.openTasks({ id: t1.id })).map((t) => t.taskOf)).toEqual([c.id])
       expect((yield* r.openTasks()).length).toBe(2)
+    })
+  ))
+
+test("a forgotten fact is not learned again from what was said, in its own scope; other scopes learn it as usual", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "forgotten", origin: "manual", chatId: null })
+      // Automatic learning (consolidation, an agent's note), in other words or as pending: refused.
+      expect(yield* r.addMemory({ scope: "user", text: "likes green teas", state: "active", origin: "auto", chatId: null })).toBeUndefined()
+      expect(yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "pending", origin: "auto", chatId: null })).toBeUndefined()
+      // Another scope has no such record: learned as usual.
+      expect(yield* r.addMemory({ scope: "project:other", text: "Likes green tea", state: "active", origin: "auto", chatId: null })).toBeDefined()
+    })
+  ))
+
+test("taught again by the person, a forgotten fact comes back as it was: one row, active", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const old = (yield* r.addMemory({ scope: "user", text: "Likes green tea", state: "forgotten", origin: "auto", chatId: null, reason: "too much" }))!
+      const back = (yield* r.addMemory({ scope: "user", text: "likes green teas", state: "active", origin: "manual", chatId: null }))!
+      expect(back.id).toBe(old.id)
+      expect(back.state).toBe("active")
+      expect(back.reason).toBeNull()
+      const rows = (yield* r.memories()).filter((m) => m.scope === "user" && m.text.toLowerCase().includes("green tea"))
+      expect(rows.map((m) => m.state)).toEqual(["active"])
+    })
+  ))
+
+test("a correction to a fact the person forgot changes nothing: the active fact it would replace stays active", () =>
+  run(":memory:", (r) =>
+    Effect.gen(function* () {
+      const sp = (yield* r.addMemory({ scope: "user", text: "Lives in Sao Paulo", state: "active", origin: "auto", chatId: null }))!
+      yield* r.addMemory({ scope: "user", text: "Lives in Berlin", state: "forgotten", origin: "manual", chatId: null })
+      expect(yield* r.keep({ scope: "user", kind: "fact", text: "Lives in Berlin", origin: "auto", chatId: null, replaces: sp.id })).toBeUndefined()
+      expect((yield* r.memories()).find((m) => m.id === sp.id)?.state).toBe("active")
     })
   ))

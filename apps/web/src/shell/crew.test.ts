@@ -7,15 +7,15 @@ const agent = (id: string, over: Partial<Agent> = {}) => makeAgent(id, id, { mod
 const chat = (id: string, agentIds: string[], at: number) => makeChat(id, id, { agentIds, createdAt: at })
 
 test("only teammates of this place can be called", () => {
-  const agents = [agent("a"), agent("zorel", { builtin: "zorel" }), agent("old", { archivedAt: 1 }), agent("mine", { projectId: "p" }), agent("theirs", { projectId: "q" })]
-  expect(callable(agents, "p").map((a) => a.id)).toEqual(["a", "mine"])
-  expect(callable(agents, null).map((a) => a.id)).toEqual(["a"])
+  const agents = [agent("a"), agent("zorel", { builtin: "installer" }), agent("old", { archivedAt: 1 }), agent("mine"), agent("theirs")]
+  expect(callable(agents, ["mine", "zorel", "old"]).map((a) => a.id)).toEqual(["mine"]) // the place's agents (spec 041)
+  expect(callable(agents, null).map((a) => a.id)).toEqual(["a", "mine", "theirs"])
 })
 
-test("a project's crew: its own agents, the ones it adds, its teams' members, once each", () => {
-  const agents = [agent("own", { projectId: "p" }), agent("g1"), agent("g2"), agent("other", { projectId: "q" })]
-  const teams = [team("t", { projectId: "p", agentIds: ["g2", "own", "other"] })]
-  expect(projectCrew("p", ["g1", "other"], agents, teams)).toEqual(["own", "g1", "g2"])
+test("a project's crew: the ones it adds, then its teams' members, once each", () => {
+  const agents = [agent("g1"), agent("g2"), agent("other"), agent("old", { archivedAt: 1 })]
+  const teams = [team("t", { projectId: "p", agentIds: ["g2", "g1", "old"] }), team("q", { projectId: "q", agentIds: ["other"] })]
+  expect(projectCrew("p", ["g1", "gone"], agents, teams)).toEqual(["g1", "g2"])
 })
 
 test("the agent used last answers a new chat outside a project, and nobody is picked inside one", () => {
@@ -28,9 +28,9 @@ test("the agent used last answers a new chat outside a project, and nobody is pi
 
 test("a new chat takes the first member's model, else the first callable agent's", () => {
   const agents = [agent("a"), agent("b")]
-  expect(modelFor(agents, ["b"], null)).toBe("m-b")
-  expect(modelFor(agents, [], null)).toBe("m-a")
-  expect(modelFor([], [], null)).toBeUndefined()
+  expect(modelFor(agents, ["b"])).toBe("m-b")
+  expect(modelFor(agents, [])).toBe("m-a")
+  expect(modelFor([], [])).toBeUndefined()
 })
 
 import { handleOf, mentions, toJoin } from "./crew"

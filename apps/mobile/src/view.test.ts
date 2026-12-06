@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { type Agent, type Chat, DEFAULT_PERMISSIONS, isPassReply, type Message, type Project, type Task } from "@zorel/contracts"
 import type { Approval, ChatStatus, WorkStep } from "@zorel/contracts/events"
-import { barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, needsYou, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view.ts"
+import { barOf, chipLabel, chipOf, noteItem, rounds, rowTitle, stopOf, whyText, addressed, applyMention, isPicture, projectRows, byNewest, mentionables, mentionAt, skillsFor, skillToken, endingOf, homeFeed, memoryAgent, modelName, noteLine, mayDecide, memberNames, membersOf, mergeMessages, nobodyAnswers, newChatChoices, orderRecent, partOfDay, waitingItems, agentName, splitMine, phrase, previewOf, questionOptions, requestWords, rowState, unechoed, waitingCount, workingNow } from "./view.ts"
 
 const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   id,
@@ -94,9 +94,9 @@ describe("Recentes", () => {
 })
 
 describe("who answers", () => {
-  test("the chat's teammates in its order; archived and Zorel's own agents left out", () => {
+  test("the chat's teammates in its order; archived and built-in agents left out", () => {
     const gone = agent("a3", "Rex", { archivedAt: 5 })
-    const builder = agent("a4", "Builder", { builtin: "zorel" })
+    const builder = agent("a4", "Installer", { builtin: "installer" })
     expect(membersOf({ agentIds: ["a2", "a3", "a1", "a4", "zz"] }, [ana, leo, gone, builder]).map((a) => a.id)).toEqual(["a2", "a1"])
   })
   test("a chat with no agent, or only gone ones, has nobody to answer", () => {
@@ -107,8 +107,7 @@ describe("who answers", () => {
     expect(nobodyAnswers({ agentIds: ["a3", "a1"] }, [ana, gone])).toBe(false)
   })
   test("a new chat offers the agent used last first", () => {
-    const local = agent("a5", "Proj", { projectId: "p1" })
-    expect(newChatChoices([chat("x", 1, { agentIds: ["a1"] }), chat("y", 5, { agentIds: ["a2"] })], [ana, leo, local]).map((a) => a.id)).toEqual(["a2", "a1"])
+    expect(newChatChoices([chat("x", 1, { agentIds: ["a1"] }), chat("y", 5, { agentIds: ["a2"] })], [ana, leo]).map((a) => a.id)).toEqual(["a2", "a1"])
     expect(newChatChoices([], [ana, leo]).map((a) => a.id)).toEqual(["a1", "a2"])
   })
   test("someone other than the lead is named first, once", () => {
@@ -161,11 +160,6 @@ const request = (id: string, over: Partial<Approval> = {}): Approval => ({
 })
 
 describe("Pendências", () => {
-  test("the Agent creator's proposals stay in its conversation; a teammate's proposal waits here", () => {
-    const builder = agent("b", "Criador", { builtin: "zorel" })
-    const list = [request("1"), request("2", { tool: "zorel_create_agent", agentId: "b" }), request("3", { tool: "zorel_create_agent", agentId: "a1" })]
-    expect(needsYou(list, [ana, builder]).map((a) => a.id)).toEqual(["1", "3"])
-  })
   test("what waits lists requests and Sua vez tasks together, newest first", () => {
     const task = { id: "t1", updatedAt: 5 } as unknown as Task
     const items = waitingItems([request("1", { createdAt: 3 }), request("2", { createdAt: 9 })], [task])

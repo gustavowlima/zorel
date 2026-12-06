@@ -2,10 +2,20 @@
 // turn of its own (a turn's tools are fixed when it starts).
 import { splitModel } from "../engines.ts"
 import { canSandbox } from "../engines/claude-sdk.ts"
-import { type AccessAsk, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions.ts"
+import { type AccessAsk, type AccessOutcome, accessChange, REQUEST_ACCESS_TOOL, sitesNote } from "../permissions.ts"
 import { textResult } from "../tools.ts"
+import { watchConnect } from "./connect-watch.ts"
 import { routeCall } from "./connectors.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
+
+/** Why a change the card showed no longer applies, in words for the model. */
+const whyNot = (fresh: AccessOutcome): string =>
+  fresh._tag === "refused" ? fresh.why
+  : fresh._tag === "missing" ? `${fresh.service} was removed.`
+  : "the agent's access moved on while the card waited. Ask again with what you need now."
+
+/** The approval tool when a service is not connected at all: the chat draws it as a Connect card. */
+export const CONNECT_TOOL = "zorel_connect"
 
 const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, unknown>) => {
   const { rt, chat, row, agent, step, finish } = ctx
@@ -14,7 +24,9 @@ const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, u
   const servers = await run(store.mcpServersFor(chat.projectId))
   const ask: AccessAsk = { what: String(args.what ?? ""), level: typeof args.level === "string" ? args.level : undefined, hosts: args.hosts }
   const change = accessChange(agent, ask, servers)
-  if (typeof change === "string") return textResult(change, true)
+  if (change._tag === "refused") return textResult(change.why, true)
+  // Not connected at all: a Connect card (an approval for tool "zorel_connect", summary = the service's name) waits for the person.
+  if (change._tag === "missing") return connectCall(ctx, change.service, String(args.reason ?? ""))
   const title = `${nameOf(agent)} asks to ${change.label}`
   const s = await step(title, name)
   // The card's preview is the text it shows: the reason, and for sites the list the person would be allowing.
@@ -27,9 +39,9 @@ const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, u
   // Applied to the agent as it is now, but only if that is still the change the card showed (its access or its list
   // of sites may have moved while the card waited): a different change must not land under the old words.
   const fresh = accessChange((await run(store.agent(agent.id))) ?? agent, ask, servers)
-  if (typeof fresh === "string" || fresh.label !== change.label) {
+  if (fresh._tag !== "change" || fresh.label !== change.label) {
     await finish(s, "refused")
-    return textResult(typeof fresh === "string" ? `Not changed: ${fresh}` : "Not changed: the agent's access moved on while the card waited. Ask again with what you need now.", true)
+    return textResult(`Not changed: ${whyNot(fresh)}`, true)
   }
   await run(store.updateAgent(agent.id, { permissions: fresh.next, access: fresh.access }))
   await finish(s, "ok", change.label)
@@ -39,6 +51,19 @@ const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, u
   // The sites reach a Claude Code session's sandbox; where there is none they change nothing, and the agent is told so.
   const note = change.sites && sitesNote(change.access, splitModel(row.model).provider, canSandbox())
   return textResult(`Granted: ${change.label}. ${note ? `${note} ` : ""}Zorel starts your next turn as soon as this one ends, with the access in place: end this turn now with one short line, then continue the task there.`)
+}
+
+/** The person connects the service (in Settings) or says not now; either way this turn ends and they ask again once it's there. */
+const connectCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, service: string, reason: string) => {
+  const s = await step(`Connect ${service}`, CONNECT_TOOL)
+  const outcome = await rt.run(rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 100), args: reason.slice(0, 2000), cwd: null }))
+  if (outcome !== "approved") {
+    await finish(s, "refused")
+    return textResult(`The user isn't connecting ${service} now. Don't ask about it again: in one short line, say what you can do without it.`, true)
+  }
+  await finish(s, "ok", service)
+  watchConnect({ rt, chat, row, agent }, service)
+  return textResult(`The user is connecting ${service} in Settings. End this turn now with one short line; Zorel starts your next turn by itself once it's connected, and you continue the task there.`)
 }
 
 export const access: TurnToolModule = { defs: [REQUEST_ACCESS_TOOL], handle: accessCall }

@@ -19,24 +19,28 @@ import { PREVIEW_TOOL } from "../preview.ts"
 import type { OpenTools, RuntimeCore } from "../runtime/core.ts"
 import { ev } from "../runtime/policy.ts"
 import { REMOTE_TOOLS } from "../ssh.ts"
-import { ASK_TOOL, FIND_TOOLS_TOOL, GUIDE_TOOL, KNOWLEDGE_TOOLS, MCP_DEFER_CHARS, MEMORY_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools, ZOREL_TOOLS } from "../team.ts"
+import { ASK_TOOL, FIND_TOOLS_TOOL, KNOWLEDGE_TOOLS, MCP_DEFER_CHARS, MEMORY_TOOL, PASS_TOOL, READ_RESULT_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, SKILL_TOOLS, TASK_BOARD_TOOL, TASK_TOOL, TEAM_TOOLS, USE_TOOL_TOOL, withheldTools } from "../team.ts"
 import { exposedName, NO_TOOLS, type Session, textResult, type ToolDef } from "../tools.ts"
 import { ownedStore } from "../visibility.ts"
 import { access } from "./access.ts"
+import { ARTIFACT_TOOLS, artifacts, focusNote } from "./artifacts.ts"
 import { ask } from "./ask.ts"
 import { browser } from "./browser.ts"
+import { BOARD_TOOLS, boards } from "./boards.ts"
 import { computer, desktopApps } from "./computer.ts"
 import { connectors as connectorTools, readResults, routeCall } from "./connectors.ts"
 import type { McpRoute, TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context.ts"
+import { DOC_TOOLS, docs } from "./docs.ts"
 import { knowledge } from "./knowledge.ts"
 import { memory, skills } from "./memory.ts"
 import { preview } from "./preview.ts"
 import { remote } from "./remote.ts"
 import { routines } from "./routines.ts"
+import { SHEET_TOOLS, sheets } from "./sheets.ts"
 import { tasks } from "./tasks.ts"
-import { guide, team } from "./team.ts"
+import { team } from "./team.ts"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, guide, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, connectorTools, readResults]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, connectorTools, readResults, artifacts, docs, sheets, boards]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -64,8 +68,6 @@ export const makeOpenTools = (rt: RuntimeCore) => {
   const openTools: OpenTools = async (chat, row, agent, keep, onWrite, fixed, onFinished = () => {}, settled = async () => {}) => {
     const routes = new Map<string, McpRoute>()
     const person = await run(rt.personOfTurn(chat.id, row))
-    // Zorel (the built-in teammate) gets ZOREL_TOOLS and nothing else: no connectors, browser, computer or apps.
-    const only = agent?.builtin === "zorel" ? ZOREL_TOOLS : undefined
     const connectors = hub.as(person) // the accounts of whoever asked (spec 030)
     const mem = ownedStore(store, person) // the memory tools hear and keep this person's facts
     // Whose site logins the agent's browser holds: this person's, or the project's when it shares one (spec 014).
@@ -77,15 +79,15 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const mcpDefs: ToolDef[] = [] // the MCP servers' tools: listed, or found on demand when there are many
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
     // The one answer to "may this turn use the tool": what it lists and what it may call both ask it.
-    const allows = (name: string) => !withheld.has(name) && (!only || only.has(name))
+    const allows = (name: string) => !withheld.has(name)
     const step = async (title: string, tool: string, detail = "") => {
       await settled()
       return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running" }).pipe(Effect.tap((s) => rt.publish(chat.id, ev("step-started", { step: s })))))
     }
-    const finish = (s: WorkStep, status: WorkStep["status"], output = "") =>
-      run(store.finishStep(s, { status, output: output.slice(0, 300) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
-    // Zorel never uses connectors: they are not even connected to be listed.
-    for (const s of only ? [] : await run(store.mcpServersFor(chat.projectId))) {
+    // `cap`: the live step's output is cut short (300); a tool whose output is what the chat shows (a question's answer) names its own.
+    const finish = (s: WorkStep, status: WorkStep["status"], output = "", cap = 300) =>
+      run(store.finishStep(s, { status, output: output.slice(0, cap) }).pipe(Effect.tap((done) => rt.publish(chat.id, ev("step-finished", { step: done }))), Effect.tap((done) => Effect.sync(() => onFinished(done)))))
+    for (const s of await run(store.mcpServersFor(chat.projectId))) {
       const listed = await connectors.tools(s).catch(async (e: unknown) => {
         const msg = `Didn't connect: ${e instanceof Error ? e.message : e}`
         keep({ tool: s.name, args: "", status: "error", result: msg })
@@ -118,8 +120,13 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     // Each tool's description costs tokens in every session: the ones that only read something are offered once
     // there is something to read (memories past the prompt's budget, a page, a skill); writing ones stay.
     const useless = await run(idleTools(rt, chat, agent, mem))
-    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(only ? [GUIDE_TOOL] : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
+    for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    // Artifacts (spec 044): read and edit documents, sheets and boards live, with the agent shown as present.
+    // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.
+    const focus = row.artifactContext ?? undefined // kept on the turn: a failover attempt or a retry has it too
+    for (const t of ARTIFACT_TOOLS) defs.push({ name: t.name, description: focus ? `${t.description} ${focusNote(focus)}` : t.description, inputSchema: t.inputSchema })
+    for (const t of [...DOC_TOOLS, ...SHEET_TOOLS, ...BOARD_TOOLS]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     defs.splice(0, defs.length, ...defs.filter((d) => allows(d.name)))
     if (!defs.length) {
       fixed?.update(NO_TOOLS)
@@ -130,19 +137,18 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const pagesRead = rt.pagesReadBy.get(chat.id) ?? new Map<string, number>()
     rt.pagesReadBy.set(chat.id, pagesRead)
     const call: Session["call"] = async (name, args) => {
-      if (!allows(name))
-        return only && !only.has(name)
-          ? textResult(`Zorel doesn't use ${name}: it only builds and tunes the team. Suggest the teammate who fits.`, true)
-          : textResult(`You don't have ${name}: the user turned it off for you.`, true)
+      if (!allows(name)) return textResult(`You don't have ${name}: the user turned it off for you.`, true)
       return (HANDLERS[name] ?? routeCall)(ctx, name, args)
     }
-    const ctx: TurnToolCtx = { rt, chat, row, agent, person, only, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call }
+    const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call }
+    // The turn is over: the live rooms the agent held let go. A failure is logged, never thrown into the close.
+    const release = () => void rt.artifactPorts.current?.finishTurn(row.id).catch((e: unknown) => console.warn("artifact holds not released for turn", row.id, e))
     if (fixed) {
       fixed.update({ tools: defs, call })
-      return { tools: { url: fixed.url, defs, call } as TurnTools, close: () => fixed.update(NO_TOOLS) }
+      return { tools: { url: fixed.url, defs, call } as TurnTools, close: () => { fixed.update(NO_TOOLS); release() } }
     }
     const session = gateway.open({ tools: defs, call })
-    return { tools: { url: session.url, defs, call } as TurnTools, close: () => session.close() }
+    return { tools: { url: session.url, defs, call } as TurnTools, close: () => { session.close(); release() } }
   }
   return openTools
 }

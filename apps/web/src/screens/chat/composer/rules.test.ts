@@ -76,11 +76,11 @@ test("named agents and teams join once", () => {
   expect(toJoin("@nova and @reviewers, @atlas", ["a1"], agents, teams)).toEqual(["n1", "r1"])
 })
 
-const agent = (id: string, over: Partial<MentionAgent> = {}): MentionAgent => ({ id, name: id, model: "claude-cli/sonnet", projectId: null, ...over })
+const agent = (id: string, over: Partial<MentionAgent> = {}): MentionAgent => ({ id, name: id, model: "claude-cli/sonnet", ...over })
 
-test("zorel, archived agents and other projects' agents are not callable", () => {
-  const all = [agent("ana"), agent("zorel", { builtin: "zorel" }), agent("old", { archivedAt: 1 }), agent("p1", { projectId: "p" }), agent("p2", { projectId: "q" })]
-  expect(callable(all, "p").map((a) => a.id)).toEqual(["ana", "p1"])
+test("zorel, archived agents and agents not placed here are not callable", () => {
+  const all = [agent("ana"), agent("zorel", { builtin: "installer" }), agent("old", { archivedAt: 1 }), agent("in", { placed: true }), agent("out", { placed: false })]
+  expect(callable(all).map((a) => a.id)).toEqual(["ana", "in"])
 })
 
 test("joining adds the named agents after the members and a chat holds eight", () => {

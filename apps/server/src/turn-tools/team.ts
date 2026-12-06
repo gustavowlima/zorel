@@ -1,42 +1,36 @@
-// The team (team.ts): reading is free; creating or changing an agent is always a proposal the person approves. And
-// Zorel's own guide (zorel_guide), Zorel's only.
-import type { Agent } from "@zorel/contracts"
+// The team (team.ts): reading is free; creating or changing an agent is always a proposal the person approves.
+import { type Agent, isTeammate } from "@zorel/contracts"
 import type { AgentOverride, ProposalOf } from "@zorel/contracts/events"
 import { Actions, changed } from "../audit.ts"
 import { answerSetting } from "../chat-model.ts"
 import { handleOf } from "../context.ts"
 import { cardText, TOO_LARGE } from "../engines/policy.ts"
-import { createInputs, findAgent, GUIDE_TOOL, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, visibleTo, withOverride } from "../team.ts"
+import { createInputs, findAgent, listText, narrower, proposalText, readText, TEAM_TOOLS, updateInput, withOverride } from "../team.ts"
 import { textResult } from "../tools.ts"
-import ZOREL_GUIDE from "../zorel-guide.md" with { type: "text" }
-import { routeCall } from "./connectors.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
 const teamCall = async ({ rt, chat, row, agent, keep, step, finish, onWrite }: TurnToolCtx, name: string, args: Record<string, unknown>) => {
   const { store, run, audit, statuses, waitFor, turnAccess, nameOf } = rt
   const all = await run(store.agents())
-  const visible = visibleTo(all, chat.projectId)
-  // The Builder (Zorel's own) does no work itself: what it proposes is capped at workspace, not at its own "ask";
-  // and never above its own: a chat set wider lets it work there, not hand that level to the agents it creates.
+  const visible = all.filter(isTeammate) // the whole workspace's team
+  // What it proposes is never above its own access: a chat set wider lets it work there, not hand that level on.
   const callerSetting = answerSetting(chat, agent ?? chat)
-  const caller = { model: callerSetting.model, effort: callerSetting.effort, access: agent?.builtin === "zorel" ? ("workspace" as const) : narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
+  const caller = { model: callerSetting.model, effort: callerSetting.effort, access: narrower(turnAccess(agent, row), agent?.access ?? "workspace") }
   const working = (id: string) => [...statuses.values()].some((st) => st.agentId === id && (st.state === "running" || st.state === "waiting"))
   if (name === "zorel_list_agents") return textResult(listText(visible, working, (id) => chat.agentIds.includes(id)))
   const target = name === "zorel_create_agent" ? undefined : findAgent(visible, args.agent)
   if (name !== "zorel_create_agent" && !target) return textResult(`No agent "${String(args.agent ?? "")}" here. Call zorel_list_agents.`, true)
   if (name === "zorel_read_agent") return textResult(readText(target!))
   // Create or update: check, show the proposal card, write only on the person's OK.
-  // `of`: the same proposal as data (the web words its title and fills the Builder's panel from it); `names`: who
+  // `of`: the same proposal as data (the web words its title and fills the card's form from it); `names`: who
   // it's about, as the step's detail.
   let proposal: { title: string; text: string; fields: Record<string, unknown>; of: ProposalOf; names: string; apply: (overrides: ReadonlyArray<AgentOverride>) => Promise<Agent[]> }
   try {
     if (name === "zorel_create_agent") {
-      const inputs = createInputs(args, caller, chat.projectId, await run(store.mcpServersFor(chat.projectId)))
+      const inputs = createInputs(args, caller, await run(store.mcpServersFor(chat.projectId)))
       // On the card: the profile, what it may reach, its first task and why (the preview reads these lines).
       const fieldsOf = ({ permissions, notes, ...input }: (typeof inputs)[number]) => ({
         ...input,
-        projectId: undefined,
-        scope: input.projectId ? "project" : "global",
         web: permissions.web,
         browser: permissions.browser,
         connectors: notes.connectors || undefined,
@@ -49,16 +43,20 @@ const teamCall = async ({ rt, chat, row, agent, keep, step, finish, onWrite }: T
         fields: {},
         of: {
           kind: "create",
-          agents: inputs.map((i) => ({ name: i.name, title: i.title, description: i.description, instructions: i.instructions, model: i.model, access: i.access, permissions: i.permissions, scope: i.projectId ? "project" : "global", reason: i.notes.reason }))
+          agents: inputs.map((i) => ({ name: i.name, title: i.title, description: i.description, instructions: i.instructions, model: i.model, access: i.access, permissions: i.permissions, reason: i.notes.reason }))
         },
         names: inputs.map((i) => i.name).join(", "),
-        // What the person set in the builder's panel (its AI, its powers) goes in as each agent is created.
+        // What the person set on the card (its AI, its powers) goes in as each agent is created.
         apply: async (overrides) => {
           const made: Agent[] = []
           for (const [i, proposed] of inputs.entries()) {
             const { notes: _notes, ...input } = withOverride(proposed, overrides[i])
             made.push(await run(store.createAgent(input, nameOf(agent))))
           }
+          // Spec 041/042: they join the place they were proposed in: the project's crew, else this channel.
+          const project = chat.projectId ? await run(store.project(chat.projectId)) : undefined
+          if (project) await run(store.updateProject(project.id, { agentIds: [...project.agentIds, ...made.map((a) => a.id)] }))
+          else await run(store.updateChat(chat.id, { agentIds: [...chat.agentIds, ...made.map((a) => a.id)] }))
           return made
         }
       }
@@ -83,7 +81,7 @@ const teamCall = async ({ rt, chat, row, agent, keep, step, finish, onWrite }: T
   if (outcome === "denied" || outcome === "expired") {
     keep({ tool: name, args: "", status: "refused", result: "" })
     await finish(s, "refused")
-    // Declined with words: a change to make (the builder's "want to change something?"), so propose again.
+    // Declined with words: a change to make, so propose again.
     if (change) return textResult(`The user wants changes to this proposal: "${change}". Revise it accordingly and propose again with zorel_create_agent (a team if they ask for one). Don't ask first.`, true)
     return textResult("The user declined this proposal. Don't propose the same thing again unless they ask. Ask in one short line what to change (the roles, how many, the access), and don't suggest using an agent they already have instead.", true)
   }
@@ -107,8 +105,3 @@ const teamCall = async ({ rt, chat, row, agent, keep, step, finish, onWrite }: T
 }
 
 export const team: TurnToolModule = { defs: TEAM_TOOLS, handle: teamCall }
-// Only Zorel has the guide; for anyone else the name is no tool of theirs.
-export const guide: TurnToolModule = {
-  defs: [GUIDE_TOOL],
-  handle: async (ctx, name, args) => (ctx.only ? textResult(ZOREL_GUIDE) : routeCall(ctx, name, args))
-}

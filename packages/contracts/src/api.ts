@@ -1,8 +1,9 @@
 import { Schema, Struct } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+import { ArtifactsGroup } from "./artifacts.ts"
 import { FlowGraph, TriggerConfig } from "./flow.ts"
 import { AccountPatch, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
-import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
+import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
 import { FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace.ts"
 
 // ---------- API ----------
@@ -120,6 +121,7 @@ export const GoogleAccount = Schema.Struct({ configured: Schema.Boolean, connect
 export class AgendaFailed extends Schema.Error<AgendaFailed>("zorel/AgendaFailed")({ _tag: Schema.tag("AgendaFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 
 export const Api = HttpApi.make("zorel")
+  .add(ArtifactsGroup) // spec 044
   .add(
     HttpApiGroup.make("projects")
       .add(HttpApiEndpoint.get("list", "/api/projects", { success: Schema.Array(Project) }))
@@ -135,16 +137,14 @@ export const Api = HttpApi.make("zorel")
     HttpApiGroup.make("agents")
       .add(HttpApiEndpoint.get("list", "/api/agents", { success: Schema.Array(Agent) }))
       .add(HttpApiEndpoint.post("create", "/api/agents", { payload: NewAgent, success: Agent, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
-      // Zorel (builtin) takes only model, accountId and effort: anything else is Forbidden, as are deleting and restoring it.
       .add(HttpApiEndpoint.patch("update", "/api/agents/:id", { params: idParam, payload: AgentPatch, success: Agent, error: [HttpApiError.NotFound, HttpApiError.Forbidden, TeamHandleTaken, TeamInvalid, LastAgent] }))
       .add(HttpApiEndpoint.get("teams", "/api/teams", { success: Schema.Array(AgentTeam) }))
       .add(HttpApiEndpoint.post("createTeam", "/api/teams", { payload: NewAgentTeam, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
       .add(HttpApiEndpoint.patch("updateTeam", "/api/teams/:id", { params: idParam, payload: AgentTeamPatch, success: AgentTeam, error: [HttpApiError.NotFound, TeamHandleTaken, TeamInvalid] }))
       .add(HttpApiEndpoint.delete("removeTeam", "/api/teams/:id", { params: idParam }))
       .add(HttpApiEndpoint.delete("remove", "/api/agents/:id", { params: idParam, error: [LastAgent, HttpApiError.Forbidden] }))
-      // Zorel's direct chat in a project or General (kept: the same one each time; created the first time). model: the
-      // client's pick for Zorel while the person hasn't chosen one.
-      .add(HttpApiEndpoint.post("builder", "/api/agents/builder", { payload: Schema.Struct({ projectId: Schema.NullOr(Id), model: ModelId }), success: Chat, error: HttpApiError.NotFound }))
+      // Spec 042: a stateless draft of new agents from the person's words (nothing is saved; see DraftAgentInput).
+      .add(HttpApiEndpoint.post("draft", "/api/agents/draft", { payload: DraftAgentInput, success: DraftAgentOutput, error: [HttpApiError.NotFound, DraftFailed] }))
       // A chat with Zorel's Installer (spec 017): Zorel on another computer over SSH, each command approved.
       .add(HttpApiEndpoint.post("installer", "/api/installer", { payload: Schema.Struct({ model: ModelId }), success: Chat }))
       // Its sessions' runs, newest first: each time it worked, in which chat, how long, its steps and tokens.

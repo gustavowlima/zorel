@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, t } from "./index.ts"
+import { formatAge, formatBytes, formatCompact, formatCost, formatDuration, formatPercent, formatStepDuration, setLocale, t } from "./index.ts"
 
 test("t: plain, placeholders and numbers formatted", () => {
   expect(t("nav.needsYou")).toBe("Pending")
@@ -11,6 +11,13 @@ test("t: plural picks by count", () => {
   expect(t("nav.showMore", { count: 1 })).toBe("Show 1 more")
   expect(t("nav.showMore", { count: 6 })).toBe("Show 6 more")
   expect(t("activity.steps", { count: 1200 })).toBe("1,200 steps")
+})
+
+test("t: zero takes the plural, in pt-BR too", () => {
+  setLocale("pt-BR")
+  expect(t("providers.usedBy", { count: 0 })).toBe("Usado por 0 agentes")
+  expect(t("providers.usedBy", { count: 1 })).toBe("Usado por 1 agente")
+  setLocale("en")
 })
 
 test("formatters", () => {

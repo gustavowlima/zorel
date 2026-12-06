@@ -91,7 +91,7 @@ function Subscription({ provider, cli, account, loaded, installing, links, onIns
       </span>
     )
   else action = <Spinner label={t("common.loading")} />
-  return <Row tile={<Tile color="#ffffff">{provider === "claude" ? "C" : "G"}</Tile>} title={engineName} hint={status} control={action} />
+  return <Row tile={<Tile light>{provider === "claude" ? "C" : "G"}</Tile>} title={engineName} hint={status} control={action} />
 }
 
 function Antigravity({ scan, installing, copied, onInstall, onCopy, onAgain }: ScanProps) {
@@ -100,7 +100,8 @@ function Antigravity({ scan, installing, copied, onInstall, onCopy, onAgain }: S
   const entry = scan?.cli?.find((c) => c.id === "antigravity")
   const state: EngineState = ready ? "ready" : scan === null || (scan.cli === null && !entry) ? "reading" : entry?.version ? "terminal" : "missing"
   const engineName = t("firstRun.engines.antigravity")
-  const status = busy ? t("firstRun.installing") : t(`firstRun.engineState.${state === "reading" ? "reading" : state}`)
+  // Connected, the badge already says so: the line under the name only says what the badge cannot.
+  const status = ready ? undefined : busy ? t("firstRun.installing") : t(`firstRun.engineState.${state}`)
   let action
   if (state === "ready") action = <OkBadge label={t("firstRun.aisConnected")} />
   else if (state === "missing") action = <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onInstall("antigravity", engineName)}>{t("providers.install")}</Button>
@@ -112,7 +113,7 @@ function Antigravity({ scan, installing, copied, onInstall, onCopy, onAgain }: S
       </span>
     )
   else action = <Spinner label={t("common.loading")} />
-  return <Row tile={<Tile color="#ffffff">A</Tile>} title={engineName} hint={status} control={action} />
+  return <Row tile={<Tile light>A</Tile>} title={engineName} hint={status} control={action} />
 }
 
 function Local({ scan }: ScanProps) {

@@ -2,7 +2,8 @@
 import type { ReactElement } from "react"
 import { useChatCtx } from "../chat-context"
 import { isStop, noteText, type Row } from "../model/rules"
-import { CreatedRow, CreatingRow, IntroRow, ProposalRow } from "./builder-rows"
+import { HandOffRow } from "./handoff-row"
+import { ProposalRow } from "./proposal-row"
 import { EmptyRow, MemoryRow, SummaryRow } from "./misc-rows"
 import { LiveReply } from "./live-reply"
 import { Separator } from "./reply-frame"
@@ -35,13 +36,11 @@ const DRAW: { [K in Row["kind"]]: (row: Extract<Row, { kind: K }>, loaded: boole
   message: (row) => <MessageRow index={row.index} />,
   note: (row) => <NoteRow index={row.index} />,
   memory: (row) => <MemoryOf id={row.id} />,
+  handoff: (row) => <HandOffRow id={row.id} />,
   live: (row) => <LiveReply turnId={row.turnId} />,
   summary: () => <SummaryRow />,
   empty: (_, loaded) => <EmptyRow loaded={loaded} />,
-  intro: () => <IntroRow />,
-  proposal: () => <ProposalRow />,
-  creating: () => <CreatingRow />,
-  created: () => <CreatedRow />
+  proposal: () => <ProposalRow />
 }
 
 export function TimelineRow({ row, loaded }: { row: Row; loaded: boolean }) {

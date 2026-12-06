@@ -18,6 +18,7 @@ import { LOCAL_PLACES, NewWorkspaceDialog, PlaceSwitcher } from "./places"
 import { updatePrefs, usePrefs } from "./prefs"
 import { PauseButton, SidebarFoot, usePaused } from "./sidebar-foot"
 import { NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
+import { useShortcutLabel } from "./shortcuts"
 import { useShell } from "./store"
 import type { Agent, Chat, Project, Statuses } from "./types"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
@@ -42,7 +43,7 @@ function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; 
   const state = faceState(status)
   return (
     <span className="sh-mark" data-state={state}>
-      {index >= 0 ? <AgentFace color={agents[index]!.color} position={index} size={20} /> : <MessageCircle size={18} aria-hidden />}
+      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={26} working={state === "working"} /> : <MessageCircle size={18} aria-hidden />}
       {state !== "idle" && <i className="sh-mark-dot" aria-hidden />}
     </span>
   )
@@ -140,6 +141,8 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
   })
 
   const pause = usePaused()
+  const keycap = useShortcutLabel()
+  const searchLabel = `${t("nav.searchOrGo")} (${keycap("palette")})`
   const toggleFold = () => updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded }))
   const goChat = (c: Chat) => navigate(paths.chat(c.id))
   const closeDialog = () => setDialog(undefined)
@@ -212,13 +215,13 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
         {!folded && (
           <>
             <span className="sh-brand"><BrandMark className="sh-brand-mark" />{t("app.name")}</span>
-            <Tooltip text={`${t("nav.searchOrGo")} (${MOD}K)`}>
-              <IconButton icon={Search} label={`${t("nav.searchOrGo")} (${MOD}K)`} onPress={onPalette} />
+            <Tooltip text={searchLabel}>
+              <IconButton icon={Search} label={searchLabel} onPress={onPalette} />
             </Tooltip>
             <PauseButton paused={pause.paused} onToggle={pause.toggle} />
           </>
         )}
-        <IconButton icon={folded ? PanelLeftOpen : PanelLeftClose} label={folded ? t("nav.showSidebar") : t("nav.hideSidebar")} onPress={toggleFold} />
+        <IconButton icon={folded ? PanelLeftOpen : PanelLeftClose} label={t(folded ? "nav.showSidebar" : "nav.hideSidebar", { key: keycap("sidebar") })} onPress={toggleFold} />
       </div>
 
       <nav aria-label={t("nav.label")}>
@@ -374,4 +377,3 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
   )
 }
 
-const MOD = typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl "

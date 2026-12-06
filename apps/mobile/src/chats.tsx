@@ -2,7 +2,7 @@
 // again when the link comes back, when someone changed the list, and when a screen asks (pull, focus). Offline with the
 // list already here, it keeps it and tries again. Also the pieces those places share: a row, the gate in front of a
 // place (keychain still loading, not connected, removed) and the box that starts a conversation.
-import type { Agent, Chat } from "@zorel/contracts"
+import { type Agent, type Chat, isTeammate } from "@zorel/contracts"
 import type { ChatStatus } from "@zorel/contracts/events"
 import { formatAge, t } from "@zorel/i18n"
 import { Redirect, router } from "expo-router"
@@ -123,7 +123,7 @@ export function ChatRow({ chat, status, agents, from }: { chat: Chat; status: Ch
       label={label}
       hint={look ? previewText || undefined : undefined}
       onPress={() => openChat(chat.id, from)}
-      lead={<Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={look?.face ?? "idle"} />}
+      lead={<Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state={look?.face ?? "idle"} />}
       trailing={
         time || dot ? (
           <View style={styles.end}>
@@ -162,16 +162,13 @@ export function WorkingRow({ chat, status, from = "home" }: { chat: Chat; status
       sub={sub}
       hint={status?.label || t("mobile.state.running")}
       onPress={() => openChat(chat.id, from)}
-      lead={<Face tone={agent ? toneOf(agent, agents) : 0} size={face.m} state="working" />}
+      lead={<Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.m} state="working" />}
     />
   )
 }
 
-// A project's agents come first: the box suggests the first of them; the rest of the choices follow.
-const projectFirst = (choices: ReadonlyArray<Agent>, agents: ReadonlyArray<Agent>, ids: ReadonlyArray<string>): Agent[] => [
-  ...ids.flatMap((id) => agents.filter((a) => a.id === id)),
-  ...choices.filter((c) => !ids.includes(c.id))
-]
+// In a project only its crew can start a chat (spec 041: an agent works only where it was added).
+const crewOf = (agents: ReadonlyArray<Agent>, ids: ReadonlyArray<string>): Agent[] => ids.flatMap((id) => agents.filter((a) => a.id === id && isTeammate(a)))
 
 export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly text: string } | undefined; projectId?: string | undefined; projectAgentIds?: ReadonlyArray<string>; placeholder?: string | undefined }>(function NewChatBox({ from, fill, projectId, projectAgentIds = [], placeholder }, ref) {
   const { device, agents, report } = useLink()
@@ -180,7 +177,7 @@ export const NewChatBox = forwardRef<ViewRef, { from: From; fill?: { readonly te
   const [picked, setPicked] = useState<Agent | undefined>(undefined)
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
-  const choices = projectFirst(newChatChoices(chats ?? [], agents), agents, projectAgentIds)
+  const choices = projectId ? crewOf(agents, projectAgentIds) : newChatChoices(chats ?? [], agents)
   const chosen = picked && choices.some((a) => a.id === picked.id) ? picked : choices[0]
   const start = (first: string) => {
     if (!chosen || starting || !device) return

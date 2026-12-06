@@ -1,0 +1,127 @@
+// The sheet KindAdapter (spec 044, plan 3.1): the workbook in a Y.Doc, a saved version as lossless JSON, what an agent reads
+// (compact, capped), and an agent's ops applied through `sheet-core` (all or nothing). Knows nothing of the room or the DB.
+import type { KindOp } from "@zorel/contracts/artifacts"
+import type { SheetPreview } from "@zorel/contracts/files"
+import type { SheetSnapshot } from "@zorel/contracts/sheet"
+import {
+  a1Of, applyOps, createWorkbook, Engine, findTab, formatOfStyle, formatValue, fromSnapshot, isError, outline, parseA1Range, SheetError, toDisplay,
+  toSnapshot, usedRange, type Tab, type Workbook
+} from "@zorel/sheet-core"
+import { Effect } from "effect"
+import type * as Y from "yjs"
+import { type Applied, type KindAdapter, OpError, type OutlineQuery } from "./types.ts"
+import { readWorkbook, updateOf, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
+
+export const SHEET_FORMAT = "zorel-sheet"
+const DEFAULT_CHARS = 4000
+
+/** The saved version: the workbook itself (ids, canonical formulas) plus the cached values for anything that only reads. */
+export interface SheetFile { readonly format: typeof SHEET_FORMAT; readonly version: 1; readonly workbook: Workbook; readonly values: SheetSnapshot }
+
+/** Same cells in the same order every time, so equal workbooks give equal bytes. */
+const stable = (wb: Workbook): Workbook => ({
+  tabOrder: wb.tabOrder,
+  tabs: Object.fromEntries(wb.tabOrder.map((id) => {
+    const t = wb.tabs[id]!
+    const sorted = <V,>(o: Record<string, V>) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]!]))
+    return [id, { ...t, cells: sorted(t.cells), ...(t.widths ? { widths: sorted(t.widths) } : {}) }]
+  }))
+})
+
+export function snapshotBytes(wb: Workbook): Uint8Array {
+  const file: SheetFile = { format: SHEET_FORMAT, version: 1, workbook: stable(wb), values: toSnapshot(wb) }
+  return new TextEncoder().encode(JSON.stringify(file))
+}
+
+/** A saved version back into a workbook; null when the bytes are not one of ours (or are from a newer format). */
+export function workbookOfSnapshot(bytes: Uint8Array): Workbook | null {
+  try {
+    const file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SheetFile>
+    return file.format === SHEET_FORMAT && file.version === 1 && file.workbook ? file.workbook : null
+  } catch {
+    return null
+  }
+}
+
+/** A csv or xlsx the server already read for viewing (spec 043) as a new workbook. */
+export const importedWorkbook = (preview: SheetPreview): Workbook =>
+  fromSnapshot({ tabs: preview.tabs.map((t) => ({ name: t.name || "Sheet", rows: t.rows.map((r) => r.map((c) => (c === "" ? null : numeric(c)))) })) })
+
+/** The same as the Yjs update of a new sheet. */
+export const importedSheet = (preview: SheetPreview): Uint8Array => updateOf(importedWorkbook(preview))
+
+const numeric = (text: string) => (text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text)
+
+const cell = (wb: Workbook, engine: Engine, tab: Tab, r: number, c: number, formulas: boolean): string => {
+  const [rowId, colId] = [tab.rows[r]!, tab.cols[c]!]
+  const raw = tab.cells[`${rowId}:${colId}`]
+  if (!raw) return ""
+  const v = raw.f !== undefined ? engine.value(tab.id, rowId, colId) : raw.v ?? null
+  const text = (isError(v) ? v.error : formatValue(v, formatOfStyle(raw.s), "en")).replace(/\s+/g, " ")
+  return formulas && raw.f !== undefined ? `${text} {=${toDisplay(raw.f, { wb, tabId: tab.id, locale: "en" })}}` : text
+}
+
+export interface ReadOptions { readonly range?: string; readonly tab?: string; readonly formulas?: boolean; readonly offset?: number; readonly maxChars?: number }
+
+/** The cells of a range as text rows: values as shown, formulas on request. Cut at `maxChars` with the offset to continue. */
+export function renderRange(wb: Workbook, o: ReadOptions): string {
+  const named = o.range ? parseA1Range(o.range) : undefined
+  const tabName = named?.tab ?? o.tab
+  const tab = tabName === undefined ? wb.tabs[wb.tabOrder[0]!]! : findTab(wb, tabName)
+  if (!tab) throw new SheetError(`unknown tab "${tabName}"`)
+  const box = named ?? usedRange(tab)
+  if (!box) return `${tab.name}: empty`
+  const [r1, r2, c1, c2] = [box.r1, Math.min(box.r2, tab.rows.length - 1), box.c1, Math.min(box.c2, tab.cols.length - 1)]
+  const engine = new Engine(wb)
+  const cap = o.maxChars ?? DEFAULT_CHARS
+  const head = `${tab.name}!${a1Of(r1, c1)}:${a1Of(r2, c2)}`
+  const letters = Array.from({ length: c2 - c1 + 1 }, (_, i) => a1Of(0, c1 + i).replace(/\d+$/, ""))
+  const lines = [head, `  | ${letters.join(" | ")}`]
+  let used = lines.join("\n").length
+  for (let r = r1 + (o.offset ?? 0); r <= r2; r++) {
+    const line = `${r + 1} | ${Array.from({ length: c2 - c1 + 1 }, (_, i) => cell(wb, engine, tab, r, c1 + i, o.formulas === true)).join(" | ")}`
+    if (used + line.length > cap && lines.length > 2) return `${lines.join("\n")}\n(rows ${r + 1}-${r2 + 1} not shown: call again with offset=${r - r1})`
+    lines.push(line)
+    used += line.length + 1
+  }
+  return lines.join("\n")
+}
+
+/** One line per tab: its size, where the data is and what the first row says. */
+export function tabsOutline(wb: Workbook): string {
+  return outline(wb, new Engine(wb))
+    .map((t) => `- ${t.name}: ${t.rows} rows x ${t.cols} cols, ${t.cells} cells${t.used ? `, data ${t.used}` : ", empty"}${t.header.some(Boolean) ? `, first row: ${t.header.join(" | ")}` : ""}`)
+    .join("\n")
+}
+
+const outlineOf = (doc: Y.Doc, q: OutlineQuery): string => {
+  const wb = readWorkbook(doc)
+  return (q.range ? renderRange(wb, { range: q.range, ...(q.maxChars !== undefined ? { maxChars: q.maxChars } : {}) }) : tabsOutline(wb)).slice(0, q.maxChars ?? DEFAULT_CHARS)
+}
+
+function run(doc: Y.Doc, ops: ReadonlyArray<KindOp<"sheet">>, who: Parameters<KindAdapter<"sheet">["apply"]>[2]): Applied {
+  const { workbook, errors } = applyOps(readWorkbook(doc), ops)
+  writeWorkbook(doc, workbook, who)
+  const bad = errors.length ? `; formulas with errors: ${errors.slice(0, 20).map((e) => `${e.cell} ${e.error}`).join(", ")}` : ""
+  return { version: versionOf(doc), summary: `${ops.length} change${ops.length === 1 ? "" : "s"} applied${bad}` }
+}
+
+export const sheetAdapter: KindAdapter<"sheet"> = {
+  kind: "sheet",
+  empty: () => updateOf(createWorkbook()),
+  toSnapshot: (doc) => ({ bytes: snapshotBytes(readWorkbook(doc)), contentType: "application/json" }),
+  outline: outlineOf,
+  fromSnapshot: (doc, bytes, who) => {
+    const wb = workbookOfSnapshot(bytes)
+    return wb ? Effect.sync(() => writeWorkbook(doc, wb, who)) : Effect.fail(new OpError("The saved version could not be read."))
+  },
+  apply: (doc, ops, who) =>
+    Effect.try({
+      try: () => run(doc, ops, who),
+      catch: (e) => {
+        if (e instanceof SheetError) return new OpError(e.message, outlineOf(doc, { maxChars: 1500 }))
+        console.error("sheet change not applied:", e)
+        return new OpError("The change could not be applied.")
+      }
+    })
+}

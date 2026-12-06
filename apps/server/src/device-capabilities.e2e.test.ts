@@ -23,6 +23,7 @@ import { Engines } from "./engines.ts"
 import { AppLive } from "./main.ts"
 import { issueCode } from "./pairing.ts"
 import { Pricing } from "./pricing.ts"
+import { freePort } from "./preview.ts"
 import { Runtime } from "./runtime.ts"
 import { Secrets } from "./secrets.ts"
 import { serverModeFrom } from "./server-mode.ts"
@@ -30,7 +31,7 @@ import { serverRoutes } from "./server-routes.ts"
 import { Tools } from "./tools.ts"
 import { Workspace } from "./workspace.ts"
 
-const port = 4900 + Math.floor(Math.random() * 500)
+const port = await freePort() // the OS picks one: a fixed range can hold a stranger's listener, and the readiness poll would answer from it
 const base = `http://localhost:${port}`
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "zorel-capabilities-"))) // Zorel's data
 const disk = realpathSync(mkdtempSync(join(tmpdir(), "zorel-capabilities-disk-"))) // the team computer's other folders
@@ -143,7 +144,7 @@ test("the owner's computer and phone come in; the phone reads and works without 
   })(), asComputer)
   phone = await device(((await pair.json()) as { code: string }).code, "phone")
   asPhone = await phone.bearer()
-  agentId = ((await (await post("/api/agents", { projectId: null, name: "Iris", instructions: "", model: "claude-cli/sonnet" }, asComputer)).json()) as { id: string }).id
+  agentId = ((await (await post("/api/agents", { name: "Iris", instructions: "", model: "claude-cli/sonnet" }, asComputer)).json()) as { id: string }).id
 
   expect((await send("GET", "/api/chats")).status).toBe(200) // read
   const created = await send("POST", "/api/chats", { projectId: null, agentIds: [agentId], model: "claude-cli/sonnet" }) // work

@@ -1,6 +1,6 @@
 // Routines as an agenda: timed ones by day, then what runs when something happens, on demand, and what is off. Each row:
 // its time, its agent, name and hint, Run now, ⋯ and on/off.
-import { AgentFace, Button, Pill, Switch } from "@zorel/ui"
+import { AgentFace, Button, Page, Pill, Switch } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { CircleAlert } from "lucide-react"
 import { useNavigate } from "react-router"
@@ -39,7 +39,7 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
   const groups = agenda(around.routines, now, around.dayStart)
   const lane = groups.some((g) => g.group.kind === "day")
   return (
-    <div className="rt-agenda">
+    <Page className="rt-agenda">
       <p className="rt-muted">{t("routines.intro")}</p>
       {groups.map(({ group, slots }) => (
         <section key={`${group.kind}${group.kind === "day" ? group.at : ""}`} aria-label={groupTitle(group, now)}>
@@ -76,7 +76,7 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
         </section>
       ))}
       {error && <p role="alert" className="rt-danger">{error}</p>}
-    </div>
+    </Page>
   )
 }
 

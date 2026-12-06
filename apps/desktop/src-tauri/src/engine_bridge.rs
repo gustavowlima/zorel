@@ -2,6 +2,7 @@
 // WebSocket. Uploads and sockets go through here; the secret and the Origin are added in Rust, never in the page.
 use std::sync::LazyLock;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tauri::{
@@ -68,14 +69,30 @@ fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("missing header {name}"))
 }
 
-/// A file upload: the body is the raw bytes, the headers are `x-chat-id`, `x-file-name` (URI-encoded), `x-file-type`.
-/// Wraps `zorel_wire::Http::upload` (`POST /api/chats/{id}/attachments`) and returns the attachment JSON.
+/// Where an upload goes: the artifacts route when `x-upload-path` is sent (only `/api/artifacts/upload`, with its query),
+/// otherwise the chat's attachments route from `x-chat-id`.
+fn upload_target(upload_path: Option<&str>, chat: Option<&str>) -> Result<String, String> {
+    if let Some(path) = upload_path {
+        let route = path.split_once('?').map_or(path, |(route, _)| route);
+        if route != "/api/artifacts/upload" {
+            return Err(format!("not an upload path: {path}"));
+        }
+        return api_path(path).map(str::to_string);
+    }
+    let chat = chat.ok_or("missing header x-chat-id")?;
+    Ok(format!("/api/chats/{}/attachments", chat_id(chat)?))
+}
+
+/// A file upload: the body is the raw bytes, the headers are `x-file-name` (URI-encoded), `x-file-type` and either
+/// `x-chat-id` (a chat attachment, `POST /api/chats/{id}/attachments`) or `x-upload-path` (an artifact,
+/// `POST /api/artifacts/upload?...`). Wraps `zorel_wire::Http::upload` and returns the JSON the engine answers.
 #[tauri::command]
 pub async fn engine_upload(engine: State<'_, Engine>, request: Request<'_>) -> Result<Value, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("upload: the body must be raw bytes".into());
     };
-    let path = format!("/api/chats/{}/attachments", chat_id(header(&request, "x-chat-id")?)?);
+    let get = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let path = upload_target(get("x-upload-path"), get("x-chat-id"))?;
     let name = uri_decode(header(&request, "x-file-name")?)?;
     let mime = header(&request, "x-file-type")?.to_string();
     let (bytes, http) = (bytes.clone(), engine.http()?);
@@ -143,17 +160,20 @@ pub async fn open_attachment(
 /// What the page sends up a socket.
 enum Up {
     Text(String),
+    Binary(Vec<u8>),
     Close,
 }
 
 /// The page's sockets by id: each a sender into its pump.
 static SOCKETS: LazyLock<Handles<mpsc::UnboundedSender<Up>>> = LazyLock::new(Default::default);
 
-/// A frame from the engine as the page's event; None for frames the page does not see (ping, pong).
+/// A frame from the engine as the page's event; None for frames the page does not see (ping, pong). A binary frame is
+/// base64 text on the way to the page (a JSON array of numbers is about four times as large, and live editing and the
+/// browser panel send many); the page's `toBytes` reads it.
 fn frame_event(message: Message) -> Option<Value> {
     match message {
         Message::Text(text) => Some(json!({ "kind": "text", "text": text.as_str() })),
-        Message::Binary(bytes) => Some(json!({ "kind": "binary", "bytes": bytes.to_vec() })),
+        Message::Binary(bytes) => Some(json!({ "kind": "binary", "bytes": BASE64.encode(&bytes) })),
         Message::Close(frame) => Some(json!({ "kind": "close", "code": frame.map(|f| u16::from(f.code)) })),
         Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => None,
     }
@@ -175,6 +195,7 @@ where
         tokio::select! {
             sent = up.recv() => match sent {
                 Some(Up::Text(text)) => if socket.send(Message::text(text)).await.is_err() { break },
+                Some(Up::Binary(bytes)) => if socket.send(Message::binary(bytes)).await.is_err() { break },
                 Some(Up::Close) | None => {
                     let _ = socket.send(Message::Close(None::<CloseFrame>)).await;
                     break;
@@ -240,6 +261,23 @@ pub async fn engine_socket_send(id: u64, text: String) -> Result<(), String> {
         .map_err(|_| "the socket is closed".to_string())
 }
 
+/// One binary frame up a socket (live editing's Yjs messages): the body is the raw bytes, the header `x-socket-id` the
+/// id `engine_socket_open` returned. A text frame still goes through `engine_socket_send`.
+#[tauri::command]
+pub async fn engine_socket_send_binary(request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("socket: the body must be raw bytes".into());
+    };
+    let id: u64 = header(&request, "x-socket-id")?
+        .parse()
+        .map_err(|_| "bad socket id".to_string())?;
+    SOCKETS
+        .get(id)
+        .ok_or("the socket is closed")?
+        .send(Up::Binary(bytes.clone()))
+        .map_err(|_| "the socket is closed".to_string())
+}
+
 #[tauri::command]
 pub fn engine_socket_close(id: u64) {
     // A pump that already ended has dropped its receiver: nothing is left to close.
@@ -250,7 +288,7 @@ pub fn engine_socket_close(id: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain_name, runs_code};
+    use super::{plain_name, runs_code, upload_target};
 
     #[test]
     fn a_file_name_is_only_a_name() {
@@ -308,6 +346,21 @@ mod tests {
     }
 
     #[test]
+    fn an_upload_goes_to_a_chat_or_to_artifacts_and_nowhere_else() {
+        assert_eq!(upload_target(None, Some("c-1")).unwrap(), "/api/chats/c-1/attachments");
+        assert!(upload_target(None, None).is_err());
+        assert!(upload_target(None, Some("../x")).is_err());
+        assert_eq!(upload_target(Some("/api/artifacts/upload"), None).unwrap(), "/api/artifacts/upload");
+        assert_eq!(
+            upload_target(Some("/api/artifacts/upload?chat=c1&title=a%20b"), Some("ignored")).unwrap(),
+            "/api/artifacts/upload?chat=c1&title=a%20b"
+        );
+        for bad in ["/api/chats/c1/attachments", "/api/artifacts/upload/../x", "/api/artifacts/uploads", "/api/artifacts/upload?a b", "https://x/api/artifacts/upload"] {
+            assert!(upload_target(Some(bad), None).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn chat_ids_are_plain() {
         assert!(chat_id("abc-12_X").is_ok());
         for bad in ["", "a/b", "a b", "../x", "a?b"] {
@@ -334,7 +387,7 @@ mod tests {
         );
         assert_eq!(
             frame_event(Message::binary(vec![1u8, 2, 255])),
-            Some(json!({"kind":"binary","bytes":[1,2,255]}))
+            Some(json!({"kind":"binary","bytes":"AQL/"}))
         );
         let close = |code| {
             frame_event(Message::Close(Some(CloseFrame {
@@ -351,7 +404,7 @@ mod tests {
     }
 
     /// A fake engine: checks the secret and the Origin on the handshake, echoes text as text, answers "bin" with a
-    /// binary frame and "end" with a close 4000.
+    /// binary frame, echoes binary frames back reversed and answers "end" with a close 4000.
     #[allow(clippy::result_large_err)] // the handshake callback's signature is tungstenite's
     async fn fake_engine() -> (String, Arc<Mutex<Vec<(String, String)>>>) {
         use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
@@ -377,6 +430,7 @@ mod tests {
             while let Some(Ok(message)) = ws.next().await {
                 match message {
                     Message::Text(t) if t.as_str() == "bin" => ws.send(Message::binary(vec![9u8, 8])).await.unwrap(),
+                    Message::Binary(b) => ws.send(Message::binary(b.iter().rev().copied().collect::<Vec<u8>>())).await.unwrap(),
                     Message::Text(t) if t.as_str() == "end" => {
                         let frame = CloseFrame {
                             code: CloseCode::from(4000),
@@ -418,7 +472,12 @@ mod tests {
         up.send(Up::Text("hello".into())).unwrap();
         assert_eq!(events.recv().await.unwrap(), json!({"kind":"text","text":"echo hello"}));
         up.send(Up::Text("bin".into())).unwrap();
-        assert_eq!(events.recv().await.unwrap(), json!({"kind":"binary","bytes":[9,8]}));
+        assert_eq!(events.recv().await.unwrap(), json!({"kind":"binary","bytes":"CQg="}));
+        // A binary frame up goes out as binary, whole (all 256 byte values), and comes back the same way.
+        let all: Vec<u8> = (0..=255u8).collect();
+        up.send(Up::Binary(all.clone())).unwrap();
+        let back: Vec<u8> = all.iter().rev().copied().collect();
+        assert_eq!(events.recv().await.unwrap(), json!({"kind":"binary","bytes":BASE64.encode(&back)}));
         up.send(Up::Text("end".into())).unwrap();
         assert_eq!(events.recv().await.unwrap(), json!({"kind":"close","code":4000}));
         task.await.unwrap();

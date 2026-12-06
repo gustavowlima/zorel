@@ -42,3 +42,24 @@ test("an image shows its alt text and never its source; a link that is not web o
   expect(document.querySelector("a")).toBeNull()
   expect(document.querySelector("script")).toBeNull()
 })
+
+test("a reference link and a footnote defined in a later block resolve", () => {
+  const { container } = render(<Markdown text={"Read [the docs][1] and this[^n].\n\nMore text.\n\n[1]: https://docs.example\n[^n]: The note."} />)
+  expect(container.textContent).not.toContain("[the docs][1]")
+  expect(container.textContent).not.toContain("[^n]")
+  expect(screen.getByText("the docs")).toBeTruthy()
+  expect(container.textContent).toContain("The note.")
+})
+
+test("a nested fence stays one code block", () => {
+  const { container } = render(<Markdown text={"````md\n```ts\nconst a = 1\n```\n````"} />)
+  expect(container.querySelectorAll("pre")).toHaveLength(1)
+  expect(container.querySelector("pre")?.textContent).toContain("```ts")
+})
+
+test("code blocks and tables scroll by keyboard: focusable named regions", () => {
+  render(<Markdown text={"```\nlong\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"} />)
+  for (const region of screen.getAllByRole("region")) expect(region.tabIndex).toBe(0)
+  expect(screen.getAllByRole("region")).toHaveLength(2)
+})
+

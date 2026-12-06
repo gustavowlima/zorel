@@ -9,6 +9,7 @@ export interface SegmentedProps {
   onChange: (id: string) => void
   /** "tabs": tab semantics (a view switcher) in place of a toggle group. */
   role?: "tabs"
+  /** With role "tabs": no tray around them, the picked one on a control fill (the page's own sections, as in Memory and Agents). */
 }
 
 /** Two to four exclusive choices side by side (RAC's ToggleButtonGroup: arrows move, one stays selected). */

@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { EngineError } from "@zorel/client"
 
-const agent = (id: string, over: Record<string, unknown> = {}) => ({ id, projectId: null, name: id, title: "Helper", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
+const agent = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id, title: "Helper", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
 const project = (over: Record<string, unknown> = {}) => ({ id: "p1", name: "Atlas", brief: "Ship it", path: "/work/atlas", agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0, ...over })
 const server = (id: string, projectId: string | null) => ({ id, projectId, name: id, command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 
@@ -49,6 +49,13 @@ test("the list shows each project, and none says what projects are", async () =>
   expect(await screen.findByText("Projects hold chats, files and a team")).toBeTruthy()
 })
 
+test("the empty list offers New project, which opens the dialog that adds one", async () => {
+  api.list.mockResolvedValue([])
+  await open("/projects")
+  fireEvent.click(await screen.findByRole("button", { name: "New project" }))
+  expect(await screen.findByRole("heading", { name: "Add project" })).toBeTruthy()
+})
+
 test("a project's page loads, fails with Try again, and says when the project is gone", async () => {
   api.list.mockRejectedValueOnce(new Error("down"))
   await show()
@@ -60,13 +67,15 @@ test("a project's page loads, fails with Try again, and says when the project is
 })
 
 test("the overview shows eight faces and '+1 more' opens the Agents tab", async () => {
-  api.agents.mockResolvedValue(Array.from({ length: 9 }, (_, i) => agent(`a${i + 1}`, { projectId: "p1" })))
+  const ids = Array.from({ length: 9 }, (_, i) => `a${i + 1}`)
+  api.agents.mockResolvedValue(ids.map((id) => agent(id)))
+  api.list.mockResolvedValue([project({ agentIds: ids })]) // its crew (spec 041)
   await show()
   await screen.findByRole("heading", { name: "Atlas" })
   for (let i = 1; i <= 8; i++) expect(screen.getByRole("button", { name: `a${i}` })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "a9" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "+1 more" }))
-  expect(await screen.findByText("This project's agents")).toBeTruthy()
+  expect(await screen.findByText("Agents in this project")).toBeTruthy()
   expect(screen.getByRole("button", { name: /^a9/ })).toBeTruthy()
 })
 
@@ -118,7 +127,7 @@ test("an added global agent is listed on the Agents tab with its menu, and a del
   api.list.mockResolvedValue([project({ agentIds: ids })])
   api.agents.mockResolvedValue([agent("g1")])
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Agents" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Agents" }))
   expect(await screen.findByRole("button", { name: /^g1/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Actions for g1" })).toBeTruthy()
   expect(screen.queryByText(/at most 8 added agents/)).toBeNull()
@@ -129,18 +138,18 @@ test("a project that already adds eight agents says it is full", async () => {
   api.list.mockResolvedValue([project({ agentIds: ids })])
   api.agents.mockResolvedValue(ids.map((id) => agent(id)))
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Agents" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Agents" }))
   expect(await screen.findByText(/at most 8 added agents/)).toBeTruthy()
 })
 
 test("the Tools tab shows the empty state with Add, then this project's connectors but not a global one", async () => {
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Connectors" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Connectors" }))
   expect(await screen.findByTestId("project-tools-empty")).toBeTruthy()
   cleanup()
   api.connectors.mockResolvedValue([server("docs", "p1"), server("github", null)])
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Connectors" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Connectors" }))
   expect(await screen.findByTestId("project-tool-docs")).toBeTruthy()
   expect(screen.queryByTestId("project-tool-github")).toBeNull()
 })
@@ -148,7 +157,7 @@ test("the Tools tab shows the empty state with Add, then this project's connecto
 test("before the answer nothing reads as empty, and a failed read offers Try again", async () => {
   api.connectors.mockRejectedValueOnce(new Error("down"))
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Connectors" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Connectors" }))
   expect(screen.queryByTestId("project-tools-empty")).toBeNull()
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }))
   expect(await screen.findByTestId("project-tools-empty")).toBeTruthy()
@@ -159,7 +168,7 @@ test("Remove asks first and removes only on confirm; Test lists the tools, and a
   api.testConnector.mockResolvedValue({ tools: [{ name: "search", description: "Finds", cls: "read" }, { name: "edit", description: "Writes", cls: "write" }], error: null })
   api.removeConnector.mockResolvedValue(undefined)
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Connectors" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Connectors" }))
   const row = await screen.findByTestId("project-tool-docs")
   fireEvent.click(within(row).getByRole("button", { name: "Test" }))
   expect(await within(row).findByText("edit")).toBeTruthy()
@@ -174,7 +183,7 @@ test("Remove asks first and removes only on confirm; Test lists the tools, and a
 test("Add opens the dialog and creates the connector in this project", async () => {
   api.addConnector.mockResolvedValue(server("new", "p1"))
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: "Connectors" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Connectors" }))
   fireEvent.click(await screen.findByRole("button", { name: "Add connector" }))
   const dialog = await screen.findByRole("dialog", { name: "Add connector" })
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "docs" } })
@@ -200,7 +209,7 @@ test("the Memory tab lists what this project's agents kept and links to the Memo
     { id: "m2", scope: "project:other", kind: "fact", title: "", text: "Not here", state: "active", origin: "auto", chatId: null }
   ])
   await show()
-  fireEvent.click(await screen.findByRole("radio", { name: /memory|memória/i }))
+  fireEvent.click(await screen.findByRole("tab", { name: /memory|memória/i }))
   expect(await screen.findByText("Deploys go out on Fridays")).toBeTruthy()
   expect(screen.queryByText("Not here")).toBeNull()
 })

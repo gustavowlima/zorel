@@ -1,0 +1,15 @@
+// @zorel/board-core (spec 044 Appendix A): pure TypeScript, no DOM, no React, no server. Scene model, geometry, spatial index,
+// commands (undo units), outline for agents, semantic ops, `zorel-board` JSON and SVG export.
+export const PACKAGE = "@zorel/board-core"
+export * from "./types.ts"
+export * from "./geometry.ts"
+export { SpatialIndex } from "./spatial-index.ts"
+export * from "./commands.ts"
+export { aliasesOf, type AliasMap } from "./aliases.ts"
+export { outline, type OutlineQuery } from "./outline.ts"
+export { place } from "./placement.ts"
+export { arrange, type Layout } from "./layout.ts"
+export { applyOps, MAX_BATCH, type OpError, type OpsResult } from "./ops.ts"
+export { boardTexts, BoardFormatError, CURRENT_VERSION, FORMAT, MIGRATIONS, parseBoard, serialize, type Parsed } from "./json.ts"
+export { toSvg } from "./svg.ts"
+export { copyBoard, MAX_PASTE, pasteBoard, type PasteAt } from "./clipboard.ts"

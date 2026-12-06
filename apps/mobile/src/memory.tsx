@@ -172,7 +172,7 @@ function MemoryList() {
             return (
               <View key={g.key} style={styles.group}>
                 <View style={styles.head}>
-                  {agent ? <Face tone={toneOf(agent, agents)} size={face.xs} /> : null}
+                  {agent ? <Face name={agent.name} tone={toneOf(agent, agents)} size={face.xs} /> : null}
                   <View style={ui.grow}>
                     <Section title={title} count={g.items.length} />
                   </View>

@@ -1,5 +1,6 @@
 import { Api, CronInvalid, FlowConflict, FlowInvalid, type FlowGraph, type RoutineDelivery, type RoutineRunIn, type RoutineSchedule, synthesizeFlow, RoutineInvalid, RoutineQueueFull } from "@zorel/contracts"
 import { Effect } from "effect"
+import { crewOf } from "../agent-teams.ts"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { join } from "node:path"
 import { DataDir } from "../chat.ts"
@@ -49,14 +50,17 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         }
         return { runIn, runChatId }
       })
-    const settingsOk = (agentProjectId: string | null, s: { lookFirst?: boolean | undefined; watch?: unknown; webhook?: unknown; delivery?: RoutineDelivery | undefined }) =>
+    const settingsOk = (agentId: string | undefined, s: { lookFirst?: boolean | undefined; watch?: unknown; webhook?: unknown; delivery?: RoutineDelivery | undefined }) =>
       Effect.gen(function* () {
         if (s.lookFirst && !s.watch && !s.webhook) return yield* Effect.fail(new RoutineInvalid({ message: "Look first works with a watched connector or the webhook." }))
         const pageId = s.delivery?.pageId
         if (s.delivery?.channels.includes("page") && !pageId) return yield* Effect.fail(new RoutineInvalid({ message: "Pick the page to update." }))
         if (pageId) {
           const page = yield* store.page(pageId)
-          const reach = ["user", agentProjectId && `project:${agentProjectId}`].filter(Boolean)
+          // The person's pages, agents' pages, and those of the projects whose crew holds the agent (spec 041).
+          const teams = yield* store.teams()
+          const crews = (yield* store.projects()).filter((p) => agentId !== undefined && crewOf(p, teams).includes(agentId))
+          const reach = ["user", ...crews.map((p) => `project:${p.id}`)]
           if (!page || !(reach.includes(page.scope) || page.scope.startsWith("agent:"))) return yield* Effect.fail(new RoutineInvalid({ message: "That page isn't one this routine can update." }))
         }
         yield* deliveryConnectorsOk(s.delivery?.connectors)
@@ -74,7 +78,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           const agent = yield* store.agent(payload.agentId)
           if (!agent) return yield* notFound()
           if (payload.watch && !(yield* store.mcpServer(payload.watch.serverId))) return yield* notFound()
-          yield* settingsOk(agent.projectId, payload)
+          yield* settingsOk(agent.id, payload)
           const where = yield* runWhere(agent.id, payload.runIn, payload.runChatId)
           return yield* createRoutineFor(store, agent, { ...payload, ...where }, yield* zone).pipe(Effect.mapError((message) => new CronInvalid({ message })))
         })
@@ -94,7 +98,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
           const nextRunAt = !enabled ? null : r.schedule ? nextScheduled(r.schedule, yield* zone, Date.now()) : yield* schedule(cron)
           const token = payload.webhook === undefined ? r.token : payload.webhook ? (r.token ?? newToken()) : null
           const agent = yield* store.agent(r.agentId)
-          yield* settingsOk(agent?.projectId ?? null, { lookFirst: payload.lookFirst ?? r.lookFirst, watch: r.watch, webhook: token, delivery: payload.delivery ?? r.delivery })
+          yield* settingsOk(agent?.id, { lookFirst: payload.lookFirst ?? r.lookFirst, watch: r.watch, webhook: token, delivery: payload.delivery ?? r.delivery })
           const { onDayStart, lookFirst, delivery, tell, urgent } = payload
           const where = yield* runWhere(r.agentId, payload.runIn, payload.runChatId)
           return (yield* store.updateRoutine(r.id, { name: payload.name, prompt: payload.prompt, cron, enabled, nextRunAt, token, onDayStart, lookFirst, delivery, tell, urgent, ...where }))!
@@ -194,7 +198,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
         Effect.gen(function* () {
           const r = yield* found(store.routine(params.id))
           const agent = yield* store.agent(r.agentId)
-          yield* settingsOk(agent?.projectId ?? null, { delivery: { channels: [], connectors: [payload] } })
+          yield* settingsOk(agent?.id, { delivery: { channels: [], connectors: [payload] } })
           const text = (yield* store.lastReport(r.id))?.report || "(the routine's result)"
           const shown = yield* Effect.promise(() => redact(JSON.stringify({ ...payload.args, [payload.textField]: text }, null, 2)))
           return { output: shown, dry: true, error: null }

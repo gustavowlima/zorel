@@ -7,7 +7,6 @@ import type { Client } from "../client.ts"
 
 /** The agent the first run creates (the engine's NewAgent, the fields the first run sets). */
 interface FirstAgent {
-  projectId: string | null
   name: string
   title: string
   description: string

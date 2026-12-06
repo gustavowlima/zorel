@@ -24,6 +24,8 @@ import { turnsRepo } from "./repo/turns.ts"
 import { visibilityRepo } from "./repo/visibility.ts"
 import { stepsRepo } from "./repo/steps.ts"
 import { auditRepo } from "./repo/audit.ts"
+import { artifactsRepo } from "./artifacts/repo.ts"
+import { liveRepo } from "./live/repo.ts"
 
 export { canonical, ftsQuery, handleFromName, normalize, sameName, STOPWORDS, twins } from "./text.ts"
 export { profileOf, type AccountRow, type NewApproval, type Ref, type RefKind, type RoutineRow, type RunRow, type StepRow, type TurnRow } from "./repo/shared.ts"
@@ -52,6 +54,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...visibilityRepo(d),
     ...stepsRepo(d),
     ...auditRepo(d),
+    ...artifactsRepo(d),
+    ...liveRepo(d),
   }
 }
 

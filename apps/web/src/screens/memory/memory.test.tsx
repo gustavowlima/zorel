@@ -198,7 +198,9 @@ describe("pages", () => {
 
   test("no pages says so; a page opens read as Markdown with its versions", async () => {
     open("/memory/pages")
-    expect((await screen.findAllByText(t("pages.emptyTitle"))).length).toBeGreaterThan(0)
+    // Said once: the empty state on the right, not also in the list.
+    expect(await screen.findByText(t("pages.emptyTitle"))).toBeTruthy()
+    expect(screen.getAllByText(t("pages.emptyTitle")).length).toBe(1)
     cleanup()
     engine.memory.pages.mockResolvedValue([page("deploy", "Deploy notes", "# Steps\n\nRun the **migrations**\n")])
     engine.memory.pageVersions.mockResolvedValue([
@@ -261,7 +263,7 @@ describe("the map", () => {
     engine.memory.map.mockResolvedValue(data)
     engine.memory.list.mockResolvedValue([fact("f1", "project:p1", "manual", "active")])
     open("/memory/map")
-    expect(await screen.findByLabelText(t("memory.mapLabel", { points: 2, links: 1 }))).toBeTruthy()
+    expect(await screen.findByLabelText(`${t("memory.mapLabel")}: ${t("memory.mapPoints", { count: 2 })} · ${t("memory.mapLinks", { count: 1 })}`)).toBeTruthy()
     fireEvent.keyDown(await screen.findByRole("button", { name: `Billing · ${t("memory.kind.project")}` }), { key: "Enter" })
     const panel = await screen.findByRole("complementary", { name: "Billing" })
     expect(within(panel).getByText("fact f1")).toBeTruthy()
@@ -274,7 +276,7 @@ describe("the map", () => {
     engine.memory.map.mockResolvedValue(data)
     engine.memory.list.mockResolvedValue([fact("f1", "project:p1", "manual", "active")])
     open("/memory/map")
-    await screen.findByLabelText(t("memory.mapLabel", { points: 2, links: 1 }))
+    await screen.findByLabelText(`${t("memory.mapLabel")}: ${t("memory.mapPoints", { count: 2 })} · ${t("memory.mapLinks", { count: 1 })}`)
     fireEvent.click(screen.getByRole("tab", { name: /Zorel/ }))
     await waitFor(() => expect(engine.memory.map).toHaveBeenCalledWith("project:p1"))
     fireEvent.click(await screen.findByRole("button", { name: t("memory.kind.concept") }))
@@ -300,7 +302,7 @@ describe("long lists", () => {
     engine.memory.pages.mockResolvedValue(Array.from({ length: 500 }, (_, i) => page(`p${i}`, `Page ${i}`, "")))
     const { container } = open("/memory/pages")
     await screen.findByText("Page 0")
-    const rows = container.querySelectorAll("ul > li[data-key]")
+    const rows = container.querySelectorAll("[role=list] [role=listitem][data-key]")
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.length).toBeLessThan(60)
     expect(screen.queryByText("Page 499")).toBeNull()

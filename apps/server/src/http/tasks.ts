@@ -5,7 +5,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { Store } from "../db.ts"
 import { Actor } from "../access.ts"
 import { Runtime } from "../runtime.ts"
-import { notFound, projectOk, seen, validAgents } from "../route-helpers.ts"
+import { crewIds, notFound, projectOk, seen } from "../route-helpers.ts"
 
 // Tasks (spec 027): the ones whose chat the person sees. Closing or reopening is the person's own choice; no turn stops.
 export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
@@ -31,7 +31,7 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
         })
       )
       // By hand (spec 030): from a chat the person sees, or a new private channel in a project they see. The agent must
-      // be usable there (global or the project's).
+      // be placed there (spec 041).
       .handle("create", ({ payload }) =>
         Effect.gen(function* () {
           const me = (yield* Actor).id
@@ -41,7 +41,10 @@ export const TasksGroup = HttpApiBuilder.group(Api, "tasks", (h) =>
           const access = payload.chatId ? yield* store.chatAccess(payload.chatId) : undefined
           const chat = payload.chatId && access && v.chat(access) ? yield* store.chat(payload.chatId) : undefined
           const place = chat ? chat.projectId : projectId !== undefined && v.project(projectId) && (yield* projectOk(store, projectId)) ? projectId : undefined
-          if (!agent || place === undefined || !(yield* validAgents(store, [agent.id], place))) return yield* notFound()
+          // Spec 041: from a chat, one of its members or its project's crew; a new channel in a project, that crew.
+          const crew = place ? yield* crewIds(store, place) : []
+          const placed = !!agent && (chat ? chat.agentIds.includes(agent.id) || crew.includes(agent.id) : crew.includes(agent.id))
+          if (!agent || place === undefined || !placed) return yield* notFound()
           const origin = chat ?? (yield* store.createChat({ projectId: place, agentIds: [agent.id], model: agent.model, ownerId: me, title: payload.title }))
           const text = payload.detail?.trim() || payload.title
           if (payload.start) return (yield* store.task(yield* runtime.startOwnTask({ origin, target: agent, title: payload.title, text, personId: me })))!

@@ -44,6 +44,6 @@ test("a change, a teach, a bridge and a version restore send what the engine exp
 })
 
 test("agents are read by the few fields a name needs", async () => {
-  const engine = engineFor(() => [{ id: "a1", name: "Duda", archivedAt: null, instructions: "more fields", builtin: "zorel" }])
-  expect((await engine.memory.agents())[0]).toMatchObject({ name: "Duda", builtin: "zorel" })
+  const engine = engineFor(() => [{ id: "a1", name: "Duda", archivedAt: null, instructions: "more fields", builtin: "installer" }])
+  expect((await engine.memory.agents())[0]).toMatchObject({ name: "Duda", builtin: "installer" })
 })

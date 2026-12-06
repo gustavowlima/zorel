@@ -10,8 +10,10 @@
   "dependencies": {
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
+    "@zorel/board-core": "workspace:*",
     "@zorel/contracts": "workspace:*",
     "@zorel/i18n": "workspace:*",
+    "@zorel/sheet-core": "workspace:*",
     "effect": "4.1.2",
     "expo": "58.0.20",
     "expo-camera": "58.0.14",

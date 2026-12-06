@@ -33,7 +33,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
   return (
     <>
       <div className="zr-onb-hero zr-onb-hero-col">
-        {template && hue !== null && <AgentFace color={HUES[hue]} size={52} />}
+        {template && hue !== null && <AgentFace name={name} color={HUES[hue]} size={52} />}
         {template && (
           <div className="zr-onb-who" key={template.key}>
             <div className="zr-onb-who-name">{name}</div>
@@ -54,7 +54,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
               className="zr-onb-agent-card"
               onClick={() => onChange({ picked: tpl.key, wish: "", name: "", hue: null })}
             >
-              <AgentFace color={HUES[tpl.tone]} size={28} />
+              <AgentFace name={tpl.name} color={HUES[tpl.tone]} size={28} />
               <span className="zr-onb-agent-card-name">{tpl.name}</span>
               <span className="zr-onb-small zr-onb-muted">{t(`firstRun.agents.${tpl.key}.role` as "firstRun.agents.code.role")}</span>
             </button>
@@ -73,7 +73,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
             <div className="zr-onb-swatches" role="radiogroup" aria-label={m("color")}>
               {HUES.slice(0, 8).map((h, i) => (
                 <button key={h} type="button" role="radio" aria-checked={hue === i} aria-label={m("colorOf", { n: i + 1 })} className="zr-onb-swatch" onClick={() => set({ hue: i })}>
-                  <AgentFace color={h} size={22} />
+                  <AgentFace name={name} color={h} size={22} />
                 </button>
               ))}
             </div>

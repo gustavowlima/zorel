@@ -1,5 +1,5 @@
-// Knowledge pages: search/read in the chat's scopes; write to project/agent scope as a version, or, about the
-// user, only on the person's OK.
+// Knowledge pages: search/read in the chat's scopes; a write waits for the person's OK (the Save page card), then
+// lands as a version.
 import { readPage, scopesOf, sectionOf, snippet } from "../context.ts"
 import { normalize } from "../db.ts"
 import { KNOWLEDGE_TOOLS, staleWrite } from "../team.ts"
@@ -40,10 +40,10 @@ const knowledgeCall = async ({ rt, chat, row, agent, pagesRead, step, finish, on
   const scope = existing?.scope ?? (want === "user" ? "user" : want === "agent" ? (agent ? `agent:${agent.id}` : "") : chat.projectId ? `project:${chat.projectId}` : "")
   if (!scope) return textResult(want === "agent" ? "Only an agent has its own pages." : "This chat has no project: use scope 'user' or 'agent'.", true)
   const s = await step(`${existing ? "Update" : "Write"} page: ${title}`, name)
-  // A page about the user, or a change to one that exists (someone wrote it; an agent doesn't overwrite it
-  // unseen), waits for the user's OK. A new project or agent page goes in at once, as a version.
-  if (scope === "user" || existing) {
-    const summary = scope === "user" ? `${nameOf(agent)} wants to ${existing ? "update" : "write"} a page about you: ${title}` : `${nameOf(agent)} wants to change the page ${existing!.title}`
+  // Every page waits for the person's OK on a Save page card: a new one is theirs to keep, a change to one that exists
+  // isn't made unseen, and one about the user is theirs to approve.
+  {
+    const summary = scope === "user" ? `${nameOf(agent)} wants to ${existing ? "update" : "write"} a page about you: ${title}` : existing ? `${nameOf(agent)} wants to change the page ${existing.title}` : `${nameOf(agent)} suggests a page: ${title}`
     const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary, args: `# ${title}\n\n${body}`.slice(0, 12_000), cwd: null, about: { what: "zorel", tool: "page" } }))
     if (outcome !== "approved" && outcome !== "always") {
       await finish(s, "refused")

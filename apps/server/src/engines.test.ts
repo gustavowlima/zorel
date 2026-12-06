@@ -11,11 +11,13 @@ import { ANTIGRAVITY_SETTINGS, antigravityDir, imagesNotShown, parseAntigravityM
 import { codexFailure, codexStep, windowsOf } from "./engines/codex.ts"
 import { hasCredential, redact } from "./observability.ts"
 import { stretchOf } from "./chat.ts"
+import { reachOf } from "./engines/fs-scope.ts"
 import { routerModel } from "./router.ts"
 import { ftsQuery } from "./db.ts"
 import { Secrets } from "./secrets.ts"
 import { classify, compact, sharedPrefix, COMPACT_HEAD, exposedName, guarded, injectionWarning, needsApproval, readResult, textResult } from "./tools.ts"
 
+const REACH = reachOf("/tmp/zorel-data", "c", undefined) // what every turn names (tests)
 const feed = (p: Parser, file: string) =>
   Bun.file(new URL(`./fixtures/${file}`, import.meta.url)).text().then((t) => [...t.split("\n").flatMap((l) => p.line(l)), ...p.end(0, "")] as EngineEvent[])
 
@@ -35,7 +37,7 @@ test("Codex parser: agent_message + turn.completed; ignores hook error items", a
 })
 
 test("CLI args: no session, no tools, model from the id", () => {
-  const t = { model: "claude-cli/opus", system: "S", messages: [{ role: "user" as const, text: "hi" }], cwd: "/tmp/x" }
+  const t = { model: "claude-cli/opus", system: "S", messages: [{ role: "user" as const, text: "hi" }], cwd: "/tmp/x", reach: REACH }
   expect(claudeArgs(t)).toContain("--no-session-persistence")
   expect(claudeArgs(t).join(" ")).toContain("--model opus")
   expect(codexArgs({ ...t, model: "codex-cli/default" })).not.toContain("-m")
@@ -45,13 +47,14 @@ test("CLI args: no session, no tools, model from the id", () => {
 })
 
 const mem = (text: string, confirmedAt: number, scope = "user", kind: Memory["kind"] = "fact", title = ""): Memory => ({ id: text, scope, kind, title, text, state: "active", origin: "manual", chatId: null, createdAt: 0, confirmedAt })
-const agentOf = (id: string, name: string, instructions = ""): Agent => ({ id, projectId: "p", archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", name, title: "", description: "", instructions, model: "x/y", accountId: null, effort: null, failover: [], permissions: DEFAULT_PERMISSIONS, access: "workspace", createdAt: 0 })
+const agentOf = (id: string, name: string, instructions = ""): Agent => ({ id, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", name, title: "", description: "", instructions, model: "x/y", accountId: null, effort: null, failover: [], permissions: DEFAULT_PERMISSIONS, access: "workspace", createdAt: 0 })
 const msg = (role: "user" | "assistant", text: string, agentId: string | null = null): Message => ({ id: text, chatId: "c", role, agentId, text, model: null, error: null, steps: [], attachments: [], switches: [], turnId: null, roundOf: null, changes: [], revertedAt: null, accountId: null, cost: null, inputTokens: 0, outputTokens: 0, durationMs: null, at: 1 })
 
 test("context: the memory budget favors the recent ones; layers in stable → volatile order", () => {
   expect(pinned([mem("stale", 1), mem("fresh", 2), mem("x".repeat(50), 3)], 59).map((m) => m.id)).toEqual(["x".repeat(50)])
   const dev = agentOf("a", "Dev", "INSTR")
   const turn = buildTurn({
+      reach: REACH,
     chat: { id: "c", projectId: "p", agentIds: ["a", "b"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "anthropic/m", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
     model: "anthropic/m",
     project: { id: "p", name: "P", brief: "BRIEF", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
@@ -71,6 +74,20 @@ test("context: the memory budget favors the recent ones; layers in stable → vo
     { role: "user", text: "[Senior Reviewer · teammate]\nthe reviewer's line" },
     { role: "user", text: "so?" }
   ])
+})
+
+test("context: an agent is told its own folder, once; no agent, no section", () => {
+  const dev = agentOf("a", "Dev")
+  const input = {
+    chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "anthropic/m", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private" as const, people: [], createdAt: 0 },
+    model: "anthropic/m", project: undefined, agent: dev, members: [dev], pinned: [], retrieved: [], skills: { all: [], relevant: [] }, messages: [msg("user", "hi")], cwd: "/tmp"
+  }
+  const reach = { dataDir: "/d", workDir: "/d/agent-work/a", filesDir: "/d/attachments/c" }
+  const told = buildTurn({ ...input, reach })
+  expect(told.system.split("## Your folder").length).toBe(2)
+  expect(told.system).toContain("/d/agent-work/a")
+  expect(told.reach).toEqual(reach)
+  expect(buildTurn({ ...input, agent: undefined, reach }).system).not.toContain("## Your folder")
 })
 
 test("mentions: by handle without accents, in order, ignoring code", () => {
@@ -160,7 +177,7 @@ test("API engine (OpenAI-compatible): system + history go as messages; the strea
   ]])
   process.env.OLLAMA_URL = `http://localhost:${server.port}/v1`
   try {
-    const events = await runApi({ model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "a" }, { role: "assistant", text: "b" }, { role: "user", text: "c" }], cwd: "/tmp" })
+    const events = await runApi({ model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "a" }, { role: "assistant", text: "b" }, { role: "user", text: "c" }], cwd: "/tmp", reach: REACH })
     expect(sent[0].model).toBe("llama3")
     expect(sent[0].messages.map((m: any) => [m.role, m.content])).toEqual([["system", "S"], ["user", "a"], ["assistant", "b"], ["user", "c"]])
     expect(events.filter((e) => e.type === "text").map((e: any) => e.delta).join("")).toBe("done")
@@ -188,7 +205,7 @@ test("API engine with tools: the model asks for the tool, Zorel runs it and retu
   const calls: unknown[] = []
   try {
     const events = await runApi({
-      model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "where is the deploy?" }], cwd: "/tmp",
+      model: "ollama/llama3", system: "S", messages: [{ role: "user", text: "where is the deploy?" }], cwd: "/tmp", reach: REACH,
       tools: {
         url: "http://unused",
         defs: [{ name: "docs__search", description: "busca", inputSchema: { type: "object", properties: { q: { type: "string" } } } }],
@@ -430,6 +447,7 @@ test("sessionless engines: two turns that recall different memories send the sam
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (found: string) =>
     sessionless(buildTurn({
+      reach: REACH,
       chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "SUMMARYTEXT", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
       project: { id: "p", name: "P", brief: "BRIEF", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
@@ -455,7 +473,7 @@ test("sessionless engines: two turns that recall different memories send the sam
   expect(a.messages.slice(0, -1)).toEqual(b.messages.slice(0, -1))
   expect(ta.indexOf("<context>")).toBeGreaterThan(ta.indexOf("so?")) // after the new message
   // An internal task (no stable part) is sent as it is.
-  const plain = { model: "claude-cli/haiku", system: "S", messages: [{ role: "user" as const, text: "x" }], cwd: "/tmp" }
+  const plain = { model: "claude-cli/haiku", system: "S", messages: [{ role: "user" as const, text: "x" }], cwd: "/tmp", reach: REACH }
   expect(sessionless(plain)).toBe(plain)
 })
 
@@ -477,6 +495,7 @@ test("recalled content is marked as data and can't close the <context> block", (
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (retrieved: Memory[], excerpts: Array<{ chatTitle: string; author: string; at: number; text: string }> = []) =>
     buildTurn({
+      reach: REACH,
       chat: { id: "c", projectId: "p", agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
       project: { id: "p", name: "P", brief: "", path: null, agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 },
@@ -551,6 +570,7 @@ test("the outside-text rule is in the instructions only when the turn has tools"
   const dev = agentOf("a", "Dev", "INSTR")
   const turnWith = (tools: boolean) =>
     buildTurn({
+      reach: REACH,
       chat: { id: "c", projectId: null, agentIds: ["a"], title: "", parentId: null, accountId: null, effort: null, access: null, modelPinned: false, model: "claude-cli/sonnet", summary: "", summaryUntil: 0, learnedUntil: 0, position: null, worktree: null, agentWorktrees: {}, resumeAt: null, preview: null, lastAt: null, visibility: "private", people: [], createdAt: 0 },
       model: "claude-cli/sonnet",
       project: undefined,

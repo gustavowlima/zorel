@@ -24,6 +24,9 @@ export const searchesMessages = (q: string) => [...q].length >= SEARCH_MIN_CHARS
 export const isQuestion = (a: Approval) => a.kind === "question" && !a.runStepId
 /** A routine's "Ask me" step: a yes or no on the text the next steps get, which can be edited before it is approved. */
 export const isAskMe = (a: Approval) => a.kind === "question" && !!a.runStepId
+/** A service an agent needs that is not connected (the server's `zorel_connect` approval; summary: its name): a Connect card, not a yes or no. */
+export const CONNECT_TOOL = "zorel_connect"
+export const isConnect = (a: Approval) => a.tool === CONNECT_TOOL
 
 /** A server phrase (an approval's title or consequence) in the interface language. */
 export function actionOf(phrase: NonNullable<Approval["title"]>): string {
@@ -72,10 +75,6 @@ export function optionsOf(a: Pick<Approval, "args">): string[] {
 
 /** "Allow" → "Allow"; the first letter in capitals, for a phrase that follows "wants to". */
 export const capitalized = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text)
-
-/** The approvals the person decides: not Zorel's agent proposals (decided on their card in its conversation). */
-export const needsYou = (approvals: readonly Approval[], agents: readonly Agent[]): Approval[] =>
-  approvals.filter((a) => !(a.tool === "zorel_create_agent" && agents.find((g) => g.id === a.agentId)?.builtin === "zorel"))
 
 // ---------- tasks (tasks.rs) ----------
 

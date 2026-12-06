@@ -4,7 +4,7 @@
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Button, ConfirmDialog, EmptyState, Segmented, Skeleton, Switch } from "@zorel/ui"
-import { Plug, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ConnectorDialog } from "./connector-dialog"
@@ -86,7 +86,7 @@ export function ToolsTab({ project }: { project: Project }) {
       {error && <p className="zr-projects-error" role="alert">{error}</p>}
       {mine.length === 0 ? (
         <div data-testid="project-tools-empty">
-          <EmptyState icon={Plug} title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
+          <EmptyState scene="settings" title={t("mcp.empty")} hint={t("mcp.emptyHint")} action={add} />
         </div>
       ) : (
         <div className="zr-card zr-projects-rows">

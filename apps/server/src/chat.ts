@@ -17,6 +17,7 @@ import { nearest, vectorsReady } from "./vectors.ts"
 export const pinBudget = () => (vectorsReady() ? LEAN_MEMORY_BUDGET : MEMORY_BUDGET)
 import { knowledgeOf, learningOf, memoryModeOf } from "./team.ts"
 import { cheapModel, Engines, type EngineEvent, type TurnTools } from "./engines.ts"
+import { reachOf } from "./engines/fs-scope.ts"
 
 export class NotFound extends Data.TaggedError("NotFound")<{}> {}
 export class Busy extends Data.TaggedError("Busy")<{}> {}
@@ -193,6 +194,7 @@ export const prepare = (store: Repository, chat: Chat, agent: Agent | undefined,
       messages,
       cwd,
       filesDir: join(dataDir, "attachments", chat.id),
+      reach: reachOf(dataDir, chat.id, agent?.id),
       tools
     })
   })
@@ -206,11 +208,12 @@ export const projectFor = (chat: { readonly worktree: string | null; readonly ag
   return project && path && project.path ? { ...project, path } : project
 }
 
-// One question to a model, no tools, no history: its whole answer (git drafts).
-export const ask = Effect.fn("ask")(function* (model: string, text: string) {
+// One question to a model, no tools, no history: its whole answer (git drafts, agent drafts). room: its own empty
+// folder under runs/ (and the reach of that folder only).
+export const ask = Effect.fn("ask")(function* (model: string, text: string, room = "_ask") {
   const engines = yield* Engines
   const dataDir = yield* DataDir
-  return yield* collect(engines.run({ model, system: "", messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_ask") }))
+  return yield* collect(engines.run({ model, system: "", messages: [{ role: "user", text }], cwd: join(dataDir, "runs", room), reach: reachOf(dataDir, room, undefined) }))
 })
 
 // ---------- consolidation (continuous learning) ----------
@@ -293,7 +296,7 @@ export const consolidate = Effect.fn("consolidate")(function* (chatId: string, h
       summary: chat.summary, chunk, existing: shown, hidden: existing.length - shown.length, skills, forgotten, learnedUntil, summarize: how !== "quiet",
       hasProject: !!chat.projectId, hasAgent: !!lead, names: (id) => agents.find((a) => a.id === id)?.name ?? "assistant"
     })
-    const call = (model: string) => collect(engines.run({ model, system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory") }))
+    const call = (model: string) => collect(engines.run({ model, system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory"), reach: reachOf(dataDir, "_memory", undefined) }))
     const small = (yield* memoryModelFor(store, chat.model))
     const first = yield* call(small)
     const result = first.error && small !== chat.model ? yield* call(chat.model) : first
@@ -403,7 +406,7 @@ export const mapEarlierFacts = Effect.fn("mapEarlierFacts")(function* () {
     const facts = yield* store.unmappedMemories(MAP_BATCH, after, since)
     if (!facts.length) return read
     const text = facts.map((f, i) => `#${i + 1} ${f.text}`).join("\n")
-    const result = yield* collect(engines.run({ model, system: MAP_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory") }))
+    const result = yield* collect(engines.run({ model, system: MAP_SYSTEM, messages: [{ role: "user", text }], cwd: join(dataDir, "runs", "_memory"), reach: reachOf(dataDir, "_memory", undefined) }))
     if (result.error) {
       yield* Effect.logWarning("memory map backfill stopped", result.error)
       return read

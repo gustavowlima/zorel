@@ -1,14 +1,20 @@
 // The reply being written: its steps as they happen, the text revealed smoothly, and what it does now (a light sweeps
 // across it; plainly while it waits), the time only after 5 s, and Stop beside it. Only this row draws per token.
+import { ConnectCard } from "./connect-card"
+import { ApprovalCard } from "../../inbox/approval-card"
+import { AskedCard } from "./asked-card"
+import { PageCard, isPage } from "./page-card"
+import { isConnect, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { IconButton } from "@zorel/ui"
 import { Clock, Square } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { agentName, splitModel, providerLabel } from "../model/labels"
-import { lastWords, proposalOf, shownText } from "../model/rules"
+import { cutAtQuestions, lastWords, proposalOf, shownText } from "../model/rules"
 import { useRevealed } from "../use-revealed"
 import { ReplyFrame } from "./reply-frame"
 import { ReceiptLine } from "./receipt"
@@ -28,30 +34,47 @@ function useNow(running: boolean): number {
 
 export function LiveReply({ turnId }: { turnId: string }) {
   const ctx = useChatCtx()
+  const navigate = useNavigate()
   const live = ctx.chat.lives.find((l) => l.turnId === turnId)
   const shown = useRevealed(live?.text.length ?? 0)
   const now = useNow(!!live)
+  // This turn's cards and receipts, picked once per change of the chat's lists (this row draws per token).
+  const mine = useMemo(() => ctx.chat.approvals.filter((a) => a.turnId === turnId), [ctx.chat.approvals, turnId])
+  const receipts = useMemo(
+    // A question's answer is in its step (shown as a card in the reply), not repeated as a receipt.
+    () => ctx.chat.receipts.filter((r) => r.approval.turnId === turnId && r.approval.kind !== "question"),
+    [ctx.chat.receipts, turnId]
+  )
   if (!live) return null
   const text = shownText(live.text, shown)
-  const proposalOut = ctx.builder && !!proposalOf(ctx.chat.approvals)
-  // With the Builder's proposal out, its waiting step is the card itself: not repeated as a step or a status.
-  const steps = live.steps.filter((s) => !(proposalOut && s.status === "waiting"))
+  const proposalOut = mine.some((a) => a.id === proposalOf(ctx.chat.approvals)?.id)
+  // A Connect card for this turn sits in the reply itself.
+  const connect = mine.find(isConnect)
+  const page = mine.find(isPage)
+  const questions = mine.filter(isQuestion)
+  const asking = questions.length > 0
+  // With an agent proposal or a Connect card out, its waiting step is the card itself: not repeated as a step or a status.
+  const carded = proposalOut || !!connect || !!page || asking
+  // A step a pending card points to waits for the person (a clock, no pulse), even when a reload brought it as "running".
+  const pending = new Set(mine.flatMap((a) => (a.stepId ? [a.stepId] : [])))
+  const marked = live.steps.map((s) => (pending.has(s.id) && s.status === "running" ? { ...s, status: "waiting" as const } : s))
+  // An agent proposal and a question are their own card: their waiting step isn't repeated. A Connect step stays, waiting.
+  const steps = marked.filter((s) => !((proposalOut || asking) && s.status === "waiting"))
   const pieces = engine.chats.logic.interleave(text, steps, (s) => live.stepAt[s.id])
-  const receipts = ctx.chat.receipts.filter((r) => r.approval.turnId === turnId)
   const thought = live.thinking
   const tone = toneOf(ctx.agents, live.agentId)
   const name = agentName(ctx.agents, live.agentId)
 
   const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "waiting")
-  const waiting = ctx.chat.approvals.some((a) => a.turnId === turnId) || current?.status === "waiting"
+  const waiting = mine.length > 0 || current?.status === "waiting"
   const idle = text === "" && steps.length === 0
-  const question = current?.tool?.endsWith("zorel_ask_user")
   const label = waiting
-    ? question ? t("status.asking", { agent: name }) : t("approval.waitsFor", { agent: name })
+    ? t("approval.waitsFor", { agent: name })
     : current ? current.title
     : thought.now ? t("activity.thinking")
     : idle ? t("activity.waitingFor", { provider: providerLabel(splitModel(live.model)[0]) })
     : t("activity.working")
+  // The face shows what it is doing: a step running, the model thinking, or only waiting for the model to answer.
   const elapsed = live.startedAt && now - live.startedAt >= 5000 && !waiting ? formatDuration(now - live.startedAt) : undefined
   // Each reply has its own Stop while several run; alone, the chat's.
   const stopTurn = ctx.chat.lives.length > 1 ? turnId : undefined
@@ -61,13 +84,25 @@ export function LiveReply({ turnId }: { turnId: string }) {
     <>
       {!thought.now && thought.took >= 1000 ? <ThoughtLine took={thought.took} /> : null}
       {pieces.map((piece, n) =>
-        piece.kind === "text" ? <Markdown key={`${turnId}-t${ordinal++}`} text={piece.text} /> : <LiveGroup key={`${turnId}-g${n}`} groupKey={`${turnId}-g${n}`} steps={piece.steps} />
+        piece.kind === "text" ? (
+          <Markdown key={`${turnId}-t${ordinal++}`} text={piece.text} />
+        ) : (
+          // A group is named by its first step, so a question cut in before or after it does not make it a new one (it would lose its open state).
+          cutAtQuestions(piece.steps, (s) => s.id).map((part) =>
+            part.kind === "asked" ? <AskedCard key={part.asked.id} asked={part.asked} /> : <LiveGroup key={`${turnId}-g-${part.steps[0]!.id}`} groupKey={`${turnId}-g-${part.steps[0]!.id}`} steps={part.steps} />
+          )
+        )
       )}
       {receipts.map((r) => (
         <ReceiptLine key={r.approval.id} receipt={r} />
       ))}
-      {thought.now && !proposalOut && lastWords(thought.text, 240) ? <p className="chat-thinking">{lastWords(thought.text, 240)}</p> : null}
-      {!proposalOut ? (
+      {thought.now && !carded && lastWords(thought.text, 240) ? <p className="chat-thinking">{lastWords(thought.text, 240)}</p> : null}
+      {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
+      {connect && text.trim() === "" && connect.args.trim() ? <Markdown text={connect.args} /> : null}
+      {questions.map((a) => <ApprovalCard key={a.id} approval={a} face={false} onDecide={ctx.actions.decide} draft={ctx.drafts[a.id]} onDraft={(d) => ctx.actions.draft(a.id, d)} />)}
+      {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate("/settings/connectors"))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
+      {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
+      {!carded ? (
         <div className="chat-status" role="status">
           {waiting ? <span className="chat-status-mark"><Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /></span> : null}
           <span className={waiting ? "chat-tone-warning" : idle ? "chat-tone-muted" : "chat-shimmer"}>{label}</span>
@@ -77,5 +112,5 @@ export function LiveReply({ turnId }: { turnId: string }) {
       ) : null}
     </>
   )
-  return <ReplyFrame who={{ name, color: tone.color, position: tone.position }} state={waiting || proposalOut ? "waiting" : "working"} column={column} />
+  return <ReplyFrame who={{ name, agentId: live.agentId, color: tone.color, position: tone.position }} state={waiting || proposalOut ? "waiting" : "working"} column={column} />
 }

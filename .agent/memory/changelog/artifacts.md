@@ -1,0 +1,34 @@
+2026-12-06 | created (planned): artifacts index, disk default + optional S3, sharing levels, live editing wanted | owner asks for Artefatos screen, sharing with members and agents, S3 for teams (spec 044)
+2026-12-06 | storage default changed from disk to a managed S3-compatible sidecar, disk as fallback | owner asked for a default S3 service like RustFS
+2026-12-06 | storage default back to disk; S3 stays optional; no bundled sidecar | assessed with the owner: no gain on one machine, extra process and platform gaps
+2026-12-06 | disk BlobStore uses Bun APIs wrapped in Effect, not Effect FileSystem | owner decision after comparing docs and a reference design
+2026-12-06 | recorded decisions D1-D13 (slides as Markdown, board Excalidraw, sheet editing Y.Map, thumbnails caps) | owner asked to research and set the recommended decisions
+2026-12-06 | slides removed from scope | owner: slides out for now
+2026-12-06 | board: owned light canvas engine instead of Excalidraw as the recommended path | owner wants FigJam-like, efficient and light
+2026-12-06 | board format (own JSON v1) and presence-first slice recorded | owner: agent presence first, and asked for the format
+2026-12-06 | build plan written (specs/044-artifacts/plan.md): workstreams per agent, seams, reusable ui components | owner asked for an architecture review and a plan with one agent per feature
+2026-12-06 | sheet model switched to row/col ids + canonical formulas; own formula engine recommended; owner answers Q2-Q6 recorded | research of engines and a comparable product; owner answers
+2026-12-06 | plan approved; SOLID design rules (plan 2b) and agent briefs (briefs.md) written; Q1 own formula engine approved | owner: proceed, modular, componentised, SOLID
+2026-12-06 | W0 foundations built: contracts, tables + migration, kind/editor/tool registries, service tags, stub screen and route, core packages | first step of plan.md; later workstreams fill their own stubs
+2026-12-06 | W4-core: doc-core package filled (codec, schema, outline, ops, text diff) | one document model for memory editor, artifact docs and server
+2026-12-06 | W7-core: board-core package filled (scene, spatial index, commands, outline, ops, layout, json, svg) | one pure board model for editor, server adapter and agents
+2026-12-06 | W1 UI kit built in @zorel/ui; chat ContextMenu/Splitter now from ui | shared components for artifact editors and shell
+2026-12-06 | W3 viewers built (content registry, raw route generalised with Range, server sheet route) | spec 043 phases 1-2 for the Files panel and the artifact shell
+2026-12-06 | sheet-core built: workbook model, formula engine (~93 functions, pt-BR layer), ops, outline/diff, snapshot/csv | W6-core of plan.md section 9
+2026-12-06 | W2 built: BlobStore + disk, ArtifactService with access matrix, routes (group + raw upload/bytes/thumb), lazy index, thumbs, client api | brief W2 of specs/044-artifacts/briefs.md
+2026-12-06 | W4 doc editor: doc KindAdapter, zorel_doc_read/edit behind DocsPort, Tiptap editor + toolbar + menus + Diff, kind-adapter and editor-module contract suites | wave 2 doc workstream
+2026-12-06 | W5 live core built (rooms, socket route, client joinRoom, Tauri binary frames) | spec 045 first slice; restore-into-room and web platform adapter left to W8/W9
+2026-12-06 | W8 built: Artefatos screen (list/grid, chips, filters, trash, Novo, upload seam, side panel) and artifact shell (header, history drawer, old-version banner, share dialog, menus) | brief W8; inline diff in the body, upload and live room left as seams
+2026-12-06 | W7 board editor built (server adapter + tools, web editor, board-core dep in server and web) | spec 044 wave 2
+2026-12-06 | W6 built: sheet editor (web), sheet KindAdapter + Yjs codec, zorel_sheet_read/write behind a SheetHost seam; snapshot = lossless JSON | brief W6 of specs/044-artifacts/briefs.md
+2026-12-06 | W11 mobile read-only built (list + viewers, GET only) | brief W11 of specs/044-artifacts/briefs.md; menu entry left to the owner of menu.tsx
+2026-12-06 | Seams closed: agent tools on the shared rooms, fromSnapshot + restore into live rooms, as-sheet and artifact sheet-read routes, web useRoom with web/Tauri live bridges, x-upload-path upload, onMenu + MenuHost | wave 1-2 integration; Yjs codec move and drawer diff left
+2026-12-06 | W10 built: S3BlobStore (Bun S3Client) + fake, Backends router (reads follow version.storage), storage manager (settings, test, activate, migration), reconciler + trash purge, public links by capability token, admin settings block | brief W10 of specs/044-artifacts/briefs.md; BlobStore.get now returns Blob or stream (an S3File in a Response redirects to a presigned URL)
+2026-12-06 | W9 agent on the artifact: artifact tools, turn context, artifact_chats, Conversa panel with change card and undo, mobile menu entry | plan 3.4/3.6, brief W9
+2026-12-06 | ponytail review: removed unused imports/locals, unused ARTIFACT_ERRORS, duplicate columnLetters (now sheet-core colLabel), stale W2 comment | no behaviour change
+2026-12-06 | Review fixes: tool ports moved from module setters onto ctx.ports (registered on the runtime by LiveRoomsLive); selection context persisted on the turn (artifact_context column); atomic addArtifactVersion; one-query share levels in list; client-supplied copy title; tagged AccessOutcome and isolated connect polling; parallel room checks; shared toBytes; mobile sheetPreview/boardTexts + authedFetch; waitsOnCard rule and ComposerExtras context | strict code-quality review of the uncommitted 044 work
+2026-12-06 | W8/W10/W11 leftovers: drop upload, list paging, public-link UI, diff in drawer slot, phone read-only (phoneCheck) | briefs W8/W10/W11
+2026-12-06 | W4 leftovers: doc-core rich mode (editable GFM tables, inline images, underline/font family/size as allow-listed inline HTML in the snapshot); doc editor toolbar + image/table menus | plan Q7; memory pages and codec output unchanged
+2026-12-06 | Effect conversion of live/*, turn-tools/{docs,sheets,boards,artifacts,connect-watch}, artifacts/{blob-store,thumbs,storage,links,routes,sheet-routes}: Effect ports with ToolRefusal, scoped Rooms (makeRooms), Data.TaggedError for blob/storage/link errors, Scope for storage jobs | owner decision: all new 044 server code consistent with Effect; behaviour unchanged
+2026-12-06 | Yjs codecs moved into sheet-core/board-core (`/yjs` subpaths, yjs 13.6.33); sheet: column widths + freeze panes in the doc, number-series fill; board: image elements (upload, thumbs) + copy/cut/paste as zorel-board JSON | plan W6/W7 leftovers
+2026-12-06 | `GET /api/artifacts/links-enabled` (member-readable) replaces the admin-only storage() read in the share dialog; sheet-yjs.ts removed; phoneCheck refuses /api/live (tested); leftovers marked DONE, remaining: real-window QA, measured perf, member signed URLs, board image drop | members could never see link creation

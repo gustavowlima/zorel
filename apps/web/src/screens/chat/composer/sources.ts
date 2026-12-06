@@ -13,12 +13,12 @@ export function people(
   members: readonly string[] | undefined,
   models: readonly ModelInfoLike[] = []
 ): MenuOption[] {
-  const all = callable(agents, projectId)
+  const all = callable(agents)
   const isMember = (id: string) => members === undefined || members.includes(id)
   const inside = all.filter((a) => isMember(a.id))
   if (members) inside.sort((a, b) => members.indexOf(a.id) - members.indexOf(b.id))
   const position = (a: MentionAgent) => agents.findIndex((x) => x.id === a.id)
-  const face = (a: MentionAgent) => ({ kind: "face", color: a.color ?? null, position: position(a) }) as const
+  const face = (a: MentionAgent) => ({ kind: "face", name: a.name, color: a.color ?? null, position: position(a) }) as const
   const own = inside.map(
     (a): MenuOption => ({
       id: handleOf(a.name),

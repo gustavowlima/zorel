@@ -255,3 +255,35 @@ test("N opens the dialog, but not while typing in a field", async () => {
   fireEvent.keyDown(document.body, { key: "n" })
   expect(await screen.findByRole("dialog", { name: "New task" })).toBeTruthy()
 })
+
+test("N typed in a field does not open the dialog", async () => {
+  show()
+  await screen.findByText("No open tasks")
+  const field = document.createElement("input")
+  document.body.append(field)
+  field.focus()
+  fireEvent.keyDown(field, { key: "n" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  field.remove()
+})
+
+test("Mod+Enter sends the new task from its title field (Ctrl on Windows)", async () => {
+  const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+  try {
+    e.open.mockResolvedValue([task({ id: "t1", chatId: "c1" })])
+    e.create.mockResolvedValue(task({ id: "new", taskChatId: null }))
+    show()
+    await screen.findByTestId("task-row-t1")
+    fireEvent.click(screen.getByRole("button", { name: /Channel/ }))
+    fireEvent.click(await screen.findByRole("option", { name: "# launch" }))
+    fireEvent.click(screen.getByRole("button", { name: "New task" }))
+    const title = within(await screen.findByRole("dialog", { name: "New task" })).getByLabelText("Title")
+    fireEvent.change(title, { target: { value: "Ship the release" } })
+    fireEvent.keyDown(title, { key: "Enter", metaKey: true })
+    expect(e.create).not.toHaveBeenCalled()
+    fireEvent.keyDown(title, { key: "Enter", ctrlKey: true })
+    await waitFor(() => expect(e.create).toHaveBeenCalledWith(expect.objectContaining({ title: "Ship the release" })))
+  } finally {
+    platform.mockRestore()
+  }
+})

@@ -1,10 +1,14 @@
 // Row mappers and small helpers every repository section shares.
 import { type Agent, type Attachment, type McpServer, type Memory, type Message, type RoutineDelivery, type RoutineRunIn, type RoutineTell } from "@zorel/contracts"
 import { type Approval, type Turn, type WorkStep } from "@zorel/contracts/events"
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm"
+import { and, eq, getTableColumns, inArray, ne, or, sql } from "drizzle-orm"
 import * as Drizzle from "drizzle-orm/effect-sqlite-bun"
 import { Effect } from "effect"
 import { type AgentProfile, type ApprovalWords, agents, pages, routineRuns, routineRunSteps, routines, approvals, attachments, mcpServers, memories, messages, providerAccounts, steps, turns, tasks } from "../schema.ts"
+
+// An agent row as the contract has it: the unused project_id column (spec 041, schema.ts HACK) left out.
+const { projectId: _unusedScope, ...agentCols } = getTableColumns(agents)
+export const agentColumns = agentCols
 
 // The part of an agent a version keeps (everything but its id, project and creation time).
 export const profileOf = (a: Agent): AgentProfile => ({

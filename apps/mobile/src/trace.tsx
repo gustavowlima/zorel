@@ -59,7 +59,7 @@ export function PassLine({ agentId, agents }: { agentId: string | null; agents: 
   const agent = agents.find((a) => a.id === agentId)
   return (
     <View style={styles.pass}>
-      <Face tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
+      <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
       <T kind="small" tone="muted" style={ui.grow}>
         {t("mobile.trace.passed", { name: agentName(agents, agentId) })}
       </T>
@@ -160,7 +160,7 @@ function Group({ turn, at, agents, children }: { turn: TraceTurn; at: number; ag
   return (
     <View style={styles.group}>
       <View style={styles.groupHead}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.s} state={turn.state === "running" ? "working" : "idle"} />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.s} state={turn.state === "running" ? "working" : "idle"} />
         <View style={ui.grow}>
           <T kind="row" strong="semibold" numberOfLines={1}>
             {agentName(agents, turn.agentId)}
@@ -244,7 +244,7 @@ function RowDetail({ row, turn, agents, onBack }: { row: TraceRow; turn: TraceTu
         </T>
       </Pressable>
       <View style={styles.pass}>
-        <Face tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
+        <Face name={agent?.name ?? ""} tone={agent ? toneOf(agent, agents) : 0} size={face.s} />
         <T kind="small" tone="muted" style={ui.grow}>
           {[agentName(agents, turn.agentId), row.call ? t("mobile.trace.callOf", { n: row.call.seq, of: row.call.of }) : undefined].filter(Boolean).join(" · ")}
         </T>

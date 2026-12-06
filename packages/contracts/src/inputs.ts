@@ -11,8 +11,48 @@ export const NewProject = Schema.Struct({ name: Name, brief: Text(8000), path: S
 export const ProjectPatch = Schema.Struct({ name: Schema.optional(Name), brief: Schema.optional(Text(8000)), path: Schema.optional(Schema.NullOr(FolderPath)), agentIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(8))), sharedBrowser: Schema.optional(Schema.Boolean) })
 export const AgentTitle = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(60))
 export const AgentDescription = Text(300)
-export const NewAgent = Schema.Struct({ projectId: Schema.NullOr(Id), name: Name, title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Text(8000), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
+export const NewAgent = Schema.Struct({ name: Name, title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Text(8000), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
 export const AgentPatch = Schema.Struct({ name: Schema.optional(Name), title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Schema.optional(Text(8000)), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), archived: Schema.optional(Schema.Boolean), monthlyTokens: Schema.optional(TOKEN_LIMIT), replyTokens: Schema.optional(TOKEN_LIMIT), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "AgentPatch" })
+// One agent in a proposal to create agents, as it would be created: what the approval card (zorel_create_agent) and
+// the New agent form show and edit (never parsed back from the card's text). Re-exported by events.ts.
+export const ProposedAgent = Schema.Struct({
+  name: Schema.String,
+  title: Schema.String,
+  description: Schema.String,
+  instructions: Schema.String,
+  model: Schema.String,
+  access: Access,
+  permissions: AgentPermissions,
+  reason: Schema.String // why it's the one ("" when not said)
+}).annotate({ identifier: "ProposedAgent" })
+export type ProposedAgent = typeof ProposedAgent.Type
+// Spec 042: the platform's "Create agent" drafter. Stateless: the client holds the draft and sends it back (previous)
+// with the person's new words (request) and the fields they edited (locked), which the reply never changes.
+// model: the client's pick. Nothing is saved; creating is the normal POST /api/agents.
+export const DraftLocked = Schema.Struct({
+  name: Schema.optional(Name),
+  title: Schema.optional(AgentTitle),
+  description: Schema.optional(AgentDescription),
+  instructions: Schema.optional(Text(8000)),
+  model: Schema.optional(ModelId),
+  effort: Schema.optional(Schema.NullOr(Effort)),
+  access: Schema.optional(Access)
+}).annotate({ identifier: "DraftLocked" })
+export type DraftLocked = typeof DraftLocked.Type
+export const DraftAgentInput = Schema.Struct({
+  request: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(4000)),
+  model: ModelId,
+  projectId: Schema.optional(Schema.NullOr(Id)), // its connectors are the ones the draft may name
+  previous: Schema.optional(Schema.Array(ProposedAgent).check(Schema.isMaxLength(8))),
+  locked: Schema.optional(DraftLocked) // applies to the first drafted agent (the form's)
+}).annotate({ identifier: "DraftAgentInput" })
+export type DraftAgentInput = typeof DraftAgentInput.Type
+export const DraftedAgent = Schema.Struct({ ...ProposedAgent.fields, effort: Schema.NullOr(Effort) }).annotate({ identifier: "DraftedAgent" })
+export type DraftedAgent = typeof DraftedAgent.Type
+export const DraftAgentOutput = Schema.Struct({ agents: Schema.Array(DraftedAgent) }).annotate({ identifier: "DraftAgentOutput" })
+export type DraftAgentOutput = typeof DraftAgentOutput.Type
+// The drafter could not give a usable draft (engine down, unusable reply, unknown model). message: for the person.
+export class DraftFailed extends Schema.Error<DraftFailed>("zorel/DraftFailed")({ _tag: Schema.tag("DraftFailed"), message: Schema.String }, { httpApiStatus: 422 }) {}
 // Teams (spec 010): a named, ordered group of agents. Organisation only: adding a team to a chat copies its members
 // (later changes to the team don't touch the chat); `@handle` routes to the member who fits (router.ts), the first
 // when none clearly does. handle: from the name, as an agent's; unique with the agents' in reach.

@@ -1,10 +1,10 @@
 // The team's form: its name (its @handle shows as typed), where it lives (only when it is made), who is in it and in what
 // order. Members are only the agents in its reach; a save sends those, in order, and shows a refusal's words.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Dialog, Field, Select, SortableList, Switch } from "@zorel/ui"
+import { AgentFace, Button, CheckList, Dialog, Field, Select, SortableList } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
-import { handleOf, TEAM_MAX, teamMembers, teamReach, toggleMember } from "./rules.ts"
+import { handleOf, TEAM_MAX, teamMembers, teamReach } from "./rules.ts"
 import type { Agent, AgentTeam, Project } from "./types.ts"
 import { refusal } from "./ui.tsx"
 
@@ -22,19 +22,21 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
   const [ids, setIds] = useState<string[]>(team ? [...team.agentIds] : [])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const reach = teamReach(agents, project)
+  const reach = teamReach(agents)
   const members = teamMembers({ agentIds: ids }, reach)
   const canSave = !busy && name.trim() !== "" && ids.length <= TEAM_MAX
   const handle = name.trim() === "" ? undefined : t("teams.handle", { handle: handleOf(name) })
 
-  // Where a new team lives: members out of reach leave.
-  const setScope = (next: string | null) => {
-    setProject(next)
-    const inReach = teamReach(agents, next).map((a) => a.id)
-    setIds((current) => current.filter((id) => inReach.includes(id)))
-  }
+  // Where a new team lives; any teammate can be in it (spec 041), so its members stay.
+  const setScope = (next: string | null) => setProject(next)
   // The members in a new order; those out of reach keep their place at the end.
   const reorder = (keys: string[]) => setIds([...keys, ...ids.filter((id) => !keys.includes(id))])
+
+  // Ticks keep the order set so far: a new member joins at the end; those out of reach stay where they are.
+  const pickMembers = (next: string[]) => {
+    const inReach = reach.map((a) => a.id)
+    setIds([...ids.filter((id) => !inReach.includes(id) || next.includes(id)), ...next.filter((id) => !ids.includes(id))])
+  }
 
   const save = async () => {
     if (!canSave) return
@@ -58,20 +60,17 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
       {!team && projects.length > 0 && (
         <Select label={t("teams.scope")} value={project ?? ""} onChange={(id) => setScope(id === "" ? null : id)} options={[{ id: "", label: t("teams.global") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} />
       )}
-      <div className="ag-section">
-        <h3 className="ag-section-title">{t("teams.members")}</h3>
+      <div className="ag-field-block">
+        <span className="zr-field-label">{t("teams.members")}</span>
         {reach.length === 0 ? (
-          <p className="ag-hint">{t("teams.none")}</p>
+          <p className="zr-field-hint">{t("teams.none")}</p>
         ) : (
-          <div className="ag-members">
-            {reach.map((a) => (
-              <Switch key={a.id} isSelected={ids.includes(a.id)} onChange={(on) => setIds(toggleMember(ids, a.id, on))}>
-                <AgentFace color={a.color} position={agents.indexOf(a)} size={20} />
-                {a.name}
-                {a.title && <span className="ag-hint">{a.title}</span>}
-              </Switch>
-            ))}
-          </div>
+          <CheckList
+            label={t("teams.members")}
+            options={reach.map((a) => ({ id: a.id, name: a.name, hint: a.title || undefined, lead: <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={20} /> }))}
+            value={members}
+            onChange={pickMembers}
+          />
         )}
       </div>
       {members.length > 1 && (
@@ -87,7 +86,7 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
           >
             {(a) => (
               <>
-                <AgentFace color={a.color} position={agents.indexOf(a)} size={20} />
+                <AgentFace name={a.name} color={a.color} position={agents.indexOf(a)} size={20} />
                 <span>{a.name}</span>
               </>
             )}

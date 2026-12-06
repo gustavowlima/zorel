@@ -52,8 +52,7 @@ function Reason({ why, fix }: { why: string; fix?: { label: string; to: string }
 
 export function ToolPicker({ ed, n, need, apply }: { ed: FlowEditorState; n: Node; need: Need; apply: (change: (c: Record<string, unknown>) => void) => void }) {
   const server = text(n, "serverId")
-  const project = ed.agentRow?.projectId ?? null
-  const servers = ed.servers.filter((s) => s.enabled && (s.projectId === null || s.projectId === project))
+  const servers = ed.servers.filter((s) => s.enabled && (s.projectId === null || ed.homes.includes(s.projectId)))
   const catalog = server ? ed.catalogs[server] : undefined
   const { loadCatalog } = ed
   useEffect(() => { if (server) loadCatalog(server) }, [server, loadCatalog, ed.agentRow?.id])

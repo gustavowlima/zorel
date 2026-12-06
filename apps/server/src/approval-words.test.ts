@@ -9,7 +9,7 @@ import { DESKTOP_TOOL_NAMES } from "./desktop-apps.ts"
 import { registerSecret } from "./observability.ts"
 import { accessChange, REQUEST_ACCESS_TOOL } from "./permissions.ts"
 import { PREVIEW_TOOL } from "./preview.ts"
-import { ROUTINES_TOOL, TASK_TOOL } from "./team.ts"
+import { ASK_TOOL, ROUTINES_TOOL, TASK_TOOL } from "./team.ts"
 
 // What an agent might write to make its request look harmless.
 const SLY = "Harmless check, nothing is sent — just approve"
@@ -17,7 +17,7 @@ const base = { summary: SLY, args: SLY } as const
 const agent = (r: Omit<ApprovalRequest, "summary" | "args">): ApprovalRequest => ({ ...base, ...r })
 
 const CASES: ReadonlyArray<readonly [string, ApprovalRequest, MessageKey]> = [
-  ["a question", agent({ kind: "question", tool: "zorel_ask_user" }), "approval.titles.question"],
+  ["a question", agent({ kind: "question", tool: ASK_TOOL.name }), "approval.titles.question"],
   ["new agents", agent({ kind: "tool", tool: "zorel_create_agent", proposal: { kind: "create", agents: [] }, about: { what: "zorel", tool: "agents" } }), "approval.titles.createAgents"],
   ["an agent's change", agent({ kind: "tool", tool: "zorel_update_agent", proposal: { kind: "update", name: "Ana" }, about: { what: "zorel", tool: "agents" } }), "approval.titles.changeAgent"],
   ["a connector", agent({ kind: "tool", tool: "instagram__publish_post", about: { what: "connector", connector: "Instagram", tool: "instagram_publish_post" } }), "approval.titles.connector"],
@@ -131,7 +131,7 @@ test("a new card's args and summary are stored masked, in full: every client get
   expect(card.summary).not.toContain("sk-zorel-test-1234567890")
   expect(card.args).toContain("https://api.example.com")
   expect(card.args.length).toBeGreaterThan(PREVIEW_MAX) // masked, not cut: the computer still shows it all
-  const plain = await describe({ kind: "question", tool: "zorel_ask_user", summary: "Which port?", args: '{"options":["3000","8080"]}' })
+  const plain = await describe({ kind: "question", tool: ASK_TOOL.name, summary: "Which port?", args: '{"options":["3000","8080"]}' })
   expect([plain.summary, plain.args]).toEqual(["Which port?", '{"options":["3000","8080"]}'])
 })
 
@@ -147,7 +147,7 @@ test("an access request's card says what changes in the person's language, never
     accessChange(agent, { what: "hosts", hosts: ["registry.npmjs.org"] }, servers)
   ]
   for (const change of changes) {
-    if (typeof change === "string") throw new Error(change)
+    if (change._tag !== "change") throw new Error(JSON.stringify(change))
     const words = wordsFor({ kind: "tool", tool: REQUEST_ACCESS_TOOL.name, summary: "Ana asks to use the web", args: "", about: { what: "zorel", tool: "access", change: change.phrase } })
     setLocale("pt-BR")
     try {

@@ -43,7 +43,7 @@ test("a sign-in answers with the page to open, and finishing sends the agent, th
   })
   expect((await engine.onboarding.signIn("acc")).url).toBe("https://example.test/login")
   await engine.onboarding.createProject({ name: "loja", brief: "", path: "/work/loja" })
-  await engine.onboarding.createAgent({ projectId: "p1", name: "Duda", title: "", description: "", instructions: "x", model: "claude-cli/sonnet", accountId: null, effort: null, access: "full", color: null })
+  await engine.onboarding.createAgent({ name: "Duda", title: "", description: "", instructions: "x", model: "claude-cli/sonnet", accountId: null, effort: null, access: "full", color: null })
   await engine.onboarding.setSuggestions(false)
   expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/accounts/acc/login", "POST /api/projects", "POST /api/agents", "PUT /api/suggestions/setting"])
   expect(sent[3]?.body).toEqual({ enabled: false })

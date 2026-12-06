@@ -2,7 +2,7 @@
 // came from, and its actions by state (spec 036; the port of fact_row, origin_line and fact_actions).
 import { t, type MessageKey } from "@zorel/i18n"
 import { Button, IconButton, Menu } from "@zorel/ui"
-import { Ellipsis, Pin, Trash2, Undo2 } from "lucide-react"
+import { Ellipsis, Minus, Pin, Plus, Trash2, Undo2 } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { m } from "./messages"
@@ -91,8 +91,8 @@ export function FactRow({ fact, memories, owners, now, showScope, editing, faile
             <FactEditor initial={fact.text} label={t("common.edit")} onSave={(text) => on.onSaveEdit(fact, text)} onCancel={on.onCancelEdit} />
           ) : target ? (
             <div className="mem-diff">
-              <div className="mem-del">{target.text}</div>
-              <div className="mem-add">{fact.text}</div>
+              <div className="mem-del"><span className="mem-diff-tag" role="img" aria-label={t("knowledge.diffBefore")} title={t("knowledge.diffBefore")}><Minus size={14} strokeWidth={2} /></span><span>{target.text}</span></div>
+              <div className="mem-add"><span className="mem-diff-tag" role="img" aria-label={t("knowledge.diffAfter")} title={t("knowledge.diffAfter")}><Plus size={14} strokeWidth={2} /></span><span>{fact.text}</span></div>
             </div>
           ) : (
             <div className={`mem-sentence${forgotten ? " mem-forgotten" : ""}`}>{fact.text}</div>

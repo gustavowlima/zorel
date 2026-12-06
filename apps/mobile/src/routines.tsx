@@ -168,6 +168,7 @@ function RoutineList() {
                         routine={r}
                         time={s.vars?.time}
                         tone={agent ? toneOf(agent, agents) : 0}
+                        agentName={agent?.name ?? ""}
                         line={[agent?.name, whenText(s), lastText(r)].filter(Boolean).join(" · ")}
                         onOpen={() => setOpened(r)}
                         onToggle={() => setToggling({ routine: r, enabled: !r.enabled })}
@@ -207,7 +208,7 @@ function RoutineList() {
 }
 
 // RoutineRow (canvas c4545ld46y): the time lane, the agent's face (faded when off), the name over its line, the switch.
-function RoutineRow({ routine: r, time, tone, line, onOpen, onToggle }: { routine: Routine; time: string | undefined; tone: number; line: string; onOpen: () => void; onToggle: () => void }) {
+function RoutineRow({ routine: r, time, tone, agentName, line, onOpen, onToggle }: { routine: Routine; time: string | undefined; tone: number; agentName: string; line: string; onOpen: () => void; onToggle: () => void }) {
   return (
     <Row
       title={r.name}
@@ -218,7 +219,7 @@ function RoutineRow({ routine: r, time, tone, line, onOpen, onToggle }: { routin
             {time ?? ""}
           </T>
           <View style={{ opacity: r.enabled ? 1 : 0.5 }}>
-            <Face tone={tone} size={face.s} />
+            <Face name={agentName} tone={tone} size={face.s} />
           </View>
         </View>
       }

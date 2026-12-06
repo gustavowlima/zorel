@@ -1,10 +1,11 @@
 # mobile
 keywords: mobile, trace, rastreamento, continue card, phone, tips, coachmark, tour, zorel menu, tarefas, notificações, canais, tray, channel options, expo, react native, apps/mobile, pairing, browser on phone, take over, lease, work panel, git on phone, sheet, reanimated, secure store, device, face
 status: active
-updated: 2026-11-26
+updated: 2026-12-06
 
 ## current
 
+- Agents (spec 042 phase 3, 2026-12-06): the phone does not show Zorel as an agent and has no create-agent flow (agent creation stays on the desktop); the Agentes screen lists teammates only (`isTeammate`, which also hides the Installer) and `needsYou` is gone: Pendências lists every approval. A `zorel_create_agent` proposal from a teammate is an ordinary approval card (server words, no `scope` field).
 - Release (2026-11-18, prepared, not run): a tag `mobile-v<app.json version>` runs .github/workflows/mobile.yml. Android: EAS production build (apps/mobile/eas.json, APK), the tag checked (scripts/mobile-release.ts), and the APK plus releases.mobile.json published to R2 under `mobile/` (the R2 secrets and bucket are the desktop's; the address is the variable ZOREL_MOBILE_URL). iOS: EAS production build, TestFlight once `submit.production.ios.ascAppId` is set. Needs the secret EXPO_TOKEN and `eas init` (the project id in app.json). Not run: no secrets set, not committed.
 - The phone reads only `@zorel/contracts` types (`@zorel/contracts`, `@zorel/contracts/browser`); no wire type is written by hand (FR-007 in specs/021-mobile-app/spec.md). After a contract change: `bun run schema`, then `bun check -p apps/mobile/tsconfig.json` (Bun's own type checker, not tsc).
 - Browser takeover: the phone's lock (ConfirmAct) comes first, then the socket reopens signed. Once the state says `mayControl`, the phone sends `{ t: "take" }` (browser-view.tsx). Handing back, going to the background or a cut reopens it unsigned, so control never outlives the confirmation.

@@ -1,6 +1,6 @@
 // Settings › Channels (ported from apps/desktop/src/screens/settings/channels.rs): talk to Zorel from Telegram through your own
 // bot. The token goes to the system keychain (the engine keeps it); pairing is a one-time code sent to the bot as /pair CODE;
-// only paired accounts get through; a global agent answers there (unset: the one used last).
+// only paired accounts get through; the teammate picked here answers there (unset: the one used last).
 import { t } from "@zorel/i18n"
 import { Button, Field, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
 import { useState } from "react"
@@ -33,7 +33,7 @@ export default function Channels() {
     <div className="zb-section">
       <Loaded resource={status.state} reload={reload}>
         {(s) => {
-          const globals = (agents.state.kind === "ready" ? agents.state.data : []).filter((a) => isTeammate(a) && a.projectId === null)
+          const teammates = (agents.state.kind === "ready" ? agents.state.data : []).filter(isTeammate) // picking one puts it in Telegram (spec 041)
           return (
             <>
               <SettingsGroup title={t("channels.telegram")}>
@@ -69,7 +69,7 @@ export default function Channels() {
                       hint={`${t("channels.tokenHint")} @BotFather`}
                       control={
                         <>
-                          <Field type="password" label={t("channels.token")} placeholder={t("channels.paste")} value={token} onChange={setToken} />
+                          <Field type="password" label={t("channels.token")} hideLabel placeholder={t("channels.paste")} value={token} onChange={setToken} />
                           <Button type="submit" variant="primary" size="sm" isDisabled={token.trim() === ""} data-testid="telegram-save">{t("common.save")}</Button>
                         </>
                       }
@@ -105,7 +105,7 @@ export default function Channels() {
                   <SettingRow
                     title={t("channels.agent")}
                     hint={s.chosen ? t("channels.agentHint") : t("channels.agentDefault")}
-                    control={<Select label={t("channels.agent")} options={globals.map((a) => ({ id: a.id, label: a.name }))} value={s.agentId} onChange={(id) => void change(() => engine.settingsB.setTelegramAgent(id))} />}
+                    control={<Select label={t("channels.agent")} options={teammates.map((a) => ({ id: a.id, label: a.name }))} value={s.agentId} onChange={(id) => void change(() => engine.settingsB.setTelegramAgent(id))} />}
                   />
                 )}
               </SettingsGroup>

@@ -6,6 +6,7 @@ import { Button, Dialog } from "@zorel/ui"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { placeInProject } from "./data.ts"
 import { exportAgentFile, fileSlug, importAgentFile } from "./rules.ts"
 import type { Agent } from "./types.ts"
 import { refusal } from "./ui.tsx"
@@ -34,10 +35,11 @@ export function useAgentImport(projectId: string | null) {
 
   const read = async (file: File) => {
     if (file.size > MAX_BYTES) return failed()
-    const result = importAgentFile(await file.text().catch(() => ""), projectId)
+    const result = importAgentFile(await file.text().catch(() => ""))
     if (!result.ok) return failed(result.refusal === "not-an-agent" ? t("agent.importNotAgent") : undefined)
     try {
       const made = await engine.agents.create(result.payload)
+      if (projectId) await placeInProject(projectId, made.id) // imported from a project's page: it works there
       navigate(`/agents/${made.id}`)
     } catch (error) {
       failed(refusal(error, ""))

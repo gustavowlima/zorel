@@ -92,7 +92,7 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
                 }}
                 style={({ pressed }) => [styles.mention, pressed && { backgroundColor: color.fill }]}
               >
-                <Face tone={toneOf(agent, agents)} size={face.m} />
+                <Face name={agent.name} tone={toneOf(agent, agents)} size={face.m} />
                 <View style={ui.grow}>
                   <T kind="body" numberOfLines={1}>
                     {agent.name}
@@ -110,7 +110,7 @@ export const Composer = forwardRef<ViewRef, Props>(function Composer(
       )}
       {who && (
         <Pressable accessibilityRole="button" accessibilityLabel={t("mobile.chat.pick", { name: who.name })} onPress={onWho} hitSlop={space.s} style={styles.who}>
-          <Face tone={toneOf(who, agents)} size={face.s} />
+          <Face name={who.name} tone={toneOf(who, agents)} size={face.s} />
           <T kind="small" strong="medium" tone="secondary">
             {t("mobile.chat.answers", { name: who.name })}
           </T>

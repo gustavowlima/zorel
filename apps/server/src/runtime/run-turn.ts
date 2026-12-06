@@ -109,14 +109,16 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           }
           yield* Effect.forkScoped(
             Effect.repeat(
-              Effect.suspend(() => (approvalsWaiting === 0 && Date.now() - lastActivity > STALL_MS ? Deferred.succeed(stalled, undefined) : Effect.void)),
+              // A card of this turn still open (a native approval, or a Zorel tool's question/approval) is not a stall.
+              Effect.suspend(() => (approvalsWaiting === 0 && Date.now() - lastActivity > STALL_MS
+                ? Effect.flatMap(store.openApprovals(chatId), (open) => (open.some((a) => a.turnId === row.id) ? Effect.sync(() => void (lastActivity = Date.now())) : Deferred.succeed(stalled, undefined)))
+                : Effect.void)),
               Schedule.spaced("15 seconds")
             )
           )
           // Native calls that need the person go to the approval card of this turn.
           const key = rt.sessionKey(attemptRow)
           rt.approvers.set(key, async (req) => {
-            if (agent?.builtin === "zorel") return false // Zorel never edits files or runs commands: refused, no card
             approvalsWaiting++
             try {
               const outcome = await run(rt.askApproval(chat, attemptRow, agent, undefined, req))
@@ -164,9 +166,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           )
           const turn = yield* prepare(ownedStore(store, yield* rt.personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
           acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
-          const zorel = agent?.builtin === "zorel" // no web search or fetch, no harness skills
-          const nativeSkills = !zorel && (yield* store.preference("nativeSkills")) === "1"
-          const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, !zorel && permissionsOf(agent).web, nativeSkills, zorel ? [] : (permissionsOf(agent).hosts ?? []), (set) => {
+          const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
+          const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, permissionsOf(agent).hosts ?? [], (set) => {
             markSeen = set
           })
           let callStart = Date.now()

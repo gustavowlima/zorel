@@ -73,7 +73,7 @@ export const createRoutineFor = (
     const next = input.cron === null ? { at: null } : nextRun(input.cron, new Date(), timezone)
     if ("error" in next) return yield* Effect.fail(next.error)
     // The routine's chat is its creator's (spec 014): theirs to read, and its runs speak for them.
-    const chat = yield* store.createChat({ projectId: agent.projectId, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: (yield* Actor).id })
+    const chat = yield* store.createChat({ projectId: null, agentIds: [agent.id], model: agent.model, accountId: agent.accountId, effort: agent.effort, ownerId: (yield* Actor).id })
     yield* store.updateChat(chat.id, { title: `${input.name} (routine)` })
     const { onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId } = input
     return yield* store.createRoutine({ agentId: agent.id, chatId: chat.id, name: input.name, prompt: input.prompt, cron: input.cron, token: input.webhook ? newToken() : null, nextRunAt: next.at, watch: input.watch ?? null, onDayStart, lookFirst, delivery, tell, urgent, runIn, runChatId })

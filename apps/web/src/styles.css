@@ -4,6 +4,21 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow: hidden; } /* the app fills the window; only its panels scroll */
+
+/* Scrollbars: the one rule for the app, ONE path per engine. The ::-webkit-scrollbar block draws the bar in Chromium and WebKit (the Tauri
+   webview on macOS 12+); Chromium ignores it on any element that sets scrollbar-width or scrollbar-color, so those standard properties live
+   only in the fallback for engines without the pseudo-element (Firefox). Hiding a bar stays local: .chat-scroll (screens/chat/chat.css) sets
+   display: none and scrollbar-width: none, and wins by specificity. */
+*::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-button { display: none; }
+*::-webkit-scrollbar-thumb { background: var(--color-scrollbar); border-radius: 999px; }
+*:hover::-webkit-scrollbar-thumb { background: var(--color-scrollbar-hover); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; } /* scrollbar-color does not inherit: every element needs its own */
+  *:hover { scrollbar-color: var(--color-scrollbar-hover) transparent; }
+}
+
 body {
   background: var(--color-bg-canvas);
   color: var(--color-text);
@@ -11,7 +26,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a { color: var(--color-accent-text); }
-:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* No focus ring anywhere (owner decision, 2026-12-06): this keeps the browser's default ring from coming back. */
+:focus-visible { outline: none; }
 /* A brand logo on its light tile (components/logo-tile.tsx); `span.` outranks the screens' own tile backgrounds. */
 span.logo-tile { background: var(--color-bg-logo-tile); }
 .logo-tile-img { width: 62%; height: 62%; object-fit: contain; display: block; }

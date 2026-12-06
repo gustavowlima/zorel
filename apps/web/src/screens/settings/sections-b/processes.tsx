@@ -5,7 +5,6 @@
 // Left out: the workspaces' engines group (spec 023), which needs the shell's workspace list.
 import { formatBytes, formatPercent, formatAge, t } from "@zorel/i18n"
 import { Button, Chart, EmptyState, SettingsGroup } from "@zorel/ui"
-import { Activity } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -85,7 +84,7 @@ export default function Processes() {
               <Day list={l} samples={history.state.kind === "ready" ? history.state.data : []} />
               <Split usage={l.usage} />
               {lines.length === 0 ? (
-                <EmptyState icon={Activity} title={t("processes.empty")} hint={t("processes.emptyHint")} />
+                <EmptyState scene="terminal" title={t("processes.empty")} hint={t("processes.emptyHint")} />
               ) : (
                 <SettingsGroup title={`${t("processes.usage.runningNow")} · ${lines.length}`}>
                   {lines.map((line) => (

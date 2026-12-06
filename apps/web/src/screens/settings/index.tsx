@@ -9,6 +9,7 @@ import { IconButton, SearchField } from "@zorel/ui"
 import { engine } from "../../engine.ts"
 import { platform } from "../../platform"
 import { useResource } from "../../state/resource.ts"
+import { useShortcut, useShortcutLabel } from "../../shell/shortcuts"
 import { TopBar } from "../../shell/top-bar"
 import { applySavedAccent } from "./accent.ts"
 import Appearance from "./appearance.tsx"
@@ -58,8 +59,6 @@ export function sectionList(): SectionEntry[] {
 }
 
 const HINT_LEAD = 24
-const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
-const FIND_KEY = { mac: "⌘F", other: "Ctrl F" } as const
 
 function Marked({ text, range }: { text: string; range: Range | null }) {
   if (!range) return <>{text}</>
@@ -70,30 +69,30 @@ export default function Settings() {
   const navigate = useNavigate()
   const [query, setQuery] = useState("")
   const [lit, setLit] = useState(0)
-  const [team, setTeam] = useState(false)
+  // Undefined until the shell has said whether this is a team server: a deep link to a team section waits for the answer.
+  const [team, setTeam] = useState<boolean>()
+  const onTeam = team === true
   const body = useRef<HTMLDivElement>(null)
   const [reveal, setReveal] = useState<{ anchor: string; key: number } | null>(null)
   const accounts = useResource(() => engine.settings.accounts(), [])
   const findInput = useRef<HTMLInputElement>(null)
 
   // Mod+F focuses the search in the top bar, as on Memória.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      findInput.current?.focus()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  useShortcut("find", () => findInput.current?.focus())
+  const keycap = useShortcutLabel()
 
   useEffect(() => {
     applySavedAccent()
-    shell.isTeamServer().then(setTeam).catch(logFailure("settings: team server"))
+    shell.isTeamServer()
+      .catch((error: unknown) => {
+        logFailure("settings: team server")(error)
+        return false
+      })
+      .then(setTeam)
   }, [])
 
-  const sections = useMemo(() => sectionList().filter((s) => !s.teamOnly || team), [team])
-  const found = useMemo(() => find(query.trim(), { sections: sections.map((s) => ({ id: s.id, name: s.name })), team }), [query, sections, team])
+  const sections = useMemo(() => sectionList().filter((s) => !s.teamOnly || onTeam), [onTeam])
+  const found = useMemo(() => find(query.trim(), { sections: sections.map((s) => ({ id: s.id, name: s.name })), team: onTeam }), [query, sections, onTeam])
   const searching = query.trim() !== ""
 
   // The search's pick: its section (a provider's page) and its row washed and brought into view, once the page has drawn it.
@@ -146,7 +145,7 @@ export default function Settings() {
           value={query}
           onChange={(next) => { setQuery(next); setLit(0) }}
           onKeyDown={onKeyDown}
-          trailing={searching ? <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="zr-search-key">{FIND_KEY[IS_MAC ? "mac" : "other"]}</kbd>}
+          trailing={searching ? <IconButton icon={X} label={t("select.clear")} onPress={() => setQuery("")} /> : <kbd className="zr-search-key">{keycap("find")}</kbd>}
         />
       </TopBar>
       <nav className="zr-settings-nav" aria-label={t("settings.sections")}>
@@ -165,7 +164,7 @@ export default function Settings() {
           ) : (
             <Routes>
               <Route index element={<Navigate to="general" replace />} />
-              <Route path=":section/*" element={<SectionView sections={sections} />} />
+              <Route path=":section/*" element={<SectionView sections={sections} ready={team !== undefined} />} />
             </Routes>
           )}
         </div>
@@ -174,10 +173,11 @@ export default function Settings() {
   )
 }
 
-function SectionView({ sections }: { sections: SectionEntry[] }) {
+function SectionView({ sections, ready }: { sections: SectionEntry[]; ready: boolean }) {
   const { section } = useParams()
   const entry = sections.find((s) => s.id === section)
-  if (!entry) return <Navigate to="/settings/general" replace />
+  // A team section is not listed until the shell has answered: wait for that, then decide, instead of redirecting early.
+  if (!entry) return ready ? <Navigate to="/settings/general" replace /> : null
   const View = entry.Component
   return <View />
 }

@@ -7,8 +7,8 @@
 // Opened tabs stay mounted (hidden) while the chat is open, so a shell, a browser or an unsaved file survives a switch.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, IconButton, Menu } from "@zorel/ui"
-import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, PanelRight, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
+import { Button, IconButton, Menu, Splitter } from "@zorel/ui"
+import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { read, write } from "../../../platform/local-store"
 import { useResource } from "../../../state/resource"
@@ -20,7 +20,6 @@ import { FilesTab } from "./files"
 import { GitTab } from "./git"
 import { dropShellPin, toggleSidePin, sidePinned, updateMemory, useMemory } from "./memory"
 import { ContextMenu } from "./overlays"
-import { Splitter } from "./splitter"
 import { afterClose, ALL_TABS, DEFAULT_WIDTH, MIN_WIDTH, offered, sideMax, type Tab } from "./tabs"
 import { TerminalsTab } from "./terminals"
 import type { ChangedTurn } from "./types"
@@ -140,7 +139,10 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   }, [request, open])
 
   const agentName = (id: string | null) => (id ? data?.agents.find((a) => a.id === id)?.name : undefined) ?? t("common.assistant")
-  const agentLook = (id: string | null) => ({ color: id ? data?.agents.find((a) => a.id === id)?.color : null, position: Math.max(0, data?.agents.findIndex((a) => a.id === id) ?? 0) })
+  const agentLook = (id: string | null) => {
+    const at = data?.agents.findIndex((a) => a.id === id) ?? -1
+    return { name: data?.agents[at]?.name ?? t("app.name"), color: data?.agents[at]?.color ?? null, position: Math.max(0, at) }
+  }
 
   const bodyOf = (tab: Tab) => {
     if (ctx.state.kind === "failed") return <Failed detail={t("common.loadFailedHint")} onRetry={ctx.reload} />
@@ -226,22 +228,16 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
         {current === undefined && (
           // No tab open: what can open, as a centred column of buttons.
           <div className="pn-launcher">
-            <EmptyState
-              icon={PanelRight}
-              title={t("workspace.launcher")}
-              action={
-                <div className="pn-launch-list">
-                  {offeredTabs.map((tab) => {
-                    const Icon = ICONS[tab]
-                    return (
-                      <Button key={tab} className="pn-launch" onPress={() => open(tab)}>
-                        <Icon size={16} aria-hidden /> {LABELS[tab]()}
-                      </Button>
-                    )
-                  })}
-                </div>
-              }
-            />
+            <div className="pn-launch-list">
+              {offeredTabs.map((tab) => {
+                const Icon = ICONS[tab]
+                return (
+                  <Button key={tab} className="pn-launch" onPress={() => open(tab)}>
+                    <Icon size={16} aria-hidden /> {LABELS[tab]()}
+                  </Button>
+                )
+              })}
+            </div>
           </div>
         )}
         {tabs.map((tab) => (

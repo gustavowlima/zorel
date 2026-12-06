@@ -6,7 +6,7 @@
 import { t } from "@zorel/i18n"
 import { Button, IconButton, Menu, Segmented, Skeleton } from "@zorel/ui"
 import { AlarmClock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link as LinkIcon, Plus } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { TopBar } from "../../shell/top-bar"
@@ -29,8 +29,6 @@ import "./agenda.css"
 
 const SPANS = ["day", "week", "month"] as const
 const SHOWN = ["shown", "hidden"] as const
-/** "Connect your calendar" was shown (and answered) in this session: it is not asked again. */
-let askedConnect = false
 
 type Loaded = { kind: "loading" } | { kind: "ready"; data: AgendaData } | { kind: "failed" }
 
@@ -51,6 +49,8 @@ export default function Agenda() {
   const [detail, setDetail] = useState<AgendaItem | null>(null)
   const [form, setForm] = useState<{ item: AgendaItem | null; slot?: Slot } | null>(null)
   const [connect, setConnect] = useState(false)
+  // "Connect your calendar" is offered once per visit to the screen: each time it opens, not once per app session.
+  const askedConnect = useRef(false)
   const now = Date.now()
 
   // The crew and the person's day: the faces of routine blocks, the usual day start and the quiet hours.
@@ -88,8 +88,8 @@ export default function Agenda() {
 
   const data = loaded.kind === "ready" ? loaded.data : null
   useEffect(() => {
-    if (data && data.account === null && !askedConnect) {
-      askedConnect = true
+    if (data && data.account === null && !askedConnect.current) {
+      askedConnect.current = true
       setConnect(true)
     }
   }, [data])

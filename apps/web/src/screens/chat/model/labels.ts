@@ -6,6 +6,9 @@ import type { Agent, Chat, ChatStatus, ModelInfo, ProviderAccount, Switch } from
 /** A chat's title; the default "New chat" (stored in either language) shows in the person's language. */
 export const chatTitle = (chat: Pick<Chat, "title">): string => (["", "New chat", "Novo chat"].includes(chat.title) ? t("chat.untitled") : chat.title)
 
+/** A task chat's name without the "agent: " prefix its title carries. */
+export const taskName = (title: string): string => title.replace(/^[^:]*:\s*/, "")
+
 /** "claude-cli/opus" gives ["claude-cli", "opus"]. */
 export const splitModel = (id: string): [string, string] => {
   const at = id.indexOf("/")
@@ -97,6 +100,3 @@ export function toJoin(text: string, members: ReadonlyArray<string>, callable: R
   return out
 }
 
-/** The agents a chat can add from a message: teammates (not Zorel or the installer, not archived) of no project or this one. */
-export const callableAgents = <A extends Pick<Agent, "builtin" | "archivedAt" | "projectId">>(agents: ReadonlyArray<A>, projectId: string | null): A[] =>
-  agents.filter((a) => !a.builtin && a.archivedAt === null && (a.projectId === null || a.projectId === projectId))

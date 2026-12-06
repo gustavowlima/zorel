@@ -43,8 +43,8 @@ export const exportBundle = (store: Repository, items: ReadonlyArray<BundleItem>
     const want = new Set(items)
     const servers = yield* store.mcpServers()
     const serverName = (id: string) => servers.find((s) => s.id === id)?.name ?? id
-    // Only global teammates travel (a project's agents belong to the project, which stays).
-    const agents = (yield* store.agents()).filter((a) => isTeammate(a) && a.projectId === null)
+    // Every teammate travels (agents belong to the workspace, spec 041).
+    const agents = (yield* store.agents()).filter(isTeammate)
     const agentName = new Map(agents.map((a) => [a.id, a.name]))
     const teams = (yield* store.teams()).filter((t) => t.projectId === null)
 
@@ -149,7 +149,7 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
       const teams = (yield* store.teams()).filter((t) => t.projectId === null)
       const teamByName = new Map(teams.map((t) => [lower(t.name), t.id]))
       const handles = new Set([...all.filter((a) => !a.builtin).map((a) => handleFromName(a.name)), ...teams.map((t) => handleFromName(t.name))])
-      const agentByName = new Map(all.filter((a) => isTeammate(a) && a.projectId === null).map((a) => [a.name, a]))
+      const agentByName = new Map(all.filter(isTeammate).map((a) => [a.name, a]))
       for (const b of bundle.agents) {
         const { always: _always, lent: _lent, grants, computer, ...rest } = b.permissions
         const permissions: AgentPermissions = {
@@ -159,7 +159,7 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
           ...(computer && { computer: computer === "host" ? "none" : computer })
         }
         const a: Agent = yield* store.createAgent({
-          projectId: null, name: freeName(b.name, handles, handleFromName), title: b.title, description: b.description, instructions: b.instructions, model: b.model,
+          name: freeName(b.name, handles, handleFromName), title: b.title, description: b.description, instructions: b.instructions, model: b.model,
           accountId: account(b.accountId), effort: b.effort, failover: failover(b.failover), access: b.access === "full" ? "ask" : b.access, permissions, memory: b.memory, knowledge: b.knowledge, color: b.color ?? null
         })
         const limited = b.monthlyTokens !== null || b.replyTokens !== null ? yield* store.updateAgent(a.id, { monthlyTokens: b.monthlyTokens, replyTokens: b.replyTokens }) : a

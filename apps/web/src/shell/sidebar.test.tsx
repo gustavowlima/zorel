@@ -12,6 +12,7 @@ vi.mock("../engine", () => ({ engine }))
 
 import { resetPrefs, updatePrefs } from "./prefs"
 import { Sidebar } from "./sidebar"
+import { ShortcutsProvider } from "./shortcuts"
 import { agent, chat, project, Shell, status } from "./test-support"
 import type { ShellData } from "./store"
 
@@ -37,16 +38,18 @@ const data = (over: Partial<ShellData> = {}): Partial<ShellData> => ({
 })
 const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
   render(
-    <Shell data={d} at={at}>
-      <Sidebar folded={folded} onPalette={() => {}} />
-      <Where />
-    </Shell>
+    <ShortcutsProvider defaultOptions={{ platform: "mac" }}>
+      <Shell data={d} at={at}>
+        <Sidebar folded={folded} onPalette={() => {}} />
+        <Where />
+      </Shell>
+    </ShortcutsProvider>
   )
 
 test("the places open their screens, and Notifications carries the one count", () => {
   show(data({ pending: 3 }))
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Notifications3", "Agents", "Routines", "Memory"])
+  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Notifications3", "Agents", "Routines", "Memory", "Artifacts"])
   fireEvent.click(within(nav).getByRole("treeitem", { name: /Notifications/ }))
   expect(screen.getByTestId("where").textContent).toBe("/inbox")
 })

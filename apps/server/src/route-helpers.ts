@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { Actor } from "./access.ts"
 import { type Repository, Store } from "./db.ts"
+import { crewOf } from "./agent-teams.ts"
 import { viewerScope } from "./visibility.ts"
 
 export const notFound = () => Effect.fail(new HttpApiError.NotFound())
@@ -20,8 +21,20 @@ export const visibleRoutines = Effect.gen(function* () {
   return new Set((yield* store.routines()).filter((r) => shown.has(r.chatId)).map((r) => r.id))
 })
 
-// A chat's agents: they exist and are global or from the same project.
+// A project's crew (spec 041): the agents it adds and the members of its teams. Outside a project: none.
+export const crewIds = (store: Repository, projectId: string | null) =>
+  Effect.gen(function* () {
+    const project = projectId ? yield* store.project(projectId) : undefined
+    return project ? crewOf(project, yield* store.teams()) : []
+  })
+
+// A chat's agents (spec 041): they exist; in a project each is in its crew. Outside a project any agent
+// may be put in a channel: being added there is what makes it a member.
 export const validAgents = (store: Repository, agentIds: ReadonlyArray<string>, projectId: string | null) =>
-  Effect.forEach(agentIds, store.agent).pipe(Effect.map((as) => as.every((a) => !!a && (a.projectId === null || a.projectId === projectId))))
+  Effect.gen(function* () {
+    const crew = projectId ? yield* crewIds(store, projectId) : undefined
+    const as = yield* Effect.forEach(agentIds, store.agent)
+    return as.every((a) => !!a && (crew === undefined || crew.includes(a.id)))
+  })
 // Optional project that, if given, must exist.
 export const projectOk = (store: Repository, projectId: string | null) => (projectId ? exists(store.project(projectId)) : Effect.succeed(true))

@@ -7,8 +7,16 @@ import { join } from "node:path"
 import { Effect, Semaphore } from "effect"
 import { fileTitle, hashOf, pageText, removeFile, slugOf, writeAtomic } from "../page-files.ts"
 import { agents, agentTeamMembers, agentVersions, entities, memoryVersions, pages, pageVersions, routines, approvals, attachments, chatMembers, chatPeople, chats, mcpServers, memories, messages, projects, turns, tasks } from "../schema.ts"
-import { profileOf, now, toMessage, toMcpServer, toMemory, type Db, type PageRow, type RefKind, type Ref } from "./shared.ts"
+import { agentColumns, profileOf, now, toMessage, toMcpServer, toMemory, type Db, type PageRow, type RefKind, type Ref } from "./shared.ts"
 import { normalize, canonical, sameName } from "../text.ts"
+
+/** What a fact said again does: confirm the active one, refuse, bring a forgotten one back, or insert a new one. */
+type Learn = "confirm" | "refuse" | "restore" | "insert"
+/** The learning table, by the state of the fact that holds the same text. Automatic learning never brings back what the person forgot. */
+const LEARN_ON_SAID: Partial<Record<Memory["state"], (origin: Memory["origin"]) => Learn>> = {
+  active: () => "confirm",
+  forgotten: (origin) => (origin === "auto" ? "refuse" : "restore"),
+}
 
 export const core = (db: Db, pagesDir?: string) => {
   const first = <A>(rows: ReadonlyArray<A>) => rows[0]
@@ -18,7 +26,7 @@ export const core = (db: Db, pagesDir?: string) => {
     routines: (id) => db.select({ chatId: routines.chatId }).from(routines).where(eq(routines.id, id)),
     memories: (id) => db.select({ scope: memories.scope, owner: memories.owner }).from(memories).where(eq(memories.id, id)),
     pages: (id) => db.select({ scope: pages.scope }).from(pages).where(eq(pages.id, id)),
-    agents: (id) => db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, id)),
+    agents: (id) => db.select({ chatId: sql<null>`null` }).from(agents).where(eq(agents.id, id)), // workspace-wide (spec 041)
     tasks: (id) => db.select({ chatId: tasks.chatId }).from(tasks).where(eq(tasks.id, id))
   }
 
@@ -170,7 +178,7 @@ export const core = (db: Db, pagesDir?: string) => {
   const memory = (id: string) => Effect.orDie(db.select().from(memories).where(eq(memories.id, id)).pipe(Effect.map((r) => (r[0] ? toMemory(r[0]) : undefined))))
   const mcpServer = (id: string) => Effect.orDie(db.select().from(mcpServers).where(eq(mcpServers.id, id)).pipe(Effect.map((r) => (r[0] ? toMcpServer(r[0]) : undefined))))
   const project = (id: string) => Effect.orDie(db.select().from(projects).where(eq(projects.id, id)).pipe(Effect.map(first)))
-  const agent = (id: string) => Effect.orDie(db.select().from(agents).where(eq(agents.id, id)).pipe(Effect.map(first)))
+  const agent = (id: string): Effect.Effect<Agent | undefined> => Effect.orDie(db.select(agentColumns).from(agents).where(eq(agents.id, id)).pipe(Effect.map(first)))
   const addVersion = (a: Agent, by: string) =>
     Effect.gen(function* () {
       const [{ n = 0 } = {}] = yield* db.select({ n: sql<number>`coalesce(max(${agentVersions.n}), 0)` }).from(agentVersions).where(eq(agentVersions.agentId, a.id))
@@ -184,15 +192,25 @@ export const core = (db: Db, pagesDir?: string) => {
       // Only a skill can be limited to some agents.
       const m: Memory = { id: crypto.randomUUID(), kind: "fact", title: "", replaces: null, reason: null, agentId: null, ...rest, agents: rest.kind === "skill" ? only : [], createdAt: at, confirmedAt: at }
       const audience = m.scope === "user" ? "owner" : "project"
-      // Said again in other small words: the active fact of the same scope and owner is confirmed instead.
-      // ponytail: scans the scope's active facts (~1 ms at 1k); add an indexed canonical column past ~10k per scope.
+      // Said again in other small words: the fact of the same scope and owner that holds the text answers (LEARN_ON_SAID).
+      // Taught again by the person ("Ensinar"), a forgotten one comes back as it was, the same as "Restaurar": its row
+      // holds the text (unique per scope), so a second row could not be inserted anyway.
+      // ponytail: scans the scope's active and forgotten facts (forgotten ones are never purged, so it grows with them); add an indexed canonical column past ~10k per scope.
       if (m.kind === "fact") {
         const key = canonical(m.text)
-        const rows = yield* db.select({ id: memories.id, text: memories.text }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact"), eq(memories.state, "active")))
-        const same = rows.find((r) => canonical(r.text) === key)
-        if (same) {
-          yield* db.update(memories).set({ confirmedAt: at }).where(eq(memories.id, same.id))
+        const rows = yield* db.select({ id: memories.id, text: memories.text, state: memories.state }).from(memories).where(and(eq(memories.scope, m.scope), eq(memories.owner, owner), eq(memories.kind, "fact"), inArray(memories.state, ["active", "forgotten"])))
+        // Legacy data could hold an active and a forgotten row with the same canonical text: the active one answers first.
+        const matches = rows.filter((r) => canonical(r.text) === key)
+        const held = matches.find((r) => r.state === "active") ?? matches[0]
+        const learn: Learn = held ? (LEARN_ON_SAID[held.state]?.(m.origin) ?? "insert") : "insert"
+        if (held && learn === "confirm") {
+          yield* db.update(memories).set({ confirmedAt: at }).where(eq(memories.id, held.id))
           return undefined
+        }
+        if (learn === "refuse") return undefined
+        if (held && learn === "restore") {
+          yield* db.update(memories).set({ state: "active", confirmedAt: at, reason: null }).where(eq(memories.id, held.id))
+          return yield* memory(held.id)
         }
       }
       const inserted = yield* db.insert(memories).values({ ...m, owner, audience, keywords, normalized: normalize(m.text) }).onConflictDoNothing().returning({ id: memories.id })

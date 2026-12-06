@@ -2,12 +2,13 @@
 import { Effect } from "effect"
 import { createRoutineFor, nextRun } from "../schedule.ts"
 import { effectiveAccess, findAgent, narrower, proposalText, ROUTINES_TOOL, visibleTo } from "../team.ts"
+import { crewIds } from "../route-helpers.ts"
 import { textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
 const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite }: TurnToolCtx, args: Record<string, unknown>) => {
   const { store, run, askApproval, turnAccess, nameOf } = rt
-  const all = visibleTo(await run(store.agents()), chat.projectId)
+  const all = visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))])
   const mine = (await run(store.routines())).filter((r) => all.some((a) => a.id === r.agentId))
   const who = (id: string) => all.find((a) => a.id === id)?.name ?? "?"
   if (args.action === "list")

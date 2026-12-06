@@ -9,6 +9,7 @@ import { AlarmClock, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
+import { useShortcut } from "../../shell/shortcuts"
 import { TopBar } from "../../shell/top-bar"
 import { time } from "../agenda/format"
 import { Board } from "./board"
@@ -29,8 +30,6 @@ type Tab = "today" | "all" | "scheduled"
 const TABS: readonly Tab[] = ["today", "all", "scheduled"]
 const VIEWS = ["list", "board"] as const
 
-const isEditable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-
 export default function Tasks() {
   const navigate = useNavigate()
   const data = useTasksData()
@@ -47,18 +46,10 @@ export default function Tasks() {
 
   const open = useCallback((chatId: string) => navigate(`/chat/${encodeURIComponent(chatId)}`), [navigate])
 
-  // N: Nova tarefa, when no field or dialog has the keys.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const plain = !(event.ctrlKey || event.altKey || event.metaKey)
-      if (event.key.toLowerCase() === "n" && plain && !isEditable(event.target) && !document.querySelector('[role="dialog"]')) {
-        event.preventDefault()
-        setDialog({ start: true })
-      }
-    }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  }, [])
+  // N: Nova tarefa. The library skips it inside a field; a dialog of the shell (not this screen's state) is checked by hand.
+  useShortcut("newTask", () => {
+    if (!document.querySelector('[role="dialog"]')) setDialog({ start: true })
+  }, { enabled: dialog === null })
 
   useEffect(() => {
     if (!created) return
@@ -280,7 +271,7 @@ function TasksBoard(p: BoardProps) {
     )
   } else if (nothing && !showSuggestions) {
     list = (
-      <EmptyState icon={AlarmClock} title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
+      <EmptyState scene="tasks" title={t("tasks.empty")} hint={t("tasks.emptyDesc")} action={p.newButton("tasks-empty-new", "secondary")} />
     )
   } else {
     const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))
@@ -339,7 +330,7 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   const routines = data.routines.filter((r) => r.enabled).sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity))
   if (routines.length === 0) {
     return (
-      <EmptyState icon={AlarmClock} title={t("tasks.scheduledEmpty")} />
+      <EmptyState scene="agenda" title={t("tasks.scheduledEmpty")} />
     )
   }
   const now = Date.now()

@@ -37,7 +37,7 @@ test("500 routines in the agenda mount only the rows in view, keyed", async () =
   localStorage.setItem("zorel.routines.list", "1")
   const { container } = render(<MemoryRouter><RoutinesHome /></MemoryRouter>)
   await screen.findByText("Routine 0")
-  const rows = container.querySelectorAll("ul.rt-list > li[data-key]")
+  const rows = container.querySelectorAll(".rt-list[role=list] [role=listitem][data-key]")
   expect(rows.length).toBeGreaterThan(0)
   expect(rows.length).toBeLessThan(60)
   expect(screen.queryByText("Routine 499")).toBeNull()

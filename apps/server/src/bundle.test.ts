@@ -24,14 +24,13 @@ async function seed() {
       const gh = yield* s.createMcpServer({ projectId: null, name: "GitHub", command: "npx", args: ["-y", "gh-mcp"], url: "", envKeys: ["GITHUB_TOKEN"], mode: "approve", auth: "none" })
       yield* s.createMcpServer({ projectId: null, name: "Linear", command: "", args: [], url: "https://mcp.linear.app/sse", envKeys: [], mode: "read", auth: "oauth" })
       const ana = yield* s.createAgent({
-        projectId: null, name: "Ana", instructions: "Reviews PRs.", model: "claude-cli/sonnet", accountId: "acc-only-here", access: "full",
+        name: "Ana", instructions: "Reviews PRs.", model: "claude-cli/sonnet", accountId: "acc-only-here", access: "full",
         failover: [{ model: "codex-cli/gpt-5", accountId: "acc-only-here" }],
         permissions: { web: true, browser: false, grants: { [gh.id]: "write" }, always: [`${gh.id}:delete_repo`], computer: "host", lent: ["/Users/someone/secret"] }
       })
       yield* s.updateAgent(ana.id, { monthlyTokens: 5_000_000, color: "sky" })
-      const bruno = yield* s.createAgent({ projectId: null, name: "Bruno", instructions: "Writes.", model: "claude-cli/sonnet", access: "workspace" })
+      const bruno = yield* s.createAgent({ name: "Bruno", instructions: "Writes.", model: "claude-cli/sonnet", access: "workspace" })
       const p = yield* s.createProject({ name: "Loja", brief: "" })
-      yield* s.createAgent({ projectId: p.id, name: "Local", instructions: "", model: "claude-cli/sonnet" })
       yield* s.createTeam({ projectId: null, name: "Ops", agentIds: [ana.id] })
       yield* s.addMemory({ scope: "user", kind: "skill", title: "Review", text: "1. Read the diff.", state: "active", origin: "manual", chatId: null, agents: [ana.id] })
       yield* s.addMemory({ scope: `agent:${bruno.id}`, kind: "skill", title: "Draft", text: "Write a draft first.", state: "active", origin: "manual", chatId: null })
@@ -151,7 +150,7 @@ test("a routine or skill naming an agent or connector that is nowhere is skipped
       { name: "Orphan", agent: "Nobody", prompt: "x", cron: null, schedule: null, webhook: false, watch: null, watchEvery: 5, onDayStart: false, lookFirst: false, delivery: { channels: ["notify"] }, tell: "something", urgent: false, runIn: "own", flow: null }
     ]
   }
-  await on(to, (s) => s.createAgent({ projectId: null, name: "Here", instructions: "", model: "claude-cli/sonnet" }))
+  await on(to, (s) => s.createAgent({ name: "Here", instructions: "", model: "claude-cli/sonnet" }))
   const watching = { ...bundle.routines[0]!, name: "Watcher", agent: "Here", watch: { serverId: "Slack", tool: "list", args: {} } }
   const summary = await on(to, (s) => importBundle(s, { ...bundle, routines: [...bundle.routines, watching] }, "local"))
   expect(summary.skipped).toEqual([
@@ -164,6 +163,6 @@ test("a routine or skill naming an agent or connector that is nowhere is skipped
 
 test("an import is one transaction: a failure halfway leaves nothing", async () => {
   const db = home()
-  await on(db, (s) => s.atomically(Effect.andThen(s.createAgent({ projectId: null, name: "Half", instructions: "", model: "claude-cli/sonnet" }), Effect.die("boom")))).catch(() => undefined)
+  await on(db, (s) => s.atomically(Effect.andThen(s.createAgent({ name: "Half", instructions: "", model: "claude-cli/sonnet" }), Effect.die("boom")))).catch(() => undefined)
   expect(await on(db, (s) => s.agents())).toEqual([])
 })

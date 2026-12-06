@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine.ts"
 import { Failed, Loading } from "../../components/loaded"
+import { ArtifactStorageSettings } from "./artifact-storage.tsx"
 import { logFailure } from "./parts.tsx"
 import { shell } from "./shell.ts"
 import type { ImportState, StorageReport } from "./types.ts"
@@ -149,6 +150,7 @@ export default function Storage() {
         <SettingRow title={t("storage.move.import")} hint={importHint}
           control={<>{pending && <Button variant="ghost" size="sm" onPress={() => void cancelImport()}>{t("storage.move.cancel")}</Button>}<Button variant="secondary" size="sm" onPress={() => setConfirmImport(true)}>{t("storage.move.importAction")}</Button></>} />
       </SettingsGroup>
+      <ArtifactStorageSettings />
       <ConfirmDialog isOpen={cleaning !== null} title={t("storage.confirmTitle", { name: cleaning ? t(`storage.cleanups.${cleaning}`).toLowerCase() : "" })}
         body={t("storage.confirmBody", { size: formatBytes(report.cleanup.find((c) => c.id === cleaning)?.bytes ?? 0) })} action={t("storage.clean")} cancel={t("common.cancel")}
         onCancel={() => setCleaning(null)} onConfirm={() => cleaning && void clean(cleaning)} />

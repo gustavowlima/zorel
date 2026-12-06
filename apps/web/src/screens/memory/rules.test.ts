@@ -44,7 +44,7 @@ describe("facts", () => {
   })
 
   test("a fact can go anywhere but where it is, and never to a built-in agent", () => {
-    const withBuiltin: Owners = { ...owners, agents: [...owners.agents, { id: "z", name: "Zorel", builtin: "zorel", archivedAt: null }] }
+    const withBuiltin: Owners = { ...owners, agents: [...owners.agents, { id: "z", name: "Zorel", builtin: "installer", archivedAt: null }] }
     expect(destinations("user", withBuiltin)).toEqual(["project:p1", "agent:a1"])
     expect(destinations("project:p1", withBuiltin)).toEqual(["user", "agent:a1"])
   })

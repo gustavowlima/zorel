@@ -1,4 +1,4 @@
-// The setup sheet of one proposed agent (GPUI `proposal.rs` editor): who it is as Zorel wrote it, its AI model (a picker) and
+// The setup sheet of one proposed agent (GPUI `proposal.rs` editor): who it is as the proposing agent wrote it, its AI model (a picker) and
 // what it may reach (the agent page's Tools editor, on a draft). What changes here is what Create makes. A modal sheet,
 // not an inline drawer: the card lives in the scrolling list, whose rows are transformed and clip anything positioned in them.
 import { t } from "@zorel/i18n"
@@ -27,7 +27,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** The setup of one proposed agent, laid out like the agent page: its head, two tabs (Profile, Tools and access), Done at the foot. */
-export function ProposalEditor({ draft, edit, tone, onChange, onClose }: { draft: ProposedAgent; edit: DraftEdit | undefined; tone: number; onChange: (change: DraftEdit) => void; onClose: () => void }) {
+export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { draft: ProposedAgent; by: string; edit: DraftEdit | undefined; tone: number; onChange: (change: DraftEdit) => void; onClose: () => void }) {
   const ctx = useChatCtx()
   const [tab, setTab] = useState<Tab>("profile")
   // The Tools editor works on a profile draft: only the access and permissions of this one matter.
@@ -36,8 +36,8 @@ export function ProposalEditor({ draft, edit, tone, onChange, onClose }: { draft
     <Dialog title={draft.name} isOpen onClose={onClose} width={640}>
       <div className="chat-editor" data-testid="proposal-editor">
         <div className="chat-editor-head">
-          <AgentFace position={tone} size={36} />
-          <span className="chat-editor-sub">{draft.title ? `${draft.title} · ${t("builder.proposedBy")}` : t("builder.proposedBy")}</span>
+          <AgentFace name={draft.name} position={tone} size={36} />
+          <span className="chat-editor-sub">{draft.title ? `${draft.title} · ${t("builder.proposedBy", { name: by })}` : t("builder.proposedBy", { name: by })}</span>
           <Segmented
             role="tabs"
             label={draft.name}
@@ -68,7 +68,7 @@ export function ProposalEditor({ draft, edit, tone, onChange, onClose }: { draft
               ) : null}
             </>
           ) : (
-            <AccessTab draft={profile} setDraft={(next) => onChange({ access: next.access, permissions: next.permissions })} home={ctx.record?.projectId ?? null} />
+            <AccessTab draft={profile} setDraft={(next) => onChange({ access: next.access, permissions: next.permissions })} homes={ctx.record?.projectId ? [ctx.record.projectId] : []} />
           )}
         </div>
         <div className="chat-editor-foot">

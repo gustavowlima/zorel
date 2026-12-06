@@ -55,12 +55,22 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PUT", "/api/chats/order", "work"],
   ["PUT", "/api/projects/order", "work"],
   ["POST", "/api/chats/:id/attachments", "work"],
+  // Artifacts (spec 044): making, trashing and versioning one's own work is work; deleting for good and who may see it are global.
+  ["POST", "/api/artifacts", "work"],
+  ["PUT", "/api/artifacts/:id/chats/:chatId", "work"],
+  ["POST", "/api/artifacts/:id/trash", "work"],
+  ["POST", "/api/artifacts/:id/untrash", "work"],
+  ["POST", "/api/artifacts/:id/versions/:n/restore", "work"],
+  ["PUT", "/api/artifacts/:id/versions/:n/name", "work"],
+  ["POST", "/api/artifacts/:id/versions/:n/copy", "work"],
+  ["DELETE", "/api/artifacts/:id", "global"],
+  ["PUT", "/api/artifacts/:id/share", "global"],
   ["POST", "/api/chats/:id/consolidate", "work"],
   ["POST", "/api/chats/:id/rewind", "work"],
   ["POST", "/api/chats/:id/git/draft", "work"], // a commit message drafted, nothing written
   ["DELETE", "/api/chats/:id/servers/:pid", "work"], // stopping the chat's dev server
   ["DELETE", "/api/chats/:id/terminals/:terminal", "work"], // closing a terminal
-  ["POST", "/api/agents/builder", "work"], // the agent creator's chat; what it proposes is a card to approve
+  ["POST", "/api/agents/draft", "work"], // spec 042: a draft only, nothing saved; creating it is POST /api/agents (global)
   ["POST", "/api/projects", projectChange], // a name and a brief; with a folder or a repository on the server: global
   ["PATCH", "/api/projects/:id", projectChange],
   ["POST", "/api/memories", memoryCreate], // in one's own scope; for a project, an agent or chosen agents: global
@@ -225,3 +235,10 @@ export function adminCheck(method: string, path: string, p: { role: string }): "
   if (!(write ? under(path, ADMIN_WRITE) : under(path, ADMIN_READ)) || memberMay(method, path)) return undefined
   return p.role === "member" ? "admins_only" : undefined
 }
+
+// The phone reads artifacts and never changes them (spec 044, W11): every write under these prefixes (trash, restore,
+// versions, share, delete, upload, as-sheet, chats, public links, storage) is refused for a phone session, signed or not.
+const PHONE_READ_ONLY = ["/api/artifacts", "/api/artifact-links", "/api/artifact-storage"]
+// The live socket is a GET upgrade that can write, so it is refused for any method.
+export const phoneCheck = (method: string, path: string): "read_only_on_phone" | undefined =>
+  (!SAFE_METHODS.has(method) && under(path, PHONE_READ_ONLY)) || under(path, ["/api/live"]) ? "read_only_on_phone" : undefined

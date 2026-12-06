@@ -1,7 +1,9 @@
 import { t } from "@zorel/i18n"
-import { Button, Card, EmptyState, Skeleton } from "@zorel/ui"
-import { FolderOpen } from "lucide-react"
-import { Link } from "react-router"
+import { Button, Card, EmptyState, Page, Skeleton } from "@zorel/ui"
+import { useState } from "react"
+import { Link, useNavigate } from "react-router"
+import { paths } from "../../shell/navigation"
+import { NewProjectDialog } from "../../shell/shell-dialogs"
 import { TopBar } from "../../shell/top-bar"
 import { m } from "./messages"
 import { useProjectData } from "./use-project-data"
@@ -9,8 +11,14 @@ import "./projects.css"
 
 export function ProjectList() {
   const { state, reload } = useProjectData()
+  const navigate = useNavigate()
+  const [adding, setAdding] = useState(false)
+  const created = (id: string) => {
+    setAdding(false)
+    navigate(paths.project(id))
+  }
   return (
-    <section className="zr-projects" aria-label={t("nav.projects")}>
+    <Page className="zr-projects" aria-label={t("nav.projects")}>
       <TopBar title={t("nav.projects")} />
       <p className="zr-projects-muted">{m("projectsSub")}</p>
       {state.kind === "loading" && <Skeleton rows={3} label={t("common.loading")} />}
@@ -20,7 +28,10 @@ export function ProjectList() {
           <Button variant="secondary" onPress={reload}>{t("common.retry")}</Button>
         </Card>
       )}
-      {state.kind === "ready" && state.data.projects.length === 0 && <EmptyState icon={FolderOpen} title={t("nav.emptyProjects")} />}
+      {state.kind === "ready" && state.data.projects.length === 0 && (
+        <EmptyState scene="projects" title={t("nav.emptyProjects")} action={<Button variant="primary" size="sm" onPress={() => setAdding(true)}>{t("nav.newProject")}</Button>} />
+      )}
+      {adding && <NewProjectDialog onClose={() => setAdding(false)} onCreated={created} />}
       {state.kind === "ready" && state.data.projects.length > 0 && (
         <ul className="zr-card zr-projects-list">
           {state.data.projects.map((p) => (
@@ -33,6 +44,6 @@ export function ProjectList() {
           ))}
         </ul>
       )}
-    </section>
+    </Page>
   )
 }

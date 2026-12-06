@@ -7,6 +7,10 @@ import type { permissionsOf } from "../permissions.ts"
 import type { RuntimeCore } from "../runtime/core.ts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { ConnectorView, ToolDef } from "../tools.ts"
+import type { ArtifactsPort } from "./artifacts.ts"
+import type { BoardAccess } from "./boards.ts"
+import type { DocsPort } from "./docs.ts"
+import type { SheetHost } from "./sheets.ts"
 
 export type ToolResult = CallToolResult
 export interface McpRoute {
@@ -17,13 +21,25 @@ export interface McpRoute {
   readonly alwaysKey: string
 }
 
+/** The doors from the artifact tools to the live rooms and ArtifactService (live/agent-tools.ts backs them). Each tool family answers "not available" without its own. */
+export interface ToolPorts {
+  readonly docs?: DocsPort
+  readonly sheets?: SheetHost
+  readonly boards?: BoardAccess
+  readonly artifacts?: ArtifactsPort
+}
+/** What the live core registers with the runtime: the ports and the end of a turn's holds. */
+export interface ArtifactPorts extends ToolPorts {
+  finishTurn(turnId: string): Promise<void>
+}
+
 export interface TurnToolCtx {
   readonly rt: RuntimeCore
+  readonly ports: ToolPorts // the artifact tools' doors (docs, sheets, boards, general), made with the live rooms
   readonly chat: Chat
   readonly row: TurnRow
   readonly agent: Agent | undefined
   readonly person: string // whose message started the turn (spec 014)
-  readonly only: ReadonlySet<string> | undefined // Zorel's own tools, when the agent is Zorel
   readonly connectors: ConnectorView // the accounts of whoever asked (spec 030)
   readonly mem: Repository // the memory tools hear and keep this person's facts
   readonly browserProfile: string
@@ -38,7 +54,7 @@ export interface TurnToolCtx {
   readonly keep: (s: Step) => void
   readonly onWrite: () => void
   readonly step: (title: string, tool: string, detail?: string) => Promise<WorkStep>
-  readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string) => Promise<WorkStep>
+  readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string, cap?: number) => Promise<WorkStep>
   // The turn's whole tool call (allow-list, then dispatch): zorel_use_tool goes through it again.
   readonly call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>
 }

@@ -6,10 +6,10 @@ import { TEMPLATES } from "./rules"
 
 const account = (over: Record<string, unknown> = {}) => ({ id: "acc-claude", label: "Claude", kind: "subscription", provider: "claude", isDefault: true, installed: true, loggedIn: true, loggingIn: false, identity: "ana@x.test", limitedUntil: null, usage: null, createdAt: 0, ...over })
 const model = { id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: true, hint: "" }
-const made = (over: Record<string, unknown> = {}) => ({ id: "a1", projectId: null, name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
+const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
 
-const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createProject: vi.fn(), createAgent: vi.fn(), setSuggestions: vi.fn() }))
-vi.mock("../../engine", () => ({ engine: { onboarding: api, changes: () => () => {} } }))
+const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createProject: vi.fn(), createAgent: vi.fn(), setSuggestions: vi.fn(), updateProject: vi.fn() }))
+vi.mock("../../engine", () => ({ engine: { onboarding: api, projects: { update: api.updateProject }, changes: () => () => {} } }))
 
 const Where = () => <p data-testid="where">{useLocation().pathname}{useLocation().search}</p>
 const start = async () => {
@@ -88,7 +88,8 @@ test("finishing makes the agent from the template with the chosen access, names 
   await screen.findByText("Duda is ready, Ana.")
   expect(api.createProject).not.toHaveBeenCalled()
   const body = api.createAgent.mock.calls[0]![0]
-  expect(body).toMatchObject({ projectId: null, name: "Duda", access: "full", model: "claude-cli/sonnet", instructions: TEMPLATES[0]!.instructions, color: "coral" })
+  expect(body).not.toHaveProperty("projectId")
+  expect(body).toMatchObject({ name: "Duda", access: "full", model: "claude-cli/sonnet", instructions: TEMPLATES[0]!.instructions, color: "coral" })
   expect(api.setSuggestions).toHaveBeenCalledWith(true)
   expect(localStorage.getItem("zorel.personName")).toBe("Ana")
 })
@@ -101,7 +102,7 @@ test("'Not now' sends the answer false with the agent", async () => {
   expect(api.setSuggestions).toHaveBeenCalledWith(false)
 })
 
-test("a work folder is made a project first, and the agent is made in it", async () => {
+test("a work folder is made a project first, and the agent joins its crew (spec 041)", async () => {
   const c = await start()
   await toStep(4) // → Perms
   fireEvent.change(await screen.findByLabelText("Work folder"), { target: { value: "/work/loja" } })
@@ -109,7 +110,7 @@ test("a work folder is made a project first, and the agent is made in it", async
   fireEvent.click(await screen.findByRole("button", { name: "Not now" }))
   await waitFor(() => expect(api.createAgent).toHaveBeenCalled())
   expect(api.createProject).toHaveBeenCalledWith({ name: "loja", brief: "", path: "/work/loja" })
-  expect(api.createAgent.mock.calls[0]![0].projectId).toBe("p1")
+  await waitFor(() => expect(api.updateProject).toHaveBeenCalledWith("p1", { agentIds: ["a1"] }))
   expect(api.setSuggestions).toHaveBeenCalledWith(false)
 })
 
@@ -218,4 +219,20 @@ test("'only Zorel' leaves the first run without making an agent", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /talk to Zorel/ }))
   expect(api.createAgent).not.toHaveBeenCalled()
   expect(screen.getByTestId("where").textContent).toBe("/")
+})
+
+test("a connected Gemini row says Connected once, in its badge, and not again under its name", async () => {
+  api.models.mockResolvedValue([model, { id: "antigravity/gemini", provider: "antigravity", kind: "subscription", available: true, hint: "" }])
+  await start()
+  fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
+  const row = (await screen.findByText("Gemini (Antigravity)")).closest(".zr-onb-row") as HTMLElement
+  expect(row.textContent?.match(/Connected|Signed in/g)).toEqual(["Connected"])
+})
+
+test("the white provider tiles carry the light class, so their letter is dark ink", async () => {
+  await start()
+  fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
+  await screen.findByText("I found your AIs.")
+  expect(screen.getByText("C").classList.contains("zr-onb-tile-light")).toBe(true)
+  expect(screen.getByText("L").classList.contains("zr-onb-tile-light")).toBe(false)
 })

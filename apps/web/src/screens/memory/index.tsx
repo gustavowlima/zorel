@@ -3,9 +3,10 @@
 // by the list and the map (as in the GPUI screen), and `?owner=` opens the list on one owner.
 import { t } from "@zorel/i18n"
 import { SearchField, Segmented } from "@zorel/ui"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router"
 import { read, write } from "../../platform/local-store"
+import { useShortcut, useShortcutLabel } from "../../shell/shortcuts"
 import { TopBar } from "../../shell/top-bar"
 import { MemoryContext, useLoadedMemory } from "./data"
 import { FactsView } from "./facts-view"
@@ -63,23 +64,12 @@ export default function Memory() {
   )
 }
 
-/** The keycap of Mod+F, by platform (not text to translate). */
-const FIND_KEY = { mac: "⌘F", other: "Ctrl F" } as const
-const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
-
 /** The search of the list, in the top bar; Mod+F focuses it. */
 function MemorySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(isMac ? event.metaKey : event.ctrlKey) || event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      input.current?.focus()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  useShortcut("find", () => input.current?.focus())
+  const keycap = useShortcutLabel()
   return (
-    <SearchField size="sm" label={t("memory.search")} value={value} onChange={onChange} inputRef={input} trailing={<kbd className="zr-search-key">{FIND_KEY[isMac ? "mac" : "other"]}</kbd>} />
+    <SearchField size="sm" label={t("memory.search")} value={value} onChange={onChange} inputRef={input} trailing={<kbd className="zr-search-key">{keycap("find")}</kbd>} />
   )
 }
