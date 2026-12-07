@@ -52,10 +52,11 @@ export const OBJECTS: Record<string, Draw> = {
     })
     c.dot(4.5, 11.5, true)
   },
+  // three full-length bars (as short solids they shrank to ticks)
   chart: (c) => {
-    c.solid(2.5, 8, 5.5, 13.5, ["T", "T", "T", "T"])
-    c.solid(6.5, 3, 9.5, 13.5, ["T", "T", "T", "T"])
-    c.solid(10.5, 5.5, 13.5, 13.5, ["T", "T", "T", "T"])
+    c.line(3.5, 13.5, 3.5, 8)
+    c.line(8, 13.5, 8, 2.5)
+    c.line(12.5, 13.5, 12.5, 5.5)
   },
   help: (c) => {
     c.circle(8, 8, 6)
@@ -135,7 +136,7 @@ export const OBJECTS: Record<string, Draw> = {
     c.line(5.5, 3, 5.5, 13)
     c.line(10.5, 3, 10.5, 13)
   },
-  play: (c) => solidPoly(c, [[5, 3.5], [12.5, 8], [5, 12.5]], ["S", "S", "S"]),
+  play: (c) => c.optical(() => solidPoly(c, [[5, 3.5], [12.5, 8], [5, 12.5]], ["S", "S", "S"]), 1.15),
   pin: (c) => {
     c.body([[5.5, 2.5], [10.5, 2.5], [10.5, 6], [12.5, 9], [3.5, 9], [5.5, 6]], ["S", "S", "S", "S", "S", "S"])
     c.line(8, 9, 8, 14)
@@ -208,10 +209,10 @@ export const OBJECTS: Record<string, Draw> = {
     c.open([[5, 6], [7.5, 8.25], [5, 10.5]])
     c.line(9, 10.75, 11.5, 10.75)
   },
-  terminal: (c) => {
-    c.open([[3.5, 4.5], [7, 8], [3.5, 11.5]])
-    c.line(8.5, 12, 12.5, 12)
-  },
+  terminal: (c) => c.optical(() => {
+      c.open([[3.5, 4.5], [7, 8], [3.5, 11.5]])
+      c.line(8.5, 12, 12.5, 12)
+  }, 1.15),
   sun: (c) => {
     c.circle(8, 8, 2)
     c.line(8, 2, 8, 3.25)
@@ -234,7 +235,7 @@ export const OBJECTS: Record<string, Draw> = {
       c.el.push(`<path d="M${sx} ${sy}L${c.P(3.5)} ${c.P(12.5)}"/>`)
     })
   },
-  bolt: (c) => c.body([[9.5, 2], [3.5, 9.25], [7.75, 9.25], [6.5, 14], [12.5, 6.75], [8.25, 6.75]], ["T", "T", "T", "T", "T", "T"])
+  bolt: (c) => c.optical(() => c.body([[9.5, 2], [3.5, 9.25], [7.75, 9.25], [6.5, 14], [12.5, 6.75], [8.25, 6.75]], ["T", "T", "T", "T", "T", "T"]), 1.12)
 }
 
 const f = (n: number) => +n.toFixed(2)

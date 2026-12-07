@@ -3,5 +3,5 @@
 import { makeIcon } from "../../make-web.tsx"
 
 export const Quote = makeIcon("quote", {
-  stroke: 1.5, body: <><circle cx="8" cy="9.5" r="2.25" /><circle cx="16" cy="9.5" r="2.25" /><path d="M7.75 11.75L6.25 17.25" /><path d="M16.25 11.75L14.25 17.25" /></>
+  stroke: 1.5, body: <><circle cx="7.75" cy="9.25" r="2.5" /><path d="M10.25 9.25Q12 15.75 7.75 20.25" /><circle cx="16.25" cy="9.25" r="2.5" /><path d="M18.75 9.25Q20.75 15.75 16.25 20.25" /></>
 })

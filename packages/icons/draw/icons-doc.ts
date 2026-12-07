@@ -67,11 +67,12 @@ export const DOC: Record<string, Draw> = {
     // two rows, the same check on each, symmetric about the centre; raw 24 coordinates so both checks snap alike
     for (const y of [6.75, 17.25]) c.raw(`M3.25 ${y}L5.25 ${y + 2}L8.75 ${y - 2.5}M12 ${y}H20.75`)
   },
+  // two quote marks: a round head with a tail that curls down (a ring on a stick read as a lollipop)
   quote: (c) => {
-    c.circle(5.25, 6.25, 1.5)
-    c.circle(10.75, 6.25, 1.5)
-    c.line(5.25, 7.75, 4, 11.5)
-    c.line(10.75, 7.75, 9.5, 11.5)
+    for (const x of [5, 11]) {
+      c.circle(x, 6, 1.75)
+      c.el.push(`<path d="M${c.P(x + 1.75)} ${c.P(6)}Q${c.P(x + 3)} ${c.P(10.5)} ${c.P(x)} ${c.P(13.5)}"/>`)
+    }
   },
   code: (c) => {
     c.open([[6, 4.5], [2.5, 8], [6, 11.5]])

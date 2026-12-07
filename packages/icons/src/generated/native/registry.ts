@@ -49,6 +49,7 @@ import { ColumnRight } from "./column-right.tsx"
 import { CommentIcon } from "./comment.tsx"
 import { CommentPin } from "./comment-pin.tsx"
 import { CommentPlus } from "./comment-plus.tsx"
+import { Connector } from "./connector.tsx"
 import { Copy } from "./copy.tsx"
 import { CornerDownRight } from "./corner-down-right.tsx"
 import { CornerRadius } from "./corner-radius.tsx"
@@ -118,6 +119,7 @@ import { Maximize } from "./maximize.tsx"
 import { Mention } from "./mention.tsx"
 import { Minus } from "./minus.tsx"
 import { More } from "./more.tsx"
+import { Move } from "./move.tsx"
 import { Note } from "./note.tsx"
 import { Package } from "./package.tsx"
 import { PaintBucket } from "./paint-bucket.tsx"
@@ -156,6 +158,7 @@ import { Select } from "./select.tsx"
 import { Send } from "./send.tsx"
 import { SendToBack } from "./send-to-back.tsx"
 import { Server } from "./server.tsx"
+import { Shapes } from "./shapes.tsx"
 import { Share } from "./share.tsx"
 import { Sheet } from "./sheet.tsx"
 import { Shield } from "./shield.tsx"
@@ -240,6 +243,7 @@ export const ICONS: Readonly<Record<IconName, ZNativeIcon>> = {
   "comment": CommentIcon,
   "comment-pin": CommentPin,
   "comment-plus": CommentPlus,
+  "connector": Connector,
   "copy": Copy,
   "corner-down-right": CornerDownRight,
   "corner-radius": CornerRadius,
@@ -309,6 +313,7 @@ export const ICONS: Readonly<Record<IconName, ZNativeIcon>> = {
   "mention": Mention,
   "minus": Minus,
   "more": More,
+  "move": Move,
   "note": Note,
   "package": Package,
   "paint-bucket": PaintBucket,
@@ -347,6 +352,7 @@ export const ICONS: Readonly<Record<IconName, ZNativeIcon>> = {
   "send": Send,
   "send-to-back": SendToBack,
   "server": Server,
+  "shapes": Shapes,
   "share": Share,
   "sheet": Sheet,
   "shield": Shield,

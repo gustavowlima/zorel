@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Eraser = makeNativeIcon("eraser", (color) => ({
-  stroke: 1.5, body: <><Path d="M12.37 5.11A1.25 1.25 0 0 1 14.12 5.12L18.88 9.88A1.25 1.25 0 0 1 18.89 11.63L12.88 17.84A1.25 1.25 0 0 1 11.1 17.85L6.15 12.9A1.25 1.25 0 0 1 6.16 11.12Z" /><Path d="M9.25 8.25L15.75 14.75" /></>
+  stroke: 1.5, body: <><Path d="M12.37 4.16A1.25 1.25 0 0 1 14.15 4.15L19.85 9.85A1.25 1.25 0 0 1 19.84 11.63L12.88 18.39A1.25 1.25 0 0 1 11.13 18.38L5.62 12.87A1.25 1.25 0 0 1 5.61 11.12Z" /><Path d="M8.75 7.75L16.25 15.25" /></>
 }))

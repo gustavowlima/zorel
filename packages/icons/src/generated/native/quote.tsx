@@ -4,5 +4,5 @@ import { Circle, Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Quote = makeNativeIcon("quote", (color) => ({
-  stroke: 1.5, body: <><Circle cx="8" cy="9.5" r="2.25" /><Circle cx="16" cy="9.5" r="2.25" /><Path d="M7.75 11.75L6.25 17.25" /><Path d="M16.25 11.75L14.25 17.25" /></>
+  stroke: 1.5, body: <><Circle cx="7.75" cy="9.25" r="2.5" /><Path d="M10.25 9.25Q12 15.75 7.75 20.25" /><Circle cx="16.25" cy="9.25" r="2.5" /><Path d="M18.75 9.25Q20.75 15.75 16.25 20.25" /></>
 }))

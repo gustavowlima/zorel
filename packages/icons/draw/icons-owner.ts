@@ -46,11 +46,8 @@ export const OWNER: Record<string, Draw> = {
     c.ownCircle(9, 12, 2.25)
     c.ownCircle(16, 17, 2.25)
   },
-  house: (c) => {
-    // roof as its own line with eaves; the walls stop on it
-    c.open([[2, 7.5], [8, 2.5], [14, 7.5]], [0, "T", 0])
-    c.open([[3.5, 6.25], [3.5, 13.5], [6.5, 13.5], [6.5, 10.5], [9.5, 10.5], [9.5, 13.5], [12.5, 13.5], [12.5, 6.25]], [0, "S", 0, "T", "T", 0, "S", 0])
-  },
+  // roof with eaves and walls that stop exactly on it; raw 24 coordinates so the roof passes through the wall tops
+  house: (c) => c.raw("M3.25 10.75L12 4.25L20.75 10.75M5.25 9.25V19A1.25 1.25 0 0 0 6.5 20.25H9.75V16.5A0.75 0.75 0 0 1 10.5 15.75H13.5A0.75 0.75 0 0 1 14.25 16.5V20.25H17.5A1.25 1.25 0 0 0 18.75 19V9.25"),
   list: (c) => {
     for (const y of [7, 12, 17]) {
       c.ownCircle(5.25, y, 0.5)

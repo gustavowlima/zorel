@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Chart = makeNativeIcon("chart", (color) => ({
-  stroke: 1.5, body: <><Path d="M6.25 14.25V17.75" /><Path d="M12 6.75V17.75" /><Path d="M17.75 10.75V17.75" /></>
+  stroke: 1.5, body: <><Path d="M5.25 20.25V12" /><Path d="M12 20.25V3.75" /><Path d="M18.75 20.25V8.25" /></>
 }))

@@ -3,5 +3,5 @@
 import { makeIcon } from "../../make-web.tsx"
 
 export const Terminal = makeIcon("terminal", {
-  stroke: 1.5, body: <><path d="M5.25 6.75L10.75 12L5.25 17.25" /><path d="M12.75 17.75H18.75" /></>
+  stroke: 1.5, body: <><path d="M4.25 6.25L10.25 12L4.25 17.75" /><path d="M12.75 18.75H19.75" /></>
 })

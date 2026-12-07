@@ -20,7 +20,28 @@ const status = (inner: Draw): Draw => (c) => {
 }
 
 export const BOARD: Record<string, Draw> = {
-  cursor: (c) => c.body([[3, 2.5], [13, 7.5], [8.5, 8.75], [7.5, 13.5]], ["S", "S", "S", "S"]),
+  // a pointer reads small beside full shapes: drawn a little larger around the centre
+  cursor: (c) => c.optical(() => c.body([[2.75, 2.5], [13.5, 7.25], [8.75, 8.75], [7.25, 13.75]], ["S", "S", "S", "S"]), 1.08),
+  // pan the canvas: four arrows out of the centre (a box with lines read as a basket)
+  move: (c) => {
+    c.line(8, 2, 8, 14)
+    c.line(2, 8, 14, 8)
+    c.open([[6.25, 3.75], [8, 2], [9.75, 3.75]])
+    c.open([[6.25, 12.25], [8, 14], [9.75, 12.25]])
+    c.open([[3.75, 6.25], [2, 8], [3.75, 9.75]])
+    c.open([[12.25, 6.25], [14, 8], [12.25, 9.75]])
+  },
+  // the shapes tool: a square and a circle, apart
+  shapes: (c) => {
+    c.box(2, 2, 7, 7, "S")
+    c.circle(10.75, 10.75, 3.25)
+  },
+  // the connector tool: an elbow from a start point to an arrow head
+  connector: (c) => {
+    c.dot(3, 13, true)
+    c.open([[3, 11], [3, 5.5], [13.5, 5.5]], [0, "M", 0])
+    c.open([[11.25, 3.25], [13.5, 5.5], [11.25, 7.75]])
+  },
   hand: (c) => {
     c.box(2.5, 7.5, 13.5, 14, "M")
     c.line(5.25, 4.5, 5.25, 7.5)
@@ -29,7 +50,8 @@ export const BOARD: Record<string, Draw> = {
   },
   note: (c) => {
     c.body([[2, 2.5], [14, 2.5], [14, 9.5], [9.5, 14], [2, 14]], ["M", "M", "T", "M", "M"])
-    c.open([[9.75, 13.25], [9.75, 10.75], [13.25, 10.75]], [0, "T", 0])
+    // the fold ends exactly on the cut diagonal
+    c.open([[9.75, 13.75], [9.75, 10.75], [12.75, 10.75]], [0, "T", 0])
   },
   rectangle: (c) => c.box(2.5, 3.5, 13.5, 12.5, "S"),
   ellipse: (c) => {
@@ -37,11 +59,10 @@ export const BOARD: Record<string, Draw> = {
     c.bodyD(`M${x1} ${y}A${rx} ${ry} 0 1 0 ${x2} ${y}A${rx} ${ry} 0 1 0 ${x1} ${y}Z`)
   },
   diamond: (c) => c.body([[8, 2], [14, 8], [8, 14], [2, 8]], ["S", "S", "S", "S"]),
+  // a frame on the board: a box with its name label above (a hash read as a hashtag)
   frame: (c) => {
-    c.line(2, 5.5, 14, 5.5)
-    c.line(2, 10.5, 14, 10.5)
-    c.line(5.5, 2, 5.5, 14)
-    c.line(10.5, 2, 10.5, 14)
+    c.line(2.5, 2.5, 7, 2.5)
+    c.box(2.5, 5.5, 13.5, 13.5, "S")
   },
   curve: (c) => {
     c.open([[3, 12.5], [3, 6], [8, 9], [13, 3.5]], [0, 4, 4, 0])
@@ -82,9 +103,11 @@ export const BOARD: Record<string, Draw> = {
     c.solid(4, 6.5, 12, 9.5, ["T", "T", "T", "T"])
   },
   "corner-radius": (c) => c.open([[14, 3], [3, 3], [3, 14]], [0, 8, 0]),
+  // embedded content: a window with code brackets (a box with a dash meant nothing)
   embed: (c) => {
     c.box(2, 3, 14, 13, "M")
-    c.solid(8, 8, 12.5, 11, ["T", "T", "T", "T"])
+    c.open([[6.25, 6.25], [4.75, 8], [6.25, 9.75]])
+    c.open([[9.75, 6.25], [11.25, 8], [9.75, 9.75]])
   },
   pencil: (c) => {
     c.body([[10.5, 2.5], [13.5, 5.5], [5.5, 13.5], [2.5, 13.5], [2.5, 10.5]], ["S", "S", "S", "T", "S"])
