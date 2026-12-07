@@ -46,6 +46,8 @@ export class Ctx {
   readonly sc: number
   readonly el: string[] = []
   snap = true
+  /** optical scale around the centre (see `optical`) */
+  k = 1
   constructor(size: DrawSize) {
     this.sp = SPECS[size]
     this.S = size
@@ -66,11 +68,20 @@ export class Ctx {
   }
   /** a stroke-centre coordinate: nominal 16 space -> this size, snapped to the stroke grid */
   P = (v: number): number => {
-    const m = this.S / 2 + (v - 8) * this.sc
+    const m = this.S / 2 + (v - 8) * this.sc * this.k
     return f(this.snap ? this.tie(m) : m)
   }
   /** a length (radius, arm) scaled to this size, in steps of .25 */
-  L = (v: number): number => f(Math.max(0.25, this.snap ? Math.round((v * this.sc) / 0.25) * 0.25 : v * this.sc))
+  L = (v: number): number => f(Math.max(0.25, this.snap ? Math.round((v * this.sc * this.k) / 0.25) * 0.25 : v * this.sc * this.k))
+  /** draws `fn` scaled around the centre: a square that fills the whole live box reads bigger than a circle or a glyph of the same extent */
+  optical(fn: (c: Ctx) => void, k = 0.9) {
+    this.k = k
+    try {
+      fn(this)
+    } finally {
+      this.k = 1
+    }
+  }
   /** kept for the sources: the edge of a former solid part, now a stroke-centre coordinate */
   F = (v: number): number => this.P(v)
   rad = (r: Rad): number => {

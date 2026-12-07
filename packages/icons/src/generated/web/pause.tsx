@@ -3,5 +3,5 @@
 import { makeIcon } from "../../make-web.tsx"
 
 export const Pause = makeIcon("pause", {
-  stroke: 1.5, body: <><path d="M8.25 6.75V17.25" /><path d="M15.75 6.75V17.25" /></>
+  stroke: 1.5, body: <><path d="M8.25 4.75V19.25" /><path d="M15.75 4.75V19.25" /></>
 })

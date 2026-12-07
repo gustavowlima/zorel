@@ -131,8 +131,9 @@ export const OBJECTS: Record<string, Draw> = {
     c.el.push(`<path d="M${c.P(8)} ${c.P(10)}V${c.P(5.5)}A${c.L(1.5)} ${c.L(1.5)} 0 0 1 ${c.P(11)} ${c.P(5.5)}V${c.P(11)}A${c.L(3)} ${c.L(3)} 0 0 1 ${c.P(5)} ${c.P(11)}V${c.P(4.5)}"/>`)
   },
   pause: (c) => {
-    c.solid(4, 3, 7, 13, ["T", "T", "T", "T"])
-    c.solid(9, 3, 12, 13, ["T", "T", "T", "T"])
+    // two full-height lines: as short solids they came out lighter and smaller than their neighbours
+    c.line(5.5, 3, 5.5, 13)
+    c.line(10.5, 3, 10.5, 13)
   },
   play: (c) => solidPoly(c, [[5, 3.5], [12.5, 8], [5, 12.5]], ["S", "S", "S"]),
   pin: (c) => {
@@ -167,11 +168,11 @@ export const OBJECTS: Record<string, Draw> = {
     c.open([[5.5, 2.5], [5.5, 5.5], [9.5, 5.5], [9.5, 2.5]], [0, "T", "T", 0])
     c.open([[5, 13.5], [5, 9.5], [11, 9.5], [11, 13.5]], [0, "T", "T", 0])
   },
-  send: (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(8, 11, 8, 5)
-    c.open([[5.5, 7.5], [8, 5], [10.5, 7.5]])
-  },
+  send: (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(8, 11, 8, 5)
+      c.open([[5.5, 7.5], [8, 5], [10.5, 7.5]])
+  }),
   server: (c) => {
     c.box(2, 2, 14, 6.5, "S")
     c.box(2, 9.5, 14, 14, "S")

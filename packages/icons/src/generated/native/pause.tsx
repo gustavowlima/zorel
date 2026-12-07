@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Pause = makeNativeIcon("pause", (color) => ({
-  stroke: 1.5, body: <><Path d="M8.25 6.75V17.25" /><Path d="M15.75 6.75V17.25" /></>
+  stroke: 1.5, body: <><Path d="M8.25 4.75V19.25" /><Path d="M15.75 4.75V19.25" /></>
 }))

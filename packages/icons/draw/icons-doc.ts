@@ -17,7 +17,7 @@ const align = (kind: "left" | "center" | "right"): Draw => (c) => {
   const centred = spans.map(([a, b]): [number, number] => (kind === "left" ? [a, b] : kind === "right" ? [16 - b, 16 - a] : [8 - (b - a) / 2, 8 + (b - a) / 2]))
   ;[4, 8, 12].forEach((y, i) => c.line(centred[i]![0], y, centred[i]![1], y))
 }
-const rowCol = (vertical: boolean, first: boolean): Draw => (c) => {
+const rowCol = (vertical: boolean, first: boolean): Draw => (c) => c.optical(() => {
   c.box(2, 2, 14, 14, "L")
   // a half is too small for a plus with its gaps: a dot ring stands for it at every size (ICONS.md, Modifier)
   const mark = (x: number, y: number) => c.dot(x, y, true)
@@ -30,7 +30,7 @@ const rowCol = (vertical: boolean, first: boolean): Draw => (c) => {
     c.line(2, at, 14, at)
     if (c.S === 24) mark(8, first ? 5 : 11)
   }
-}
+})
 
 export const DOC: Record<string, Draw> = {
   bold: (c) => {
@@ -153,13 +153,13 @@ export const DOC: Record<string, Draw> = {
       c.line(2.8, 11, 13.2, 5)
     })
   },
-  "grid-3x3": (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(6, 2, 6, 14)
-    c.line(10, 2, 10, 14)
-    c.line(2, 6, 14, 6)
-    c.line(2, 10, 14, 10)
-  },
+  "grid-3x3": (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(6, 2, 6, 14)
+      c.line(10, 2, 10, 14)
+      c.line(2, 6, 14, 6)
+      c.line(2, 10, 14, 10)
+  }),
   "column-left": rowCol(true, true),
   "column-right": rowCol(true, false),
   "row-above": rowCol(false, true),

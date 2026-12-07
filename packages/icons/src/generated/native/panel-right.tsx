@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const PanelRight = makeNativeIcon("panel-right", (color) => ({
-  stroke: 1.5, body: <><Path d="M3.25 5.5A2.25 2.25 0 0 1 5.5 3.25H18.5A2.25 2.25 0 0 1 20.75 5.5V18.5A2.25 2.25 0 0 1 18.5 20.75H5.5A2.25 2.25 0 0 1 3.25 18.5Z" /><Path d="M14.75 3.25V20.75" /></>
+  stroke: 1.5, body: <><Path d="M4.25 6.5A2.25 2.25 0 0 1 6.5 4.25H17.5A2.25 2.25 0 0 1 19.75 6.5V17.5A2.25 2.25 0 0 1 17.5 19.75H6.5A2.25 2.25 0 0 1 4.25 17.5Z" /><Path d="M14.75 4.25V19.75" /></>
 }))
