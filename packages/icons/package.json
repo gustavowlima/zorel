@@ -1,0 +1,30 @@
+{
+  "name": "@zorel/icons",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./native": "./src/native.ts",
+    "./names": "./src/names.ts"
+  },
+  "scripts": {
+    "draw": "bun draw/index.ts",
+    "build": "bun scripts/build.ts",
+    "test": "bun test src",
+    "migrate": "bun scripts/migrate.ts"
+  },
+  "peerDependencies": {
+    "react": ">=19.2.7",
+    "react-native-svg": ">=15"
+  },
+  "peerDependenciesMeta": {
+    "react-native-svg": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-native-svg": "15.16.0"
+  }
+}
