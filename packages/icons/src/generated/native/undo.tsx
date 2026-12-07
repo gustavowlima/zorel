@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Undo = makeNativeIcon("undo", (color) => ({
-  stroke: 1.5, body: <><Path d="M9.25 5.25L4.75 9.75L9.25 14.25" /><Path d="M4.75 9.75H13.77A1.75 1.75 0 0 1 14.67 10L18.4 12.24A1.75 1.75 0 0 1 19.25 13.74V16.11A1.75 1.75 0 0 1 18.21 17.71L15.09 19.1A1.75 1.75 0 0 1 14.38 19.25H9.25" /></>
+  stroke: 1.5, body: <><Path d="M8.25 5.75L4.75 9.25L8.25 12.75" /><Path d="M4.75 9.25H14.75A4.75 4.75 0 0 1 14.75 18.75H9.25" /></>
 }))

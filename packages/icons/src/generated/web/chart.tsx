@@ -3,5 +3,5 @@
 import { makeIcon } from "../../make-web.tsx"
 
 export const Chart = makeIcon("chart", {
-  stroke: 1.5, body: <><path d="M6.25 14.25V17.75" /><path d="M12 6.75V17.75" /><path d="M17.75 10.75V17.75" /></>
+  stroke: 1.5, body: <><path d="M5.25 20.25V12" /><path d="M12 20.25V3.75" /><path d="M18.75 20.25V8.25" /></>
 })

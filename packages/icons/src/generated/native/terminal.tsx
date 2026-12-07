@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Terminal = makeNativeIcon("terminal", (color) => ({
-  stroke: 1.5, body: <><Path d="M5.25 6.75L10.75 12L5.25 17.25" /><Path d="M12.75 17.75H18.75" /></>
+  stroke: 1.5, body: <><Path d="M4.25 6.25L10.25 12L4.25 17.75" /><Path d="M12.75 18.75H19.75" /></>
 }))

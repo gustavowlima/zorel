@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const House = makeNativeIcon("house", (color) => ({
-  stroke: 1.5, body: <><Path d="M3.25 11.25L11.51 4.17A0.75 0.75 0 0 1 12.49 4.17L20.75 11.25" /><Path d="M5.25 9.25V19A1.25 1.25 0 0 0 6.5 20.25H9.75V16.5A0.75 0.75 0 0 1 10.5 15.75H13.5A0.75 0.75 0 0 1 14.25 16.5V20.25H17.5A1.25 1.25 0 0 0 18.75 19V9.25" /></>
+  stroke: 1.5, body: <><Path d="M3.25 10.75L12 4.25L20.75 10.75M5.25 9.25V19A1.25 1.25 0 0 0 6.5 20.25H9.75V16.5A0.75 0.75 0 0 1 10.5 15.75H13.5A0.75 0.75 0 0 1 14.25 16.5V20.25H17.5A1.25 1.25 0 0 0 18.75 19V9.25" /></>
 }))

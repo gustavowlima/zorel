@@ -4,5 +4,5 @@ import { Path } from "react-native-svg"
 import { makeNativeIcon } from "../../make-native.tsx"
 
 export const Redo = makeNativeIcon("redo", (color) => ({
-  stroke: 1.5, body: <><Path d="M14.75 5.25L19.25 9.75L14.75 14.25" /><Path d="M19.25 9.75H10.23A1.75 1.75 0 0 0 9.33 10L5.6 12.24A1.75 1.75 0 0 0 4.75 13.74V16.11A1.75 1.75 0 0 0 5.79 17.71L8.91 19.1A1.75 1.75 0 0 0 9.62 19.25H14.75" /></>
+  stroke: 1.5, body: <><Path d="M15.75 5.75L19.25 9.25L15.75 12.75" /><Path d="M19.25 9.25H9.25A4.75 4.75 0 0 0 9.25 18.75H14.75" /></>
 }))
