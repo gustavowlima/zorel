@@ -48,11 +48,11 @@ export const BOARD: Record<string, Draw> = {
     c.dot(3, 12.5, true)
     c.dot(13, 3.5, true)
   },
-  group: (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.solid(4.5, 4.5, 8, 8, ["T", "T", "T", "T"])
-    c.solid(8.5, 8.5, 11.5, 11.5, ["T", "T", "T", "T"])
-  },
+  group: (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.solid(4.5, 4.5, 8, 8, ["T", "T", "T", "T"])
+      c.solid(8.5, 8.5, 11.5, 11.5, ["T", "T", "T", "T"])
+  }),
   ungroup: (c) => {
     c.box(2, 2, 6.75, 6.75, "S")
     c.box(9.25, 9.25, 14, 14, "S")
@@ -125,22 +125,22 @@ export const BOARD: Record<string, Draw> = {
     c.circle(8, 8, 6)
     c.line(3.75, 3.75, 12.25, 12.25)
   },
-  "panel-left": (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(6, 2, 6, 14)
-  },
-  "panel-right": (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(10, 2, 10, 14)
-  },
-  "panel-top": (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(2, 6, 14, 6)
-  },
-  "panel-bottom": (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(2, 10, 14, 10)
-  },
+  "panel-left": (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(6, 2, 6, 14)
+  }),
+  "panel-right": (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(10, 2, 10, 14)
+  }),
+  "panel-top": (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(2, 6, 14, 6)
+  }),
+  "panel-bottom": (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(2, 10, 14, 10)
+  }),
   maximize: (c) => {
     c.open([[2.5, 6], [2.5, 2.5], [6, 2.5]], [0, "S", 0])
     c.open([[10, 2.5], [13.5, 2.5], [13.5, 6]], [0, "S", 0])

@@ -30,18 +30,18 @@ export const KINDS: Record<string, Draw> = {
     c.line(8, 5.75, 8, 10)
     c.open([[5.75, 8], [8, 10.25], [10.25, 8]])
   },
-  sheet: (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(8, 2, 8, 14)
-    c.line(2, 6, 14, 6)
-    c.line(2, 10, 14, 10)
-  },
-  table: (c) => {
-    c.box(2, 2, 14, 14, "L")
-    c.line(2, 6.5, 14, 6.5)
-    c.line(2, 10, 14, 10)
-    c.line(6.5, 6.5, 6.5, 14)
-  },
+  sheet: (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(8, 2, 8, 14)
+      c.line(2, 6, 14, 6)
+      c.line(2, 10, 14, 10)
+  }),
+  table: (c) => c.optical(() => {
+      c.box(2, 2, 14, 14, "L")
+      c.line(2, 6.5, 14, 6.5)
+      c.line(2, 10, 14, 10)
+      c.line(6.5, 6.5, 6.5, 14)
+  }),
   board: (c) => {
     c.box(2, 2.5, 14, 13.5, "M")
     c.line(5.75, 5.5, 5.75, 10.5)

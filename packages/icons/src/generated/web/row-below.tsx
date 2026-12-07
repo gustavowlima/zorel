@@ -3,5 +3,5 @@
 import { makeIcon } from "../../make-web.tsx"
 
 export const RowBelow = makeIcon("row-below", {
-  stroke: 1.5, body: <><path d="M3.25 5.5A2.25 2.25 0 0 1 5.5 3.25H18.5A2.25 2.25 0 0 1 20.75 5.5V18.5A2.25 2.25 0 0 1 18.5 20.75H5.5A2.25 2.25 0 0 1 3.25 18.5Z" /><path d="M3.25 12H20.75" /><circle cx="12" cy="16.5" r="0.75" /></>
+  stroke: 1.5, body: <><path d="M4.25 6.5A2.25 2.25 0 0 1 6.5 4.25H17.5A2.25 2.25 0 0 1 19.75 6.5V17.5A2.25 2.25 0 0 1 17.5 19.75H6.5A2.25 2.25 0 0 1 4.25 17.5Z" /><path d="M4.25 12H19.75" /><circle cx="12" cy="16.5" r="0.75" /></>
 })
