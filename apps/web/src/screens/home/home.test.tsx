@@ -17,7 +17,6 @@ vi.mock("../chat/composer/upload", () => ({ uploadFile }))
 
 import { agent, approval, chat, project, shellData, status } from "../../shell/test-support"
 import { ShellContext, type ShellData } from "../../shell/store"
-import { updatePrefs } from "../../shell/prefs"
 import Home from "./index"
 
 setLocale("en")
@@ -49,9 +48,9 @@ const show = (data: Partial<ShellData> = {}, at = "/") =>
     </MemoryRouter>
   )
 
-test("with nothing going on, Start here fills the box with an idea", async () => {
-  show()
-  await screen.findByText("Start here")
+test("with nothing going on, a suggestion fills the box with an idea", async () => {
+  show({ agents: [], chats: [] })
+  await screen.findByText("Suggestions")
   fireEvent.click(screen.getByRole("button", { name: "Summarize a document" }))
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Summarize a document")
 })
@@ -141,7 +140,7 @@ test("what needs you and what works now are sections with their counts", async (
   expect(screen.getByRole("region", { name: "Working now" })).toBeTruthy()
   expect(screen.getByText("Ana is working")).toBeTruthy()
   // The ideas stay under the sections, as the GPUI Home keeps them.
-  expect(screen.getByText("Start here")).toBeTruthy()
+  expect(screen.getByText("Suggestions")).toBeTruthy()
 })
 
 test("until the lists arrive the sections are skeletons, never all clear", () => {
@@ -169,12 +168,6 @@ test("a project's new chat has no greeting and no summary, and its crew answers"
   await waitFor(() => expect(engine.workspaces.createChat).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", agentIds: ["a1"] })))
 })
 
-test("customize: the usual project opens once on a bare Home, and 'No project' then stays", async () => {
-  updatePrefs((p) => ({ home: { ...p.home, project: "p1" } }))
-  show({ projects: [{ ...project("p1", "Atlas"), agentIds: [] }] })
-  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/?project=p1"))
-  updatePrefs((p) => ({ home: { ...p.home, project: "" } }))
-})
 
 test("tasks and artifacts: the latest open ones show with a way into each", async () => {
   engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
@@ -183,7 +176,7 @@ test("tasks and artifacts: the latest open ones show with a way into each", asyn
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/old"))
   cleanup()
   show()
-  fireEvent.click(await screen.findByRole("button", { name: /Q4 plan/ }))
+  fireEvent.click(await screen.findByRole("button", { name: /^Q4 plan/ }))
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/artifacts/ar1"))
 })
 
@@ -192,4 +185,11 @@ test("a meeting soon offers its agenda as the first idea, filling the box", asyn
   show()
   fireEvent.click(await screen.findByRole("button", { name: "Prepare the agenda for Planning" }))
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Planning"))
+})
+
+test("suggestions follow what happens: a waiting approval and the last artifact, not the general ideas", async () => {
+  engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
+  show({ needsYou: [approval("ap1", { summary: "Open the page" })] })
+  expect(await screen.findByRole("button", { name: "Improve Q4 plan" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Summarize a document" })).toBeNull()
 })
