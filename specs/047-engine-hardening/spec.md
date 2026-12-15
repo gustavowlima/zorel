@@ -1,6 +1,6 @@
 # 047 Engine hardening (repetition detector, approval bound to the action, crash resume)
 
-Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) and phase 2 (action hash, server) implemented 2026-12-15; phases 3 and 4 implemented 2026-12-15; phase 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
+Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) and phase 2 (action hash, server) implemented 2026-12-15; phases 3 and 4 implemented 2026-12-15; phase 5 implemented 2026-12-15. Owner decisions O2 to O8 confirmed 2026-12-15.
 Owner asked for this spec after a review of how turns stop, ask and recover
 today. Ideas only come from a review of other products' public designs; nothing of their code, copy or visuals is
 taken. Implementation order: item 3, then 2, then 1 (smallest and most independent first). Spec 046 (turn
@@ -169,7 +169,7 @@ Item 3 needs no migration. If phases ship separately, split into one migration p
 3. **Action hash, wire and web. DONE 2026-12-15** (see "Phase 3 and 4 notes"). Optional `actionHash` on decide, `wire.json`, card sends it, error line for a
    changed action. Gate: contracts and web tests.
 4. **Step persistence (item 1, groundwork). DONE 2026-12-15, `resumes` column left for phase 5.** `tool` and `args` stored on `steps`, `resumes` column. Gate: db tests.
-5. **Crash resume (item 1).** `recover` decision, resume prompt, `continuing` event reuse, tests. Starts after spec
+5. **Crash resume (item 1). DONE 2026-12-15** (see "Phase 5 notes"). `recover` decision, resume prompt, `continuing` event reuse, tests. Starts after spec
    046 is merged.
 
 ## Phase 2 notes (2026-12-15)
@@ -200,6 +200,12 @@ Phase 3 built: `Approval.actionHash` (optional, contracts, `wire.json` regenerat
 Phase 4 built: migration `20261215130042_step_args` (`steps.args`), `addStep` stores masked, clipped `args`; native steps store `tool` = kind and `args` = files or detail; turn tools get the call's params through `ctx.step` bound in `open.ts` `call`. Not added: `turns.resumes` (phase 5).
 Verified: `approvals.test.ts` (row read back denied/approved, card carries its hash), `db.test.ts` (started step has tool and masked args, args not on the wire), `bun run typecheck`, `bun run check:app`.
 NOT verified: web/mobile behaviour on a real stale card (no UI test added; hash is never stale for one id in practice); a device approve with a hash was not exercised end to end; `args` for connector tools run through `routeCall` is the raw model params (masked), for native steps only what the engine shows (command or paths), not full params.
+
+## Phase 5 notes (2026-12-15)
+
+Built: migration `resume_turns` (`turns.resumes`), `resumable`/`resumePrompt`/`RESUME_MAX` in `policy.ts`, `store.requeueTurn` and `stepRowsOf`, `recover` in `worker.ts`, resume seed in `run-turn.ts` (`acc.text` = saved partial, finished steps kept on the reply), `resume` argument of `engineStream` (the message is appended as the last user message; the request stays in the transcript as history), event `resumed { turnId }` (contracts, `wire.json`, i18n `failover.resumed` en and pt-BR). Deviation: O8 said to reuse `continuing`; a new `resumed` event was used on the owner's request, so the 046 event keeps its own meaning. The 046 prompt idea is reused, not its text (it says "connection error").
+Verified (fake engine, `runtime.test.ts`): text + finished read/edit resumes and completes, prompt carries the restart text, finished steps with results and the partial, original request appears once as history only; a running edit/run/tool/delegate stays interrupted and the engine is never called; third crash (resumes = 2) stays interrupted; paused boot leaves it queued with resumes 1. Migration applies on a fresh DB (every test boots one).
+NOT verified: a real CLI session started from the transcript (ending in a user message that lists tool results as text, not as tool results); the `resumed` event reaching a client (published when the turn starts, not asserted; the web ignores it, so the i18n line is not shown yet); `maxRunning`/`maxPerChat` with a resumed turn (same worker path, no dedicated test); a retry inside a resumed turn resets the seeded text; steps seeded on the reply have `at` = saved text length (order against text unknown); a `running` read left from the crash is not closed in the steps table.
 
 ## Not verified (code reading only; nothing was run)
 

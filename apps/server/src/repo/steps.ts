@@ -20,6 +20,8 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
       return step
     }).pipe(Effect.orDie),
   // The stored row as is (the call's masked `args` included): tests and the crash resume.
+  // A turn's rows as saved, oldest first (the crash resume reads their kind, status, tool, args and output).
+  stepRowsOf: (turnId: string) => Effect.orDie(db.select().from(steps).where(eq(steps.turnId, turnId)).orderBy(asc(steps.startedAt))),
   stepRow: (id: string) => Effect.orDie(db.select().from(steps).where(eq(steps.id, id)).pipe(Effect.map((r) => r[0]))),
   finishStep: (step: WorkStep, end: { status: WorkStep["status"]; output?: string; changes?: ReadonlyArray<FileChange> }) =>
     Effect.gen(function* () {

@@ -384,3 +384,4 @@ updated: 2026-12-07
 ## avoid (security)
 - Never decide access on `new URL(req.url).pathname` or a raw string: `//api/x` parses as a host, `/API/x` and `%61pi` skip prefix tests. Use `canonicalPath(req.url)`.
 - Do not lowercase the whole path for id lookups; match words case-insensitively, keep ids as sent.
+- crash resume (spec 047 phase 5, 2026-12-15): `recover` (worker.ts) calls `resumable(row.resumes, stepRowsOf)` (policy.ts: RESUME_MAX 2, side-effect kinds edit/run/tool/delegate open = block); yes: `requeueTurn` (state queued, resumes+1), `runTurn` seeds acc text/steps from saved rows, publishes `resumed` and passes `resumePrompt` to `engineStream` (appended as the last user message, fresh session). Paused boot: stays queued. Avoid: re-sending the original prompt, resuming over a cut side-effecting step.

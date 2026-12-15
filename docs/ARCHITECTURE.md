@@ -139,7 +139,7 @@ RpcGroup.make(
 - **Interrupt:** through the engine (`interrupt`/`turn/interrupt`). The partial text is saved as `interrupted`.
 - **Approvals** are persisted (`approvals`) and no longer only in memory. When the turn closes, the open ones become refusals.
 - **Idempotency:** `send` with the same `clientId` returns the same `turnId`, so resending does not duplicate.
-- **Recovery on boot:** a `running` turn without a process becomes `interrupted`, and the partial message is preserved. It never repeats an uncertain side effect.
+- **Recovery on boot:** a `running` turn without a process goes back to the queue (`turns.resumes + 1`, partial text kept) only when that is provably safe: fewer than 2 resumes and no `edit`, `run`, `tool` or `delegate` step still `running` or `waiting`. It then runs through the worker like any queued turn (pause and limits apply), in a fresh session built from the checkpoint and transcript plus a message that says the server restarted, lists the finished steps with their results and the text already written, and tells the model not to redo them; the original request is never re-sent as a new message. The chat gets a `resumed` event. Anything else becomes `interrupted`, and the partial message is preserved. It never repeats an uncertain side effect.
 - **The turn does not depend on the client.** Closing the tab stops nothing.
 - **Turn guards** (`runawayGuard` in `runtime/policy.ts`):
   - **stuck:** 10 min without any engine event, outside of a pending approval, ends the turn and reopens the session on the next one;

@@ -3040,6 +3040,25 @@
             "_tag": {
               "type": "string",
               "enum": [
+                "resumed"
+              ]
+            },
+            "turnId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "turnId"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
                 "continuing"
               ]
             },

@@ -163,6 +163,7 @@ export const ChatEvent = Schema.TaggedUnion({
   // `reason` is the router's words.
   handoff: { turnId: Id, from: Schema.NullOr(Id), to: Schema.Array(Id), via: Schema.Literals(["mention", "send_message", "start_task", "reply", "limit", "route"]), reason: Schema.optional(Schema.String), stop: Schema.optional(ChainStop) },
   failover: { turnId: Id, switch: Switch }, // the turn moves to the next alternative; its partial text is dropped
+  resumed: { turnId: Id }, // the server restarted mid-turn: the agent goes on from what was saved (spec 047)
   continuing: { turnId: Id }, // the connection dropped mid-reply: the same agent is asked to go on once; text and steps are kept
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.

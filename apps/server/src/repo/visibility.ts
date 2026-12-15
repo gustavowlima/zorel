@@ -45,6 +45,9 @@ export const visibilityRepo = ({ db, first, chat, setPeople, project }: Core) =>
     Effect.orDie(db.select().from(turns).where(and(eq(turns.chatId, chatId), inArray(turns.state, ["queued", "running"]))).orderBy(asc(turns.createdAt)).pipe(Effect.map((r) => r.map(toTurn)))),
   startTurn: (id: string) =>
     Effect.orDie(db.update(turns).set({ state: "running", startedAt: now() }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
+  // Boot recovery: the turn goes back to the queue with its partial text, one more resume on the count.
+  requeueTurn: (id: string) =>
+    Effect.orDie(db.update(turns).set({ state: "queued", startedAt: null, resumes: sql`${turns.resumes} + 1` }).where(eq(turns.id, id)).pipe(Effect.asVoid)),
   markFirstToken: (id: string) => Effect.orDie(db.update(turns).set({ firstTokenAt: now() }).where(and(eq(turns.id, id), isNull(turns.firstTokenAt))).pipe(Effect.asVoid)),
   savePartial: (id: string, partialText: string) => Effect.orDie(db.update(turns).set({ partialText }).where(eq(turns.id, id)).pipe(Effect.asVoid)),
   finishTurn: (id: string, end: { state: "completed" | "failed" | "interrupted"; error: string | null; messageId: string | null; usage?: { inputTokens: number; outputTokens: number; cachedTokens?: number }; cost?: number | null; route?: { model: string; accountId: string | null; switches: ReadonlyArray<Switch> }; trees?: { treeBefore: string; treeAfter: string } }) =>

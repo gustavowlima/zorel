@@ -13,7 +13,7 @@ import * as Git from "../git.ts"
 import { reachOf } from "../permissions.ts"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "../router.ts"
 import type { RuntimeCore } from "./core.ts"
-import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, WAITING_SLOT } from "./policy.ts"
+import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy.ts"
 
 const PAUSED_KEY = "paused"
 
@@ -257,10 +257,17 @@ export const makeWorker = (rt: RuntimeCore) =>
       while (waitingSlot.length && !full()) yield* ensureWorker(waitingSlot[0]!)
     })
 
-    // Boot recovery: a `running` turn with no process becomes `interrupted` with the partial text; never repeats an
-    // uncertain side effect. Run once every part is in place (it chains and starts workers).
+    // Boot recovery: a `running` turn with no process goes back to the queue when that is provably safe (spec 047: under
+    // RESUME_MAX resumes, no edit, run, tool or hand-off cut mid-flight); otherwise it becomes `interrupted` with the
+    // partial text. Never repeats an uncertain side effect. A resumed turn starts through the worker like any queued one
+    // (pause and limits apply). Run once every part is in place (it chains and starts workers).
     const recover = Effect.gen(function* () {
       for (const row of yield* store.turnsIn("running")) {
+        if (resumable(row.resumes, yield* store.stepRowsOf(row.id))) {
+          yield* store.requeueTurn(row.id)
+          yield* Effect.logInfo("resuming turn after restart", { turnId: row.id, resumes: row.resumes + 1 })
+          continue
+        }
         const message = yield* store.addMessage({ chatId: row.chatId, role: "assistant", agentId: row.agentId, text: row.partialText, model: row.model, error: ErrorCode.serverRestarted, steps: [], inputTokens: 0, outputTokens: 0 })
         yield* store.finishTurn(row.id, { state: "interrupted", error: ErrorCode.serverRestarted, messageId: message.id })
         // A teammate's answer cut short still counts for its round: the asker wraps up instead of waiting forever.
