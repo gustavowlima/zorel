@@ -70,10 +70,10 @@ test("sending creates the chat with who answers, sends the text and opens the ch
   expect(engine.composer.send).toHaveBeenCalledWith(expect.objectContaining({ chatId: "new", text: "hello", attachmentIds: [] }))
 })
 
-test("nobody to answer: the box says why and Send waits", async () => {
+test("nobody to answer: Send waits and no line is shown", async () => {
   show({ agents: [], chats: [] })
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hello" } })
-  expect(screen.getByText("Nobody is in this chat yet. Pick who answers.")).toBeTruthy()
+  expect(screen.queryByText("Nobody is in this chat yet. Pick who answers.")).toBeNull()
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
   expect(engine.workspaces.createChat).not.toHaveBeenCalled()
 })
