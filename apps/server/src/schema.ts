@@ -411,6 +411,7 @@ export const approvals = sqliteTable(
     args: text().notNull(), // JSON with masked secrets
     cwd: text(),
     alwaysKey: text("always_key"),
+    actionHash: text("action_hash"), // spec 047: SHA-256 of tool + raw params this card approves (null: a question, or a card from before)
     proposal: text({ mode: "json" }).$type<ProposalOf>(), // a proposal to create or change agents (null: any other card)
     // Plain words (approval-words.ts): what the server knows about the call, never the agent's text. Null: an older card.
     words: text({ mode: "json" }).$type<ApprovalWords>(),

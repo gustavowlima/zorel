@@ -18,7 +18,7 @@ export const routeCall = async ({ rt, chat, row, agent, routes, connectors, keep
   if (route.approve) {
     const card = cardText(JSON.stringify(args, null, 2))
     if (!card) return textResult(TOO_LARGE, true)
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null, about: { what: "connector", connector: server.name, tool: route.tool } }, agent ? route.alwaysKey : null))
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to use ${name}`, args: card, cwd: null, params: args, about: { what: "connector", connector: server.name, tool: route.tool } }, agent ? route.alwaysKey : null))
     if (outcome === "denied" || outcome === "expired") {
       keep({ tool: name, args: shown, status: "refused", result: "" })
       await finish(s, "refused")

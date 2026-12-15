@@ -131,7 +131,7 @@ const share = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkno
     const s = yield* startStep(ctx, "Change sharing", "zorel_artifact_share", said(after))
     if (widens(before, after)) {
       const { rt, chat, row, agent } = ctx
-      const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: "zorel_artifact_share", summary: `Share artifact ${id}`.slice(0, 100), args: `Now: ${said(before)}\nAfter: ${said(after)}`, cwd: null })
+      const outcome = yield* rt.askApproval(chat, row, agent, s, { kind: "tool", tool: "zorel_artifact_share", summary: `Share artifact ${id}`.slice(0, 100), args: `Now: ${said(before)}\nAfter: ${said(after)}`, cwd: null, params: { id, after } })
       if (outcome === "denied" || outcome === "expired") {
         yield* endStep(ctx, s, "refused")
         return yield* new ToolRefusal({ message: "The user declined. The sharing stays as it was." })

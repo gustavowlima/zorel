@@ -48,12 +48,13 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
       return toApproval(row!)
     }).pipe(Effect.orDie),
   // Only closes an open one: returns undefined if already decided or missing.
-  resolveApproval: (id: string, outcome: ApprovalOutcome, reason: string | null, by: "user" | "rule" | "expiry") =>
+  // actionHash (spec 047): when given, only a card drawn from that action is closed; any other changes nothing.
+  resolveApproval: (id: string, outcome: ApprovalOutcome, reason: string | null, by: "user" | "rule" | "expiry", actionHash?: string) =>
     Effect.orDie(
       db
         .update(approvals)
         .set({ outcome, reason, decidedBy: by, decidedAt: now() })
-        .where(and(eq(approvals.id, id), isNull(approvals.outcome)))
+        .where(and(eq(approvals.id, id), isNull(approvals.outcome), actionHash === undefined ? undefined : eq(approvals.actionHash, actionHash)))
         .returning()
         .pipe(Effect.map((r) => (r[0] ? toApproval(r[0]) : undefined)))
     ),

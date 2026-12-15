@@ -20,7 +20,7 @@ const browserCall = async ({ rt, chat, row, agent, perms, askFirst, browserProfi
   if (gate.approve) {
     const card = cardText(JSON.stringify(args, null, 2))
     if (!card) return textResult(TOO_LARGE, true)
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${stepTitle.toLowerCase()}`, args: card, cwd: null, about: { what: "zorel", tool: "browser" } }, gate.alwaysKey))
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${stepTitle.toLowerCase()}`, args: card, cwd: null, params: args, about: { what: "zorel", tool: "browser" } }, gate.alwaysKey))
     if (outcome === "denied" || outcome === "expired") {
       keep({ tool: name, args: shown, status: "refused", result: "" })
       await finish(s, "refused")

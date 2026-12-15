@@ -31,7 +31,7 @@ const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, u
   const s = await step(title, name)
   // The card's preview is the text it shows: the reason, and for sites the list the person would be allowing.
   const card = [String(args.reason ?? "").slice(0, 2000), change.sites && `Sites: ${change.sites.join(", ")}`].filter(Boolean).join("\n\n")
-  const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, about: { what: "zorel", tool: "access", change: change.phrase } }))
+  const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: title, args: card, cwd: null, params: args, about: { what: "zorel", tool: "access", change: change.phrase } }))
   if (outcome === "denied" || outcome === "expired") {
     await finish(s, "refused")
     return textResult("The user declined. Work with what you have, or ask them.", true)
@@ -56,7 +56,7 @@ const accessCall = async (ctx: TurnToolCtx, name: string, args: Record<string, u
 /** The person connects the service (in Settings) or says not now; either way this turn ends and they ask again once it's there. */
 const connectCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, service: string, reason: string) => {
   const s = await step(`Connect ${service}`, CONNECT_TOOL)
-  const outcome = await rt.run(rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 100), args: reason.slice(0, 2000), cwd: null }))
+  const outcome = await rt.run(rt.askApproval(chat, row, agent, s, { kind: "tool", tool: CONNECT_TOOL, summary: service.slice(0, 100), args: reason.slice(0, 2000), cwd: null, params: { service, reason } }))
   if (outcome !== "approved") {
     await finish(s, "refused")
     return textResult(`The user isn't connecting ${service} now. Don't ask about it again: in one short line, say what you can do without it.`, true)

@@ -44,7 +44,7 @@ const knowledgeCall = async ({ rt, chat, row, agent, pagesRead, step, finish, on
   // isn't made unseen, and one about the user is theirs to approve.
   {
     const summary = scope === "user" ? `${nameOf(agent)} wants to ${existing ? "update" : "write"} a page about you: ${title}` : existing ? `${nameOf(agent)} wants to change the page ${existing.title}` : `${nameOf(agent)} suggests a page: ${title}`
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary, args: `# ${title}\n\n${body}`.slice(0, 12_000), cwd: null, about: { what: "zorel", tool: "page" } }))
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary, args: `# ${title}\n\n${body}`.slice(0, 12_000), cwd: null, params: { scope, title, body }, about: { what: "zorel", tool: "page" } }))
     if (outcome !== "approved" && outcome !== "always") {
       await finish(s, "refused")
       return textResult("The user declined this page.", true)
