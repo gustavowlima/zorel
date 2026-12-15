@@ -46,6 +46,8 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
   useEffect(() => store.setFilter(STORE_FILTER[view]), [store, view])
   useEffect(() => store.setOrder(order), [store, order])
 
+  // A thread's number: its place by when it was started, among all of them (resolved ones keep theirs).
+  const numbers = useMemo(() => new Map([...snapshot.all].sort((a, b) => a.createdAt - b.createdAt).map((t, i) => [t.id, i + 1] as const)), [snapshot.all])
   const mine = useMemo(() => filterThreads(snapshot.all, { mine: host.me }), [snapshot.all, host.me])
   const shown = useMemo(() => {
     const base: readonly Thread[] = view === "mine" ? mine : snapshot.threads
@@ -77,7 +79,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
     return (
       <ul className="m-0 flex list-none flex-col gap-1.5 p-2.5">
         {shown.map((thread) => (
-          <li key={thread.id}><ThreadCard thread={thread} host={host} find={find} targets={targets} onShare={onShare} /></li>
+          <li key={thread.id}><ThreadCard thread={thread} number={numbers.get(thread.id)} host={host} find={find} targets={targets} onShare={onShare} /></li>
         ))}
       </ul>
     )

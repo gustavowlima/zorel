@@ -35,7 +35,7 @@ export function MentionBody({ body, find }: { body: string; find: (kind: "person
     )
   }
   return (
-    <p className="m-0 pl-8 text-body leading-body wrap-anywhere whitespace-pre-wrap">
+    <p className="m-0 text-body leading-body wrap-anywhere whitespace-pre-wrap">
       {segments(body).map((part, i) =>
         "text" in part ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts are a positional split of one string, with no id of their own.
