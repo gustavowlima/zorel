@@ -6,7 +6,7 @@
 export type Locale = "en" | "pt-BR"
 export const localeOf = (acceptLanguage: string | undefined): Locale => (/^\s*pt/i.test(acceptLanguage ?? "") ? "pt-BR" : "en")
 
-export const MESSAGE_KEYS = ["bad_login", "locked", "code_invalid", "wrong_address", "bad_email", "email_unusable", "name_needed", "too_short", "too_long", "too_common", "too_simple", "has_email"] as const
+export const MESSAGE_KEYS = ["bad_login", "locked", "code_invalid", "code_used", "code_expired", "wrong_address", "bad_email", "email_unusable", "name_needed", "too_short", "too_long", "too_common", "too_simple", "has_email"] as const
 export type MessageKey = (typeof MESSAGE_KEYS)[number]
 
 const EN = {
@@ -16,9 +16,9 @@ const EN = {
   "login.join": "I have an invitation",
   "login.reset": "I have a reset code",
   "join.title": "Join Zorel",
-  "join.lead": "Use the invitation you were given to make your account.",
+  "join.lead": "Create your account with your invite code.",
   "join.button": "Create my account",
-  "join.login": "I have an account",
+  "join.login": "Already have an account? Sign in",
   "reset.title": "Set a new password",
   "reset.lead": "Use the reset code an admin made for you.",
   "reset.button": "Set password",
@@ -40,6 +40,8 @@ const EN = {
   "m.bad_login": "Wrong e-mail or password.",
   "m.locked": "Too many attempts. Try again in a few minutes.",
   "m.code_invalid": "That code didn't work. It may have been used or expired: ask for a new one.",
+  "m.code_used": "That code was already used. Ask for a new one.",
+  "m.code_expired": "That code has expired. Ask for a new one.",
   "m.wrong_address": "This invitation is for another address.",
   "m.bad_email": "Type a valid e-mail address.",
   "m.email_unusable": "That e-mail can't be used.",
@@ -60,9 +62,9 @@ const PT: Record<CopyKey, string> = {
   "login.join": "Tenho um convite",
   "login.reset": "Tenho um código de redefinição",
   "join.title": "Participar do Zorel",
-  "join.lead": "Use o convite que você recebeu para criar sua conta.",
+  "join.lead": "Crie sua conta com o código do convite.",
   "join.button": "Criar minha conta",
-  "join.login": "Já tenho uma conta",
+  "join.login": "Já tenho uma conta. Entrar",
   "reset.title": "Definir uma nova senha",
   "reset.lead": "Use o código de redefinição que um administrador gerou para você.",
   "reset.button": "Definir senha",
@@ -84,6 +86,8 @@ const PT: Record<CopyKey, string> = {
   "m.bad_login": "E-mail ou senha incorretos.",
   "m.locked": "Muitas tentativas. Tente de novo em alguns minutos.",
   "m.code_invalid": "Esse código não funcionou. Pode já ter sido usado ou ter expirado: peça um novo.",
+  "m.code_used": "Esse código já foi usado. Peça um novo.",
+  "m.code_expired": "Esse código expirou. Peça um novo.",
   "m.wrong_address": "Este convite é para outro e-mail.",
   "m.bad_email": "Digite um e-mail válido.",
   "m.email_unusable": "Esse e-mail não pode ser usado.",

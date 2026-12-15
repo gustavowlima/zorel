@@ -29,13 +29,14 @@ const address = URL.parse(env.ZOREL_PUBLIC_URL ?? "")?.origin ?? ""
 // The identity key the running server made (only read: a server that never ran has none yet, and then no link).
 const stored = existsSync(join(home, "vault.key")) ? fileVault(home).get(SERVER_KEY) : undefined
 const fp = stored ? (await serverIdentity(stored, async () => {})).fingerprint : undefined
-const show = (title: string, made: { code: string; expiresAt: number }, how: string) => {
+const show = (title: string, made: { code: string; expiresAt: number }, how: string, browser = false) => {
   const link = address && fp ? `  ${t("setup.pairInvite")}  ${pairingOffer(made, { url: address, fp }).link}\n\n` : ""
-  console.log(`\n${title}\n\n${link}  ${t("setup.pairAddress")}  ${address}\n  ${t("setup.pairCode")}  ${made.code}\n\n${how}\n`)
+  const web = browser && address ? `  ${t("setup.pairBrowser")}  ${address.replace(/\/$/, "")}/join?code=${made.code}\n\n` : "" // the web build's sign-up opens with the code filled in
+  console.log(`\n${title}\n\n${link}${web}  ${t("setup.pairAddress")}  ${address}\n  ${t("setup.pairCode")}  ${made.code}\n\n${how}\n`)
 }
 
 if (!hasTeam) {
-  show(t("setup.pairOwner"), issueCode(db, { role: "owner" }, OWNER_INVITE_MS), t("setup.pairHowOwner"))
+  show(t("setup.pairOwner"), issueCode(db, { role: "owner" }, OWNER_INVITE_MS), t("setup.pairHowOwner"), true)
 } else {
   const person = (name ? db.query(`${MEMBER} WHERE lower(u.name) = lower(?) LIMIT 1`).get(name) : db.query(`${MEMBER} WHERE m.role LIKE '%owner%' LIMIT 1`).get()) as { id: string; name: string } | null
   if (!person) {
