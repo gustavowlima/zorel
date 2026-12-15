@@ -64,3 +64,10 @@ test("sorting by title or creation is flat and does not touch the input", () => 
   expect(ids(sortEntries(items, "updated"))).toEqual(["c", "a", "b"])
   expect(ids(items)).toEqual(["b", "a", "c"])
 })
+
+test("active filters list only what narrows the list, in chip order", async () => {
+  const { activeFilters } = await import("./rules")
+  expect(activeFilters({ q: "  ", chip: null, owner: "all", owned: false })).toEqual([])
+  expect(activeFilters({ q: "plan", chip: "sheet", owner: "agents", owned: true })).toEqual(["q", "chip", "owner", "owned"])
+  expect(activeFilters({ q: "", chip: null, owner: "people" })).toEqual(["owner"])
+})

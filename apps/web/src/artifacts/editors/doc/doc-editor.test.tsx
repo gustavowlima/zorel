@@ -6,7 +6,7 @@ import { createExtensions, fromTree, type PMNode, write as writeMarkdown } from 
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { artifactOf, editorModuleContract } from "../editor-module.contract"
 import { testRooms } from "../test-room"
-import { caretAwareness, hueToHex } from "./awareness"
+import { caretAwareness, hueToHex, inkOn } from "./awareness"
 import { menus } from "./menus"
 import { sectionAt, selectionContext } from "./selection-context"
 import { DocEditor } from "./doc-editor"
@@ -133,5 +133,19 @@ describe("menus", () => {
     expect(ids("table", true)).toEqual(["ask"])
     expect(ids("image", false)).toEqual(["ask", "imageAlt", "imageRemove"])
     expect(ids("table", false)).toEqual(["ask", "rowBefore", "rowAfter", "colBefore", "colAfter", "rowDelete", "colDelete", "tableDelete"])
+  })
+})
+
+describe("caret label ink and the dock counter", () => {
+  test("ink follows the background's luminance", () => {
+    expect(inkOn("#ffff00")).toBe("dark")
+    expect(inkOn("#1a1a80")).toBe("light")
+    expect(inkOn("var(--color-accent)")).toBe("light")
+  })
+  test("the dock shows the document's word count", async () => {
+    const [room] = testRooms(1)
+    render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+    write(room!.doc, [para("one two three")])
+    await waitFor(() => expect(document.querySelector("[data-part=word-count]")?.textContent).toMatch(/3 words/))
   })
 })

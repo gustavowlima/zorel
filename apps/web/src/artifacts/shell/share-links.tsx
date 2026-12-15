@@ -3,7 +3,8 @@
 // Shown only while an admin allows public links; the switch is read from /api/artifacts/links-enabled, which any signed-in person may call.
 import type { ArtifactMeta } from "@zorel/client"
 import type { ArtifactLink } from "@zorel/contracts/artifact-storage"
-import { Button, Field, Select } from "@zorel/ui"
+import { t } from "@zorel/i18n"
+import { Banner, Button, ConfirmDialog, Field, Select } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { platform } from "../../platform"
@@ -43,8 +44,11 @@ function Form({ artifact, onMade }: { artifact: ArtifactMeta; onMade: () => void
         ...(expires && { expiresAt: endOfDay(expires) }),
         ...(password && { password })
       })
-      setAddress(`${await platform.call<string>("engine_base").catch(() => "")}${made.path}`)
+      const url = `${await platform.call<string>("engine_base").catch(() => "")}${made.path}`
+      setAddress(url)
+      // The address is shown once: copy it now so it is not lost; the button stays for a second copy.
       setCopied(false)
+      void navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)
       setPassword("")
       onMade()
     } catch (e) {
@@ -58,6 +62,7 @@ function Form({ artifact, onMade }: { artifact: ArtifactMeta; onMade: () => void
       <Field label={m("linkPasswordLabel")} type="password" value={password} onChange={setPassword} description={m("linkPasswordHint")} />
       {error && <ShareError>{error}</ShareError>}
       <Button onPress={() => void make()}>{m("linkCreate")}</Button>
+      {address && <Banner tone="warning">{m("linkCopyNow")}</Banner>}
       {address && (
         <ShareRow>
           <Field label={m("linkAddress")} value={address} isReadOnly />
@@ -71,15 +76,25 @@ function Form({ artifact, onMade }: { artifact: ArtifactMeta; onMade: () => void
 export function ShareLinks({ artifact }: { artifact: ArtifactMeta }) {
   const enabled = useResource(() => engine.artifacts.linksEnabled())
   const links = useResource(() => engine.artifacts.links(artifact.id))
+  const [revoking, setRevoking] = useState<ArtifactLink | null>(null)
   if (enabled.state.kind !== "ready" || !enabled.state.data || artifact.source !== "own") return null
   const live = links.state.kind === "ready" ? links.state.data.filter((l) => l.revokedAt === null && (l.expiresAt === null || l.expiresAt > Date.now())) : []
   return (
     <ShareForm as="section" aria-label={m("linksTitle")}>
       <h3 className="truncate">{m("linksTitle")}</h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {live.map((l) => <Existing key={l.id} link={l} onRevoke={() => void engine.artifacts.revokeLink(l.id).then(links.reload)} />)}
+        {live.map((l) => <Existing key={l.id} link={l} onRevoke={() => setRevoking(l)} />)}
       </ul>
       <Form artifact={artifact} onMade={links.reload} />
+      <ConfirmDialog
+        isOpen={revoking !== null}
+        title={m("linkRevokeTitle")}
+        body={m("linkRevokeBody")}
+        action={m("linkRevoke")}
+        cancel={t("common.cancel")}
+        onCancel={() => setRevoking(null)}
+        onConfirm={() => { const l = revoking; setRevoking(null); if (l) void engine.artifacts.revokeLink(l.id).then(links.reload) }}
+      />
     </ShareForm>
   )
 }

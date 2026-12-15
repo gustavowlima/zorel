@@ -37,6 +37,11 @@ span.zr-field { display: inline-block; padding: 0 6px; border-radius: var(--radi
 .doc-editor .mem-prose .is-empty::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--color-text-dim); }
 .doc-editor .mem-prose:not(.ProseMirror-focused) .is-empty:not(.is-editor-empty)::before { content: none; }
 
+/* A collaborator's caret (CollaborationCaret): the bar in their colour, the name above it; the ink follows the colour's luminance. */
+.doc-caret { border-left: 2px solid var(--caret); margin: 0 -1px; position: relative; pointer-events: none; word-break: normal; }
+.doc-caret-label { position: absolute; bottom: 100%; left: -2px; white-space: nowrap; background: var(--caret); color: var(--color-on-accent); font-size: var(--text-label); line-height: 1; padding: 2px 4px; border-radius: var(--radius-tag) var(--radius-tag) var(--radius-tag) 0; user-select: none; }
+.doc-caret-label[data-ink="dark"] { color: var(--color-bg-canvas); }
+
 .doc-flash { animation: doc-flash 1.4s ease-out; }
 @keyframes doc-flash { from { background: var(--color-accent-soft); } to { background: transparent; } }
 /* Links to a page or section; one whose target is gone is quiet. */

@@ -100,7 +100,6 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
 
   const startDraft = useCallback(
     (anchor?: Anchor) => {
-      setPanelOpen(true)
       if (!canComment) return
       const next = anchor ?? ui?.current(editor.current) ?? null
       if (next) {

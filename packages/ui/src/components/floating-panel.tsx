@@ -33,11 +33,13 @@ export interface FloatingPanelProps extends Omit<HTMLAttributes<HTMLDivElement>,
   restoreFocus?: boolean
   /** No card around the content (no border, fill, padding or column): the content is its own surface, like a comment's pin and field. */
   bare?: boolean
+  /** The window losing focus closes it too (a menu). False for a box with typed text, which must survive a switch of window. */
+  closeOnBlur?: boolean
   children: ReactNode
 }
 
 /** The one floating card: in a portal on the body, placed with flip and shift, closed by outside press and Escape. */
-export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, style, onDismiss, restoreFocus = false, bare = false, children, className, ...rest }: FloatingPanelProps) {
+export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, style, onDismiss, restoreFocus = false, bare = false, closeOnBlur = true, children, className, ...rest }: FloatingPanelProps) {
   const panel = useRef<HTMLDivElement>(null)
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
@@ -73,11 +75,11 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
     const close = () => dismiss.current?.()
     window.addEventListener("pointerdown", away)
     window.addEventListener("keydown", onEscape)
-    window.addEventListener("blur", close)
+    if (closeOnBlur) window.addEventListener("blur", close)
     return () => {
       window.removeEventListener("pointerdown", away)
       window.removeEventListener("keydown", onEscape)
-      window.removeEventListener("blur", close)
+      if (closeOnBlur) window.removeEventListener("blur", close)
     }
   }, [watching])
 

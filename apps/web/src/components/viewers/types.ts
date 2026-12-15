@@ -22,6 +22,8 @@ export interface ViewerProps {
   source: ViewerSource
   /** The text the host already holds (its editor's current text); the viewer reads `source.text()` when absent. */
   text?: string | undefined
+  /** The file's size in bytes, when the host knows it. */
+  size?: number | undefined
   /** The host's own editor for text kinds (the Files panel's): shown instead of a read-only view. */
   editor?: ReactNode
 }

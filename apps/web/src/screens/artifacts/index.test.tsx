@@ -411,3 +411,38 @@ test("an empty library keeps the header and offers Upload inside the empty state
   expect(screen.getByRole("button", { name: /^New/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Upload a file" })).toBeTruthy()
 })
+
+test("active filters show as chips only while one is on, and each x clears just its own", async () => {
+  e.list.mockResolvedValue([art("1"), art("2", { kind: "sheet", title: "Budget" })])
+  show()
+  await screen.findByRole("button", { name: /Doc 1/ })
+  expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: /Filter/ }))
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Sheet" }))
+  fireEvent.click(screen.getByRole("button", { name: /Filter/ }))
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Made by people" }))
+  const chips = await screen.findByRole("list", { name: "Active filters" })
+  expect(within(chips).getAllByRole("listitem")).toHaveLength(2)
+  fireEvent.click(within(chips).getByRole("button", { name: "Remove filter Sheet" }))
+  expect(within(screen.getByRole("list", { name: "Active filters" })).getAllByRole("listitem")).toHaveLength(1)
+  expect(await screen.findByRole("button", { name: /Doc 1/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Remove filter Made by people" }))
+  expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull()
+})
+
+test("a file in upload shows an in-progress card, and the drop hint is announced", async () => {
+  let finish: (v: { id: string }) => void = () => {}
+  vi.mocked(uploadArtifact).mockImplementationOnce(() => new Promise((r) => { finish = r as typeof finish }))
+  const { container } = show()
+  await screen.findByText("Nothing here yet")
+  const area = container.querySelector("[data-part=drop-area]")!
+  fireEvent.dragOver(area, { dataTransfer: { types: ["Files"] } })
+  expect(screen.getByRole("status").textContent).toBe("Drop files to upload")
+  const file = new File(["x"], "report.pdf", { type: "application/pdf" })
+  fireEvent.drop(area, { dataTransfer: { types: ["Files"], files: [file] } })
+  const list = await screen.findByRole("list", { name: "Uploads in progress" })
+  expect(within(list).getByText("report.pdf")).toBeTruthy()
+  expect(within(list).getByText("Uploading…")).toBeTruthy()
+  await act(async () => finish({ id: "up1" }))
+  await waitFor(() => expect(screen.queryByRole("list", { name: "Uploads in progress" })).toBeNull())
+})

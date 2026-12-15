@@ -41,10 +41,14 @@ export const trashItemMenu = (a: ArtifactMeta): MenuEntry[] => [item("restore", 
 /** A csv or xlsx file can become a live sheet. */
 export const opensAsSheet = (a: ArtifactMeta) => a.kind === "file" && ["csv", "sheet"].includes(kindOfFile(a.title).kind)
 
+/** What the "…" also carries because the header does not: the chat toggle and, beside the list, the full view. */
+export interface HeaderExtras { chat?: boolean; expand?: boolean }
 /** The "…" of the shell header. */
-export const headerMenu = (a: ArtifactMeta): MenuEntry[] => [
+export const headerMenu = (a: ArtifactMeta, extras: HeaderExtras = {}): MenuEntry[] => [
   item("history", m("history")),
   ...(a.kind === "document" ? [item("pages", m("pages"))] : []),
+  ...(extras.chat ? [item("chat", m("chat"))] : []),
+  ...(extras.expand ? [item("expand", m("expand"))] : []),
   SEPARATOR,
   item("share", m("share"), { disabled: !editable(a) }),
   item("copy", m("makeCopy"), { disabled: !editable(a) }),

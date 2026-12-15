@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { hintFor, HINTS } from "./placeholder"
+import { docPlaceholder, hintFor, HINTS } from "./placeholder"
 
 describe("the empty-block hint", () => {
   const cases: Array<[string, string, number, boolean]> = [
@@ -15,4 +15,8 @@ describe("the empty-block hint", () => {
     expect(hintFor("heading", { level: 2 })).toMatch(/2/)
     expect(Object.keys(HINTS).sort()).toEqual(["heading", "paragraph"])
   })
+})
+
+test("the hint is not limited to the line under the caret", () => {
+  expect((docPlaceholder() as unknown as { options: { showOnlyCurrent: boolean } }).options.showOnlyCurrent).toBe(false)
 })

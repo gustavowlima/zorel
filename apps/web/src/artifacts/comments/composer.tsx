@@ -127,7 +127,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
 
   return (
     <div className="flex flex-col gap-2">
-      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-3xl border border-accent-line bg-field shadow-float" : "flex items-end gap-2 rounded-[22px] border border-accent-line bg-field py-2 pr-2 pl-4 shadow-float"))}>
+      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-[22px] border border-accent-line bg-float overflow-hidden shadow-float" : "flex items-end gap-2 rounded-[22px] border border-accent-line bg-float py-2 pr-2 pl-4 shadow-float"))}>
       <textarea
         ref={area}
         className={cx(

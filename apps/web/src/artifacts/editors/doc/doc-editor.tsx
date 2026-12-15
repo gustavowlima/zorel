@@ -10,7 +10,7 @@ import { clipboardTextParser, clipboardTextSerializer, createExtensions, fieldOf
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useCommentsHost } from "../../comments/use-comments"
 import { usePagesOpen } from "../../shared/pages-open"
-import { caretAwareness } from "./awareness"
+import { caretAwareness, inkOn } from "./awareness"
 import { CommentBubble } from "./comment-bubble"
 import { CommentMarks } from "./comment-marks"
 import { useDocComments, useMarkSource } from "./use-doc-comments"
@@ -77,10 +77,12 @@ const baseExtensions = (fields: FieldStore, artifactId: string) =>
 const caret = (user: Record<string, unknown>) => {
   const color = String(user.color)
   const el = document.createElement("span")
-  el.style.cssText = `border-left:2px solid ${color};margin-left:-1px;margin-right:-1px;position:relative;pointer-events:none;word-break:normal`
+  el.className = "doc-caret"
+  el.style.setProperty("--caret", color)
   const label = document.createElement("span")
+  label.className = "doc-caret-label"
+  label.dataset.ink = inkOn(color)
   label.textContent = String(user.name)
-  label.style.cssText = `position:absolute;bottom:100%;left:-2px;white-space:nowrap;background:${color};color:#fff;font-size:11px;line-height:1;padding:2px 4px;border-radius:var(--radius-tag) var(--radius-tag) var(--radius-tag) 0;user-select:none`
   el.append(label)
   return el
 }
@@ -129,7 +131,7 @@ export function DocEditor(props: EditorProps) {
       InternalLinks.configure({ artifactId: artifact.id, exists: (ref) => targetExists(doc, readPages(doc), ref), go: (ref) => goRef.current(ref) }),
       LinkPicker.configure({ targets: () => linkTargets(artifact.id, readPages(doc), (id) => headingsOfPage(doc, id)), view: createPickerView }),
       Collaboration.configure({ document: doc, field }),
-      CollaborationCaret.configure({ provider: { awareness: caretAwareness(room) }, user: { name: "", color: "#000000" }, render: caret })
+      CollaborationCaret.configure({ provider: { awareness: caretAwareness(room) }, user: { name: "", color: "var(--color-accent)" }, render: caret })
     ]
   }, [room, field, artifact.id, markSource])
 

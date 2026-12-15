@@ -30,8 +30,8 @@ export function ContentView({ size, ...props }: Props) {
   const { kind, tooLarge } = kindOfFile(source.name, undefined, size)
   const entry = VIEWERS[kind]
   const [raw, setRaw] = useState(false)
-  if (tooLarge) return <Unsupported source={source} title={m("tooLarge")} />
-  if (!entry) return <Unsupported source={source} title={m("cantShow")} />
+  if (tooLarge) return <Unsupported source={source} reason="tooLarge" size={size} />
+  if (!entry) return <Unsupported source={source} reason="cantShow" size={size} />
   // A host with an editor and a view that is not the editor: the person picks, the view first.
   if (entry.toggle && editor) {
     return (
@@ -44,9 +44,9 @@ export function ContentView({ size, ...props }: Props) {
             options={[{ id: "view", label: m(entry.toggle) }, { id: "raw", label: m("raw") }]}
           />
         </div>
-        {raw ? editor : <Body key={source.key} entry={entry} {...props} />}
+        {raw ? editor : <Body key={source.key} entry={entry} size={size} {...props} />}
       </div>
     )
   }
-  return <Body key={source.key} entry={entry} {...props} />
+  return <Body key={source.key} entry={entry} size={size} {...props} />
 }

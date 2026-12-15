@@ -22,7 +22,7 @@
 .art-tag[data-color="red"] { --art-tag: var(--palette-c-red); } .art-tag[data-color="orange"] { --art-tag: var(--palette-c-orange); } .art-tag[data-color="yellow"] { --art-tag: var(--palette-c-yellow); }
 .art-tag[data-color="green"] { --art-tag: var(--palette-c-green); } .art-tag[data-color="teal"] { --art-tag: var(--palette-c-teal); } .art-tag[data-color="blue"] { --art-tag: var(--palette-c-blue); }
 .art-tag[data-color="purple"] { --art-tag: var(--palette-c-purple); } .art-tag[data-color="pink"] { --art-tag: var(--palette-c-pink); }
-.art-tick { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; vertical-align: middle; border: 1px solid var(--color-border-strong); border-radius: 3px; }
+.art-tick { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; vertical-align: middle; border: 1px solid var(--color-border-strong); border-radius: calc(var(--radius-tag) / 2); }
 .art-tick[data-on] { border-color: var(--color-accent); background: var(--color-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.4 5.2 4.3 7 7.7 3.2' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .zr-art-paper > .art-board { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; }
 .zr-art-paper:has(> .art-board) { background: var(--color-bg-canvas); }

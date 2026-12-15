@@ -2,6 +2,7 @@
 // (history, insert) over the same COMMANDS as the bubble and the "/" menu; the block type select and "…" are custom children.
 // No group has a foldRank: the select and the "…" menu cannot fold, so the doc dock never folds.
 import type { Editor } from "@tiptap/core"
+import { locale } from "@zorel/i18n"
 import { useEditorState } from "@tiptap/react"
 import { ListCheck, List, ImageIcon, Redo, Table, Undo, type ZIcon } from "@zorel/icons"
 import type { ArtifactFacts } from "../../shell/types"
@@ -13,7 +14,7 @@ import { Dock } from "../../shared/dock"
 import { FindButton } from "../../shared/find/find-bar"
 import { m } from "./messages"
 import { chordOf } from "./shortcuts"
-import { MoreButton } from "./more-menu"
+import { MoreButton, counts } from "./more-menu"
 import type { Panel } from "./panels"
 
 type Key = Parameters<typeof m>[0]
@@ -57,6 +58,8 @@ export function DocDock(props: DockProps) {
     editor,
     selector: ({ editor: current }) => Object.fromEntries([...history, ...insert].map((t) => [t.id, { enabled: t.enabled?.(current) ?? true, pressed: t.pressed?.(current) ?? undefined }]))
   })
+  // A quiet word count of the whole document at the dock's end (the "..." menu keeps the words and characters, and the selection's).
+  const words = useEditorState({ editor, selector: ({ editor: current }) => counts(current.state.doc.textBetween(0, current.state.doc.content.size, " ")).words })
   const draw = (tool: Tool) => (
     <Dock.Button key={tool.id} id={tool.id} icon={tool.icon} label={m(tool.label)} {...(chordOf(tool.id) ? { shortcut: chordOf(tool.id)! } : {})} disabled={!state[tool.id]?.enabled} pressed={state[tool.id]?.pressed} onPress={() => tool.run(editor, props)} />
   )
@@ -76,6 +79,7 @@ export function DocDock(props: DockProps) {
         <MoreButton editor={editor} facts={props.facts} wide={props.wide} onPanel={props.onPanel} onWide={props.onWide} above />
       </Dock.Group>
       <Dock.Trailing>
+        <span className="px-2 text-label whitespace-nowrap tabular-nums text-fg-muted" data-part="word-count">{words === 1 ? m("wordsOne") : m("countWords", { n: new Intl.NumberFormat(locale()).format(words) })}</span>
         <AskAgentButton label={m("askAgent")} open={props.chatOpen} onAsk={props.onAsk} />
       </Dock.Trailing>
     </Dock>

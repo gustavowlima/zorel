@@ -14,6 +14,17 @@ export function hueToHex(hue: number, s = 0.65, l = 0.45): string {
   return `#${[channel(0), channel(8), channel(4)].map((c) => c.toString(16).padStart(2, "0")).join("")}`
 }
 
+/** Which ink reads on a #rrggbb background (by relative luminance); anything else is taken as a mid-tone and gets light ink. */
+export function inkOn(hex: string): "dark" | "light" {
+  const rgb = /^#([0-9a-f]{6})$/i.exec(hex)?.[1]
+  if (!rgb) return "light"
+  const lin = (i: number) => {
+    const c = parseInt(rgb.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4) > 0.4 ? "dark" : "light"
+}
+
 const withUser = (p: Presence) => ({ ...p, user: { name: p.name, color: hueToHex(p.hue) } })
 
 export interface CaretAwareness {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ContentView } from "./content-view"
 import { colLabel } from "@zorel/sheet-core"
 import type { ViewerSource } from "./types"
+import { fitScale, MAX_ZOOM, MIN_ZOOM, percent, stepZoom } from "./viewer-toolbar"
 import { VIEWERS } from "./viewer-registry"
 import { kindOfFile, type ContentKind } from "@zorel/client"
 import { fakeViewport } from "../virtual-test-layout"
@@ -20,7 +21,7 @@ test("the table: every kind a file can have is either a viewer or an explicit ga
   const kinds: ContentKind[] = ["text", "code", "markdown", "image", "audio", "video", "pdf", "csv", "sheet", "html", "mermaid", "math", "unsupported"]
   expect(kinds.map((k) => [k, VIEWERS[k] !== undefined])).toEqual([
     ["text", true], ["code", true], ["markdown", true], ["image", true], ["audio", true], ["video", true],
-    ["pdf", false], ["csv", true], ["sheet", true], ["html", true], ["mermaid", false], ["math", false], ["unsupported", false]
+    ["pdf", true], ["csv", true], ["sheet", true], ["html", true], ["mermaid", false], ["math", false], ["unsupported", false]
   ])
 })
 
@@ -90,4 +91,49 @@ test("a sheet the engine cannot read shows the failed state with Try again", asy
 
 test("column letters", () => {
   expect([0, 25, 26, 27, 51, 52, 701, 702].map(colLabel)).toEqual(["A", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"])
+})
+
+test("zoom math steps by a quarter, clamps, and fits without enlarging", () => {
+  expect(stepZoom(1, 1)).toBe(1.25)
+  expect(stepZoom(1.25, -1)).toBe(1)
+  expect(stepZoom(MAX_ZOOM, 1)).toBe(MAX_ZOOM)
+  expect(stepZoom(MIN_ZOOM, -1)).toBe(MIN_ZOOM)
+  expect(percent(0.333)).toBe(33)
+  expect(fitScale({ width: 2000, height: 1000 }, { width: 500, height: 500 })).toBe(0.25)
+  expect(fitScale({ width: 100, height: 100 }, { width: 500, height: 500 })).toBe(1)
+})
+
+test("the image toolbar and keys zoom; 100% and Fit are one press away", async () => {
+  render(<ContentView source={source("logo.png")} size={2048} />)
+  const img = await screen.findByAltText("logo.png")
+  expect(screen.getByText("2 kB", { exact: false })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "100%" }))
+  expect(screen.getByText("100%", { selector: "output" })).toBeTruthy()
+  expect(img.className).not.toContain("object-contain")
+  fireEvent.keyDown(screen.getByRole("group", { name: "logo.png" }), { key: "=", metaKey: true })
+  expect(screen.getByText("125%")).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole("group", { name: "logo.png" }), { key: "0", ctrlKey: true })
+  expect(img.className).toContain("object-contain")
+})
+
+test("a pdf is an object of the right type with a download fallback", async () => {
+  const { container } = render(<ContentView source={source("doc.pdf")} />)
+  await waitFor(() => expect(container.querySelector('object[type="application/pdf"]')?.getAttribute("data")).toBe("blob:x"))
+  expect(screen.getByRole("button", { name: /download|baixar/i })).toBeTruthy()
+})
+
+test("html previews in a script-less sandbox, with the source one toggle away", async () => {
+  const { container } = render(<ContentView source={source("p.html", { text: async () => "<h1>Hi</h1>" })} />)
+  await waitFor(() => expect(container.querySelector("iframe")).toBeTruthy())
+  const frame = container.querySelector("iframe")
+  expect(frame?.getAttribute("sandbox")).toBe("")
+  expect(frame?.getAttribute("srcdoc")).toBe("<h1>Hi</h1>")
+  fireEvent.click(screen.getByRole("radio", { name: /source|código/i }))
+  expect((await screen.findByRole("region", { name: "p.html" })).textContent).toBe("<h1>Hi</h1>")
+})
+
+test("a failed read shows its reason beside Try again", async () => {
+  render(<ContentView source={source("a.png", { bytes: async () => { throw new Error("disk gone") } })} />)
+  expect(await screen.findByText("disk gone")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /try again|tentar de novo/i })).toBeTruthy()
 })

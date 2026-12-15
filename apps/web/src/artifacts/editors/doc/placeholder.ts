@@ -1,4 +1,4 @@
-// The quiet hint on the empty block under the caret (Tiptap's Placeholder, asked through a table by node type): "Type '/' for
+// The quiet hint on every empty block (Tiptap's Placeholder, asked through a table by node type): "Type '/' for
 // commands" on a paragraph, "Heading 1/2/3" on a heading, nothing in a table cell or a code block. It is a decoration: it is
 // never in the document and never in the Markdown snapshot. A read-only editor shows none (the extension's own rule).
 import { Placeholder } from "@tiptap/extensions"
@@ -25,7 +25,7 @@ export const hintFor = (type: string, where: Where): string => {
 
 export const docPlaceholder = () =>
   Placeholder.configure({
-    showOnlyCurrent: true,
+    showOnlyCurrent: false,
     includeChildren: true,
     placeholder: ({ node }) => hintFor(node.type.name, { level: Number(node.attrs.level ?? 0) })
   })

@@ -9,7 +9,7 @@ import { useBlobUrl } from "./use-blob-url"
 export function MediaViewer({ source }: ViewerProps) {
   const { state, reload } = useBlobUrl(source)
   if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
-  if (state.kind === "failed") return <Failed onRetry={reload} />
+  if (state.kind === "failed") return <Failed onRetry={reload} detail={state.message} />
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
       {source.mime.startsWith("video/") ? (

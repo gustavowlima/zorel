@@ -16,6 +16,7 @@ vi.mock("../../engine", () => ({
 
 import { Composer } from "./composer"
 import { CommentsPanel } from "./comments-panel"
+import { DraftBox } from "./draft-box"
 import { type CommentsHost, CommentsProvider, useCommentsHost } from "./use-comments"
 import { useWho } from "../shell/use-who"
 
@@ -38,7 +39,9 @@ function Probe() {
 function Panel({ share }: { share?: Parameters<typeof CommentsPanel>[0]["share"] }) {
   const h = useCommentsHost()!
   const who = useWho()
-  return <CommentsPanel host={h} find={who.find} people={who.people} agents={who.agents} share={share} ownerType="person" ownerId="p1" onShare={() => void 0} />
+  const props = { host: h, find: who.find, people: who.people, agents: who.agents, share, ownerType: "person" as const, ownerId: "p1", onShare: () => void 0 }
+  // As the shell draws them: the panel, and the floating draft box apart from it.
+  return <><CommentsPanel {...props} /><DraftBox {...props} /></>
 }
 const mount = (a: CommentApi, access = "edit", child: ReactNode = <Panel />) => {
   const store = createCommentStore(a, undefined, { retryMs: 1e9, coalesceMs: 0 })
