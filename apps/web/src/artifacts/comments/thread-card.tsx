@@ -74,11 +74,11 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
       {orphan ? (
         <div className="flex flex-col gap-1.5">
           <span className="self-start rounded-tag bg-warning-soft px-2 text-label leading-label text-warning">{m("orphaned")}</span>
-          {quote && <Quote tone="warning">{m("orphanedQuote", { quote })}</Quote>}
+          {quote && <Quote tone="warning" className="self-start">{m("orphanedQuote", { quote })}</Quote>}
         </div>
       ) : (
         quote && (
-          <Quote as="button" type="button" onClick={() => host.goTo(thread)} aria-label={m("goTo")}>
+          <Quote as="button" type="button" className="self-start" onClick={() => host.goTo(thread)} aria-label={m("goTo")}>
             {quote}
           </Quote>
         )
@@ -121,12 +121,12 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
                 onSubmit={(body) => host.store.edit(thread.id, comment.id, body).then(() => setEditing(null))}
               />
             ) : (
-              <MentionBody body={comment.body} find={find} />
+              <div className="pl-8"><MentionBody body={comment.body} find={find} /></div>
             )}
           </li>
         ))}
       </ul>
-      <div className="flex items-center gap-1 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
+      <div className="-mx-1 flex items-center gap-1 border-t border-border pt-2 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
         {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
         <span className="flex-1" />
         {ui && (!quote || orphan) && (orphan

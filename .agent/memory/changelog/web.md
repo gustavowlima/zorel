@@ -98,3 +98,4 @@
 2026-12-15 | Board: resting the pointer on a comment pin previews the thread (author, age, text, reply count) in a small card beside it | user reference (FigJam)
 2026-12-15 | Board find: Mod+F opens the shared find bar, counts elements by text, steps select and centre them | user asked
 2026-12-15 | The find bar of an artifact is drawn in the artifact header (FindSlotContext/FindPlace), flat and one row; replace drops down as a card | user asked
+2026-12-15 | Comment thread card layout: quote chip fits its text, body aligned under the author name, divider above Reply/Resolve | user (layout)

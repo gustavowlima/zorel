@@ -11,7 +11,7 @@ export function Quote({ as: Tag = "blockquote", tone = "accent", className, ...p
     <Tag
       {...props}
       className={cx(
-        "m-0 line-clamp-2 block max-w-full cursor-default overflow-hidden rounded-tag border-0 bg-hover px-2 py-1 text-left font-[family-name:inherit] text-small leading-small text-fg-muted",
+        "m-0 line-clamp-2 block w-fit max-w-full cursor-default overflow-hidden rounded-tag border-0 bg-hover px-2 py-1 text-left font-[family-name:inherit] text-small leading-small text-fg-muted",
         TONES[tone],
         press,
         className
