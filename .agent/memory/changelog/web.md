@@ -99,3 +99,4 @@
 2026-12-15 | Board find: Mod+F opens the shared find bar, counts elements by text, steps select and centre them | user asked
 2026-12-15 | The find bar of an artifact is drawn in the artifact header (FindSlotContext/FindPlace), flat and one row; replace drops down as a card | user asked
 2026-12-15 | Comment thread card layout: quote chip fits its text, body aligned under the author name, divider above Reply/Resolve | user (layout)
+2026-12-15 | Motion: Drawer slides in (animate-drawer-in, 16px + fade, --dur/--ease-out), comment cards, the find bar and the minimap enter with float/fade; all honour reduced motion and Settings motion off | user: components need animation (theme + tailwind)

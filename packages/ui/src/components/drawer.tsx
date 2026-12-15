@@ -25,7 +25,7 @@ export interface DrawerProps {
 export function Drawer({ title, label, closeLabel, resizeLabel, onClose, children, footer, width = 360, min = 280, max = 640, onResize, className }: DrawerProps) {
   const [size, setSize] = useState(width)
   return (
-    <aside aria-label={label} className={cx("zr-drawer relative flex h-full min-h-0 flex-none flex-col border-l border-border bg-surface", className)} style={{ width: size }} onKeyDown={(event) => event.key === "Escape" && onClose()}>
+    <aside aria-label={label} className={cx("zr-drawer animate-drawer-in motion-reduce:animate-none relative flex h-full min-h-0 flex-none flex-col border-l border-border bg-surface", className)} style={{ width: size }} onKeyDown={(event) => event.key === "Escape" && onClose()}>
       <Splitter label={resizeLabel} value={size} min={min} max={max} edge="left" onChange={setSize} onCommit={onResize} />
       <header className="zr-drawer-head flex items-center justify-between gap-2 border-b border-border py-3 pr-3 pl-4">
         <h2 className="zr-drawer-title m-0 text-lead leading-lead font-semibold">{title}</h2>
