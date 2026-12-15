@@ -16,7 +16,7 @@ import { isZorel } from "../desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram.ts"
 import { Accounts } from "../accounts.ts"
 import { Actions, Audit } from "../audit.ts"
-import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime.ts"
+import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, parseFailover, readLimits, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime.ts"
 import { permissionsOf } from "../permissions.ts"
 import { profileOf, saveProfile, toContract } from "../time-profile.ts"
 import { Tools } from "../tools.ts"
@@ -36,18 +36,16 @@ export const FAILOVER_TERMS = "failover_terms_accepted_at"
 
 export const MEMORY_MODEL = "memoryModel" // "" (automatic) or a model id: see Preferences
 
+// The four numeric limits come from readLimits (the LIMITS table), so this lists each one once, there.
 export const preferencesOf = (store: Repository) =>
-  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY), store.preference(FAILOVER_KEY), store.preference(MAX_AUTOMATIC_KEY), store.preference(SESSION_MAX_CONTEXT_KEY).pipe(Effect.flatMap(parseSessionMaxContext))]), ([v, p, n, m, mm, time, perChat, failover, automatic, session]) => ({
+  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MEMORY_MODEL), profileOf(store), store.preference(FAILOVER_KEY), readLimits(store)]), ([v, p, n, mm, time, failover, limits]) => ({
     timeProfile: toContract(time),
     failover: parseFailover(failover),
     memoryModel: mm ?? "",
     failoverTermsAcceptedAt: v ? Number(v) : null,
     paused: p === "1",
     nativeSkills: n === "1",
-    maxRunning: parseMaxRunning(m),
-    maxPerChat: parseMaxPerChat(perChat),
-    maxAutomaticPerHour: parseMaxAutomatic(automatic),
-    sessionMaxContext: session
+    ...limits
   }))
 
 // CPU and memory of a set of processes (each counted once).

@@ -4,7 +4,8 @@ import { ArtifactFoldersGroup } from "./artifact-folders.ts"
 import { ArtifactsGroup } from "./artifacts.ts"
 import { FlowGraph, TriggerConfig } from "./flow.ts"
 import { AccountPatch, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
-import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ChatPatch, ChatPeoplePut, KeyInput, SESSION_MAX_CONTEXT_RANGE, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
+import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
+import { LIMITS } from "./limits.ts"
 import { FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace.ts"
 
 // ---------- API ----------
@@ -354,13 +355,14 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.put("nativeSkills", "/api/preferences/native-skills", { payload: Schema.Struct({ enabled: Schema.Boolean }), success: Preferences }))
       .add(HttpApiEndpoint.put("timeProfile", "/api/preferences/time", { payload: TimeProfileInput, success: Preferences, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.put("memoryModel", "/api/preferences/memory-model", { payload: Schema.Struct({ model: Schema.Union([ModelId, Schema.Literal("")]) }), success: Preferences }))
-      .add(HttpApiEndpoint.put("maxRunning", "/api/preferences/max-running", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 32 })) }), success: Preferences }))
+      // The four limits below: their bounds come from LIMITS (limits.ts); the routes and payloads stay spelled out.
+      .add(HttpApiEndpoint.put("maxRunning", "/api/preferences/max-running", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxRunning.min, maximum: LIMITS.maxRunning.max })) }), success: Preferences }))
       // How many of one chat's agents may work at once; 0 = no limit.
-      .add(HttpApiEndpoint.put("maxPerChat", "/api/preferences/max-per-chat", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })) }), success: Preferences }))
+      .add(HttpApiEndpoint.put("maxPerChat", "/api/preferences/max-per-chat", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.maxPerChat.min, maximum: LIMITS.maxPerChat.max })) }), success: Preferences }))
       // Automatic turns per agent per hour (routines, webhooks, watches, schedules); 0 = no limit.
-      .add(HttpApiEndpoint.put("maxAutomatic", "/api/preferences/max-automatic", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }), success: Preferences }))
-      // Input tokens past which a chat's session starts over from its summary (the bounds of SESSION_MAX_CONTEXT_RANGE).
-      .add(HttpApiEndpoint.put("sessionMaxContext", "/api/preferences/session-max-context", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: SESSION_MAX_CONTEXT_RANGE.min, maximum: SESSION_MAX_CONTEXT_RANGE.max })) }), success: Preferences }))
+      .add(HttpApiEndpoint.put("maxAutomatic", "/api/preferences/max-automatic", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isGreaterThanOrEqualTo(LIMITS.maxAutomaticPerHour.min)) }), success: Preferences }))
+      // Input tokens past which a chat's session starts over from its summary.
+      .add(HttpApiEndpoint.put("sessionMaxContext", "/api/preferences/session-max-context", { payload: Schema.Struct({ value: Schema.Int.check(Schema.isBetween({ minimum: LIMITS.sessionMaxContext.min, maximum: LIMITS.sessionMaxContext.max })) }), success: Preferences }))
       // The default backup models (§6.1): an agent with an empty list of its own falls back to these.
       .add(HttpApiEndpoint.put("failover", "/api/preferences/failover", { payload: Schema.Struct({ failover: FailoverList }), success: Preferences }))
       .add(HttpApiEndpoint.post("acceptFailoverTerms", "/api/preferences/failover-terms", { success: Preferences }))

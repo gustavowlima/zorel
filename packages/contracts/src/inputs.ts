@@ -97,12 +97,7 @@ export const KeyInput = Schema.Struct({ value: Text(500) }) // empty deletes
 // One-time choices recorded on the server (the failover terms warning is shown once).
 // failover: the default backup models (§6.1), used by an agent whose own list is empty; empty: no failover.
 // nativeSkills: Claude Code and Codex may use their own skills (the person's ~/.claude/skills, plugins, Codex's).
-// maxRunning: how many agents may be at work at once, across chats (the rest wait for a free slot); 0 = no limit.
-// maxPerChat: how many of one chat's agents may work at once; 0 = no limit (the default).
-// maxAutomaticPerHour: automatic turns (webhook, watch, schedule, day start) one agent's routines may start per hour; 0 = no limit.
-// sessionMaxContext: input tokens past which a chat's next turn starts a fresh session from the summary (the bounds below).
-export const MAX_RUNNING_DEFAULT = 4
-export const SESSION_MAX_CONTEXT_RANGE = { min: 8_000, max: 400_000 }
+// The numeric limits (maxRunning, maxPerChat, maxAutomaticPerHour, sessionMaxContext) and their bounds: limits.ts.
 // memoryModel: the model that learns from chats (summary, memories, the map); "": automatic, each chat's provider's
 // small model (ZOREL_MEMORY_MODEL overrides the automatic one).
 export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, maxAutomaticPerHour: Schema.Number, sessionMaxContext: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })

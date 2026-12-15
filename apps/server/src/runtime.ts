@@ -14,6 +14,7 @@ import { tasksChanged } from "./changes.ts"
 import { makeOpenTools } from "./turn-tools/open.ts"
 import { makeApprovals } from "./runtime/approvals.ts"
 import { makeChaining } from "./runtime/chain.ts"
+import { makeBudgets } from "./runtime/budget.ts"
 import { makeBase, type RuntimeCore, type Shared } from "./runtime/core.ts"
 import { makeEvents } from "./runtime/events.ts"
 import { makeFailover } from "./runtime/failover.ts"
@@ -25,7 +26,7 @@ import { makeSessions } from "./runtime/sessions.ts"
 import type { RuntimeService } from "./runtime/types.ts"
 import { makeWorker } from "./runtime/worker.ts"
 
-export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, quietly, SESSION_MAX_CONTEXT_KEY, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime/policy.ts"
+export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, quietly, readLimits, SESSION_MAX_CONTEXT_KEY, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime/policy.ts"
 export type { FinishedTurn, RunStepApproval, RuntimeService, SendInput } from "./runtime/types.ts"
 
 const makeRuntime = Effect.gen(function* () {
@@ -35,6 +36,7 @@ const makeRuntime = Effect.gen(function* () {
   Object.assign(rt, yield* makeEvents(base))
   Object.assign(rt, yield* makeSessions(base))
   Object.assign(rt, yield* makeFailover(base))
+  Object.assign(rt, { budgets: yield* makeBudgets(base) })
   Object.assign(rt, makePreviews(base))
   const shared = {
     ...makeApprovals(rt),

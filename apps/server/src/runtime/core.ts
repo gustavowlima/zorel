@@ -22,6 +22,7 @@ import { effectiveAccess } from "../team.ts"
 import { type GatewayHandle, Tools } from "../tools.ts"
 import { Workspace } from "../workspace.ts"
 import type { ArtifactPorts } from "../turn-tools/context.ts"
+import type { Budgets } from "./budget.ts"
 import type { Events } from "./events.ts"
 import type { Failover } from "./failover.ts"
 import type { Previews } from "./previews.ts"
@@ -114,4 +115,5 @@ export interface Shared {
   readonly openTools: OpenTools
 }
 
-export type RuntimeCore = RuntimeBase & Events & Sessions & Failover & Previews & Shared
+// The token budgets' reservations: one set per runtime (budget.ts), read by the turn runner.
+export type RuntimeCore = RuntimeBase & Events & Sessions & Failover & Previews & Shared & { readonly budgets: Budgets }
