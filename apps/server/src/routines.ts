@@ -430,7 +430,11 @@ export const RoutineScheduler = Layer.effectDiscard(
   Effect.gen(function* () {
     const runtime = yield* Runtime
     home = yield* Effect.scope
-    yield* Effect.addFinalizer(() => Effect.sync(() => void (home = undefined)))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        home = undefined
+      })
+    )
     yield* recover.pipe(Effect.catchCause((c) => Effect.logWarning("routine recovery failed", String(c))))
     yield* Effect.forkScoped(
       runtime.finished.pipe(Stream.runForEach((t) => Effect.andThen(onFlowTurn(t), onFinished(t)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run end failed", String(c))))))
