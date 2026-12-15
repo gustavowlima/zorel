@@ -6,7 +6,7 @@
 .fdock .zr-toolbar::-webkit-scrollbar { display: none; }
 .fdock-arrow { flex: none; min-width: 24px; padding: 0 2px; }
 .fdock .zr-tool-sep { flex: none; }
-.fdock .zr-tool { flex: none; }
+.fdock .zr-tool { flex: none; font-size: var(--text-body); font-weight: 500; }
 .fdock-menu { gap: 4px; padding: 0 6px; }
 .fdock-menu[aria-expanded="true"] { background: var(--color-bg-hover); }
 /* Narrow editor or side panel: tools keep their icons; a dropdown keeps its value text, and so does a button marked `keepText` (a zoom value). */

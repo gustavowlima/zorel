@@ -2,9 +2,9 @@
    container-query placement of the zoom card) and the shapes button's pressed look (:has on the library's tool button), plus a keyframe.
    Everything else on the board is Tailwind in the components. */
 /* Not enough room beside the tool bar: the zoom card rides one row above it. */
-@container (max-width: 1000px) { .brd-stage .fdock-slot[data-place="end"] { bottom: 64px; } }
+@container (max-width: 1180px) { .brd-stage .fdock-slot[data-place="end"] { bottom: 72px; } }
 /* ...and above the tool-options bar while that is open. */
-@container (max-width: 1000px) { .brd-stage:has(.brd-opts) .fdock-slot[data-place="end"] { bottom: 120px; } }
+@container (max-width: 1180px) { .brd-stage:has(.brd-opts) .fdock-slot[data-place="end"] { bottom: 128px; } }
 .brd-selbar .zr-toolbar, .brd-opts-card .zr-toolbar { gap: 2px; }
 .brd-opts-card .zr-toolbar { align-items: center; }
 @keyframes brd-opts-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -14,8 +14,8 @@
 .brd-stage .fdock-slot:not([data-place="end"]) .fdock:not(.brd-selbar):not(.brd-opts-card) .zr-tool svg { width: 20px; height: 20px; }
 /* The zoom card stays compact: it is a readout, not a tool bar. */
 .brd-stage .fdock-slot[data-place="end"] .fdock { padding: 2px; }
-.brd-stage .fdock-slot[data-place="end"] .zr-tool { min-width: 26px; height: 26px; padding: 0 6px; font-size: 12px; }
-.brd-stage .fdock-slot[data-place="end"] .zr-tool svg { width: 14px; height: 14px; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool { min-width: var(--control-h-sm); height: var(--control-h-sm); padding: 0 8px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool svg { width: 16px; height: 16px; }
 
 /* The shapes entry of the options bar: the tool button and its arrow read as one control. */
 .brd-shapes-anchor { display: inline-flex; align-items: center; border-radius: var(--radius-item); cursor: default; }
@@ -32,5 +32,5 @@
 
 /* The minimap sits in the bottom left corner; where the tool bar would run under it, it rides one row above (like the zoom card), and above the options bar while that is open. */
 .brd-minimap { bottom: 12px; }
-@container (max-width: 1100px) { .brd-stage .brd-minimap { bottom: 64px; } }
-@container (max-width: 1100px) { .brd-stage:has(.brd-opts) .brd-minimap { bottom: 120px; } }
+@container (max-width: 1180px) { .brd-stage .brd-minimap { bottom: 72px; } }
+@container (max-width: 1180px) { .brd-stage:has(.brd-opts) .brd-minimap { bottom: 128px; } }
