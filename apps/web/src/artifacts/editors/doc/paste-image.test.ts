@@ -24,3 +24,11 @@ test("a pasted picture is uploaded for the document and inserted where asked", a
   expect(insert).toHaveBeenCalledWith(3, expect.anything())
   expect(dispatch).toHaveBeenCalled()
 })
+
+import { clampWidth, MIN_IMAGE_WIDTH } from "./image-view"
+
+test("a dragged width stays between the minimum and the room there is", () => {
+  expect(clampWidth(10, 600)).toBe(MIN_IMAGE_WIDTH)
+  expect(clampWidth(900, 600)).toBe(600)
+  expect(clampWidth(300.4, 600)).toBe(300)
+})

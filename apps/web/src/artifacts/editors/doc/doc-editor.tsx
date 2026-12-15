@@ -63,7 +63,13 @@ const baseExtensions = (fields: FieldStore, artifactId: string) =>
     each.name === "starterKit"
       ? each.configure({ undoRedo: false })
       : each.name === "image"
-        ? (each as TiptapNode).extend({ addNodeView: () => ({ node }) => imageNodeView(node) })
+        ? (each as TiptapNode).extend({
+            // The width a person dragged the picture to (px); absent: its own size, never wider than the page.
+            addAttributes() {
+              return { ...this.parent?.(), width: { default: null, parseHTML: (el: HTMLElement) => Number(el.getAttribute("width")) || null, renderHTML: (attrs: { width?: number | null }) => (attrs.width ? { width: attrs.width } : {}) } }
+            },
+            addNodeView: () => ({ node, editor, getPos }) => imageNodeView(node, editor, getPos as () => number | undefined)
+          })
         : each.name === "field"
           ? (each as TiptapNode).extend({ addNodeView: () => fieldNodeView(fields) })
           : each.name === "embed"
