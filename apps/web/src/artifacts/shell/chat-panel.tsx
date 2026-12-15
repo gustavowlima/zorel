@@ -59,7 +59,7 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
   // `acp` is the hook of artifact-shell.css (beside the list this panel overlays the editor).
 
   return (
-    <aside className="acp flex min-h-0 w-95 min-w-0 flex-none flex-col border-l border-border bg-surface" aria-label={m("panel", { title: artifact.title })}>
+    <aside className="acp animate-drawer-in motion-reduce:animate-none flex min-h-0 w-95 min-w-0 flex-none flex-col border-l border-border bg-surface" aria-label={m("panel", { title: artifact.title })}>
       <header className="flex min-h-12 flex-none items-center justify-between gap-2 border-b border-border px-3">
         <Menu
           trigger={<Button variant="ghost" size="sm">{drafting ? m("newChat") : current ? chatTitle(current) : m("pickNone")}<ChevronDown size={16} aria-hidden /></Button>}
