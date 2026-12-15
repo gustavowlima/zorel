@@ -69,3 +69,4 @@
 2026-12-15 | Field gets `shake` (bump a counter per refusal): the invalid input shakes via Web Animations (transform only), skipped on reduced motion or Settings motion off | form-invalid feedback the user asked for
 2026-12-15 | Hive moved to packages/ui with a calm variant used behind Home; StepSlider thicker | second user of the backdrop; user asked for a bolder slider
 2026-12-15 | Hive removed from Home (calm variant deleted) | the user did not like the background there
+2026-12-15 | Home gains Resume row, per-agent idea chips, next-routine in the summary | make the screen useful from what already exists; customization deferred
