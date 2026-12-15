@@ -60,3 +60,4 @@
 2026-12-06 | New agent modal (spec 042 phase 2/2b) replaces the Builder; Zorel removed from the web; agent proposals carded in any chat | owner decision: create agent is a platform feature
 2026-12-07 | home: home.css (76 lines) -> utilities, 2 lines kept | Tailwind migration
 2026-12-15 | sign-in pages moved from server-rendered HTML to React routes (screens/auth) with a Hive hex background | design system reuse, one stack
+2026-12-15 | Hive backdrop rewritten from SVG cells to a canvas honeycomb with the pointer ramp, trail and ripple | match the user's reference effect
