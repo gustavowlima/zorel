@@ -5,11 +5,11 @@ export const MUTED_NUM = "text-small text-fg-muted tabular-nums"
 export function Section({ title, count, aside, children }: { title: string; count?: number; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
-      <div className="flex min-h-5 items-baseline gap-2 px-1">
+      <div className="flex h-(--control-h-sm) items-center gap-2">
         <h2 className="m-0 text-body-xs font-semibold text-fg-secondary">{title}</h2>
         {count !== undefined && <span className={MUTED_NUM}>{count}</span>}
         <span className="flex-1" />
-        {aside}
+        {aside && <span className="-mr-2.5 flex items-center">{aside}</span>}
       </div>
       {children}
     </section>
