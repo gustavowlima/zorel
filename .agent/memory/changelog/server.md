@@ -221,3 +221,4 @@
 2026-12-06 | spec 043 phase 0 F1: fs-ops containment by real path, link-itself ops, fd-based read/write with O_NOFOLLOW, SECRET_PATHS refused | symlink inside a chat folder could read/write outside files
 2026-12-07 | canonical path for every guard decision; Actor defaults to no principal; /api/terminals admin-only; public link limiter on peerOf + per-link wrong-password count; server browser destination filter; live room caps | security audit 2026-12-07 findings 1-5 and live-room low
 2026-12-07 | team-routes and devices read ids with pathId (canonicalPath) | same path the guard and router use; split on the raw URL could differ
+2026-12-15 | route-variants uses route-recorder.ts and waits for the route count to settle | the router fills after beforeAll, the old patch recorded 0 routes
