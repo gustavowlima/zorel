@@ -3,8 +3,16 @@
 
 export type Cell = { x: number; y: number }
 
-/** The ramp a lit cell steps through, darkest (far from the pointer) to lightest (under it). */
-export const RAMP = ["#082481", "#053fc4", "#0064f9", "#0096ff", "#4bbaff", "#bdeaff"] as const
+/** The ramp a lit cell steps through, darkest (far from the pointer) to lightest (under it), as colours of the design tokens:
+ *  the accent mixed down into the dark, the accent itself, then its light text tone. Resolved against the page by the canvas. */
+export const RAMP = [
+  "color-mix(in srgb, var(--color-accent) 30%, black)",
+  "color-mix(in srgb, var(--color-accent) 55%, black)",
+  "color-mix(in srgb, var(--color-accent) 80%, black)",
+  "var(--color-accent)",
+  "var(--color-accent-text)",
+  "color-mix(in srgb, var(--color-accent-text) 45%, white)"
+] as const
 
 /** The cell pitch for a panel this wide: fine on every screen, never under 11px or over 18px. */
 export const pitch = (width: number) => Math.max(11, Math.min(18, width / 104))
@@ -28,8 +36,8 @@ export const dab = (distance: number, r: number) => Math.min(1, 1.18 - distance 
 /** The light a ring of radius `ring` leaves on a cell `distance` away, `s` the pitch: strongest on the ring, uneven per cell. */
 export const wave = (distance: number, ring: number, s: number, r: number) => (1 - Math.abs(distance - ring) / (s * 3)) * (0.32 + r * 0.67)
 
-/** The ramp colour for a brightness, and the opacity it is painted with. */
-export const shade = (v: number) => ({ fill: RAMP[Math.min(RAMP.length - 1, Math.floor(v * 5.3))]!, alpha: Math.min(1, v * 1.6) })
+/** The ramp step for a brightness, and the opacity it is painted with. */
+export const shade = (v: number) => ({ step: Math.min(RAMP.length - 1, Math.floor(v * 5.3)), alpha: Math.min(1, v * 1.6) })
 
 /** Where the opening sweep is at progress `f` (0..1) in a panel `w` by `h`: a slow S from the left edge down to the middle. */
 export const sweep = (f: number, w: number, h: number): Cell => ({

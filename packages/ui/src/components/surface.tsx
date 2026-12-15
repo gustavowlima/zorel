@@ -2,8 +2,9 @@ import type { ComponentProps, HTMLAttributes, ReactNode } from "react"
 import { cva } from "class-variance-authority"
 import { cx } from "../cx.ts"
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={cx("zr-card rounded-card border border-border bg-surface p-4 transition-colors duration-(--dur-fast)", className)} />
+/** A bordered block. `glass` is the translucent, blurred one for a panel that floats over a moving backdrop (the sign-in card). */
+export function Card({ glass, className, ...props }: HTMLAttributes<HTMLDivElement> & { glass?: boolean }) {
+  return <div {...props} className={cx("zr-card rounded-card border border-border p-4 transition-colors duration-(--dur-fast)", glass ? "bg-canvas/60 backdrop-blur-xl" : "bg-surface", className)} />
 }
 
 /** A screen's content: fills the panel edge to edge with --page-pad at the sides, never a centred column (a column is for
