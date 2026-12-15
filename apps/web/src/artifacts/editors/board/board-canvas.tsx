@@ -2,12 +2,14 @@
 // controller to the renderer and the input, and keeps React out of the render loop (React only sees the UI state).
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { Banner, FloatingPanel } from "@zorel/ui"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Point } from "@zorel/board-core"
 import type { EditorProps, LiveRoom } from "../../shell/types"
 import { BoardToolbar, BoardZoom } from "./board-toolbar"
 import { BoardMinimap } from "./minimap"
 import { PinPreview } from "./pin-preview"
+import { FindBar, useFindShortcut } from "../../shared/find/find-bar"
+import { findAll, stepIndex } from "../../shared/find/match"
 import { useWho } from "../../shell/use-who"
 import { CanvasRenderer } from "./canvas-renderer"
 import { useCommentsHost } from "../../comments/use-comments"
@@ -51,6 +53,11 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   host$.current = comments
   const canComment = !!comments?.canComment && comments.canAnchor
   const who = useWho()
+  // Find in the board: the elements whose text holds the query, in reading order; a step selects one and brings it to the middle.
+  const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null)
+  const [find, setFind] = useState({ open: false, query: "", matchCase: false, at: 0 })
+  useEffect(() => setHostEl(host.current), [])
+  useFindShortcut(hostEl, () => setFind((f) => ({ ...f, open: true })))
   // The pin under the pointer, with the pointer's place on the screen: its thread is previewed beside it.
   const [hoverPin, setHoverPin] = useState<{ id: string; at: { x: number; y: number } } | null>(null)
 
@@ -105,6 +112,17 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   }, [controller])
   const hovered = hoverPin ? comments?.snapshot.all.find((t) => t.id === hoverPin.id) : undefined
 
+  const found = useMemo(() => {
+    if (!controller || !find.open || find.query === "") return []
+    return controller.shown.elements
+      .filter((el) => el.text && findAll(el.text, find.query, { matchCase: find.matchCase }, 1).length > 0)
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+      .map((el) => el.id)
+  // eslint-disable-next-line -- `ui.count` ticks when the board changes
+  }, [controller, find.open, find.query, find.matchCase, ui.count])
+  const reveal = (at: number) => { const id = found[at]; if (id) controller?.reveal(id) }
+  const change = (next: Partial<typeof find>) => { setFind((f) => ({ ...f, ...next })); if ("query" in next || "matchCase" in next) setTimeout(() => reveal(0)) }
+
   // The pins follow the panel: the threads (the filter decides whether resolved ones show), the open thread, and the comment being written.
   const snapshot = comments?.snapshot
   const showResolved = snapshot?.filter !== "open"
@@ -143,6 +161,20 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}
         {controller && <BoardZoom ui={ui} controller={controller} />}
+        {find.open && (
+          <div className="find-slot">
+            <FindBar
+              query={find.query}
+              onQuery={(query) => change({ query, at: 0 })}
+              matchCase={find.matchCase}
+              onMatchCase={(matchCase) => change({ matchCase, at: 0 })}
+              total={found.length}
+              at={Math.min(find.at, Math.max(found.length - 1, 0))}
+              onStep={(by) => { const at = stepIndex(find.at, found.length, by); setFind((f) => ({ ...f, at })); reveal(at) }}
+              onClose={() => { setFind((f) => ({ ...f, open: false })); host.current?.focus() }}
+            />
+          </div>
+        )}
         {controller && <BoardMinimap ui={ui} controller={controller} />}
         {hoverPin && hovered && <PinPreview thread={hovered} at={hoverPin.at} find={who.find} />}
         <input ref={picker} type="file" accept="image/*" multiple hidden aria-label={m("insertImage")} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (controller && files.length) void controller.addImages(files, pickAt.current ?? undefined) }} />
