@@ -45,11 +45,11 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
   const counter = query === "" ? "" : total === 0 ? m("none") : m("count", { at: at + 1, total })
   return (
     <search className={cx("animate-float-in motion-reduce:animate-none flex flex-none flex-col gap-1", inHeader ? "relative w-[min(--spacing(95),40vw)]" : "w-[min(--spacing(105),calc(100%_-_--spacing(8)))] rounded-menu border border-border-strong bg-float p-1 shadow-float")} aria-label={m("find")}>
-      <div className={ROW}>
+      <div className={inHeader ? cx(ROW, "rounded-control border border-border bg-field pr-1 transition-[border-color] duration-(--dur-fast) focus-within:border-accent-line [&_.zr-search]:border-transparent! [&_.zr-search]:bg-transparent!") : ROW}>
         {/* In the header the replace toggle lives in the options menu; elsewhere it is the chevron at the left. */}
         {replace && !inHeader && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
         <SearchField
-          className={inHeader ? "min-w-0 flex-1" : SEARCH}
+          className={SEARCH}
           inputRef={input}
           size="sm"
           fill
@@ -62,10 +62,10 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
         />
         {inHeader ? (
           <>
-            <IconButton icon={ChevronUp} label={m("prev")} onPress={() => onStep(-1)} isDisabled={total === 0} />
-            <IconButton icon={ChevronDown} label={m("next")} onPress={() => onStep(1)} isDisabled={total === 0} />
+            <IconButton size="sm" icon={ChevronUp} label={m("prev")} onPress={() => onStep(-1)} isDisabled={total === 0} />
+            <IconButton size="sm" icon={ChevronDown} label={m("next")} onPress={() => onStep(1)} isDisabled={total === 0} />
             <Menu
-              trigger={<IconButton icon={More} label={m("options")} />}
+              trigger={<IconButton size="sm" icon={More} label={m("options")} />}
               lead="check"
               items={[
                 { id: "case", label: m("matchCase"), checked: matchCase },

@@ -79,6 +79,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/artifacts/:id/threads/:t/resolve", "work"],
   ["POST", "/api/artifacts/:id/threads/:t/reopen", "work"],
   ["PUT", "/api/artifacts/:id/threads/:t/orphan", "work"],
+  ["PUT", "/api/artifacts/:id/threads/:t/anchor", "work"], // moving a board pin
   ["POST", "/api/comments/inbox/read", "work"],
   ["DELETE", "/api/artifacts/:id", "global"],
   ["PUT", "/api/artifacts/:id/share", "global"],

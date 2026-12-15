@@ -84,6 +84,9 @@ export type ThreadList = typeof ThreadList.Type
 const Body = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_BODY))
 export const NewThreadBody = Schema.Struct({ anchor: Anchor, body: Body })
 export const BodyOnly = Schema.Struct({ body: Body })
+/** Moves a board pin: the new anchor (board only, both before and after). */
+export const MoveThreadBody = Schema.Struct({ anchor: Anchor })
+export type MoveThreadBody = typeof MoveThreadBody.Type
 export const OrphanBody = Schema.Struct({ orphaned: Schema.Boolean })
 /** `status` filters; `since` (ms) keeps the threads changed after that moment. */
 export const ThreadQuery = Schema.Struct({ status: Schema.optionalKey(ThreadStatus), since: Schema.optionalKey(Millis) })
