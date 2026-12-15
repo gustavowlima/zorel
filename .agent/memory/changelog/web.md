@@ -77,3 +77,4 @@
 2026-12-15 | Start ideas gain a next-meeting agenda suggestion | user asked for contextual suggestions like preparing the agenda
 2026-12-15 | Home customize reorders by drag (SortableList); 'nobody is in this chat' line removed | user asked
 2026-12-15 | Home: Personalizar and Comece por aqui removed; suggestions come from events and interaction | user feedback
+2026-12-15 | Home: team strip, single first-task card, centred first run | impeccable critique 27/40 (generic identity, empty boxes)

@@ -2,9 +2,9 @@
 // and the brief since the last one, or the suggestions when there is nothing. With `?project=<id>` it is that project's new
 // chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
-import { formatAge, formatTime, locale, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Calendar, Mail, Search } from "@zorel/icons"
+import { formatAge, formatTime, t } from "@zorel/i18n"
+import { AgentFace, Button, Card, EmptyState, Select, Spinner, cx } from "@zorel/ui"
+import { ChevronRight, ErrorIcon, Clock } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -172,9 +172,10 @@ export default function Home() {
   const ideas = suggestionsFor({ agents: shell.agents, chats: shell.chats, meeting, approvals: needs, brief, artifact: latestArtifacts[0] })
   // With nothing else to show the suggestions stay, whatever was hidden: an empty Home is no Home.
   const blocks = feed.kind === "start" ? (["suggestions", "tasks", "artifacts", "resume"] as Block[]) : BLOCKS
+  const bothEmpty = shell.loaded && shell.tasks.length === 0 && recent.state.kind === "ready" && latestArtifacts.length === 0
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
-    <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
+    <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-[18vh]" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
       <div className={cx(COL, "flex flex-col")}>
         <header className="mb-4 flex flex-col gap-2">
@@ -185,6 +186,7 @@ export default function Home() {
             </div>
           )}
           <h2 className="m-0 text-display leading-display font-bold tracking-tight">{t("home.title")}</h2>
+          {project === null && <Team agents={shell.agents} />}
         </header>
         <div className="flex flex-col gap-3 [&_.zr-field-label]:sr-only">
           <div className="hm-chips flex flex-wrap items-center gap-2">
@@ -214,10 +216,10 @@ export default function Home() {
           const shown = feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined
           const pair = feed.kind === "sections" && feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief")
           // Working and the brief share a row when both are there; everything else has the full width.
-          const wide = HALF.has(id) ? (id === "working" || id === "brief") && !pair : true
+          const wide = HALF.has(id) ? (id === "working" || id === "brief") && !pair || (id === "tasks" && bothEmpty) : true
           const body: Record<Block, () => ReactNode> = {
-            tasks: () => project === null && <TasksPanel tasks={shell.tasks} agents={shell.agents} />,
-            artifacts: () => project === null && <ArtifactsPanel state={recent.state.kind} items={latestArtifacts} />,
+            tasks: () => project === null && (bothEmpty ? <FirstTask onAsk={() => box.current?.focus()} /> : <TasksPanel tasks={shell.tasks} agents={shell.agents} />),
+            artifacts: () => project === null && !bothEmpty && <ArtifactsPanel state={recent.state.kind} items={latestArtifacts} />,
             needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
             working: () => shown && <Working shown={shown} chats={working} />,
             brief: () => shown && <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />,
@@ -325,6 +327,31 @@ function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { s
 
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
 const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
+
+/** The people on the team, as faces: the first thing that says Zorel is a team, not a single chat. */
+function Team({ agents }: { agents: readonly Agent[] }) {
+  const navigate = useNavigate()
+  if (agents.length === 0) return null
+  const shown = agents.slice(0, 4)
+  const rest = agents.length - shown.length
+  return (
+    <button type="button" className="flex w-fit cursor-default items-center gap-2.5 border-0 bg-transparent p-0 text-left font-[inherit] text-small text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg motion-reduce:transition-none" onClick={() => navigate(paths.agents)}>
+      <span className="flex -space-x-1.5">
+        {shown.map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={24} />)}
+      </span>
+      <span>{t("home.team", { names: shown.map((a) => a.name).join(", ") + (rest > 0 ? ` +${rest}` : "") })}</span>
+    </button>
+  )
+}
+
+/** Nothing yet in tasks or artifacts: one card instead of two empty boxes, with the way in. */
+function FirstTask({ onAsk }: { onAsk: () => void }) {
+  return (
+    <Card className="px-6! py-2!">
+      <EmptyState scene="tasks" compact title={t("home.firstTask.title")} hint={t("home.firstTask.hint")} action={<Button variant="primary" size="sm" onPress={onAsk}>{t("home.firstTask.action")}</Button>} />
+    </Card>
+  )
+}
 
 /** A block with nothing in it yet: one muted line in the place the rows will be. */
 const Empty = ({ text }: { text: string }) => <p className="m-0 rounded-card border border-dashed border-border px-4 py-5 text-small text-fg-muted">{text}</p>
