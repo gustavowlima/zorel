@@ -78,3 +78,5 @@
 2026-12-15 | Home customize reorders by drag (SortableList); 'nobody is in this chat' line removed | user asked
 2026-12-15 | Home: Personalizar and Comece por aqui removed; suggestions come from events and interaction | user feedback
 2026-12-15 | Home: team strip, single first-task card, centred first run | impeccable critique 27/40 (generic identity, empty boxes)
+2026-12-15 | Settings: Notifications and Devices are their own sections (Team = people only); Test/Listen are quiet buttons beside the switch with Sent/Playing feedback and a danger note on failure; sound is disabled (not hidden) when notices are off; stronger group titles and gaps; one desktop-only note | impeccable critique of Settings 24/40
+2026-12-15 | Connectors modal: no tabs, search reads descriptions, labelled Connect buttons, no footer, fade; Artifacts: empty library hides toolbar/chips, one New + Upload in the empty state | impeccable critiques (modal 25/40, Artifacts 22/40); less clutter
