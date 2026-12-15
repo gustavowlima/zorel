@@ -108,7 +108,7 @@ test("a question is a card in the reply, not above the box, and its answer stays
   await push({ _tag: "turn-started", turn: turn("running") })
   await push({ _tag: "approval", approval: question })
   const card = (await screen.findByRole("radio", { name: "8080" })).closest("section")!
-  expect(card.closest(".chat-bottom")).toBeNull()
+  expect(card.closest("[data-testid=chat-bottom]")).toBeNull()
   fireEvent.click(screen.getByRole("radio", { name: "8080" }))
   fireEvent.click(within(card).getByRole("button", { name: "Send" }))
   await waitFor(() => expect(ctl.rpcs.at(-1)).toEqual(["decide", { approvalId: "q1", outcome: "approved", reason: "8080" }]))
@@ -183,7 +183,7 @@ test("a question whose reply is not in the chat yet keeps its card above the box
   await open()
   await push(snapshot([message("m1")], { approvals: [question] }))
   const box = await screen.findByRole("textbox", { name: "Your answer" })
-  expect(box.closest(".chat-bottom")).not.toBeNull()
+  expect(box.closest("[data-testid=chat-bottom]")).not.toBeNull()
   fireEvent.change(box, { target: { value: "half an answ" } })
   await push({ _tag: "text", turnId: "t9", delta: "x" })
   expect((screen.getByRole("textbox", { name: "Your answer" }) as HTMLInputElement).value).toBe("half an answ")
@@ -314,7 +314,7 @@ test("the task drawer shows the task's state under its title", async () => {
   await push(snapshot([message("m1", { at: 1000 })]))
   fireEvent.click(await screen.findByRole("button", { name: "Task: Write the tests" }))
   const panel = await screen.findByRole("complementary", { name: "Task: Rex: Write the tests" })
-  await waitFor(() => expect(panel.querySelector(".chat-task-state")?.textContent).toBe("Your turn"))
+  await waitFor(() => expect(panel.querySelector("[role=status]")?.textContent).toBe("Your turn"))
 })
 
 test("a task chat says whose task it is, with a way back in the full view only", async () => {

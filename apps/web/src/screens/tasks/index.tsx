@@ -3,9 +3,11 @@
 // agent. The live state is derived (rules.ts), so it moves with the statuses and approvals; closing is the only write
 // (PATCH /api/tasks/:id), and the engine's "tasks" change brings it back.
 import { t } from "@zorel/i18n"
-import { Button, EmptyState, PillSelect, Segmented, type PillOption } from "@zorel/ui"
+import { Button, EmptyState, PillSelect, Segmented, type PillOption, cx } from "@zorel/ui"
 import { Loaded } from "../../components/loaded"
-import { AlarmClock, Plus } from "lucide-react"
+import { ROW_LIST } from "../row-list"
+import { Toast } from "../toast"
+import { Clock, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -19,9 +21,8 @@ import { NewTaskDialog } from "./new-task-dialog"
 import { usePref } from "./prefs"
 import { callable, keeps, lastUsed, OPEN, recentlyClosed, stateOf, type Filters, type TaskState } from "./rules"
 import { Suggestions } from "./suggestions"
-import { agentName, Face, Group, TaskRow, type Crew } from "./task-row"
+import { agentName, Face, Group, ROW, ROW_MAIN, RowText, TaskRow, type Crew } from "./task-row"
 import type { Task } from "./types"
-import "./tasks.css"
 
 /** How long the "task created" notice stays. */
 const CREATED_TOAST_MS = 6000
@@ -98,7 +99,7 @@ export default function Tasks() {
 
   const newButton = (id?: string, variant: "primary" | "secondary" = "primary") => (
     <Button variant={variant} id={id} onPress={() => setDialog({ start: true })}>
-      <Plus size={16} strokeWidth={1.6} aria-hidden />
+      <Plus size={16} aria-hidden />
       {t("tasks.new.button")}
     </Button>
   )
@@ -138,14 +139,14 @@ export default function Tasks() {
 
   const ready = data.state.kind === "ready" ? data.state.data : null
   return (
-    <div className="tasks-screen">
+    <div className="relative flex h-full min-h-0 flex-col">
       <TopBar title={t("tasks.title")}>
         <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
         {newButton("tasks-new")}
       </TopBar>
       {body}
       {created && (
-        <div className="task-toast" role="status">
+        <Toast className="absolute bottom-6 left-1/2 -translate-x-1/2 gap-4 p-2 pl-4">
           <span>{created.task.taskChatId ? t("tasks.new.started") : t("tasks.new.planned")}</span>
           {created.task.taskChatId ? (
             <Button size="sm" onPress={() => (setCreated(null), open(created.task.taskChatId!))}>
@@ -156,7 +157,7 @@ export default function Tasks() {
               {t("tasks.begin")}
             </Button>
           )}
-        </div>
+        </Toast>
       )}
       {dialog && ready && (
         <NewTaskDialog
@@ -224,7 +225,7 @@ function TasksBoard(p: BoardProps) {
   const count = today && p.suggestions.length > 0 ? `${openCount} · ${t("tasks.suggestionCount", { count: p.suggestions.length })}` : openCount
 
   const filtersBar = (
-    <div className="task-filters" role="group" aria-label={m("filters")}>
+    <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad) [&_.zr-pill-lead]:text-inherit [&_.zr-pill-trigger]:h-(--control-h) [&_.zr-pill-trigger]:gap-1 [&_.zr-pill-trigger]:px-3.5 [&_.zr-pill-trigger]:text-small" role="group" aria-label={m("filters")}>
       <PillSelect
         label={t("tasks.filter.channel")}
         lead={`${t("tasks.filter.channel")}:`}
@@ -239,7 +240,7 @@ function TasksBoard(p: BoardProps) {
         value={filters.agent ?? ""}
         onChange={(id) => p.setFilters({ ...filters, agent: id || null })}
       />
-      <span className="task-count">{count}</span>
+      <span className="ml-auto text-small text-fg-muted tabular-nums">{count}</span>
       <Segmented
         label={t("tasks.view.name")}
         options={[
@@ -276,12 +277,12 @@ function TasksBoard(p: BoardProps) {
   } else {
     const groups: { state: TaskState; tasks: typeof open }[] = OPEN.map((state) => ({ state, tasks: open.filter((o) => o.state === state) }))
     list = (
-      <div className="task-groups">
+      <div className="flex flex-col gap-4.5">
         {groups
           .filter((g) => g.tasks.length > 0)
           .map((g) => (
             <Group key={g.state} title={t(`tasks.group.${g.state}`)} count={g.tasks.length} note={g.state === "yours" ? t("tasks.yoursNote") : undefined}>
-              <ul className="task-rows">
+              <ul className={ROW_LIST}>
                 {g.tasks.map(({ task, state }) => (
                   <TaskRow
                     key={task.id}
@@ -298,7 +299,7 @@ function TasksBoard(p: BoardProps) {
           ))}
         {tab === "all" && closed.length > 0 && (
           <Group title={t("tasks.group.done")} count={closed.length}>
-            <ul className="task-rows">
+            <ul className={ROW_LIST}>
               {closed.map((task) => (
                 <TaskRow key={task.id} task={task} state="done" crew={crew} onOpen={p.onOpen} />
               ))}
@@ -310,14 +311,14 @@ function TasksBoard(p: BoardProps) {
   }
 
   return (
-    <div className={`task-panel${board ? " task-panel-board" : ""}`}>
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5 pt-5.5 pl-(--page-pad)">
       {filtersBar}
       {p.updateFailed && (
-        <p className="task-problem" role="alert">
+        <p className="m-0 text-small text-danger" role="alert">
           {m("updateFailed")}
         </p>
       )}
-      <div className="task-body">
+      <div className={cx("flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pb-6.5", !board && "pr-(--page-pad)")}>
         {list}
         {suggestionsBlock}
       </div>
@@ -335,19 +336,14 @@ function Scheduled({ data, onOpen }: { data: TasksData; onOpen: (chatId: string)
   }
   const now = Date.now()
   return (
-    <div className="task-body">
-      <ul className="task-rows">
+    <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto pr-(--page-pad) pb-6.5">
+      <ul className={ROW_LIST}>
         {routines.map((r) => (
-          <li key={r.id} className="task-row">
-            <button type="button" className="task-row-main" onClick={() => onOpen(r.chatId)}>
+          <li key={r.id} className={ROW}>
+            <button type="button" className={ROW_MAIN} onClick={() => onOpen(r.chatId)}>
               <Face agents={data.agents} id={r.agentId} />
-              <span className="task-row-text">
-                <span className="task-row-title">{r.name}</span>
-                <span className="task-row-meta">
-                  {agentName(data.agents, r.agentId)} · {r.nextRunAt == null ? t("tasks.noNext") : t("tasks.nextRun", { when: time(r.nextRunAt, now) })}
-                </span>
-              </span>
-              <AlarmClock size={16} strokeWidth={1.6} aria-hidden className="task-clock" />
+              <RowText title={r.name} meta={`${agentName(data.agents, r.agentId)} · ${r.nextRunAt == null ? t("tasks.noNext") : t("tasks.nextRun", { when: time(r.nextRunAt, now) })}`} />
+              <Clock size={16} aria-hidden className="flex-none text-fg-muted" />
             </button>
           </li>
         ))}

@@ -2,10 +2,11 @@
 // it, update Zorel's copy, or nothing. Check now asks the sources instead of the engine's cache.
 import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Download, RefreshCw } from "lucide-react"
+import { Download, Refresh } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine.ts"
 import { lineOf, words } from "./cli-rules.ts"
+import { SetStack } from "./parts.tsx"
 import { Failed, Loading } from "../../components/loaded"
 import type { CliState } from "./types.ts"
 
@@ -61,7 +62,7 @@ export function CliSection({ program, model, onInstalled }: { program: CliState[
   }
 
   return (
-    <div className="zr-set-stack-tight">
+    <SetStack tight>
       <SettingsGroup title={t("cli.title")}>
         <SettingRow
           title={title}
@@ -70,12 +71,12 @@ export function CliSection({ program, model, onInstalled }: { program: CliState[
           control={
             state.version === null || state.update ? (
               <Button variant="primary" size="sm" isDisabled={installing} onPress={() => void install()}>
-                <Download size={14} aria-hidden />
+                <Download size={16} aria-hidden />
                 {state.version ? t("cli.update", { latest }) : t("providers.install")}
               </Button>
             ) : (
               <Button variant="ghost" size="sm" isDisabled={checking} onPress={() => void check()}>
-                <RefreshCw size={14} aria-hidden />
+                <Refresh size={16} aria-hidden />
                 {t("cli.checkNow")}
               </Button>
             )
@@ -83,7 +84,7 @@ export function CliSection({ program, model, onInstalled }: { program: CliState[
         />
       </SettingsGroup>
       {error && <Note tone="danger">{error}</Note>}
-    </div>
+    </SetStack>
   )
 }
 

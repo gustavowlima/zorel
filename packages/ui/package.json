@@ -5,13 +5,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
+    "./theme.css": "./src/theme.css",
     "./components.css": "./src/components.css"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.0",
     "@internationalized/date": "^3.12.4",
     "@zorel/contracts": "workspace:*",
-    "lucide-react": "^1.84.0",
-    "react-aria-components": "^1.22.1"
+    "@zorel/icons": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "react-aria-components": "^1.22.1",
+    "tailwind-merge": "^3.7.3"
   },
   "peerDependencies": {
     "react": ">=19.2.7",

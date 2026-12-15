@@ -3,8 +3,8 @@
 // the replies say); when it was read, Read again and Manage account.
 import type { ProviderAccount, UsageSample } from "@zorel/client"
 import { formatAge, formatCompact, formatCost, formatPercent, t } from "@zorel/i18n"
-import { Button, Chart, Dialog, IconButton, ProgressMeter } from "@zorel/ui"
-import { RefreshCw, X } from "lucide-react"
+import { Button, Chart, Dialog, IconButton, ProgressMeter, cx } from "@zorel/ui"
+import { Refresh, Close } from "@zorel/icons"
 import { clock, time } from "./format"
 import { limitHistory } from "./model"
 import { company, knownCost, monthOf, providerLabel, tokensOf, windowParts, windowsOf , type UsageRow } from "./rules"
@@ -29,12 +29,12 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
   const mine = rows.filter((r) => r.day >= month && r.accountId === account.id)
   const cost = knownCost(mine.map((r) => r.cost))
   return (
-    <Dialog title={account.label} isOpen onClose={onClose} width={640}>
+    <Dialog title={account.label} isOpen onClose={onClose} size="lg">
       <div className="zr-usage-sheet" data-testid="usage-account">
         <div className="zr-usage-sheet-head">
           <span className="zr-usage-logo zr-usage-logo-lg" aria-hidden>{providerLabel(company(account.provider)).slice(0, 1)}</span>
           <span className="zr-usage-small zr-usage-muted zr-usage-grow">{[account.identity, providerLabel(account.provider)].filter(Boolean).join(" · ")}</span>
-          <IconButton icon={X} label={t("common.close")} variant="secondary" size="sm" onPress={onClose} />
+          <IconButton icon={Close} label={t("common.close")} variant="secondary" size="sm" onPress={onClose} />
         </div>
 
         <div className="zr-usage-block">
@@ -48,7 +48,7 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
               <div key={w.id} className="zr-usage-limit">
                 <span className="zr-usage-limit-name"><span className="zr-usage-medium">{family}</span><span className="zr-usage-small zr-usage-muted">{span}</span></span>
                 <span className="zr-usage-grow"><ProgressMeter kind="limit" used={w.pace.used} crosses={crosses} label={`${family} ${formatPercent(w.pace.used)}`} /></span>
-                <span className={`zr-usage-percent zr-usage-percent-${percentTone(w.pace.used, crosses)}`}>{formatPercent(w.pace.used)}</span>
+                <span className={cx("zr-usage-percent", "zr-usage-percent-" + (percentTone(w.pace.used, crosses)))}>{formatPercent(w.pace.used)}</span>
                 <span className="zr-usage-small zr-usage-muted zr-usage-resets">{w.resetsAt !== null ? t("usage.resets", { time: time(w.resetsAt, now) }) : ""}</span>
               </div>
             )
@@ -73,7 +73,7 @@ export function AccountSheet({ account, rows, history, now, reading, onRead, onM
 
         <div className="zr-usage-sheet-foot">
           <span className="zr-usage-small zr-usage-muted zr-usage-grow">{account.usage ? t("usage.readAgo", { age: formatAge(account.usage.readAt, now) }) : ""}</span>
-          <Button variant="ghost" isDisabled={reading || !account.loggedIn} onPress={onRead}><RefreshCw size={14} aria-hidden />{t("usage.readAgain")}</Button>
+          <Button variant="ghost" isDisabled={reading || !account.loggedIn} onPress={onRead}><Refresh size={16} aria-hidden />{t("usage.readAgain")}</Button>
           <Button variant="secondary" onPress={onManage}>{t("usage.manageAccount")}</Button>
         </div>
       </div>

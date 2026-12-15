@@ -3,10 +3,11 @@
 // card by card in order (roving tabindex), ↑ from the first card goes back to the search, Enter opens.
 import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateCategory } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, EmptyState, SearchField, Segmented } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { Button, EmptyState, SearchField, Segmented, buttonStyles, cx } from "@zorel/ui"
+import { Plus } from "@zorel/icons"
 import { type KeyboardEvent, useMemo, useRef, useState } from "react"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
+import { Body, Group, pickStyles } from "./parts.tsx"
 import { groupsOf, type TemplateView } from "./rules.ts"
 import { TemplateCard } from "./template-card.tsx"
 
@@ -62,28 +63,28 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
   let index = 0 // the card's place in keyboard order (Do zero is 0)
   return (
     <>
-      <div className="na-toolbar">
+      <div className="flex items-center gap-3 border-b border-border px-6 pb-4 max-[720px]:flex-wrap">
         <SearchField
           label={t("newAgent.search")}
           value={query}
           onChange={(q) => (onQuery(q), setActive(0))}
           inputRef={search}
           autoFocus
-          className="na-search"
+          className="min-w-40 shrink basis-60 grow-0 max-[720px]:basis-full"
           onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), focusAt(0))}
         />
-        <div className="na-chips">
+        <div className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&_.zr-segmented]:ml-auto [&_.zr-segmented]:flex-none">
           <Segmented label={t("newAgent.categories")} value={category} onChange={(id) => (onCategory(id as TemplateCategory | "all"), setActive(0))} options={chips} />
         </div>
       </div>
-      <div className="na-body" ref={grid} onKeyDown={onGridKey}>
-        <button type="button" className="na-scratch" tabIndex={active === 0 ? 0 : -1} data-nav onClick={() => onScratch(query.trim())} data-testid="scratch">
-          <span className="na-scratch-tile" aria-hidden><Plus size={18} /></span>
-          <span className="na-scratch-text">
-            <span className="na-scratch-title">{t("newAgent.scratch.title")}</span>
-            <span className="na-scratch-line">{t("newAgent.scratch.line")}</span>
+      <Body ref={grid} onKeyDown={onGridKey}>
+        <button type="button" className={pickStyles("scratch")} tabIndex={active === 0 ? 0 : -1} data-nav onClick={() => onScratch(query.trim())} data-testid="scratch">
+          <span className="grid size-10 flex-none place-items-center rounded-item bg-control" aria-hidden><Plus size={20} /></span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="font-semibold">{t("newAgent.scratch.title")}</span>
+            <span className="text-body-sm text-fg-secondary">{t("newAgent.scratch.line")}</span>
           </span>
-          <span className="zr-button zr-button-secondary zr-size-sm na-scratch-go" aria-hidden>{t("newAgent.scratch.start")}</span>
+          <span className={cx(buttonStyles({ variant: "secondary", size: "sm" }), "pointer-events-none flex-none")} aria-hidden>{t("newAgent.scratch.start")}</span>
         </button>
         {count === 0 ? (
           <EmptyState
@@ -95,20 +96,17 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
           />
         ) : (
           groups.map((group) => (
-            <section key={group.category ?? "flat"} className="na-group" aria-label={group.category ? t(`templates.cat.${group.category}`) : t("newAgent.title")}>
-              {group.category && (
-                <h3 className="na-group-title">{t(`templates.cat.${group.category}`)}<span className="na-group-count">{group.items.length}</span></h3>
-              )}
-              <div className="na-grid">
+            <Group key={group.category ?? "flat"} count={group.items.length} label={group.category ? t(`templates.cat.${group.category}`) : t("newAgent.title")} {...(group.category ? { title: t(`templates.cat.${group.category}`) } : {})}>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(calc(var(--spacing)*65),1fr))] gap-3">
                 {group.items.map((view) => {
                   const at = ++index
                   return <TemplateCard key={view.tpl.id} view={view} query={query} active={active === at} onOpen={() => onTemplate(view)} />
                 })}
               </div>
-            </section>
+            </Group>
           ))
         )}
-      </div>
+      </Body>
     </>
   )
 }

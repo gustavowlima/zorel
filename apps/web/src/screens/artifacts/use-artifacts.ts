@@ -18,8 +18,9 @@ export function useDebounced(value: string, ms = 250) {
 const PAGE = 200
 
 // The list is read 200 at a time: `loadMore` asks for the next 200 older than the last one shown (the engine's `before`).
-export function useArtifacts(q: string, trashed: boolean) {
-  const query = { ...(q.trim() && { q: q.trim() }), trashed }
+// `folder`: a folder id or "root" to list one folder; undefined spans every folder (a search, a filter or the trash).
+export function useArtifacts(q: string, trashed: boolean, owned = false, folder?: string) {
+  const query = { ...(q.trim() && { q: q.trim() }), trashed, ...(owned && { owned }), ...(folder !== undefined && { folder }) }
   const resource = useResource(() => engine.artifacts.list({ ...query, limit: PAGE }), ["artifacts"])
   const [more, setMore] = useState<readonly ArtifactMeta[]>([])
   const [last, setLast] = useState(PAGE) // size of the newest page read: a full page means there may be more
@@ -30,7 +31,7 @@ export function useArtifacts(q: string, trashed: boolean) {
     setMore([])
     if (first.current) first.current = false
     else reload()
-  }, [q, trashed, reload])
+  }, [q, trashed, owned, folder, reload])
   const base = resource.state.kind === "ready" ? resource.state.data : []
   const all = [...base, ...more]
   const hasMore = resource.state.kind === "ready" && (more.length === 0 ? base.length : last) >= PAGE

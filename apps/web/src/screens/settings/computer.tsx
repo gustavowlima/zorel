@@ -5,12 +5,12 @@
 // computer lent to it. The choice and the folders are the agent's permissions: the Tools tab owns the draft, this is
 // controlled (`own`, `lent`, `onChange`).
 import { t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Field, IconButton, Note, SettingRow, Segmented } from "@zorel/ui"
-import { Folder, FolderOpen, Plus, RefreshCw, X } from "lucide-react"
+import { Button, ConfirmDialog, Field, IconButton, Note, SettingRow, Segmented, cx } from "@zorel/ui"
+import { Folder, FolderOpen, Plus, Refresh, Close } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
 import { MAX_LENT, canErase, canRestart, canStart, isChanging, ownWarns, withLent, withoutLent, type ComputerStateName, type OwnComputerChoice } from "./computer-rules.ts"
-import { logFailure } from "./parts.tsx"
+import { Hint, logFailure } from "./parts.tsx"
 import { platform } from "../../platform"
 import { shell } from "./shell.ts"
 import type { ComputerState, ComputerStatus } from "./types.ts"
@@ -18,6 +18,9 @@ import type { ComputerState, ComputerStatus } from "./types.ts"
 /** How often a computer that is changing by itself is looked at again. */
 export const POLL_MS = 2_500
 const CHOICES: readonly OwnComputerChoice[] = ["none", "container", "host"]
+
+/** The dot beside a computer's state: green running, amber on its way, red unavailable, grey otherwise. */
+const STATE_DOT: Partial<Record<ComputerStateName, string>> = { running: "bg-success", pulling: "bg-warning", starting: "bg-warning", unavailable: "bg-danger" }
 
 const stateLabel = (state: ComputerStateName) => t(`computer.state.${state}`)
 const stateHint = (state: ComputerStateName) => t(`computer.stateHint.${state}`)
@@ -113,7 +116,7 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
   const warn = ownWarns(own, status)
   const ready = status?.engine != null
   return (
-    <div className="zr-own">
+    <div>
       <SettingRow
         lead={<Folder size={16} aria-hidden />}
         title={t("computer.own")}
@@ -129,39 +132,39 @@ export function OwnComputer({ agentId, own, lent, onChange, remote = false }: Ow
         }
       />
       {own === "container" && ready && (
-        <div className="zr-own-block">
+        <div className="ml-12 flex flex-col gap-3 border-l border-border pb-3 pl-4 pt-1">
           {agentId && now && (
-            <div className="zr-own-now">
-              <div className="zr-set-control">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-none items-center gap-2">
                 {/* The state is a word beside its dot, never colour alone. */}
-                <span className={`zr-state zr-state-${now.state}`}><i aria-hidden />{stateLabel(now.state)}</span>
-                <span className="zr-set-hint">{now.problem ?? stateHint(now.state)}</span>
+                <span className="inline-flex h-5.5 items-center gap-1.5 rounded-full bg-control px-2.5 text-label"><i className={cx("size-2 rounded-full", STATE_DOT[now.state])} aria-hidden />{stateLabel(now.state)}</span>
+                <Hint>{now.problem ?? stateHint(now.state)}</Hint>
               </div>
-              <div className="zr-set-actions">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                 {canStart(now.state) && <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => void act(engine.settings.startComputer)}>{t("computer.start")}</Button>}
-                <Button variant="ghost" size="sm" onPress={() => void act(engine.settings.openComputerFolder)}><FolderOpen size={14} aria-hidden />{t("computer.openFolder")}</Button>
-                {canRestart(now.state) && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void act(engine.settings.restartComputer)}><RefreshCw size={14} aria-hidden />{t("computer.restart")}</Button>}
+                <Button variant="ghost" size="sm" onPress={() => void act(engine.settings.openComputerFolder)}><FolderOpen size={16} aria-hidden />{t("computer.openFolder")}</Button>
+                {canRestart(now.state) && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void act(engine.settings.restartComputer)}><Refresh size={16} aria-hidden />{t("computer.restart")}</Button>}
                 {canErase(now.state) && <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => setErasing(true)}>{t("computer.erase")}</Button>}
               </div>
             </div>
           )}
-          <div className="zr-own-lent">
-            <div className="zr-set-title">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="zr-set-name">{t("computer.lentTitle")}</div>
-                <div className="zr-set-hint">{t("computer.lentHint")}</div>
+                <div className="font-medium">{t("computer.lentTitle")}</div>
+                <Hint>{t("computer.lentHint")}</Hint>
               </div>
-              {!typedOnly && <Button variant="secondary" size="sm" onPress={() => void pick()}><Plus size={14} aria-hidden />{t("computer.lend")}</Button>}
+              {!typedOnly && <Button variant="secondary" size="sm" onPress={() => void pick()}><Plus size={16} aria-hidden />{t("computer.lend")}</Button>}
             </div>
             {lent.map((path) => (
-              <div key={path} className="zr-lent-row">
-                <Folder size={14} aria-hidden />
-                <span className="zr-lent-path">{path}</span>
-                <IconButton icon={X} label={t("computer.unlend", { path })} onPress={() => { setNotice(null); onChange({ own, lent: withoutLent(lent, path) }) }} />
+              <div key={path} className="flex items-center gap-2 rounded-control bg-surface px-2.5 py-1.5">
+                <Folder size={16} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{path}</span>
+                <IconButton icon={Close} label={t("computer.unlend", { path })} onPress={() => { setNotice(null); onChange({ own, lent: withoutLent(lent, path) }) }} />
               </div>
             ))}
             {typedOnly && (
-              <div className="zr-set-control">
+              <div className="flex flex-none items-center gap-2">
                 <Field label={t("computer.lentPath")} value={typed} onChange={setTyped} onKeyDown={(e) => e.key === "Enter" && lend(typed) && setTyped("")} />
                 <Button variant="secondary" size="sm" onPress={() => lend(typed) && setTyped("")}>{t("computer.lend")}</Button>
               </div>

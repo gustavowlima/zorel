@@ -4,14 +4,19 @@
 // here yet, up to 8 in all; what didn't fit is said). The chat-core header renders <MemberPicker>.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, SearchField } from "@zorel/ui"
-import { Plus, Users, X } from "lucide-react"
+import { AgentFace, Button, IconButton, SearchField, cx } from "@zorel/ui"
+import { Plus, People, Close } from "@zorel/icons"
 import { useState } from "react"
 import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
 import { useOpenNewAgent } from "../../agents/new-agent/new-agent-host"
 import { useAction } from "./action"
 import type { ChatContext } from "./context"
+import { Text } from "./ui"
 import { callable, CHAT_MEMBERS_MAX, crewOf, handleOf, matches, teamsIn, withLead, withTeam } from "./rules"
+
+const MEMBER_OPEN = "flex min-w-0 flex-1 items-center gap-2.5 rounded-inset bg-transparent px-2 py-1.5 text-left text-fg [font:inherit] data-[disabled]:opacity-45"
+const HEADING = "m-0 px-2 pt-1.5 pb-0.5 text-left text-small leading-small font-medium text-fg-muted"
+const NAMES = "flex min-w-0 flex-1 flex-col gap-0.5"
 
 /** Past this many candidates the list gets a search field. */
 const SEARCH_AT = 8
@@ -46,28 +51,28 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
   }
   return (
     <DialogTrigger>
-      <AriaButton className="pn-faces" aria-label={members.length === 0 ? t("team.add") : t("chat.members", { names })}>
+      <AriaButton className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-transparent px-1.5 text-fg-muted [font:inherit] data-[hovered]:bg-control-hover" aria-label={members.length === 0 ? t("team.add") : t("chat.members", { names })}>
         {members.length === 0 ? (
           <>
-            <Plus size={14} aria-hidden /> {t("team.add")}
+            <Plus size={16} aria-hidden /> {t("team.add")}
           </>
         ) : (
           members.map((a, i) => (
-            <span key={a.id} className="pn-face-ring" style={{ marginLeft: i > 0 ? -6 : 0 }}>
+            <span key={a.id} className="inline-flex rounded-full border-2 border-canvas" style={{ marginLeft: i > 0 ? -6 : 0 }}>
               <AgentFace name={a.name} color={a.color} position={position(a.id)} size={22} />
             </span>
           ))
         )}
       </AriaButton>
-      <Popover className="zr-popover pn-picker-pop" placement="bottom end">
-        <Dialog className="pn-roster" aria-label={t("team.title")}>
+      <Popover className="zr-popover" placement="bottom end">
+        <Dialog className="flex max-h-120 w-80 flex-col gap-0.5 overflow-y-auto outline-none [&>h3~h3]:mt-1.5" aria-label={t("team.title")}>
           {({ close }) => (
             <>
-              <h3 className="pn-heading">{t("team.title")}</h3>
+              <h3 className={HEADING}>{t("team.title")}</h3>
               {members.map((a, i) => (
-                <div key={a.id} className="pn-member">
+                <div key={a.id} className="flex items-center gap-1 rounded-inset pr-1.5 focus-within:bg-hover hover:bg-hover">
                   <AriaButton
-                    className="pn-member-open"
+                    className={MEMBER_OPEN}
                     aria-label={`${t("team.session")} · ${a.name}`}
                     onPress={() => {
                       close()
@@ -75,9 +80,9 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                     }}
                   >
                     <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
-                    <span className="pn-stack-tight pn-grow">
-                      <span className="pn-truncate">{a.name}</span>
-                      <span className="pn-muted pn-truncate">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</span>
+                    <span className={NAMES}>
+                      <span className="min-w-0 truncate">{a.name}</span>
+                      <Text as="span" className="min-w-0 truncate">{i === 0 ? t("team.leadHint") : `@${handleOf(a.name)} · ${a.model}`}</Text>
                     </span>
                   </AriaButton>
                   {i === 0 ? (
@@ -89,49 +94,49 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                     </Button>
                   )}
                   {/* A chat always keeps one agent: the last one can't be removed, only swapped for another. */}
-                  {members.length > 1 && <IconButton icon={X} label={t("team.removeMember", { name: a.name })} onPress={() => void apply(chat.agentIds.filter((id) => id !== a.id))} />}
+                  {members.length > 1 && <IconButton icon={Close} label={t("team.removeMember", { name: a.name })} onPress={() => void apply(chat.agentIds.filter((id) => id !== a.id))} />}
                 </div>
               ))}
-              {shown.length > 0 || candidates.length > 0 ? <h3 className="pn-heading">{t("team.add")}</h3> : null}
+              {shown.length > 0 || candidates.length > 0 ? <h3 className={HEADING}>{t("team.add")}</h3> : null}
               {candidates.length > SEARCH_AT && <SearchField fill label={t("agents.search")} value={query} onChange={setQuery} />}
-              {candidates.length > 0 && shown.length === 0 && <p className="pn-muted">{t("agents.noMatch")}</p>}
+              {candidates.length > 0 && shown.length === 0 && <Text>{t("agents.noMatch")}</Text>}
               {shown.map((a) => (
                 <AriaButton
                   key={a.id}
-                  className="pn-member-open pn-add-row"
+                  className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")}
                   aria-label={a.name}
                   isDisabled={chat.agentIds.length >= CHAT_MEMBERS_MAX}
                   // The first one in also brings the chat its model.
                   onPress={() => void apply([...chat.agentIds, a.id], first ? { model: a.model, unpin: true } : {})}
                 >
                   <AgentFace name={a.name} color={a.color} position={position(a.id)} size={24} />
-                  <span className="pn-stack-tight pn-grow">
-                    <span className="pn-truncate">{a.name}</span>
-                    {a.title && <span className="pn-muted pn-truncate">{a.title}</span>}
+                  <span className={NAMES}>
+                    <span className="min-w-0 truncate">{a.name}</span>
+                    {a.title && <Text as="span" className="min-w-0 truncate">{a.title}</Text>}
                   </span>
-                  <Plus size={14} aria-hidden />
+                  <Plus size={16} aria-hidden />
                 </AriaButton>
               ))}
               {/* Spec 042: a new agent made from here joins this channel (or this chat's project). */}
               <AriaButton
-                className="pn-member-open pn-add-row"
+                className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")}
                 onPress={() => (close(), openNewAgent(chat.projectId ? { kind: "project", id: chat.projectId } : { kind: "chat", id: chatId }))}
               >
-                <span className="pn-grow">{t("newAgent.create")}</span>
-                <Plus size={14} aria-hidden />
+                <span className="min-w-0 flex-1">{t("newAgent.create")}</span>
+                <Plus size={16} aria-hidden />
               </AriaButton>
               <TeamRows chatId={chatId} ctx={ctx} onAdd={(ids, model, spill) => (setOverflow(spill), apply(ids, model ? { model, unpin: first } : {}))} />
-              {overflow > 0 && <p className="pn-muted">{t("teams.overflow", { count: overflow })}</p>}
+              {overflow > 0 && <Text>{t("teams.overflow", { count: overflow })}</Text>}
               {members.length === 0 && candidates.length === 0 && (
-                <p className="pn-muted">
+                <Text>
                   {t("team.noAgents")} {t("team.noAgentsHint")}
-                </p>
+                </Text>
               )}
-              {members.length > 1 && <p className="pn-muted">{t("team.mentionHint")}</p>}
+              {members.length > 1 && <Text>{t("team.mentionHint")}</Text>}
               {action.error && (
-                <p role="alert" className="pn-error">
+                <Text tone="error" role="alert">
                   {action.error}
-                </p>
+                </Text>
               )}
             </>
           )}
@@ -149,20 +154,20 @@ function TeamRows({ ctx, onAdd }: { chatId: string; ctx: ChatContext; onAdd: (id
   if (teams.length === 0) return null
   return (
     <>
-      <h3 className="pn-heading">{t("teams.addTeam")}</h3>
+      <h3 className={HEADING}>{t("teams.addTeam")}</h3>
       {teams.map((team) => {
         const add = withTeam(team.agentIds, reach, chat.agentIds)
         const done = add.added.length === 0
         const nameOf = (id: string) => ctx.agents.find((a) => a.id === id)?.name ?? id
         const model = chat.agentIds.length === 0 ? ctx.agents.find((a) => a.id === add.added[0])?.model : undefined
         return (
-          <AriaButton key={team.id} className="pn-member-open pn-add-row" aria-label={team.name} isDisabled={done} onPress={() => onAdd(add.ids, model, add.overflow)}>
-            <Users size={18} aria-hidden />
-            <span className="pn-stack-tight pn-grow">
-              <span className="pn-truncate">{team.name}</span>
-              <span className="pn-muted pn-truncate">{done ? t("teams.allIn") : t("teams.added", { names: add.added.map(nameOf).join(", ") })}</span>
+          <AriaButton key={team.id} className={cx(MEMBER_OPEN, "w-full data-[hovered]:bg-control")} aria-label={team.name} isDisabled={done} onPress={() => onAdd(add.ids, model, add.overflow)}>
+            <People size={20} aria-hidden />
+            <span className={NAMES}>
+              <span className="min-w-0 truncate">{team.name}</span>
+              <Text as="span" className="min-w-0 truncate">{done ? t("teams.allIn") : t("teams.added", { names: add.added.map(nameOf).join(", ") })}</Text>
             </span>
-            <Plus size={14} aria-hidden />
+            <Plus size={16} aria-hidden />
           </AriaButton>
         )
       })}

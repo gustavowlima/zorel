@@ -2,6 +2,7 @@
 // the content fades with it, and once closed it leaves the page (no hidden tab stops, nothing for a screen reader). With
 // motion off (Settings > Appearance, or the system's reduced motion) it simply appears and goes.
 import { type ReactNode, useEffect, useState } from "react"
+import { cx } from "../cx.ts"
 
 const SLIDE_MS = 220 // a little over --dur, so the exit has finished before the content is removed
 
@@ -25,8 +26,8 @@ export function Collapse({ open, id, className, children }: { open: boolean; id?
   }, [open])
   if (!present && !open) return null
   return (
-    <div id={id} className={`zr-collapse${className ? ` ${className}` : ""}`} data-open={shown && open}>
-      <div className="zr-collapse-inner">{children}</div>
+    <div id={id} className={cx("zr-collapse grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--dur) ease-out data-[open=true]:grid-rows-[1fr] data-[open=true]:opacity-100", className)} data-open={shown && open}>
+      <div className="zr-collapse-inner min-h-0 overflow-hidden">{children}</div>
     </div>
   )
 }

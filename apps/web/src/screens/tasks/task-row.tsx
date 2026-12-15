@@ -1,11 +1,12 @@
 // A task as a row (specs 027 and 030): the assignee's face, the title, "{agent} · # {chat} · {by} · {detail}", the
 // actions, and the live state as a dot and a label; also the group heading both the list and the board use.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Pill } from "@zorel/ui"
-import { Check } from "lucide-react"
-import type { ReactNode } from "react"
+import { AgentFace, Button, cx } from "@zorel/ui"
+import { Check } from "@zorel/icons"
+import type { ComponentProps, ReactNode } from "react"
 import { formatAge } from "@zorel/i18n"
 import { time } from "../agenda/format"
+import { ROW_RULE } from "../row-list"
 import { workChat, type TaskState } from "./rules"
 import type { Agent, ChatStatus, Task } from "./types"
 
@@ -47,31 +48,68 @@ export function meta(task: Task, state: TaskState, crew: Crew, now = Date.now())
   return [agentName(crew.agents, task.agentId), where(task, crew), detail(task, state, crew, now)].filter(Boolean).join(" · ")
 }
 
+/** The colour a state is drawn in (its dot, its name, a board column's head): colour is never the only sign, the name travels with it. */
+export const STATE_TONE: Record<TaskState, string> = {
+  needs: "text-warning",
+  blocked: "text-danger",
+  yours: "text-accent-text",
+  working: "text-accent-text",
+  waiting: "text-fg-muted",
+  queued: "text-fg-dim",
+  done: "text-success"
+}
+
+/** The state's dot takes the text colour; Your turn is a ring so it reads apart from Working, which has a halo. */
+const DOT_LOOK: Partial<Record<TaskState, string>> = {
+  yours: "bg-transparent inset-ring-2 inset-ring-current",
+  working: "ring-3 ring-accent-soft"
+}
+
 export function StateDot({ state }: { state: TaskState }) {
-  return <span className={`task-dot task-dot-${state}`} aria-hidden />
+  return <span className={cx("inline-block size-1.75 flex-none rounded-full bg-current", DOT_LOOK[state])} aria-hidden />
 }
 
 /** The dot and the state's name; a screen reader hears it as a status (colour never carries the meaning alone). */
 function StateMark({ state }: { state: TaskState }) {
   return (
-    <span className={`task-state task-state-${state}`} role="status">
+    <span className={cx("ml-1.5 inline-flex items-center gap-1.5 text-small-sm font-medium whitespace-nowrap", STATE_TONE[state])} role="status">
       <StateDot state={state} />
       {t(`tasks.state.${state}`)}
     </span>
   )
 }
 
+/** The small count after a heading. */
+export function Count({ className, ...props }: ComponentProps<"span">) {
+  return <span {...props} className={cx("inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-hover px-1.25 text-label font-semibold text-fg-muted", className)} />
+}
+
 /** A group's heading: the small caps title, its count in a pill, an optional note after a dot. */
 export function Group({ title, count, note, children }: { title: string; count: number; note?: string; children: ReactNode }) {
   return (
-    <section className="task-group" aria-label={title}>
-      <header className="task-group-head">
-        <span className="task-group-title">{title.toUpperCase()}</span>
-        <Pill>{count}</Pill>
-        {note && <span className="task-group-note">· {note}</span>}
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <header className="flex items-center gap-2 px-1">
+        <span className="text-label font-semibold tracking-[0.04em] text-fg-muted">{title.toUpperCase()}</span>
+        <Count>{count}</Count>
+        {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
       </header>
       {children}
     </section>
+  )
+}
+
+/** A row of the card: one row element with the hairline, the part that opens it (`Main`), its actions. */
+export const ROW = cx("flex min-h-(--row-h) items-center gap-3 pr-3.5 transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none", ROW_RULE)
+
+/** The click target of a row: the face (or mark) and the text. */
+export const ROW_MAIN = "flex min-w-0 flex-1 cursor-default items-center gap-3 self-stretch border-0 bg-transparent py-2.5 pr-0 pl-3.5 text-left text-inherit [font:inherit]"
+
+export function RowText({ title, meta }: { title: string; meta: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate text-body-sm leading-small font-medium">{title}</span>
+      <span className="truncate text-small-sm leading-label text-fg-muted">{meta}</span>
+    </span>
   )
 }
 
@@ -89,15 +127,12 @@ interface RowProps {
 export function TaskRow({ task, state, crew, onOpen, onStart, onDone }: RowProps) {
   const chat = workChat(task)
   return (
-    <li className="task-row" data-testid={`task-row-${task.id}`}>
-      <button type="button" className="task-row-main" onClick={() => onOpen(chat)}>
+    <li className={ROW} data-testid={`task-row-${task.id}`}>
+      <button type="button" className={ROW_MAIN} onClick={() => onOpen(chat)}>
         <Face agents={crew.agents} id={task.agentId} />
-        <span className="task-row-text">
-          <span className="task-row-title">{task.title}</span>
-          <span className="task-row-meta">{meta(task, state, crew)}</span>
-        </span>
+        <RowText title={task.title} meta={meta(task, state, crew)} />
       </button>
-      <span className="task-row-actions">
+      <span className="flex flex-none items-center gap-1.5">
         {state === "needs" && (
           <Button variant="primary" size="xs" onPress={() => onOpen(chat)}>
             {t("tasks.seeRequest")}
@@ -110,7 +145,7 @@ export function TaskRow({ task, state, crew, onOpen, onStart, onDone }: RowProps
             </Button>
             {onDone && (
               <Button variant="ghost" size="xs" className="zr-icon-button" aria-label={t("tasks.markDone")} onPress={() => onDone(task)}>
-                <Check size={16} strokeWidth={1.6} aria-hidden />
+                <Check size={16} aria-hidden />
               </Button>
             )}
           </>

@@ -5,8 +5,8 @@
 // phone: while it shows, the devices are read every 3 s and a new one means the phone got in. Without an address a
 // phone reaches, the dialog says what is missing.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { Check, Laptop, Plus, Smartphone } from "lucide-react"
+import { Button, Dialog, Field, SettingsGroup, Note, SettingRow, cx } from "@zorel/ui"
+import { Check, Laptop, Plus, Smartphone } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../../../engine"
 import { platform } from "../../../platform"
@@ -16,7 +16,8 @@ import { clock, dayMonth, time } from "./format"
 import { expired, isPhone, mine, newDevice, pairFailure, phoneAddress, qrRuns, waiting } from "./rules/phone"
 import { shell } from "./shell"
 import type { DeviceRow, PairingAnswer } from "./types"
-import { Status, useConfirm } from "./ui"
+import { MONO } from "../parts.tsx"
+import { Actions, Column, FieldBlock, Lede, LinkButton, Muted, Status, useConfirm } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
 
 /** How often the devices are read while the QR waits for the phone. */
@@ -29,13 +30,13 @@ function QrTile({ text, faded, overlay }: { text: string; faded: boolean; overla
   const qr = useMemo(() => qrRuns(text), [text])
   if (!qr) return null
   return (
-    <div className={`zb-qr-tile${faded ? " zb-qr-faded" : ""}`} role="img" aria-label={t("phone.qrAlt")} data-testid="phone-qr">
+    <div className={cx("relative size-35 flex-none rounded-card bg-on-accent p-3 [&_svg]:block [&_svg]:size-full", faded && "[&_svg]:opacity-15")} role="img" aria-label={t("phone.qrAlt")} data-testid="phone-qr">
       <svg viewBox={`0 0 ${qr.size} ${qr.size}`} shapeRendering="crispEdges" aria-hidden>
         {qr.runs.map(([x, y, n]) => (
           <rect key={`${x}-${y}`} x={x} y={y} width={n} height={1.02} fill="var(--color-bg-frame)" />
         ))}
       </svg>
-      {overlay && <span className="zb-qr-over">{overlay}</span>}
+      {overlay && <span className="absolute inset-0 flex items-center justify-center text-center text-lead font-semibold text-frame">{overlay}</span>}
     </div>
   )
 }
@@ -100,15 +101,15 @@ export default function Phone() {
           return (
             <SettingRow
               key={d.id}
-              lead={<span className={`zb-tile${isNew ? " zb-tile-new" : ""}`}><Icon size={20} aria-hidden /></span>}
+              lead={<span className={cx("inline-flex size-8.5 flex-none items-center justify-center rounded-item bg-control text-fg-secondary", isNew && "text-accent")}><Icon size={20} aria-hidden /></span>}
               title={d.name}
               hint={deviceHint(d, now)}
               control={
                 d.id === here ? (
-                  <span className="zb-status">{t("phone.thisComputer")}</span>
+                  <span className="inline-flex items-center gap-1.5 text-label">{t("phone.thisComputer")}</span>
                 ) : (
                   <>
-                    <Status tone="ok" icon={<Check size={14} aria-hidden />}>{t("settings.phone.status")}</Status>
+                    <Status tone="ok" icon={<Check size={16} aria-hidden />}>{t("settings.phone.status")}</Status>
                     <Button variant="danger" size="sm" aria-label={t("phone.disconnectName", { name: d.name })} onPress={() => revoke(d)}>
                       {t("phone.disconnect")}
                     </Button>
@@ -124,10 +125,10 @@ export default function Phone() {
   }
 
   return (
-    <div className="zb-section">
-      <p className="zb-hint">{t("phone.intro")}</p>
+    <Column>
+      <Lede>{t("phone.intro")}</Lede>
       {!platform.supports("teamPairing") && <Note>{platformText("needsDevice")}</Note>}
-      {connected && <p className="zb-muted" role="status">{t("phone.connected", { name: connected.name })}</p>}
+      {connected && <Muted className="block" role="status">{t("phone.connected", { name: connected.name })}</Muted>}
       <SettingsGroup
         title={t("phone.devices")}
         action={
@@ -153,7 +154,7 @@ export default function Phone() {
         />
       )}
       {confirm}
-    </div>
+    </Column>
   )
 }
 
@@ -207,17 +208,17 @@ function NewDeviceDialog({ here, local, known, onClose, onJoined }: { here: stri
     if (!pairing) {
       return (
         <form
-          className="zb-field-block"
+          className="flex flex-col gap-1"
           onSubmit={(e) => {
             e.preventDefault()
             void pair()
           }}
         >
           <Field autoFocus label={t("phone.nameLabel")} description={t("phone.nameHint")} placeholder={t("phone.namePlaceholder")} value={name} onChange={setName} />
-          <div className="zb-actions" style={{ justifyContent: "flex-end", marginTop: 16 }}>
+          <Actions className="mt-4 justify-end">
             <Button onPress={onClose}>{t("common.cancel")}</Button>
             <Button type="submit" variant="primary">{t("phone.next")}</Button>
-          </div>
+          </Actions>
         </form>
       )
     }
@@ -225,22 +226,22 @@ function NewDeviceDialog({ here, local, known, onClose, onJoined }: { here: stri
       <>
         {pairing.kind === "noAddress" && <Note>{t("phone.noAddress")}</Note>}
         {pairing.kind === "failed" && (
-          <div className="zb-actions" style={{ justifyContent: "space-between" }}>
-            <span className="zb-muted">{t("phone.failed")}</span>
+          <Actions className="justify-between">
+            <Muted>{t("phone.failed")}</Muted>
             <Button size="sm" onPress={() => void pair()}>{t("common.retry")}</Button>
-          </div>
+          </Actions>
         )}
-        {pairing.kind === "loading" && <div className="zb-qr-load" role="status" aria-label={t("phone.loading")} />}
+        {pairing.kind === "loading" && <div className="size-35 rounded-card bg-control" role="status" aria-label={t("phone.loading")} />}
         {pairing.kind === "ready" && <PairingCard answer={pairing.answer} now={now} typing={typing} onType={() => setTyping(true)} onNew={() => void pair()} />}
-        <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
+        <Actions className="justify-end">
           <Button onPress={onClose}>{t("common.cancel")}</Button>
-        </div>
+        </Actions>
       </>
     )
   }
 
   return (
-    <Dialog title={t("phone.newDevice")} isOpen onClose={onClose} width={560}>
+    <Dialog title={t("phone.newDevice")} isOpen onClose={onClose} size="lg">
       {body()}
     </Dialog>
   )
@@ -251,33 +252,33 @@ function PairingCard({ answer, now, typing, onType, onNew }: { answer: PairingAn
   const validUntil = (answer.expiresAt ?? 0) > 0 && !ended ? t("settings.phone.valid", { time: clock(answer.expiresAt!) }) : undefined
   const steps = [t("phone.step1"), t("settings.phone.step2"), t("phone.step3")]
   return (
-    <div className="zb-field-block" style={{ gap: 16 }}>
-      <div className="zb-qr">
+    <FieldBlock className="gap-4">
+      <div className="flex flex-wrap items-center gap-6">
         {answer.qr && <QrTile text={answer.qr} faded={ended} overlay={ended ? t("phone.expired") : undefined} />}
-        <div className="zb-field-block" style={{ flex: 1, minWidth: 200, gap: 20 }}>
-          <ol className="zb-steps">
+        <FieldBlock className="min-w-50 flex-1 gap-5">
+          <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {steps.map((text, i) => (
-              <li key={i} className="zb-step"><span className="zb-step-n">{i + 1}</span>{text}</li>
+              <li key={i} className="flex items-center gap-3 text-body text-fg-secondary"><span className="inline-flex size-5.5 flex-none items-center justify-center rounded-full bg-control text-small font-semibold text-fg">{i + 1}</span>{text}</li>
             ))}
           </ol>
-          <div className="zb-actions" style={{ justifyContent: "space-between" }}>
-            <span className="zb-muted">{validUntil}</span>
+          <Actions className="justify-between">
+            <Muted>{validUntil}</Muted>
             <Button size="sm" variant={ended ? "primary" : "ghost"} onPress={onNew}>{t("phone.newQr")}</Button>
-          </div>
-        </div>
+          </Actions>
+        </FieldBlock>
       </div>
       {typing ? (
-        <div className="zb-field-block" style={{ borderTop: "1px solid var(--color-border)", paddingTop: 12 }}>
-          <span className="zb-muted">{`${t("phone.address")} · ${phoneAddress(answer) ?? ""}`}</span>
-          <div className="zb-actions">
-            <span className="zb-code">{answer.code}</span>
+        <FieldBlock className="border-t border-border pt-3">
+          <Muted>{`${t("phone.address")} · ${phoneAddress(answer) ?? ""}`}</Muted>
+          <Actions>
+            <span className={cx(MONO, "text-title")}>{answer.code}</span>
             <Button size="sm" variant="ghost" onPress={() => void shell.copy(answer.code)}>{t("people.copyCode")}</Button>
             {answer.link && <Button size="sm" variant="ghost" onPress={() => void shell.copy(answer.link!)}>{t("people.copyInvite")}</Button>}
-          </div>
-        </div>
+          </Actions>
+        </FieldBlock>
       ) : (
-        <button type="button" className="zb-linklike" style={{ alignSelf: "flex-start" }} onClick={onType}>{t("phone.typeInstead")}</button>
+        <LinkButton className="self-start" onClick={onType}>{t("phone.typeInstead")}</LinkButton>
       )}
-    </div>
+    </FieldBlock>
   )
 }

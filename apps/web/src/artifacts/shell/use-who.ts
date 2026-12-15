@@ -3,6 +3,7 @@
 import { useCallback } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
+import { teamOnce } from "./team"
 import { m } from "./messages"
 
 export interface Who {
@@ -13,7 +14,7 @@ export interface Who {
 
 export function useWho() {
   const { state } = useResource(async () => {
-    const [agents, team] = await Promise.all([engine.panels.agents(), engine.panels.team()])
+    const [agents, team] = await Promise.all([engine.panels.agents(), teamOnce()])
     return {
       agents: agents.map((a): Who => ({ id: a.id, name: a.name, color: a.color ?? null })),
       people: team?.members.map((p): Who => ({ id: p.userId, name: p.name, color: null })) ?? []

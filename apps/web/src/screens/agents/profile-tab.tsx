@@ -4,7 +4,7 @@
 // new agent has no limits or colour yet. Zorel's profile is its model only: the engine refuses the rest.
 import { t } from "@zorel/i18n"
 import { AgentFace, Field, Section, Select, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
-import { Check } from "lucide-react"
+import { Check } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
 import { ColorField } from "./color-field.tsx"
@@ -13,7 +13,8 @@ import { FailoverEditor } from "./failover-editor.tsx"
 import { ModelField } from "./model-field.tsx"
 import { DESCRIPTION_MAX, type Draft, INSTRUCTIONS_MAX, NAME_MAX, parseLimit, TITLE_MAX, toggleMember } from "./rules.ts"
 import type { Agent, AgentTeam } from "./types.ts"
-import { refusal } from "./ui.tsx"
+import { Setting, SettingList } from "./setting.tsx"
+import { ErrorText, FormCard, TwoCols, refusal } from "./ui.tsx"
 
 interface ProfileProps {
   agent: Agent | undefined
@@ -69,36 +70,36 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
   )
   const here = teams // any team can hold any teammate (spec 041)
   return (
-    <div className="ag-page" style={{ gap: 24, padding: 0 }}>
-      <Section title={t("agent.identity")} action={agent && !changed ? <span className="ag-saved"><Check size={12} aria-hidden />{t("agent.saved")}</span> : undefined}>
-        <div className="ag-card">
-          <div className="ag-avatar">
+    <div className="flex flex-col gap-6">
+      <Section title={t("agent.identity")} action={agent && !changed ? <span className="inline-flex h-6 items-center gap-1 rounded-control bg-success-soft px-2.5 text-small font-medium text-success"><Check size={16} aria-hidden />{t("agent.saved")}</span> : undefined}>
+        <FormCard>
+          <div className="flex flex-wrap items-center gap-6">
             <AgentFace name={draft.name} color={agent?.color} position={position} size={72} />
             {agent && (
               <ColorField color={agent.color} position={position} onPick={(key) => engine.agents.update(agent.id, { color: key }).then(() => setColorError(null), (e: unknown) => setColorError(refusal(e, t("agent.saveFailed"))))} />
             )}
           </div>
-          {colorError && <p className="ag-error" role="alert">{colorError}</p>}
-          <div className="ag-grid2">
+          {colorError && <ErrorText role="alert">{colorError}</ErrorText>}
+          <TwoCols>
             <Field label={t("agent.name")} value={draft.name} onChange={(name) => set({ name })} maxLength={NAME_MAX} />
             <Field label={t("agent.role")} description={t("agent.titleHint")} placeholder={t("agent.titlePlaceholder")} value={draft.title} onChange={(title) => set({ title })} maxLength={TITLE_MAX} />
-          </div>
+          </TwoCols>
           <Field multiline label={t("agent.description")} description={t("agent.descriptionHint")} placeholder={t("agent.descriptionPlaceholder")} value={draft.description} onChange={(description) => set({ description })} maxLength={DESCRIPTION_MAX} />
           {here.length > 0 && (
-            <div className="ag-section">
-              <div className="ag-label"><span className="ag-setting-title">{t("teams.pick")}</span><span className="ag-setting-hint">{t("teams.pickHint")}</span></div>
-              <div className="ag-settings">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col"><Setting.Title>{t("teams.pick")}</Setting.Title><Setting.Hint>{t("teams.pickHint")}</Setting.Hint></div>
+              <SettingList>
                 {here.map((team) => (
-                  <div key={team.id} className="ag-setting">
+                  <Setting key={team.id}>
                     <Switch isSelected={draft.teams.includes(team.id)} onChange={(on) => set({ teams: toggleMember(draft.teams, team.id, on) })}>
-                      <span className="ag-setting-text"><span className="ag-setting-title">{team.name}</span><span className="ag-setting-hint">@{team.handle}</span></span>
+                      <Setting.Text><Setting.Title>{team.name}</Setting.Title><Setting.Hint>@{team.handle}</Setting.Hint></Setting.Text>
                     </Switch>
-                  </div>
+                  </Setting>
                 ))}
-              </div>
+              </SettingList>
             </div>
           )}
-        </div>
+        </FormCard>
       </Section>
       <Section title={t("agent.instructions")} note={t("agent.roleHint")}>
         <Field multiline label={t("agent.instructions")} value={draft.instructions} onChange={(instructions) => set({ instructions })} maxLength={INSTRUCTIONS_MAX} />
@@ -120,10 +121,10 @@ export function ProfileTab({ agent, position, draft, setDraft, changed, catalog,
       </Section>
       {agent && (
         <Section title={t("agent.limits")}>
-          <div className="ag-card ag-grid2">
+          <FormCard className="grid grid-cols-2 gap-4 max-[640px]:grid-cols-1">
             <LimitField agent={agent} field="monthlyTokens" label={t("agent.monthlyLimit")} hint={t("agent.monthlyLimitHint")} />
             <LimitField agent={agent} field="replyTokens" label={t("agent.replyLimit")} hint={t("agent.replyLimitHint")} />
-          </div>
+          </FormCard>
         </Section>
       )}
     </div>

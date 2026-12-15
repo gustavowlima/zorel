@@ -1,10 +1,9 @@
 // Shows a file by what it is: the content-kind table says the kind, the viewer table says the viewer. Used by the chat's
 // Files panel, the attachment dialog and (later) the artifact shell for the kinds it does not edit.
 import { kindOfFile } from "@zorel/client"
-import { Segmented } from "@zorel/ui"
 import { lazy, Suspense, useMemo, useState } from "react"
-import { Loading } from "../loaded"
-import "./viewers.css"
+import { t } from "@zorel/i18n"
+import { CenterSpinner, Segmented } from "@zorel/ui"
 import { m } from "./messages"
 import { Unsupported } from "./unsupported"
 import { VIEWERS, type ViewerEntry } from "./viewer-registry"
@@ -19,7 +18,7 @@ function Body({ entry, ...props }: ViewerProps & { entry: ViewerEntry }) {
   const View = useMemo(() => ("view" in entry ? entry.view : lazy(entry.load)), [entry, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <ViewerBoundary key={attempt} onRetry={() => setAttempt(attempt + 1)}>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<CenterSpinner label={t("common.loading")} />}>
         <View {...props} />
       </Suspense>
     </ViewerBoundary>
@@ -36,8 +35,8 @@ export function ContentView({ size, ...props }: Props) {
   // A host with an editor and a view that is not the editor: the person picks, the view first.
   if (entry.toggle && editor) {
     return (
-      <div className="vw-toggled">
-        <div className="vw-switch">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex-none px-3 pt-2">
           <Segmented
             label={m("view")}
             value={raw ? "raw" : "view"}

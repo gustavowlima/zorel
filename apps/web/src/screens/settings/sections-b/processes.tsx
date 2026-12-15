@@ -4,7 +4,7 @@
 // agent sessions (Close) and connections (Disconnect), each with its use.
 // Left out: the workspaces' engines group (spec 023), which needs the shell's workspace list.
 import { formatBytes, formatPercent, formatAge, t } from "@zorel/i18n"
-import { Button, Chart, EmptyState, SettingsGroup } from "@zorel/ui"
+import { Button, Chart, EmptyState, SettingsGroup, cx } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -15,6 +15,7 @@ import { Loaded } from "../../../components/loaded"
 import { time } from "./format"
 import { daySamples, HISTORY_EVERY_MS, LIST_EVERY_MS, PART_SERIES, processLines, usageSplit, type LineAction, type OpenTarget, type ProcessLine, webLink } from "./rules/processes"
 import { shell } from "./shell"
+import { Actions, Column, Dot, Group, Muted, Panel, RowHint, RowTitle } from "./ui"
 import type { ChatStatus, ProcessList, UsageSample } from "./types"
 
 /** Calls `reload` every `ms` while mounted. */
@@ -63,7 +64,7 @@ export default function Processes() {
   const projectList = projects.state.kind === "ready" ? projects.state.data : []
 
   return (
-    <div className="zb-section">
+    <Column>
       <Loaded resource={list.state} reload={list.reload}>
         {(l: ProcessList) => {
           const lines = processLines(l, {
@@ -96,27 +97,29 @@ export default function Processes() {
           )
         }}
       </Loaded>
-    </div>
+    </Column>
   )
 }
+
+const PROCESS_NAME = "flex min-w-0 flex-1 flex-col [&>span]:truncate"
 
 /** One process as a line: its name and whose it is (the name opens it when it can be opened), its CPU and memory in fixed columns ("–" without use), and its action. */
 function Line({ line, onOpen, onAct }: { line: ProcessLine; onOpen: (t: OpenTarget) => void; onAct: (a: LineAction) => void }) {
   const name = (
     <>
       <span>{line.title}</span>
-      <span className="zb-row-hint">{line.detail}</span>
+      <RowHint>{line.detail}</RowHint>
     </>
   )
   return (
-    <div className={`zb-process${line.nested ? " zb-process-nested" : ""}`} data-testid={`process-${line.key}`}>
+    <div className={cx("flex items-center gap-3 py-2.5", line.nested && "pl-8")} data-testid={`process-${line.key}`}>
       {line.open ? (
-        <button type="button" className="zb-process-name" onClick={() => onOpen(line.open!)} data-testid={`process-open-${line.key}`}>{name}</button>
+        <button type="button" className={cx(PROCESS_NAME, "cursor-default border-0 bg-transparent p-0 text-left text-inherit [font:inherit]")} onClick={() => onOpen(line.open!)} data-testid={`process-open-${line.key}`}>{name}</button>
       ) : (
-        <div className="zb-process-name">{name}</div>
+        <div className={PROCESS_NAME}>{name}</div>
       )}
-      <span className="zb-process-num" style={{ width: 64 }}>{line.usage ? `${Math.round(line.usage.cpu)}%` : "–"}</span>
-      <span className="zb-process-num" style={{ width: 72 }}>{line.usage ? formatBytes(line.usage.memory) : "–"}</span>
+      <span className="w-16 flex-none text-right text-fg-muted tabular-nums">{line.usage ? `${Math.round(line.usage.cpu)}%` : "–"}</span>
+      <span className="w-18 flex-none text-right text-fg-muted tabular-nums">{line.usage ? formatBytes(line.usage.memory) : "–"}</span>
       <Button variant="ghost" size="sm" onPress={() => onAct(line.action.act)} data-testid={line.action.id}>{line.action.label}</Button>
     </div>
   )
@@ -125,24 +128,20 @@ function Line({ line, onOpen, onAct }: { line: ProcessLine; onOpen: (t: OpenTarg
 /** On top, "Now": one card of three figures (memory, CPU, how many processes run) and the live mark. */
 function Now({ usage, running }: { usage: ProcessList["usage"]; running: number }) {
   const stat = (label: string, value: string, hint: string) => (
-    <div className="zb-stat">
-      <span className="zb-muted">{label}</span>
-      <span className="zb-stat-value">{value}</span>
-      <span className="zb-muted">{hint}</span>
+    <div className="flex flex-1 flex-col">
+      <Muted className="text-body-xs">{label}</Muted>
+      <span className="text-metric leading-7 font-semibold tracking-tight tabular-nums">{value}</span>
+      <Muted className="text-body-xs">{hint}</Muted>
     </div>
   )
   return (
-    <section className="zb-group">
-      <div className="zb-head">
-        <h2 className="zb-title">{t("processes.usage.nowTitle")}</h2>
-        <span className="zb-live"><span className="zb-dot" style={{ background: "var(--color-success)" }} aria-hidden />{t("processes.usage.live")}</span>
-      </div>
-      <div className="zb-panel zb-stats">
+    <Group title={t("processes.usage.nowTitle")} aside={<span className="inline-flex items-center gap-1.5 text-small text-success"><Dot color="var(--color-success)" />{t("processes.usage.live")}</span>}>
+      <Panel className="flex px-4.5 py-3.5 [&>*+*]:border-l [&>*+*]:border-border [&>*+*]:pl-5">
         {stat(t("processes.usage.memory"), formatBytes(usage.memory), t("processes.usage.ofMemory", { total: formatBytes(usage.totalMemory) }))}
         {stat(t("processes.usage.cpu"), `${Math.round(usage.cpu)}%`, t("processes.usage.cores", { count: usage.cores }))}
         {stat(t("processes.usage.processes"), String(running), t("processes.usage.processesHint"))}
-      </div>
-    </section>
+      </Panel>
+    </Group>
   )
 }
 
@@ -151,11 +150,11 @@ function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSamp
   const { points, peak, top } = daySamples(samples, list.usage, Date.now())
   const labels = points.map((p, i) => (i + 1 === points.length ? t("processes.usage.now") : time(p.at)))
   return (
-    <section className="zb-panel zb-field-block" style={{ gap: 12 }}>
-      <div className="zb-actions" style={{ justifyContent: "space-between" }}>
-        <span><span className="zb-row-title">{t("processes.usage.dayTitle")}</span>{" "}<span className="zb-muted">{t("processes.usage.dayEvery")}</span></span>
-        <span className="zb-muted">{t("processes.usage.peak", { value: formatBytes(peak) })}</span>
-      </div>
+    <Panel className="flex flex-col gap-3">
+      <Actions className="justify-between">
+        <span><RowTitle>{t("processes.usage.dayTitle")}</RowTitle>{" "}<Muted>{t("processes.usage.dayEvery")}</Muted></span>
+        <Muted>{t("processes.usage.peak", { value: formatBytes(peak) })}</Muted>
+      </Actions>
       <Chart
         label={t("processes.usage.dayTitle")}
         labels={labels}
@@ -163,8 +162,8 @@ function Day({ list, samples }: { list: ProcessList; samples: readonly UsageSamp
         top={100}
         show={() => ""}
       />
-      {samples.length < 2 && <span className="zb-muted">{t("processes.usage.dayEmpty")}</span>}
-    </section>
+      {samples.length < 2 && <Muted>{t("processes.usage.dayEmpty")}</Muted>}
+    </Panel>
   )
 }
 
@@ -174,22 +173,21 @@ function Split({ usage }: { usage: ProcessList["usage"] }) {
   if (!split) return null
   const color = (id: keyof typeof PART_SERIES) => `var(--color-series-${PART_SERIES[id]})`
   return (
-    <section className="zb-group">
-      <div className="zb-head"><h2 className="zb-title">{t("processes.usage.split")}</h2></div>
-      <div className="zb-panel zb-field-block" style={{ gap: 12 }}>
-        <div className="zb-bar" role="img" aria-label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")}>
+    <Group title={t("processes.usage.split")}>
+      <Panel className="flex flex-col gap-3">
+        <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={split.parts.map((p) => `${t(`processes.usage.parts.${p.id}` as const)} ${formatPercent(p.share)}`).join(", ")}>
           {split.parts.map((p) => <span key={p.id} style={{ flexBasis: `${p.share * 100}%`, background: color(p.id) }} />)}
         </div>
-        <div className="zb-legend">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2 max-[640px]:grid-cols-1">
           {split.parts.map((p) => (
-            <span key={p.id} className="zb-legend-item">
-              <span className="zb-dot" style={{ background: color(p.id) }} aria-hidden />
-              <span style={{ flex: 1 }}>{t(`processes.usage.parts.${p.id}` as const)}</span>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatBytes(p.memory)}</span>
+            <span key={p.id} className="flex items-center gap-2 text-fg-secondary">
+              <Dot color={color(p.id)} />
+              <span className="flex-1">{t(`processes.usage.parts.${p.id}` as const)}</span>
+              <span className="tabular-nums">{formatBytes(p.memory)}</span>
             </span>
           ))}
         </div>
-      </div>
-    </section>
+      </Panel>
+    </Group>
   )
 }

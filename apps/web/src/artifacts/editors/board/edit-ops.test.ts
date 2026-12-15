@@ -1,6 +1,6 @@
-import { applyOps, type Board, emptyBoard } from "@zorel/board-core"
+import { applyOps, type Board, type BoardElement, emptyBoard } from "@zorel/board-core"
 import { expect, test } from "vitest"
-import { boxOf, defaultBox, duplicate, moveElements, removeElements, reparent, setColor, strokeOf } from "./edit-ops"
+import { boxOf, defaultBox, duplicate, editElements, groupElements, moveElements, removeElements, reparent, setColor, strokeOf, ungroupElements, unlockAll } from "./edit-ops"
 
 let n = 0
 const board = (): Board => {
@@ -69,4 +69,39 @@ test("box, default size and strokes", () => {
   const s = strokeOf([{ x: 10, y: 10 }, { x: 11, y: 10 }, { x: 50, y: 40 }], "s", 5)!
   expect(s.points).toEqual([0, 0, 40, 30])
   expect(strokeOf([{ x: 1, y: 1 }], "t", 5)).toBeNull()
+})
+
+const els = (...e: Array<Partial<BoardElement> & { id: string; type: BoardElement["type"] }>): Board => ({ background: "default", elements: e.map((x) => ({ x: 0, y: 0, w: 100, h: 60, rotation: 0, frameId: null, style: { color: "default" }, text: "", ...x })) })
+const ids = (...a: string[]) => new Set(a)
+
+test("restyles only the selected elements, skipping fields a type does not honour and locked elements", () => {
+  const b = els({ id: "n", type: "note" }, { id: "r", type: "rect" }, { id: "l", type: "rect", locked: "all" }, { id: "x", type: "rect" })
+  const out = editElements(b, ids("n", "r", "l"), { color: "blue", strokeWidth: "bold" })
+  expect(out.elements.map((e) => e.style)).toEqual([{ color: "blue" }, { color: "blue", strokeWidth: "bold" }, { color: "default" }, { color: "default" }])
+})
+test("converts a shape and omits the default kind", () => {
+  const b = els({ id: "e", type: "ellipse" })
+  const hex = editElements(b, ids("e"), {}, { shape: "hexagon" }).elements[0]!
+  expect([hex.type, hex.shape]).toEqual(["rect", "hexagon"])
+  const back = editElements({ ...b, elements: [hex] }, ids("e"), {}, { shape: "rect" }).elements[0]!
+  expect(back.shape).toBeUndefined()
+})
+test("sets connector props only on arrows and a note size on notes", () => {
+  const b = els({ id: "a", type: "arrow" }, { id: "n", type: "note" }, { id: "r", type: "rect" })
+  const out = editElements(b, ids("a", "n", "r"), {}, { route: "curved", endHead: "dot", noteSize: "wide" }).elements
+  expect([out[0]!.route, out[0]!.endHead, out[1]!.w, out[1]!.noteSize, out[2]!.route]).toEqual(["curved", "dot", 240, "wide", undefined])
+})
+test("locks, and a locked element can be unlocked but not restyled", () => {
+  const b = els({ id: "r", type: "rect" })
+  const locked = editElements(b, ids("r"), {}, { locked: "all" })
+  expect(editElements(locked, ids("r"), { color: "red" }).elements[0]!.style.color).toBe("default")
+  expect(unlockAll(locked).elements[0]!.locked).toBeUndefined()
+  expect(editElements(locked, ids("r"), {}, { locked: undefined }).elements[0]!.locked).toBeUndefined()
+})
+test("groups two or more shapes, never arrows, and ungroups the whole group", () => {
+  const b = els({ id: "a", type: "rect" }, { id: "b", type: "rect" }, { id: "c", type: "rect" }, { id: "ar", type: "arrow" })
+  expect(groupElements(b, ids("a"), () => "g")).toBe(b)
+  const g = groupElements(b, ids("a", "b", "ar"), () => "g1")
+  expect(g.elements.map((e) => e.groupId)).toEqual(["g1", "g1", undefined, undefined])
+  expect(ungroupElements(g, ids("a")).elements.every((e) => e.groupId === undefined)).toBe(true)
 })

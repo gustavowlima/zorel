@@ -1,17 +1,22 @@
 // The Overview tab: the crew's faces, the project's chats, who belongs (team servers), and the project's name, folder and brief.
 import { EngineError } from "@zorel/client"
 import { formatAge, formatCompact, formatCost, t } from "@zorel/i18n"
-import { AgentFace, Button, Field } from "@zorel/ui"
-import { MessageCircle } from "lucide-react"
+import { AgentFace, Button, Field, cx, buttonStyles } from "@zorel/ui"
+import { CommentIcon } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { People } from "./people"
+import { Block, Body, ErrorText, Muted, Row, Rows } from "./parts"
 import { m } from "./messages"
 import { folderRefusalKey, groupChats, projectCrew, statusKey, TEAM_SHOWN, untitled, usageOf } from "./rules"
 import type { Agent, Chat, ChatStatus, Project } from "./types"
 import type { ProjectData } from "./use-project-data"
+
+// A chat's live state: its dot and the words next to it (a lookup, not a chain).
+const LIVE_DOT: Record<string, string> = { running: "bg-accent", waiting: "bg-warning", failed: "bg-danger" }
+const LIVE_TEXT: Record<string, string> = { running: "text-accent-text", waiting: "text-warning", failed: "text-danger" }
 
 const chatTitle = (chat: Chat) => (untitled(chat.title) ? t("chat.untitled") : chat.title)
 
@@ -32,50 +37,48 @@ export function Overview({ project, data, statuses, onSaved, onMoreAgents }: { p
   const groups = groupChats(chats, statuses)
   const now = Date.now()
   return (
-    <div className="zr-projects-body">
+    <Body>
       {crew.length > 0 && (
-        <section className="zr-projects-block">
-          <h2 className="zr-projects-heading">{t("project.team")}</h2>
-          <p className="zr-projects-muted">{t("project.teamHint")}</p>
-          <div className="zr-projects-chips">
+        <Block title={t("project.team")}>
+          <Muted>{t("project.teamHint")}</Muted>
+          <div className="flex flex-wrap gap-1.5">
             {crew.slice(0, TEAM_SHOWN).map((a) => (
-              <button key={a.id} type="button" className="zr-projects-chip" onClick={() => navigate(`/agents/${a.id}`)}>
+              <button key={a.id} type="button" className="inline-flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-control border-0 bg-control py-0 pr-2.5 pl-1 font-[inherit] text-inherit transition-colors duration-(--dur-fast) hover:bg-control-hover" onClick={() => navigate(`/agents/${a.id}`)}>
                 <AgentFace name={a.name} color={a.color} position={data.agents.indexOf(a)} size={22} />
                 {a.name}
               </button>
             ))}
             {crew.length > TEAM_SHOWN && <Button variant="ghost" size="sm" onPress={onMoreAgents}>{t("project.moreAgents", { count: crew.length - TEAM_SHOWN })}</Button>}
           </div>
-        </section>
+        </Block>
       )}
 
-      <section className="zr-projects-block">
-        <h2 className="zr-projects-heading">{t("project.chats")}</h2>
-        {chats.length === 0 && <div className="zr-card zr-projects-rows"><p className="zr-projects-muted zr-projects-note">{t("project.noChats")} {m("firstBatch")}</p></div>}
+      <Block title={t("project.chats")}>
+        {chats.length === 0 && <Rows><Muted className="px-3 py-2.5">{t("project.noChats")} {m("firstBatch")}</Muted></Rows>}
         {groups.map(({ group, chats: list }) => (
-          <div key={group} className="zr-projects-group">
-            {groups.length > 1 && <h3 className="zr-projects-subheading">{m(group)} <span className="zr-projects-count">{list.length}</span></h3>}
-            <div className="zr-card zr-projects-rows">
+          <div key={group} className="flex flex-col gap-1.5">
+            {groups.length > 1 && <h3 className="m-0 flex items-center gap-1.5 text-small font-medium text-fg-muted">{m(group)} <span className="rounded-tag bg-control px-1.5 text-label tabular-nums">{list.length}</span></h3>}
+            <Rows>
               {list.map((c) => {
                 const status = statuses[c.id]
                 const live = status && status.state !== "idle" ? status : undefined
                 return (
-                  <button key={c.id} type="button" className="zr-projects-chat" aria-label={chatTitle(c)} onClick={() => navigate(`/chat/${c.id}`)}>
-                    {live ? <span className={`zr-projects-live zr-projects-live-${live.state}`} aria-hidden /> : <MessageCircle size={16} aria-hidden className="zr-projects-muted" />}
-                    <span className="zr-projects-grow">{chatTitle(c)}</span>
-                    <span className={live ? `zr-projects-state zr-projects-state-${live.state}` : "zr-projects-muted"}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>
-                  </button>
+                  <Row as="button" key={c.id} type="button" aria-label={chatTitle(c)} onClick={() => navigate(`/chat/${c.id}`)}>
+                    {live ? <span className={cx("m-[3px] size-2.5 flex-none rounded-full", LIVE_DOT[live.state])} aria-hidden /> : <CommentIcon size={16} aria-hidden className="text-fg-muted" />}
+                    <span className="min-w-0 flex-1">{chatTitle(c)}</span>
+                    <span className={live ? LIVE_TEXT[live.state] : "text-fg-muted"}>{live ? statusText(live, data.agents) : formatAge(c.createdAt, now)}</span>
+                  </Row>
                 )
               })}
-            </div>
+            </Rows>
           </div>
         ))}
-      </section>
+      </Block>
 
       <Usage project={project} />
       <People project={project} />
       <About project={project} onSaved={onSaved} />
-    </div>
+    </Body>
   )
 }
 
@@ -85,17 +88,16 @@ function Usage({ project }: { project: Project }) {
   if (state.kind !== "ready") return null
   const use = usageOf(state.data, project.id, Date.now())
   return (
-    <section className="zr-projects-block">
-      <h2 className="zr-projects-heading">{m("usageHead")}</h2>
-      <div className="zr-card zr-projects-rows">
+    <Block title={m("usageHead")}>
+      <Rows>
         {use.turns === 0 ? (
-          <p className="zr-projects-muted zr-projects-note">{m("usageNone")}</p>
+          <Muted className="px-3 py-2.5">{m("usageNone")}</Muted>
         ) : (
-          <p className="zr-projects-note">{[m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")}</p>
+          <p className="m-0 px-3 py-2.5">{[m("usageReplies", { n: use.turns }), m("usageTokens", { n: formatCompact(use.tokens) }), ...(use.cost === null ? [] : [formatCost(use.cost)])].join(" · ")}</p>
         )}
-      </div>
-      <Link to="/usage" className="zr-button zr-button-link zr-size-sm">{m("usageOpen")}</Link>
-    </section>
+      </Rows>
+      <Link to="/usage" className={buttonStyles({ variant: "link", size: "sm" })}>{m("usageOpen")}</Link>
+    </Block>
   )
 }
 
@@ -135,21 +137,20 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
   }
 
   return (
-    <section className="zr-projects-block">
-      <h2 className="zr-projects-heading">{t("project.about")}</h2>
-      <form className="zr-projects-form" onSubmit={(e) => { e.preventDefault(); void save() }}>
+    <Block title={t("project.about")}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Field label={t("project.name")} value={name} onChange={setName} />
         <Field label={t("workspace.folder")} description={t("workspace.folderHint")} placeholder={t("workspace.folderPlaceholder")} value={path} onChange={setPath} />
         <Field label={t("project.brief")} description={t("project.briefHint")} multiline value={brief} onChange={setBrief} />
-        {error && <p className="zr-projects-error" role="alert">{error}</p>}
+        {error && <ErrorText>{error}</ErrorText>}
         {dirty && (
-          <div className="zr-projects-actions">
+          <div className="flex items-center gap-3">
             <Button variant="primary" size="sm" type="submit" isDisabled={saving || name.trim() === ""}>{t("common.save")}</Button>
             <Button variant="ghost" size="sm" onPress={reset}>{t("common.cancel")}</Button>
-            <span className="zr-projects-muted">{t("project.unsaved")}</span>
+            <span className="text-fg-muted">{t("project.unsaved")}</span>
           </div>
         )}
       </form>
-    </section>
+    </Block>
   )
 }

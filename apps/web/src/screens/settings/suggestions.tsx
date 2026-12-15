@@ -4,6 +4,7 @@ import { t } from "@zorel/i18n"
 import { Button, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
+import { SetStack } from "./parts.tsx"
 import { engine } from "../../engine.ts"
 
 export default function Suggestions() {
@@ -31,7 +32,7 @@ export default function Suggestions() {
   }
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       {failed && <Note tone="danger">{t("common.loadFailed")}</Note>}
       <SettingsGroup title={t("suggest.title")}>
         <SettingRow title={t("suggest.settings.toggle")} hint={t("suggest.settings.toggleHint")} control={<Switch aria-label={t("suggest.settings.toggle")} isSelected={on ?? false} isDisabled={on === null && !failed} onChange={set}>{""}</Switch>} />
@@ -44,6 +45,6 @@ export default function Suggestions() {
           control={<Button variant="secondary" size="sm" onPress={() => navigate("/settings/connectors")}>{t("suggest.settings.connectors")}</Button>}
         />
       </SettingsGroup>
-    </div>
+    </SetStack>
   )
 }

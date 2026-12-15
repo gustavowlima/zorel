@@ -2,6 +2,7 @@
 // on the id. A row or column menu first selects what it was opened on (`aim`), so an action only reads the selection.
 import { a1Of, LIMITS, type Format } from "@zorel/sheet-core"
 import { rectOf, wholeCols, wholeRows, type Sel } from "./selection"
+import { toggled, type Flag } from "./style-edits"
 import type { Sheet, Target } from "./use-sheet"
 
 export type Action = (sheet: Sheet, target: Target) => void | Promise<void>
@@ -16,6 +17,8 @@ export function aim(sheet: Sheet, target: Target): Sel {
 }
 
 const rowsOf = (s: Sel) => ({ at: rectOf(s).r1 + 1, count: rectOf(s).r2 - rectOf(s).r1 + 1 })
+/** The rows a row action works on: only the ones the view shows (a hidden row in between is never inserted next to or deleted), last first so indexes stay valid. */
+const shownRows = (sheet: Sheet, s: Sel) => sheet.rows.runs(rectOf(s).r1, rectOf(s).r2).map(([r1, r2]) => ({ at: r1 + 1, count: r2 - r1 + 1 })).reverse()
 const colsOf = (s: Sel) => ({ at: rectOf(s).c1 + 1, count: rectOf(s).c2 - rectOf(s).c1 + 1 })
 const tabRef = (name: string) => `'${name.replaceAll("'", "''")}'`
 
@@ -34,6 +37,9 @@ const sort = (order: "asc" | "desc"): Action => (sheet, target) => {
   sheet.structure([{ op: "sort", range, by: col - r.c1 + 1, order }])
 }
 
+const flag = (f: Flag): Action => (sheet) => sheet.setStyle(toggled(sheet.style, f))
+const align = (al: "left" | "center" | "right"): Action => (sheet) => sheet.setStyle({ al })
+
 const FORMATS: ReadonlyArray<readonly [string, Format]> = [["format-general", "general"], ["format-number", "number"], ["format-currency", "currency"], ["format-percent", "percent"], ["format-date", "date"], ["format-text", "text"]]
 
 export const ACTIONS: Readonly<Record<string, Action>> = {
@@ -41,12 +47,18 @@ export const ACTIONS: Readonly<Record<string, Action>> = {
   cut: (sheet, target) => clipboard.write(sheet.copy(true, rectOf(aim(sheet, target)))),
   paste: async (sheet, target) => sheet.paste(await clipboard.read(), rectOf(aim(sheet, target))),
   clear: (sheet, target) => sheet.clear(rectOf(aim(sheet, target))),
-  "row-above": (sheet, target) => sheet.structure([{ op: "insert_rows", tab: sheet.tab.name, ...rowsOf(aim(sheet, target)) }]),
-  "row-below": (sheet, target) => {
-    const { at, count } = rowsOf(aim(sheet, target))
-    sheet.structure([{ op: "insert_rows", tab: sheet.tab.name, at: at + count, count }])
+  "row-above": (sheet, target) => {
+    const runs = shownRows(sheet, aim(sheet, target))
+    const count = runs.reduce((n, run) => n + run.count, 0)
+    if (count) sheet.structure([{ op: "insert_rows", tab: sheet.tab.name, at: runs.at(-1)!.at, count }])
   },
-  "row-delete": (sheet, target) => sheet.structure([{ op: "delete_rows", tab: sheet.tab.name, ...rowsOf(aim(sheet, target)) }]),
+  "row-below": (sheet, target) => {
+    const runs = shownRows(sheet, aim(sheet, target))
+    const [last] = runs
+    const count = runs.reduce((n, run) => n + run.count, 0)
+    if (last) sheet.structure([{ op: "insert_rows", tab: sheet.tab.name, at: last.at + last.count, count }])
+  },
+  "row-delete": (sheet, target) => sheet.structure(shownRows(sheet, aim(sheet, target)).map((run) => ({ op: "delete_rows" as const, tab: sheet.tab.name, ...run }))),
   "col-left": (sheet, target) => sheet.structure([{ op: "insert_cols", tab: sheet.tab.name, ...colsOf(aim(sheet, target)) }]),
   "col-right": (sheet, target) => {
     const { at, count } = colsOf(aim(sheet, target))
@@ -71,5 +83,19 @@ export const ACTIONS: Readonly<Record<string, Action>> = {
   "freeze-col": (sheet) => sheet.freeze({ rows: sheet.tab.freeze?.rows ?? 0, cols: 1 }),
   unfreeze: (sheet) => sheet.freeze({ rows: 0, cols: 0 }),
   ...Object.fromEntries(FORMATS.map(([id, format]): [string, Action] => [id, (sheet) => sheet.setFormat(format)])),
+  bold: flag("b"),
+  italic: flag("i"),
+  underline: flag("u"),
+  strike: flag("x"),
+  wrap: flag("wr"),
+  "align-left": align("left"),
+  "align-center": align("center"),
+  "align-right": align("right"),
+  "decimals-less": (sheet) => sheet.decimals(-1),
+  "decimals-more": (sheet) => sheet.decimals(1),
+  "clear-format": (sheet) => sheet.clearStyle(),
+  "col-width-reset": (sheet) => sheet.resetWidths(),
+  "filters-clear": (sheet) => sheet.view.clearFilters(),
+  comment: (sheet) => sheet.comment(),
   "ask-agent": () => undefined // the shell opens the chat panel from the selection the editor already reports
 }

@@ -5,7 +5,7 @@ import type { ViewerSource } from "./types"
 
 export function Unsupported({ source, title }: { source: ViewerSource; title: string }) {
   return (
-    <div className="vw-empty">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-8">
       <EmptyState
         scene="terminal"
         title={title}

@@ -1,5 +1,5 @@
-// Every navigation of the router runs inside the browser's View Transitions API, so the screen cross-fades (shell.css,
-// `.sh-screen`). One place instead of `viewTransition` on each of the many links and `navigate` calls. Skipped when the
+// Every navigation of the router runs inside the browser's View Transitions API, so the screen cross-fades (the frame's
+// <main> carries `view-transition-name: screen`). One place instead of `viewTransition` on each of the many links and `navigate` calls. Skipped when the
 // person turned animations off (Settings › Appearance) or the browser has no API: the page then just changes.
 type Navigable = { navigate: (to: never, opts?: { viewTransition?: boolean }) => Promise<void> }
 

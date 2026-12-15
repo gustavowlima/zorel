@@ -8,6 +8,7 @@ import { engine } from "../../engine"
 import { platform } from "../../platform"
 import { useResource } from "../../state/resource"
 import { liveBridgeFor } from "./live-bridge"
+import { teamOnce } from "./team"
 import { m } from "./messages"
 import type { LiveRoom, Presence } from "./types"
 
@@ -16,7 +17,7 @@ export const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCo
 
 /** The local person for awareness: from the team when this engine has one, otherwise a plain "Person". */
 export function useMe(): Pick<Presence, "id" | "name" | "hue"> {
-  const { state } = useResource(() => engine.panels.team(), [])
+  const { state } = useResource(() => teamOnce(), [])
   const team = state.kind === "ready" ? state.data : undefined
   const id = team?.me.id ?? "me"
   const name = team?.members.find((p) => p.userId === id)?.name ?? m("unknownPerson")

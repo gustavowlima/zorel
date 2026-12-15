@@ -1,8 +1,11 @@
 // A reply's frame (prototype): the head is the face, the name (500) and the time (muted) on one line, and the column sits
 // under it, inset by the face and its gap, with a thin line in the agent's colour down its length.
-import { AgentFace, hueColor } from "@zorel/ui"
+import { AgentFace, cx } from "@zorel/ui"
 import { AgentHover } from "./agent-card"
 import type { ReactNode } from "react"
+
+/** The time and the model show only while the pointer or the keyboard is on the reply (`group/row`), always on a screen with no hover. */
+const META = "text-small opacity-0 transition-opacity duration-(--dur-fast) group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100"
 
 export type FaceState = "idle" | "working" | "waiting"
 
@@ -17,24 +20,23 @@ export interface Who {
 
 export function ReplyFrame({ who, time, state = "idle", column, tail }: { who: Who | undefined; time?: string | undefined; state?: FaceState; column: ReactNode; tail?: ReactNode }) {
   return (
-    <div className="chat-reply" data-face={state}>
+    <div className="flex max-w-205 flex-col gap-2" data-face={state}>
       {who ? (
-        <div className="chat-reply-head">
+        <div className="flex items-center gap-2">
           <AgentHover agentId={who.agentId}>
-            <span className="chat-face" data-state={state}>
+            <span className="inline-flex rounded-full data-[state=working]:animate-[chat-breathe_2.4s_ease-in-out_infinite] motion-reduce:animate-none" data-state={state}>
               <AgentFace name={who.name} color={who.color} position={who.position} size={36} working={state === "working"} />
             </span>
-            <span className="chat-reply-name">{who.name}</span>
+            <span className="text-body leading-body font-medium">{who.name}</span>
           </AgentHover>
-          {time ? <span className="chat-reply-time">{time}</span> : null}
-          {who.model ? <span className="chat-reply-model">{who.model}</span> : null}
+          {time ? <span className={cx(META, "text-fg-muted")}>{time}</span> : null}
+          {who.model ? <span className={cx(META, "text-fg-dim")}>{who.model}</span> : null}
         </div>
       ) : null}
-      <div className="chat-reply-body">
-        {who ? <span className="chat-reply-line" style={{ background: hueColor(who.color, who.position) }} aria-hidden /> : null}
-        <div className="chat-reply-column">{column}</div>
+      <div className="relative">
+        <div className="flex min-w-0 flex-col gap-2 pl-11 leading-body text-fg-secondary">{column}</div>
       </div>
-      {tail ? <div className="chat-reply-tail">{tail}</div> : null}
+      {tail ? <div className="flex flex-col gap-2 pl-8.5">{tail}</div> : null}
     </div>
   )
 }
@@ -42,10 +44,10 @@ export function ReplyFrame({ who, time, state = "idle", column, tail }: { who: W
 /** A centred line in the timeline (handoffs, failover moves, an agent's own copy): hairlines either side. */
 export function Separator({ text }: { text: string }) {
   return (
-    <div className="chat-separator" role="separator" aria-label={text}>
-      <span />
-      <p>{text}</p>
-      <span />
+    <div className="flex items-center gap-3 text-fg-muted" role="separator" aria-label={text}>
+      <span className="h-px flex-1 bg-border" />
+      <p className="m-0 max-w-144 text-center">{text}</p>
+      <span className="h-px flex-1 bg-border" />
     </div>
   )
 }

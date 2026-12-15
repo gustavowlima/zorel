@@ -1,11 +1,10 @@
 // The thumbnail slot of a card or row: the server's WebP when the artifact has one (fetched once it scrolls into view,
-// through the platform since the page cannot hold the engine's secret), else an icon of its kind.
-import { artifactThumbPath, type ArtifactKind, type ArtifactMeta } from "@zorel/client"
-import { File, FileImage, FileText, LayoutDashboard, Sheet, type LucideIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+// through the platform since the page cannot hold the engine's secret), else `fallback` (an icon of its kind).
+import { artifactThumbPath, type ArtifactMeta } from "@zorel/client"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { platform } from "../../platform"
+import { KIND_ICON } from "./kind-icons"
 
-const ICON: Readonly<Record<ArtifactKind, LucideIcon>> = { document: FileText, sheet: Sheet, board: LayoutDashboard, image: FileImage, pdf: FileText, html: FileText, diagram: LayoutDashboard, file: File }
 
 /** True once the element has been on screen (always, where the browser cannot tell). */
 function useSeen() {
@@ -20,7 +19,7 @@ function useSeen() {
   return { ref, seen }
 }
 
-export function Thumb({ artifact, width }: { artifact: Pick<ArtifactMeta, "id" | "kind" | "hasThumb" | "currentVersion">; width: 96 | 480 }) {
+export function Thumb({ artifact, width, fallback }: { artifact: Pick<ArtifactMeta, "id" | "kind" | "hasThumb" | "currentVersion">; width: 96 | 480; fallback?: ReactNode }) {
   const { ref, seen } = useSeen()
   const [url, setUrl] = useState<string | undefined>()
   useEffect(() => {
@@ -37,10 +36,10 @@ export function Thumb({ artifact, width }: { artifact: Pick<ArtifactMeta, "id" |
       setUrl(undefined)
     }
   }, [seen, artifact.id, artifact.hasThumb, artifact.currentVersion, width])
-  const Icon = ICON[artifact.kind]
+  const Icon = KIND_ICON[artifact.kind]
   return (
-    <span ref={ref} className="art-thumb">
-      {url ? <img src={url} alt="" className="art-thumb-img" /> : <Icon size={width === 96 ? 16 : 28} strokeWidth={1.4} aria-hidden />}
+    <span ref={ref} className="flex size-full items-center justify-center text-fg-dim">
+      {url ? <img src={url} alt="" className="size-full object-cover object-top" /> : (fallback ?? <Icon size={width === 96 ? 16 : 28} aria-hidden />)}
     </span>
   )
 }

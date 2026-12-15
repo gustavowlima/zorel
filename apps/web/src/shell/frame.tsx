@@ -3,9 +3,10 @@
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
 import { IconButton, Skeleton } from "@zorel/ui"
-import { ChevronLeft } from "lucide-react"
+import { ChevronLeft } from "@zorel/icons"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
+import { ScreenBoundary } from "../components/screen-boundary"
 import { NewAgentHost } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
 import { Palette, type Target } from "./palette"
@@ -14,7 +15,6 @@ import { useShortcut } from "./shortcuts"
 import { Sidebar } from "./sidebar"
 import { ShellProvider } from "./store"
 import { TopBarSlot } from "./top-bar"
-import "./shell.css"
 
 /** Below this window width the sidebar stays folded, whatever was chosen. */
 const NARROW_QUERY = "(max-width: 900px)"
@@ -55,17 +55,19 @@ export function Frame() {
 
   return (
     <ShellProvider>
-      <div className="sh-frame">
+      <div className="flex h-full bg-frame">
         <Sidebar folded={folded} onPalette={() => setPalette(true)} />
-        <div className="sh-main">
-          <div className="sh-strip" data-tauri-drag-region>
+        <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3">
+          {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them. */}
+          <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region>
             <IconButton icon={ChevronLeft} label={t("nav.back")} isDisabled={!canBack} onPress={() => navigate(-1)} />
-            <div ref={setSlot} className="sh-top-slot" data-tauri-drag-region />
+            <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
           </div>
-          <main className="sh-screen">
+          {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}
+          <main className="min-h-0 flex-1 overflow-auto rounded-panel border border-border bg-canvas [view-transition-name:screen] has-[.zr-settings]:overflow-clip">
             <TopBarSlot.Provider value={slot}>
               <Suspense fallback={<div className="zr-skel-page"><Skeleton rows={5} label={t("common.loading")} /></div>}>
-                <Outlet />
+                <ScreenBoundary resetKey={location.pathname}><Outlet /></ScreenBoundary>
               </Suspense>
             </TopBarSlot.Provider>
           </main>

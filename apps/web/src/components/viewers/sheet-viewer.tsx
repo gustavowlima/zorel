@@ -4,16 +4,22 @@ import { SHEET_LIMITS } from "@zorel/client"
 import { colLabel } from "@zorel/sheet-core"
 import { useState } from "react"
 import { VirtualRows } from "../virtual-rows"
-import { Failed, Loading } from "../loaded"
+import { t } from "@zorel/i18n"
+import { CenterSpinner, cx } from "@zorel/ui"
+import { Failed } from "../loaded"
 import { useResource } from "../../state/resource"
 import { m } from "./messages"
 import { Unsupported } from "./unsupported"
 import type { ViewerProps } from "./types"
 
+// A row of the grid: its columns come from the inline template; the cells are hairline boxes, the row and column headers a step brighter.
+const HEADERS = "[&>[role=columnheader]]:bg-control [&>[role=columnheader]]:text-center [&>[role=columnheader]]:text-fg-muted [&>[role=rowheader]]:bg-control [&>[role=rowheader]]:text-center [&>[role=rowheader]]:text-fg-muted"
+const ROW = cx("grid w-max min-w-full border-b border-border [&>span]:truncate [&>span]:border-r [&>span]:border-border [&>span]:px-2 [&>span]:py-1", HEADERS)
+
 export default function SheetViewer({ source }: ViewerProps) {
   const { state, reload } = useResource(async () => (source.sheet ? await source.sheet() : null))
   const [at, setAt] = useState(0)
-  if (state.kind === "loading") return <Loading />
+  if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
   if (state.kind === "failed") return <Failed onRetry={reload} />
   if (!state.data) return <Unsupported source={source} title={m("cantShow")} />
   const { tabs, truncatedTabs } = state.data
@@ -27,11 +33,11 @@ export default function SheetViewer({ source }: ViewerProps) {
     truncatedTabs ? m("truncatedTabs", { tabs: SHEET_LIMITS.tabs }) : ""
   ].filter(Boolean)
   return (
-    <div className="vw-sheet">
+    <div className="flex min-h-0 flex-1 flex-col">
       {tabs.length > 1 && (
-        <div className="vw-sheet-tabs" role="tablist" aria-label={m("sheetTabs")}>
+        <div className="flex flex-none gap-1 overflow-x-auto border-b border-border px-2 py-1.5" role="tablist" aria-label={m("sheetTabs")}>
           {tabs.map((t, i) => (
-            <button key={t.name} type="button" role="tab" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
+            <button key={t.name} type="button" role="tab" className="h-(--control-h-sm) rounded-control-sm bg-transparent px-3 text-body-xs text-fg-muted font-[family-name:inherit] aria-selected:bg-control aria-selected:text-fg" aria-selected={i === at} data-selected={i === at || undefined} onClick={() => setAt(i)}>
               {t.name}
             </button>
           ))}
@@ -40,8 +46,8 @@ export default function SheetViewer({ source }: ViewerProps) {
       {tab.rows.length === 0 ? (
         <Unsupported source={source} title={m("emptySheet")} />
       ) : (
-        <div className="vw-grid" role="grid" aria-label={m("grid", { name: tab.name })} aria-rowcount={tab.rows.length + 1} aria-colcount={cols + 1} tabIndex={0}>
-          <div className="vw-row vw-head" role="row" style={template}>
+        <div className="min-h-0 flex-1 overflow-auto text-small" role="grid" aria-label={m("grid", { name: tab.name })} aria-rowcount={tab.rows.length + 1} aria-colcount={cols + 1} tabIndex={0}>
+          <div className={cx(ROW, "sticky top-0 z-1")} role="row" style={template}>
             <span role="columnheader" />
             {Array.from({ length: cols }, (_, c) => (
               <span key={c} role="columnheader">{colLabel(c)}</span>
@@ -54,7 +60,7 @@ export default function SheetViewer({ source }: ViewerProps) {
             estimate={28}
             rowRole="none"
             render={(row, i) => (
-              <div className="vw-row" role="row" style={template}>
+              <div className={ROW} role="row" style={template}>
                 <span role="rowheader">{i + 1}</span>
                 {Array.from({ length: cols }, (_, c) => (
                   <span key={c} role="gridcell">{row[c] ?? ""}</span>
@@ -64,7 +70,7 @@ export default function SheetViewer({ source }: ViewerProps) {
           />
         </div>
       )}
-      {cut.length > 0 && <p className="vw-cut" role="status">{cut.join(" · ")}</p>}
+      {cut.length > 0 && <p className="m-0 flex-none border-t border-border px-3 py-1.5 text-small text-fg-muted" role="status">{cut.join(" · ")}</p>}
     </div>
   )
 }

@@ -1,0 +1,10 @@
+/* The dock card and what it does to the @zorel/ui toolbar inside it. Kept as css because the board editor builds its own `.fdock` card (selection-bar.tsx)
+   and styles around it by these names, and because these rules reach into the toolbar's own markup (`.zr-toolbar`, `.zr-tool`). */
+.fdock { pointer-events: auto; min-width: 0; max-width: calc(100% - 24px); padding: 4px; box-sizing: border-box; background: var(--color-bg-float); border: 1px solid var(--color-border-strong); border-radius: var(--radius-menu); box-shadow: var(--shadow-float); }
+.fdock .zr-toolbar { padding: 0; flex-wrap: nowrap; }
+.fdock .zr-tool-sep { flex: none; }
+.fdock .zr-tool { flex: none; }
+.fdock-menu { gap: 4px; padding: 0 6px; }
+.fdock-menu[aria-expanded="true"] { background: var(--color-bg-hover); }
+/* Narrow editor or side panel: tools keep their icons; a dropdown keeps its value text, and so does a button marked `keepText` (a zoom value). */
+.fdock[data-compact] .zr-tool:not(.fdock-menu):not(.fdock-keep) > span { display: none; }

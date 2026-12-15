@@ -2,14 +2,15 @@
 // and a closed block renders once; only the open tail is read again as the reply grows. Agent mentions are chips, a link
 // to a task (`#/chat/<id>`) is a chip that opens it, an image shows its alt text (never its source), a code block names
 // its language and copies its text.
-import { hueColor } from "@zorel/ui"
+import { cx, hueColor } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Check, Copy, PanelRight } from "lucide-react"
+import { Check, Copy, PanelRight } from "@zorel/icons"
 import { Children, createContext, isValidElement, memo, useContext, useState, type CSSProperties, type ReactNode } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { definitions, endsInFence, splitBlocks } from "./model/blocks"
 import { taskName } from "./model/labels"
+import { BARE, MONO } from "./rows/parts"
 
 interface MentionPerson {
   id: string
@@ -29,6 +30,20 @@ export interface MarkdownEnv {
 const Env = createContext<MarkdownEnv | undefined>(undefined)
 export const MarkdownProvider = Env.Provider
 
+/** A mention or a task link: a round chip. A mention is the agent's own colour (--hue): its tint on a wash of it. */
+const CHIP = cx(BARE, "inline-flex items-center rounded-full px-2")
+const MENTION_CHIP = cx(
+  CHIP,
+  "bg-[color-mix(in_srgb,var(--hue)_16%,transparent)] text-[color-mix(in_srgb,var(--hue)_70%,white)]",
+  "supports-[color:oklch(from_red_l_c_h)]:text-[oklch(from_var(--hue)_calc(l_+_(1_-_l)_*_.28)_c_h)]"
+)
+const TASK_CHIP = cx(CHIP, "gap-1.25 bg-accent-soft text-accent-text")
+/** What the reply's elements look like (the Markdown renders them, so their classes live here, not in a stylesheet). */
+const HEADING = "m-0 text-lead leading-lead font-semibold"
+const SMALL_HEADING = "m-0 font-semibold"
+const CELL = "border border-border px-2.5 py-1 text-left"
+const TAG_CLASS: Partial<Record<InlineTag, string>> = { p: "m-0", h1: HEADING, h2: HEADING, h3: HEADING, h4: SMALL_HEADING, h5: SMALL_HEADING, h6: SMALL_HEADING, td: CELL, th: CELL }
+
 const MENTION = /(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu
 const SAFE_LINK = /^(https?:|mailto:)/i
 
@@ -37,7 +52,7 @@ export const copyText = (text: string): Promise<void> => navigator.clipboard.wri
 function Mention({ person }: { person: MentionPerson }) {
   const env = useContext(Env)
   return (
-    <button type="button" className="chat-mention" style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
+    <button type="button" className={MENTION_CHIP} style={{ "--hue": hueColor(person.color, person.position) } as CSSProperties} onClick={() => env?.openAgent(person.id)}>
       @{person.name}
     </button>
   )
@@ -60,9 +75,11 @@ function withMentions(children: ReactNode, env: MarkdownEnv | undefined): ReactN
   })
 }
 
-function Inline({ tag: Tag, children, ...rest }: { tag: "p" | "li" | "td" | "th" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "strong" | "em"; children?: ReactNode }) {
+type InlineTag = "p" | "li" | "td" | "th" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "strong" | "em"
+
+function Inline({ tag: Tag, children, ...rest }: { tag: InlineTag; children?: ReactNode }) {
   const env = useContext(Env)
-  return <Tag {...rest}>{withMentions(children, env)}</Tag>
+  return <Tag {...rest} className={TAG_CLASS[Tag]}>{withMentions(children, env)}</Tag>
 }
 
 function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
@@ -71,8 +88,8 @@ function Link({ href, children }: { href?: string | undefined; children?: ReactN
   if (task) {
     const title = env?.titles.get(task)
     return (
-      <button type="button" className="chat-task-chip" onClick={() => env?.openTask(task)}>
-        <PanelRight size={13} strokeWidth={1.6} aria-hidden />
+      <button type="button" className={TASK_CHIP} onClick={() => env?.openTask(task)}>
+        <PanelRight size={16} aria-hidden />
         {title ? t("task.openNamed", { title: taskName(title) }) : children}
       </button>
     )
@@ -102,15 +119,15 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       (error: unknown) => console.error("copy failed", error)
     )
   return (
-    <div className="chat-code">
-      <div className="chat-code-head">
+    <div className="overflow-hidden rounded-block bg-code">
+      <div className="flex min-h-(--control-h-xs) items-center justify-between pt-1 pr-2 pl-3 text-small text-fg-dim">
         <span>{language ?? ""}</span>
-        <button type="button" className="chat-code-copy" onClick={copy} aria-label={copied ? t("common.copied") : t("common.copy")}>
-          {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
+        <button type="button" className={cx(BARE, "inline-flex rounded-control-sm p-1 text-fg-muted hover:bg-hover hover:text-fg")} onClick={copy} aria-label={copied ? t("common.copied") : t("common.copy")}>
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
         </button>
       </div>
       {/* Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design). */}
-      <pre tabIndex={0} role="region" aria-label={t("common.codeRegion")}>{children}</pre>
+      <pre className={cx("m-0 overflow-x-auto px-3 pt-1.5 pb-2.5 text-small leading-small", MONO)} tabIndex={0} role="region" aria-label={t("common.codeRegion")}>{children}</pre>
     </div>
   )
 }
@@ -130,11 +147,14 @@ const components: Components = {
   strong: inline("strong"),
   em: inline("em"),
   a: Link,
+  ul: ({ children }) => <ul className="m-0 pl-5.5">{children}</ul>,
+  ol: ({ children }) => <ol className="m-0 pl-5.5">{children}</ol>,
+  blockquote: ({ children }) => <blockquote className="m-0 border-l-2 border-border-strong pl-3 text-fg-secondary">{children}</blockquote>,
   pre: CodeBlock,
   img: ({ alt }) => <span>{alt}</span>,
   table: ({ children }) => (
-    <div className="chat-table" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
-      <table>{children}</table>
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
+      <table className="border-collapse">{children}</table>
     </div>
   )
 }
@@ -149,14 +169,19 @@ const Block = memo(function Block({ text, defs }: { text: string; defs: string }
   )
 })
 
+// The text of a reply. Inline code is the one element the components below do not own (a block's code sits in its <pre>).
+const MD = cx("flex min-w-0 flex-col gap-2 wrap-anywhere", "[&_:not(pre)>code]:rounded-tag [&_:not(pre)>code]:bg-code [&_:not(pre)>code]:px-1.25 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-[0.92em]", "[&_:not(pre)>code]:[font-family:var(--font-mono,ui-monospace,monospace)]")
+/** A reply's text sits in a bubble (a column child of the reply, not inside a card). */
+const BUBBLE = "max-w-190 self-start rounded-bubble rounded-tl-[4px] bg-control px-3.5 py-2.5 text-fg"
+
 /** Markdown text. `streaming`: the text still grows (only its last block is read again). */
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, bubble = false }: { text: string; bubble?: boolean }) {
   const { closed, open } = splitBlocks(text)
   // Definitions usually come last, in the tail, so every block sees them all. The string changes only while a definition
   // line is being written: just then the closed blocks render again, otherwise they stay memoized.
   const defs = definitions([...closed, open])
   return (
-    <div className="chat-md">
+    <div className={cx(MD, bubble && BUBBLE)}>
       {closed.map((block, i) => (
         <Block key={i} text={block} defs={defs} />
       ))}

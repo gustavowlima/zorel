@@ -5,13 +5,31 @@
 // belongs to the settings slice and is not offered here yet.
 import { formatAge, t, type MessageKey } from "@zorel/i18n"
 import { Dialog } from "@zorel/ui"
-import { AlarmClock, Bell, Brain, Calendar, ChartColumn, FileText, Folder, House, Layers, ListChecks, MessageCircle, Orbit, PanelLeftClose, Plus, Search, Settings } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import {
+  Clock,
+  Bell,
+  Brain,
+  Calendar,
+  Chart,
+  DocumentIcon,
+  Folder,
+  House,
+  Layers,
+  ListCheck,
+  CommentIcon,
+  Agent,
+  PanelLeft,
+  Plus,
+  Search,
+  Sliders,
+  type ZIcon
+} from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { engine } from "../engine"
 import { chatTitle } from "./labels"
 import { newAgentHref } from "../screens/agents/new-agent/new-agent-host"
 import { paths } from "./navigation"
+import { RowDetail, RowText, RowTitle } from "./row-parts"
 import { holds, query, SEARCH_PAUSE_MS, searchesMessages } from "./rules"
 import { useShell } from "./store"
 
@@ -20,31 +38,31 @@ export type Target = { go: string } | { toggleSidebar: true }
 interface Entry {
   label: string
   hint?: string
-  icon: LucideIcon
+  icon: ZIcon
   target: Target
   keywords: string
 }
 
-const entry = (label: string, icon: LucideIcon, target: Target, extra = ""): Entry => ({ label, icon, target, keywords: `${label} ${extra}` })
+const entry = (label: string, icon: ZIcon, target: Target, extra = ""): Entry => ({ label, icon, target, keywords: `${label} ${extra}` })
 
 /** The places the palette can go to, in their order. */
 function placeEntries(): Entry[] {
-  const place = (key: MessageKey, icon: LucideIcon, target: Target, extra?: MessageKey) => entry(t(key), icon, target, extra ? t(extra) : "")
+  const place = (key: MessageKey, icon: ZIcon, target: Target, extra?: MessageKey) => entry(t(key), icon, target, extra ? t(extra) : "")
   return [
     place("nav.homeScreen", House, { go: paths.home() }),
-    place("nav.tasks", ListChecks, { go: "/tasks" }),
+    place("nav.tasks", ListCheck, { go: "/tasks" }),
     place("nav.agenda", Calendar, { go: "/agenda" }),
     place("nav.notifications", Bell, { go: paths.inbox }),
-    place("nav.agents", Orbit, { go: paths.agents }),
+    place("nav.agents", Agent, { go: paths.agents }),
     place("nav.newAgent", Plus, { go: newAgentHref() }),
-    place("nav.routines", AlarmClock, { go: "/routines" }),
+    place("nav.routines", Clock, { go: "/routines" }),
     place("nav.memory", Brain, { go: "/memory" }, "nav.knowledge"),
-    place("nav.pages", FileText, { go: "/memory/pages" }, "nav.knowledge"),
+    place("nav.pages", DocumentIcon, { go: "/memory/pages" }, "nav.knowledge"),
     place("nav.skills", Layers, { go: `${paths.settings}/skills` }),
-    place("nav.usage", ChartColumn, { go: paths.usage }),
-    place("nav.settings", Settings, { go: paths.settings }),
+    place("nav.usage", Chart, { go: paths.usage }),
+    place("nav.settings", Sliders, { go: paths.settings }),
     place("nav.newChat", Plus, { go: paths.home() }),
-    place("palette.toggleSidebar", PanelLeftClose, { toggleSidebar: true })
+    place("palette.toggleSidebar", PanelLeft, { toggleSidebar: true })
   ]
 }
 
@@ -79,13 +97,13 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
   const groups = useMemo(() => {
     const has = (text: string) => holds(text, q)
     const typedOnly = q !== ""
-    const chatEntries = !typedOnly ? [] : chats.filter((c) => !c.parentId && has(chatTitle(c))).slice(0, 8).map((c) => ({ ...entry(chatTitle(c), MessageCircle, { go: paths.chat(c.id) }), hint: formatAge(c.lastAt ?? c.createdAt) }))
+    const chatEntries = !typedOnly ? [] : chats.filter((c) => !c.parentId && has(chatTitle(c))).slice(0, 8).map((c) => ({ ...entry(chatTitle(c), CommentIcon, { go: paths.chat(c.id) }), hint: formatAge(c.lastAt ?? c.createdAt) }))
     const messages = hits.map((h) => {
       const chat = chats.find((c) => c.id === h.chatId)
       return { ...entry(h.snippet, Search, { go: paths.chat(h.chatId, h.messageId) }), hint: `${chat ? chatTitle(chat) : ""} · ${formatAge(h.at)}` }
     })
     const projectEntries = !typedOnly ? [] : projects.filter((p) => has(p.name)).slice(0, 5).map((p) => entry(p.name, Folder, { go: paths.home(p.id) }))
-    const agentEntries = !typedOnly ? [] : agents.filter((a) => has(a.name) || has(a.title)).slice(0, 5).map((a) => ({ ...entry(a.name, Orbit, { go: paths.agent(a.id) }), hint: a.title || undefined }))
+    const agentEntries = !typedOnly ? [] : agents.filter((a) => has(a.name) || has(a.title)).slice(0, 5).map((a) => ({ ...entry(a.name, Agent, { go: paths.agent(a.id) }), hint: a.title || undefined }))
     const places = placeEntries().filter((e) => has(e.keywords))
     return ([
       [t("nav.chats"), chatEntries],
@@ -115,7 +133,7 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
   let index = -1
   return (
     <Dialog title={t("palette.label")} isOpen onClose={onClose} width={576}>
-      <div className="sh-palette">
+      <div className="flex flex-col gap-2">
         <input
           autoFocus
           role="combobox"
@@ -129,21 +147,21 @@ export function Palette({ onClose, onPick }: { onClose: () => void; onPick: (tar
           onChange={(e) => (setTyped(e.target.value), setSelected(0))}
           onKeyDown={onKeyDown}
         />
-        <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="sh-palette-list">
-          {flat.length === 0 && <p className="sh-empty">{t("palette.empty")}</p>}
+        <div id="palette-list" role="listbox" aria-label={t("palette.label")} ref={list} className="max-h-90 overflow-y-auto">
+          {flat.length === 0 && <p className="m-0 px-3 py-1 text-body-xs text-fg-muted">{t("palette.empty")}</p>}
           {groups.map(([title, items]) => (
             <div key={title} role="group" aria-label={title}>
-              <div className="sh-palette-group" aria-hidden>{title}</div>
+              <div className="px-2.5 pt-2 pb-1 text-label text-fg-muted" aria-hidden>{title}</div>
               {items.map((e) => {
                 const at = ++index
                 const Icon = e.icon
                 return (
-                  <div key={`${title}-${at}`} id={`palette-option-${at}`} role="option" aria-selected={at === selected} className="sh-palette-row" onMouseMove={() => setSelected(at)} onClick={() => confirm(at)}>
-                    <Icon size={18} aria-hidden />
-                    <span className="sh-palette-text">
-                      <span className="sh-row-title">{e.label}</span>
-                      {e.hint && <span className="sh-row-detail">{e.hint}</span>}
-                    </span>
+                  <div key={`${title}-${at}`} id={`palette-option-${at}`} role="option" aria-selected={at === selected} className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-item px-2.5 py-1.5 text-fg-secondary aria-selected:bg-control aria-selected:text-fg" onMouseMove={() => setSelected(at)} onClick={() => confirm(at)}>
+                    <Icon size={20} aria-hidden />
+                    <RowText>
+                      <RowTitle>{e.label}</RowTitle>
+                      {e.hint && <RowDetail>{e.hint}</RowDetail>}
+                    </RowText>
                   </div>
                 )
               })}

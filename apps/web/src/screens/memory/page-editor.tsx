@@ -7,7 +7,7 @@ import { t } from "@zorel/i18n"
 import { Button, IconButton } from "@zorel/ui"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import type { Editor } from "@tiptap/core"
-import { Bold, Code, Code2, Heading1, Heading2, Heading3, Italic, Link as LinkIcon, List, ListOrdered, Quote } from "lucide-react"
+import { Bold, Code, Heading1, Heading2, Heading3, Italic, Link, List, ListOrdered, Quote } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { clipboardTextParser, clipboardTextSerializer, markdownOf, treeOf } from "./editor"
 import { extensions } from "./extensions"
@@ -62,7 +62,7 @@ const TOOLS = [
   { id: "bullets", icon: List, label: "pages.tool.bullets", active: (e: Editor) => e.isActive("bulletList"), run: (e: Editor) => e.chain().focus().toggleBulletList().run() },
   { id: "numbers", icon: ListOrdered, label: "pages.tool.numbers", active: (e: Editor) => e.isActive("orderedList"), run: (e: Editor) => e.chain().focus().toggleOrderedList().run() },
   { id: "quote", icon: Quote, label: "pages.tool.quote", active: (e: Editor) => e.isActive("blockquote"), run: (e: Editor) => e.chain().focus().toggleBlockquote().run() },
-  { id: "codeBlock", icon: Code2, label: "pages.tool.codeBlock", active: (e: Editor) => e.isActive("codeBlock"), run: (e: Editor) => e.chain().focus().toggleCodeBlock().run() }
+  { id: "codeBlock", icon: Code, label: "pages.tool.codeBlock", active: (e: Editor) => e.isActive("codeBlock"), run: (e: Editor) => e.chain().focus().toggleCodeBlock().run() }
 ] as const
 
 function Toolbar({ editor }: { editor: Editor }) {
@@ -86,7 +86,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       {TOOLS.map((tool) => (
         <IconButton key={tool.id} icon={tool.icon} label={t(tool.label)} aria-pressed={pressed[tool.id]} onPress={() => tool.run(editor)} />
       ))}
-      <IconButton icon={LinkIcon} label={t("pages.tool.link")} aria-pressed={pressed.link} onPress={openLink} />
+      <IconButton icon={Link} label={t("pages.tool.link")} aria-pressed={pressed.link} onPress={openLink} />
       {linking && (
         <form
           className="mem-link-form"

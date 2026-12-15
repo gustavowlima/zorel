@@ -5,7 +5,7 @@
 // a receipt with Undo.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, EmptyState, Page, Segmented } from "@zorel/ui"
-import { ChevronDown, Clock, Plus, Trash2 } from "lucide-react"
+import { ChevronDown, Clock, Plus, Trash } from "@zorel/icons"
 import { useMemo, useState } from "react"
 import { Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover } from "react-aria-components"
 import { VirtualRows } from "../../components/virtual-rows"
@@ -172,7 +172,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
       {onForgotten && groups.length > 0 && <p className="mem-meta mem-foot">{t("memory.forgottenHint")}</p>}
       {!onForgotten && forgotten > 0 && (
         <Button variant="ghost" size="sm" className="mem-foot-link" onPress={() => openTab("forgotten")}>
-          <Trash2 size={14} aria-hidden />
+          <Trash size={16} aria-hidden />
           {t("memory.forgotten.link", { count: forgotten })}
         </Button>
       )}
@@ -232,7 +232,7 @@ function OwnerFilter({ tab, facts, onPick }: { tab: string; facts: readonly Memo
     <MenuTrigger>
       <Button size="sm" variant={filter ? "primary" : "secondary"} className="mem-owner-filter" aria-label={t("memory.owners")}>
         {filter ? ownerName(filter, owners) : t("memory.owners")}
-        <ChevronDown size={14} aria-hidden />
+        <ChevronDown size={16} aria-hidden />
       </Button>
       <Popover className="zr-popover" placement="bottom start">
         <Menu className="zr-menu" selectionMode="single" selectedKeys={[filter ?? "all"]} onAction={(key) => onPick(String(key))}>

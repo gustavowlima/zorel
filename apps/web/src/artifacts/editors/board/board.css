@@ -1,11 +1,31 @@
-/* Board editor: layout only; colours are tokens and the canvas reads the same tokens through palette.ts. */
-.brd { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; height: 100%; }
-.brd-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.brd-host { position: absolute; inset: 0; background: var(--color-bg-canvas); touch-action: none; outline: none; user-select: none; }
-.brd-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); background: var(--color-bg-float); border: 1px solid var(--color-border-strong); border-radius: var(--radius-card, 12px); }
-.brd-edit { position: absolute; box-sizing: border-box; resize: none; padding: 8px; font: inherit; line-height: 1.3; color: var(--color-text); background: var(--color-bg-raised); border: 2px solid var(--color-accent); border-radius: 6px; outline: none; }
-.brd-edit-center { text-align: center; }
-.brd-edit-left { text-align: left; }
-.brd-diff { display: flex; flex-direction: column; gap: 12px; padding: 16px; height: 100%; min-height: 0; }
-.brd-diff-note { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }
-.brd-diff-img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: var(--color-bg-canvas); border-radius: 8px; }
+/* What utilities on the board's own elements cannot reach: rules that restyle the shared dock's markup (.fdock, .zr-tool, the zoom card, the
+   container-query placement of the zoom card) and the shapes button's pressed look (:has on the library's tool button), plus a keyframe.
+   Everything else on the board is Tailwind in the components. */
+/* Not enough room beside the tool bar: the zoom card rides one row above it. */
+@container (max-width: 1000px) { .brd-stage .fdock-slot[data-place="end"] { bottom: 64px; } }
+/* ...and above the tool-options bar while that is open. */
+@container (max-width: 1000px) { .brd-stage:has(.brd-opts) .fdock-slot[data-place="end"] { bottom: 120px; } }
+.brd-selbar .zr-toolbar, .brd-opts-card .zr-toolbar { gap: 2px; }
+.brd-opts-card .zr-toolbar { align-items: center; }
+@keyframes brd-opts-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* The board's bars are a little larger than the other editors': the canvas is the main surface. */
+.brd-stage .fdock-slot:not([data-place="end"]) .fdock:not(.brd-selbar):not(.brd-opts-card) .zr-tool { min-width: 40px; height: 40px; }
+.brd-stage .fdock-slot:not([data-place="end"]) .fdock:not(.brd-selbar):not(.brd-opts-card) .zr-tool svg { width: 20px; height: 20px; }
+/* The zoom card stays compact: it is a readout, not a tool bar. */
+.brd-stage .fdock-slot[data-place="end"] .fdock { padding: 2px; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool { min-width: 26px; height: 26px; padding: 0 6px; font-size: 12px; }
+.brd-stage .fdock-slot[data-place="end"] .zr-tool svg { width: 14px; height: 14px; }
+
+/* The shapes entry of the options bar: the tool button and its arrow read as one control. */
+.brd-shapes-anchor { display: inline-flex; align-items: center; border-radius: var(--radius-item); cursor: default; }
+.brd-shapes-anchor:hover { background: var(--color-bg-hover); }
+.brd-shapes-anchor:has(.zr-tool[aria-pressed="true"]) { background: var(--color-accent-soft); color: var(--color-accent-text); }
+.brd-shapes-anchor .zr-tool, .brd-shapes-anchor .zr-tool:hover:not(:disabled), .brd-shapes-anchor .zr-tool[aria-pressed="true"] { background: none; }
+.brd-shapes-anchor:has(.zr-tool[aria-pressed="true"]) .brd-shapes-chev { color: inherit; }
+.brd-shapes-anchor .zr-tool { padding-right: 2px; }
+.brd-shapes-anchor .zr-tool svg { width: 18px; height: 18px; }
+.brd-shapes-chev { margin: 0 6px 0 2px; color: var(--color-text-muted); }
+/* The grid of every shape kind: bigger cells than a tool bar's. */
+.brd-shapes-grid .zr-tool { width: 100%; height: 44px; }
+.brd-shapes-grid .zr-tool svg { width: 22px; height: 22px; }

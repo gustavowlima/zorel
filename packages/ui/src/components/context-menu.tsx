@@ -1,98 +1,67 @@
 import type { MenuEntry } from "@zorel/contracts/artifacts"
+import { type FloatingAnchor, FloatingPanel } from "./floating-panel.tsx"
+import { MenuList } from "./menu-list.tsx"
+import { MenuRow } from "./menu-row.tsx"
+import { MenuSection } from "./menu-section.tsx"
+import { MenuSeparator } from "./menu-separator.tsx"
+import { useListNavigation } from "./use-list-navigation.ts"
+import { useEffect, useRef, useState } from "react"
+import type { Placement } from "@floating-ui/dom"
+import type { ZIcon } from "@zorel/icons"
 
 /** The menu's entries as data (the contract's `MenuEntry`; `Menu` has its own simpler `MenuEntry`). */
 export type ContextEntry = MenuEntry
-import { useEffect, useRef, type ReactNode } from "react"
-
-/** A row of a context menu: a button that is the menu item. Arrow keys are handled by the list around it. */
-export function MenuItem({ children, shortcut, danger, disabled, onPress }: { children: ReactNode; shortcut?: string; danger?: boolean; disabled?: boolean; onPress: () => void }) {
-  return (
-    <li role="none">
-      <button role="menuitem" type="button" disabled={disabled} className={`zr-menu-item zr-context-item${danger ? " zr-danger" : ""}`} onClick={onPress}>
-        <span className="zr-menu-label">{children}</span>
-        {shortcut && <kbd className="zr-context-keys">{shortcut}</kbd>}
-      </button>
-    </li>
-  )
-}
-
-export function MenuSeparator() {
-  return <li role="separator" className="zr-context-sep" />
-}
-
-export function MenuSection({ children }: { children: ReactNode }) {
-  return (
-    <li role="presentation" className="zr-context-section">
-      {children}
-    </li>
-  )
-}
 
 export interface ContextMenuProps {
-  /** Pointer position, in viewport pixels. */
-  x: number
-  y: number
+  /** Where it opens: the pointer (right-click) or an element (a button's menu). */
+  at: FloatingAnchor
+  placement?: Placement
   entries: readonly MenuEntry[]
+  /** The icon of a row by its id (a neutral dot when none): every row has the icon column. */
+  iconOf?: (id: string) => ZIcon | undefined
   label: string
   /** The id of the chosen item; the menu closes right after. Danger rows belong last in `entries`. */
   onAction: (id: string) => void
   onClose: () => void
 }
 
-const ROW = 36
+type Item = Extract<MenuEntry, { type: "item" }>
+const isItem = (entry: MenuEntry): entry is Item => entry.type === "item"
 
-/** A menu at the pointer (right-click): arrows move, Enter runs, Escape or a press elsewhere closes it. */
-export function ContextMenu({ x, y, entries, label, onAction, onClose }: ContextMenuProps) {
+/** A menu at the pointer or a button: arrows, Home, End and typing move, Enter runs, Escape or a press elsewhere closes it. */
+export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, label, onAction, onClose }: ContextMenuProps) {
   const list = useRef<HTMLUListElement>(null)
+  const items = entries.filter(isItem)
+  const [active, setActive] = useState(() => items.findIndex((item) => !item.disabled))
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus()
-    const away = (event: Event) => !list.current?.contains(event.target as Node) && onClose()
-    window.addEventListener("pointerdown", away)
-    window.addEventListener("blur", onClose)
-    return () => {
-      window.removeEventListener("pointerdown", away)
-      window.removeEventListener("blur", onClose)
-    }
-  }, [onClose])
-  const move = (event: React.KeyboardEvent, step: number) => {
-    event.preventDefault()
-    const buttons = [...(list.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])]
-    const at = buttons.indexOf(document.activeElement as HTMLElement)
-    buttons[(at + step + buttons.length) % buttons.length]?.focus()
-  }
+    list.current?.querySelectorAll<HTMLElement>("button[role=menuitem]")[active]?.focus()
+  }, [active])
+  const navigate = useListNavigation({ labels: items.map((item) => (item.disabled ? null : item.label)), active, onActive: setActive })
   return (
-    <ul
-      ref={list}
-      role="menu"
-      aria-label={label}
-      className="zr-popover zr-context"
-      style={{ left: Math.min(x, window.innerWidth - 220), top: Math.min(y, window.innerHeight - entries.length * ROW - 16) }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose()
-        if (event.key === "ArrowDown") move(event, 1)
-        if (event.key === "ArrowUp") move(event, -1)
-      }}
-    >
-      {entries.map((entry, i) =>
-        entry.type === "separator" ? (
-          <MenuSeparator key={`sep-${i}`} />
-        ) : entry.type === "section" ? (
-          <MenuSection key={`sec-${entry.label}`}>{entry.label}</MenuSection>
-        ) : (
-          <MenuItem
-            key={entry.id}
-            shortcut={entry.shortcut}
-            danger={entry.danger}
-            disabled={entry.disabled}
-            onPress={() => {
-              onClose()
-              onAction(entry.id)
-            }}
-          >
-            {entry.label}
-          </MenuItem>
-        )
-      )}
-    </ul>
+    <FloatingPanel anchor={at} placement={placement} gap={at instanceof Element ? 4 : 0} onDismiss={onClose} restoreFocus>
+      <MenuList label={label} listRef={list} onKeyDown={navigate}>
+        {entries.map((entry, i) =>
+          entry.type === "separator" ? (
+            <MenuSeparator key={`sep-${i}`} />
+          ) : entry.type === "section" ? (
+            <MenuSection key={`sec-${entry.label}`}>{entry.label}</MenuSection>
+          ) : (
+            <MenuRow
+              key={entry.id}
+              label={entry.label}
+              icon={iconOf?.(entry.id)}
+              shortcut={entry.shortcut}
+              tone={entry.danger ? "danger" : "default"}
+              disabled={entry.disabled}
+              onHover={() => setActive(items.indexOf(entry))}
+              onPress={() => {
+                onClose()
+                onAction(entry.id)
+              }}
+            />
+          )
+        )}
+      </MenuList>
+    </FloatingPanel>
   )
 }

@@ -4,8 +4,8 @@
 // grid, the next meeting in one strip with arrows and Join. Add and edit are one dialog; without an account a dialog offers
 // to connect one.
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Segmented, Skeleton } from "@zorel/ui"
-import { AlarmClock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link as LinkIcon, Plus } from "lucide-react"
+import { Button, IconButton, Menu, Segmented, Skeleton, cx } from "@zorel/ui"
+import { Clock, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Link, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -25,7 +25,7 @@ import { MonthGrid } from "./month"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, startOfDay } from "./time"
 import type { AgendaData, AgendaItem } from "./types"
-import "./agenda.css"
+import "../motion.css"
 
 const SPANS = ["day", "week", "month"] as const
 const SHOWN = ["shown", "hidden"] as const
@@ -134,7 +134,7 @@ export default function Agenda() {
   const accountLine = account?.error ? { text: t("agenda.accountError", { error: account.error }), bad: true } : account ? { text: t("agenda.account", { name: account.connector }), bad: false } : null
 
   return (
-    <div className="agenda-screen">
+    <div className="relative flex h-full min-h-0 flex-col gap-3.5 px-5.5 pt-4.5 pb-4">
       <TopBar title={t("agenda.title")}>
         <Segmented
           label={t("agenda.view")}
@@ -150,34 +150,34 @@ export default function Agenda() {
           }}
         />
         <Button variant="primary" onPress={() => setForm({ item: null })}>
-          <Plus size={16} strokeWidth={1.6} aria-hidden />
+          <Plus size={16} aria-hidden />
           {t("agenda.newMeeting")}
         </Button>
       </TopBar>
 
-      <div className="agenda-toolbar">
-        <div className="agenda-nav">
-          <IconButton icon={ChevronLeft} label={labels[0]} onPress={() => move(-1)} />
-          <IconButton icon={ChevronRight} label={labels[1]} onPress={() => move(1)} />
-          <Button size="xs" className="agenda-today-button" onPress={() => move(0)}>
+      <div className="flex min-h-(--control-h-sm) flex-none flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
+          <IconButton icon={ChevronLeft} label={labels[0]} className="size-(--control-h-xs)" onPress={() => move(-1)} />
+          <IconButton icon={ChevronRight} label={labels[1]} className="size-(--control-h-xs)" onPress={() => move(1)} />
+          <Button size="xs" onPress={() => move(0)}>
             {t("agenda.today")}
           </Button>
-          <span className="agenda-range" key={`range-${offset}-${span}`}>
+          <span className="ml-2 animate-[rise-in_200ms_ease-out] text-lead leading-(--control-h-sm) font-semibold motion-reduce:animate-none" key={`range-${offset}-${span}`}>
             {range}
           </span>
         </div>
-        <div className="agenda-account">
+        <div className="ml-auto flex items-center gap-2 text-small text-fg-muted">
           {accountLine && (
-            <span className={accountLine.bad ? "agenda-problem" : ""}>
-              <Calendar size={14} strokeWidth={1.6} aria-hidden /> {accountLine.text}
+            <span className={cx("inline-flex items-center gap-1.5", accountLine.bad && "text-danger")}>
+              <Calendar size={16} aria-hidden /> {accountLine.text}
             </span>
           )}
           <Menu
             trigger={
-              <Button size="xs" className="agenda-routines-button">
-                <AlarmClock size={16} strokeWidth={1.6} aria-hidden />
+              <Button size="xs">
+                <Clock size={16} aria-hidden />
                 {t(showRoutines ? "agenda.routinesShown" : "agenda.routinesHidden")}
-                <ChevronDown size={14} aria-hidden />
+                <ChevronDown size={16} aria-hidden />
               </Button>
             }
             items={[{ id: "toggle", label: `${showRoutines ? "✓ " : ""}${t("agenda.showRoutines")}` }]}
@@ -187,12 +187,12 @@ export default function Agenda() {
       </div>
 
       {google.state.kind === "waiting" && (
-        <p className="agenda-note" role="status">
+        <p className="m-0 text-small text-fg-muted" role="status">
           {m("waitingGoogle")}
         </p>
       )}
       {google.state.kind === "failed" && (
-        <p className="agenda-problem" role="alert">
+        <p className="m-0 text-small text-danger" role="alert">
           {google.state.message}
         </p>
       )}
@@ -207,7 +207,7 @@ export default function Agenda() {
       )}
       <Legend routines={showRoutines} />
       {loaded.kind === "failed" && (
-        <div className="agenda-problem agenda-failed" role="alert">
+        <div className="flex items-center gap-3 text-body text-danger" role="alert">
           <span>{t("agenda.loadFailed")}</span>
           <Button size="sm" onPress={reload}>
             {t("common.retry")}
@@ -241,24 +241,24 @@ function Strip({ meetings, id, now, onId, onOpen }: { meetings: AgendaItem[]; id
   const when = { now: () => t("agenda.now"), in: () => t("agenda.in", { time: formatDuration(Math.ceil((until as { ms: number }).ms / 60_000) * 60_000) }), on: () => dayMonth(item.start) }[until.kind]()
   const [before, after] = [meetings[agenda.step(at, meetings.length, -1)]!, meetings[agenda.step(at, meetings.length, 1)]!]
   return (
-    <div className="agenda-strip" data-testid="agenda-strip">
-      <span className="agenda-strip-arrows">
-        <IconButton icon={ChevronUp} label={t("agenda.prevMeeting")} isDisabled={at === 0} onPress={() => onId(before.id)} />
-        <IconButton icon={ChevronDown} label={t("agenda.nextMeeting")} isDisabled={at + 1 >= meetings.length} onPress={() => onId(after.id)} />
+    <div className="flex h-(--topbar-h) flex-none items-center gap-4 rounded-card border border-border bg-surface pr-3 pl-2.5 text-body-xs leading-5 whitespace-nowrap" data-testid="agenda-strip">
+      <span className="-mr-1 flex gap-0.5">
+        <IconButton icon={ChevronUp} label={t("agenda.prevMeeting")} className="size-(--control-h-xs)" isDisabled={at === 0} onPress={() => onId(before.id)} />
+        <IconButton icon={ChevronDown} label={t("agenda.nextMeeting")} className="size-(--control-h-xs)" isDisabled={at + 1 >= meetings.length} onPress={() => onId(after.id)} />
       </span>
-      <span className="agenda-strip-when">{`${when} · ${clockRange(item)}`}</span>
-      <button type="button" className="agenda-strip-title" onClick={() => onOpen(item)}>
+      <span className="flex-none font-semibold text-accent-text tabular-nums">{`${when} · ${clockRange(item)}`}</span>
+      <button type="button" className="min-w-0 cursor-default truncate border-0 bg-transparent p-0 font-[inherit] font-semibold text-[length:inherit] text-inherit" onClick={() => onOpen(item)}>
         {item.title}
       </button>
       {item.link && (
-        <span className="agenda-strip-link">
-          <LinkIcon size={14} strokeWidth={1.6} aria-hidden />
+        <span className="flex flex-none items-center gap-1.5 text-fg-muted">
+          <Link size={16} aria-hidden />
           {agenda.linkName(item.link)}
         </span>
       )}
       <PeopleStack item={item} />
       {item.link && agenda.isOpenable(item.link) && (
-        <Button size="sm" className="agenda-join" onPress={() => void openExternal(agenda.linkUrl(item.link!))}>
+        <Button size="xs" className="ml-auto" onPress={() => void openExternal(agenda.linkUrl(item.link!))}>
           {t("agenda.joinShort")}
         </Button>
       )}

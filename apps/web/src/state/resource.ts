@@ -8,11 +8,12 @@ export type ListName = ListChanged["list"]
 export type Resource<T> = { kind: "loading" } | { kind: "ready"; data: T; reloading: boolean } | { kind: "failed"; message: string }
 
 // One `changes` stream for the whole app, shared by every screen that reads a list.
-const listeners = new Set<(list: ListName) => void>()
+const listeners = new Set<(item: ListChanged) => void>()
 let stop: (() => void) | undefined
-function subscribe(listener: (list: ListName) => void) {
+/** Every change the engine tells (the same shared stream): the list, and for an artifact its `id` and `version`. Returns the stop function. */
+export function subscribe(listener: (item: ListChanged) => void) {
   listeners.add(listener)
-  stop ??= engine.changes((item) => listeners.forEach((each) => each(item.list)))
+  stop ??= engine.changes((item) => listeners.forEach((each) => each(item)))
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
@@ -40,7 +41,7 @@ export function useResource<T>(load: () => Promise<T>, lists: readonly ListName[
     reload()
     if (key === "") return
     const watched = new Set(key.split(","))
-    return subscribe((list) => watched.has(list) && reload())
+    return subscribe((item) => watched.has(item.list) && reload())
   }, [key, reload])
 
   return { state, reload }

@@ -2,14 +2,16 @@
 // adds an agent in the team or deletes it) and, with none, what a team is for.
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, EmptyState, IconButton, Menu } from "@zorel/ui"
-import { MoreHorizontal, Plus, Users } from "lucide-react"
+import { More, Plus, People } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { newAgentPath } from "./new-agent-menu.tsx"
 import { TeamEditor } from "./team-editor.tsx"
 import type { Agent, AgentTeam, Project } from "./types.ts"
-import { Confirm } from "./ui.tsx"
+import { Row } from "./rows.tsx"
+import { CELL_MUTED, Table } from "./table.tsx"
+import { Confirm, ErrorText, Lead } from "./ui.tsx"
 
 /** The members a team's row shows as faces. */
 const FACES = 6
@@ -23,52 +25,52 @@ export function TeamsSection({ teams, agents, projects, onChanged }: { teams: re
   const onAction = (team: AgentTeam) => (id: string) => (id === "edit" ? setEditing(team) : id === "agent" ? navigate(newAgentPath(team.projectId, team.id)) : setDeleting(team))
   return (
     <>
-      <div className="ag-teams-head">
-        <p className="ag-lead">{t("teams.hint")}</p>
-        <Button size="sm" onPress={() => setEditing("new")}><Plus size={14} aria-hidden />{t("teams.new")}</Button>
+      <div className="flex items-center justify-between gap-3">
+        <Lead>{t("teams.hint")}</Lead>
+        <Button size="sm" onPress={() => setEditing("new")}><Plus size={16} aria-hidden />{t("teams.new")}</Button>
       </div>
       {teams.length === 0 ? (
         <div id="teams-empty">
           <EmptyState scene="agents" title={t("teams.emptyTitle")} hint={t("teams.emptyHint")} />
         </div>
       ) : (
-        <div className="ag-table ag-table-teams" role="table" aria-label={t("teams.title")}>
-          <div className="ag-row ag-thead" role="row">
-            <span role="columnheader">{t("teams.title")}</span>
-            <span role="columnheader" className="ag-hide-s">{t("teams.colHandle")}</span>
-            <span role="columnheader" className="ag-hide-s">{t("agents.colWhere")}</span>
-            <span role="columnheader" className="ag-hide-m">{t("teams.members")}</span>
-            <span role="columnheader" aria-hidden />
-          </div>
+        <Table columns="teams" label={t("teams.title")}>
+          <Table.Head>
+            <Table.Col>{t("teams.title")}</Table.Col>
+            <Table.Col hide="s">{t("teams.colHandle")}</Table.Col>
+            <Table.Col hide="s">{t("agents.colWhere")}</Table.Col>
+            <Table.Col hide="m">{t("teams.members")}</Table.Col>
+            <Table.Col aria-hidden />
+          </Table.Head>
           {teams.map((team) => {
             const members = team.agentIds.flatMap((id) => agents.filter((a) => a.id === id))
             return (
-              <div key={team.id} className="ag-row" role="row">
-                <div role="cell" className="ag-cell">
-                  <button type="button" className="ag-row-main ag-row-button" onClick={() => setEditing(team)} aria-label={t("teams.edit", { name: team.name })}>
-                    <Users size={16} aria-hidden />
-                    <span className="ag-row-name">{team.name}</span>
-                  </button>
-                </div>
-                <div role="cell" className="ag-cell ag-cell-muted ag-hide-s">@{team.handle}</div>
-                <div role="cell" className="ag-cell ag-cell-muted ag-hide-s">{where(team)}</div>
-                <div role="cell" className="ag-cell ag-hide-m ag-cell-faces">
-                  <span className="ag-faces">{members.slice(0, FACES).map((a) => <AgentFace key={a.id} name={a.name} color={a.color} position={agents.indexOf(a)} size={24} />)}</span>
-                  <span className="ag-cell-muted">{t("teams.count", { count: members.length })}</span>
-                </div>
-                <div role="cell" className="ag-cell ag-cell-end">
+              <Table.Row key={team.id}>
+                <Table.Cell>
+                  <Row.Main onClick={() => setEditing(team)} aria-label={t("teams.edit", { name: team.name })}>
+                    <People size={16} aria-hidden />
+                    <Row.Name>{team.name}</Row.Name>
+                  </Row.Main>
+                </Table.Cell>
+                <Table.Cell hide="s" className={CELL_MUTED}>@{team.handle}</Table.Cell>
+                <Table.Cell hide="s" className={CELL_MUTED}>{where(team)}</Table.Cell>
+                <Table.Cell hide="m" className="flex items-center gap-2.5">
+                  <span className="inline-flex [&>*:not(:first-child)]:-ml-1.5">{members.slice(0, FACES).map((a) => <AgentFace key={a.id} name={a.name} color={a.color} position={agents.indexOf(a)} size={24} />)}</span>
+                  <span className={CELL_MUTED}>{t("teams.count", { count: members.length })}</span>
+                </Table.Cell>
+                <Table.Cell end className="flex justify-end">
                   <Menu
-                    trigger={<IconButton icon={MoreHorizontal} label={t("teams.actions", { name: team.name })} />}
+                    trigger={<IconButton icon={More} label={t("teams.actions", { name: team.name })} />}
                     items={[{ id: "edit", label: t("teams.edit", { name: team.name }) }, { id: "agent", label: t("teams.newAgent") }, { id: "delete", label: t("common.delete"), danger: true }]}
                     onAction={onAction(team)}
                   />
-                </div>
-              </div>
+                </Table.Cell>
+              </Table.Row>
             )
           })}
-        </div>
+        </Table>
       )}
-      {error && <p className="ag-error" role="alert">{error}</p>}
+      {error && <ErrorText role="alert">{error}</ErrorText>}
       {editing && <TeamEditor team={editing === "new" ? undefined : editing} agents={agents} projects={projects} onClose={() => setEditing(null)} onSaved={onChanged} />}
       {deleting && (
         <Confirm

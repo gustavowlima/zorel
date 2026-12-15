@@ -15,7 +15,7 @@ const save = (put: Put, profile: TimeProfile, change: Change) => put(() => engin
 /** The time-zone select for the language group. ponytail: a plain select over the runtime's zones; add a search box if the list proves long to scan. */
 export function ZoneRow({ profile, put }: { profile: TimeProfile; put: Put }) {
   const options = useMemo(() => zones(profile.timeZone).map((z) => ({ id: z.id, label: z.label })), [profile.timeZone])
-  return <SettingRow title={t("day.zone")} control={<Select label={t("day.zone")} value={profile.timeZone} options={options} onChange={(zone) => void save(put, profile, { zone })} />} />
+  return <SettingRow title={t("day.zone")} control={<Select size="sm" label={t("day.zone")} value={profile.timeZone} options={options} onChange={(zone) => void save(put, profile, { zone })} />} />
 }
 
 /** A time of day the person types: saved on Enter or when the field is left, and only when it is a time. */

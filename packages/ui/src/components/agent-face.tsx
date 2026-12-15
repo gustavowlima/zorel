@@ -1,5 +1,6 @@
 import type React from "react"
 import { geometry, ringsOf, vertex } from "@zorel/contracts"
+import { cx } from "../cx.ts"
 
 /** The named hues, in the palette's order (zorel-model `hue::KEYS`; the contract's AGENT_HUES). */
 export const HUES = ["lavender", "aqua", "rose", "lime", "orchid", "coral", "sky", "iris", "gold", "sage", "sand", "slate"] as const
@@ -16,12 +17,12 @@ const points = (r: number) => Array.from({ length: 6 }, (_, j) => vertex(j, r).m
 /** An agent: three open hexagon rings in a hexagon of its hue. The name decides which edges are open and how the rings are
  * coloured (the same name always draws the same), so an agent reads as itself across the app. Idle is still; `working` draws the
  * lines again, outer ring first. `label` names it for assistive tech; omit it when a name sits beside. */
-export function AgentFace({ name, color, position = 0, size = 28, label, working = false }: { name?: string | null | undefined; color?: string | null | undefined; position?: number; size?: number; label?: string; working?: boolean }) {
+export function AgentFace({ name, color, position = 0, size = 28, label, working = false, className }: { className?: string; name?: string | null | undefined; color?: string | null | undefined; position?: number; size?: number; label?: string; working?: boolean }) {
   const { radii, width, back, corner } = geometry(size)
   const rings = ringsOf(name?.trim() || `agent ${position}`)
   return (
     <span
-      className={working ? "zr-face zr-face-working" : "zr-face"}
+      className={cx("zr-face", working && "zr-face-working", className)}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
@@ -37,7 +38,7 @@ export function AgentFace({ name, color, position = 0, size = 28, label, working
             return (
               <line
                 key={`${k}-${j}`}
-                className={`zr-face-edge zr-face-t${rings[k]?.tone ?? 0}`}
+                className={cx("zr-face-edge", "zr-face-t" + (rings[k]?.tone ?? 0))}
                 data-off={on ? undefined : ""}
                 pathLength={1}
                 x1={x1.toFixed(1)} y1={y1.toFixed(1)} x2={x2.toFixed(1)} y2={y2.toFixed(1)}

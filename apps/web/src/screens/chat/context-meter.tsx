@@ -3,11 +3,13 @@
 // the last reply read, when Zorel compacts on its own, and two ways out: compact now or start a new chat. The server
 // estimates the numbers; the screen reads them on open and after each turn.
 import { formatCompact, formatPercent, t, type MessageKey } from "@zorel/i18n"
-import { Minimize2, SquarePen } from "lucide-react"
+import { Collapse, Pencil } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components"
 import { engine } from "../../engine"
 import type { ContextUsage } from "./types"
+import { cx } from "@zorel/ui"
+import { TONE } from "./ui"
 
 const ALERT = 0.8
 const PART_COLOR: Record<string, string> = {
@@ -17,6 +19,10 @@ const PART_COLOR: Record<string, string> = {
   summary: "var(--color-series-4)",
   messages: "var(--color-text-secondary)"
 }
+
+const PART_ROW = "flex items-center gap-2.5"
+const DOT = "size-2 rounded-full bg-control"
+const ACTION = "flex h-(--nav-h) cursor-default items-center gap-2 rounded-row bg-transparent px-2 text-left text-fg [font:inherit] hover:bg-control"
 
 const ratioOf = (usage: ContextUsage): number | undefined => (usage.windowTokens && usage.windowTokens > 0 ? Math.min(1, usage.usedTokens / usage.windowTokens) : undefined)
 
@@ -46,12 +52,13 @@ function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undef
   const r = 11
   const c = 2 * Math.PI * r
   return (
-    <span className={`chat-context-ring${warn ? " is-warn" : ""}`} aria-hidden>
-      <svg width="26" height="26" viewBox="0 0 26 26">
+    <span className={cx("relative inline-grid size-6.5 place-items-center", warn ? "text-warning" : "text-fg-muted")} data-testid="context-ring" data-warn={warn} aria-hidden>
+      <svg width="26" height="26" viewBox="0 0 26 26" className="absolute inset-0">
         <circle cx="13" cy="13" r={r} fill="none" stroke="var(--color-control-active)" strokeWidth="2" />
         <circle cx="13" cy="13" r={r} fill="none" stroke={warn ? "var(--color-warning)" : "var(--color-text-muted)"} strokeWidth="2" strokeLinecap="round" strokeDasharray={`${c * ratio} ${c}`} transform="rotate(-90 13 13)" />
       </svg>
-      {percent !== undefined ? <b>{percent}</b> : null}
+      {/* 9px keeps "100" inside the ring; the ring box is fixed, so 1, 2 or 3 digits never move the row */}
+      {percent !== undefined ? <b className="relative text-[9px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{percent}</b> : null}
     </span>
   )
 }
@@ -62,12 +69,12 @@ export function ContextMeter({ usage, reload, onCompact, onNewChat }: { usage: C
   const name = label === t("context.title") ? label : `${t("context.title")} · ${label}`
   return (
     <DialogTrigger onOpenChange={(open) => open && reload()}>
-      <AriaButton className="chat-context-trigger" aria-label={name}>
+      <AriaButton className="inline-flex cursor-default rounded-full bg-transparent p-px data-[hovered]:bg-hover" aria-label={name}>
         <Ring ratio={ratio ?? 0} percent={usage ? percentOf(usage) : undefined} warn={(ratio ?? 0) >= ALERT} />
       </AriaButton>
-      <Popover className="zr-popover chat-context-pop" placement="top end">
-        <Dialog className="chat-context" aria-label={t("context.title")}>
-          {({ close }) => (usage ? <Details usage={usage} onCompact={() => (close(), onCompact())} onNewChat={() => (close(), onNewChat())} /> : <p className="chat-tone-muted">{t("context.reading")}</p>)}
+      <Popover className="zr-popover p-0!" placement="top end">
+        <Dialog className="flex w-80 flex-col gap-2.5 p-3 outline-none" aria-label={t("context.title")}>
+          {({ close }) => (usage ? <Details usage={usage} onCompact={() => (close(), onCompact())} onNewChat={() => (close(), onNewChat())} /> : <p className={cx("m-0", TONE.muted)}>{t("context.reading")}</p>)}
         </Dialog>
       </Popover>
     </DialogTrigger>
@@ -81,25 +88,25 @@ function Details({ usage, onCompact, onNewChat }: { usage: ContextUsage; onCompa
   const free = usage.windowTokens === null ? undefined : Math.max(0, usage.windowTokens - usage.usedTokens)
   return (
     <>
-      <div className="chat-context-head">
+      <div className="flex items-baseline justify-between">
         <strong>{t("context.title")}</strong>
-        {ratio !== undefined ? <span className={ratio >= ALERT ? "chat-tone-warning" : "chat-tone-muted"}>{t("context.used", { percent: formatPercent(ratio) })}</span> : null}
+        {ratio !== undefined ? <span className={ratio >= ALERT ? TONE.warning : TONE.muted}>{t("context.used", { percent: formatPercent(ratio) })}</span> : null}
       </div>
-      <div className="chat-context-bar" aria-hidden>
-        {parts.map((p) => <span key={p.id} style={{ width: `${(p.tokens / total) * 100}%`, background: PART_COLOR[p.id] }} />)}
+      <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-control" aria-hidden>
+        {parts.map((p) => <span key={p.id} className="min-w-1 rounded-full" style={{ width: `${(p.tokens / total) * 100}%`, background: PART_COLOR[p.id] }} />)}
       </div>
-      <p className="chat-tone-muted">{usage.windowTokens === null ? t("context.windowUnknown", { used: formatCompact(usage.usedTokens) }) : t("context.ofWindow", { used: formatCompact(usage.usedTokens), window: formatCompact(usage.windowTokens) })}</p>
-      <ul className="chat-context-parts">
+      <p className={cx("m-0", TONE.muted)}>{usage.windowTokens === null ? t("context.windowUnknown", { used: formatCompact(usage.usedTokens) }) : t("context.ofWindow", { used: formatCompact(usage.usedTokens), window: formatCompact(usage.windowTokens) })}</p>
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {parts.map((p) => (
-          <li key={p.id}><i style={{ background: PART_COLOR[p.id] }} aria-hidden /><span>{t(`context.parts.${p.id}` as MessageKey)}</span><span className="chat-tabular">{formatCompact(p.tokens)}</span></li>
+          <li key={p.id} className={PART_ROW}><i className={DOT} style={{ background: PART_COLOR[p.id] }} aria-hidden /><span className="flex-1 text-fg-secondary">{t(`context.parts.${p.id}` as MessageKey)}</span><span className="tabular-nums">{formatCompact(p.tokens)}</span></li>
         ))}
-        {free !== undefined ? <li><i aria-hidden /><span>{t("context.free")}</span><span className="chat-tabular">{formatCompact(free)}</span></li> : null}
+        {free !== undefined ? <li className={PART_ROW}><i className={DOT} aria-hidden /><span className="flex-1 text-fg-secondary">{t("context.free")}</span><span className="tabular-nums">{formatCompact(free)}</span></li> : null}
       </ul>
-      {usage.lastInputTokens !== null ? <p className="chat-tone-secondary">{t("context.lastRead", { tokens: formatCompact(usage.lastInputTokens) })}</p> : null}
-      <p className="chat-tone-muted">{`${t("context.autoCompact", { after: usage.compactAfter, now: usage.messagesSinceSummary })} ${t("context.estimate")}`}</p>
-      <div className="chat-context-actions">
-        <button type="button" onClick={onCompact}><Minimize2 size={14} strokeWidth={1.6} aria-hidden />{t("context.compactNow")}</button>
-        <button type="button" onClick={onNewChat}><SquarePen size={14} strokeWidth={1.6} aria-hidden />{t("context.newChat")}</button>
+      {usage.lastInputTokens !== null ? <p className={cx("m-0", TONE.secondary)}>{t("context.lastRead", { tokens: formatCompact(usage.lastInputTokens) })}</p> : null}
+      <p className={cx("m-0", TONE.muted)}>{`${t("context.autoCompact", { after: usage.compactAfter, now: usage.messagesSinceSummary })} ${t("context.estimate")}`}</p>
+      <div className="flex flex-col border-t border-border pt-1">
+        <button type="button" className={ACTION} onClick={onCompact}><Collapse size={16} aria-hidden />{t("context.compactNow")}</button>
+        <button type="button" className={ACTION} onClick={onNewChat}><Pencil size={16} aria-hidden />{t("context.newChat")}</button>
       </div>
     </>
   )

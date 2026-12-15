@@ -1,39 +1,82 @@
 // The board's context menus as data (plan 2b): pure functions of what is under the pointer. The editor renders them with
-// the shared ContextMenu and runs the chosen id through `MENU_ACTIONS`. Destructive rows are last.
-import { COLORS } from "@zorel/board-core"
+// the shared ContextMenu and runs the chosen id through `MENU_ACTIONS`. Sections follow the whiteboards people know:
+// clipboard, delete, link and export, order, lock. The colour lives in the selection bar, not here.
 import type { MenuEntry } from "@zorel/client"
+import { type BoardElement, isLocked } from "@zorel/board-core"
 import type { MenuCtx } from "../../shell/types"
+import type { BoardController } from "./controller"
+import { keys } from "../../shared/shortcut"
 import { m } from "./messages"
 
 const item = (id: string, label: string, disabled = false, extra: { danger?: boolean; shortcut?: string } = {}): MenuEntry => ({ type: "item", id, label, disabled, ...extra })
 const SEPARATOR: MenuEntry = { type: "separator" }
-const COLOR_IDS = Object.keys(COLORS)
 
-export const element = ({ readOnly }: MenuCtx): MenuEntry[] => [
+/** `ctx.target` is what is under the pointer ("element", "background") joined with "+" to its traits: see `TRAITS`. */
+const traits = (target: string): ReadonlySet<string> => new Set(target.split("+"))
+
+type Els = readonly BoardElement[]
+/** Trait -> whether it holds for the menu's selection (`els` is empty on the background). One table: a menu row reads a trait, never re-derives it. */
+const TRAITS: Readonly<Record<string, (c: BoardController, els: Els) => boolean>> = {
+  locked: (_c, els) => els.length > 0 && els.every((e) => e.locked), // the Lock / Unlock row
+  frozen: (c, els) => els.length > 0 && els.every((e) => isLocked(e, c.shown)), // locked itself or inside a frame locked "all": nothing may change it
+  routed: (_c, els) => els.some((e) => e.via), // a connector with a manual route: "Reset route"
+  embed: (_c, els) => els.length > 0 && els.every((e) => e.type === "embed"),
+  comment: (c) => c.canComment
+}
+
+export const menuTraits = (c: BoardController, target: string): string[] => {
+  const els = target === "element" ? c.selectedElements() : []
+  return Object.entries(TRAITS).filter(([, holds]) => holds(c, els)).map(([name]) => name)
+}
+
+const frozen = (target: string): boolean => traits(target).has("frozen")
+/** The row Enter runs: editing the text, or on an embed (no text) opening its source (also read-only) and asking it again now. */
+const TEXT_ROWS = (target: string, readOnly: boolean): MenuEntry[] =>
+  traits(target).has("embed")
+    ? [item("embed-open", m("embedOpen"), false, { shortcut: "Enter" }), item("embed-refresh", m("embedRefresh"))]
+    : [item("edit", m("edit"), readOnly || frozen(target), { shortcut: "Enter" })]
+
+export const element = ({ readOnly, target }: MenuCtx): MenuEntry[] => [
   item("ask", m("ask")),
+  item("comment", m("commentOn"), !traits(target).has("comment"), { shortcut: keys("Mod+Alt+M") }),
   SEPARATOR,
-  item("edit", m("edit"), readOnly, { shortcut: "Enter" }),
-  item("duplicate", m("duplicate"), readOnly, { shortcut: "⌘D" }),
-  item("cut", m("cut"), readOnly, { shortcut: "⌘X" }),
-  item("copy", m("copy"), false, { shortcut: "⌘C" }),
-  item("paste", m("paste"), readOnly, { shortcut: "⌘V" }),
-  item("front", m("front"), readOnly),
-  item("back", m("back"), readOnly),
-  { type: "section", label: m("color") },
-  ...COLOR_IDS.map((c) => item(`color:${c}`, m(`color:${c}` as "color:yellow"), readOnly)),
+  ...TEXT_ROWS(target, readOnly),
+  ...(traits(target).has("routed") ? [item("route-reset", m("routeReset"), readOnly || frozen(target))] : []),
+  item("duplicate", m("duplicate"), readOnly, { shortcut: keys("Mod+D") }),
+  item("cut", m("cut"), readOnly || frozen(target), { shortcut: keys("Mod+X") }),
+  item("copy", m("copy"), false, { shortcut: keys("Mod+C") }),
+  item("paste", m("paste"), readOnly, { shortcut: keys("Mod+V") }),
+  item("paste-replace", m("pasteReplace"), readOnly || frozen(target), { shortcut: keys("Mod+Shift+R") }),
   SEPARATOR,
-  item("delete", m("delete"), readOnly, { danger: true, shortcut: "⌫" })
+  item("delete", m("delete"), readOnly || frozen(target), { danger: true, shortcut: "⌫" }),
+  SEPARATOR,
+  item("copy-link", m("copyLink")),
+  item("copy-png", m("copyPng"), false, { shortcut: keys("Mod+Shift+C") }),
+  item("export-png", m("exportPng")),
+  item("export-svg", m("exportSvg")),
+  SEPARATOR,
+  item("front", m("front"), readOnly, { shortcut: "]" }),
+  item("forward", m("forward"), readOnly, { shortcut: keys("Mod+]") }),
+  item("backward", m("backward"), readOnly, { shortcut: keys("Mod+[") }),
+  item("back", m("back"), readOnly, { shortcut: "[" }),
+  SEPARATOR,
+  traits(target).has("locked") ? item("unlock", m("unlock"), readOnly, { shortcut: keys("Mod+Shift+L") }) : item("lock", m("lock"), readOnly, { shortcut: keys("Mod+Shift+L") }),
+  item("unlock-all", m("unlockAll"), readOnly)
 ]
 
-export const background = ({ readOnly }: MenuCtx): MenuEntry[] => [
+export const background = ({ readOnly, target }: MenuCtx): MenuEntry[] => [
+  item("comment-here", m("commentHere"), !traits(target).has("comment")),
+  SEPARATOR,
   item("new:note", m("newNote"), readOnly),
   item("new:text", m("newText"), readOnly),
   item("new:rect", m("newRect"), readOnly),
   item("new:frame", m("newFrame"), readOnly),
   item("new:image", m("newImage"), readOnly),
-  item("paste", m("paste"), readOnly, { shortcut: "⌘V" }),
+  item("new:embed", m("newEmbed"), readOnly),
+  item("paste", m("paste"), readOnly, { shortcut: keys("Mod+V") }),
   SEPARATOR,
-  item("fit", m("fitAll"), false, { shortcut: "⌘0" })
+  item("unlock-all", m("unlockAll"), readOnly),
+  item("fit", m("fitAll"), false, { shortcut: keys("Mod+0") })
 ]
 
 export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = { element, background }

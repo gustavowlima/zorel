@@ -21,7 +21,8 @@ const Diff = BoardModule.Diff
 test("editable: a named toolbar with the tools, the canvas, and a tool toggles on press", () => {
   const [room] = testRooms(1)
   render(<Editor artifact={artifactOf("board")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
-  expect(screen.getByRole("toolbar")).toBeTruthy()
+  expect(screen.getByRole("toolbar", { name: /board tools|ferramentas do quadro/i })).toBeTruthy()
+  expect(screen.getByRole("toolbar", { name: /^zoom$/i })).toBeTruthy()
   expect(screen.getByRole("application")).toBeTruthy()
   const note = screen.getByRole("button", { name: /Nota|Note/ })
   fireEvent.click(note)

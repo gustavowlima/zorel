@@ -4,7 +4,7 @@
 // version that can come back. "New page" asks for a title, an owner and the text. Routes: pages, pages/new, pages/:id.
 import { t, formatAge } from "@zorel/i18n"
 import { Button, Dialog, EmptyState, Field, Page as Screen, Select, SearchField } from "@zorel/ui"
-import { Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
+import { Pencil, Pin, PinOff, Plus, Trash } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
 import { engine } from "../../engine"
@@ -37,7 +37,7 @@ export function PagesView() {
     <div className="mem-pages">
       <nav className="mem-pages-list" aria-label={t("pages.pages")}>
         <Button size="sm" onPress={() => navigate("/memory/pages/new")}>
-          <Plus size={14} aria-hidden /> {t("pages.new")}
+          <Plus size={16} aria-hidden /> {t("pages.new")}
         </Button>
         <SearchField fill label={t("common.search")} value={query} onChange={setQuery} />
         {scopes.length > 1 && (
@@ -207,7 +207,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
           </Button>
           <span className="mem-grow" />
           <Button variant="ghost" size="sm" onPress={() => setDeleting(true)}>
-            <Trash2 size={14} aria-hidden /> {t("common.delete")}
+            <Trash size={16} aria-hidden /> {t("common.delete")}
           </Button>
         </div>
         <Dialog title={t("pages.deleteTitle", { title: page.title })} isOpen={deleting} onClose={() => setDeleting(false)}>
@@ -247,10 +247,10 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
           )}
         </div>
         <Button variant="ghost" size="sm" onPress={() => void run(() => engine.memory.updatePage(page.id, { pinned: !page.pinned }))}>
-          {page.pinned ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />} {page.pinned ? t("pages.unpin") : t("pages.pin")}
+          {page.pinned ? <PinOff size={16} aria-hidden /> : <Pin size={16} aria-hidden />} {page.pinned ? t("pages.unpin") : t("pages.pin")}
         </Button>
         <Button size="sm" onPress={() => { setTitle(page.title); body.current = page.body; setEditing(true) }}>
-          <Pencil size={14} aria-hidden /> {t("common.edit")}
+          <Pencil size={16} aria-hidden /> {t("common.edit")}
         </Button>
       </div>
       <PageEditor key={`${page.id}-${page.updatedAt}`} markdown={page.body} label={page.title} editable={false} />

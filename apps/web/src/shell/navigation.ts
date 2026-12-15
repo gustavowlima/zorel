@@ -1,8 +1,7 @@
 // Where each thing lives in the app's routes (routes.tsx is the source of screens). The GPUI app navigates with a Route
 // enum; the page navigates with paths, built only here.
 import type { MessageKey } from "@zorel/i18n"
-import { AlarmClock, Bell, Brain, Calendar, FolderOpen, House, ListChecks, Orbit } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import { Clock, Brain, Calendar, FolderOpen, House, ListCheck, Agent, type ZIcon } from "@zorel/icons"
 
 export const paths = {
   home: (projectId?: string | null) => (projectId ? `/?project=${encodeURIComponent(projectId)}` : "/"),
@@ -18,7 +17,7 @@ export const paths = {
 export interface Place {
   id: string
   label: MessageKey
-  icon: LucideIcon
+  icon: ZIcon
   /** The route it opens, as `routes.tsx` names it (without "/*"). */
   path: string
 }
@@ -26,11 +25,10 @@ export interface Place {
 /** The sidebar's places, in their default order: the rows, their look and the open-place mark all read this. */
 export const PLACES: readonly Place[] = [
   { id: "nav-home", label: "nav.homeScreen", icon: House, path: "" },
-  { id: "nav-tasks", label: "nav.tasks", icon: ListChecks, path: "tasks" },
+  { id: "nav-tasks", label: "nav.tasks", icon: ListCheck, path: "tasks" },
   { id: "nav-agenda", label: "nav.agenda", icon: Calendar, path: "agenda" },
-  { id: "nav-inbox", label: "nav.notifications", icon: Bell, path: "inbox" },
-  { id: "nav-agents", label: "nav.agents", icon: Orbit, path: "agents" },
-  { id: "nav-routines", label: "nav.routines", icon: AlarmClock, path: "routines" },
+  { id: "nav-agents", label: "nav.agents", icon: Agent, path: "agents" },
+  { id: "nav-routines", label: "nav.routines", icon: Clock, path: "routines" },
   { id: "nav-memory", label: "nav.memory", icon: Brain, path: "memory" },
   { id: "nav-artifacts", label: "nav.artifacts", icon: FolderOpen, path: "artifacts" }
 ]

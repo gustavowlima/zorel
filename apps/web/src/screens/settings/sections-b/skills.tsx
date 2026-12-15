@@ -5,9 +5,9 @@
 // Restore; a file's with where it comes from, its switch, who uses it and the file itself.
 import { EngineError } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
-import { Button, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField } from "@zorel/ui"
-import { Archive, ChevronRight, Pencil, Plus, Undo2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Button, Dialog, Field, Select, Switch, SettingsGroup, Note, SettingRow, SearchField, cx } from "@zorel/ui"
+import { Archive, ChevronRight, Pencil, Plus, Undo } from "@zorel/icons"
+import { type ReactNode, useEffect, useState } from "react"
 import Markdown from "react-markdown"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -17,12 +17,31 @@ import { dayMonth } from "./format"
 import { fileCounts, lineDiff, scopeParts, SEARCH_FROM, skillLists, stripFrontMatter, titleOf } from "./rules/skills"
 import { shell } from "./shell"
 import type { Agent, FileSkill, Memory, MemoryVersion, Project } from "./types"
+import { MONO } from "../parts.tsx"
+import { Actions, Badge, Column, ErrorLine, FieldBlock, GROUP_TITLE, Muted, Panel, RowHint, RowText, RowTitle } from "./ui"
 import { UsedByBadge, UsedByField, useUsedBy } from "./used-by"
 import { BackButton, useConfirm } from "./ui"
 import { Failed } from "../../../components/loaded"
 import { isTeammate } from "../../agents/rules"
 
 type Page = { kind: "list" } | { kind: "zorel"; id: string } | { kind: "file"; path: string }
+
+const OPEN_ROW = "flex w-full items-center gap-3 py-2.5 text-left text-inherit [font:inherit]"
+/** A skill's markdown on a panel: long words wrap, code blocks scroll. */
+const MARKDOWN = "wrap-anywhere [&_pre]:overflow-auto [&_pre]:rounded-block [&_pre]:bg-code [&_pre]:p-3 [&_code]:font-[family-name:ui-monospace,monospace]"
+const DIFF_TONE = { context: "", added: "bg-diff-add", removed: "bg-diff-del" } as const
+const DIFF_NUMBER = "w-[3ch] flex-none text-right text-fg-dim"
+
+/** A skill page's head: what it is, its name, then whatever says more. */
+function PageHead({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-small font-medium text-fg-muted">{kind}</span>
+      <h2 className="m-0 text-lead leading-lead font-semibold">{title}</h2>
+      {children}
+    </div>
+  )
+}
 
 const sourceOf = (f: FileSkill) => t(`skills.source.${f.source}` as const)
 
@@ -45,7 +64,7 @@ export default function Skills() {
     }
   }
   return (
-    <div className="zb-section">
+    <Column>
       <Loaded resource={memories.state} reload={memories.reload}>
         {(all) => {
           if (page.kind === "zorel") {
@@ -59,7 +78,7 @@ export default function Skills() {
           return <SkillsList memories={all} files={files} ctx={ctx} onOpen={setPage} onCreated={memories.reload} />
         }}
       </Loaded>
-    </div>
+    </Column>
   )
 }
 
@@ -98,11 +117,11 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
   }
 
   const zorelRow = (m: Memory) => (
-    <button key={m.id} type="button" className="zb-open-row" onClick={() => onOpen({ kind: "zorel", id: m.id })} data-testid={`skill-${m.id}`}>
-      <span className="zb-row-text">
-        <span className="zb-row-title">{titleOf(m)}</span>
-        <span className="zb-row-hint">{`${m.origin === "auto" ? t("skills.fromChat") : t("skills.added")} · ${ctx.scopeLabel(m.scope)}`}</span>
-      </span>
+    <button key={m.id} type="button" className={cx(OPEN_ROW, "cursor-default border-0 bg-transparent hover:bg-hover")} onClick={() => onOpen({ kind: "zorel", id: m.id })} data-testid={`skill-${m.id}`}>
+      <RowText>
+        <RowTitle>{titleOf(m)}</RowTitle>
+        <RowHint>{`${m.origin === "auto" ? t("skills.fromChat") : t("skills.added")} · ${ctx.scopeLabel(m.scope)}`}</RowHint>
+      </RowText>
       <UsedByBadge ids={m.agents ?? []} team={ctx.team} />
       <ChevronRight size={16} aria-hidden />
     </button>
@@ -147,15 +166,15 @@ function SkillsList({ memories, files, ctx, onOpen, onCreated }: { memories: rea
       {lists.files.length > 0 && (
         <SettingsGroup title={t("skills.onComputer")} hint={used === 0 ? t("skills.offCount", { n: lists.files.length }) : t("skills.usedOff", { used, off })}>
           {lists.files.map((f) => (
-            <div key={f.path} className="zb-open-row" data-testid={`file-skill-row-${f.path}`}>
-              <button type="button" className="zb-open-main" onClick={() => onOpen({ kind: "file", path: f.path })}>
-                <span className="zb-row-text">
-                  <span className="zb-row-title">{f.name}</span>
-                  <span className="zb-row-hint">{f.description === "" ? sourceOf(f) : f.description}</span>
-                </span>
+            <div key={f.path} className={OPEN_ROW} data-testid={`file-skill-row-${f.path}`}>
+              <button type="button" className="flex min-w-0 flex-1 cursor-default border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={() => onOpen({ kind: "file", path: f.path })}>
+                <RowText>
+                  <RowTitle>{f.name}</RowTitle>
+                  <RowHint className="truncate">{f.description === "" ? sourceOf(f) : f.description}</RowHint>
+                </RowText>
               </button>
               {f.enabled && <UsedByBadge ids={f.agents ?? []} team={ctx.team} />}
-              <span className="zb-badge">{sourceOf(f)}</span>
+              <Badge>{sourceOf(f)}</Badge>
               <Switch isSelected={f.enabled} onChange={(on) => pick(f.path, on)} aria-label={t("skills.use", { name: f.name })}>
                 {""}
               </Switch>
@@ -208,21 +227,21 @@ function NewSkillDialog({ ctx, onClose, onCreated }: { ctx: Ctx; onClose: () => 
     )
   }
   return (
-    <Dialog title={t("knowledge.newSkill")} isOpen onClose={onClose} width={640}>
-      <div className="zb-field-block" style={{ gap: 16 }}>
-        <div className="zb-field-block">
-          <span className="zb-row-title">{t("knowledge.scope")}</span>
+    <Dialog title={t("knowledge.newSkill")} isOpen onClose={onClose} size="lg">
+      <FieldBlock className="gap-4">
+        <FieldBlock>
+          <RowTitle>{t("knowledge.scope")}</RowTitle>
           <Select label={t("knowledge.scope")} options={options} value={scope} onChange={setScope} />
-        </div>
+        </FieldBlock>
         <Field autoFocus label={t("knowledge.titleField")} value={title} onChange={setTitle} />
         <Field multiline label={t("knowledge.steps")} value={steps} onChange={setSteps} />
         {forAgents && <UsedByField state={used} team={ctx.team} />}
-        {error && <span className="zb-error" role="alert">{error}</span>}
-        <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <Actions className="justify-end">
           <Button onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" isDisabled={!ready} onPress={create}>{t("common.create")}</Button>
-        </div>
-      </div>
+        </Actions>
+      </FieldBlock>
     </Dialog>
   )
 }
@@ -250,30 +269,28 @@ function ZorelSkill({ memory: m, ctx, onBack, onChanged }: { memory: Memory; ctx
   return (
     <>
       <BackButton label={t("settings.skills")} onPress={onBack} />
-      <div className="zb-page-head">
-        <span className="zb-page-kind">{t("knowledge.skill")}</span>
-        <h2 className="zb-page-title">{titleOf(m)}</h2>
-        <span className="zb-muted">{meta}</span>
+      <PageHead kind={t("knowledge.skill")} title={titleOf(m)}>
+        <Muted>{meta}</Muted>
         {chat && (
-          <Button className="zb-back" variant="ghost" size="sm" onPress={() => navigate(`/chat/${chat.id}`)}>
+          <Button className="-ml-2 self-start" variant="ghost" size="sm" onPress={() => navigate(`/chat/${chat.id}`)}>
             {t("knowledge.fromChat", { chat: chat.title })}
           </Button>
         )}
-      </div>
+      </PageHead>
       {limitable && !editing && <div><UsedByBadge ids={m.agents ?? []} team={ctx.team} /></div>}
       {forgotten && <Note>{t("knowledge.state.forgotten")}</Note>}
       {editing ? (
         <EditForm memory={m} limitable={limitable} team={ctx.team} onCancel={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged())} />
       ) : (
-        <div className="zb-panel zb-md"><Markdown>{m.text}</Markdown></div>
+        <Panel className={MARKDOWN}><Markdown>{m.text}</Markdown></Panel>
       )}
-      {error && <span className="zb-error" role="alert">{error}</span>}
+      {error && <ErrorLine>{error}</ErrorLine>}
       {!editing && (
-        <div className="zb-actions">
-          {!forgotten && <Button size="sm" onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={14} aria-hidden />{t("common.edit")}</Button>}
+        <Actions>
+          {!forgotten && <Button size="sm" onPress={() => setEditing(true)} data-testid="skill-edit"><Pencil size={16} aria-hidden />{t("common.edit")}</Button>}
           {active && <Button variant="ghost" size="sm" onPress={() => setState("forgotten")}>{t("settings.archive")}</Button>}
           {forgotten && <Button size="sm" onPress={() => setState("active")}>{t("knowledge.restore")}</Button>}
-        </div>
+        </Actions>
       )}
       {active && !editing && <Versions key={m.text} memory={m} onRestored={onChanged} />}
     </>
@@ -297,16 +314,16 @@ function EditForm({ memory: m, limitable, team, onCancel, onSaved }: { memory: M
     })
   }
   return (
-    <div className="zb-field-block" style={{ gap: 16 }}>
+    <FieldBlock className="gap-4">
       <Field label={t("knowledge.titleField")} value={title} onChange={setTitle} />
       <Field multiline label={t("knowledge.steps")} value={steps} onChange={setSteps} />
       {limitable && <UsedByField state={used} team={team} />}
-      {error && <span className="zb-error" role="alert">{error}</span>}
-      <div className="zb-actions">
+      {error && <ErrorLine>{error}</ErrorLine>}
+      <Actions>
         <Button variant="primary" size="sm" isDisabled={!ready} onPress={save} data-testid="skill-save">{t("common.save")}</Button>
         <Button variant="ghost" size="sm" onPress={onCancel}>{t("common.cancel")}</Button>
-      </div>
-    </div>
+      </Actions>
+    </FieldBlock>
   )
 }
 
@@ -321,33 +338,33 @@ function Versions({ memory: m, onRestored }: { memory: Memory; onRestored: () =>
   if (list.length === 0) return null
   const restore = (id: string) => void engine.settingsB.restoreSkillVersion(m.id, id).then(() => (onRestored(), reload()), () => {})
   return (
-    <section className="zb-field-block" style={{ gap: 12, borderTop: "1px solid var(--color-border)", paddingTop: 20 }}>
-      <h3 className="zb-title">{t("knowledge.versions")}</h3>
+    <FieldBlock className="gap-3 border-t border-border pt-5">
+      <h3 className={GROUP_TITLE}>{t("knowledge.versions")}</h3>
       {list.map((v) => {
         const shown = open === v.id
         return (
-          <div key={v.id} className="zb-field-block">
-            <div className="zb-actions" style={{ justifyContent: "space-between" }}>
+          <FieldBlock key={v.id}>
+            <Actions className="justify-between">
               <Button variant="ghost" size="sm" onPress={() => setOpen(shown ? undefined : v.id)} data-testid={`version-open-${v.id}`}>
                 {`${v.by === "you" ? t("agent.byYou") : v.by} · ${dayMonth(v.at)} ${formatAge(v.at)}`}
               </Button>
-              <Button variant="ghost" size="sm" onPress={() => restore(v.id)}><Undo2 size={14} aria-hidden />{t("agent.restore")}</Button>
-            </div>
+              <Button variant="ghost" size="sm" onPress={() => restore(v.id)}><Undo size={16} aria-hidden />{t("agent.restore")}</Button>
+            </Actions>
             {shown && (
-              <pre className="zb-diff" data-testid="version-diff">
+              <pre className={cx("m-0 overflow-auto rounded-block bg-code text-small", MONO)} data-testid="version-diff">
                 {lineDiff(v.text, m.text).map((l, i) => (
-                  <div key={i} className={`zb-diff-line zb-diff-${l.kind}`}>
-                    <span className="zb-diff-n">{l.old ?? ""}</span>
-                    <span className="zb-diff-n">{l.new ?? ""}</span>
+                  <div key={i} className={cx("flex gap-2 px-2 whitespace-pre-wrap", DIFF_TONE[l.kind])}>
+                    <span className={DIFF_NUMBER}>{l.old ?? ""}</span>
+                    <span className={DIFF_NUMBER}>{l.new ?? ""}</span>
                     <span>{`${l.kind === "added" ? "+" : l.kind === "removed" ? "-" : " "} ${l.text}`}</span>
                   </div>
                 ))}
               </pre>
             )}
-          </div>
+          </FieldBlock>
         )
       })}
-    </section>
+    </FieldBlock>
   )
 }
 
@@ -375,11 +392,9 @@ function FileSkillPage({ file: f, team, onBack, onChanged }: { file: FileSkill; 
   return (
     <>
       <BackButton label={t("settings.skills")} onPress={onBack} />
-      <div className="zb-page-head">
-        <span className="zb-page-kind">{sourceOf(f)}</span>
-        <h2 className="zb-page-title">{f.name}</h2>
-        <span className="zb-muted zb-mono">{f.path}</span>
-      </div>
+      <PageHead kind={sourceOf(f)} title={f.name}>
+        <Muted className={MONO}>{f.path}</Muted>
+      </PageHead>
       {f.description !== "" && <p>{f.description}</p>}
       <SettingsGroup>
         <SettingRow
@@ -390,10 +405,10 @@ function FileSkillPage({ file: f, team, onBack, onChanged }: { file: FileSkill; 
       </SettingsGroup>
       {f.enabled && <UsedByField state={used} team={team} />}
       {f.enabled && used.changed && <div><Button variant="primary" size="sm" isDisabled={!used.valid} onPress={save}>{t("common.save")}</Button></div>}
-      {error && <span className="zb-error" role="alert">{error}</span>}
-      <div className="zb-panel zb-md">
+      {error && <ErrorLine>{error}</ErrorLine>}
+      <Panel className={MARKDOWN}>
         {text === undefined ? t("common.loading") : text === null ? t("common.loadFailed") : <Markdown>{text}</Markdown>}
-      </div>
+      </Panel>
     </>
   )
 }

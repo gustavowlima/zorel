@@ -3,7 +3,7 @@
 // stopped) the person's choice. A run still going is read again every two seconds.
 import { Button, Pill, Skeleton } from "@zorel/ui"
 import { formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
-import { ArrowLeft, ShieldAlert } from "lucide-react"
+import { ArrowLeft, ShieldAlert } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
 import { engine } from "../../../engine"
@@ -102,7 +102,7 @@ export function RunTrace() {
                   {s.state === "waiting" && <div><Link className="rt-link" to="/inbox">{t("flows.run.waiting")}</Link></div>}
                   {s.state === "uncertain" && (
                     <div className="rt-card rt-stack rt-uncertain" role="group" aria-label={t("flows.uncertain.title")}>
-                      <strong><ShieldAlert size={15} aria-hidden /> {t("flows.uncertain.title")}</strong>
+                      <strong><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
                       <p>{resolveFailed ? t("flows.uncertain.failed") : t("flows.uncertain.body")}</p>
                       <div className="rt-chips">
                         <Button variant="primary" size="sm" onPress={() => void resolve(s.id, "again")}>{t("flows.uncertain.again")}</Button>

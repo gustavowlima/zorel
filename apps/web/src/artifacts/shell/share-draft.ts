@@ -1,13 +1,15 @@
 // The share dialog's pure part: the draft of rows and levels, and the errors the engine answers with, in words.
 import type { ArtifactShare } from "@zorel/client"
+import { Ban, Eye, CommentIcon, Pencil, type ZIcon } from "@zorel/icons"
 import { m } from "./messages"
 
-export type Level = "none" | "view" | "edit"
+export type Level = "none" | "view" | "comment" | "edit"
 export type Row = ArtifactShare["rows"][number]
 
-export const LEVELS = ["none", "view", "edit"] as const satisfies readonly Level[]
-const LABEL: Readonly<Record<Level, "levelNone" | "levelView" | "levelEdit">> = { none: "levelNone", view: "levelView", edit: "levelEdit" }
-export const levelOptions = () => LEVELS.map((id) => ({ id, label: m(LABEL[id]) }))
+export const LEVELS = ["none", "view", "comment", "edit"] as const satisfies readonly Level[]
+const LABEL: Readonly<Record<Level, "levelNone" | "levelView" | "levelComment" | "levelEdit">> = { none: "levelNone", view: "levelView", comment: "levelComment", edit: "levelEdit" }
+const ICON: Readonly<Record<Level, ZIcon>> = { none: Ban, view: Eye, comment: CommentIcon, edit: Pencil }
+export const levelOptions = () => LEVELS.map((id) => ({ id, label: m(LABEL[id]), icon: ICON[id] }))
 /** Rows without a level (a person set to "no access") leave the list. */
 export const withRow = (rows: readonly Row[], row: Pick<Row, "subject" | "id">, level: Level): Row[] => {
   const rest = rows.filter((r) => !(r.subject === row.subject && r.id === row.id))

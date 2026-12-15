@@ -6,6 +6,8 @@ import { AgentFace, Segmented, Switch, SettingRow, SearchField } from "@zorel/ui
 import { useMemo, useState } from "react"
 import { gone, isTeammate, toggleMember, usedBy, usedByLabel } from "../../agents/rules"
 import type { Agent } from "./types"
+import { RowCard } from "../parts.tsx"
+import { Badge, ErrorLine, FieldBlock, Muted, RowTitle } from "./ui"
 
 /** Past this many agents the picker gets a search field. */
 const SEARCH_FROM = 8
@@ -16,9 +18,9 @@ export function UsedByBadge({ ids, team }: { ids: readonly string[]; team: reado
   const label = usedByLabel(reach)
   const text = t(label.key, label.vars)
   return (
-    <span className="zb-badge" data-danger={reach.kind === "none" || undefined} title={reach.kind === "some" ? reach.names.join(", ") : undefined}>
+    <Badge data-danger={reach.kind === "none" || undefined} title={reach.kind === "some" ? reach.names.join(", ") : undefined}>
       {text}
-    </span>
+    </Badge>
   )
 }
 
@@ -67,10 +69,10 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
   const shown = rows.filter((r) => state.ids.includes(r.id) || q === "" || (r.agent?.name.toLowerCase().includes(q) ?? false))
   const problem = removed.length > 0 ? t("usedBy.goneHint") : !state.all && state.ids.length === 0 ? t("usedBy.pickOne") : undefined
   return (
-    <div className="zb-field-block" style={{ gap: 10 }}>
+    <FieldBlock className="gap-2.5">
       <div>
-        <div className="zb-row-title">{t("usedBy.title")}</div>
-        <div className="zb-muted">{t("usedBy.hint")}</div>
+        <RowTitle className="block">{t("usedBy.title")}</RowTitle>
+        <Muted className="block">{t("usedBy.hint")}</Muted>
       </div>
       <Segmented
         label={t("usedBy.title")}
@@ -83,11 +85,11 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
           {rows.length > SEARCH_FROM && (
             <SearchField fill label={t("usedBy.search")} value={query} onChange={setQuery} />
           )}
-          <div className="zr-set-card">
+          <RowCard>
             {shown.map(({ id, agent, position }) => (
               <SettingRow
                 key={id}
-                lead={agent ? <AgentFace name={agent.name} color={agent.color} position={position} size={24} /> : <span style={{ width: 24 }} />}
+                lead={agent ? <AgentFace name={agent.name} color={agent.color} position={position} size={24} /> : <span className="w-6" />}
                 title={agent ? agent.name : t("usedBy.removedAgent")}
                 hint={agent ? (agent.archivedAt ? t("usedBy.archived") : agent.title) : t("usedBy.removed")}
                 control={
@@ -97,11 +99,11 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
                 }
               />
             ))}
-          </div>
-          {q !== "" && rows.every((r) => !(r.agent?.name.toLowerCase().includes(q) ?? false)) && <span className="zb-muted">{t("usedBy.noMatch")}</span>}
+          </RowCard>
+          {q !== "" && rows.every((r) => !(r.agent?.name.toLowerCase().includes(q) ?? false)) && <Muted>{t("usedBy.noMatch")}</Muted>}
         </>
       )}
-      {problem && <span className={state.ids.length === 0 ? "zb-muted" : "zb-error"}>{problem}</span>}
-    </div>
+      {problem && (state.ids.length === 0 ? <Muted>{problem}</Muted> : <ErrorLine>{problem}</ErrorLine>)}
+    </FieldBlock>
   )
 }

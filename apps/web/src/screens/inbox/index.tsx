@@ -4,8 +4,8 @@
 // as deciding in the chat.
 // Like the GPUI inbox, a long list builds only the rows in view (the waiting cards and the history; short ones render plainly).
 import { formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, EmptyState, Note, Page, Segmented, Skeleton } from "@zorel/ui"
-import { ShieldAlert } from "lucide-react"
+import { AgentFace, Button, EmptyState, Note, Page, Segmented, Skeleton, cx } from "@zorel/ui"
+import { ShieldAlert } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -19,7 +19,8 @@ import type { Task, UncertainStep } from "../../shell/types"
 import { ApprovalCard } from "./approval-card"
 import { history, type Past } from "./history"
 import { TopBar } from "../../shell/top-bar"
-import "./inbox.css"
+import { ApCard } from "./approval-parts"
+import { ROW_LIST, ROW_RULE } from "../row-list"
 
 type Filter = "all" | "pending" | "unread"
 
@@ -77,7 +78,7 @@ export default function Inbox() {
 
   const empty = waiting.length + yours.length === 0 && past.length === 0
   return (
-    <Page className="ib" aria-label={t("notifications.title")}>
+    <Page className="gap-3" aria-label={t("notifications.title")}>
       <TopBar title={t("notifications.title")}>
         <Segmented
           label={t("notifications.title")}
@@ -101,14 +102,15 @@ export default function Inbox() {
           <GroupHead title={t("notifications.waiting")} count={waiting.length + yours.length} note={t("notifications.waitingNote")} />
           <VirtualRows
             items={cards}
-            className="ib-cards"
+            className={ROW_LIST}
+            rowClassName={ROW_RULE}
             getKey={(c) => (c.kind === "yours" ? `yours-${c.task.id}` : c.key)}
             estimate={CARD_PX}
             render={(c) =>
               c.kind === "yours" ? (
                 <YoursCard task={c.task} onReview={() => openChat(workChat(c.task))} onDone={() => engine.approvals.closeTask(c.task.id).then(() => {}, (e: Error) => setProblem(e.message))} />
               ) : c.kind === "card" ? (
-                <ApprovalCard approval={shell.needsYou.find((a) => a.id === c.id)!} onDecide={decide} onOpenChat={openChat} focus={c.key === firstCard} />
+                <ApprovalCard approval={shell.needsYou.find((a) => a.id === c.id)!} onDecide={decide} onOpenChat={openChat} focus={c.key === firstCard} list />
               ) : (
                 <CheckCard step={c.step} routine={routines.state.kind === "ready" ? routines.state.data.find((r) => r.id === c.step.routineId)?.name : undefined} onOpen={() => navigate(`/routines/${c.step.routineId}/runs/${c.step.runId}`)} />
               )
@@ -122,21 +124,21 @@ export default function Inbox() {
             title={t("notifications.today")}
             action={past.some((p) => p.unread) && <Button variant="link" onPress={() => setReadBefore(Date.now())}>{t("notifications.markAllRead")}</Button>}
           />
-          <VirtualRows list className="ib-past" items={past} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
+          <VirtualRows list className={ROW_LIST} rowClassName={ROW_RULE} items={past} getKey={({ past: p }) => p.key} estimate={PAST_PX} render={({ past: p, unread }) => <PastRow past={p} unread={unread} onOpen={() => openChat(p.chatId)} />} />
         </>
       )}
-      {shell.loaded && !empty && <p className="ib-end">{t("inbox.thatsAll")}</p>}
+      {shell.loaded && !empty && <p className="m-0 mt-3 text-center text-small text-fg-muted">{t("inbox.thatsAll")}</p>}
     </Page>
   )
 }
 
 function GroupHead({ title, count, note, action }: { title: string; count?: number; note?: string; action?: React.ReactNode }) {
   return (
-    <div className="ib-group">
-      <h2>{title}</h2>
-      {count ? <span className="ib-count">{count}</span> : null}
-      {note && <span className="ib-note">· {note}</span>}
-      <span className="ap-grow" />
+    <div className="mt-1.5 -mb-1 flex min-h-(--control-h-xs) items-center gap-2 px-1">
+      <h2 className="m-0 text-label font-semibold tracking-[0.04em] text-fg-muted uppercase">{title}</h2>
+      {count ? <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-wait-soft px-1.25 text-label font-semibold text-warning tabular-nums">{count}</span> : null}
+      {note && <span className="text-label font-medium text-fg-dim">· {note}</span>}
+      <span className="flex-1" />
       {action}
     </div>
   )
@@ -144,18 +146,18 @@ function GroupHead({ title, count, note, action }: { title: string; count?: numb
 
 function CheckCard({ step, routine, onOpen }: { step: UncertainStep; routine?: string; onOpen: () => void }) {
   return (
-    <Card className="ap-card ib-row">
-      <div className="ap-head">
-        <ShieldAlert size={20} aria-hidden className="ib-shield" />
-        <div className="ap-who">
-          <span className="ap-title">{routine ?? t("flows.run.title")}</span>
-          <span className="ap-meta">{t("flows.uncertain.context")} · {t("flows.uncertain.title")}</span>
-        </div>
-      </div>
-      <div className="ap-actions">
-        <Button variant="secondary" size="sm" onPress={onOpen}>{t("flows.uncertain.open")}</Button>
-      </div>
-    </Card>
+    <ApCard look="row">
+      <ApCard.Head>
+        <ShieldAlert size={20} aria-hidden className="text-warning" />
+        <ApCard.Who>
+          <ApCard.Title>{routine ?? t("flows.run.title")}</ApCard.Title>
+          <ApCard.Meta>{t("flows.uncertain.context")} · {t("flows.uncertain.title")}</ApCard.Meta>
+        </ApCard.Who>
+      </ApCard.Head>
+      <ApCard.Actions>
+        <Button variant="secondary" size="xs" onPress={onOpen}>{t("flows.uncertain.open")}</Button>
+      </ApCard.Actions>
+    </ApCard>
   )
 }
 
@@ -163,20 +165,20 @@ function YoursCard({ task, onReview, onDone }: { task: Task; onReview: () => voi
   const { agents } = useShell()
   const index = agents.findIndex((a) => a.id === task.agentId)
   return (
-    <Card className="ap-card ib-row">
-      <div className="ap-head">
+    <ApCard look="row">
+      <ApCard.Head>
         <AgentFace name={agentName(agents, task.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
-        <div className="ap-who">
-          <span className="ap-title">{task.title}</span>
-          <span className="ap-meta">{agentName(agents, task.agentId)}</span>
-        </div>
-      </div>
-      <div className="ap-actions">
-        <Button variant="secondary" size="sm" onPress={onDone}>{t("tasks.markDone")}</Button>
-        <Button variant="secondary" size="sm" onPress={onReview}>{t("tasks.review")}</Button>
-        <span className="ib-yours"><i aria-hidden />{t("tasks.state.yours")}</span>
-      </div>
-    </Card>
+        <ApCard.Who>
+          <ApCard.Title>{task.title}</ApCard.Title>
+          <ApCard.Meta>{agentName(agents, task.agentId)}</ApCard.Meta>
+        </ApCard.Who>
+      </ApCard.Head>
+      <ApCard.Actions>
+        <Button variant="secondary" size="xs" onPress={onDone}>{t("tasks.markDone")}</Button>
+        <Button variant="secondary" size="xs" onPress={onReview}>{t("tasks.review")}</Button>
+        <span className="ml-1 inline-flex items-center gap-1.5 text-small-sm font-medium whitespace-nowrap text-accent-text"><i aria-hidden className="size-1.75 rounded-full inset-ring-2 inset-ring-current" />{t("tasks.state.yours")}</span>
+      </ApCard.Actions>
+    </ApCard>
   )
 }
 
@@ -185,14 +187,14 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
   const index = agents.findIndex((a) => a.id === past.agentId)
   return (
     <>
-      <button type="button" className="ib-past-row" data-unread={unread || undefined} onClick={onOpen}>
+      <button type="button" data-unread={unread || undefined} onClick={onOpen} className="group flex min-h-(--row-h) w-full cursor-default items-center gap-3 border-0 bg-transparent px-3.5 py-2.5 text-left text-inherit [font:inherit] transition-colors duration-(--dur-fast) hover:bg-hover">
         <AgentFace name={agentName(agents, past.agentId)} color={agents[index]?.color} position={Math.max(index, 0)} size={28} />
-        <span className="ap-who">
-          <span className="ap-title">{past.title}</span>
-          <span className="ap-meta">{past.meta}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <ApCard.Title className="text-body-sm leading-small text-fg-secondary group-data-[unread]:text-fg">{past.title}</ApCard.Title>
+          <ApCard.Meta className="text-small-sm leading-label">{past.meta}</ApCard.Meta>
         </span>
-        <time className="ib-time">{formatTime(past.at)}</time>
-        <i className="ib-dot" role={unread ? "img" : undefined} aria-label={unread ? t("notifications.unread") : undefined} aria-hidden={unread ? undefined : true} data-unread={unread || undefined} />
+        <time className="flex-none text-small-sm text-fg-muted tabular-nums">{formatTime(past.at)}</time>
+        <i className={cx("size-2 flex-none rounded-full", unread && "bg-accent")} role={unread ? "img" : undefined} aria-label={unread ? t("notifications.unread") : undefined} aria-hidden={unread ? undefined : true} data-unread={unread || undefined} />
       </button>
     </>
   )

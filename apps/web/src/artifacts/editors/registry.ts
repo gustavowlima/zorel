@@ -6,5 +6,6 @@ import type { EditorModule } from "../shell/types"
 export const EDITORS: Readonly<Record<EditableKind, () => Promise<{ default: EditorModule }>>> = {
   document: () => import("./doc"),
   sheet: () => import("./sheet"),
-  board: () => import("./board")
+  board: () => import("./board"),
+  table: () => import("./table")
 }

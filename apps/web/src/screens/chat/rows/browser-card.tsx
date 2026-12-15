@@ -4,7 +4,8 @@
 // only. It comes with the browser panel's own binary call.
 import { t, type MessageKey } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { Globe, MousePointerClick } from "lucide-react"
+import { RowCard } from "./parts"
+import { Globe, Cursor } from "@zorel/icons"
 import { useChatCtx } from "../chat-context"
 import { agentName } from "../model/labels"
 import type { Message, Step } from "../types"
@@ -50,21 +51,21 @@ export function BrowserCard({ message }: { message: Message }) {
   const name = agentName(ctx.agents, message.agentId)
   const did = t(`browser.card.did.${kindOf(last.tool)}` as MessageKey).toLowerCase()
   return (
-    <section className="chat-browser-card" aria-label={t("browser.card.title", { name })}>
-      <header>
-        <Globe size={14} strokeWidth={1.6} className="chat-tone-muted" aria-hidden />
-        <span className="chat-browser-title"><strong>{t("browser.card.title", { name })}</strong> <span className="chat-tone-muted">· {did}</span></span>
+    <RowCard as="section" surface className="max-w-120 overflow-hidden" aria-label={t("browser.card.title", { name })}>
+      <header className="flex items-center gap-2 border-b border-border px-3 py-1.5">
+        <Globe size={16} className="text-fg-muted" aria-hidden />
+        <span className="min-w-0 flex-1 truncate"><strong>{t("browser.card.title", { name })}</strong> <span className="text-fg-muted">· {did}</span></span>
         <Button variant="ghost" size="sm" onPress={() => ctx.actions.openBrowser(owner)}>
-          <MousePointerClick size={14} strokeWidth={1.6} aria-hidden />
+          <Cursor size={16} aria-hidden />
           {t("browser.card.takeOver")}
         </Button>
       </header>
       {url ? (
-        <div className="chat-browser-url">
-          <Globe size={13} strokeWidth={1.6} aria-hidden />
+        <div className="m-3 flex h-(--control-h-sm) items-center gap-2 rounded-full bg-control px-3 text-fg-muted">
+          <Globe size={16} aria-hidden />
           {hostOf(url)}
         </div>
       ) : null}
-    </section>
+    </RowCard>
   )
 }

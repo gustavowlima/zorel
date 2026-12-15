@@ -2,21 +2,34 @@
 // coming ones dashed; quiet hours shaded, a dashed line where the day usually starts, the now line across today. A run
 // opens its routine's sheet; an empty half hour starts a new routine there. A coming run of a simple schedule can be
 // dragged to another day or time: the routine's schedule moves with it.
-import { AgentFace, Button, IconButton } from "@zorel/ui"
+import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { ChevronLeft, ChevronRight } from "@zorel/icons"
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { agentLook, type Around, type Routine, type Week } from "./data"
 import { DAY_MS, dayMonth, hm, minutesOf, weekStart, weekdayAbbr, weekdayIndex } from "./dates"
 import { tk } from "./i18n"
+import { CARD, Dot, Problem } from "./parts"
+import { SlotGhost } from "../slot-ghost"
+import "../motion.css"
 import { landing, lanes, moveCron, weekCounts } from "./week"
 
 const HOUR_PX = 44
 const BLOCK_PX = 38
 const DRAG_PX = 4
+/** The week sliding in from the side it moved to (`--slide`). */
+const SLIDE = "flex min-w-0 flex-1 animate-[slide-in-solid_220ms_ease-out] motion-reduce:animate-none"
+
+/** A block's fill by how the run ended (a coming one is dashed): colour, then border. */
+const LOOK: Record<Look, string> = {
+  needs: "bg-wait-soft text-warning",
+  something: "bg-accent-faint text-accent-text",
+  nothing: "bg-control text-fg-muted",
+  planned: "border-border-strong border-dashed bg-transparent text-fg-muted"
+}
 
 /** The half hour (0 to 47) a pointer height inside a day column falls in. */
 const halfAt = (offsetY: number) => Math.min(47, Math.max(0, Math.floor((offsetY / HOUR_PX) * 2)))
@@ -136,50 +149,51 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const shades = quiet ? (quiet.from < quiet.to ? [[quiet.from, quiet.to]] : [[0, quiet.to], [quiet.from, 24 * 60]]) : []
 
   return (
-    <div className="rt-week">
-      <div className="rt-week-bar">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <IconButton icon={ChevronLeft} label={t("routines.prevWeek")} onPress={() => move(offset - 1)} />
         <IconButton icon={ChevronRight} label={t("routines.nextWeek")} onPress={() => move(offset + 1)} />
         <Button variant="secondary" size="sm" onPress={() => move(0)}>{t("routines.thisWeek")}</Button>
-        <strong className="rt-week-range">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
-        {counts.done > 0 && <span className="rt-muted">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
+        <strong className="ms-2 text-lead font-semibold">{dayMonth(from)} – {dayMonth(from + 6 * DAY_MS)}</strong>
+        {counts.done > 0 && <span className="text-fg-muted">{t("routines.stats.runs")} {counts.done} · {t("routines.stats.told")} {counts.told}</span>}
         {counts.needs > 0 && <Button variant="ghost" size="sm" onPress={() => go("/inbox")}>{t("routines.sideNeeds", { count: counts.needs })}</Button>}
-        <span className="rt-week-day-start rt-dim">
+        <span className="ms-auto text-body-xs text-fg-muted">
           {[t("routines.dayStartsAround", { time: hm(around.dayStart) }), quiet ? t("routines.quietFromTo", { from: hm(quiet.from), to: hm(quiet.to) }) : undefined].filter(Boolean).join(" · ")}{" "}
-          <Link to="/settings">{t("routines.change")}</Link>
+          <Link to="/settings" className="no-underline">{t("routines.change")}</Link>
         </span>
       </div>
-      <div className="rt-card rt-grid">
-        <div className="rt-grid-head">
-          <div className="rt-hours-spacer" />
-          <div key={`head-${offset}`} className="rt-days" style={{ ["--slide" as string]: `${slide * 32}px` }}>
+      <div className={cx(CARD, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
+        {/* The head scrolls (hidden content) so it reserves the body's scrollbar width and the day columns line up. */}
+        <div className="flex min-h-11 flex-none overflow-y-scroll border-b border-border">
+          <div className="w-13 flex-none" />
+          <div key={`head-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
             {Array.from({ length: 7 }, (_, d) => {
               const at = from + d * DAY_MS
               return (
-                <div key={d} className={`rt-day-head${weekdayIndex(at) > 4 ? " rt-dim" : ""}`} aria-current={d === today ? "date" : undefined}>
-                  {weekdayAbbr((weekdayIndex(at) + 1) % 7)} <span className={`rt-day-num${d === today ? " rt-today" : ""}`}>{new Date(at).getDate()}</span>
+                <div key={d} className="flex flex-1 items-center justify-center gap-2 border-s border-border text-fg-muted" aria-current={d === today ? "date" : undefined}>
+                  {weekdayAbbr((weekdayIndex(at) + 1) % 7)} <span className={cx("inline-flex size-5.5 items-center justify-center rounded-full font-semibold text-fg", d === today && "bg-accent text-on-accent")}>{new Date(at).getDate()}</span>
                 </div>
               )
             })}
           </div>
         </div>
-        <div className="rt-grid-scroll" ref={scroller}>
-          <div className="rt-grid-body">
-            <div className="rt-hours" aria-hidden>
-              {Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: `calc(var(--rt-hour) * ${i + 1} - 7px)` }}>{hm((i + 1) * 60)}</span>)}
+        <div className="min-h-0 flex-1 overflow-y-scroll" ref={scroller}>
+          <div className="flex" style={{ height: 24 * HOUR_PX }}>
+            <div className="relative w-13 flex-none" aria-hidden>
+              {Array.from({ length: 23 }, (_, i) => <span key={i} className="absolute right-2 text-label text-fg-dim" style={{ top: HOUR_PX * (i + 1) - 7 }}>{hm((i + 1) * 60)}</span>)}
             </div>
-            <div key={`cols-${offset}`} className="rt-cols" style={{ ["--slide" as string]: `${slide * 32}px` }}>
+            <div key={`cols-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
               {Array.from({ length: 7 }, (_, d) => {
                 const weekday = (d + 1) % 7
                 const mine = blocks.filter((b) => b.day === d)
                 return (
-                  <div key={d} ref={d === 0 ? col : undefined} className="rt-col">
-                    {Array.from({ length: 23 }, (_, i) => <i key={i} className="rt-hour-line" style={{ top: `calc(var(--rt-hour) * ${i + 1})` }} />)}
-                    {shades.map(([a, b], i) => <i key={i} className="rt-quiet" style={{ top: `calc(var(--rt-hour) * ${a! / 60})`, height: `calc(var(--rt-hour) * ${(b! - a!) / 60})` }} />)}
-                    <i className="rt-daystart" style={{ top: `calc(var(--rt-hour) * ${around.dayStart / 60})` }} />
+                  <div key={d} ref={d === 0 ? col : undefined} className="relative min-w-0 flex-1 border-s border-border">
+                    {Array.from({ length: 23 }, (_, i) => <i key={i} className="absolute inset-x-0 h-0 border-t border-border" style={{ top: HOUR_PX * (i + 1) }} />)}
+                    {shades.map(([a, b], i) => <i key={i} className="absolute inset-x-0 bg-control opacity-50" style={{ top: HOUR_PX * (a! / 60), height: HOUR_PX * ((b! - a!) / 60) }} />)}
+                    <i className="absolute inset-x-0 h-0 border-t border-dashed border-fg-dim" style={{ top: HOUR_PX * (around.dayStart / 60) }} />
                     {/* An empty half hour, pressed, starts a new routine there: a pointer shortcut; the header's New routine is the keyboard's way. */}
                     <div
-                      className="rt-slots"
+                      className="absolute inset-0 cursor-pointer"
                       aria-hidden
                       onPointerMove={(e) => {
                         if (drag) return
@@ -190,9 +204,9 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                       onClick={(e) => go(`/routines/new?day=${weekday}&minutes=${halfAt(e.nativeEvent.offsetY) * 30}`)}
                     />
                     {ghost?.day === d && !drag && (
-                      <i className="rt-ghost" aria-hidden style={{ ["--half" as string]: ghost.half }}>
+                      <SlotGhost style={{ transform: `translateY(${(ghost.half * HOUR_PX) / 2}px)` }}>
                         <span>{hm(ghost.half * 30)}</span>
-                      </i>
+                      </SlotGhost>
                     )}
                     {mine.map((b) => {
                       const moving = drag?.moved && drag.key === b.key ? drag : null
@@ -203,22 +217,22 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
                         <button
                           key={b.key}
                           type="button"
-                          className={`rt-block rt-block-${b.look}${b.movable ? " rt-movable" : ""}`}
+                          className={cx("absolute right-1 z-1 flex h-9.5 touch-none flex-col justify-center overflow-hidden rounded-item border border-transparent px-1.5 text-start text-small font-[inherit] leading-[inherit] hover:border-fg-muted", LOOK[b.look], b.movable && "cursor-grab")}
                           aria-label={`${b.title}: ${meta}`}
                           title={`${b.title}: ${meta}`}
-                          style={{ top: topOf(b.minutes) + dy, left: `calc(4px + ${b.lane * 14}px + ${dx}px)` }}
+                          style={{ top: topOf(b.minutes) + dy, left: 4 + b.lane * 14 + dx }}
                           onPointerDown={(e) => onDown(e, b)}
                           onClick={() => {
                             if (drag?.moved) return
                             onSheet(b.routine, b.run)
                           }}
                         >
-                          <span className="rt-block-title"><AgentFace {...agentLook(around.agents, b.agent)} size={14} /><span className="rt-trunc">{b.title}</span></span>
-                          <span className="rt-trunc rt-block-meta">{meta}</span>
+                          <span className="flex min-w-0 items-center gap-1.5 font-medium"><AgentFace {...agentLook(around.agents, b.agent)} size={14} /><span className="min-w-0 truncate">{b.title}</span></span>
+                          <span className="min-w-0 truncate opacity-80">{meta}</span>
                         </button>
                       )
                     })}
-                    {d === today && <i className="rt-now" style={{ top: `calc(var(--rt-hour) * ${nowMinutes / 60})` }} />}
+                    {d === today && <i className="absolute inset-x-0 z-2 h-0 border-t-2 border-danger before:absolute before:-top-1.25 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: HOUR_PX * (nowMinutes / 60) }} />}
                   </div>
                 )
               })}
@@ -226,15 +240,19 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
           </div>
         </div>
       </div>
-      <div className="rt-legend rt-muted">
-        <span><i className="rt-dot rt-dot-needs" /> {t("routines.legend.needs")}</span>
-        <span><i className="rt-dot rt-dot-something" /> {t("routines.legend.something")}</span>
-        <span><i className="rt-dot rt-dot-nothing" /> {t("routines.legend.nothing")}</span>
-        <span><i className="rt-legend-planned" /> {t("routines.legend.planned")}</span>
-        <span><i className="rt-legend-line" /> {t("routines.legend.dayStart")}</span>
+      <div className="flex flex-wrap items-center gap-4 text-fg-muted">
+        <Key><Dot outcome="needs" /> {t("routines.legend.needs")}</Key>
+        <Key><Dot outcome="something" /> {t("routines.legend.something")}</Key>
+        <Key><Dot outcome="nothing" /> {t("routines.legend.nothing")}</Key>
+        <Key><i className="inline-block h-2 w-3 rounded-[calc(var(--radius-tag)/3)] border border-dashed border-fg-dim" /> {t("routines.legend.planned")}</Key>
+        <Key><i className="inline-block w-3 border-t border-dashed border-fg-dim" /> {t("routines.legend.dayStart")}</Key>
       </div>
-      {state.kind === "failed" && <p role="alert" className="rt-danger">{state.message}</p>}
-      {error && <p role="alert" className="rt-danger">{error}</p>}
+      {state.kind === "failed" && <Problem role="alert">{state.message}</Problem>}
+      {error && <Problem role="alert">{error}</Problem>}
     </div>
   )
+}
+
+function Key({ children }: { children: ReactNode }) {
+  return <span className="inline-flex items-center gap-1.5">{children}</span>
 }

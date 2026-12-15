@@ -1,0 +1,173 @@
+// The box a comment is written in: a text area, the @ list of people and agents that can open the artifact, Mod+Enter to send,
+// Esc to cancel. The text is sent as soon as it is written (the store shows it at once); a refusal gives it back with the reason.
+// A mention the engine refuses (`mention_no_access`) is named, with a way to share the artifact with them.
+import { commentError, MAX_BODY } from "@zorel/client"
+import { AgentFace, Button, PersonAvatar } from "@zorel/ui"
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { IS_MAC } from "../../platform/is-mac"
+import { keys } from "../shared/shortcut"
+import type { Who } from "../shell/use-who"
+import { filterTargets, insertMention, mentionQuery, type Picked, toBody, toDisplay } from "./mention-text"
+import type { MentionTarget } from "./mention-targets"
+import { m } from "./messages"
+
+interface Props {
+  /** A stored body (with tokens) to edit; empty for a new comment. */
+  initial?: string
+  placeholder?: string
+  submitLabel: string
+  label: string
+  targets: readonly MentionTarget[]
+  find: (kind: "person" | "agent", id: string) => Who
+  /** Sends the body (tokens in). A rejection puts the text back and shows why. */
+  onSubmit: (body: string) => Promise<unknown>
+  onCancel?: (() => void) | undefined
+  /** The engine named people without access: the way to share the artifact with them. */
+  onShare?: (() => void) | undefined
+  autoFocus?: boolean
+}
+
+// A problem line under the box: what went wrong, and sometimes a button to fix it.
+const ERROR = "m-0 flex flex-wrap items-center gap-1 text-small text-danger"
+
+const MAC = IS_MAC
+
+export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus }: Props) {
+  const start = useMemo(() => toDisplay(initial, find), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [text, setText] = useState(start.text)
+  const [picked, setPicked] = useState<Picked[]>(start.picked)
+  const [caret, setCaret] = useState(0)
+  const [active, setActive] = useState(0)
+  const [closed, setClosed] = useState(false)
+  const [error, setError] = useState<{ message: string; names?: string } | null>(null)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const list = useId()
+  const pendingCaret = useRef<number | null>(null)
+
+  const query = closed ? null : mentionQuery(text, caret)
+  const options = query ? filterTargets(targets, query.query) : []
+  const open = query !== null
+  const body = toBody(text.trim(), picked)
+  const tooLong = body.length > MAX_BODY
+
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null || !area.current) return
+    area.current.setSelectionRange(pendingCaret.current, pendingCaret.current)
+    pendingCaret.current = null
+  })
+
+  const choose = (target: MentionTarget) => {
+    if (!query) return
+    const next = insertMention(text, query.start, caret, target)
+    setText(next.text)
+    setPicked((now) => (now.some((p) => p.kind === target.kind && p.id === target.id) ? now : [...now, { kind: target.kind, id: target.id, name: target.name }]))
+    setCaret(next.caret)
+    pendingCaret.current = next.caret
+    setActive(0)
+    area.current?.focus()
+  }
+
+  const send = async () => {
+    if (!text.trim() || tooLong) return
+    const keep = { text, picked }
+    setError(null)
+    setText("")
+    setPicked([])
+    try {
+      await onSubmit(body)
+    } catch (e) {
+      setText(keep.text)
+      setPicked(keep.picked)
+      const known = commentError(e)
+      if (known?.code === "mention_no_access") setError({ message: m("noAccess", { names: "" }), names: (known.mentions ?? []).map((r) => find(r.kind, r.id).name).join(", ") })
+      else setError({ message: known?.message || m("failed") })
+    }
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open && options.length > 0) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        setActive((i) => (i + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length)
+        return
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault()
+        choose(options[Math.min(active, options.length - 1)]!)
+        return
+      }
+    }
+    if (event.key === "Escape") {
+      event.stopPropagation() // the drawer closes on Escape: this one is only the picker or the composer
+      event.preventDefault()
+      if (open) setClosed(true)
+      else onCancel?.()
+      return
+    }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      void send()
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+      <textarea
+        ref={area}
+        className="block min-h-16 w-full rounded-tag border border-border bg-field px-3 py-2 text-body text-fg outline-none [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none"
+        aria-label={label}
+        placeholder={placeholder ?? m("placeholder")}
+        value={text}
+        autoFocus={autoFocus}
+        rows={2}
+        role="combobox"
+        aria-expanded={open && options.length > 0}
+        aria-controls={list}
+        aria-autocomplete="list"
+        aria-activedescendant={open && options.length > 0 ? `${list}-${active}` : undefined}
+        onChange={(event) => {
+          setText(event.target.value)
+          setCaret(event.target.selectionStart)
+          setActive(0)
+          setClosed(false)
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onKeyDown={onKeyDown}
+      />
+      {open && (
+        <ul id={list} role="listbox" aria-label={m("mentions")} className="absolute inset-x-0 top-full z-3 m-0 mt-1 max-h-(--menu-max-h) list-none overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float">
+          {options.length === 0 && <li className="p-2 text-label text-fg-dim">{m("mentionsEmpty")}</li>}
+          {options.map((target, i) => (
+            <li
+              key={`${target.kind}:${target.id}`}
+              id={`${list}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="flex min-h-(--menu-row-h) cursor-default items-center gap-2 rounded-inset px-2 py-1 text-body aria-selected:bg-control"
+              onMouseDown={(event) => (event.preventDefault(), choose(target))}
+              onMouseMove={() => setActive(i)}
+            >
+              {target.kind === "agent" ? <AgentFace name={target.name} color={target.color} size={20} /> : <PersonAvatar name={target.name} color={target.color} size={20} />}
+              <span className="min-w-0 flex-1 truncate">{target.name}</span>
+              <span className="text-label text-fg-dim">{target.kind === "agent" ? m("mentionAgent") : m("mentionPerson")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      </div>
+      {error && (
+        <p role="alert" className={ERROR}>
+          {error.names ? m("noAccess", { names: error.names }) : error.message}
+          {error.names && onShare && <Button variant="link" size="sm" onPress={onShare}>{m("noAccessAction")}</Button>}
+        </p>
+      )}
+      {tooLong && <p role="alert" className={ERROR}>{m("tooLong", { n: MAX_BODY })}</p>}
+      <div className="flex items-center justify-end gap-2">
+        <span className="mr-auto text-label text-fg-dim">{m("hint", { chord: keys("Mod+Enter", MAC) })}</span>
+        {onCancel && <Button variant="ghost" size="sm" onPress={onCancel}>{m("cancel")}</Button>}
+        <Button variant="primary" size="sm" isDisabled={!text.trim() || tooLong} onPress={() => void send()}>{submitLabel}</Button>
+      </div>
+    </div>
+  )
+}

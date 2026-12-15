@@ -2,6 +2,7 @@
 import { t } from "@zorel/i18n"
 import { Button, ContextMenu as UiContextMenu, Dialog, type ContextEntry } from "@zorel/ui"
 import { useState } from "react"
+import { Actions, Text } from "./ui"
 
 export interface ContextItem {
   id: string
@@ -14,7 +15,7 @@ export interface ContextItem {
 /** The chat's items as the shared menu's entries (a `separator` item starts a new group); choosing one runs it. */
 export function ContextMenu({ x, y, items, label, onClose }: { x: number; y: number; items: readonly ContextItem[]; label: string; onClose: () => void }) {
   const entries = items.flatMap<ContextEntry>((item) => [...(item.separator ? [{ type: "separator" as const }] : []), { type: "item", id: item.id, label: item.label, danger: item.danger }])
-  return <UiContextMenu x={x} y={y} label={label} entries={entries} onClose={onClose} onAction={(id) => items.find((item) => item.id === id)?.run()} />
+  return <UiContextMenu at={{ x, y }} label={label} entries={entries} onClose={onClose} onAction={(id) => items.find((item) => item.id === id)?.run()} />
 }
 
 /** One text field in a dialog (new file, rename); Enter confirms an entry the caller accepts. */
@@ -37,8 +38,8 @@ export function TextPrompt({ title, description, initial = "", placeholder, conf
     onClose()
   }
   return (
-    <Dialog title={title} isOpen onClose={onClose} width={420}>
-      {description && <p className="pn-muted">{description}</p>}
+    <Dialog title={title} isOpen onClose={onClose} size="sm">
+      {description && <Text>{description}</Text>}
       <input
         className="zr-input"
         autoFocus
@@ -49,14 +50,14 @@ export function TextPrompt({ title, description, initial = "", placeholder, conf
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && submit()}
       />
-      <div className="pn-actions">
+      <Actions>
         <Button variant="ghost" onPress={onClose}>
           {t("common.cancel")}
         </Button>
         <Button variant="primary" isDisabled={!ok} onPress={submit}>
           {confirm}
         </Button>
-      </div>
+      </Actions>
     </Dialog>
   )
 }
@@ -70,9 +71,9 @@ export interface Answer {
 /** A question with its answers (the last one is usually Cancel); any answer closes it. */
 export function Choice({ title, body, answers, onClose }: { title: string; body?: string; answers: readonly Answer[]; onClose: () => void }) {
   return (
-    <Dialog title={title} isOpen onClose={onClose} width={440}>
-      {body && <p className="pn-muted">{body}</p>}
-      <div className="pn-actions">
+    <Dialog title={title} isOpen onClose={onClose} size="sm">
+      {body && <Text>{body}</Text>}
+      <Actions>
         {answers.map((answer) => (
           <Button
             key={answer.label}
@@ -85,7 +86,7 @@ export function Choice({ title, body, answers, onClose }: { title: string; body?
             {answer.label}
           </Button>
         ))}
-      </div>
+      </Actions>
     </Dialog>
   )
 }

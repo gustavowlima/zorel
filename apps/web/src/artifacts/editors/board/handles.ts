@@ -23,3 +23,16 @@ export const resize = (r: Rect, h: HandleId, to: Point): Rect => {
   const ht = Math.max(MIN_SIZE, Math.abs(to.y - fixed.y))
   return { x: to.x < fixed.x ? fixed.x - w : fixed.x, y: to.y < fixed.y ? fixed.y - ht : fixed.y, w, h: ht }
 }
+
+export type PlusSide = "top" | "right" | "bottom" | "left"
+export const PLUS_SIDES: readonly PlusSide[] = ["top", "right", "bottom", "left"]
+/** Distance of a "+" connect button from its side midpoint, in screen pixels. */
+export const PLUS_OFFSET = 18
+const NORMAL: Readonly<Record<PlusSide, Point>> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+
+/** Where the "+" button of a side sits (world coordinates): its side midpoint pushed out by a constant screen distance. */
+export const plusPoint = (r: Rect, side: PlusSide, zoom: number): Point => {
+  const n = NORMAL[side]
+  const mid = { x: r.x + r.w / 2 + (n.x * r.w) / 2, y: r.y + r.h / 2 + (n.y * r.h) / 2 }
+  return { x: mid.x + (n.x * PLUS_OFFSET) / zoom, y: mid.y + (n.y * PLUS_OFFSET) / zoom }
+}

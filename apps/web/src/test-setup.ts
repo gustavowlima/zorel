@@ -6,3 +6,6 @@ if (!css?.escape) {
 
 // jsdom has no Web Animations: React Aria asks for an element's animations when it enters or leaves.
 if (!Element.prototype.getAnimations) Element.prototype.getAnimations = () => []
+
+// jsdom has no ResizeObserver: the artifact docks measure their slot with one. Tests that need real callbacks stub their own.
+if (!globalThis.ResizeObserver) globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }

@@ -5,6 +5,7 @@ import { Button, Field, Note, SettingRow, SettingsGroup, Switch } from "@zorel/u
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
 import { m } from "./artifact-storage-messages.ts"
+import { SetStack } from "./parts.tsx"
 import type { StorageStatus } from "./types.ts"
 
 const POLL_MS = 1_500
@@ -56,7 +57,7 @@ export function ArtifactStorageSettings() {
           : <Button variant="secondary" size="sm" isDisabled={busy || running || s3?.state !== "tested"} onPress={() => void act(() => engine.artifacts.activateStorage("s3"))}>{m("useS3")}</Button>} />
       <SettingRow title={m("server")} hint={status.active === "s3" ? m("locked") : s3 ? `${s3.endpoint} · ${m(s3.state)}` : m("serverHint")}
         control={
-          <div className="zr-set-stack">
+          <SetStack>
             {field("endpoint", m("endpoint"))}
             {field("bucket", m("bucket"))}
             {field("region", m("region"))}
@@ -70,7 +71,7 @@ export function ArtifactStorageSettings() {
               })}>{m("save")}</Button>
               <Button variant="secondary" size="sm" isDisabled={busy || s3 === null || status.active === "s3"} onPress={() => void act(() => engine.artifacts.testS3())}>{m("test")}</Button>
             </div>
-          </div>} />
+          </SetStack>} />
       <SettingRow title={m("links")} hint={m("linksHint")}
         control={<Switch isSelected={status.publicLinks} isDisabled={busy} onChange={(on) => void act(() => engine.artifacts.setPublicLinks(on))}>{m("links")}</Switch>} />
     </SettingsGroup>

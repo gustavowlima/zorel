@@ -115,13 +115,13 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
   }, [active])
 
   return (
-    <div className="pn-pane-body" onMouseDown={onFocus}>
-      <div ref={host} className="pn-xterm" aria-label={t("workspace.terminal")} />
-      {ended && <p className="pn-shell-ended">{t("workspace.shellEnded")}</p>}
+    <div className="relative min-h-0 flex-1 pt-1 pl-2" onMouseDown={onFocus}>
+      <div ref={host} className="h-full w-full" aria-label={t("workspace.terminal")} />
+      {ended && <p className="absolute bottom-2 left-3 m-0 text-small text-fg-muted">{t("workspace.shellEnded")}</p>}
       {selection && onAddToChat && (
         <Button
           size="sm"
-          className="pn-add-selection"
+          className="absolute right-3 bottom-2"
           onPress={() => {
             onAddToChat("```\n" + selection + "\n```")
             term.current?.clearSelection()

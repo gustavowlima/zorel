@@ -5,7 +5,7 @@
 import type { DraftedAgent, TemplateCategory } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Button, Dialog, IconButton, Note } from "@zorel/ui"
-import { ChevronLeft, Download, X } from "lucide-react"
+import { ChevronLeft, Download, Close } from "@zorel/icons"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -16,6 +16,7 @@ import { placeInChat, placeInProject } from "../data.ts"
 import { builderModel } from "../rules.ts"
 import { useAgentImport } from "../transfer.tsx"
 import { refusal } from "../ui.tsx"
+import { Body, Foot, Panel } from "./parts.tsx"
 import { AgentForm, type Connector } from "./agent-form.tsx"
 import { Browse } from "./browse.tsx"
 import { applyOne, blankFields, canCreate, changedKeys, createPayload, emptySources, fieldsOfDraft, fieldsOfTemplate, lockedOf, type FieldKey, type Fields, type Sources, type TemplateView } from "./rules.ts"
@@ -28,6 +29,9 @@ export interface Place {
   /** "# general" or the project's name. */
   name: string
 }
+
+/** The modal: 48px from the window's edges, a fixed height; the dialog inside drops its padding (the header, body and footer pad themselves). */
+const MODAL = "w-[calc(100%-var(--spacing)*12)]! [&_[role=dialog]]:h-[min(calc(var(--spacing)*170),calc(100vh-var(--spacing)*12))] [&_[role=dialog]]:gap-0! [&_[role=dialog]]:p-0!"
 
 type Step = { kind: "browse" } | { kind: "template"; view: TemplateView } | { kind: "scratch" }
 
@@ -153,44 +157,44 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
       isOpen
       onClose={onClose}
       width={920}
-      className="na-modal"
+      className={MODAL}
       header={(title) => (
-        <div className="na-head">
+        <div className="flex items-start gap-3 pt-5 pr-5 pb-4 pl-6">
           {step.kind !== "browse" && <IconButton icon={ChevronLeft} label={t("nav.back")} onPress={back} />}
-          <div className="na-head-text">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             {title}
-            <p className="na-head-hint">{t(head.hint)}</p>
+            <p className="m-0 text-body-sm text-fg-secondary">{t(head.hint)}</p>
           </div>
-          <IconButton icon={X} label={t("common.close")} onPress={onClose} />
+          <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
         </div>
       )}
     >
-      <div className="na-shell" onKeyDown={onKey}>
+      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKey}>
         {step.kind === "browse" ? (
           <>
             <Browse query={query} onQuery={setQuery} category={category} onCategory={setCategory} onScratch={openScratch} onTemplate={openTemplate} />
-            <footer className="na-foot">
-              <Button variant="ghost" onPress={importer.open}><Download size={14} aria-hidden />{t("newAgent.import")}</Button>
-              <span className="na-spacer" />
+            <Foot>
+              <Button variant="ghost" onPress={importer.open}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
+              <Foot.Spacer />
               <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
-            </footer>
+            </Foot>
           </>
         ) : (
           <>
-            <div className="na-body na-body-form">
-              <div className="na-column">
+            <Body form>
+              <div className="flex w-[min(calc(var(--spacing)*150),100%)] flex-col gap-4">
                 {step.kind === "scratch" && (
                   <>
                     {noModel ? (
-                      <div className="na-prompt" role="note">
-                        <strong>{t("builder.noModelTitle")}</strong>
-                        <p className="na-prompt-hint">{t("builder.noModel")}</p>
+                      <Panel strong role="note" className="flex flex-col gap-2.5 px-4 py-3.5">
+                        <strong className="font-semibold">{t("builder.noModelTitle")}</strong>
+                        <p className="m-0 text-small text-fg-dim">{t("builder.noModel")}</p>
                         <div><Button size="sm" variant="secondary" onPress={() => navigate("/settings/providers")}>{t("builder.openProviders")}</Button></div>
-                      </div>
+                      </Panel>
                     ) : (
-                      <div className="na-prompt" data-busy={drafting || undefined}>
+                      <Panel strong data-busy={drafting || undefined} className="flex flex-col gap-2.5 px-4 py-3.5 focus-within:border-accent-line">
                         <textarea
-                          className="na-prompt-input"
+                          className="w-full resize-none border-0 bg-transparent leading-body text-fg outline-none font-[family-name:inherit] placeholder:text-fg-dim"
                           aria-label={t("newAgent.prompt.label")}
                           placeholder={t("newAgent.prompt.placeholder")}
                           rows={2}
@@ -201,23 +205,23 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
                             if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) (e.preventDefault(), fill())
                           }}
                         />
-                        <div className="na-prompt-foot">
-                          <span className="na-prompt-hint" role="status">{drafting ? t("newAgent.drafting") : draft.drafted ? t("newAgent.prompt.keep") : t("newAgent.prompt.keys")}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-small text-fg-dim" role="status">{drafting ? t("newAgent.drafting") : draft.drafted ? t("newAgent.prompt.keep") : t("newAgent.prompt.keys")}</span>
                           {drafting ? (
                             <Button size="sm" variant="secondary" onPress={stop}>{t("newAgent.stop")}</Button>
                           ) : (
                             <Button size="sm" variant="secondary" isDisabled={request.trim() === ""} onPress={fill}>{draft.drafted ? t("newAgent.redo") : t("newAgent.fill")}</Button>
                           )}
                         </div>
-                      </div>
+                      </Panel>
                     )}
                     {draft.phase === "error" && (
-                      <div className="na-error">
-                        <Note tone="danger">{t("newAgent.error.draft")}</Note>
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1"><Note tone="danger">{t("newAgent.error.draft")}</Note></div>
                         <Button size="sm" variant="secondary" onPress={fill}>{t("common.retry")}</Button>
                       </div>
                     )}
-                    <div className="na-divider"><span>{t("newAgent.scratch.or")}</span></div>
+                    <div className="flex items-center gap-3 text-small text-fg-dim before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"><span>{t("newAgent.scratch.or")}</span></div>
                   </>
                 )}
                 <AgentForm
@@ -235,15 +239,15 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
                 />
                 {error && <Note tone="danger">{error}</Note>}
               </div>
-            </div>
-            <footer className="na-foot">
-              <Button variant="ghost" onPress={back}><ChevronLeft size={14} aria-hidden />{t("nav.back")}</Button>
-              <span className="na-spacer" />
+            </Body>
+            <Foot>
+              <Button variant="ghost" onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
+              <Foot.Spacer />
               <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
               <Button variant="primary" isDisabled={!ready} onPress={() => void create()}>
                 {creating ? t("newAgent.creating") : name ? t("newAgent.createNamed", { name }) : t("newAgent.create")}
               </Button>
-            </footer>
+            </Foot>
           </>
         )}
       </div>

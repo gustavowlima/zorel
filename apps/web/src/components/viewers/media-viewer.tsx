@@ -1,16 +1,18 @@
 // Audio and video with the webview's own controls. The bytes are fetched whole (the cap is 200 MB); the server also
 // answers Range for a client that streams.
-import { Failed, Loading } from "../loaded"
+import { t } from "@zorel/i18n"
+import { CenterSpinner } from "@zorel/ui"
+import { Failed } from "../loaded"
 import type { ViewerProps } from "./types"
 import { useBlobUrl } from "./use-blob-url"
 
 export function MediaViewer({ source }: ViewerProps) {
   const { state, reload } = useBlobUrl(source)
-  if (state.kind === "loading") return <Loading />
+  if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
   if (state.kind === "failed") return <Failed onRetry={reload} />
   return (
-    <div className="vw-media">
-      {source.mime.startsWith("video/") ? <video src={state.data} controls aria-label={source.name} /> : <audio src={state.data} controls aria-label={source.name} />}
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+      {source.mime.startsWith("video/") ? <video src={state.data} controls aria-label={source.name} className="max-h-full max-w-full" /> : <audio src={state.data} controls aria-label={source.name} className="w-[min(100%,--spacing(120))]" />}
     </div>
   )
 }

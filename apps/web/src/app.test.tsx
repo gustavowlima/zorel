@@ -19,6 +19,6 @@ setLocale("en")
 test("the app renders its sidebar and the home screen", () => {
   render(<App />)
   expect(screen.getByRole("tree", { name: "Navigation" })).toBeTruthy()
-  expect(screen.getByRole("treeitem", { name: "Notifications" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "What are we working on?" })).toBeTruthy()
 })

@@ -4,12 +4,13 @@
 // system keychain by the engine), the CLI's version, whether a local server answers, and the models it offers.
 // Zorel never reads a CLI's login: the engine only reports who is signed in.
 import { t } from "@zorel/i18n"
-import { Button, Note, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Check, ChevronLeft } from "lucide-react"
+import { Button, Note, Pill, SettingRow, SettingsGroup } from "@zorel/ui"
+import { Check, ChevronLeft } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { CliSection, cliUpdate } from "./cli.tsx"
 import { providerLabel } from "./labels.ts"
+import { Hint, InlineStatus, SetStack, Tag } from "./parts.tsx"
 import { Failed, Loading } from "../../components/loaded"
 import { ProviderMark, Subscriptions } from "./provider-accounts.tsx"
 import { KeySection } from "./provider-key.tsx"
@@ -48,7 +49,7 @@ function ProviderList({ data }: { data: ProviderData }) {
   const keysFailed = data.keys.state.kind === "failed"
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       {(keysFailed || data.cli.failed) && <Failed onRetry={data.reloadAll} text={t("providers.loadFailed")} />}
       {subscriptions.some(({ state }) => state.accounts.some((a) => a.loggedIn)) && (
         <SettingsGroup title={t("providers.subscriptions")} hint={t("providers.subscriptionsNote")}>
@@ -64,7 +65,7 @@ function ProviderList({ data }: { data: ProviderData }) {
                   hint={t("providers.usedBy", { count: users })}
                   control={
                     <>
-                      <span className="zr-status-ok"><Check size={14} aria-hidden /> {t("providers.isConnected")}</span>
+                      <InlineStatus tone="ok"><Check size={16} aria-hidden /> {t("providers.isConnected")}</InlineStatus>
                       <Button variant="secondary" size="sm" onPress={() => open(provider.id)}>{t("providers.manage")}</Button>
                     </>
                   }
@@ -75,9 +76,9 @@ function ProviderList({ data }: { data: ProviderData }) {
         </SettingsGroup>
       )}
       {cards.length > 0 && (
-        <section className="zr-set-group">
-          <header className="zr-set-head"><h2>{t("providers.others")}</h2></header>
-          <div className="zr-provider-grid">
+        <section className="flex flex-col gap-2">
+          <header><h2 className="m-0 text-body-xs leading-small font-normal text-fg-muted">{t("providers.others")}</h2></header>
+          <div className="grid grid-cols-2 gap-2.5">
             {cards.map(({ provider, state }) => {
               const behind = provider.program !== null && cliUpdate(data.cli.clis, provider.program)
               const { hint, warn } = cardLine(provider, state, behind)
@@ -85,14 +86,14 @@ function ProviderList({ data }: { data: ProviderData }) {
               const actions = [[isConnected(state), t("providers.manage")], [provider.account !== null, t("providers.signInAction")], [provider.key !== null, t("providers.addKey")], [true, t("providers.checkAgain")]] as const
               const label = actions.find(([applies]) => applies)![1]
               return (
-                <div key={provider.id} className="zr-card zr-provider-card">
-                  <div className="zr-provider-card-top">
+                <div key={provider.id} data-provider={provider.id} className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4">
+                  <div className="flex items-start justify-between">
                     <ProviderMark provider={provider} />
                     <Button variant="secondary" size="sm" aria-label={`${label}: ${t(`providers.names.${provider.id}`)}`} onPress={() => open(provider.id)}>{label}</Button>
                   </div>
                   <div>
-                    <div className="zr-set-name">{t(`providers.names.${provider.id}`)}</div>
-                    <div className={`zr-set-hint${warn ? " zr-set-warn" : ""}`}>{hint}</div>
+                    <div className="font-medium">{t(`providers.names.${provider.id}`)}</div>
+                    <Hint tone={warn ? "warning" : undefined}>{hint}</Hint>
                   </div>
                 </div>
               )
@@ -113,7 +114,7 @@ function ProviderList({ data }: { data: ProviderData }) {
         </SettingsGroup>
       )}
       <CliSection program="claude" model={data.cli} onInstalled={data.reloadAll} />
-    </div>
+    </SetStack>
   )
 }
 
@@ -127,21 +128,21 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
   const [error, setError] = useState<string | null>(null)
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       <div>
         <Button variant="ghost" size="sm" onPress={() => navigate("/settings/providers")}>
-          <ChevronLeft size={14} aria-hidden />
+          <ChevronLeft size={16} aria-hidden />
           {t("settings.providers")}
         </Button>
       </div>
-      <div className="zr-provider-head">
+      <div className="flex items-center gap-4">
         <ProviderMark provider={provider} size="lg" />
         <div>
-          <div className="zr-provider-title">
-            <h2>{name}</h2>
-            <span className={`zr-pill ${connected ? "zr-pill-success" : ""}`}>{connected ? t("providers.isConnected") : t("providers.notConnected")}</span>
+          <div className="flex items-center gap-2.5">
+            <h2 className="m-0 text-lead leading-lead font-semibold">{name}</h2>
+            <Pill tone={connected ? "success" : "neutral"}>{connected ? t("providers.isConnected") : t("providers.notConnected")}</Pill>
           </div>
-          <p className="zr-set-hint">{users > 0 ? t("providers.agentsUse", { count: users }) : t("providers.noAgentsUse")}</p>
+          <Hint>{users > 0 ? t("providers.agentsUse", { count: users }) : t("providers.noAgentsUse")}</Hint>
         </div>
       </div>
       {error && <Note tone="danger">{error}</Note>}
@@ -163,7 +164,7 @@ function ProviderPage({ provider, data }: { provider: Provider; data: ProviderDa
         </SettingsGroup>
       )}
       {state.models.length > 0 && <ModelsOf state={state} />}
-    </div>
+    </SetStack>
   )
 }
 
@@ -177,13 +178,13 @@ function ModelsOf({ state }: { state: ProviderState }) {
         const none = !list.some((m) => m.available)
         const why = list[0]?.kind === "api" && !keySet ? t("providers.needsKey") : t("model.unavailable")
         return (
-          <div key={h} className="zr-models">
-            <div className="zr-models-head">{providerLabel(h)}{none && <span className="zr-tag">{why}</span>}</div>
-            <ul className="zr-models-list">
+          <div key={h} className="flex flex-col gap-2 py-3">
+            <div className="flex items-center gap-2 text-fg-muted">{providerLabel(h)}{none && <Tag>{why}</Tag>}</div>
+            <ul className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-2 p-0">
               {list.map((m) => (
-                <li key={m.id}>
+                <li key={m.id} className="flex min-w-0 flex-col">
                   <span>{m.name ?? m.id}</span>
-                  {m.note && <span className="zr-set-hint">{m.note}</span>}
+                  {m.note && <Hint>{m.note}</Hint>}
                 </li>
               ))}
             </ul>

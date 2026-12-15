@@ -5,6 +5,7 @@ import { Banner } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { m } from "./chat-panel-messages"
+import { ShareError } from "./share-parts"
 import { runChange } from "./run-change"
 
 export function ChangeCard({ artifact, versions }: { artifact: ArtifactMeta; versions: readonly ArtifactVersion[] }) {
@@ -16,9 +17,9 @@ export function ChangeCard({ artifact, versions }: { artifact: ArtifactMeta; ver
     engine.artifacts.restoreVersion(artifact.id, change.startVersion).catch(() => setFailed(true))
   }
   return (
-    <div className="acp-change">
+    <div className="flex-none border-b border-border">
       <Banner action={m("undoAll")} onAction={undo}>{change.count === 1 ? m("changesOne") : m("changes", { count: change.count })}</Banner>
-      {failed && <p className="ash-error" role="alert">{m("undoFailed")}</p>}
+      {failed && <ShareError>{m("undoFailed")}</ShareError>}
     </div>
   )
 }

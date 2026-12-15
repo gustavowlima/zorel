@@ -25,9 +25,9 @@ export const zoomAt = (v: Viewport, factor: number, at: Point): Viewport => {
 /** The world rectangle a screen of `w` x `h` shows (what culling asks the spatial index for). */
 export const visibleRect = (v: Viewport, w: number, h: number): Rect => ({ x: 0 - v.panX / v.zoom, y: 0 - v.panY / v.zoom, w: w / v.zoom, h: h / v.zoom })
 
-/** The viewport that fits `box` in a screen of `w` x `h` with a margin; an empty board shows the origin at 1:1. */
-export const fit = (box: Rect | null, w: number, h: number, margin = 64): Viewport => {
+/** The viewport that fits `box` in a screen of `w` x `h` with a margin (`top` more at the top: the tool row floats there); an empty board shows the origin at 1:1. */
+export const fit = (box: Rect | null, w: number, h: number, margin = 64, top = 0): Viewport => {
   if (!box || box.w <= 0 || box.h <= 0) return { zoom: 1, panX: w / 2, panY: h / 2 }
-  const zoom = clamp(Math.min((w - margin * 2) / box.w, (h - margin * 2) / box.h, 1.5))
-  return { zoom, panX: (w - box.w * zoom) / 2 - box.x * zoom, panY: (h - box.h * zoom) / 2 - box.y * zoom }
+  const zoom = clamp(Math.min((w - margin * 2) / box.w, (h - margin * 2 - top) / box.h, 1.5))
+  return { zoom, panX: (w - box.w * zoom) / 2 - box.x * zoom, panY: (h + top - box.h * zoom) / 2 - box.y * zoom }
 }

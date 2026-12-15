@@ -2,12 +2,14 @@
 // waiting on you first), and its sessions: every run it made, newest first, each with its project and chat, how it ended,
 // when, how long, its steps, errors and tokens; a run opens its chat on its reply.
 import { formatAge, formatCompact, formatDuration, t } from "@zorel/i18n"
-import { EmptyState, Section, Spinner } from "@zorel/ui"
-import { CircleCheck, CircleStop, CircleX } from "lucide-react"
+import { EmptyState, Section, Spinner, cx } from "@zorel/ui"
+import { Success, Stop, ErrorIcon } from "@zorel/icons"
 import { Link } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
-import { Tag } from "./ui.tsx"
+import { List, Row } from "./rows.tsx"
+import { CELL_MUTED, Table } from "./table.tsx"
+import { Dot, Hint, Now, Tag } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
 import type { ChatStatus } from "./data.ts"
 import type { Agent, AgentRun, Chat, Project } from "./types.ts"
@@ -50,33 +52,33 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
     })
     .sort((a, b) => Number(b.status.state === "waiting") - Number(a.status.state === "waiting"))
   const wording = { running: t("agent.work.running"), waiting: t("agent.work.waiting"), failed: t("agent.work.failed"), idle: "" } as const
-  const dot = { running: "ag-dot-accent", waiting: "ag-dot-warning", failed: "ag-dot-danger", idle: "" } as const
+  const tone = { running: "accent", waiting: "warning", failed: "danger", idle: "success" } as const
 
   return (
     <>
       <Section title={t("agent.work.now")}>
         {live.length === 0 ? (
-          <div className="ag-now-card">
-            <span className="ag-now" data-tone="success"><span className="ag-dot" aria-hidden />{t("agents.available")}</span>
-            <span className="ag-hint">{t("agent.work.idle")}</span>
+          <div className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
+            <Now className="font-medium text-fg">{t("agents.available")}</Now>
+            <Hint as="span">{t("agent.work.idle")}</Hint>
           </div>
         ) : (
-          <ul className="ag-list">
+          <List>
             {live.map(({ status, chat }) => (
-              <li key={chat.id}>
-                <div className="ag-row">
-                  <Link to={`/chat/${chat.id}`} className="ag-row-main">
-                    <span className={`ag-dot ${dot[status.state]}`} aria-hidden />
-                    <span className="ag-row-text">
-                      <span className="ag-row-name">{chatTitle(chat)}</span>
-                      <span className={`ag-row-line${status.state === "waiting" ? " ag-row-line-wait" : ""}`}>{status.label === "" ? wording[status.state] : `${wording[status.state]} · ${status.label}`}</span>
-                    </span>
-                  </Link>
-                  <span className="ag-row-line">{projectName(projectList, chat.projectId)}</span>
-                </div>
-              </li>
+              <List.Item key={chat.id}>
+                <Row>
+                  <Row.Main to={`/chat/${chat.id}`}>
+                    <Dot tone={tone[status.state]} />
+                    <Row.Text>
+                      <Row.Name>{chatTitle(chat)}</Row.Name>
+                      <Row.Line tone={status.state === "waiting" ? "warning" : "muted"}>{status.label === "" ? wording[status.state] : `${wording[status.state]} · ${status.label}`}</Row.Line>
+                    </Row.Text>
+                  </Row.Main>
+                  <Row.Line>{projectName(projectList, chat.projectId)}</Row.Line>
+                </Row>
+              </List.Item>
             ))}
-          </ul>
+          </List>
         )}
       </Section>
       <Section title={t("agent.work.sessions")}>
@@ -85,12 +87,12 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
             list.length === 0 ? (
               <EmptyState compact scene="chat" title={t("agent.work.noSessions")} />
             ) : (
-              <div className="ag-table ag-table-runs" role="table" aria-label={t("agent.work.sessions")}>
-                <div className="ag-row ag-thead" role="row">
-                  <span role="columnheader">{t("agent.work.colSession")}</span>
-                  <span role="columnheader" className="ag-hide-s">{t("agent.work.colSummary")}</span>
-                  <span role="columnheader" className="ag-end">{t("agent.work.colDetails")}</span>
-                </div>
+              <Table columns="runs" label={t("agent.work.sessions")}>
+                <Table.Head>
+                  <Table.Col>{t("agent.work.colSession")}</Table.Col>
+                  <Table.Col hide="s">{t("agent.work.colSummary")}</Table.Col>
+                  <Table.Col end>{t("agent.work.colDetails")}</Table.Col>
+                </Table.Head>
                 {list.map((run) => {
                   const chat = chatList.find((c) => c.id === run.chatId)
                   const failed = run.state === "failed"
@@ -100,28 +102,28 @@ export function WorkSections({ agent, statuses }: { agent: Agent; statuses: read
                   const task = chat?.title.startsWith(`${agent.name}: `)
                   const meta = runMeta(run, now)
                   return (
-                    <div key={run.turnId} className="ag-row ag-row-linked" role="row">
-                      <div role="cell" className="ag-cell">
-                        <Link to={`/chat/${run.chatId}${run.messageId ? `?at=${run.messageId}` : ""}`} className="ag-row-main" aria-label={t("agent.work.openChat")}>
-                          {run.state === "running" ? <Spinner label={t("agent.work.running")} /> : failed ? <CircleX size={16} color="var(--color-danger)" aria-label={t("agent.work.failed")} /> : stopped ? <CircleStop size={16} color="var(--color-warning)" aria-label={t("agent.work.stopped")} /> : <CircleCheck size={16} color="var(--color-success)" aria-hidden />}
-                          <span className="ag-row-text">
-                            <span className="ag-row-name">{chat ? chatTitle(chat) : t("agent.work.deletedChat")}</span>
-                            <span className="ag-row-line">{projectName(projectList, chat?.projectId)}</span>
-                          </span>
-                        </Link>
-                      </div>
-                      <div role="cell" className={`ag-cell ag-cell-muted ag-hide-s${failed ? " ag-cell-warn" : ""}`}>{summary || "—"}</div>
-                      <div role="cell" className="ag-cell ag-end ag-cell-run">
+                    <Table.Row key={run.turnId} className="relative">
+                      <Table.Cell>
+                        <Row.Main cover to={`/chat/${run.chatId}${run.messageId ? `?at=${run.messageId}` : ""}`} aria-label={t("agent.work.openChat")}>
+                          {run.state === "running" ? <Spinner label={t("agent.work.running")} /> : failed ? <ErrorIcon size={16} color="var(--color-danger)" aria-label={t("agent.work.failed")} /> : stopped ? <Stop size={16} color="var(--color-warning)" aria-label={t("agent.work.stopped")} /> : <Success size={16} color="var(--color-success)" aria-hidden />}
+                          <Row.Text className="gap-0">
+                            <Row.Name>{chat ? chatTitle(chat) : t("agent.work.deletedChat")}</Row.Name>
+                            <Row.Line>{projectName(projectList, chat?.projectId)}</Row.Line>
+                          </Row.Text>
+                        </Row.Main>
+                      </Table.Cell>
+                      <Table.Cell hide="s" className={cx(CELL_MUTED, failed && "text-warning")}>{summary || "—"}</Table.Cell>
+                      <Table.Cell end className="flex items-center gap-2 tabular-nums">
                         {task && <Tag>{t("agent.work.task")}</Tag>}
-                        <span className="ag-run-meta">
+                        <span className="flex flex-col items-end text-body-sm text-fg-secondary">
                           <span>{meta[0]}</span>
-                          <span className="ag-row-line">{meta.slice(1).join(" · ")}</span>
+                          <Row.Line>{meta.slice(1).join(" · ")}</Row.Line>
                         </span>
-                      </div>
-                    </div>
+                      </Table.Cell>
+                    </Table.Row>
                   )
                 })}
-              </div>
+              </Table>
             )
           }
         </Loaded>

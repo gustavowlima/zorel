@@ -46,11 +46,11 @@ const show = (d: Partial<ShellData> = data(), folded = false, at = "/") =>
     </ShortcutsProvider>
   )
 
-test("the places open their screens, and Notifications carries the one count", () => {
+test("the places open their screens, and Notifications is the bell in the foot", () => {
   show(data({ pending: 3 }))
   const nav = screen.getByRole("tree", { name: "Navigation" })
-  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Notifications3", "Agents", "Routines", "Memory", "Artifacts"])
-  fireEvent.click(within(nav).getByRole("treeitem", { name: /Notifications/ }))
+  expect(within(nav).getAllByRole("treeitem").map((i) => i.textContent)).toEqual(["Home", "Tasks", "Agenda", "Agents", "Routines", "Memory", "Artifacts"])
+  fireEvent.click(screen.getByRole("button", { name: "Notifications, 3" }))
   expect(screen.getByTestId("where").textContent).toBe("/inbox")
 })
 
@@ -64,7 +64,7 @@ test("the open place is marked, and Tab stops once on the places", () => {
 test("channels list whose turn it is first, with what it says and where it opens", () => {
   show()
   const lists = screen.getByRole("tree", { name: "Projects and chats" })
-  const titles = within(lists).getAllByRole("treeitem").map((i) => i.querySelector(".sh-row-title")?.textContent)
+  const titles = within(lists).getAllByRole("treeitem").map((i) => i.querySelector("[data-part=title]")?.textContent)
   expect(titles).toEqual(["Projects", "Atlas", "Channels", "Needs me", "New idea", "Old plan"])
   expect(within(lists).getByText("Ana waits for your OK")).toBeTruthy()
   fireEvent.click(within(lists).getByRole("treeitem", { name: /New idea/ }))
@@ -99,10 +99,10 @@ test("a closed section stays closed, and says how many chats wait for you", () =
   expect(screen.getByText("1 chat waits for you")).toBeTruthy()
 })
 
-test("folded, it is a rail: each place is named by its icon and the count sits on it", () => {
+test("folded, it is a rail: each place is named by its icon", () => {
   show(data({ pending: 2 }), true)
   expect(screen.queryByRole("tree", { name: "Projects and chats" })).toBeNull()
-  expect(screen.getByRole("treeitem", { name: "Notifications, 2" })).toBeTruthy()
+  expect(screen.getByRole("treeitem", { name: "Tasks" })).toBeTruthy()
   expect(screen.getByRole("treeitem", { name: "Search or go to…" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Open the sidebar (⌘B)" }))
   expect(JSON.parse(localStorage.getItem("zorel.prefs")!).sidebarFolded).toBe(true)

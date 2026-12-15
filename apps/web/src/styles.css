@@ -1,5 +1,19 @@
+/* Tailwind v4, without its preflight: the app has its own resets below. Layer order: utilities beat components and base. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "@zorel/ui/tokens.css";
+@import "@zorel/ui/theme.css";
 @import "@zorel/ui/components.css";
+@source "../../../packages/ui/src";
+
+/* What preflight would give every utility-styled box: no border until a border utility asks for one, and a solid style when it does. */
+@layer base { *, ::before, ::after { border: 0 solid; } }
+/* The rest of preflight's form-control reset: a bare <button> or field would otherwise paint the browser's grey face under its utilities. */
+@layer base {
+  button, input, select, textarea { font: inherit; color: inherit; background-color: transparent; border-radius: 0; margin: 0; }
+  button { padding: 0; }
+}
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -25,7 +39,8 @@ body {
   font: 400 var(--text-body) / var(--leading-body) system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-a { color: var(--color-accent-text); }
+/* In the base layer: an unlayered rule would beat every utility (text-fg on a link) */
+@layer base { a { color: var(--color-accent-text); } }
 /* No focus ring anywhere (owner decision, 2026-12-06): this keeps the browser's default ring from coming back. */
 :focus-visible { outline: none; }
 /* A brand logo on its light tile (components/logo-tile.tsx); `span.` outranks the screens' own tile backgrounds. */

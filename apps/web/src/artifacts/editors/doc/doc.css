@@ -1,0 +1,64 @@
+/* The document editor's rules that utilities cannot express. Two kinds, kept apart:
+   1. Content that tiptap / ProseMirror generates (the prose column, find and comment decorations, live fields, collapsible sections,
+      the placeholder, broken links): there is no React element to put classes on.
+   2. Overrides of markup owned by another stylesheet (.mem-editor, .mem-prose, .mem-link-form, .zr-popover, .zr-tool, .zr-menu-list):
+      unlayered CSS beats utilities, so these have to live in CSS too.
+   Everything the editor renders itself (the page column, the pages list, the link dialog, the data table frame) is Tailwind in its component. */
+
+/* --- 2. Overrides --- */
+/* The page: a full-width toolbar under the bar, then a centred readable column (the shell's .mem-editor card is turned into a plain row). */
+.mem-editor.doc-editor { container-type: inline-size; display: flex; flex-direction: row; height: 100%; border: 0; border-radius: 0; background: none; min-height: 0; }
+.doc-editor .mem-prose, .doc-editor:has(.mem-toolbar) .mem-prose { box-sizing: border-box; max-width: 780px; margin: 0 auto; padding: 40px 64px 112px; min-height: 320px; }
+/* "Widen the page": the reading column grows (remembered per computer). */
+.doc-editor[data-wide] .mem-prose, .doc-editor[data-wide]:has(.mem-toolbar) .mem-prose { max-width: 1120px; }
+.doc-panel .mem-link-form { margin-left: 0; }
+/* The floating bar: the shared popover card around a toolbar row. */
+.doc-bubble { z-index: 60; min-width: 0; padding: 4px; }
+.doc-bubble .zr-toolbar { padding: 0; flex-wrap: nowrap; }
+/* Block handles: the buttons are the shared tool button, narrower and with a grab cursor. */
+.doc-handle-btn { min-width: var(--control-h-sm); padding: 0; color: var(--color-text-dim); cursor: grab; }
+/* The pages sidebar: its menu list has no padding of its own and does not scroll. */
+.doc-pages-side .zr-menu-list { padding: 0; overflow: visible; }
+.doc-page-toggle { flex: none; min-width: 20px; width: 20px; height: var(--control-h-sm); padding: 0; margin-left: 2px; color: var(--color-text-dim); }
+/* A version diff of the document renders inside the prose column. */
+.doc-diff-page { margin: 16px 0 4px; font-size: var(--text-small); font-weight: 600; color: var(--color-text-secondary); }
+.doc-diff-status { font-weight: 400; color: var(--color-text-muted); }
+
+/* --- 1. Generated content --- */
+/* Find in the document (find.ts): every match tinted, the current one solid. */
+.doc-find-hit { background: var(--color-accent-soft); border-radius: var(--radius-tag); }
+.doc-find-current { background: var(--color-accent); color: var(--color-text); }
+/* A live field: quiet inline text on a subtle chip. `span.` keeps it off the form Field (.zr-field in components.css, a div or label). */
+span.zr-field { display: inline-block; padding: 0 6px; border-radius: var(--radius-tag); background: var(--color-bg-control); color: var(--color-text-secondary); font-size: 0.92em; white-space: nowrap; }
+
+/* The hint on the empty block under the caret (Placeholder): a decoration, in the placeholder text token, on the text's own line
+   (no height of its own, so the caret and the baseline stay where the text would be). Nothing when the editor lost focus,
+   except on an empty document. The block handles live in the left gutter, outside this box. */
+.doc-editor .mem-prose .is-empty::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--color-text-dim); }
+.doc-editor .mem-prose:not(.ProseMirror-focused) .is-empty:not(.is-editor-empty)::before { content: none; }
+
+.doc-flash { animation: doc-flash 1.4s ease-out; }
+@keyframes doc-flash { from { background: var(--color-accent-soft); } to { background: transparent; } }
+/* Links to a page or section; one whose target is gone is quiet. */
+.zr-link-broken { color: var(--color-text-muted) !important; text-decoration: line-through; cursor: default; }
+.zr-link-broken::after { content: " (" attr(data-broken-label) ")"; }
+
+/* Collapsible sections: a chevron in the left gutter, the summary as a bold line, the body hidden while closed (this person's choice). */
+.zr-details { position: relative; margin: 8px 0; padding-left: 28px; }
+.zr-details-toggle { position: absolute; left: 0; top: 2px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-item); background: none; color: var(--color-text-muted); cursor: default; outline: none; transition: transform var(--dur-fast); transform: rotate(90deg); }
+.zr-details-toggle:hover { background: var(--color-bg-hover); }
+.zr-details[data-folded] .zr-details-toggle { transform: none; }
+.zr-details-summary { font-weight: 600; }
+.zr-details[data-folded] .zr-details-body > :not(.zr-details-summary) { display: none; }
+.doc-editor .mem-prose :is(td, th, .zr-details-summary) .is-empty::before { content: none; }
+
+/* Comments on the text (comment-marks.ts): an open thread's range is tinted, the active one and the one under the pointer are
+   stronger; the block holding it gets a dot in the right margin (its ::after, outside the block's box). Resolved: nothing. */
+.doc-editor .mem-prose .doc-cm { background: var(--color-accent-soft); border-radius: var(--radius-tag); transition: background var(--dur-fast) var(--ease-out); cursor: default; }
+.doc-editor .mem-prose .doc-cm-active { background: var(--color-accent-line); }
+@media (hover: hover) and (pointer: fine) { .doc-editor .mem-prose .doc-cm:hover { background: var(--color-accent-line); } }
+.doc-editor .mem-prose .doc-cm-block { position: relative; }
+/* The dot is a widget at the start of the text block the range begins in: absolute with an auto top = that block's first line. */
+.doc-editor .mem-prose .doc-cm-dot { position: absolute; right: -32px; margin-top: 0.55em; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); opacity: 0.7; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+.doc-editor .mem-prose .doc-cm-dot-active { opacity: 1; box-shadow: 0 0 0 3px var(--color-accent-soft); }
+@media (prefers-reduced-motion: reduce) { .doc-editor .mem-prose .doc-cm, .doc-editor .mem-prose .doc-cm-dot { transition: none; } }

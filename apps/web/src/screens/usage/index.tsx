@@ -4,7 +4,7 @@
 // the hero (the total and the days as lines), by agent, subscriptions, by model beside by project, the most expensive
 // replies. Subscriptions show the API equivalent, not a charge.
 import { t } from "@zorel/i18n"
-import { Button, Card, EmptyState, Page, Segmented, Select, Skeleton } from "@zorel/ui"
+import { Button, Card, EmptyState, Page, Segmented, Select, Skeleton, cx } from "@zorel/ui"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -143,7 +143,7 @@ export default function Usage() {
   }
 
   return (
-    <Page ref={page} className={`zr-usage${narrow ? " zr-usage-narrow" : ""}`} aria-label={t("usage.title")}>
+    <Page ref={page} className={cx("zr-usage", narrow && "zr-usage-narrow")} aria-label={t("usage.title")}>
       {/* Title and strip in the top bar, as in the design (which drops the subtitle). */}
       <TopBar title={t("usage.title")}>{strip}</TopBar>
       {body}

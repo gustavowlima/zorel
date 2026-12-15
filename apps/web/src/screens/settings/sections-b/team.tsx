@@ -4,8 +4,8 @@
 // from an admin; "Connect another computer" makes one for me, signed by this computer's key. Admins manage people; the
 // server checks every rule again.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, IconButton, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { Copy, Laptop, Smartphone, Trash2 } from "lucide-react"
+import { Button, Dialog, IconButton, Select, SettingsGroup, Note, SettingRow, cx } from "@zorel/ui"
+import { Copy, Laptop, Smartphone, Trash } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { engine } from "../../../engine"
 import { platform } from "../../../platform"
@@ -14,7 +14,8 @@ import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
 import { deviceHint, isAdmin, mayManage, roleOf, rolesFor } from "./rules/team"
 import { shell } from "./shell"
-import { useConfirm } from "./ui"
+import { MONO } from "../parts.tsx"
+import { Actions, Column, FieldBlock, Muted, useConfirm } from "./ui"
 
 interface Shown {
   origin: string
@@ -55,7 +56,7 @@ export default function Team() {
   const code = (hint: string) => (answer: { code: string; link?: string | null }) => setShown({ origin, code: answer.code, link: answer.link, hint })
 
   return (
-    <div className="zb-section">
+    <Column>
       <Loaded resource={data.state} reload={data.reload}>
         {([team, devices]) => {
           const me = team.me.id
@@ -80,7 +81,7 @@ export default function Team() {
                             {t("people.newCode")}
                           </Button>
                           <IconButton
-                            icon={Trash2}
+                            icon={Trash}
                             label={t("people.remove")}
                             data-testid={`remove-${m.userId}`}
                             onPress={() => ask({ title: t("people.removeTitle", { name: m.name }), body: t("people.removeBody"), action: t("people.remove"), onConfirm: () => void write(() => engine.settingsB.removeMember(m.userId)) })}
@@ -162,33 +163,33 @@ export default function Team() {
       </Loaded>
       {shown && <CodeDialog shown={shown} onClose={() => setShown(undefined)} />}
       {confirm}
-    </div>
+    </Column>
   )
 }
 
 /** Shows a code once, with the server's address: "Copy invite" copies the invite link (the one thing the other computer pastes), and the code stays on screen to be read aloud or typed by hand. */
 function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => void }) {
   return (
-    <Dialog title={t("people.codeTitle")} isOpen onClose={onClose} width={420}>
-      <p className="zb-muted">{shown.hint}</p>
-      <div className="zb-field-block">
-        <span className="zb-muted">{t("servers.addressLabel")}</span>
-        <span className="zb-mono">{shown.origin}</span>
-      </div>
-      <div className="zb-field-block">
-        <span className="zb-muted">{t("servers.codeLabel")}</span>
-        <span className="zb-code">{shown.code}</span>
-      </div>
-      <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
+    <Dialog title={t("people.codeTitle")} isOpen onClose={onClose} size="sm">
+      <Muted className="block">{shown.hint}</Muted>
+      <FieldBlock>
+        <Muted>{t("servers.addressLabel")}</Muted>
+        <span className={MONO}>{shown.origin}</span>
+      </FieldBlock>
+      <FieldBlock>
+        <Muted>{t("servers.codeLabel")}</Muted>
+        <span className={cx(MONO, "text-title")}>{shown.code}</span>
+      </FieldBlock>
+      <Actions className="justify-end">
         <Button variant="ghost" onPress={() => void shell.copy(shown.code)} data-testid="code-copy">{t("people.copyCode")}</Button>
         {shown.link && (
           <Button onPress={() => void shell.copy(shown.link!)} data-testid="code-copy-invite">
-            <Copy size={14} aria-hidden />
+            <Copy size={16} aria-hidden />
             {t("people.copyInvite")}
           </Button>
         )}
         <Button variant="primary" autoFocus onPress={onClose} data-testid="code-done">{t("common.close")}</Button>
-      </div>
+      </Actions>
     </Dialog>
   )
 }

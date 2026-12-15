@@ -2,10 +2,11 @@
 // presets, or a colour typed as #rrggbb), the language and whether the steps of a working agent are listed. Each applies at
 // once and is kept on this computer. The app is dark only for now, so this section has no way in from the nav.
 import { t } from "@zorel/i18n"
-import { Button, Field, Note, SettingRow, SettingsGroup, Switch } from "@zorel/ui"
+import { Button, Field, Note, SettingRow, SettingsGroup, Switch, cx } from "@zorel/ui"
 import { useState } from "react"
 import { DEFAULT_ACCENT, PRESET_ACCENTS, chooseAccent } from "./accent.ts"
 import { LanguageSelect } from "./general.tsx"
+import { SetStack } from "./parts.tsx"
 import { defineMessages } from "../../state/messages"
 import { applyMotion, liveStepsFolded, motionOn, saveLiveStepsFolded, saveMotion, savedAccent } from "./local-prefs.ts"
 
@@ -33,19 +34,19 @@ export default function Appearance() {
     const chosen = (hex ?? "") === accent
     const label = hex === null ? t("appearance.accentReset") : `${t("appearance.accent")} ${hex}`
     return (
-      <button key={hex ?? "default"} type="button" className={`zr-swatch${chosen ? " is-chosen" : ""}`} style={{ background: hex ?? "var(--color-accent)" }} aria-label={label} aria-pressed={chosen} onClick={() => choose(hex ?? "")} />
+      <button key={hex ?? "default"} type="button" className={cx("size-6 cursor-pointer rounded-full border-2 border-transparent p-0", chosen && "ring-2 ring-fg")} style={{ background: hex ?? "var(--color-accent)" }} aria-label={label} aria-pressed={chosen} onClick={() => choose(hex ?? "")} />
     )
   }
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       <SettingsGroup title={t("appearance.title")}>
         <SettingRow
           title={t("appearance.accent")}
           hint={t("appearance.accentHint")}
-          control={<div className="zr-swatches">{[null, ...PRESET_ACCENTS].map(swatch)}</div>}
+          control={<div className="flex gap-2">{[null, ...PRESET_ACCENTS].map(swatch)}</div>}
           actions={
-            <div className="zr-set-control">
+            <div className="flex flex-none items-center gap-2">
               <Field label={t("appearance.accent")} hideLabel value={typed} onChange={setTyped} onBlur={() => typed.trim() !== (accent || DEFAULT_ACCENT) && choose(typed)} onKeyDown={(e) => e.key === "Enter" && choose(typed)} isInvalid={refusal !== null} />
               <Button variant="ghost" size="sm" onPress={() => choose("")}>{t("appearance.accentReset")}</Button>
             </div>
@@ -64,6 +65,6 @@ export default function Appearance() {
           control={<Switch aria-label={text("motion")} isSelected={motion} onChange={(on) => { setMotion(on); saveMotion(on); applyMotion(on) }}>{""}</Switch>}
         />
       </SettingsGroup>
-    </div>
+    </SetStack>
   )
 }

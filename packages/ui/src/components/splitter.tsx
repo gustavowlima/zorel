@@ -1,6 +1,7 @@
 // A draggable edge that is also a keyboard splitter: pointer drag or the arrow keys change a width within its limits,
 // the value is read by assistive technology (a side panel's left edge, a file tree's right edge).
 import { useRef } from "react"
+import { cx } from "../cx.ts"
 
 export interface SplitterProps {
   label: string
@@ -13,9 +14,12 @@ export interface SplitterProps {
   onChange: (value: number) => void
   /** The drag or key press ended: keep the value. */
   onCommit?: (value: number) => void
+  className?: string
 }
 
-export function Splitter({ label, value, min, max, edge, step = 32, onChange, onCommit }: SplitterProps) {
+const EDGE_SIDE = { left: "-left-1", right: "-right-1" } as const
+
+export function Splitter({ label, value, min, max, edge, step = 32, onChange, onCommit, className }: SplitterProps) {
   const start = useRef<{ x: number; width: number } | null>(null)
   const clamp = (width: number) => Math.min(Math.max(width, min), Math.max(max, min))
   // The panel's left edge grows the box when dragged left; the tree's right edge when dragged right.
@@ -29,7 +33,7 @@ export function Splitter({ label, value, min, max, edge, step = 32, onChange, on
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
-      className={`zr-splitter zr-splitter-${edge}`}
+      className={cx("zr-splitter absolute inset-y-0 z-5 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-0.75 after:w-px after:bg-transparent after:transition-colors after:duration-(--dur-fast) after:content-[''] hover:after:bg-accent focus-visible:after:bg-accent motion-reduce:after:transition-none", EDGE_SIDE[edge], className)}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         start.current = { x: event.clientX, width: value }

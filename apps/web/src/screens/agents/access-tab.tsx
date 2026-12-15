@@ -2,9 +2,11 @@
 // level, the web, its own browser, its own computer, each connector in reach (the global ones and its project's), and what
 // was allowed for good (each removable). Edits the draft that the page's Save sends. Destructive tools always ask.
 import { t } from "@zorel/i18n"
-import { EmptyState, IconButton, Section, Segmented } from "@zorel/ui"
+import { EmptyState, IconButton, Section, Segmented, buttonStyles } from "@zorel/ui"
 import { Link } from "react-router"
-import { X } from "lucide-react"
+import { Setting, SettingList } from "./setting.tsx"
+import { Chip, Chips, Hint } from "./ui.tsx"
+import { Close } from "@zorel/icons"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import "../settings/settings.css"
@@ -16,6 +18,9 @@ import type { Access, AgentPermissions } from "./types.ts"
 type Grant = "none" | "read" | "write"
 import { Loaded } from "../../components/loaded"
 import { LogoTile } from "../../components/logo-tile"
+
+/** A connector's logo tile, at the start of its row. */
+const CONN_MARK = "inline-flex size-8 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg-secondary"
 
 /** The three levels of files and commands, in the order the control shows them. */
 const ACCESS: ReadonlyArray<{ id: Access; level: "read" | "write" | "full" }> = [
@@ -32,52 +37,52 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
   const level = ACCESS.find((a) => a.id === draft.access)?.level ?? "write"
   const computer = p.computer ?? "none"
   const row = (key: string, title: string, hint: string, control: React.ReactNode, warn = false, lead?: React.ReactNode) => (
-    <div key={key} className={`ag-setting${warn ? " ag-lit" : ""}`}>
+    <Setting key={key} lit={warn}>
       {lead}
-      <div className="ag-setting-text"><span className="ag-setting-title">{title}</span><span className="ag-setting-hint">{hint}</span></div>
+      <Setting.Text><Setting.Title>{title}</Setting.Title><Setting.Hint>{hint}</Setting.Hint></Setting.Text>
       {control}
-    </div>
+    </Setting>
   )
   const flag = (key: "web" | "browser", on: string) => (
     <Segmented label={key === "web" ? t("agent.perm.web") : t("agent.perm.browser")} value={p[key] ? "on" : "off"} options={[{ id: "off", label: levelName("none") }, { id: "on", label: on }]} onChange={(v) => setPerm({ [key]: v === "on" })} />
   )
   return (
-    <div className="ag-page" style={{ padding: 0 }}>
-      <Section title={t("agent.perm.accessTitle")} action={<strong className="ag-hint">{t("agent.perm.granted", { n: accessGranted(p), total: POWERS })}</strong>}>
-        <div className="ag-settings">
+    <>
+      <Section title={t("agent.perm.accessTitle")} action={<Hint as="strong">{t("agent.perm.granted", { n: accessGranted(p), total: POWERS })}</Hint>}>
+        <SettingList>
           {row("files", t("agent.perm.files"), t(`agent.perm.filesHint.${level}`), <Segmented label={t("agent.perm.files")} value={draft.access} options={ACCESS.map((a) => ({ id: a.id, label: levelName(a.level) }))} onChange={(access) => setDraft({ ...draft, access: access as Access })} />, draft.access === "full")}
           {row("web", t("agent.perm.web"), t("agent.perm.webHint"), flag("web", levelName("read")))}
           {row("browser", t("agent.perm.browser"), t("agent.perm.browserHint"), flag("browser", levelName("use")))}
           <OwnComputer agentId={agentId ?? null} own={computer} lent={p.lent ?? []} onChange={({ own, lent }) => setPerm({ computer: own, lent })} />
-        </div>
+        </SettingList>
       </Section>
       <ComputerApps apps={p.apps ?? []} onChange={(apps) => setPerm({ apps })} />
       <Section title={t("agent.perm.always")} note={t("agent.perm.guardCard")}>
         {p.always.length > 0 && (
-          <div className="ag-settings">
-            <div className="ag-setting ag-setting-stack">
-              <div className="ag-chips">
+          <SettingList>
+            <Setting stack>
+              <Chips>
                 {p.always.map((key) => {
                   const label = alwaysLabel(key, connectors.state.kind === "ready" ? connectors.state.data : [])
                   return (
-                    <span key={key} className="ag-chip">
+                    <Chip key={key}>
                       {label}
-                      <IconButton icon={X} label={t("agent.perm.removeAlways", { name: label })} onPress={() => setPerm({ always: p.always.filter((k) => k !== key) })} />
-                    </span>
+                      <IconButton icon={Close} label={t("agent.perm.removeAlways", { name: label })} onPress={() => setPerm({ always: p.always.filter((k) => k !== key) })} />
+                    </Chip>
                   )
                 })}
-              </div>
-            </div>
-          </div>
+              </Chips>
+            </Setting>
+          </SettingList>
         )}
       </Section>
-      <Section title={t("agent.perm.connectorsTitle")} note={t("agent.perm.toolsHint")} action={<Link to="/settings" className="zr-button zr-button-ghost zr-size-sm">{t("agent.perm.openSettings")}</Link>}>
+      <Section title={t("agent.perm.connectorsTitle")} note={t("agent.perm.toolsHint")} action={<Link to="/settings" className={buttonStyles({ variant: "ghost", size: "sm" })}>{t("agent.perm.openSettings")}</Link>}>
         <Loaded resource={connectors.state} reload={connectors.reload}>
           {(all) => {
             const inReach = all.filter((s) => s.projectId === null || homes.includes(s.projectId))
             if (inReach.length === 0) return <EmptyState compact scene="settings" title={t("agent.perm.noConnectorsHint")} />
             return (
-              <div className="ag-settings">
+              <SettingList>
                 {inReach.map((s) => {
                   const readOnly = s.mode === "read"
                   const levels = readOnly ? (["none", "read"] as const) : (["none", "read", "write"] as const)
@@ -85,14 +90,14 @@ export function AccessTab({ draft, setDraft, homes, agentId }: { draft: Draft; s
                   const value = readOnly && given === "write" ? "read" : given
                   return row(s.id, s.name, s.enabled ? t("agent.perm.connectorHint") : t("agent.perm.off"), (
                     <Segmented label={s.name} value={value} options={levels.map((l) => ({ id: l, label: levelName(l) }))} onChange={(grant) => setPerm({ grants: { ...p.grants, [s.id]: grant as Grant } })} />
-                  ), false, <LogoTile kind="connectors" name={s.name} ids={[s.id]} className="ag-conn-mark" />)
+                  ), false, <LogoTile kind="connectors" name={s.name} ids={[s.id]} className={CONN_MARK} />)
                 })}
-              </div>
+              </SettingList>
             )
           }}
         </Loaded>
       </Section>
-    </div>
+    </>
   )
 }
 

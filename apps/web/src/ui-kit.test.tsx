@@ -1,7 +1,8 @@
 // The artifact UI kit of @zorel/ui (spec 044 W1): render, keyboard and accessible names of each component.
+import { DocumentIcon } from "@zorel/icons"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import {
-  ArtifactCard, ArtifactRow, AvatarStack, Banner, ContextMenu, Drawer, EmptyState, FilterChip, PersonAvatar, PresenceFlag, Splitter, ToolButton, ToolSeparator, Toolbar,
+  ArtifactCard, ArtifactRow, AvatarStack, FolderCard, FolderRow, Banner, ContextMenu, Drawer, EmptyState, FilterChip, PersonAvatar, PresenceFlag, Splitter, ToolButton, ToolSeparator, Toolbar,
   VersionHistoryDrawer, groupByDay, type VersionItem
 } from "@zorel/ui"
 import { afterEach, expect, test, vi } from "vitest"
@@ -13,7 +14,7 @@ test("context menu: rows from data, Enter runs and closes, arrows wrap, Escape c
   const close = vi.fn()
   render(
     <ContextMenu
-      x={10} y={10} label="Actions" onAction={act} onClose={close}
+      at={{ x: 10, y: 10 }} label="Actions" onAction={act} onClose={close}
       entries={[{ type: "section", label: "File" }, { type: "item", id: "open", label: "Open", shortcut: "Enter" }, { type: "item", id: "skip", label: "Skip", disabled: true }, { type: "separator" }, { type: "item", id: "del", label: "Delete", danger: true }]}
     />
   )
@@ -153,12 +154,14 @@ test("filter chip: pressed state and count", () => {
 test("artifact card and row: open, context menu by pointer and by key, facts shown", () => {
   const open = vi.fn()
   const menu = vi.fn()
-  const props = { title: "Launch plan", kind: "Doc", owner: "Bia", time: "today", pill: "Shared", onOpen: open, onMenu: menu }
+  const props = { title: "Launch plan", kind: "Doc", kindIcon: DocumentIcon, kindId: "document", avatar: null, owner: "Bia", place: "no channel", time: "today", pill: "Shared", onOpen: open, onMenu: menu }
   for (const Item of [ArtifactCard, ArtifactRow]) {
     const { unmount } = render(<Item {...props} />)
     const button = screen.getByRole("button")
     expect(button.textContent).toContain("Launch plan")
     expect(button.textContent).toContain("Shared")
+    expect(button.textContent).toContain("Doc")
+    expect(button.getAttribute("data-kind")).toBe("document")
     fireEvent.click(button)
     fireEvent.contextMenu(button, { clientX: 5, clientY: 6 })
     expect(menu).toHaveBeenLastCalledWith(5, 6)
@@ -173,4 +176,21 @@ test("artifact card and row: open, context menu by pointer and by key, facts sho
 test("the artifacts empty scene renders with its title", () => {
   render(<EmptyState scene="artifacts" title="No artifacts yet" />)
   expect(screen.getByText("No artifacts yet")).toBeTruthy()
+})
+
+test("a folder shares the artifact frame: same card and row classes, drop state, lock and people glyph", () => {
+  const folder = { name: "Plans", kind: "Folder", summary: "3 items", time: "today", avatar: null, owner: "Bia", sharedLabel: "Shared", onOpen: vi.fn() }
+  const art = { title: "Plan", kind: "Doc", kindIcon: DocumentIcon, avatar: null, owner: "Bia", place: "x", time: "today", onOpen: vi.fn() }
+  const frame = (el: HTMLElement) => el.className.split(" ").filter((c) => !c.startsWith("zr-folder") && !c.startsWith("zr-art-card") && !c.startsWith("zr-art-row")).sort().join(" ")
+  for (const [A, F] of [[ArtifactCard, FolderCard], [ArtifactRow, FolderRow]] as const) {
+    const a = render(<A {...art} />)
+    const artifactFrame = frame(screen.getByRole("button"))
+    a.unmount()
+    render(<F {...folder} dropping locked />)
+    const button = screen.getByRole("button")
+    expect(frame(button)).toBe(artifactFrame)
+    expect(button.hasAttribute("data-dropping")).toBe(true)
+    expect(screen.getByRole("img", { name: "Shared" })).toBeTruthy()
+    cleanup()
+  }
 })

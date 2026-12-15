@@ -1,8 +1,10 @@
 // The trace's entry points in the timeline (spec 035): the reply's Info (its steps or its round's, how it ended), the
 // quiet line of a pass, and the card where agents stopped handing work on (Continue).
 import { formatDuration, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Tooltip } from "@zorel/ui"
-import { Info, Pause } from "lucide-react"
+import { AgentFace, Button, Tooltip, cx } from "@zorel/ui"
+import { chatIconButton } from "../ui"
+import { Dot, RowCard } from "./parts"
+import { Info, Pause } from "@zorel/icons"
 import { Button as AriaButton } from "react-aria-components"
 import { toneOf, useChatCtx } from "../chat-context"
 import { agentName, handleOf, joinNames } from "../model/labels"
@@ -35,17 +37,17 @@ export function InfoButton({ index, details }: { index: number; details: readonl
   // The duration shows once: the summary already carries the turn's span.
   const facts = details.filter((d) => !summary?.includes(d))
   const card = (
-    <div className="chat-info-tip">
-      {summary ? <strong className={failed ? "chat-tone-danger" : undefined}>{summary}</strong> : null}
-      {facts.length > 0 ? <ul>{facts.map((d) => <li key={d}>{d}</li>)}</ul> : null}
-      {turn ? <span className="chat-info-tip-more">{t("chat.trace.clickForMore")}</span> : null}
+    <div className="flex flex-col gap-1.5 text-small leading-small">
+      {summary ? <strong className={cx("font-medium", failed ? "text-danger" : "text-fg")}>{summary}</strong> : null}
+      {facts.length > 0 ? <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-fg-muted">{facts.map((d) => <li key={d}>{d}</li>)}</ul> : null}
+      {turn ? <span className="mt-0.5 border-t border-border pt-2 text-fg-dim">{t("chat.trace.clickForMore")}</span> : null}
     </div>
   )
   return (
-    <Tooltip text={card} delay={150} placement="bottom start" className="chat-info-tooltip">
-      <AriaButton className="chat-icon-button" aria-label={t("chat.details")} onPress={turn ? () => ctx.actions.openTrace(turn) : undefined}>
-        <Info size={13} strokeWidth={1.6} aria-hidden />
-        {live ? <span className="chat-dot chat-dot-accent" aria-hidden /> : failed ? <span className="chat-dot chat-dot-danger" aria-hidden /> : null}
+    <Tooltip text={card} delay={150} placement="bottom start" className="max-w-70 p-2.5">
+      <AriaButton className={chatIconButton} aria-label={t("chat.details")} onPress={turn ? () => ctx.actions.openTrace(turn) : undefined}>
+        <Info size={16} aria-hidden />
+        {live ? <Dot className="bg-accent" /> : failed ? <Dot className="bg-danger" /> : null}
       </AriaButton>
     </Tooltip>
   )
@@ -56,7 +58,7 @@ export function PassLine({ message }: { message: Message }) {
   const ctx = useChatCtx()
   const tone = toneOf(ctx.agents, message.agentId)
   return (
-    <div className="chat-pass">
+    <div className="flex items-center gap-2 text-small text-fg-muted">
       <AgentFace name={tone.name} color={tone.color} position={tone.position} size={20} />
       {t("chat.trace.passed", { name: agentName(ctx.agents, message.agentId) })}
     </div>
@@ -79,18 +81,18 @@ export function ContinueCard({ index, reason }: { index: number; reason: string 
   const handles = note.to.filter((id) => members.includes(id)).flatMap((id) => ctx.agents.filter((a) => a.id === id).map((a) => handleOf(a.name)))
   const sending = state === "sending"
   return (
-    <div className="chat-continue">
-      <span className="chat-continue-mark"><Pause size={13} strokeWidth={1.6} aria-hidden /></span>
-      <div className="chat-continue-text">
-        <p>{reason}</p>
-        {second ? <p className="chat-small chat-tone-muted">{second}</p> : null}
-        {state === "failed" ? <p className="chat-small chat-tone-danger" role="alert">{t("chat.trace.sendFailed")}</p> : null}
+    <RowCard surface className="flex items-center gap-3 px-4 py-3">
+      <span className="inline-flex size-(--control-h-xs) items-center justify-center rounded-full bg-control text-fg-secondary"><Pause size={16} aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <p className="m-0">{reason}</p>
+        {second ? <p className="m-0 text-small leading-small text-fg-muted">{second}</p> : null}
+        {state === "failed" ? <p className="m-0 text-small leading-small text-danger" role="alert">{t("chat.trace.sendFailed")}</p> : null}
       </div>
       {!next && waiting.length > 0 ? (
         <Button size="sm" isDisabled={sending} onPress={() => ctx.actions.continueChain(index, continueText(handles, t("chat.trace.goOn")))}>
           {sending ? t("chat.trace.sending") : state === "failed" ? t("common.retry") : t("chat.trace.continue")}
         </Button>
       ) : null}
-    </div>
+    </RowCard>
   )
 }

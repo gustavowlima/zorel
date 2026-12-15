@@ -6,10 +6,10 @@ import { BrandMark } from "../../shell/brand-mark"
 import { defineMessages } from "../../state/messages"
 import { t } from "@zorel/i18n"
 import { Button, Spinner } from "@zorel/ui"
-import { Check, Copy, RefreshCw } from "lucide-react"
+import { Check, Copy, Refresh } from "@zorel/icons"
 import { providerLabel } from "../usage/rules"
 import { Head } from "./hello-step"
-import { CardRows, OkBadge, Row, Tile } from "./rows"
+import { CardRows, Hero, NOTE, OkBadge, Row, Tile } from "./rows"
 import type { CliId } from "./rules"
 import type { Scan } from "./use-scan"
 
@@ -46,21 +46,21 @@ export function ScanStep(p: ScanProps) {
   const title = p.name === "" ? t("firstRun.aisTitleAnon") : t("firstRun.aisTitle", { name: p.name })
   return (
     <>
-      <div className="zr-onb-hero"><span className="zr-onb-radar" aria-hidden><i className="zr-onb-sweep" /><span className="zr-onb-radar-core"><BrandMark className="zr-onb-radar-mark" /></span></span></div>
+      <Hero><span className="relative inline-flex size-40 items-center justify-center rounded-full" aria-hidden><i className="zr-onb-turn absolute inset-0 rounded-full bg-[conic-gradient(from_200deg,transparent_0deg,var(--color-accent-line)_60deg,transparent_61deg)] opacity-60" style={{ animationDuration: "4s" }} /><span className="relative inline-flex size-12.5 items-center justify-center rounded-full bg-surface text-fg ring-1 ring-border"><BrandMark className="size-6" /></span></span></Hero>
       <Head title={title} lede={t("firstRun.aisLede")} />
-      <div className="zr-onb-body">
+      <div className="mt-9 w-full max-w-130">
         <CardRows>
           <Subscription provider="claude" cli="claude" account={account("claude")} loaded={loaded} {...p} />
           <Subscription provider="codex" cli="codex" account={account("codex")} loaded={loaded} {...p} />
           <Antigravity {...p} />
           <Local {...p} />
         </CardRows>
-        <div className="zr-onb-links">
+        <div className="mt-2.5 flex justify-center gap-1">
           <Button variant="ghost" size="sm" onPress={p.onApiKey}>{t("firstRun.useKey")}</Button>
           <Button variant="ghost" size="sm" onPress={p.onAgain}>{t("firstRun.checkAgain")}</Button>
         </div>
-        {loaded && !hasAnyAi(p.scan) && <p className="zr-onb-note" role="note">{note("noAi")}</p>}
-        {p.error && <p className="zr-onb-error" role="alert">{p.error}</p>}
+        {loaded && !hasAnyAi(p.scan) && <p className={NOTE} role="note">{note("noAi")}</p>}
+        {p.error && <p className="mt-3 mb-0 text-center text-danger" role="alert">{p.error}</p>}
       </div>
     </>
   )
@@ -85,7 +85,7 @@ function Subscription({ provider, cli, account, loaded, installing, links, onIns
   else if (state === "missing") action = <Button variant="ghost" size="sm" isDisabled={busy || !account} onPress={() => onInstall(cli, engineName)}>{t("providers.install")}</Button>
   else if (state === "signedOut" || state === "signingIn")
     action = (
-      <span className="zr-onb-actions">
+      <span className="flex items-center gap-2">
         {state === "signingIn" && link && <Button variant="secondary" size="sm" onPress={() => onOpenLink(link)}>{t("accounts.openLogin")}</Button>}
         <Button variant="secondary" size="sm" isDisabled={state === "signingIn"} onPress={() => account && onSignIn(provider, account.id)}>{t("accounts.signIn")}</Button>
       </span>
@@ -107,9 +107,9 @@ function Antigravity({ scan, installing, copied, onInstall, onCopy, onAgain }: S
   else if (state === "missing") action = <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onInstall("antigravity", engineName)}>{t("providers.install")}</Button>
   else if (state === "terminal")
     action = (
-      <span className="zr-onb-actions">
-        <Button variant="ghost" size="sm" onPress={onCopy}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? t("firstRun.copied") : t("firstRun.copy")}</Button>
-        <Button variant="secondary" size="sm" onPress={onAgain}><RefreshCw size={14} aria-hidden />{t("firstRun.checkAgain")}</Button>
+      <span className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onPress={onCopy}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("firstRun.copied") : t("firstRun.copy")}</Button>
+        <Button variant="secondary" size="sm" onPress={onAgain}><Refresh size={16} aria-hidden />{t("firstRun.checkAgain")}</Button>
       </span>
     )
   else action = <Spinner label={t("common.loading")} />

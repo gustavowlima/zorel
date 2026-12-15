@@ -3,6 +3,7 @@
 // as they change; the language, the accent and the steps' fold are kept on this computer.
 import { t } from "@zorel/i18n"
 import { setLanguagePref, languagePref, type LanguagePref } from "@zorel/i18n"
+import { SetStack } from "./parts.tsx"
 import { Note, Select, SettingRow, SettingsGroup } from "@zorel/ui"
 import { useState } from "react"
 import { BackupsGroup } from "./sections-b/index.ts"
@@ -56,7 +57,7 @@ export default function General() {
   const { prefs } = state
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       {error && <Note tone="danger">{error}</Note>}
       <SettingsGroup title={t("settings.general.language.group")}>
         <SettingRow title={t("settings.general.language.title")} hint={t("settings.general.language.hint")} control={<LanguageSelect label={t("settings.general.language.title")} />} />
@@ -82,6 +83,6 @@ export default function General() {
       <MemoryGroup model={prefs.memoryModel} put={put} />
       <YourDay profile={prefs.timeProfile} put={put} />
       <AboutGroup />
-    </div>
+    </SetStack>
   )
 }

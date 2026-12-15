@@ -2,6 +2,7 @@
 // most marks are black-on-transparent), else the name's initial on the caller's own tile. The logo is decorative: the
 // name always sits next to it.
 import type { CSSProperties } from "react"
+import { cx } from "@zorel/ui"
 
 /** The shipped logos, by the file names in public/brand/<kind>/ (keep in step when adding a file). */
 export const LOGOS = {
@@ -30,7 +31,7 @@ export function LogoTile({ kind, name, ids = [], className, style }: { kind: Log
   const logo = logoOf(kind, [...ids, name])
   if (!logo) return <span className={className} style={style} aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
   return (
-    <span className={`${className} logo-tile`} style={style} aria-hidden>
+    <span className={cx((className), "logo-tile")} style={style} aria-hidden>
       <img className="logo-tile-img" src={publicUrl(`brand/${kind}/${logo}.svg`)} alt="" draggable={false} />
     </span>
   )

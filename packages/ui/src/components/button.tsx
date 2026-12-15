@@ -1,5 +1,36 @@
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components"
-import type { LucideIcon } from "lucide-react"
+import type { ZIcon } from "@zorel/icons"
+import { cva, type VariantProps } from "class-variance-authority"
+import { cx } from "../cx.ts"
+
+/** The button's look, as classes: <Button> uses it, and so does a link that must look like one (`<Link className={buttonStyles({ variant: "ghost", size: "sm" })}>`).
+ *  `zr-button` stays as the hook other styles and tests find a button by; the variant and size are on `data-variant` and `data-size`. */
+export const buttonStyles = cva(
+  [
+    "zr-button inline-flex cursor-default items-center justify-center gap-2 rounded-control border-0 text-body font-medium leading-none select-none no-underline",
+    "transition-[background-color,color,transform] duration-(--dur-fast) ease-out",
+    "data-[pressed]:scale-[0.97] data-[hovered]:not-data-[disabled]:-translate-y-[0.5px] motion-reduce:transform-none",
+    "data-[disabled]:opacity-50"
+  ],
+  {
+    variants: {
+      variant: {
+        primary: "bg-accent text-on-accent data-[hovered]:bg-accent-hover data-[disabled]:bg-control data-[disabled]:text-fg-dim data-[disabled]:opacity-100",
+        secondary: "bg-control text-fg data-[hovered]:bg-bg-control-hover",
+        ghost: "bg-transparent text-fg-secondary data-[hovered]:bg-hover data-[hovered]:text-fg",
+        danger: "bg-danger-soft text-danger",
+        link: "h-auto bg-transparent p-0 text-small font-normal text-accent-text data-[hovered]:underline"
+      },
+      size: {
+        xs: "h-(--control-h-xs) gap-1.5 px-2.5 text-small",
+        sm: "h-(--control-h-sm) px-3",
+        md: "h-(--control-h) px-4",
+        lg: "h-(--control-h-lg) px-5"
+      }
+    },
+    defaultVariants: { variant: "secondary", size: "md" }
+  }
+)
 
 export interface ButtonProps extends AriaButtonProps {
   /** `primary` is the one solid action of a place; `secondary` the default; `ghost` for quiet actions. */
@@ -8,20 +39,22 @@ export interface ButtonProps extends AriaButtonProps {
 }
 
 export function Button({ variant = "secondary", size = "md", className, ...props }: ButtonProps) {
-  return <AriaButton {...props} className={`zr-button zr-button-${variant} zr-size-${size}${className ? ` ${String(className)}` : ""}`} />
+  return <AriaButton {...props} data-variant={variant} data-size={size} className={cx(buttonStyles({ variant, size }), className ? String(className) : undefined)} />
 }
 
 export interface IconButtonProps extends Omit<ButtonProps, "children"> {
-  icon: LucideIcon
+  icon: ZIcon
   /** Required: an icon alone has no name for a screen reader. */
   label: string
+  /** The icon's size in px (default 20; the drawings come in 16, 20 and 24). */
+  iconSize?: number
 }
 
 /** Square, 30px by default (the "sm" control); `size="md"` is 36px, level with a md button beside it. */
-export function IconButton({ icon: Icon, label, className, size = "sm", ...props }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, className, size = "sm", iconSize = 20, ...props }: IconButtonProps) {
   return (
-    <Button {...props} size={size} aria-label={label} variant={props.variant ?? "ghost"} className={`zr-icon-button${className ? ` ${String(className)}` : ""}`}>
-      <Icon size={16} strokeWidth={1.6} aria-hidden />
+    <Button {...props} size={size} aria-label={label} variant={props.variant ?? "ghost"} className={cx("zr-icon-button", size === "md" ? "size-(--control-h)" : "size-(--control-h-sm)", "p-0", className ? String(className) : undefined)}>
+      <Icon size={iconSize} aria-hidden />
     </Button>
   )
 }

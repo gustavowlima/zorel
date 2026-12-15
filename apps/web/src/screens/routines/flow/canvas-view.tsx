@@ -1,12 +1,13 @@
 // The steps as a flow on the canvas (apps/desktop routines/flow/canvas.rs): a card per step, paths between them, steps
 // dragged anywhere; a connection drawn from a handle rewires the path (a split's yes and no are two handles); double
 // click or Enter opens a step's fields in a dialog; Delete removes the selected steps.
-import { Button, Dialog } from "@zorel/ui"
+import { Button, Dialog, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { LayoutGrid } from "lucide-react"
+import { Grid2x2 } from "@zorel/icons"
 import { useMemo } from "react"
 import { FlowCanvas, type FlowEdge, type FlowNode } from "../../../components/flow-canvas"
 import { tk } from "../i18n"
+import { Lines, Surface } from "../parts"
 import { detail, KindTile, title } from "./kinds"
 import { issueOf } from "./step-list"
 import { StepFields } from "./step-fields"
@@ -42,7 +43,7 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
   )
   const open = ed.open ? nodeOf(g, ed.open) : undefined
   return (
-    <div className="rt-canvas">
+    <div className="relative h-full min-h-90 bg-canvas">
       <FlowCanvas
         nodes={nodes}
         edges={edges}
@@ -52,13 +53,13 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         renderNode={(n) => {
           const d = n.data as { kind: Graph["nodes"][number]["kind"]; title: string; detail: string; flagged?: string }
           return (
-            <div className={`rt-card rt-cardnode${d.flagged ? " rt-flagged" : ""}`}>
+            <Surface className={cx("flex w-70 items-center gap-3 px-4 py-3", d.flagged && "border-warning")}>
               <KindTile kind={d.kind} />
-              <span className="rt-item-text">
-                <button type="button" className="rt-node-open rt-trunc rt-name" onClick={() => ed.setOpen(n.id)} onKeyDown={(e) => e.key === "Enter" && ed.setOpen(n.id)}>{d.title}</button>
-                <span className={`rt-trunc rt-small ${d.flagged ? "rt-warn" : "rt-muted"}`}>{d.flagged ?? d.detail}</span>
-              </span>
-            </div>
+              <Lines>
+                <button type="button" className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" onClick={() => ed.setOpen(n.id)} onKeyDown={(e) => e.key === "Enter" && ed.setOpen(n.id)}>{d.title}</button>
+                <Lines.Sub className={cx(d.flagged && "text-warning")}>{d.flagged ?? d.detail}</Lines.Sub>
+              </Lines>
+            </Surface>
           )
         }}
         onNodesMoved={(moves) => ed.edit((x) => placed(x, moves))}
@@ -78,12 +79,12 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         onNodeOpen={(id) => ed.setOpen(id)}
         onNodesDelete={(ids) => ed.edit((x) => ids.reduce((acc, id) => remove(acc, id), x))}
       />
-      <div className="rt-canvas-tools">
-        <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.canvas.arrange")} onPress={() => ed.edit((x) => layout(x))}><LayoutGrid size={16} aria-hidden /></Button>
+      <div className="absolute top-3 left-3 z-5">
+        <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.canvas.arrange")} onPress={() => ed.edit((x) => layout(x))}><Grid2x2 size={16} aria-hidden /></Button>
       </div>
-      <Dialog title={open ? title(open) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)} width={640}>
-        {open && <StepFields ed={ed} g={g} n={open} />}
-        <div className="rt-row-end"><Button variant="secondary" onPress={() => ed.setOpen(null)}>{t("common.close")}</Button></div>
+      <Dialog title={open ? title(open) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)} size="lg">
+        {open && <div className="px-4 pt-2 pb-4"><StepFields ed={ed} g={g} n={open} /></div>}
+        <div className="flex justify-end gap-2"><Button variant="secondary" onPress={() => ed.setOpen(null)}>{t("common.close")}</Button></div>
       </Dialog>
     </div>
   )

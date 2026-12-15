@@ -6,7 +6,7 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react"
 import { t } from "@zorel/i18n"
 import { Button, IconButton, ScrollRail, type ScrollRailItem } from "@zorel/ui"
-import { ArrowDown } from "lucide-react"
+import { ArrowDown } from "@zorel/icons"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { m } from "./messages"
 import type { Row } from "./model/rules"
@@ -144,7 +144,7 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
   }
 
   return (
-    <div className="chat-transcript" ref={box}>
+    <div className="relative flex min-h-0 flex-1" ref={box}>
       <LegendList
         ref={list}
         className="chat-scroll"
@@ -168,14 +168,14 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
         ListHeaderComponent={<Spacer height={TOP_PX} />}
         ListFooterComponent={<Spacer height={BOTTOM_PX} />}
         renderItem={({ item }) => (
-          <div className="chat-row-inner">
+          <div className="mx-auto w-full max-w-(--chat-w) px-6 py-2.5">
             <TimelineRow row={item} loaded={loaded} />
           </div>
         )}
       />
       <ScrollRail items={marked.map((x) => x.mark)} activeId={active} label={m("railLabel")} onSelect={(id) => goTo(id, "start")} />
       {away ? (
-        <span className="chat-jump">
+        <span className="absolute right-6 bottom-3 flex items-center gap-2">
           {unseen && asking ? <Button variant="secondary" size="sm" onPress={() => (setUnseen(undefined), goTo(asking.key, "end"))}>{t("question.asked")}</Button> : null}
           <IconButton icon={ArrowDown} label={m("jumpToLatest")} variant="secondary" onPress={jump} />
         </span>

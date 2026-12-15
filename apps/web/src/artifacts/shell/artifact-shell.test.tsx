@@ -4,9 +4,9 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { sameShare, shareError, withRow } from "./share-draft"
 
-const e = vi.hoisted(() => ({ get: vi.fn(), versions: vi.fn(), share: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), restoreVersion: vi.fn(), nameVersion: vi.fn(), copyVersion: vi.fn() }))
+const e = vi.hoisted(() => ({ get: vi.fn(), versions: vi.fn(), share: vi.fn(), linksEnabled: vi.fn(), links: vi.fn(), restoreVersion: vi.fn(), rename: vi.fn(), nameVersion: vi.fn(), copyVersion: vi.fn() }))
 vi.mock("../../engine", () => ({
-  engine: { changes: () => () => {}, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
+  engine: { changes: () => () => {}, threadChanges: () => () => {}, comments: { list: async () => [], setOrphaned: async () => ({}) }, artifacts: e, panels: { agents: async () => [{ id: "a1", name: "Rita", color: null }], team: async () => undefined } }
 }))
 vi.mock("../../platform", () => ({ platform: { call: async () => new ArrayBuffer(0) } }))
 
@@ -23,6 +23,7 @@ beforeEach(() => {
   e.share.mockResolvedValue({ workspace: "none", agents: "none", rows: [] })
   e.versions.mockResolvedValue([version(1), version(2, { authorType: "agent", authorId: "a1", runId: "r1" }), version(3)])
   e.restoreVersion.mockResolvedValue(meta)
+  e.rename.mockResolvedValue(meta)
 })
 afterEach(() => {
   cleanup()
@@ -55,6 +56,28 @@ test("picking an old version shows the banner and Restore sends that version", a
   await waitFor(() => expect(screen.queryByText(/You are viewing the version from/)).toBeNull())
 })
 
+test("the name renames in place: Enter saves the trimmed name, Escape cancels, an empty name is refused", async () => {
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: "Plan" }))
+  let box = (await screen.findByRole("textbox", { name: "Name" })) as HTMLInputElement
+  // The input sits in the same box as the static name, so nothing moves while editing.
+  expect(box.closest("h1, h2")).toBeTruthy()
+  expect(box.value).toBe("Plan") // the old name only, never the new one appended to it
+  expect(screen.queryByRole("heading", { name: /Plan.*Plan/ })).toBeNull()
+  fireEvent.change(box, { target: { value: "   " } })
+  fireEvent.keyDown(box, { key: "Enter" })
+  expect(await screen.findByText("A name is needed")).toBeTruthy()
+  expect(e.rename).not.toHaveBeenCalled()
+  fireEvent.keyDown(box, { key: "Escape" })
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull()
+  expect(e.rename).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Plan" }))
+  box = (await screen.findByRole("textbox", { name: "Name" })) as HTMLInputElement
+  fireEvent.change(box, { target: { value: "  Roadmap  " } })
+  fireEvent.keyDown(box, { key: "Enter" })
+  await waitFor(() => expect(e.rename).toHaveBeenCalledWith("d1", "Roadmap"))
+})
+
 test("share rows: a level of none drops the row, a typed engine error becomes a sentence", () => {
   const rows = withRow([], { subject: "agent", id: "a1" }, "edit")
   expect(rows).toEqual([{ subject: "agent", id: "a1", level: "edit" }])
@@ -74,4 +97,22 @@ test("link creation shows for a member only while the engine allows public links
   e.linksEnabled.mockResolvedValue(true)
   render(<ShareLinks artifact={meta as never} />)
   expect(await screen.findByRole("region")).toBeTruthy()
+})
+
+test("the header has the Chat button only where the artifact has no editor of its own (the dock and toolbars ask the agent)", async () => {
+  show()
+  await screen.findByRole("heading", { name: "Plan" })
+  expect(screen.getByRole("button", { name: "Chat" })).toBeTruthy() // a pdf: a viewer, no dock
+  cleanup()
+  for (const kind of ["document", "sheet", "board"]) {
+    e.get.mockResolvedValue({ ...meta, kind })
+    show()
+    await screen.findByRole("heading", { name: "Plan" })
+    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull()
+    cleanup()
+  }
+  e.get.mockResolvedValue({ ...meta, kind: "document", access: "view" }) // someone who may only read has no dock either
+  show()
+  await screen.findByRole("heading", { name: "Plan" })
+  expect(screen.getByRole("button", { name: "Chat" })).toBeTruthy()
 })

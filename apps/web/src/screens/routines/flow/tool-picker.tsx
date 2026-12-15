@@ -4,6 +4,7 @@ import { Select } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { useEffect } from "react"
 import { Link } from "react-router"
+import { Stack } from "../parts"
 import { tk } from "../i18n"
 import type { CatalogTool, FlowEditorState } from "./use-flow-editor"
 import { text, type Node } from "./model"
@@ -38,15 +39,15 @@ const fitting = (need: Need, tools: readonly CatalogTool[]): CatalogTool[] =>
 export const needOf = (n: Node): Need => (n.kind === "tool" ? "any" : text(n, "on") === "message" ? "message" : "watch")
 
 export function Hint({ children }: { children: React.ReactNode }) {
-  return <p className="rt-hint">{children}</p>
+  return <p className="m-0 text-small text-fg-dim">{children}</p>
 }
 
 function Reason({ why, fix }: { why: string; fix?: { label: string; to: string } }) {
   return (
-    <div className="rt-stack">
+    <Stack>
       <Hint>{why}</Hint>
-      {fix && <Link className="rt-link" to={fix.to}>{fix.label}</Link>}
-    </div>
+      {fix && <Link className="hover:text-fg!" to={fix.to}>{fix.label}</Link>}
+    </Stack>
   )
 }
 
@@ -78,7 +79,7 @@ export function ToolPicker({ ed, n, need, apply }: { ed: FlowEditorState; n: Nod
   )
   let body: React.ReactNode = null
   if (server) {
-    if (!catalog || catalog.kind === "loading") body = <p className="rt-muted" role="status">{t("common.loading")}</p>
+    if (!catalog || catalog.kind === "loading") body = <p className="text-fg-muted" role="status">{t("common.loading")}</p>
     else if (catalog.kind === "failed") body = <Hint>{t("flows.panel.testFailed")}</Hint>
     else if (catalog.error) body = <Hint>{t("flows.picker.unreachable", { error: catalog.error.slice(0, 160) })}</Hint>
     else {
@@ -94,11 +95,11 @@ export function ToolPicker({ ed, n, need, apply }: { ed: FlowEditorState; n: Nod
         const about = fit.find((x) => x.name === tool)?.description.split("\n")[0]?.slice(0, 140)
         body = (
           <>
-            <div className="rt-stack">
+            <Stack>
               <span className="zr-field-label">{tk(`flows.picker.tool.${need}`)}</span>
               <Select label={tk(`flows.picker.tool.${need}`)} options={names} value={tool || null} placeholder={t("flows.picker.pickTool")} onChange={(v) => apply((c) => { c.tool = v; c.args = {} })} />
               {about && <span className="zr-field-hint">{about}</span>}
-            </div>
+            </Stack>
             {kept && kept.state !== "usable" && <Hint>{tk(`flows.picker.why.${kept.state}`, { agent: agentName })}</Hint>}
           </>
         )
@@ -107,7 +108,7 @@ export function ToolPicker({ ed, n, need, apply }: { ed: FlowEditorState; n: Nod
   }
   return (
     <>
-      <div className="rt-stack"><span className="zr-field-label">{t("flows.picker.connector")}</span>{connector}</div>
+      <Stack><span className="zr-field-label">{t("flows.picker.connector")}</span>{connector}</Stack>
       {body}
     </>
   )

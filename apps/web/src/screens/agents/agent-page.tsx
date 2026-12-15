@@ -5,8 +5,8 @@
 // route "new") has the profile and the tools only, and Create makes it. Unsaved edits are kept per agent (or per new agent
 // in a place), so leaving the page and coming back shows them again. ⋯ exports, archives or deletes it (never the last).
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Page as Screen, Segmented, type MenuEntry } from "@zorel/ui"
-import { Check, MoreHorizontal } from "lucide-react"
+import { AgentFace, Button, Card, IconButton, Menu, Page as Screen, Segmented, type MenuEntry } from "@zorel/ui"
+import { Check, More } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -20,8 +20,9 @@ import { AgentUsage } from "../usage/agent-usage"
 import { blankDraft, canSave, directChat, type Draft, draftChanged, draftKey, draftPayload, isTeammate, placesOf, savedDraft, termsPending } from "./rules.ts"
 import { placesText } from "./where-menu.tsx"
 import { exportAgent } from "./transfer.tsx"
-import { Confirm, refusal } from "./ui.tsx"
+import { Confirm, Dot, ErrorText, Hint, Lead, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
+import { Crumbs } from "../../shell/crumbs"
 import { TopBar } from "../../shell/top-bar"
 
 export type Tab = "profile" | "tools" | "memory" | "activity" | "usage"
@@ -29,6 +30,9 @@ const LABELS: Record<Tab, () => string> = { profile: () => t("agent.tabs.profile
 
 /** The tabs a page shows: profile comes first; a new agent has its profile and its tools only. */
 const tabsShown = (isNew: boolean): Tab[] => (isNew ? ["profile", "tools"] : ["profile", "tools", "memory", "activity", "usage"])
+
+/** The page's own spacing over Page: its blocks sit 10px apart (`!`: Page's legacy rule is unlayered; drop it when Page moves to utilities). */
+const SCREEN = "@container gap-2.5!"
 
 /** Unsaved profiles, kept for this run: leaving the page never loses them. */
 const kept = new Map<string, Draft>()
@@ -82,8 +86,8 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
     else kept.delete(key)
   }, [draft, changed, id, key])
 
-  if (id && !agent) return <Screen className="ag-page"><p className="ag-lead">{t("agents.empty")}</p></Screen>
-  if (!draft || !saved || catalog.state.kind !== "ready") return <Screen className="ag-page"><Loaded resource={catalog.state} reload={catalog.reload}>{() => null}</Loaded></Screen>
+  if (id && !agent) return <Screen className={SCREEN}><Lead>{t("agents.empty")}</Lead></Screen>
+  if (!draft || !saved || catalog.state.kind !== "ready") return <Screen className={SCREEN}><Loaded resource={catalog.state} reload={catalog.reload}>{() => null}</Loaded></Screen>
 
   const isNew = !agent
   const accountsList = catalog.state.data.accounts
@@ -156,23 +160,24 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
 
   const dirty = isNew || changed
   return (
-    <Screen className="ag-page">
-      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} />
-      <div className="ag-head ag-head-page">
-        <AgentFace name={agent ? agent.name : draft.name} color={agent?.color} position={position} size={56} />
-        <div className="ag-grow">
-          <h1>{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
-          <span className="ag-status"><span className="ag-dot" aria-hidden />{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
-        </div>
-        {dirty && agent && (<><span className="ag-hint">{t("agent.unsaved")}</span><Button variant="ghost" size="sm" onPress={discard}>{t("agent.discard")}</Button></>)}
-        {menu.length > 0 && <Menu trigger={<IconButton icon={MoreHorizontal} label={t("common.more")} variant="secondary" />} items={menu} onAction={onMenu} />}
+    <Screen className={SCREEN}>
+      <TopBar title={`${t("agents.title")} / ${agent ? agent.name : draft.name.trim() || t("agent.newTitle")}`} crumbs={<Crumbs><Crumbs.Link onPress={() => navigate("/agents")}>{t("agents.title")}</Crumbs.Link><Crumbs.Current as="span">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</Crumbs.Current></Crumbs>}>
+        {dirty && agent && (<><Hint as="span">{t("agent.unsaved")}</Hint><Button variant="ghost" size="sm" onPress={discard}>{t("agent.discard")}</Button></>)}
+        {menu.length > 0 && <Menu trigger={<IconButton icon={More} label={t("common.more")} variant="secondary" />} items={menu} onAction={onMenu} />}
         {dirty ? (
           <Button variant="primary" size="sm" isDisabled={!canSave(draft, busy, pending)} onPress={() => void save()}>{agent ? t("common.save") : t("agent.create")}</Button>
         ) : (
           <Button variant="primary" size="sm" onPress={() => void talk()}>{t("agent.work.talk", { name: agent?.name ?? "" })}</Button>
         )}
+      </TopBar>
+      <div className="flex flex-wrap items-center gap-4 pt-1 pb-2">
+        <AgentFace name={agent ? agent.name : draft.name} color={agent?.color} position={position} size={56} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h1 className="m-0 text-[24px]/[30px] font-semibold">{agent ? agent.name : draft.name.trim() || t("agent.newTitle")}</h1>
+          <span className="flex items-center gap-1.5 text-body-sm text-fg-muted"><Dot />{agent?.title ? `${agent.title} · ${subtitle}` : subtitle}</span>
+        </div>
       </div>
-      <div className="ag-tabs-row">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
         <Segmented role="tabs"
           label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
           options={tabsShown(isNew).map((id) => ({ id, label: LABELS[id]() }))}
@@ -180,15 +185,15 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
           onChange={(next) => { const p = new URLSearchParams(params); p.set("tab", next); setParams(p, { replace: true }) }}
         />
       </div>
-      {error && <p className="ag-error" role="alert">{error}</p>}
+      {error && <ErrorText role="alert">{error}</ErrorText>}
       {agent?.archivedAt != null && (
-        <div className="zr-card" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <Card className="flex flex-col gap-1">
           <strong>{t("agent.archivedTitle")}</strong>
-          <span className="ag-hint">{t("agent.archivedBody")}</span>
-          <div><Button size="sm" onPress={() => engine.agents.update(agent.id, { archived: false }).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))}><Check size={14} aria-hidden />{t("agent.restoreArchived")}</Button></div>
-        </div>
+          <Hint as="span">{t("agent.archivedBody")}</Hint>
+          <div><Button size="sm" onPress={() => engine.agents.update(agent.id, { archived: false }).catch((e: unknown) => setError(refusal(e, t("agent.saveFailed"))))}><Check size={16} aria-hidden />{t("agent.restoreArchived")}</Button></div>
+        </Card>
       )}
-      <div role="tabpanel" className="ag-panel">{panels[tab]}</div>
+      <div role="tabpanel" className="ag-panel flex flex-col gap-7">{panels[tab]}</div>
       {confirmDelete && agent && (
         <Confirm isOpen title={t("agent.deleteTitle", { name: agent.name })} body={t("agent.deleteBody")} action={t("agent.deleteAction")} onClose={() => setConfirmDelete(false)} onConfirm={() => void engine.agents.remove(agent.id).then(() => navigate("/agents"), (e: unknown) => setError(refusal(e, t("agent.saveFailed"))))} />
       )}

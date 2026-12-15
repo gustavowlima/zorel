@@ -3,15 +3,16 @@
 import type { MenuEntry } from "@zorel/client"
 import type { MenuCtx } from "../../shell/types"
 import { m } from "./messages"
+import { chordOf } from "./shortcuts"
 
-const item = (id: string, label: string, extra: { shortcut?: string; danger?: boolean } = {}): MenuEntry => ({ type: "item", id, label, ...extra })
+const item = (id: string, label: string, extra: { shortcut?: string; danger?: boolean } = {}): MenuEntry => ({ type: "item", id, label, ...(chordOf(id) && { shortcut: chordOf(id) }), ...extra })
 const SEPARATOR: MenuEntry = { type: "separator" }
 const ask = (): MenuEntry[] => [item("ask", m("askAgent"))]
 
 const FORMAT = (): MenuEntry[] => [
-  item("bold", m("bold"), { shortcut: "Ctrl+B" }),
-  item("italic", m("italic"), { shortcut: "Ctrl+I" }),
-  item("underline", m("underline"), { shortcut: "Ctrl+U" }),
+  item("bold", m("bold")),
+  item("italic", m("italic")),
+  item("underline", m("underline")),
   item("strike", m("strike")),
   item("code", m("code"))
 ]
@@ -35,7 +36,8 @@ const BLOCKS = (): MenuEntry[] => [
   item("numbers", m("numbers")),
   item("tasks", m("tasks")),
   item("quote", m("quote")),
-  item("codeBlock", m("codeBlock"))
+  item("codeBlock", m("codeBlock")),
+  item("wrapDetails", m("detailsWrap"))
 ]
 
 // Read-only: the person may still ask the agent about the text; nothing that edits is offered.

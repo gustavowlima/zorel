@@ -2,29 +2,31 @@
 // or focus. Not while a reply runs: the engine cannot go back under a live turn. In a shared channel, someone else's
 // message is a byline (their initials in a round avatar, their name, the time) over the text on the left, behind a thin rule.
 import { formatTime, t } from "@zorel/i18n"
-import { Check, Copy, Pencil } from "lucide-react"
+import { Check, Copy, Pencil } from "@zorel/icons"
 import { useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
 import { foreignAuthor, initials } from "../people"
 import type { Message } from "../types"
+import { chatIconButton } from "../ui"
 import { Attachments } from "./attachments"
+import { ROW_ACTIONS } from "./parts"
 
 /** A person's round avatar: their initials (a person never gets an agent's face). */
 function Avatar({ name }: { name: string }) {
-  return <span className="chat-avatar" aria-hidden>{initials(name)}</span>
+  return <span className="inline-flex size-6.5 flex-none items-center justify-center rounded-full bg-bg-control-hover text-small font-semibold text-fg" data-avatar aria-hidden>{initials(name)}</span>
 }
 
 function ForeignMessage({ message, name }: { message: Message; name: string }) {
   return (
-    <div className="chat-foreign">
-      <div className="chat-byline">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
         <Avatar name={name} />
         <strong>{name}</strong>
-        <span className="chat-tone-dim chat-small">{formatTime(message.at)}</span>
+        <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
       </div>
-      <div className="chat-foreign-body">
-        <span className="chat-foreign-rule" aria-hidden />
-        <div className="chat-foreign-text">
+      <div className="flex gap-3">
+        <span className="w-0.5 flex-none rounded-full bg-border-strong" aria-hidden />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Markdown text={message.text} />
           <Attachments attachments={message.attachments} />
         </div>
@@ -39,19 +41,19 @@ export function UserMessage({ message }: { message: Message }) {
   if (author !== undefined) return <ForeignMessage message={message} name={author} />
   const copied = ctx.copied === message.id
   return (
-    <div className="chat-user">
-      <div className="chat-bubble">
+    <div className="group/row flex flex-col items-end gap-1.5">
+      <div className="max-w-[min(calc(var(--spacing)*170),80%)] rounded-bubble rounded-br-[4px] bg-accent px-3.5 py-2.5 text-body leading-body text-on-accent [&_a]:text-inherit [&_code]:text-inherit" data-bubble>
         <Markdown text={message.text} />
       </div>
       <Attachments attachments={message.attachments} />
-      <div className="chat-hover-actions">
-        <span className="chat-tone-dim chat-small">{formatTime(message.at)}</span>
-        <button type="button" className="chat-icon-button" aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
-          {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
+      <div className={ROW_ACTIONS}>
+        <span className="text-small leading-small text-fg-dim">{formatTime(message.at)}</span>
+        <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
         </button>
         {!ctx.busy ? (
-          <button type="button" className="chat-icon-button" aria-label={t("chat.editFromHere")} onClick={() => ctx.actions.askRewind(message.id, message.at)}>
-            <Pencil size={13} strokeWidth={1.6} aria-hidden />
+          <button type="button" className={chatIconButton} aria-label={t("chat.editFromHere")} onClick={() => ctx.actions.askRewind(message.id, message.at)}>
+            <Pencil size={16} aria-hidden />
           </button>
         ) : null}
       </div>

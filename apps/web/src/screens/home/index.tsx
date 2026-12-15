@@ -3,8 +3,8 @@
 // chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Select, Spinner } from "@zorel/ui"
-import { ChevronRight, CircleAlert, Clock, FileText, Mail, Search } from "lucide-react"
+import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
+import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -26,8 +26,10 @@ import { callable } from "../../shell/crew"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
 
+const COL = "w-full max-w-(--page-w)"
+
 const IDEAS = [
-  { key: "home.start.summarize", icon: FileText },
+  { key: "home.start.summarize", icon: DocumentIcon },
   { key: "home.start.message", icon: Mail },
   { key: "home.start.research", icon: Search }
 ] as const
@@ -160,20 +162,20 @@ export default function Home() {
 
   const greeting = prefsGreeting(new Date())
   return (
-    <div className="hm" data-first={feed.kind === "start" || undefined}>
+    <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
-      <div className="hm-col">
-        <header className="hm-head">
+      <div className={cx(COL, "flex flex-col")}>
+        <header className="mb-4 flex flex-col gap-2">
           {project === null && (
-            <div className="hm-lead">
-              <span className="hm-greeting">{greeting}</span>
+            <div className="flex items-center gap-3.5 text-body-xs text-fg-muted">
+              <span className="min-w-0 flex-1">{greeting}</span>
               {shell.loaded && <Summary needs={needs.length} working={working.length} />}
             </div>
           )}
-          <h2 className="hm-title">{t("home.title")}</h2>
+          <h2 className="m-0 text-display leading-display font-bold tracking-tight">{t("home.title")}</h2>
         </header>
-        <div className="hm-box">
-          <div className="hm-chips">
+        <div className="flex flex-col gap-3 [&_.zr-field-label]:sr-only">
+          <div className="hm-chips flex flex-wrap items-center gap-2">
             <Select
               label={t("home.project")}
               value={project ?? NO_PROJECT}
@@ -195,7 +197,7 @@ export default function Home() {
           {busy && <Spinner label={t("common.loading")} />}
         </div>
       </div>
-      <div className="hm-col hm-sections" data-start={feed.kind === "start" || undefined}>
+      <div className={cx(COL, "grid grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 max-[640px]:grid-cols-1 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
         {feed.kind === "start" ? (
           <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />
         ) : (
@@ -207,7 +209,7 @@ export default function Home() {
               working: () => <Working shown={shown} chats={working} />,
               brief: () => <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />
             }[section]()
-            return <div key={section} className={wide ? "hm-wide" : undefined}>{body}</div>
+            return <div key={section} className={wide ? "col-span-full" : undefined}>{body}</div>
           })
         )}
         {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />}
@@ -220,7 +222,7 @@ export default function Home() {
 function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; callable: readonly Agent[]; single: Agent | undefined; onPick: (id: string) => void }) {
   if (crew.length > 0) {
     return (
-      <span className="hm-crew">
+      <span className="inline-flex h-(--control-h-xs) items-center gap-1.5 rounded-full bg-control pr-2.5 pl-1 text-small font-medium">
         {crew.slice(0, 3).map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={20} />)}
         <span>{crew.length === 1 ? t("home.answers", { name: crew[0]!.name }) : t("home.crew", { count: crew.length })}</span>
       </span>
@@ -231,12 +233,14 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
 }
 
 /** Beside the greeting: how many wait on you and how many work, each a dot and a link; nothing when both are zero. */
+const BADGE_TONE = { warning: "bg-warning", accent: "bg-accent" } as const
+
 function Summary({ needs, working }: { needs: number; working: number }) {
   const navigate = useNavigate()
   const badge = (n: number, label: string, to: string, tone: "warning" | "accent") =>
     n > 0 && (
-      <button type="button" className="hm-badge" onClick={() => navigate(to)}>
-        <i data-tone={tone} aria-hidden />
+      <button type="button" className="inline-flex cursor-default items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] leading-[inherit] text-body-xs text-fg-secondary hover:text-fg" onClick={() => navigate(to)}>
+        <i className={cx("size-1.75 rounded-full", BADGE_TONE[tone])} data-tone={tone} aria-hidden />
         {n} {label.charAt(0).toLocaleLowerCase() + label.slice(1)}
       </button>
     )
@@ -248,13 +252,15 @@ function Summary({ needs, working }: { needs: number; working: number }) {
   )
 }
 
+const MUTED_NUM = "text-small text-fg-muted tabular-nums"
+
 function Section({ title, count, aside, children }: { title: string; count?: number; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="hm-section" aria-label={title}>
-      <div className="hm-section-head">
-        <h2>{title}</h2>
-        {count !== undefined && <span className="hm-count">{count}</span>}
-        <span className="ap-grow" />
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <div className="flex min-h-5 items-baseline gap-2 px-1">
+        <h2 className="m-0 text-body-xs font-semibold text-fg-secondary">{title}</h2>
+        {count !== undefined && <span className={MUTED_NUM}>{count}</span>}
+        <span className="flex-1" />
         {aside}
       </div>
       {children}
@@ -263,23 +269,57 @@ function Section({ title, count, aside, children }: { title: string; count?: num
 }
 
 const Skeleton = ({ rows }: { rows: number }) => (
-  <div className="hm-skeleton" aria-busy="true">
+  <div className="hm-skeleton flex flex-col gap-2 *:block *:h-14 *:rounded-card *:bg-surface" aria-busy="true">
     {Array.from({ length: rows }, (_, i) => <span key={i} />)}
   </div>
 )
 
-function Row({ icon, title, detail, tone, onPress, trailing }: { icon?: ReactNode; title: string; detail?: string; tone?: "waiting"; onPress?: () => void; trailing?: ReactNode }) {
+type RowSize = "row" | "task" | "brief"
+
+// One lookup per size: the box, the title and the detail line. A button row of a list; the hairline between rows is the list's.
+const ROW_BOX: Record<RowSize, string> = {
+  row: "gap-3 min-h-16 px-4 py-3",
+  task: "gap-3 min-h-(--row-h) px-3.5 py-2.5",
+  brief: "gap-2.5 min-h-11 px-3.5 py-2 text-body-xs text-fg-secondary"
+}
+const ROW_TITLE: Record<RowSize, string> = {
+  row: "text-body leading-5 font-semibold",
+  task: "text-body-sm leading-5 font-medium",
+  brief: ""
+}
+const ROW_DETAIL: Record<RowSize, string> = { row: "text-small leading-small", task: "text-small-sm leading-label", brief: "" }
+const ROW_BASE = "flex w-full cursor-default items-center border-0 bg-transparent text-left font-[inherit] transition-colors duration-(--dur-fast) enabled:hover:bg-hover motion-reduce:transition-none"
+
+/** A divided list on one card: rows sit edge to edge, a hairline between them starting `inset` in from the left. */
+const LIST_INSET: Record<RowSize, string> = {
+  row: "*:not-first:before:left-15 *:not-first:before:right-4",
+  task: "*:not-first:before:left-13.5 *:not-first:before:right-3.5",
+  brief: "*:not-first:before:left-9.5 *:not-first:before:right-3.5"
+}
+// p-0!: the Card's own padding is unlayered legacy css until @zorel/ui moves to utilities.
+function RowList({ size, className, children }: { size: RowSize; className?: string; children: ReactNode }) {
   return (
-    <button type="button" className="hm-row" onClick={onPress} disabled={!onPress}>
+    <Card className={cx("flex flex-col overflow-hidden p-0! *:relative *:not-first:before:absolute *:not-first:before:top-0 *:not-first:before:h-px *:not-first:before:bg-border *:not-first:before:content-['']", LIST_INSET[size], className)}>
+      {children}
+    </Card>
+  )
+}
+
+function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { size?: "row" | "task"; icon?: ReactNode; title: string; detail?: string; tone?: "waiting"; onPress?: () => void; trailing?: ReactNode }) {
+  return (
+    <button type="button" className={cx(ROW_BASE, ROW_BOX[size], "[&>svg]:shrink-0 [&>svg]:text-fg-dim")} onClick={onPress} disabled={!onPress}>
       {icon}
-      <span className="hm-row-text">
-        <span className="hm-row-title">{title}</span>
-        {detail && <span className="hm-row-detail" data-tone={tone}>{detail}</span>}
-      </span>
+      <RowText className={size === "task" ? "gap-0" : undefined}>
+        <span className={cx(ROW_TITLE[size], TRUNCATE)}>{title}</span>
+        {detail && <span className={cx(ROW_DETAIL[size], "text-fg-muted", TRUNCATE, tone === "waiting" && "text-warning")}>{detail}</span>}
+      </RowText>
       {trailing}
     </button>
   )
 }
+
+const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
+const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
 
 function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; approvals: ReturnType<typeof useShell>["needsYou"] }) {
   const { agents } = useShell()
@@ -287,14 +327,14 @@ function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; 
   if (shown !== "rows") return <Section title={t("home.needsYou")}><Skeleton rows={2} /></Section>
   return (
     <Section title={t("home.needsYou")} count={approvals.length} aside={<Button variant="link" onPress={() => navigate(paths.inbox)}>{t("home.seeAll", { count: approvals.length })}</Button>}>
-      <Card className="hm-rows">
+      <RowList size="row">
         {approvals.slice(0, 3).map((a) => {
           const i = agents.findIndex((g) => g.id === a.agentId)
           return (
             <Row key={a.id} icon={<AgentFace name={agentName(agents, a.agentId)} color={agents[i]?.color} position={Math.max(i, 0)} size={28} />} title={a.summary} detail={`${agentName(agents, a.agentId)} · ${formatAge(a.createdAt)}`} onPress={() => navigate(paths.inbox)} trailing={<ChevronRight size={16} aria-hidden />} />
           )
         })}
-      </Card>
+      </RowList>
     </Section>
   )
 }
@@ -305,18 +345,22 @@ function Working({ shown, chats }: { shown: "loading" | "failed" | "rows"; chats
   if (shown !== "rows") return <Section title={t("home.workingNow")}><Skeleton rows={1} /></Section>
   return (
     <Section title={t("home.workingNow")} count={chats.length}>
-      <Card className="hm-rows hm-scroll hm-tasks">
+      <RowList size="task" className="max-h-[40vh] overflow-y-auto">
         {chats.map((c) => {
           const lead = agents.findIndex((a) => a.id === c.agentIds[0])
           const status = statuses.get(c.id)
           return (
-            <Row key={c.id} icon={lead >= 0 ? <AgentFace name={agents[lead]!.name} color={agents[lead]!.color} position={lead} size={28} working={status?.state === "running"} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="hm-working" aria-hidden />} />
+            <Row key={c.id} size="task" icon={lead >= 0 ? <AgentFace name={agents[lead]!.name} color={agents[lead]!.color} position={lead} size={28} working={status?.state === "running"} /> : <Spinner label={t("common.loading")} />} title={chatTitle(c)} detail={status ? statusLabel(status, agents) : undefined} onPress={() => navigate(paths.chat(c.id))} trailing={<i className="mr-1 size-1.75 shrink-0 rounded-full bg-accent-text ring-3 ring-accent-soft" aria-hidden />} />
           )
         })}
-      </Card>
+      </RowList>
     </Section>
   )
 }
+
+const BRIEF_ROW = cx(ROW_BASE, ROW_BOX.brief)
+const BRIEF_TEXT = "min-w-0 flex-1"
+const DOT = "mx-1.25 size-2 shrink-0 rounded-full bg-fg-dim data-[tone=muted]:bg-accent data-[tone=waiting]:bg-warning"
 
 function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" | "failed" | "rows"; today: Today | undefined; routines: readonly Routine[]; nextRun: Routine | undefined; onRetry: () => void }) {
   const { agents } = useShell()
@@ -324,9 +368,9 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
   if (shown === "failed") {
     return (
       <Section title={t("home.today")}>
-        <div role="alert" className="hm-retry">
-          <span className="hm-retry-icon"><CircleAlert size={16} aria-hidden /></span>
-          <span className="ap-grow">{t("home.todayFailed")}</span>
+        <div role="alert" className="flex items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 text-body-xs text-fg-secondary">
+          <span className="inline-flex size-7.5 flex-none items-center justify-center rounded-full bg-wait-soft text-warning"><ErrorIcon size={16} aria-hidden /></span>
+          <span className="flex-1 text-fg">{t("home.todayFailed")}</span>
           <Button size="sm" onPress={onRetry}>{t("common.retry")}</Button>
         </div>
       </Section>
@@ -339,55 +383,55 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
     else if (routine) navigate(paths.chat(routine.chatId))
   }
   return (
-    <Section title={t("home.today")} aside={<span className="hm-since">{t("home.todaySince", { time: formatTime(today.from) })}</span>}>
-      <Card className="hm-rows hm-brief">
+    <Section title={t("home.today")} aside={<span className={MUTED_NUM}>{t("home.todaySince", { time: formatTime(today.from) })}</span>}>
+      <RowList size="brief">
         {[...today.needs, ...today.found].map((run) => {
           const routine = routines.find((r) => r.id === run.routineId)
           const dot = unreadDot(run)
           return (
-            <button key={run.id} type="button" className="hm-br" onClick={routine ? () => open(run, routine) : undefined} disabled={!routine}>
-              <i className="hm-dot" data-tone={dot || undefined} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
-              <span className="hm-br-text">
-                {routine && <b>{routine.name}</b>} {run.summary || t("routines.runs.outcome.something")}
+            <button key={run.id} type="button" className={BRIEF_ROW} onClick={routine ? () => open(run, routine) : undefined} disabled={!routine}>
+              <i className={DOT} data-tone={dot || undefined} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
+              <span className={BRIEF_TEXT}>
+                {routine && <b className="font-medium text-fg">{routine.name}</b>} {run.summary || t("routines.runs.outcome.something")}
               </span>
             </button>
           )
         })}
         {today.quiet > 0 && (
-          <button type="button" className="hm-br" onClick={() => navigate("/routines")}>
-            <i className="hm-dot" data-tone="quiet" aria-hidden />
-            <span className="hm-br-text">{t("today.quiet", { count: today.quiet })}</span>
+          <button type="button" className={BRIEF_ROW} onClick={() => navigate("/routines")}>
+            <i className={DOT} data-tone="quiet" aria-hidden />
+            <span className={BRIEF_TEXT}>{t("today.quiet", { count: today.quiet })}</span>
           </button>
         )}
         {nextRun && (
-          <button type="button" className="hm-br hm-br-next" onClick={() => navigate("/routines")}>
-            <Clock size={14} aria-hidden />
-            <span className="hm-br-text">{t("home.nextRun", { name: nextRun.name, time: formatTime(nextRun.nextRunAt!) })}</span>
+          <button type="button" className={cx(BRIEF_ROW, "text-fg-muted [&>svg]:mx-px [&>svg]:shrink-0")} onClick={() => navigate("/routines")}>
+            <Clock size={16} aria-hidden />
+            <span className={BRIEF_TEXT}>{t("home.nextRun", { name: nextRun.name, time: formatTime(nextRun.nextRunAt!) })}</span>
           </button>
         )}
-      </Card>
+      </RowList>
     </Section>
   )
 }
 
 function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key"]) => void; wide?: boolean }) {
   return (
-    <Card className={`hm-start${wide ? " hm-wide" : ""}`}>
-      <div className="hm-start-head">
+    <Card className={cx("flex flex-col gap-3 px-6! py-5!", wide && "col-span-full")}>
+      <div className="flex items-center gap-3">
         <AgentFace name={t("app.name")} position={0} size={34} />
-        <div className="hm-row-text">
-          <span className="hm-start-title">{t("home.start.title")}</span>
-          <span className="hm-row-detail">{t("home.start.hint")}</span>
-        </div>
+        <RowText>
+          <span className="text-lead font-semibold">{t("home.start.title")}</span>
+          <span className="text-body-sm leading-small text-fg-muted">{t("home.start.hint")}</span>
+        </RowText>
       </div>
-      <div className="hm-ideas">
+      <div className="flex flex-wrap gap-2">
         {IDEAS.map(({ key, icon: Icon }) => (
           <Button key={key} size="xs" onPress={() => onIdea(key)}>
-            <Icon size={14} aria-hidden /> {t(key)}
+            <Icon size={16} aria-hidden /> {t(key)}
           </Button>
         ))}
       </div>
-      <span className="hm-start-team">{t("home.start.team")}</span>
+      <span className="text-small text-fg-muted">{t("home.start.team")}</span>
     </Card>
   )
 }

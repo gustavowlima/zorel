@@ -1,60 +1,66 @@
 import type { ReactNode } from "react"
 import { Button } from "./button.tsx"
-import { Dialog } from "./dialog.tsx"
+import { Dialog, DialogActions, DialogBody } from "./dialog.tsx"
+import { cva } from "class-variance-authority"
+import { cx } from "../cx.ts"
 
 /** A titled group of setting rows on one opaque card, a hairline between rows (DESIGN: SettingRow). */
-export function SettingsGroup({ title, hint, action, children, id }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; id?: string }) {
+export function SettingsGroup({ title, hint, action, children, id, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; id?: string; className?: string }) {
   return (
-    <section className="zr-set-group" data-anchor={id ?? title}>
+    <section className={cx("zr-set-group flex flex-col gap-2", className)} data-anchor={id ?? title}>
       {title && (
         <header className="zr-set-head">
-          <div className="zr-set-title">
-            <h2>{title}</h2>
+          <div className="zr-set-title flex min-h-(--leading-small) items-center justify-between gap-3 [&>button]:flex-none [&>button]:whitespace-nowrap">
+            <h2 className="m-0 text-body leading-body font-medium text-fg-muted">{title}</h2>
             {action}
           </div>
-          {hint && <p>{hint}</p>}
+          {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-dim">{hint}</p>}
         </header>
       )}
-      <div className="zr-set-card">{children}</div>
+      <div className="zr-set-card flex flex-col rounded-card border border-border bg-surface px-3 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>
     </section>
   )
 }
 
+const hintStyles = cva("zr-set-hint max-w-[64ch] text-balance text-small leading-small", { variants: { tone: { default: "text-fg-muted", warning: "zr-set-warn text-warning" } }, defaultVariants: { tone: "default" } })
+
 /** One setting: its title and hint on the left, its control on the right; `actions` sit on a quiet line under the hint. */
-export function SettingRow({ title, hint, control, actions, lead, tone, anchor }: { title: ReactNode; hint?: ReactNode; control?: ReactNode; actions?: ReactNode; lead?: ReactNode; tone?: "warning"; anchor?: string }) {
+export function SettingRow({ title, hint, control, actions, lead, tone, anchor, className }: { title: ReactNode; hint?: ReactNode; control?: ReactNode; actions?: ReactNode; lead?: ReactNode; tone?: "warning"; anchor?: string; className?: string }) {
   return (
-    <div className="zr-set-row" data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
-      <div className="zr-set-text">
-        {lead && <span className="zr-set-lead">{lead}</span>}
-        <div className="zr-set-body">
-          <div className="zr-set-name">{title}</div>
-          {hint ? <div className={`zr-set-hint${tone === "warning" ? " zr-set-warn" : ""}`}>{hint}</div> : null}
-          {actions && <div className="zr-set-actions">{actions}</div>}
+    <div className={cx("zr-set-row flex min-h-(--row-h) flex-wrap items-center gap-x-6 gap-y-2 py-3", className)} data-anchor={anchor ?? (typeof title === "string" ? title : undefined)}>
+      <div className="zr-set-text flex min-w-0 shrink grow basis-70 items-center gap-3">
+        {lead && <span className="zr-set-lead inline-flex flex-none text-fg-muted">{lead}</span>}
+        <div className="zr-set-body flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="zr-set-name font-medium">{title}</div>
+          {hint ? <div className={hintStyles({ tone: tone ?? "default" })}>{hint}</div> : null}
+          {actions && <div className="zr-set-actions flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">{actions}</div>}
         </div>
       </div>
-      {control && <div className="zr-set-control">{control}</div>}
+      {control && <div className="zr-set-control flex flex-none items-center gap-2">{control}</div>}
     </div>
   )
 }
 
 /** A titled block of a page (a title with an action at its end, a note under them) over whatever the caller lays out. */
-export function Section({ title, note, action, children }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, note, action, children, className }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className="zr-section">
-      <div className="zr-section-head">
-        <h2 className="zr-section-title">{title}</h2>
-        {action && <div className="zr-section-action">{action}</div>}
-        {note ? <p className="zr-section-note">{note}</p> : null}
+    <section className={cx("zr-section flex flex-col gap-2", className)}>
+      <div className="zr-section-head grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+        <h2 className="zr-section-title m-0 text-small font-semibold text-fg-secondary">{title}</h2>
+        {action && <div className="zr-section-action col-start-2 row-start-1">{action}</div>}
+        {note ? <p className="zr-section-note col-span-full m-0 text-small leading-small text-fg-muted">{note}</p> : null}
       </div>
       {children}
     </section>
   )
 }
 
+const noteStyles = cva("zr-note m-0 py-3 text-body", { variants: { tone: { none: "text-fg-muted", danger: "zr-note-danger text-danger", warning: "zr-note-warning text-warning" } }, defaultVariants: { tone: "none" } })
+
 /** A line of text inside a card or under a control: an empty list, a refusal. */
-export function Note({ children, tone }: { children: ReactNode; tone?: "danger" | "warning" }) {
+export function Note({ children, tone, className }: { children: ReactNode; tone?: "danger" | "warning"; className?: string }) {
   return (
-    <p className={`zr-note${tone ? ` zr-note-${tone}` : ""}`} role={tone === "danger" ? "alert" : undefined}>
+    <p className={cx(noteStyles({ tone: tone ?? "none" }), className)} role={tone === "danger" ? "alert" : undefined}>
       {children}
     </p>
   )
@@ -63,12 +69,12 @@ export function Note({ children, tone }: { children: ReactNode; tone?: "danger" 
 /** Asks before a change that cannot be taken back: Cancel first, the destructive action second. */
 export function ConfirmDialog({ title, body, action, cancel, isOpen, onCancel, onConfirm }: { title: string; body: string; action: string; /** The word for Cancel: this package has no catalog. */ cancel: string; isOpen: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <Dialog title={title} isOpen={isOpen} onClose={onCancel} width={420}>
-      <p className="zr-dialog-body">{body}</p>
-      <div className="zr-dialog-actions">
+    <Dialog title={title} isOpen={isOpen} onClose={onCancel} size="sm">
+      <DialogBody>{body}</DialogBody>
+      <DialogActions>
         <Button variant="ghost" onPress={onCancel}>{cancel}</Button>
         <Button variant="danger" autoFocus onPress={onConfirm}>{action}</Button>
-      </div>
+      </DialogActions>
     </Dialog>
   )
 }

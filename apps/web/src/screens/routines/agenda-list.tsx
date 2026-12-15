@@ -1,14 +1,15 @@
 // Routines as an agenda: timed ones by day, then what runs when something happens, on demand, and what is off. Each row:
 // its time, its agent, name and hint, Run now, ⋯ and on/off.
-import { AgentFace, Button, Page, Pill, Switch } from "@zorel/ui"
+import { AgentFace, Button, Page, Pill, Switch, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { CircleAlert } from "lucide-react"
+import { ErrorIcon } from "@zorel/icons"
 import { useNavigate } from "react-router"
 import { VirtualRows } from "../../components/virtual-rows"
 import { agenda, statusOf, type Group } from "./agenda"
 import { RoutineMenu } from "./actions"
 import { agentLook, agentName, type Around, type Routine } from "./data"
 import { clock, DAY_MS, dayKey, weekdayDate } from "./dates"
+import { CARD, Heading, Lines, Problem } from "./parts"
 import { lastOf, whenOf } from "./routine-text"
 
 /** A row's height before it is measured (the list mounts only the rows in view once it is long). */
@@ -39,15 +40,15 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
   const groups = agenda(around.routines, now, around.dayStart)
   const lane = groups.some((g) => g.group.kind === "day")
   return (
-    <Page className="rt-agenda">
-      <p className="rt-muted">{t("routines.intro")}</p>
+    <Page className="gap-3">
+      <p className="text-fg-muted">{t("routines.intro")}</p>
       {groups.map(({ group, slots }) => (
         <section key={`${group.kind}${group.kind === "day" ? group.at : ""}`} aria-label={groupTitle(group, now)}>
-          <h2 className="rt-heading">{groupTitle(group, now)} <Pill>{slots.length}</Pill></h2>
+          <Heading>{groupTitle(group, now)} <Pill>{slots.length}</Pill></Heading>
           <VirtualRows
             list
-            className="rt-card rt-list"
-            rowClassName="rt-item"
+            className={cx(CARD, "m-0 list-none")}
+            rowClassName="flex min-h-15.5 items-center gap-3 border-t border-border pr-3.5 pl-4.5 first:border-t-0 data-[index='0']:border-t-0"
             items={slots}
             getKey={({ routine, at }) => `${routine.id}:${at ?? ""}`}
             estimate={AGENDA_ROW_PX}
@@ -57,13 +58,13 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
               const hint = [agent, at === null && r.enabled ? whenOf(r, now, around.servers) : undefined, lastOf(r, now)].filter(Boolean).join(" · ")
               return (
                 <>
-                  {lane && <span className="rt-lane rt-muted">{at === null ? "" : clock(at)}</span>}
+                  {lane && <span className="w-14 flex-none text-fg-muted">{at === null ? "" : clock(at)}</span>}
                   <AgentFace {...agentLook(around.agents, r.agentId)} size={28} />
-                  <span className="rt-item-text">
-                    <span className={`rt-trunc rt-name${r.enabled ? "" : " rt-muted"}`}>{r.name}</span>
-                    <span className="rt-trunc rt-muted rt-small">{hint}</span>
-                  </span>
-                  {status === "waiting" && <Pill tone="warning"><CircleAlert size={12} aria-hidden /> {t("routines.status.waiting")}</Pill>}
+                  <Lines>
+                    <Lines.Title muted={!r.enabled}>{r.name}</Lines.Title>
+                    <Lines.Sub>{hint}</Lines.Sub>
+                  </Lines>
+                  {status === "waiting" && <Pill tone="warning"><ErrorIcon size={16} aria-hidden /> {t("routines.status.waiting")}</Pill>}
                   {status === "paused" && <Pill>{t("routines.status.paused")}</Pill>}
                   {r.enabled && <Button variant="ghost" size="sm" onPress={() => acts.run(r.id)}>{t("routines.runNow")}</Button>}
                   <Button variant="ghost" size="sm" onPress={() => go(`/routines/${r.id}`)}>{t("flows.edit")}</Button>
@@ -75,7 +76,7 @@ export function AgendaList({ around, acts, error }: { around: Around; acts: RowA
           />
         </section>
       ))}
-      {error && <p role="alert" className="rt-danger">{error}</p>}
+      {error && <Problem role="alert">{error}</Problem>}
     </Page>
   )
 }

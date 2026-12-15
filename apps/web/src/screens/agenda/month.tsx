@@ -5,6 +5,11 @@ import { weeks } from "./calendar"
 import { m } from "./messages"
 import { dayOf, parseDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
+import { cx } from "@zorel/ui"
+import { CARD, KIND, TODAY } from "./grid"
+
+/** A day of the month: a column of its items, split from the one before by a hairline. */
+const CELL = "flex min-w-0 flex-col gap-1 border-l border-border p-1.5 first:border-l-0"
 
 /** The most items a day cell lists before "+n". */
 const CELL_ITEMS = 3
@@ -31,8 +36,8 @@ interface MonthProps {
 export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
   const days = byDay(items)
   return (
-    <div className="agenda-card agenda-month" role="grid" aria-label={m("grid")}>
-      <div className="agenda-month-row agenda-month-head" role="row">
+    <div className={cx(CARD, "overflow-auto")} role="grid" aria-label={m("grid")}>
+      <div className="grid flex-none grid-cols-7 border-b border-border py-2 text-center text-fg-muted" role="row">
         {[1, 2, 3, 4, 5, 6, 0].map((cron) => (
           <span key={cron} role="columnheader">
             {weekdayAbbr(cron)}
@@ -40,23 +45,23 @@ export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
         ))}
       </div>
       {weeks(month).map((week, row) => (
-        <div key={row} className="agenda-month-row" role="row">
+        <div key={row} className="grid min-h-0 flex-1 grid-cols-7 not-first:border-t not-first:border-border" role="row">
           {week.map((day, at) => {
-            if (!day) return <div key={at} className="agenda-month-cell agenda-month-blank" role="gridcell" />
+            if (!day) return <div key={at} className={CELL} role="gridcell" />
             const list = days.get(day) ?? []
             const number = parseDay(day)!.day
             return (
-              <div key={day} className="agenda-month-cell" role="gridcell" aria-current={day === today ? "date" : undefined}>
-                <button type="button" className={`agenda-month-number${day === today ? " agenda-today" : ""}`} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
+              <div key={day} className={CELL} role="gridcell" aria-current={day === today ? "date" : undefined}>
+                <button type="button" className={cx("h-6 min-w-6 cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
                 {list.slice(0, CELL_ITEMS).map((item) => (
-                  <button key={item.id} type="button" className={`agenda-chip ${item.kind === "meeting" ? "agenda-meeting" : "agenda-routine"}`} onClick={() => onPick(item)} title={`${item.title}: ${clock(item.start)}`}>
+                  <button key={item.id} type="button" className={cx("block w-full cursor-default truncate rounded-tag border px-1.5 py-px text-left font-[inherit] text-small hover:border-fg-muted", KIND[item.kind])} onClick={() => onPick(item)} title={`${item.title}: ${clock(item.start)}`}>
                     {clock(item.start)} {item.title}
                   </button>
                 ))}
                 {list.length > CELL_ITEMS && (
-                  <button type="button" className="agenda-more" onClick={() => onDay(day)}>
+                  <button type="button" className="cursor-default self-start border-0 bg-transparent px-1 font-[inherit] text-small text-fg-muted" onClick={() => onDay(day)}>
                     {m("more", { count: list.length - CELL_ITEMS })}
                   </button>
                 )}

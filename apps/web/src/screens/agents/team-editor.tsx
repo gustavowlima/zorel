@@ -6,7 +6,7 @@ import { useState } from "react"
 import { engine } from "../../engine"
 import { handleOf, TEAM_MAX, teamMembers, teamReach } from "./rules.ts"
 import type { Agent, AgentTeam, Project } from "./types.ts"
-import { refusal } from "./ui.tsx"
+import { Actions, ErrorText, Hint, refusal } from "./ui.tsx"
 
 export function TeamEditor({ team, agents, projects, startProject = null, onClose, onSaved }: {
   /** The team edited (undefined: a new one, which lives in `startProject`). */
@@ -55,15 +55,15 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
   }
 
   return (
-    <Dialog title={team ? t("teams.edit", { name: team.name }) : t("teams.new")} isOpen onClose={onClose} width={640}>
+    <Dialog title={team ? t("teams.edit", { name: team.name }) : t("teams.new")} isOpen onClose={onClose} size="lg">
       <Field label={t("teams.name")} description={handle} value={name} onChange={setName} autoFocus />
       {!team && projects.length > 0 && (
         <Select label={t("teams.scope")} value={project ?? ""} onChange={(id) => setScope(id === "" ? null : id)} options={[{ id: "", label: t("teams.global") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} />
       )}
-      <div className="ag-field-block">
+      <div className="flex flex-col gap-1.5">
         <span className="zr-field-label">{t("teams.members")}</span>
         {reach.length === 0 ? (
-          <p className="zr-field-hint">{t("teams.none")}</p>
+          <p className="zr-field-hint m-0">{t("teams.none")}</p>
         ) : (
           <CheckList
             label={t("teams.members")}
@@ -74,9 +74,9 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
         )}
       </div>
       {members.length > 1 && (
-        <div className="ag-section">
-          <h3 className="ag-section-title">{t("teams.order")}</h3>
-          <p className="ag-hint">{t("teams.orderHint")}</p>
+        <div className="flex flex-col gap-2">
+          <h3 className="m-0 text-small font-semibold text-fg-secondary">{t("teams.order")}</h3>
+          <Hint>{t("teams.orderHint")}</Hint>
           <SortableList
             label={t("teams.order")}
             items={members.map((id) => reach.find((a) => a.id === id)!)}
@@ -93,11 +93,11 @@ export function TeamEditor({ team, agents, projects, startProject = null, onClos
           </SortableList>
         </div>
       )}
-      {error && <p className="ag-error" role="alert">{error}</p>}
-      <div className="ag-actions">
+      {error && <ErrorText role="alert">{error}</ErrorText>}
+      <Actions>
         <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={!canSave} onPress={() => void save()}>{team ? t("teams.save") : t("teams.create")}</Button>
-      </div>
+      </Actions>
     </Dialog>
   )
 }
