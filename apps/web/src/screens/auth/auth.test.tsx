@@ -111,8 +111,10 @@ test("a server waiting for its first owner shows no link to sign in", async () =
   vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ firstRun: true }))))
   render(<AuthScreen kind="join" />)
-  expect(screen.getByRole("link")).toBeTruthy() // until the server answers, the link shows
-  await waitFor(() => expect(screen.queryByRole("link")).toBeNull())
+  expect(screen.queryByRole("link")).toBeNull() // no link until the server answers, so none flashes in and out
+  await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled())
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByRole("link")).toBeNull()
 })
 
 test("with an owner, the sign-up links to sign in", async () => {
