@@ -22,7 +22,8 @@ import {
   type OnNodesChange
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Maximize, Minus, Plus } from "@zorel/icons"
+import { Grid2x2, Maximize, Minus, Plus } from "@zorel/icons"
+import { IconButton } from "@zorel/ui"
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
 
 export type FlowNode = Node
@@ -64,8 +65,8 @@ interface FlowCanvasProps {
   onNodeOpen?: (id: string) => void
   /** Delete or Backspace on selected nodes (edges are never deleted by key). */
   onNodesDelete?: (ids: string[]) => void
-  /** Zoom in, zoom out, fit and the map of the graph. */
-  controls?: { zoomIn: string; zoomOut: string; fit: string; map: string }
+  /** Zoom in, zoom out, fit, the map of a long graph and, when given, laying the nodes out again. */
+  controls?: { zoomIn: string; zoomOut: string; fit: string; map: string; arrange?: { label: string; onPress: () => void } }
   /** Fit the view again whenever this changes (a routine just opened). */
   fitKey?: string | number
   /** Names the canvas for assistive technology. */
@@ -88,13 +89,19 @@ function CardNode({ data }: NodeProps<Node<{ body?: ReactNode; handles?: FlowHan
 
 const NODE_TYPES = { card: CardNode }
 
+/** Air around the graph, and never larger than life: a short flow is not blown up to fill the canvas. */
+const FIT = { padding: 0.15, maxZoom: 1 }
+/** A graph this small is all on screen: a map of it says nothing. */
+const MAP_FROM = 8
+
 function Controls({ labels }: { labels: NonNullable<FlowCanvasProps["controls"]> }) {
   const flow = useReactFlow()
   return (
-    <div className="zr-flow-controls">
-      <button type="button" className="zr-flow-control" aria-label={labels.zoomIn} onClick={() => void flow.zoomIn({ duration: 150 })}><Plus size={16} aria-hidden /></button>
-      <button type="button" className="zr-flow-control" aria-label={labels.zoomOut} onClick={() => void flow.zoomOut({ duration: 150 })}><Minus size={16} aria-hidden /></button>
-      <button type="button" className="zr-flow-control" aria-label={labels.fit} onClick={() => void flow.fitView({ duration: 200, padding: 0.2 })}><Maximize size={16} aria-hidden /></button>
+    <div className="absolute bottom-3 left-3 z-5 flex flex-col gap-0.5 rounded-menu border border-border-strong bg-float p-1">
+      <IconButton icon={Plus} size="sm" label={labels.zoomIn} onPress={() => void flow.zoomIn({ duration: 150 })} />
+      <IconButton icon={Minus} size="sm" label={labels.zoomOut} onPress={() => void flow.zoomOut({ duration: 150 })} />
+      <IconButton icon={Maximize} size="sm" label={labels.fit} onPress={() => void flow.fitView({ duration: 200, ...FIT })} />
+      {labels.arrange && <IconButton icon={Grid2x2} size="sm" label={labels.arrange.label} onPress={labels.arrange.onPress} />}
     </div>
   )
 }
@@ -106,7 +113,7 @@ function Fit({ fitKey }: { fitKey: string | number | undefined }) {
     if (fitKey === undefined || last.current === fitKey) return
     last.current = fitKey
     // After the nodes are measured: React Flow fits what it already knows.
-    const id = requestAnimationFrame(() => void flow.fitView({ padding: 0.2 }))
+    const id = requestAnimationFrame(() => void flow.fitView(FIT))
     return () => cancelAnimationFrame(id)
   }, [fitKey, flow])
   return null
@@ -154,12 +161,13 @@ function Canvas(props: FlowCanvasProps) {
         onlyRenderVisibleElements={props.onlyVisible}
         className="dark"
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={FIT}
+        attributionPosition="bottom-right"
         proOptions={{ hideAttribution: false }}
       >
         <Background />
         {controls && <Controls labels={controls} />}
-        {controls && <MiniMap pannable zoomable ariaLabel={controls.map} />}
+        {controls && props.nodes.length >= MAP_FROM && <MiniMap pannable zoomable position="top-right" ariaLabel={controls.map} className="overflow-hidden rounded-menu border border-border" bgColor="var(--color-bg-surface)" maskColor="var(--color-bg-control)" nodeColor="var(--color-text-dim)" nodeBorderRadius={12} />}
         <Fit fitKey={fitKey} />
       </ReactFlow>
     </div>

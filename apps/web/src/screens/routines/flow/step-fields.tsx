@@ -1,7 +1,7 @@
 // A step's own settings, by kind (apps/desktop routines/flow/fields.rs): a name, then what the kind needs. The trigger
 // says what starts the routine; a tool step picks a connector's tool and fills its inputs; the agent gets what to do; a
 // check, a condition and an "Ask me" decide which way it goes. Test now tries a step alone.
-import { Button, DatePicker, Field, Select, Switch, TimeField } from "@zorel/ui"
+import { Button, DatePicker, Field, Switch, TimeField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Trash } from "@zorel/icons"
 import { useState } from "react"
@@ -9,9 +9,9 @@ import type { Routine } from "../data"
 import { weekdayAbbr, weekdayName } from "../dates"
 import { tk } from "../i18n"
 import { oncePassed, weekly, weeklyCron } from "../week"
-import { CODE, Chip, Problem, Stack, Surface } from "../parts"
+import { CODE, Chip, Fields, Pick, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
-import { kindIcon, ON, title } from "./kinds"
+import { ON, title } from "./kinds"
 import { earlierValues, refOf, text, type Graph, type Node } from "./model"
 import { Hint, needOf, ToolPicker } from "./tool-picker"
 import { TestButton, TestResult } from "./test-result"
@@ -23,10 +23,6 @@ const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 const MORE_MAX = 9
 const num = (v: unknown, fallback: string) => (typeof v === "number" ? String(v) : fallback)
 const asArgs = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
-
-function Pick({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string | null; onChange: (id: string) => void }) {
-  return <Stack><span className="zr-field-label">{label}</span><Select label={label} options={options} value={value} onChange={onChange} /></Stack>
-}
 
 /** A text input that commits on every change. */
 function Text({ label, value, onChange, multiline, description, placeholder }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean; description?: string; placeholder?: string }) {
@@ -45,11 +41,11 @@ export function StepFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Nod
     end: <Hint>{t("flows.endHint")}</Hint>
   }
   return (
-    <Stack>
-      <p className="text-fg-muted">{tk(`flows.kindHint.${n.kind}`)}</p>
+    <Fields>
+      <p className="m-0 text-small text-fg-muted">{tk(`flows.kindHint.${n.kind}`)}</p>
       <Text label={t("flows.panel.label")} value={label} placeholder={title({ ...n, label: undefined })} onChange={(v) => ed.edit((x) => ({ ...x, nodes: x.nodes.map((m) => { if (m.id !== n.id) return m; const { label: _l, ...rest } = m; return v.trim() ? { ...rest, label: v } : rest }) }))} />
       {own[n.kind]}
-    </Stack>
+    </Fields>
   )
 }
 
@@ -61,11 +57,7 @@ function ToolFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Node }) {
       {text(n, "tool") !== "" && (
         <>
           <ArgsForm ed={ed} id={n.id} serverId={text(n, "serverId")} tool={text(n, "tool")} args={asArgs(n.config.args)} onArgs={(a) => ed.set(n.id, "args", a)} sources={earlierValues(g, n.id)} />
-          <Stack>
-            <span className="zr-field-label">{t("flows.panel.retries")}</span>
-            <Select label={t("flows.panel.retries")} options={[0, 1, 2, 3].map((r) => ({ id: String(r), label: t("flows.panel.retryCount", { count: r }) }))} value={retries} onChange={(v) => ed.set(n.id, "retries", Number(v))} />
-            <span className="zr-field-hint">{t("flows.panel.retriesHint")}</span>
-          </Stack>
+            <Pick label={t("flows.panel.retries")} hint={t("flows.panel.retriesHint")} options={[0, 1, 2, 3].map((r) => ({ id: String(r), label: t("flows.panel.retryCount", { count: r }) }))} value={retries} onChange={(v) => ed.set(n.id, "retries", Number(v))} />
           {!ed.isNew && <TestButton label={t("flows.panel.test")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, false)} />}
           <TestResult result={ed.tests[n.id]} />
         </>
@@ -87,7 +79,7 @@ function AgentFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   return (
     <>
       <Text label={t("flows.panel.prompt")} description={t("flows.panel.promptHint", { agent: agent?.name ?? "" })} multiline value={text(n, "prompt")} onChange={(v) => ed.set(n.id, "prompt", v)} />
-      <p><span className="text-fg-muted">{t("flows.panel.canUse")}</span> {reach.length ? reach.join(", ") : t("flows.panel.noConnectors")}</p>
+      <p className="m-0"><span className="text-fg-muted">{t("flows.panel.canUse")}</span> {reach.length ? reach.join(", ") : t("flows.panel.noConnectors")}</p>
     </>
   )
 }
@@ -172,6 +164,7 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
     <>
       <Pick
         label={t("flows.panel.when")}
+        hint={["manual", "dayStart", "webhook"].includes(on) ? tk(`flows.triggerHint.${on}`) : undefined}
         options={ON.map((o) => ({ id: o, label: tk(`flows.trigger.${o}`) }))}
         value={on}
         // A new start keeps nothing of the old one.
@@ -187,22 +180,14 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       )}
       {on === "monthly" && (
         <>
-          <Stack>
-            <span className="zr-field-label">{t("flows.panel.day")}</span>
-            <Select label={t("flows.panel.day")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
-            <span className="zr-field-hint">{t("flows.panel.dayHint")}</span>
-          </Stack>
+            <Pick label={t("flows.panel.day")} hint={t("flows.panel.dayHint")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
           <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
         </>
       )}
       {(on === "watch" || on === "message") && <WatchFields ed={ed} n={n} />}
       {on === "webhook" && (
-        <>
-          <Hint>{t("flows.triggerHint.webhook")}</Hint>
-          <HookAddress routine={routine} />
-        </>
+        <HookAddress routine={routine} />
       )}
-      {["manual", "dayStart"].includes(on) && <Hint>{tk(`flows.triggerHint.${on}`)}</Hint>}
       {testable && (
         <>
           <TestButton label={t("flows.panel.testTrigger")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, true)} />
