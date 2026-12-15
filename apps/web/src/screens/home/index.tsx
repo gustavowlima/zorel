@@ -4,7 +4,7 @@
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
 import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Search } from "@zorel/icons"
+import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Pencil, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -23,7 +23,10 @@ import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
 import { callable } from "../../shell/crew"
+import { CustomizeHome } from "./customize"
+import { type Block, visible } from "./layout"
 import { askFirst, resumable } from "./resume"
+import { usePrefs } from "../../shell/prefs"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
 
@@ -164,7 +167,11 @@ export default function Home() {
   }
 
   const greeting = prefsGreeting(new Date())
-  const ideas = ideasFor(shell.agents, shell.chats)
+  const { home } = usePrefs()
+  const [customizing, setCustomizing] = useState(false)
+  const ideas = ideasFor(shell.agents, shell.chats, home.shortcuts)
+  // With nothing else to show the start block stays, whatever was hidden: an empty Home is no Home.
+  const blocks = feed.kind === "start" ? (["resume", "start"] as Block[]) : visible(home.order, home.hidden)
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
     <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
@@ -202,24 +209,25 @@ export default function Home() {
           {busy && <Spinner label={t("common.loading")} />}
         </div>
       </div>
-      {again.length > 0 && <Resume chats={again} />}
       <div className={cx(COL, "grid grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 max-[640px]:grid-cols-1 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
-        {feed.kind === "start" ? (
-          <StartHere wide ideas={ideas} onIdea={(text) => box.current?.setDraft({ text, files: [] })} />
-        ) : (
-          feed.sections.map(([section, shown]) => {
-            // Working and the brief share a row when both are there; what needs you always has the full width.
-            const wide = section === "needsYou" || !(feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief"))
-            const body = {
-              needsYou: () => <NeedsYou shown={shown} approvals={needs} />,
-              working: () => <Working shown={shown} chats={working} />,
-              brief: () => <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />
-            }[section]()
-            return <div key={section} className={wide ? "col-span-full" : undefined}>{body}</div>
-          })
-        )}
-        {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere wide ideas={ideas} onIdea={(text) => box.current?.setDraft({ text, files: [] })} />}
+        {blocks.map((id) => {
+          const shown = feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined
+          const pair = feed.kind === "sections" && feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief")
+          // Working and the brief share a row when both are there; everything else has the full width.
+          const wide = id !== "working" && id !== "brief" ? true : !pair
+          const body: Record<Block, () => ReactNode> = {
+            needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
+            working: () => shown && <Working shown={shown} chats={working} />,
+            brief: () => shown && <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />,
+            resume: () => again.length > 0 && <Resume chats={again} />,
+            start: () => project === null && <StartHere ideas={ideas} onIdea={(text) => box.current?.setDraft({ text, files: [] })} />
+          }
+          const content = body[id]()
+          return content ? <div key={id} className={wide ? "col-span-full" : undefined}>{content}</div> : null
+        })}
       </div>
+      <Button variant="link" className="mt-6" onPress={() => setCustomizing(true)}>{t("home.customize.open")}</Button>
+      <CustomizeHome isOpen={customizing} onClose={() => setCustomizing(false)} />
     </div>
   )
 }
@@ -445,10 +453,11 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
 }
 
 /** The one-tap starts: the first agents of the team to ask by name, then the general ideas. */
-function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"]): Idea[] {
+function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"], own: readonly { id: string; label: string; text: string }[]): Idea[] {
   const asks = askFirst(agents, chats).map((a) => ({ id: `ask-${a.id}`, label: t("home.start.askAgent", { name: a.name }), icon: <AgentFace name={a.name} color={a.color} position={0} size={16} />, text: `@${a.name} ` }))
   const general = IDEAS.map(({ key, icon: Icon }) => ({ id: key, label: t(key), icon: <Icon size={16} aria-hidden />, text: t(key) }))
-  return [...asks, ...general]
+  const mine = own.map((o) => ({ id: o.id, label: o.label, icon: <Pencil size={16} aria-hidden />, text: o.text }))
+  return [...mine, ...asks, ...general]
 }
 
 function StartHere({ ideas, onIdea, wide }: { ideas: readonly Idea[]; onIdea: (text: string) => void; wide?: boolean }) {
