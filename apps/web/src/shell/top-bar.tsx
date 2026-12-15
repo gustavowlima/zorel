@@ -15,7 +15,7 @@ export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
 
 /** The actions, pushed to the end of the row. */
 export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("ml-auto flex items-center gap-2", className)} />
+  return <div {...props} className={cx("ml-auto flex items-center gap-2 [&_.zr-segment]:h-[calc(var(--control-h-sm)-6px)] [&_.zr-tab]:h-[calc(var(--control-h-sm)-6px)]", className)} />
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */
