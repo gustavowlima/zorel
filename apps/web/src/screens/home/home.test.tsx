@@ -7,7 +7,8 @@ const engine = vi.hoisted(() => ({
   changes: () => () => {},
   workspaces: { today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn() },
   composer: { send: vi.fn(), models: vi.fn(), accounts: vi.fn() },
-  chats: { memories: vi.fn() }
+  chats: { memories: vi.fn() },
+  artifacts: { list: vi.fn() }
 }))
 vi.mock("../../engine", () => ({ engine }))
 const uploadFile = vi.hoisted(() => vi.fn())
@@ -22,11 +23,12 @@ setLocale("en")
 afterEach(cleanup)
 const quiet = { from: 1, needs: [], found: [], quiet: 0 }
 beforeEach(() => {
-  for (const group of [engine.workspaces, engine.composer, engine.chats]) for (const fn of Object.values(group)) fn.mockReset()
+  for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
   engine.composer.models.mockResolvedValue([])
   engine.composer.accounts.mockResolvedValue([])
   engine.chats.memories.mockResolvedValue([])
+  engine.artifacts.list.mockResolvedValue([])
   engine.workspaces.today.mockResolvedValue(quiet)
   engine.workspaces.routines.mockResolvedValue([])
   engine.workspaces.activity.mockResolvedValue(undefined)
@@ -165,15 +167,20 @@ test("a project's new chat has no greeting and no summary, and its crew answers"
   await waitFor(() => expect(engine.workspaces.createChat).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", agentIds: ["a1"] })))
 })
 
-test("overview: the cards show live counts and open their place", async () => {
-  show({ needsYou: [approval("ap1")] })
-  fireEvent.click(await screen.findByRole("button", { name: /Needs your answer|Waiting for you/ }))
-  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/inbox"))
-})
-
 test("customize: the usual project opens once on a bare Home, and 'No project' then stays", async () => {
   updatePrefs((p) => ({ home: { ...p.home, project: "p1" } }))
   show({ projects: [{ ...project("p1", "Atlas"), agentIds: [] }] })
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/?project=p1"))
   updatePrefs((p) => ({ home: { ...p.home, project: "" } }))
+})
+
+test("tasks and artifacts: the latest open ones show with a way into each", async () => {
+  engine.artifacts.list.mockResolvedValue([{ id: "ar1", title: "Q4 plan", kind: "document", excerpt: "", updatedAt: Date.now() }])
+  show({ tasks: [{ id: "t1", title: "Fix billing", agentId: "a1", chatId: "old", taskChatId: null, createdAt: Date.now(), updatedAt: Date.now() }] as never })
+  fireEvent.click(await screen.findByRole("button", { name: /Fix billing/ }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/chat/old"))
+  cleanup()
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: /Q4 plan/ }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/artifacts/ar1"))
 })

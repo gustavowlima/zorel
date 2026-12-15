@@ -23,8 +23,8 @@ import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
 import { callable } from "../../shell/crew"
+import { shownOf } from "../../artifacts/shared/shown-title"
 import { CustomizeHome } from "./customize"
-import { Overview } from "./overview"
 import { type Block, visible } from "./layout"
 import { askFirst, resumable } from "./resume"
 import { usePrefs } from "../../shell/prefs"
@@ -42,6 +42,8 @@ const IDEAS = [
 type Idea = { id: string; label: string; icon: ReactNode; text: string }
 
 const NO_PROJECT = "none"
+// Blocks that sit two to a row; the rest take the full width.
+const HALF = new Set<Block>(["working", "brief", "tasks", "artifacts"])
 
 function nextRoutine(routines: readonly Routine[]): Routine | undefined {
   return routines.filter((r) => r.enabled && r.nextRunAt !== null).sort((a, b) => a.nextRunAt! - b.nextRunAt!)[0]
@@ -181,7 +183,7 @@ export default function Home() {
   const [customizing, setCustomizing] = useState(false)
   const ideas = ideasFor(shell.agents, shell.chats)
   // With nothing else to show the start block stays, whatever was hidden: an empty Home is no Home.
-  const blocks = feed.kind === "start" ? ([...(shell.tasks.length > 0 || nextRun ? ["overview"] : []), "resume", "start"] as Block[]) : visible(home.order, home.hidden)
+  const blocks = feed.kind === "start" ? (["tasks", "artifacts", "resume", "start"] as Block[]) : visible(home.order, home.hidden)
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
     <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
@@ -224,9 +226,10 @@ export default function Home() {
           const shown = feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined
           const pair = feed.kind === "sections" && feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief")
           // Working and the brief share a row when both are there; everything else has the full width.
-          const wide = id !== "working" && id !== "brief" ? true : !pair
+          const wide = HALF.has(id) ? (id === "working" || id === "brief") && !pair : true
           const body: Record<Block, () => ReactNode> = {
-            overview: () => project === null && <Overview needs={needs} working={working} tasks={shell.tasks.length} next={nextRun} statuses={shell.statuses} />,
+            tasks: () => project === null && shell.tasks.length > 0 && <TasksPanel tasks={shell.tasks} agents={shell.agents} />,
+            artifacts: () => project === null && <ArtifactsPanel />,
             needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
             working: () => shown && <Working shown={shown} chats={working} />,
             brief: () => shown && <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />,
@@ -352,6 +355,37 @@ function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { s
 
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
 const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
+
+/** The open tasks, the latest first: who has each and for how long. */
+function TasksPanel({ tasks, agents }: { tasks: ReturnType<typeof useShell>["tasks"]; agents: readonly Agent[] }) {
+  const navigate = useNavigate()
+  const latest = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+  return (
+    <Section title={t("home.tasks.title")} count={tasks.length} aside={<Button variant="link" onPress={() => navigate("/tasks")}>{t("home.seeAll", { count: tasks.length })}</Button>}>
+      <RowList size="task">
+        {latest.map((task) => (
+          <Row key={task.id} size="task" title={task.title} detail={`${agentName(agents, task.agentId)} · ${formatAge(task.createdAt)}`} onPress={() => navigate(paths.chat(task.taskChatId ?? task.chatId))} trailing={<ChevronRight size={16} aria-hidden />} />
+        ))}
+      </RowList>
+    </Section>
+  )
+}
+
+/** The artifacts touched last, three of them. */
+function ArtifactsPanel() {
+  const navigate = useNavigate()
+  const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: 3 }), ["artifacts"])
+  if (recent.state.kind !== "ready" || recent.state.data.length === 0) return null
+  return (
+    <Section title={t("home.artifacts.title")} aside={<Button variant="link" onPress={() => navigate("/artifacts")}>{t("home.artifacts.all")}</Button>}>
+      <RowList size="task">
+        {recent.state.data.slice(0, 3).map((a) => (
+          <Row key={a.id} size="task" title={shownOf(a)} detail={formatAge(a.updatedAt)} onPress={() => navigate(`/artifacts/${a.id}`)} trailing={<ChevronRight size={16} aria-hidden />} />
+        ))}
+      </RowList>
+    </Section>
+  )
+}
 
 /** The last chats to go back to, one tap each, under the box. */
 function Resume({ chats }: { chats: readonly ReturnType<typeof useShell>["chats"][number][] }) {
