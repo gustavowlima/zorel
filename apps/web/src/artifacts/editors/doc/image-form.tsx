@@ -9,7 +9,8 @@ import { m } from "./messages"
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, "")
 
-export function ImageForm({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+/** `owner` is the document the picture is placed in: it owns the upload (kept out of the library, follows the document). */
+export function ImageForm({ editor, owner, onDone }: { editor: Editor; owner: string; onDone: () => void }) {
   const [url, setUrl] = useState("")
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -19,7 +20,7 @@ export function ImageForm({ editor, onDone }: { editor: Editor; onDone: () => vo
   }
   const upload = async (picked: File) => {
     try {
-      insert(artifactBytesPath((await uploadArtifact(picked)).id), baseName(picked.name))
+      insert(artifactBytesPath((await uploadArtifact(picked, { parent: owner })).id), baseName(picked.name))
     } catch (cause) {
       console.error("image upload:", cause)
       setError(m("imageFailed"))

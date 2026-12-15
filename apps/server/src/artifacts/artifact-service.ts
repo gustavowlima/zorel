@@ -297,9 +297,9 @@ export const buildArtifactService = (d: Deps) => {
       Effect.gen(function* () {
         yield* placeable(who, input.chatId, input.projectId, input.folderId)
         const name = input.name.trim().slice(0, 200) || "file"
-        // A picture placed on a board belongs to it (hidden from the library, follows the board); only a board the caller edits can own one.
+        // A picture placed in a board or a document belongs to it (hidden from the library, follows the board); only a board the caller edits can own one.
         const parent = input.parentId === undefined ? undefined : (yield* edit(who, input.parentId)).row
-        if (parent && (parent.kind !== "board" || parent.trashedAt !== null)) return yield* gone
+        if (parent && (!OWNERS.has(parent.kind) || parent.trashedAt !== null)) return yield* gone
         const base = { kind: artifactKindOf(name, input.contentType), title: (input.title?.trim() || name).slice(0, 200) }
         const row = newRow(who, parent ? { ...base, parentId: parent.id, chatId: parent.chatId ?? undefined, projectId: parent.projectId ?? undefined } : { ...base, chatId: input.chatId, projectId: input.projectId, folderId: input.folderId })
         yield* d.store.insertArtifact(row)

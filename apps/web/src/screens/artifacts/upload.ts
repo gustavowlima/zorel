@@ -4,7 +4,7 @@
 import { artifactUploadPath, type ArtifactMeta } from "@zorel/client"
 import { platform } from "../../platform"
 
-export async function uploadArtifact(file: File, to: { chat?: string; project?: string; folder?: string } = {}): Promise<ArtifactMeta> {
+export async function uploadArtifact(file: File, to: { chat?: string; project?: string; folder?: string; parent?: string } = {}): Promise<ArtifactMeta> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   return platform.call<ArtifactMeta>("engine_upload", bytes, {
     headers: { "x-upload-path": artifactUploadPath(to), "x-file-name": encodeURIComponent(file.name), "x-file-type": file.type || "application/octet-stream" }

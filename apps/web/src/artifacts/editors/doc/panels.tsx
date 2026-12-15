@@ -8,11 +8,11 @@ import { m } from "./messages"
 export type Panel = "link" | "image" | "alt" | "embed" | null
 
 /** The form for the open panel, in a strip above the page. */
-export function PanelForms({ editor, panel, onPanel }: { editor: Editor; panel: Panel; onPanel: (panel: Panel) => void }) {
+export function PanelForms({ editor, owner, panel, onPanel }: { editor: Editor; owner: string; panel: Panel; onPanel: (panel: Panel) => void }) {
   const done = () => onPanel(null)
   return (
     <>
-      {panel === "image" && <ImageForm editor={editor} onDone={done} />}
+      {panel === "image" && <ImageForm editor={editor} owner={owner} onDone={done} />}
       {panel === "alt" && <AltForm editor={editor} onDone={done} />}
     </>
   )
