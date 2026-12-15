@@ -7,7 +7,8 @@ import { useShell } from "../../shell/store"
 import { type Block, move, orderOf } from "./layout"
 
 const LABEL: Record<Block, MessageKey> = {
-  overview: "home.overview.title",
+  tasks: "home.tasks.title",
+  artifacts: "home.artifacts.title",
   needsYou: "home.needsYou",
   working: "home.sum.working",
   brief: "home.today",

@@ -1,5 +1,5 @@
 // Home's blocks in the person's order: what shows, what is hidden, and the moves the customize dialog makes. Pure.
-export const BLOCKS = ["overview", "needsYou", "working", "brief", "resume", "start"] as const
+export const BLOCKS = ["needsYou", "working", "tasks", "artifacts", "brief", "resume", "start"] as const
 export type Block = (typeof BLOCKS)[number]
 
 /** The saved order cleaned up: unknown ids dropped, blocks it has never seen appended in their default place. */
