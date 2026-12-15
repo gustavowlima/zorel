@@ -23,6 +23,7 @@ import { TopBar } from "../../shell/top-bar"
 import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
 import { callable } from "../../shell/crew"
+import { askFirst, resumable } from "./resume"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
 
@@ -33,6 +34,8 @@ const IDEAS = [
   { key: "home.start.message", icon: Mail },
   { key: "home.start.research", icon: Search }
 ] as const
+
+type Idea = { id: string; label: string; icon: ReactNode; text: string }
 
 const NO_PROJECT = "none"
 
@@ -161,6 +164,8 @@ export default function Home() {
   }
 
   const greeting = prefsGreeting(new Date())
+  const ideas = ideasFor(shell.agents, shell.chats)
+  const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
     <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
@@ -169,7 +174,7 @@ export default function Home() {
           {project === null && (
             <div className="flex items-center gap-3.5 text-body-xs text-fg-muted">
               <span className="min-w-0 flex-1">{greeting}</span>
-              {shell.loaded && <Summary needs={needs.length} working={working.length} />}
+              {shell.loaded && <Summary needs={needs.length} working={working.length} next={nextRun?.nextRunAt ?? undefined} />}
             </div>
           )}
           <h2 className="m-0 text-display leading-display font-bold tracking-tight">{t("home.title")}</h2>
@@ -197,9 +202,10 @@ export default function Home() {
           {busy && <Spinner label={t("common.loading")} />}
         </div>
       </div>
+      {again.length > 0 && <Resume chats={again} />}
       <div className={cx(COL, "grid grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 max-[640px]:grid-cols-1 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
         {feed.kind === "start" ? (
-          <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />
+          <StartHere wide ideas={ideas} onIdea={(text) => box.current?.setDraft({ text, files: [] })} />
         ) : (
           feed.sections.map(([section, shown]) => {
             // Working and the brief share a row when both are there; what needs you always has the full width.
@@ -212,7 +218,7 @@ export default function Home() {
             return <div key={section} className={wide ? "col-span-full" : undefined}>{body}</div>
           })
         )}
-        {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere wide onIdea={(key) => box.current?.setDraft({ text: t(key), files: [] })} />}
+        {feed.kind === "sections" && project === null && feed.sections.length > 0 && <StartHere wide ideas={ideas} onIdea={(text) => box.current?.setDraft({ text, files: [] })} />}
       </div>
     </div>
   )
@@ -235,7 +241,7 @@ function Who({ crew, callable, single, onPick }: { crew: readonly Agent[]; calla
 /** Beside the greeting: how many wait on you and how many work, each a dot and a link; nothing when both are zero. */
 const BADGE_TONE = { warning: "bg-warning", accent: "bg-accent" } as const
 
-function Summary({ needs, working }: { needs: number; working: number }) {
+function Summary({ needs, working, next }: { needs: number; working: number; next?: number }) {
   const navigate = useNavigate()
   const badge = (n: number, label: string, to: string, tone: "warning" | "accent") =>
     n > 0 && (
@@ -248,6 +254,12 @@ function Summary({ needs, working }: { needs: number; working: number }) {
     <>
       {badge(needs, t("home.sum.pending"), paths.inbox, "warning")}
       {badge(working, t("home.sum.working"), paths.agents, "accent")}
+      {next !== undefined && (
+        <button type="button" className="inline-flex cursor-default items-center gap-1.5 border-0 bg-transparent p-0 font-[inherit] leading-[inherit] text-body-xs text-fg-muted hover:text-fg" onClick={() => navigate("/routines")}>
+          <Clock size={14} aria-hidden />
+          {t("home.sum.next", { time: formatTime(next) })}
+        </button>
+      )}
     </>
   )
 }
@@ -321,6 +333,22 @@ function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { s
 
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
 const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
+
+/** The last chats to go back to, one tap each, under the box. */
+function Resume({ chats }: { chats: readonly ReturnType<typeof useShell>["chats"][number][] }) {
+  const navigate = useNavigate()
+  return (
+    <div className={cx(COL, "mt-6.5")}>
+      <Section title={t("home.resume")}>
+        <RowList size="task">
+          {chats.map((c) => (
+            <Row key={c.id} size="task" title={chatTitle(c)} detail={formatAge(c.lastAt ?? c.createdAt)} onPress={() => navigate(paths.chat(c.id))} trailing={<ChevronRight size={16} aria-hidden />} />
+          ))}
+        </RowList>
+      </Section>
+    </div>
+  )
+}
 
 function NeedsYou({ shown, approvals }: { shown: "loading" | "failed" | "rows"; approvals: ReturnType<typeof useShell>["needsYou"] }) {
   const { agents } = useShell()
@@ -416,7 +444,14 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
   )
 }
 
-function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key"]) => void; wide?: boolean }) {
+/** The one-tap starts: the first agents of the team to ask by name, then the general ideas. */
+function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"]): Idea[] {
+  const asks = askFirst(agents, chats).map((a) => ({ id: `ask-${a.id}`, label: t("home.start.askAgent", { name: a.name }), icon: <AgentFace name={a.name} color={a.color} position={0} size={16} />, text: `@${a.name} ` }))
+  const general = IDEAS.map(({ key, icon: Icon }) => ({ id: key, label: t(key), icon: <Icon size={16} aria-hidden />, text: t(key) }))
+  return [...asks, ...general]
+}
+
+function StartHere({ ideas, onIdea, wide }: { ideas: readonly Idea[]; onIdea: (text: string) => void; wide?: boolean }) {
   return (
     <Card className={cx("flex flex-col gap-3 px-6! py-5!", wide && "col-span-full")}>
       <div className="flex items-center gap-3">
@@ -427,9 +462,9 @@ function StartHere({ onIdea, wide }: { onIdea: (key: (typeof IDEAS)[number]["key
         </RowText>
       </div>
       <div className="flex flex-wrap gap-2">
-        {IDEAS.map(({ key, icon: Icon }) => (
-          <Button key={key} size="xs" onPress={() => onIdea(key)}>
-            <Icon size={16} aria-hidden /> {t(key)}
+        {ideas.map((idea) => (
+          <Button key={idea.id} size="xs" onPress={() => onIdea(idea.text)}>
+            {idea.icon} {idea.label}
           </Button>
         ))}
       </div>
