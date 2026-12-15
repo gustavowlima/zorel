@@ -12,6 +12,7 @@ export { SearchField, type SearchFieldProps } from "./components/search-field.ts
 export type { ControlSize } from "./components/control-size.ts"
 export { Menu, type MenuEntry, type MenuProps } from "./components/menu.tsx"
 export { Select, type SelectProps } from "./components/select.tsx"
+export { SelectField } from "./components/select-field.tsx"
 export { Switch } from "./components/switch.tsx"
 export { Hive } from "./components/hive.tsx"
 export { Card, CenterSpinner, Page, Pill, Spinner } from "./components/surface.tsx"

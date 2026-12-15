@@ -18,17 +18,6 @@ export function Fields({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("flex min-w-0 flex-col gap-4", className)} />
 }
 
-/** A labelled select as wide as the text fields around it. */
-export function Pick({ label, hint, options, value, onChange, placeholder }: { label: string; hint?: string; options: Array<{ id: string; label: string }>; value: string | null; onChange: (id: string) => void; placeholder?: string }) {
-  return (
-    <Stack className="gap-1.5">
-      <span className="zr-field-label">{label}</span>
-      <Select label={label} options={options} value={value} onChange={onChange} placeholder={placeholder} className="[&>button]:w-full [&>button]:justify-between" />
-      {hint && <span className="zr-field-hint">{hint}</span>}
-    </Stack>
-  )
-}
-
 /** The title over a block (h2, h3 or h4 by where it sits). */
 export function Heading({ as: Tag = "h2", className, ...props }: ComponentProps<"h2"> & { as?: ElementType }) {
   return <Tag {...props} className={cx("m-0 mb-2 flex items-center gap-2 text-body leading-body font-semibold text-fg", className)} />
