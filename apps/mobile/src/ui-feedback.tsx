@@ -1,6 +1,6 @@
 // What a screen says back: a notice, a sheet, skeleton rows and an empty state.
 import type { ReactNode } from "react"
-import { Modal, Pressable, StyleSheet, View } from "react-native"
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { color, margin, space } from "./theme.ts"
 import { T } from "./ui-text.tsx"
@@ -72,6 +72,15 @@ export function SkeletonRows({ count, label }: { count: number; label: string })
           </View>
         </View>
       ))}
+    </View>
+  )
+}
+
+// Loading content (an artifact): one centred ring, no skeleton rows. Fills its parent; the ring is the platform's own.
+export function CenterSpinner({ label }: { label: string }) {
+  return (
+    <View accessible accessibilityLabel={label} accessibilityRole="progressbar" style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 160 }}>
+      <ActivityIndicator color={color.accentText} />
     </View>
   )
 }
