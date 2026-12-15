@@ -15,6 +15,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Socket } from "effect/socket"
 import { closeWhenEnded } from "./live-sessions.ts"
 import { Store } from "./db.ts"
+import { scopedRun } from "./scoped-run.ts"
 import { Workspace } from "./workspace.ts"
 import { projectFor } from "./chat.ts"
 import { listeners, listProcs, type Proc, subtree } from "./procs.ts"
@@ -195,7 +196,7 @@ export const TerminalSocket = HttpRouter.add(
     const socket = yield* req.upgrade
     const { write } = yield* socket.writer
     const reader = yield* socket.reader
-    const run = (e: Effect.Effect<void, unknown>) => void Effect.runFork(Effect.ignore(e))
+    const run = yield* scopedRun
     // One socket per session: a newer attach takes over from an older one.
     session.close?.()
     const bye = () => run(write(new Socket.CloseEvent(4000, "ended")))

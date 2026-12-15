@@ -23,6 +23,7 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
 import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
+import { scopedRun } from "./scoped-run.ts"
 import { blockedDestination } from "./browser-guard.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
@@ -720,7 +721,7 @@ export const BrowserSocket = HttpRouter.add(
     const socket = yield* req.upgrade
     const { write } = yield* socket.writer
     const reader = yield* socket.reader
-    const run = (e: Effect.Effect<void, unknown>) => void Effect.runFork(Effect.ignore(e))
+    const run = yield* scopedRun
     // A slow panel gets the newest frame, never a queue: while one is being written, only the latest waits.
     let writing = false
     let waiting: Uint8Array | undefined
@@ -734,8 +735,8 @@ export const BrowserSocket = HttpRouter.add(
           return
         }
         writing = true
-        Effect.runFork(
-          Effect.ignore(write(jpeg)).pipe(
+        run(
+          write(jpeg).pipe(
             Effect.ensuring(
               Effect.sync(() => {
                 writing = false
