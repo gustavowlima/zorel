@@ -81,8 +81,8 @@ function FolderBrowser({ start, onPick }: { start?: string; onPick: (dir: string
 const MISSING = { name: undefined, folder: "project.needsFolder", repository: "project.needsRepository" } as const
 
 /** Add project: its name, and where its files live: nowhere yet, a folder, or a git repository the engine clones. */
-export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (projectId: string) => void }) {
-  const [where, setWhere] = useState<Where>("none")
+export function NewProjectDialog({ onClose, onCreated, start = "none" }: { onClose: () => void; onCreated: (projectId: string) => void; /** Where the project starts from when the dialog opens (the empty Projects page offers a folder). */ start?: Where }) {
+  const [where, setWhere] = useState<Where>(start)
   const [name, setName] = useState("")
   const [folder, setFolder] = useState("")
   const [repo, setRepo] = useState("")

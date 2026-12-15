@@ -77,7 +77,7 @@ test("a project opens to its chats; the empty states say so", () => {
   expect(screen.getByRole("treeitem", { name: /In project/ })).toBeTruthy()
   cleanup()
   show(data({ chats: [], projects: [] }))
-  expect(screen.getByText("Projects hold chats, files and a team")).toBeTruthy()
+  expect(screen.getByText("No projects")).toBeTruthy()
   expect(screen.getByText("No channels yet")).toBeTruthy()
 })
 

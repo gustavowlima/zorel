@@ -46,7 +46,7 @@ test("the list shows each project, and none says what projects are", async () =>
   cleanup()
   api.list.mockResolvedValue([])
   await open("/projects")
-  expect(await screen.findByText("Projects hold chats, files and a team")).toBeTruthy()
+  expect(await screen.findByText("No projects yet")).toBeTruthy()
 })
 
 test("the empty list offers New project, which opens the dialog that adds one", async () => {
