@@ -21,7 +21,7 @@ export function FindBar({ messages, onMatch, onClose }: { messages: ReadonlyArra
   const step = (by: number) => matches.length > 0 && setAt((now) => (Math.min(now, matches.length - 1) + by + matches.length) % matches.length)
   return (
     // biome-ignore lint/a11y/useSemanticElements: the box is an absolutely positioned float; the role names it as a search landmark.
-    <div className="absolute top-3 right-4 z-20 flex w-[min(380px,calc(100%-32px))] items-center gap-0.5 rounded-control border border-border-strong bg-float p-1 shadow-float" role="search">
+    <div className="absolute top-3 right-4 z-20 flex w-[min(380px,calc(100%-32px))] items-center gap-0.5 rounded-menu border border-border-strong bg-float p-1 shadow-float" role="search">
       <SearchField
         inputRef={input}
         size="sm"

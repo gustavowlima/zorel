@@ -32,3 +32,9 @@ test("a draft POSTs the request with the previous draft and the locked fields, a
   expect(sent.at(-1)).toEqual(["POST", "/api/agents/draft", input])
   await expect(api({ agents: [{ ...drafted, access: "root" }] }).draft(input)).rejects.toBeInstanceOf(EngineError)
 })
+
+test("improving instructions sends only the generation model and text", async () => {
+  const input = { model: "claude-cli/sonnet", instructions: "Plan." }
+  expect(await api({ instructions: "Draft a plan." }).improveInstructions(input)).toEqual({ instructions: "Draft a plan." })
+  expect(sent.at(-1)).toEqual(["POST", "/api/agents/improve-instructions", input])
+})

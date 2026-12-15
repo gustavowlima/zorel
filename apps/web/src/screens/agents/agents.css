@@ -1,7 +1,4 @@
 /* Only what utilities cannot reach: the agent page's look for markup it does not own (Section and the Settings rows from @zorel/ui and screens/settings, which take no className). Drop a rule when its component does. */
-.ag-panel .zr-section { gap: 12px; }
-.ag-panel .zr-section-head { row-gap: 4px; min-height: 28px; }
-.ag-panel .zr-section-title, .ag-panel .zr-set-head h2 { font-size: var(--text-body-sm); font-weight: 600; color: var(--color-text); padding-left: 0; }
 .ag-panel .zr-set-card .zr-note { margin: 12px 0 0; font-size: var(--text-small); color: var(--color-text-muted); }
 /* No decorative icon on a setting row of the agent page: a row says what it is in words. Logos that identify something (a connector, an installed app) stay. */
 .ag-panel .zr-set-lead:has(> svg) { display: none; }

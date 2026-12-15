@@ -11,7 +11,7 @@ export function Popover({ trigger, label, children, placement = "top start", isO
   return (
     <DialogTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
       {trigger}
-      <AriaPopover className={cx(popoverStyles, "zr-popover-panel min-w-80", className)} placement={placement}>
+      <AriaPopover className={cx(popoverStyles, "zr-popover-panel min-w-[min(20rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain", className)} placement={placement}>
         <Dialog aria-label={label} className={cx("zr-popover-body flex flex-col outline-none", BODY[body])}>
           {children}
         </Dialog>

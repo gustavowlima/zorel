@@ -7,13 +7,17 @@ export const m = defineMessages({
     updateFailed: "Couldn't update the task.",
     filters: "Filters",
     tasksList: "{name} tasks",
-    dragHandle: "Drag to Done to close it"
+    boardHint: "Open statuses update automatically. Drag a task to Done to close it, or out of Done to reopen it.",
+    dragHandle: "Drag to Done to close the task.",
+    reopenHint: "Drag to any open column to reopen the task."
   },
   "pt-BR": {
     reopen: "Reabrir",
     updateFailed: "Não deu para atualizar a tarefa.",
     filters: "Filtros",
     tasksList: "Tarefas: {name}",
-    dragHandle: "Arraste para Concluídas para fechar"
+    boardHint: "Os estados das tarefas abertas mudam automaticamente. Arraste uma tarefa para Concluídas para fechar ou tire-a de lá para reabrir.",
+    dragHandle: "Arraste para Concluídas para fechar a tarefa.",
+    reopenHint: "Arraste para uma coluna de tarefas abertas para reabrir."
   }
 })

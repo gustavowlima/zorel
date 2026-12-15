@@ -63,15 +63,14 @@ export function BoardMinimap({ controller, ui }: { controller: BoardController; 
     const { world, scale } = frame(controller)
     const ox = (W - world.w * scale) / 2 - world.x * scale
     const oy = (H - world.h * scale) / 2 - world.y * scale
-    controller.centerOn({ x: (e.clientX - r.left - ox) / scale, y: (e.clientY - r.top - oy) / scale })
+    controller.centerOn({ x: ((e.clientX - r.left) * W / r.width - ox) / scale, y: ((e.clientY - r.top) * H / r.height - oy) / scale })
   }
 
   return (
     <canvas
       ref={canvas}
       aria-hidden
-      style={{ width: W, height: H }}
-      className="brd-minimap animate-fade-in motion-reduce:animate-none absolute left-3 z-10 cursor-pointer touch-none rounded-card border border-border bg-surface"
+      className="brd-minimap animate-fade-in motion-reduce:animate-none absolute left-4 z-10 aspect-3/2 w-42 @max-[900px]:w-33 cursor-pointer touch-none rounded-menu ring-1 ring-border bg-surface"
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e) }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e) }}
     />

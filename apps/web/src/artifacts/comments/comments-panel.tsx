@@ -77,7 +77,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
       return <div className={STATE}><EmptyState scene="inbox" compact title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
     }
     return (
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-2.5">
+      <ul className="m-0 flex list-none flex-col divide-y divide-border px-3 py-1 [&>li]:py-1">
         {shown.map((thread) => (
           <li key={thread.id}><ThreadCard thread={thread} number={numbers.get(thread.id)} host={host} find={find} targets={targets} onShare={onShare} /></li>
         ))}
@@ -87,8 +87,8 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
 
   return (
     <Drawer title={m("panel")} label={m("panel")} closeLabel={m("close")} resizeLabel={m("resize")} onClose={host.closePanel} width={360}>
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <SearchField fill size="sm" label={m("searchLabel")} value={query} onChange={setQuery} />
+      <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2 sticky top-0 z-10">
+        <SearchField className="min-w-0 flex-1" fill size="sm" label={m("searchLabel")} value={query} onChange={setQuery} />
         <Menu
           trigger={<IconButton icon={Filter} className="flex-none data-[active]:bg-accent-soft data-[active]:text-accent" label={m("filter")} data-active={view !== "open" || order !== "recent" || undefined} />}
           items={[

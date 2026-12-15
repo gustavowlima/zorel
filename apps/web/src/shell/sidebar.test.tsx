@@ -92,6 +92,13 @@ test("five chats per group until Show more, and the open chat always shows", () 
   expect(within(lists).getByRole("treeitem", { name: "Show less" })).toBeTruthy()
 })
 
+test("does not offer Show more when the open chat already reveals every chat", () => {
+  const six = Array.from({ length: 6 }, (_, i) => chat(`c${i}`, `Chat ${i}`, { createdAt: 100 - i }))
+  show(data({ chats: six }), false, "/chat/c5")
+  const lists = screen.getByRole("tree", { name: "Projects and chats" })
+  expect(within(lists).queryByRole("treeitem", { name: /Show 0 more/ })).toBeNull()
+})
+
 test("a closed section stays closed, and says how many chats wait for you", () => {
   updatePrefs(() => ({ collapsedSections: ["chats"] }))
   show()

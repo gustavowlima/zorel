@@ -1,10 +1,9 @@
-// Step 2 of the New agent modal: one form for a template and for Do zero. Name, role, what it does, the full instructions
-// (folded), model and reasoning, access (never full here), what it will use, and where it works (spec 041). Each field may
+// Step 2 of the New agent modal: one form for a template and for Do zero. Name, role, what it does, the full instructions,
+// model and reasoning, access (never full here), what it will use, and where it works (spec 041). Each field may
 // say where its value came from: "From the draft" or "Yours" (Do zero only).
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Collapse, cx, Select, StepSlider, Switch } from "@zorel/ui"
-import { ChevronDown } from "@zorel/icons"
-import { type ReactNode, useId, useState } from "react"
+import { Button, Select, Switch } from "@zorel/ui"
+import { type ReactNode, useId } from "react"
 import { ModelPicker } from "../../chat/model-picker"
 import { EFFORTS, takesEffort } from "../../chat/model-picker/rules"
 import type { Effort } from "../types.ts"
@@ -15,12 +14,13 @@ export interface Connector {
   id: string
   name: string
   connected: boolean
+  readOnly?: boolean
 }
 
 const SOURCE_LABEL = { draft: "newAgent.source.draft", mine: "newAgent.source.mine" } as const
 
 /** Full-width controls inside a field (the select and model triggers are other components' classes). */
-const WIDE = "[&_.zr-select]:w-full [&_.zr-select-trigger]:w-full [&_.zr-model]:w-full [&_.zr-model-trigger]:w-full"
+const WIDE = "[&_.zr-select]:w-full [&_.zr-select-trigger]:w-full [&_.zr-model]:w-full [&_.zr-model-trigger]:w-full [&_.zr-model-trigger]:h-(--control-h)"
 
 export interface AgentFormProps {
   fields: Fields
@@ -31,12 +31,12 @@ export interface AgentFormProps {
   pending: (key: FieldKey) => boolean
   /** The fields the latest draft filled (they ease in). */
   filled: (key: FieldKey) => boolean
-  subtitle: string
+  children?: ReactNode
+  assisting?: boolean
   connectors: readonly Connector[]
   onConnect: () => void
+  onGrant: (id: string, grant: "none" | "read" | "write") => void
   place: { name: string } | null
-  /** Do zero: model, access and uses fold under "Advanced" (a template shows them all). */
-  folded?: boolean
   /** A draft is running or its fields are still landing. */
   busy?: boolean
   addToPlace: boolean
@@ -45,8 +45,7 @@ export interface AgentFormProps {
 
 export function AgentForm(props: AgentFormProps) {
   const { fields, sources, onEdit, pending, filled } = props
-  const [open, setOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const accessId = useId()
   const usesId = useId()
   /** One field's frame: the source label on the right of its label, the quiet and ease-in states. */
   const slot = (key: FieldKey, body: ReactNode, wide = true) => {
@@ -64,18 +63,16 @@ export function AgentForm(props: AgentFormProps) {
       <label className="zr-field">
         <span className="zr-field-label">{label}</span>
         {multiline ? (
-          <textarea className="zr-input zr-textarea resize-none!" rows={2} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
+          <textarea className="zr-input zr-textarea resize-y!" rows={2} placeholder={t("newAgent.descriptionExample")} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
         ) : (
-          <input className="zr-input" value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
+          <input className="zr-input" autoFocus={key === "name" && !props.assisting} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
         )}
       </label>
     )
-  const lines = fields.instructions === "" ? 0 : fields.instructions.split("\n").length
   const choice = { model: fields.model, accountId: null, effort: fields.effort, pinned: true }
-  const name = fields.name.trim()
   const advanced = (
     <>
-      <div className="flex items-start gap-4 max-[720px]:flex-col">
+      <div className="flex flex-col gap-3">
         {slot(
           "model",
           <div className="zr-field">
@@ -83,6 +80,7 @@ export function AgentForm(props: AgentFormProps) {
             <ModelPicker
               value={choice}
               above={false}
+              showEffort={false}
               onChange={(c) => {
                 if (c.model !== fields.model) onEdit("model", c.model)
                 if (c.effort !== fields.effort) onEdit("effort", c.effort)
@@ -96,7 +94,7 @@ export function AgentForm(props: AgentFormProps) {
             "effort",
             <div className="zr-field">
               <span className="zr-field-label">{t("newAgent.form.effort")}</span>
-              <StepSlider
+              <Select
                 label={t("newAgent.form.effort")}
                 options={EFFORTS.map((e) => ({ id: e, label: t(`model.effortLevel.${e}`) }))}
                 value={fields.effort ?? "default"}
@@ -110,16 +108,21 @@ export function AgentForm(props: AgentFormProps) {
         "access",
         <div className="zr-field">
           <span className="zr-field-label">{t("newAgent.form.access")}</span>
-          <Select
-            label={t("newAgent.form.access")}
-            value={fields.access}
-            onChange={(id) => onEdit("access", id === "ask" ? "ask" : "workspace")}
-            options={[{ id: "workspace", label: t("newAgent.form.accessWorkspace") }, { id: "ask", label: t("newAgent.form.accessAsk") }]}
-          />
+          <div role="radiogroup" aria-label={t("newAgent.form.access")} className="flex flex-col gap-1">
+            {(["workspace", "ask"] as const).map((mode) => (
+              <label key={mode} className="na-choice flex cursor-pointer items-start gap-2.5 rounded-item border border-border px-3 py-2 text-body-sm">
+                <input type="radio" name={accessId} value={mode} checked={fields.access === mode} onChange={() => onEdit("access", mode)} className="mt-0.5 size-4 shrink-0 accent-accent" />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium">{t(mode === "workspace" ? "newAgent.workspaceLabel" : "newAgent.askLabel")}</span>
+                  <span className="text-small leading-label text-fg-muted">{t(mode === "workspace" ? "newAgent.workspaceHint" : "newAgent.askHint")}</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </div>
       )}
       <FormField>
-        <span id={usesId} className="zr-field-label">{t("newAgent.form.uses")}</span>
+        <span id={usesId} className="zr-field-label">{t("newAgent.flow.tools")}</span>
         <Panel role="group" aria-labelledby={usesId} className="flex flex-col">
           <UseRow data-filled={filled("web") || undefined}>
             <Switch isSelected={fields.web} onChange={(on) => onEdit("web", on)}>{t("newAgent.form.web")}</Switch>
@@ -129,15 +132,15 @@ export function AgentForm(props: AgentFormProps) {
           </UseRow>
           {props.connectors.map((c) => (
             <UseRow key={c.id}>
-              <span className="font-medium">{c.name}</span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-medium [overflow-wrap:anywhere]">{c.name}</span>
+                <Dim>{t(c.connected ? "newAgent.form.connected" : "newAgent.form.connectorHint")}</Dim>
+              </span>
               {c.connected ? (
-                <Dim>{t("newAgent.form.connected")}</Dim>
-              ) : (
-                <span className="inline-flex items-center gap-3">
-                  <Dim>{t("newAgent.form.connectorHint")}</Dim>
-                  <Button size="sm" variant="secondary" onPress={props.onConnect}>{t("newAgent.form.connect")}</Button>
-                </span>
-              )}
+                <Select size="sm" label={c.name} value={fields.grants?.[c.id] ?? "read"}
+                  options={(c.readOnly ? ["none", "read"] as const : ["none", "read", "write"] as const).map((id) => ({ id, label: t(`agent.perm.level.${id}`) }))}
+                  onChange={(value) => props.onGrant(c.id, value === "write" && !c.readOnly ? "write" : value === "read" ? "read" : "none")} />
+              ) : <Button size="sm" variant="secondary" onPress={props.onConnect}>{t("newAgent.form.connect")}</Button>}
             </UseRow>
           ))}
         </Panel>
@@ -145,49 +148,35 @@ export function AgentForm(props: AgentFormProps) {
     </>
   )
   return (
-    <div className="flex flex-col gap-4" aria-busy={props.busy || undefined}>
-      <div className="flex items-center gap-3">
-        <AgentFace name={name || "?"} size={44} {...(name ? {} : { color: "var(--color-text-dim)" })} />
-        <div>
-          <strong className={cx("text-title leading-title", !name && "text-fg-dim")}>{name || t("newAgent.untitled")}</strong>
-          <p className="mt-0.5 mb-0 text-body-sm text-fg-secondary">{props.subtitle}</p>
+    <div className="na-editor grid min-w-0 gap-6" aria-busy={props.busy || undefined}>
+      <div className="flex min-w-0 flex-col gap-4">
+        {props.children ?? <h3 className="m-0 flex min-h-8 items-center text-body font-semibold">{t("newAgent.flow.profile")}</h3>}
+        <div className="grid min-w-0 grid-cols-2 gap-3 max-[600px]:grid-cols-1">
+          {text("name", t("newAgent.form.name"))}
+          {text("title", t("newAgent.form.title"))}
         </div>
+        {text("description", t("newAgent.form.description"), true)}
+        {slot(
+          "instructions",
+          <label className="zr-field">
+            <span className="zr-field-label">{t("newAgent.form.instructions")}</span>
+            <textarea className="zr-input zr-textarea resize-y!" rows={7} placeholder={t("newAgent.instructionsHint")} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
+          </label>
+        )}
+        <FormField>
+          <span className="zr-field-label">{t("newAgent.where.title")}</span>
+          {props.place ? (
+            <UseRow alone>
+              <Switch isSelected={props.addToPlace} onChange={props.onAddToPlace}>{t("newAgent.where.add", { place: props.place.name })}</Switch>
+            </UseRow>
+          ) : null}
+          {(!props.place || !props.addToPlace) && <p className="zr-field-hint m-0">{t("newAgent.where.nowhere")}</p>}
+        </FormField>
       </div>
-      {text("name", t("newAgent.form.name"))}
-      {text("title", t("newAgent.form.title"))}
-      {text("description", t("newAgent.form.description"), true)}
-      {slot(
-        "instructions",
-        <Panel>
-          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <span>{t("newAgent.form.instructions")}</span>
-            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{t("newAgent.form.lines", { count: lines })}<ChevronDown size={16} aria-hidden data-open={open || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast) ease-out motion-reduce:transition-none" /></span>
-          </button>
-          <Collapse open={open}>
-            <textarea className="zr-input zr-textarea mx-3 mb-3 w-[calc(100%-var(--spacing)*6)] resize-none! font-[family-name:inherit]" aria-label={t("newAgent.form.instructions")} rows={9} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
-          </Collapse>
-        </Panel>
-      )}
-      {props.folded ? (
-        <Panel>
-          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
-            <span>{t("newAgent.form.advanced")}</span>
-            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{fields.model} · {t(fields.access === "ask" ? "newAgent.form.accessAsk" : "newAgent.form.accessWorkspace")}<ChevronDown size={16} aria-hidden data-open={advancedOpen || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast)" /></span>
-          </button>
-          <Collapse open={advancedOpen}>
-            <div className={cx("flex flex-col gap-4 px-4 pb-4", WIDE)}>{advanced}</div>
-          </Collapse>
-        </Panel>
-      ) : advanced}
-      <FormField>
-        <span className="zr-field-label">{t("newAgent.where.title")}</span>
-        {props.place ? (
-          <UseRow alone>
-            <Switch isSelected={props.addToPlace} onChange={props.onAddToPlace}>{t("newAgent.where.add", { place: props.place.name })}</Switch>
-          </UseRow>
-        ) : null}
-        {(!props.place || !props.addToPlace) && <p className="zr-field-hint m-0">{t("newAgent.where.nowhere")}</p>}
-      </FormField>
+      <div className="na-settings flex min-w-0 flex-col gap-4 max-[600px]:gap-3">
+        <h3 className="m-0 flex min-h-8 items-center text-body font-semibold">{t("newAgent.flow.config")}</h3>
+        {advanced}
+      </div>
     </div>
   )
 }

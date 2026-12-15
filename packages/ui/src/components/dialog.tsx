@@ -18,35 +18,39 @@ export interface DialogProps {
 }
 
 /** The dialog's height follows its content: a step, a tab or an error that changes the size eases instead of jumping. */
-function useFitHeight() {
+function FitHeight({ children }: { children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number>()
   useEffect(() => {
     const el = inner.current
     if (!el || typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
+    const watch = new ResizeObserver(() => {
+      const next = el.offsetHeight
+      setHeight(next || undefined)
+    })
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  return { inner, height }
+  return (
+    <div className="zr-modal-fit max-h-[calc(100dvh-1.5rem-2px)] overflow-y-auto overscroll-contain rounded-[inherit] transition-[height] duration-(--dur) ease-out" style={height === undefined ? undefined : { height }}>
+      <div ref={inner}>{children}</div>
+    </div>
+  )
 }
 
-const TITLE = "zr-dialog-title m-0 text-lead leading-lead font-semibold"
+const TITLE = "zr-dialog-title m-0 min-w-0 [overflow-wrap:anywhere] text-lead leading-lead font-semibold"
 const WIDTH = { sm: "var(--dialog-w-sm)", md: "var(--dialog-w-md)", lg: "var(--dialog-w-lg)" }
 
 export function Dialog({ title, isOpen, onClose, children, size = "md", width, className, header }: DialogProps) {
-  const { inner, height } = useFitHeight()
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-0 z-100 flex items-center justify-center bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
-      <Modal className={cx("zr-modal w-full rounded-dialog border border-border-strong bg-float shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
-        <div className="zr-modal-fit overflow-hidden rounded-[inherit] transition-[height] duration-(--dur) ease-out" style={height === undefined ? undefined : { height }}>
-          <div ref={inner}>
-            <AriaDialog className="zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none">
-              {header ? header(<Heading slot="title" className={TITLE}>{title}</Heading>) : <Heading slot="title" className={TITLE}>{title}</Heading>}
-              {children}
-            </AriaDialog>
-          </div>
-        </div>
+    <ModalOverlay isOpen={isOpen} onOpenChange={(open) => !open && onClose()} isDismissable className="zr-overlay fixed inset-0 z-100 flex items-center justify-center p-3 bg-overlay data-[entering]:animate-fade-in data-[exiting]:animate-fade-out">
+      <Modal className={cx("zr-modal min-w-0 w-full rounded-dialog border border-border-strong bg-float shadow-float data-[entering]:animate-pop-in data-[exiting]:animate-modal-out", className)} style={{ maxWidth: width ?? WIDTH[size] }}>
+        <FitHeight>
+          <AriaDialog className="zr-dialog flex flex-col gap-4 px-(--dialog-pad-x) py-(--dialog-pad-y) outline-none [@media(max-height:540px)]:py-4 [@media(max-height:540px)]:[&_.zr-empty]:py-0 [@media(max-height:540px)]:[&_.zr-empty-art]:mb-0 [@media(max-height:540px)]:[&_.zr-empty-art]:max-w-[min(100%,32dvh)]">
+            {header ? header(<Heading slot="title" className={TITLE}>{title}</Heading>) : <Heading slot="title" className={TITLE}>{title}</Heading>}
+            {children}
+          </AriaDialog>
+        </FitHeight>
       </Modal>
     </ModalOverlay>
   )

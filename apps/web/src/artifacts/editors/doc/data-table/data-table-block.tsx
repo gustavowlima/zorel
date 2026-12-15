@@ -45,7 +45,7 @@ function Title({ meta, canRename }: { meta: ArtifactMeta; canRename: boolean }) 
   }
   return (
     <input
-      className="h-(--control-h-sm) min-w-0 flex-1 rounded-control bg-transparent px-1.5 text-body font-medium text-ellipsis text-fg outline-none [font-family:inherit] not-read-only:hover:bg-hover not-read-only:focus-visible:bg-field not-read-only:focus-visible:shadow-[0_0_0_2px_var(--color-accent)] aria-invalid:shadow-[0_0_0_2px_var(--color-danger)]"
+      className="h-(--control-h-sm) min-w-0 flex-1 rounded-item bg-transparent px-1.5 text-body font-medium text-ellipsis text-fg outline-none [font-family:inherit] not-read-only:hover:bg-hover not-read-only:focus-visible:bg-field not-read-only:focus-visible:shadow-[0_0_0_2px_var(--color-accent)] aria-invalid:shadow-[0_0_0_2px_var(--color-danger)]"
       value={draft}
       readOnly={!canRename}
       maxLength={200}

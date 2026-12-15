@@ -2,7 +2,7 @@
 // most expensive replies. Every bar is the shared ProgressMeter.
 import type { ProviderAccount } from "@zorel/client"
 import { formatAge, formatPercent, t } from "@zorel/i18n"
-import { AgentFace, Button, ProgressMeter, cx } from "@zorel/ui"
+import { AgentFace, Button, Card, ProgressMeter, cx } from "@zorel/ui"
 import { ChevronRight } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, metricValue, type AgentRow } from "./model"
@@ -34,9 +34,9 @@ export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { ro
   const list = agentRows(rows, all, metric, now, lookup)
   return (
     <Section title={t("usage.agents")} hint={t("usage.agentsHint")}>
-      <div className="zr-card zr-usage-list">
+      <Card className="zr-usage-list">
         {list.map((row) => <AgentLine key={row.key} row={row} lookup={lookup} chosen={row.pick !== null && row.pick === chosen} onPick={onPick} />)}
-      </div>
+      </Card>
     </Section>
   )
 }
@@ -91,14 +91,14 @@ export function Subscriptions({ accounts, now, narrow, onOpen, onManage }: { acc
   const providers = [...new Set(subs.map((a) => a.provider))]
   return (
     <Section title={t("usage.subscriptions")} action={<Button variant="ghost" size="sm" onPress={onManage}>{t("usage.manage")}</Button>}>
-      <div className="zr-card zr-usage-subs">
+      <Card className="zr-usage-subs">
         {providers.map((provider) => (
           <div key={provider} className="zr-usage-provider">
             <div className="zr-usage-provider-name"><span className="zr-usage-logo" aria-hidden>{providerLabel(company(provider)).slice(0, 1)}</span>{providerLabel(company(provider))}</div>
             {subs.filter((a) => a.provider === provider).map((a) => <AccountLine key={a.id} account={a} now={now} narrow={narrow} onOpen={onOpen} />)}
           </div>
         ))}
-      </div>
+      </Card>
     </Section>
   )
 }
@@ -140,7 +140,7 @@ export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; m
   return (
     <div className="zr-usage-half">
       <Section title={t("usage.models")}>
-        <div className="zr-card zr-usage-list">
+        <Card className="zr-usage-list">
           <ProgressMeter kind="stacked" label={t("usage.models")} parts={groups.map((g, n) => ({ share: share(g.value, total), color: color(n) }))} />
           {groups.map((g, n) => (
             <div key={g.key} className="zr-usage-model">
@@ -150,7 +150,7 @@ export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; m
               <span className="zr-usage-share">{formatPercent(share(g.value, total))}</span>
             </div>
           ))}
-        </div>
+        </Card>
       </Section>
     </div>
   )
@@ -165,7 +165,7 @@ export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[];
   return (
     <div className="zr-usage-half">
       <Section title={t("usage.projects")}>
-        <div className="zr-card zr-usage-list">
+        <Card className="zr-usage-list">
           {groups.map((g) => (
             <div key={g.key || "none"} className="zr-usage-project">
               <span className="zr-usage-project-name">{g.label}</span>
@@ -173,7 +173,7 @@ export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[];
               <span className="zr-usage-value">{showOrUnpriced(metric, g.value, g.cost)}</span>
             </div>
           ))}
-        </div>
+        </Card>
       </Section>
     </div>
   )

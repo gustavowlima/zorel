@@ -47,8 +47,8 @@ colors:
 typography:
   display:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "26px"
-    lineHeight: "32px"
+    fontSize: "36px"
+    lineHeight: "40px"
     fontWeight: 600
   title:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
@@ -73,12 +73,12 @@ typography:
     fontWeight: 500
   small:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "12.5px"
+    fontSize: "13px"
     lineHeight: "18px"
     fontWeight: 400
   label:
     fontFamily: "Inter Variable, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "11.5px"
+    fontSize: "12px"
     lineHeight: "16px"
     fontWeight: 500
     letterSpacing: "0.01em"
@@ -86,18 +86,24 @@ typography:
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "12px"
 rounded:
-  inline: "4px"
-  control-sm: "8px"
+  tag: "6px"
+  inset: "8px"
+  item: "10px"
+  menu: "14px"
+  tile: "16px"
+  block: "18px"
+  card: "20px"
+  sheet: "22px"
+  dialog: "24px"
+  panel: "24px"
+  row: "24px"
   control: "10px"
-  row: "10px"
-  card: "16px"
-  sheet: "20px"
-  pill: "9999px"
+  pill: "999px"
 spacing:
-  control-xs: "24px"
-  control-sm: "26px"
-  control: "32px"
-  control-lg: "36px"
+  control-xs: "26px"
+  control-sm: "30px"
+  control: "36px"
+  control-lg: "44px"
   1: "4px"
   2: "8px"
   3: "12px"
@@ -111,7 +117,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-default-hover:
     backgroundColor: "{colors.signal-blue-hover}"
   button-secondary:
@@ -120,7 +126,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-secondary-hover:
     backgroundColor: "{colors.control-hover}"
   button-secondary-active:
@@ -130,7 +136,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-ghost-hover:
     backgroundColor: "{colors.control-hover}"
     textColor: "{colors.text}"
@@ -140,7 +146,7 @@ components:
     typography: "{typography.body-medium}"
     rounded: "{rounded.control}"
     height: "{spacing.control}"
-    padding: "0 12px"
+    padding: "0 16px"
   button-destructive-hover:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-accent}"
@@ -148,13 +154,13 @@ components:
     backgroundColor: "{colors.control}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.item}"
     height: "{spacing.control}"
     padding: "0 12px"
   sidebar-item:
     textColor: "{colors.text-muted}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.row}"
     height: "{spacing.control}"
     padding: "0 10px"
   sidebar-item-active:
@@ -215,21 +221,10 @@ under them, written for the older palette, is the record where it names other nu
 
 Normative for everything below; where an older section disagrees, this one wins (specs/018-design-refresh/spec.md).
 
-- **Tokens in three layers** (`styles.css`): base `--z-base-*` (the palette: the only literals), roles `--z-*` (canvas,
-  text, accent, warning = waiting, success = done, danger = failed, agent-1…6, link…), component tokens
-  (`--z-control-h` 32 / `-sm` 26 / `-xs` 24 / `-lg` 36, `--z-radius-control` 10 / `-sm` 8, `--z-radius-row` 10,
-  `--z-radius-card` 16, `--z-inset-card` 6, `--z-radius-sheet` 20, `--z-icon-stroke` 1.6, `--z-eye-*`, `--z-ring-*`).
-  Screens read roles and component tokens only. A theme overrides base or role tokens; `tokens.test.ts` holds the
-  contrast floors (text 16, secondary 10, muted 5.5, link 7 on the canvas; white on the accent 4.5) and one OKLCH
-  lightness/chroma for the agent hues (React: `packages/ui/src/components/hue.ts` and `hue.test.ts`, every named hue at OKLCH L 0.76 and white eyes
-  at 2.0 or more; before the port this lived in `ui/color_pick.rs`).
-- **Concentric shapes**: an inner radius is the outer radius minus the gap. Cards and every floating list (menu,
-  select, context menu, option list, palette) are 16 with a 6px inset (`p-inset`) and rows 10 (`rounded-row`); a row's
-  hover in a card reaches 6px from the edge; the model picker (20) holds options and rail tiles at 10 inside 10px;
-  a segmented track (10, 3px) holds items at 7 (`rounded-seg`). `tokens.test.ts` checks the pairs.
-- **Shape vocabulary**: circles only for what is alive (agent faces, the mark, Send, state dots); pills only for
-  chips (suggestions, mentions, an agent's chip, quick replies) and tabs; every action button is a rounded rectangle
-  (control radius). Page and dialog titles use the title step (17), first-run and sign-in headings the display step (26).
+- **Shared styles** live in `packages/ui/src/tokens.css` and `packages/ui/src/components`. Screens use the shared components and semantic tokens. Keep native controls consistent with their component equivalents.
+- **Forms** use 36px controls, 12px horizontal padding and 10px corners. Allow multiline fields to grow. Use 30px controls in compact rows and toolbars, 26px for extra-small actions and 44px for large actions. Keep page actions aligned in the 52px top bar.
+- **Hierarchy** uses 15px semibold dialog headings, 14px semibold group titles, 14px regular values, 13px labels and hints, and 12px metadata. Leave 6px between a label and its field, 12–16px between fields and 24px between sections. Use spacing to group related controls and keep one primary action per context.
+- **Corners** follow the scale above. Use `rounded-block` for settings groups, `rounded-tile` for task cards and `rounded-card` for larger cards. Menu rows use the 14px menu radius minus the 6px inset. Buttons and tab groups use 10px corners. The selection inside a tab group has a 3px inset and 7px corners. Filter chips and switches use pills. Preserve circles for avatars, state dots and round icon controls.
 - **Composer**: one raised card, the text on top and, inside it below, attach · the message's controls (model, access,
   context) · Stop · the round Send.
 - **Decision (2026-12-05): hexagon identity.** Replaces the Visor robot face, the old mark and the card+face scenes below (those bullets are history).
@@ -334,41 +329,17 @@ Layered near-black neutral grays, one signal blue and three state colors. All va
 **Character:** a single neutral family, readable at small sizes, with hierarchy through weight and tone, not size.
 
 ### Hierarchy
-The six steps (size / line height, `--z-text-*` and `--z-leading-*`; the React app reads the same tokens; the native client's `type_step(Step::…)` is retired):
-- **Display** (600, 26 / 32): Home's and the first run's headline, the opening's title, a total in Usage or Storage.
-- **Title** (600, 17 / 24): a page's or a dialog's title.
-- **Lead** (600, 15 / 23): Home's section titles, a card's title.
-- **Body** (400, 14 / 21): default text for the whole interface; **Body Medium** (500) for buttons and emphasis in lists.
-- **Small** (400, 12.5 / 18): field labels, group titles, metadata, row descriptions, hints.
-- **Label** (500, 11.5 / 16): pills, badges, keys and uppercase section labels.
-- **Code** (12px, mono): inline code and blocks.
-- **Numbers that change** (totals, counts, sizes, times) use tabular figures (`tnum`), so a value that ticks doesn't shift.
+Use the named steps from `packages/ui/src/tokens.css`. Use regular weight for reading, medium for labels and actions, and semibold for headings. Use tabular figures for changing numbers.
 
-### Named Rules
-**The Six Steps Rule.** Only the six type steps: 11.5, 12.5, 14, 15, 17 and 26px (`--z-text-*`, 2026-11-14; replaces the Four Sizes Rule). It is **one scale for every client** (Tech Lead decision, 2026-11-14): the design spec's native 12/13 were folded into the shared 11.5/12.5, so all clients read the same tokens. New hierarchy comes from weight (400/500/600) or text tone, never from a seventh size. *(Retired: `check:native-ui` flagged a literal size in the GPUI client; the rule stays, its checker is gone, see the Gap above.)*
-
-**Type roles** (2026-11-17, native client): every text is one of these; the step's own weight unless named.
-
-| Role | Step | Weight | Tone | Where |
-|---|---|---|---|---|
-| First-run / sign-in / Home headline, a hero total | Display 26/32 | 600 | text (`tnum` on a number) | the display token (was `type_step(Step::Display)`) |
-| Page, dialog and drawer title | Title 17/24 | 600 | text | `ui/dialog`, `ui/drawer`, page heads |
-| Home's lead section, a card's title | Lead 15/23 | 600 | text | `layout::lead_section` |
-| Window strip title (the 44px header) | Body 14/21 | 600 | text | the app's header (was `ui/header.rs`) |
-| Block title inside a drawer/sheet | Body | 600 | text | `drawer::section` |
-| Group title over a card or list | Small 12.5/18 | 500 | muted | `layout::heading` (`section`, settings `group`/`list`/`block`) |
-| Group or field hint | Small | 400 | dim | `field::hint` |
-| Field label | Small | 500 | secondary | `field::label` (`drawer::field`) |
-| Row title (setting, list, choice) | Body | 500 | text | settings `setting_row` |
-| Row description, metadata, provenance | Small | 400 | muted (dim for the quietest) | under the row title |
-| Reading text, dialog description, page subtitle, empty-state body | Body | 400 | text / muted | `scene::empty`, `settings::note` |
-| Buttons (all sizes), menu and select rows | Body | 500 buttons / 400 rows | per variant | `ui/button`, `ui/menu`, `ui/select` |
-| Menu/list group heading, pills, badges, counts, keys | Label 11.5/16 | 500 | muted (headings) / secondary (pills) | `Menu::heading`, `layout::count_pill`, `layout::badge` |
-| Code | Small, mono | 400 | per context | `ui/code.rs` |
-| Error / warning line | the step of the line it replaces | 400 | danger / warning | — |
-
-Three weights only (400, 500, 600; never bold). Numbers that tick in place (counts, totals, sizes, timers) take
-`tabular_nums()`. *(Retired, GPUI mechanics: "never `.text_size(...)` outside `ui/type_scale.rs`", with `type_step`, `type_size` and `type_size_zoomed` as the only doors, checked by `check:native-ui`. In React the equivalent rule is: font sizes come from the `--text-*` tokens, never a literal.)*
+| Role | Size / line height | Examples |
+|---|---|---|
+| Display | 36 / 40 | Large introductory headings |
+| Headline | 30 / 35 | Screen introductions |
+| Title | 17 / 24 | Prominent titles |
+| Lead | 15 / 23 | Dialog headings |
+| Body | 14 / 21 | Top bar and group headings, field values, list rows |
+| Small | 13 / 18 | Field labels, hints, menu options |
+| Label | 12 / 16 | Badges, shortcuts and counts |
 
 ## Layout
 
@@ -405,13 +376,13 @@ No shadows. Depth comes from layers of tone: frame (and sidebar) → workbench �
 
 ## Shapes
 
-Softly rounded corners, growing with the size of the object: 4px on inline code, 8px on controls, 12px on cards and code blocks, 16px on sheets and dialogs, pill on badges. 1px borders, always with the border tokens.
+Use the shared corner scale at the top of this guide. Borders use the border tokens.
 
 ## Components
 
 ### Buttons
 Compact and direct, with a physical squeeze on press.
-- **Shape:** control corners (8px), heights 28 / 32 / 36px (sm / md / lg).
+- **Shape:** 10px corners and heights of 26 / 30 / 36 / 44px (xs / sm / md / lg).
 - **Default:** signal blue with white text. One primary action per area.
 - **Secondary (default):** control background, with steps on hover and on press.
 - **Ghost:** muted text only; gets a control background and full text on hover.
@@ -419,24 +390,19 @@ Compact and direct, with a physical squeeze on press.
 - **States:** no focus ring (see Focus rings); disabled at 50% opacity and not clickable; `scale(0.97)` on press over 120ms; hover only with a pointer (React Aria does not fire hover on touch).
 
 ### Chips / Badges
-- **Style:** 20px pill, 11px label at weight 500.
+- **Style:** 22px status pill, 12px label at weight 500.
 - **Tones:** neutral (control + muted), accent (translucent blue), success (translucent green, only for state: "Connected"), warning (control + orange), danger (translucent red).
 
 ### Cards / Containers
-- **Corner Style:** 12px.
+- **Corner Style:** 20px for cards, 18px for groups and 16px for tiles.
 - **Background:** surface.
 - **Shadow Strategy:** none (see Elevation & Depth).
 - **Border:** 1px subtle.
 - **Internal Padding:** 16px.
 
 ### Inputs / Fields
-- **Style:** control background, subtle border, 8px corners, 32px height, placeholder in text-dim.
-- **Focus:** the border turns to the accent line (no ring).
-- **Disabled:** 50% opacity.
-- **Field:** label above in small 500 secondary (`field::label`), hint below in small dim (`field::hint`).
-- **Input sizes:** `Input` takes `size` — `md` (32px, forms, the default) or `sm` (28px with 13px text: toolbars, filters, side panels). Screens never set a height class on a field.
-- **SearchInput:** the search field everywhere (settings skills, knowledge, audit, the model picker, the file explorer): the magnifier inside on the left, 14px at `sm` and 16px at `md`, never drawn by a screen.
-- **Rows / SettingRow / ListRow:** every list on a page is a `Rows` group; a setting row is `SettingRow` (an optional icon tile on the left; a hint in a state color passes its own span; `check:ui` rule `hand-setting-row` keeps hand-made ones out of screens), a row that opens something is `ListRow` (or a row with `RowHit` under its content, whose hover wash reaches 6px from the card's edge); screens don't write `divide-y` or full-bleed ghost buttons inside a group. An icon tile inside a group uses the translucent control tone, never `surface` on `surface`.
+- Use `Field`, `SearchField` and `Select` with 10px corners. Keep the 36px default in forms and the 30px compact size in toolbars. Multiline inputs start at 96px.
+- Keep labels visible above fields. Group related settings with `SettingsGroup` and `SettingRow`. Rows start at 60px and grow when hints or actions wrap.
 - **IconTile:** the square that holds an icon beside a row or a heading (connectors, git, inbox, processes, empty states): sm 28px, md 32px, lg 40px, on the translucent control tone.
 - **Notice:** an alert card on a page (a usage limit reached, failover terms): the icon in the state color, the text in the page's own, an optional action under it. The app-wide offline strip is its own thing.
 - **Builder (Build with AI):** a screen of its own, not a chat. The conversation sits on the right (416px); the middle first explains the flow in four steps, then, once a proposal arrives, holds the review (the team's faces, "Review the team", "N agents · scope · nothing is created until you approve", a card per agent with role, description, primary model, access, reach and instructions on demand, the decision in a bar that stays in view). The Describe → Powers stepper shows only for a single agent; Powers is the same editor as the agent's Tools and access tab. What was created there is a group of rows that open each agent. It starts on Claude Code's Sonnet when available, else the first available subscription model, else any; when none is available or the start fails, an empty state says so with "Open Providers" and "Try again". Each visit starts fresh; "Build it myself" opens the empty form.

@@ -10,7 +10,7 @@ export const SCENE_BOX = { x: -40, y: -30, w: 400, h: 280 }
 
 const K = {
   s1: "var(--color-illus-1)", s2: "var(--color-illus-2)", s3: "var(--color-illus-3)", t1: "var(--color-illus-line-1)", t2: "var(--color-illus-line-2)",
-  ln: "var(--color-border)", term: "var(--color-bg-canvas)", ac: "var(--color-accent)", on: "var(--color-on-accent)"
+  ln: "var(--color-border)", ac: "var(--color-accent)", on: "var(--color-on-accent)"
 }
 
 const rc = (x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string) =>
@@ -48,7 +48,7 @@ const SCENE_ART: Record<EmptyScene, string> = {
   usage: card(60, 32, 200, 156) + line("M84 76h152M84 108h152M84 140h152", K.ln, 1.5) + rc(94, 118, 28, 40, 8, K.s3) + rc(138, 92, 28, 66, 8, K.s3) + rc(182, 58, 28, 100, 8, K.ac) + bar(84, 166, 152, K.s2, 4),
   offline: cc(160, 110, 74, K.s2) + cc(160, 132, 5, K.t2) + WIFI.map((d) => line(d, K.t2, 6)).join("") + line("M122 72L198 148", K.s2, 14) + line("M122 72L198 148", K.ac, 5),
   browser: card(60, 36, 200, 148) + `<path d="M60 54a18 18 0 0 1 18-18h164a18 18 0 0 1 18 18v20H60z" fill="${K.s3}"/>` + rc(84, 46, 100, 18, 9, K.s1) + rc(84, 98, 152, 62, 12, K.s2) + rc(100, 114, 56, 30, 8, K.ac),
-  terminal: card(60, 36, 200, 148, K.term) + line("M92 86l16 14-16 14", K.ac, 4) + bar(124, 96, 80, K.t1) + bar(92, 134, 56, K.t1),
+  terminal: card(60, 36, 200, 148, K.s2) + line("M92 86l16 14-16 14", K.ac, 4) + bar(124, 96, 80, K.t1) + bar(92, 134, 56, K.t1),
   settings: card(60, 34, 200, 152) + SLIDER(70, 96, false) + SLIDER(106, 48, true) + SLIDER(142, 120, false),
   artifacts:
     card(46, 66, 96, 112, K.s2) + bar(62, 88, 44, K.t2, 10) + bar(62, 106, 64) + bar(62, 122, 50) + bar(62, 138, 58) +

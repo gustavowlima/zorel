@@ -50,10 +50,10 @@ export function ProjectList() {
       )}
       {adding !== null && <NewProjectDialog start={adding} onClose={() => setAdding(null)} onCreated={created} />}
       {state.kind === "ready" && state.data.projects.length > 0 && (
-        <ul className="m-0 flex list-none flex-col rounded-card border border-border bg-surface p-2">
+        <ul className="m-0 flex list-none flex-col rounded-block border border-border bg-surface p-2">
           {state.data.projects.map((p) => (
             <li key={p.id}>
-              <Link to={p.id} className="flex items-baseline gap-3 rounded-menu px-3 py-2.5 text-inherit no-underline hover:bg-hover">
+              <Link to={p.id} className="flex items-baseline gap-3 rounded-item px-3 py-2.5 text-inherit no-underline hover:bg-hover">
                 <span className="font-medium">{p.name}</span>
                 <span className="truncate text-fg-muted">{p.path ?? ""}</span>
               </Link>

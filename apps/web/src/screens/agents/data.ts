@@ -61,13 +61,19 @@ export const providerLabel = (id: string): string => {
 export const modelLabel = (id: string, models: readonly ModelInfo[]): string => `${providerLabel(id)} · ${models.find((m) => m.id === id)?.name ?? id.split("/").slice(1).join("/")}`
 
 /** Puts an agent in a project's crew (spec 041: an agent works only where it was added), after the ones there. */
-export async function placeInProject(projectId: string, agentId: string): Promise<void> {
+export async function placeInProject(projectId: string, agentId: string): Promise<boolean> {
   const project = (await engine.projects.list()).find((p) => p.id === projectId)
-  if (project && !project.agentIds.includes(agentId)) await engine.projects.update(projectId, { agentIds: [...project.agentIds, agentId] })
+  if (!project) return false
+  if (!project.agentIds.includes(agentId)) await engine.projects.update(projectId, { agentIds: [...project.agentIds, agentId] })
+  return true
 }
 
 /** Adds an agent to a channel's members (spec 041), after the ones there; a full channel (8) is left as it is. */
-export async function placeInChat(chatId: string, agentId: string): Promise<void> {
+export async function placeInChat(chatId: string, agentId: string): Promise<boolean> {
   const chat = (await engine.agents.chats()).find((c) => c.id === chatId)
-  if (chat && !chat.agentIds.includes(agentId) && chat.agentIds.length < 8) await engine.panels.setTeam(chatId, [...chat.agentIds, agentId])
+  if (!chat) return false
+  if (chat.agentIds.includes(agentId)) return true
+  if (chat.agentIds.length >= 8) return false
+  await engine.panels.setTeam(chatId, [...chat.agentIds, agentId])
+  return true
 }

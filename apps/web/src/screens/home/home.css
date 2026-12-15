@@ -1,3 +1,3 @@
 /* Kept as css: the home chips restyle the legacy select/model triggers of @zorel/ui (unlayered rules a utility cannot beat). Move to utilities when those triggers are migrated. */
-.hm-chips .zr-select-trigger, .hm-chips .zr-model-trigger { min-width: 0; height: var(--control-h-sm); padding: 0 12px; gap: 8px; border-radius: 999px; font-size: var(--text-small); background: var(--color-bg-field); color: var(--color-text-secondary); }
+.hm-chips .zr-select-trigger, .hm-chips .zr-model-trigger { min-width: 0; height: var(--control-h-sm); padding: 0 12px; gap: 8px; border-radius: var(--radius-control); font-size: var(--text-small); background: var(--color-bg-field); color: var(--color-text-secondary); }
 .hm-chips .zr-button.zr-select-trigger { height: var(--control-h-sm); padding: 0 12px; gap: 8px; }

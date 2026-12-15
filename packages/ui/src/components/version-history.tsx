@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Pill } from "./surface.tsx"
 import { AgentFace } from "./agent-face.tsx"
 import { Drawer, type DrawerProps } from "./drawer.tsx"
 import { PersonAvatar } from "./person-avatar.tsx"
@@ -28,8 +29,6 @@ export function groupByDay(rows: readonly VersionItem[]): { day: string; rows: V
   return groups
 }
 
-const BADGE = "zr-version-badge inline-flex h-5 flex-none items-center rounded-full bg-control px-2 text-label text-fg-secondary"
-
 export interface VersionRowProps {
   item: VersionItem
   selected: boolean
@@ -51,8 +50,8 @@ export function VersionRow({ item, selected, currentLabel, namedLabel, onSelect,
           {author.name} · {item.time}
         </span>
       </span>
-      {item.current && <span className={BADGE}>{currentLabel}</span>}
-      {item.named && <span className={cx(BADGE, "zr-version-named bg-accent-soft text-accent-text")}>{namedLabel}</span>}
+      {item.current && <Pill className="flex-none">{currentLabel}</Pill>}
+      {item.named && <Pill tone="accent" className="flex-none">{namedLabel}</Pill>}
     </button>
   )
 }

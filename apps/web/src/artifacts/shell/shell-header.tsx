@@ -2,7 +2,7 @@
 import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip } from "@zorel/ui"
-import { More, Close, Search } from "@zorel/icons"
+import { More, Close, CommentIcon, Search } from "@zorel/icons"
 import { shownOf } from "../shared/shown-title"
 import { ArtifactTitle } from "./artifact-title"
 import { TopBar, TopBarEnd, TopBarRow } from "../../shell/top-bar"
@@ -37,9 +37,6 @@ interface Props {
   onMenu: (id: string) => void
 }
 
-/** A hairline between the header's groups: search, people and panels, more. */
-const Divider = () => <span className="h-4 w-px flex-none bg-border-strong" aria-hidden />
-
 /** The kinds whose editor has a find bar. */
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
@@ -56,7 +53,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
     <>
       {artifact.access !== "edit" && <span className="rounded-tag bg-control px-1.5 text-label whitespace-nowrap text-fg-muted">{m("viewOnly")}</span>}
       {/* Saved is said here and nowhere else: the editors do not repeat it. */}
-      <span className="text-label whitespace-nowrap text-fg-dim max-[640px]:hidden group-data-[mode=panel]/ash:hidden">{artifact.currentVersion > 0 ? m("savedAt", { time: formatAge(artifact.updatedAt) }) : m("saved")}</span>
+      <span className="text-label whitespace-nowrap text-fg-dim @max-[900px]/topbar:hidden group-data-[mode=panel]/ash:hidden">{artifact.currentVersion > 0 ? m("savedAt", { time: formatAge(artifact.updatedAt) }) : m("saved")}</span>
     </>
   )
   const actions = (
@@ -65,21 +62,21 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
         {SEARCHABLE.has(artifact.kind) && (
           <button
             type="button"
+            aria-label={findLabel("label")}
             data-find-field
-            className="flex h-(--control-h-sm) w-44 cursor-default items-center gap-2 rounded-control border border-border bg-field px-3 text-left text-small text-fg-muted outline-none hover:border-border-strong focus-visible:border-accent-line max-[860px]:w-8 max-[860px]:justify-center max-[860px]:px-0"
+            className="flex h-(--control-h-sm) w-44 cursor-default items-center gap-2 rounded-item border border-border bg-field px-3 text-left text-small text-fg-muted outline-none hover:border-border-strong focus-visible:border-accent-line @max-[780px]/topbar:w-(--control-h-sm) @max-[780px]/topbar:justify-center @max-[780px]/topbar:px-0"
             onClick={requestFind}
           >
             <Search size={16} aria-hidden className="flex-none" />
-            <span className="min-w-0 flex-1 truncate max-[860px]:hidden">{findLabel("placeholder")}</span>
-            <kbd className="flex-none text-label text-fg-dim [font-family:inherit] max-[860px]:hidden" aria-hidden>{keycap("artifactFind")}</kbd>
+            <span className="min-w-0 flex-1 truncate @max-[780px]/topbar:hidden">{findLabel("placeholder")}</span>
+            <kbd className="flex-none text-label text-fg-dim [font-family:inherit] @max-[780px]/topbar:hidden" aria-hidden>{keycap("artifactFind")}</kbd>
           </button>
         )}
       </span>
-      {SEARCHABLE.has(artifact.kind) && <Divider />}
       {participants.length > 0 && (
         <button
           type="button"
-          className="inline-flex cursor-default rounded-control bg-transparent p-0.5 hover:bg-hover"
+          className="inline-flex h-(--control-h-sm) cursor-default items-center rounded-control bg-transparent px-1 hover:bg-hover"
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
             onAvatars(box.left, box.bottom + 4)
@@ -89,13 +86,13 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
         </button>
       )}
       {comments && (
-        <Button size="sm" variant="ghost" className="aria-pressed:bg-accent-soft aria-pressed:text-accent-text" aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
-          {cm("button")}
-          {comments.count > 0 && <span className="ml-1.5 min-w-4.5 rounded-control bg-accent-soft px-1.5 text-center text-label leading-label text-accent-text" aria-hidden>{comments.count}</span>}
+        <Button size="sm" variant="ghost" className="gap-1.5 @max-[620px]/topbar:px-2 aria-pressed:bg-accent-soft aria-pressed:text-accent-text" aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
+          <CommentIcon size={16} aria-hidden />
+          <span className="@max-[620px]/topbar:hidden">{cm("button")}</span>
+          {comments.count > 0 && <span className="min-w-4 text-center text-label leading-label text-accent-text" aria-hidden>{comments.count}</span>}
         </Button>
       )}
-      {canShare && <Button size="sm" variant="ghost" className="max-[760px]:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
-      <Divider />
+      {canShare && <Button size="sm" variant="secondary" className="@max-[620px]/topbar:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
       <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>

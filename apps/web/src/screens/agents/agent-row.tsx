@@ -8,8 +8,8 @@ import { modelLabel, type ChatStatus } from "./data.ts"
 import { exportAgent } from "./transfer.tsx"
 import type { Agent, ModelInfo } from "./types.ts"
 import { Row } from "./rows.tsx"
-import { CELL_MUTED, Table } from "./table.tsx"
-import { Now, Tag } from "./ui.tsx"
+import { Table } from "./table.tsx"
+import { Now } from "./ui.tsx"
 
 /** The status of an agent, when it is doing something: the chat it works in. */
 export const statusOf = (agent: Agent, statuses: readonly ChatStatus[]) => statuses.find((s) => s.agentId === agent.id || s.agentIds?.includes(agent.id))
@@ -35,7 +35,7 @@ export function AgentRow({ agent, position, status, models, where, only, onArchi
 }) {
   const archived = agent.archivedAt !== null
   const now = nowOf(status)
-  const role = agent.title
+  const model = modelLabel(agent.model, models)
   const items: MenuEntry[] = [
     { id: "export", label: t("agent.export") },
     ...(only ? [] : [{ id: "archive", label: archived ? t("agent.restoreArchived") : t("agent.archive") }, { id: "delete", label: t("agent.deleteAction"), danger: true }])
@@ -49,11 +49,9 @@ export function AgentRow({ agent, position, status, models, where, only, onArchi
           <Row.Name>{agent.name}</Row.Name>
         </Row.Main>
       </Table.Cell>
-      <Table.Cell hide="s" className={CELL_MUTED}>{role || "—"}</Table.Cell>
+      <Table.Cell hide="s" className="line-clamp-2 text-body leading-body wrap-anywhere text-fg-secondary" title={agent.title}>{agent.title || "—"}</Table.Cell>
       <Table.Cell hide="s">{where}</Table.Cell>
-      <Table.Cell hide="m" className="flex flex-wrap gap-1.5">
-        <Tag>{modelLabel(agent.model, models)}</Tag>
-      </Table.Cell>
+      <Table.Cell hide="m" className="truncate text-small text-fg-secondary" title={model}>{model}</Table.Cell>
       <Table.Cell><Now tone={now.tone}>{now.text}</Now></Table.Cell>
       <Table.Cell end className="flex justify-end">
         {items.length > 0 && <Menu trigger={<IconButton icon={More} label={t("agents.actions", { name: agent.name })} />} items={items} onAction={onAction} />}

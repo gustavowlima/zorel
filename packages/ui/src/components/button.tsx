@@ -46,14 +46,16 @@ export interface IconButtonProps extends Omit<ButtonProps, "children"> {
   icon: ZIcon
   /** Required: an icon alone has no name for a screen reader. */
   label: string
-  /** The icon's size in px (default 20; the drawings come in 16, 20 and 24). */
+  /** The icon's size in px (16 for compact controls, 20 for standard controls, 24 for large controls). */
   iconSize?: number
 }
 
+const ICON_WIDTH = { xs: "w-(--control-h-xs)", sm: "w-(--control-h-sm)", md: "w-(--control-h)", lg: "w-(--control-h-lg)" }
+
 /** Square, 30px by default (the "sm" control); `size="md"` is 36px, level with a md button beside it. */
-export function IconButton({ icon: Icon, label, className, size = "sm", iconSize = 20, ...props }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, className, size = "sm", iconSize = size === "lg" ? 24 : size === "md" ? 20 : 16, ...props }: IconButtonProps) {
   return (
-    <Button {...props} size={size} aria-label={label} variant={props.variant ?? "ghost"} className={cx("zr-icon-button", size === "md" ? "size-(--control-h)" : "size-(--control-h-sm)", "p-0", className ? String(className) : undefined)}>
+    <Button {...props} size={size} aria-label={label} variant={props.variant ?? "ghost"} className={cx("zr-icon-button", ICON_WIDTH[size], "shrink-0 p-0", className ? String(className) : undefined)}>
       <Icon size={iconSize} aria-hidden />
     </Button>
   )

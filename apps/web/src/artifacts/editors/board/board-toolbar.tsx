@@ -6,6 +6,7 @@ import {
   Shapes,
   Connector,
   Maximize,
+  PanelLeft,
   ImagePlus,
   CommentPlus,
   Cursor,
@@ -61,10 +62,11 @@ export function BoardToolbar({ ui, controller, readOnly, onInsertImage, onInsert
 }
 
 /** Zoom, bottom right: out, level (click fits the view), in, fit. A separate card, so the tool bar keeps the centre. */
-export function BoardZoom({ ui, controller }: { ui: UiState; controller: BoardController }) {
+export function BoardZoom({ ui, controller, showMap, onToggleMap }: { ui: UiState; controller: BoardController; showMap: boolean; onToggleMap: () => void }) {
   return (
     <Dock label={m("zoom")} place="end">
       <Dock.Group id="zoom">
+        {ui.count > 0 && <Dock.Button id="minimap" icon={PanelLeft} label={m("minimap")} pressed={showMap} onPress={onToggleMap} />}
         <Dock.Button id="zoom-out" icon={ZoomOut} label={m("zoomOut")} onPress={() => controller.zoomBy(0.8)} />
         <Dock.Button id="zoom-level" label={m("zoomLevel", { percent: Math.round(ui.zoom * 100) })} text={`${Math.round(ui.zoom * 100)}%`} keepText onPress={() => controller.fitAll()} />
         <Dock.Button id="zoom-in" icon={ZoomIn} label={m("zoomIn")} onPress={() => controller.zoomBy(1.25)} />

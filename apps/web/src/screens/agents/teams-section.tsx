@@ -1,8 +1,7 @@
-// The Teams tab of the agents list: its hint and "New team", then a table with one row per team (a click edits it, ⋯ edits,
-// adds an agent in the team or deletes it) and, with none, what a team is for.
+// The Teams tab lists existing teams and opens the editor from the top bar or a row.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, EmptyState, IconButton, Menu } from "@zorel/ui"
-import { More, Plus, People } from "@zorel/icons"
+import { AgentFace, EmptyState, IconButton, Menu } from "@zorel/ui"
+import { More, People } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -16,19 +15,16 @@ import { Confirm, ErrorText, Lead } from "./ui.tsx"
 /** The members a team's row shows as faces. */
 const FACES = 6
 
-export function TeamsSection({ teams, agents, projects, onChanged }: { teams: readonly AgentTeam[]; agents: readonly Agent[]; projects: readonly Project[]; onChanged: () => void }) {
+export function TeamsSection({ teams, agents, projects, onChanged, newTeam, onNewTeamClose }: { teams: readonly AgentTeam[]; agents: readonly Agent[]; projects: readonly Project[]; onChanged: () => void; newTeam: boolean; onNewTeamClose: () => void }) {
   const navigate = useNavigate()
-  const [editing, setEditing] = useState<AgentTeam | "new" | null>(null)
+  const [editing, setEditing] = useState<AgentTeam | null>(null)
   const [deleting, setDeleting] = useState<AgentTeam | null>(null)
   const [error, setError] = useState<string | null>(null)
   const where = (team: AgentTeam) => (team.projectId === null ? t("teams.global") : (projects.find((p) => p.id === team.projectId)?.name ?? ""))
   const onAction = (team: AgentTeam) => (id: string) => (id === "edit" ? setEditing(team) : id === "agent" ? navigate(newAgentPath(team.projectId, team.id)) : setDeleting(team))
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <Lead>{t("teams.hint")}</Lead>
-        <Button size="sm" onPress={() => setEditing("new")}><Plus size={16} aria-hidden />{t("teams.new")}</Button>
-      </div>
+      {teams.length > 0 && <Lead>{t("teams.hint")}</Lead>}
       {teams.length === 0 ? (
         <div id="teams-empty">
           <EmptyState scene="agents" title={t("teams.emptyTitle")} hint={t("teams.emptyHint")} />
@@ -71,7 +67,8 @@ export function TeamsSection({ teams, agents, projects, onChanged }: { teams: re
         </Table>
       )}
       {error && <ErrorText role="alert">{error}</ErrorText>}
-      {editing && <TeamEditor team={editing === "new" ? undefined : editing} agents={agents} projects={projects} onClose={() => setEditing(null)} onSaved={onChanged} />}
+      {editing && <TeamEditor team={editing} agents={agents} projects={projects} onClose={() => setEditing(null)} onSaved={onChanged} />}
+      {newTeam && <TeamEditor agents={agents} projects={projects} onClose={onNewTeamClose} onSaved={onChanged} />}
       {deleting && (
         <Confirm
           isOpen

@@ -14,10 +14,10 @@ export function SettingsGroup({ title, hint, action, children, id, className }: 
             <h2 className="m-0 text-body leading-body font-semibold text-fg-secondary">{title}</h2>
             {action}
           </div>
-          {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-dim">{hint}</p>}
+          {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-muted">{hint}</p>}
         </header>
       )}
-      <div className="zr-set-card flex flex-col rounded-card border border-border bg-surface px-3 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>
+      <div className="zr-set-card flex flex-col rounded-block border border-border bg-surface px-3 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>
     </section>
   )
 }
@@ -31,7 +31,7 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor, 
       <div className="zr-set-text flex min-w-0 shrink grow basis-70 items-center gap-3">
         {lead && <span className="zr-set-lead inline-flex flex-none text-fg-muted">{lead}</span>}
         <div className="zr-set-body flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="zr-set-name font-medium">{title}</div>
+          <div className="zr-set-name text-body leading-body font-medium">{title}</div>
           {hint ? <div className={hintStyles({ tone: tone ?? "default" })}>{hint}</div> : null}
           {actions && <div className="zr-set-actions flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">{actions}</div>}
         </div>
@@ -45,8 +45,8 @@ export function SettingRow({ title, hint, control, actions, lead, tone, anchor, 
 export function Section({ title, note, action, children, className }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cx("zr-section flex flex-col gap-2", className)}>
-      <div className="zr-section-head grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-        <h2 className="zr-section-title m-0 text-small font-semibold text-fg-secondary">{title}</h2>
+      <div className="zr-section-head grid min-h-(--control-h-sm) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+        <h2 className="zr-section-title m-0 text-body leading-body font-semibold text-fg-secondary">{title}</h2>
         {action && <div className="zr-section-action col-start-2 row-start-1">{action}</div>}
         {note ? <p className="zr-section-note col-span-full m-0 text-small leading-small text-fg-muted">{note}</p> : null}
       </div>

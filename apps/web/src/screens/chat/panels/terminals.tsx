@@ -224,7 +224,7 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
                   {group.length > 1 && <Text as="span">· {group.length}</Text>}
                   {pinned && <Pin size={16} role="img" aria-label={t("workspace.pinned")} />}
                 </TabLabel>
-                {closable && <IconButton className="size-6" icon={Close} label={t("workspace.closeShellNamed", { name })} onPress={() => void close(group)} />}
+                {closable && <IconButton className="size-(--control-h-xs)" icon={Close} label={t("workspace.closeShellNamed", { name })} onPress={() => void close(group)} />}
               </TabChip>
             )
           })}

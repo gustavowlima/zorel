@@ -5,7 +5,7 @@ import { MenuRow } from "./menu-row.tsx"
 import { MenuSection } from "./menu-section.tsx"
 import { MenuSeparator } from "./menu-separator.tsx"
 import { useListNavigation } from "./use-list-navigation.ts"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { Placement } from "@floating-ui/dom"
 import type { ZIcon } from "@zorel/icons"
 
@@ -31,6 +31,33 @@ const isItem = (entry: MenuEntry): entry is Item => entry.type === "item"
 /** A menu at the pointer or a button: arrows, Home, End and typing move, Enter runs, Escape or a press elsewhere closes it. */
 export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, label, onAction, onClose }: ContextMenuProps) {
   const list = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    const menu = list.current
+    const panel = menu?.parentElement
+    if (!menu || !panel) return
+    const fit = () => {
+      menu.style.width = ""
+      menu.style.columnCount = ""
+      menu.removeAttribute("data-compact")
+      if (panel.scrollHeight <= panel.clientHeight) return
+      menu.setAttribute("data-compact", "")
+      if (panel.scrollHeight <= panel.clientHeight) return
+      // Keep the natural label width in every column and let the browser balance the rows.
+      const width = menu.offsetWidth
+      const gap = parseFloat(getComputedStyle(menu).columnGap)
+      const limit = parseFloat(getComputedStyle(panel).maxWidth)
+      for (let columns = 2; columns <= entries.length; columns++) {
+        const next = width * columns + gap * (columns - 1)
+        if (next + panel.offsetWidth - menu.offsetWidth > limit) break
+        menu.style.width = `${next}px`
+        menu.style.columnCount = String(columns)
+        if (panel.scrollHeight <= panel.clientHeight) break
+      }
+    }
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [entries])
   const items = entries.filter(isItem)
   const [active, setActive] = useState(() => items.findIndex((item) => !item.disabled))
   useEffect(() => {
@@ -38,8 +65,8 @@ export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, l
   }, [active])
   const navigate = useListNavigation({ labels: items.map((item) => (item.disabled ? null : item.label)), active, onActive: setActive })
   return (
-    <FloatingPanel anchor={at} placement={placement} gap={at instanceof Element ? 4 : 0} onDismiss={onClose} restoreFocus>
-      <MenuList label={label} listRef={list} onKeyDown={navigate}>
+    <FloatingPanel fitViewport className="w-max min-w-[min(13.5rem,calc(100vw-1rem))]" anchor={at} placement={placement} gap={at instanceof Element ? 4 : 0} onDismiss={onClose} restoreFocus>
+      <MenuList className="flex-none gap-x-3 overflow-visible data-[compact]:block data-[compact]:[--menu-row-h:var(--control-h-xs)] data-[compact]:[&_.zr-context-sep]:my-0.5 [&>li]:break-inside-avoid [&_kbd]:whitespace-nowrap" label={label} listRef={list} onKeyDown={navigate}>
         {entries.map((entry, i) =>
           entry.type === "separator" ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: separators have no id; their place in the entries is their identity

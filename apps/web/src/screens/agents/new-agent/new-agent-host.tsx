@@ -30,8 +30,10 @@ export function NewAgentHost() {
   const current = params.get(PARAM)
   // The dialog stays mounted after the parameter goes, so its exit animation plays; each opening is a fresh dialog (its own key).
   const last = useRef<string | null>(null)
+  const wasOpen = useRef(false)
   const opening = useRef(0)
-  if (current !== null && last.current === null) opening.current += 1
+  if (current !== null && !wasOpen.current) opening.current += 1
+  wasOpen.current = current !== null
   if (current !== null) last.current = current
   const raw = last.current
   if (raw === null) return null

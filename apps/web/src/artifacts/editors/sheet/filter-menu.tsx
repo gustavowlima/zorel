@@ -82,7 +82,7 @@ export function ColumnFilter({ sheet, c, open, onOpenChange }: ColumnFilterProps
         placement="bottom start"
         body="menu"
         className="w-72 max-w-[calc(100vw-1rem)]"
-        trigger={<IconButton icon={icon} iconSize={14} label={m("filterColumn", { name: colName(c) })} className={cx("size-5 rounded-tag", filtered && "bg-accent-soft text-accent-text")} />}
+        trigger={<IconButton icon={icon} iconSize={14} label={m("filterColumn", { name: colName(c) })} className={cx("size-(--control-h-xs) rounded-tag", filtered && "bg-accent-soft text-accent-text")} />}
       >
         <FilterBody sheet={sheet} c={c} />
       </Popover>

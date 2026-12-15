@@ -21,7 +21,7 @@ export function StepSlider({ label, options, value, onChange, className }: StepS
   const current = options[index]?.label ?? ""
   return (
     <div className={cx("zr-step flex min-w-0 flex-1 items-center gap-3", className)}>
-      <div className="zr-step-control group/step relative h-9 min-w-0 flex-1 [--thumb:calc(var(--spacing)*5)]" style={{ "--i": index, "--last": last } as React.CSSProperties}>
+      <div className="zr-step-control group/step relative h-(--control-h) min-w-0 flex-1 [--thumb:calc(var(--spacing)*5)]" style={{ "--i": index, "--last": last } as React.CSSProperties}>
         <input
           type="range"
           className="zr-step-input absolute inset-0 m-0 size-full cursor-default appearance-none bg-transparent opacity-0 outline-none [&::-moz-range-thumb]:size-(--thumb) [&::-moz-range-thumb]:border-0 [&::-moz-range-track]:h-9 [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-9 [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:mt-2 [&::-webkit-slider-thumb]:size-(--thumb) [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:border-0"

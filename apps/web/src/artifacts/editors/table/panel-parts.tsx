@@ -25,7 +25,7 @@ export function PickSearch({ className, ...props }: ComponentProps<"input">) {
     <input
       {...props}
       className={cx(
-        "box-border h-(--control-h-sm) w-full min-w-0 rounded-inset bg-field px-2.5 text-small text-fg outline-none focus:shadow-[inset_0_0_0_1px_var(--color-accent-line)] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)]",
+        "box-border h-(--control-h-sm) w-full min-w-0 rounded-item bg-field px-2.5 text-small text-fg outline-none focus:shadow-[inset_0_0_0_1px_var(--color-accent-line)] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)]",
         className
       )}
     />
@@ -35,4 +35,4 @@ export function PickSearch({ className, ...props }: ComponentProps<"input">) {
 /** A row of a pick list (an option with its pencil): the pencil shows on hover, on the active row and on focus. */
 export const PICK_ROW = "group/pick flex min-h-(--menu-row-h) items-center gap-1 rounded-inset pr-1 pl-2 hover:bg-control data-[active]:bg-control"
 export const PICK_MAIN = "flex h-(--menu-row-h) min-w-0 flex-1 cursor-default items-center gap-2 bg-transparent p-0 text-left text-small text-fg outline-none"
-export const PICK_EDIT = "inline-flex size-6 cursor-default items-center justify-center rounded-control-sm bg-transparent p-0 text-fg-muted opacity-0 transition-[opacity] duration-(--dur-fast) ease-out group-hover/pick:opacity-100 group-data-[active]/pick:opacity-100 hover:bg-control-hover hover:text-fg focus-visible:opacity-100 motion-reduce:transition-none"
+export const PICK_EDIT = "inline-flex size-(--control-h-xs) cursor-default items-center justify-center rounded-control-sm bg-transparent p-0 text-fg-muted opacity-0 transition-[opacity] duration-(--dur-fast) ease-out group-hover/pick:opacity-100 group-data-[active]/pick:opacity-100 hover:bg-control-hover hover:text-fg focus-visible:opacity-100 motion-reduce:transition-none"

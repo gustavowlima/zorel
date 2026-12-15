@@ -55,6 +55,7 @@ export function ThreadCard({ thread, number, host, find, targets, onShare }: Pro
   const pending = host.snapshot.pending.has(thread.id)
   const isMine = (c: Comment) => c.author.kind === host.me.kind && c.author.id === host.me.id
   const mayResolve = host.canResolveAny || (host.canComment && thread.author.kind === host.me.kind && thread.author.id === host.me.id)
+  const showLocate = ui && (!quote || orphan)
   const active = host.active === thread.id
 
   return (
@@ -62,7 +63,7 @@ export function ThreadCard({ thread, number, host, find, targets, onShare }: Pro
       id={`cm-thread-${thread.id}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the card is the unit a keyboard user moves between; Enter or focus marks it active.
       tabIndex={0}
-      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-1.5 rounded-block border border-border bg-field px-3 py-2.5 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"
+      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-0.5 rounded-item px-2 py-2 transition-[background-color] duration-(--dur-fast) ease-out hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent data-[active]:bg-accent-faint motion-reduce:transition-none"
       data-status={thread.status}
       data-active={active || undefined}
       data-orphan={orphan || undefined}
@@ -97,15 +98,15 @@ export function ThreadCard({ thread, number, host, find, targets, onShare }: Pro
       )}
       <ul className="m-0 flex list-none flex-col gap-2 p-0 group-data-[status=resolved]/thread:opacity-70 group-data-[pending]/thread:opacity-60">
         {thread.comments.map((comment) => (
-          <li key={comment.id} className="group/comment flex flex-col gap-1 data-[pending]:opacity-60" data-pending={host.snapshot.pending.has(comment.id) || undefined}>
-            <div className="flex min-h-6 items-center gap-2">
+          <li key={comment.id} className="group/comment flex flex-col gap-1 not-first:ml-3 not-first:border-l not-first:border-border not-first:pl-3 data-[pending]:opacity-60" data-pending={host.snapshot.pending.has(comment.id) || undefined}>
+            <div className="flex min-h-(--control-h-xs) items-center gap-2">
               {number !== undefined && comment.id === thread.comments[0]?.id && <span className="flex-none text-label text-fg-dim tabular-nums">#{number}</span>}
               <Author comment={comment} host={host} find={find} />
               <time className="flex-none text-label text-fg-dim" dateTime={new Date(comment.createdAt).toISOString()}>{formatAge(comment.createdAt)}</time>
               {host.snapshot.pending.has(comment.id) && <span className="flex-none text-label text-fg-dim">{m("sending")}</span>}
               {comment.editedAt !== undefined && <span className="flex-none text-label text-fg-dim">{m("edited")}</span>}
               {isMine(comment) && host.canComment && editing !== comment.id && (
-                <span className="ml-auto [&_button]:size-6 opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                <span className="ml-auto [&_button]:size-(--control-h-xs) opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
                   <Menu
                     trigger={<IconButton icon={More} label={t("common.more")} size="sm" />}
                     lead="icon"
@@ -133,19 +134,20 @@ export function ThreadCard({ thread, number, host, find, targets, onShare }: Pro
           </li>
         ))}
       </ul>
-      <div className="-mx-3 -mb-2.5 flex items-center gap-1 border-t border-border px-1.5 py-1 [&_button]:h-(--control-h-xs) [&_button]:px-1.5 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
-        {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
-        <span className="flex-1" />
-        {ui && (!quote || orphan) && (orphan
-          ? <span title={m("goToGone")}><IconButton icon={Locate} label={m("goToGone")} isDisabled /></span> // disabled: the target is gone, the title says why
-          : <Tooltip text={m("goTo")}><IconButton icon={Locate} label={m("goTo")} onPress={() => host.goTo(thread)} /></Tooltip>)}
-        {mayResolve && (
-          <Button variant="ghost" size="sm" onPress={() => void attempt(thread.status === "open" ? host.store.resolve(thread.id) : host.store.reopen(thread.id))}>
-            {thread.status === "open" ? <Check size={16} aria-hidden /> : <RotateLeft size={16} aria-hidden />}
-            {thread.status === "open" ? m("resolve") : m("reopen")}
-          </Button>
-        )}
-      </div>
+      {!replying && (host.canComment || mayResolve || showLocate) && (
+        <div className="-ml-1.5 flex flex-wrap items-center gap-1 [&_button]:px-1.5 [&_button]:text-fg-muted">
+          {host.canComment && <Button variant="ghost" size="xs" onPress={() => setReplying(true)}>{m("reply")}</Button>}
+          {mayResolve && (
+            <Button variant="ghost" size="xs" onPress={() => void attempt(thread.status === "open" ? host.store.resolve(thread.id) : host.store.reopen(thread.id))}>
+              {thread.status === "open" ? <Check size={14} aria-hidden /> : <RotateLeft size={14} aria-hidden />}
+              {thread.status === "open" ? m("resolve") : m("reopen")}
+            </Button>
+          )}
+          {showLocate && (orphan
+            ? <span title={m("goToGone")}><IconButton icon={Locate} size="xs" label={m("goToGone")} isDisabled /></span> // disabled: the target is gone, the title says why
+            : <Tooltip text={m("goTo")}><IconButton icon={Locate} size="xs" label={m("goTo")} onPress={() => host.goTo(thread)} /></Tooltip>)}
+        </div>
+      )}
       {failed && <p className="m-0 text-label leading-label text-danger" role="alert">{m("failedAction")}</p>}
       {replying && (
         <Composer

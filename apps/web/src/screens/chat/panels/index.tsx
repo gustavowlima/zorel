@@ -217,7 +217,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
                   {tab === "changes" && <ChangesDelta turns={turns} />}
                   {pinned && <Pin size={16} role="img" aria-label={t("workspace.pinned")} />}
                 </TabLabel>
-                <IconButton className="size-6" icon={Close} label={t("workspace.closeTab", { name: LABELS[tab]() })} onPress={() => close(tab)} />
+                <IconButton className="size-(--control-h-xs)" icon={Close} label={t("workspace.closeTab", { name: LABELS[tab]() })} onPress={() => close(tab)} />
               </TabChip>
             )
           })}

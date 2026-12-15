@@ -125,12 +125,12 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
 
   return (
     <div className="flex flex-col gap-2">
-      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-[22px] border border-accent-line bg-float shadow-float" : "flex items-end gap-2 rounded-[22px] border border-accent-line bg-float py-2 pr-2 pl-4 shadow-float"))}>
+      <div className={cx("relative", pill && (grown ? "flex flex-col rounded-control border border-accent-line bg-float shadow-float" : "flex items-end gap-2 rounded-control border border-accent-line bg-float py-2 pr-2 pl-4 shadow-float"))}>
       <textarea
         ref={area}
         className={cx(
           "block field-sizing-content w-full resize-none overflow-y-auto text-body text-fg outline-none [font:inherit]",
-          !pill && "max-h-48 min-h-16 rounded-tag border border-border bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none",
+          !pill && "max-h-48 min-h-16 rounded-item border border-border bg-field px-3 py-2 transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none",
           pill && "border-0 bg-transparent",
           pill && !grown && "max-h-32 min-h-6 p-0",
           pill && grown && "max-h-40 min-h-12 px-4 pt-3 pb-2"

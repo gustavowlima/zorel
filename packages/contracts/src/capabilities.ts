@@ -88,6 +88,7 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/chats/:id/git/draft", "work"], // a commit message drafted, nothing written
   ["DELETE", "/api/chats/:id/servers/:pid", "work"], // stopping the chat's dev server
   ["DELETE", "/api/chats/:id/terminals/:terminal", "work"], // closing a terminal
+  ["POST", "/api/agents/improve-instructions", "work"],
   ["POST", "/api/agents/draft", "work"], // spec 042: a draft only, nothing saved; creating it is POST /api/agents (global)
   ["POST", "/api/projects", projectChange], // a name and a brief; with a folder or a repository on the server: global
   ["PATCH", "/api/projects/:id", projectChange],

@@ -52,13 +52,13 @@ export function MenuRow({ label, description, icon, lead = "icon", shortcut, tra
         onClick={onPress}
       >
         <MenuLead lead={lead} icon={icon} selected={checked} />
-        <span className="zr-menu-label min-w-0 flex-1" {...(labelFont ? { style: { fontFamily: labelFont } } : {})}>
+        <span className="zr-menu-label min-w-0 flex-1 [overflow-wrap:anywhere]" {...(labelFont ? { style: { fontFamily: labelFont } } : {})}>
           {label}
-          {description && <span className="zr-menu-desc block text-label text-fg-dim">{description}</span>}
+          {description && <span className="zr-menu-desc block text-label leading-label text-fg-muted">{description}</span>}
         </span>
         {checked && lead === "icon" && <Check size={16} aria-hidden className="zr-menu-check ml-auto flex-none text-fg-secondary" />}
-        {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label text-fg-dim tabular-nums">{trailing}</span>}
-        {shortcut && <kbd className="zr-context-keys text-label text-fg-dim [font-family:inherit]" aria-hidden>{shortcut}</kbd>}
+        {trailing !== undefined && <span className="zr-menu-trailing flex-none text-label leading-label text-fg-muted tabular-nums">{trailing}</span>}
+        {shortcut && <kbd className="zr-context-keys text-label leading-label text-fg-muted [font-family:inherit]" aria-hidden>{shortcut}</kbd>}
       </button>
     </li>
   )

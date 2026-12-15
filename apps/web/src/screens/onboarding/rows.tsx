@@ -14,7 +14,7 @@ export const NOTE = "mt-3.5 mb-0 flex items-center justify-center gap-2 text-sma
 /** A bordered card on the first run's black frame. */
 export const ONB_CARD = "w-full overflow-hidden rounded-card border border-border-strong bg-surface"
 /** The pill-shaped field of the first run: the blue ring it always wears is its focus. */
-export const ONB_FIELD = "h-13 w-full rounded-full border-0 bg-hover px-5.5 font-[inherit] text-title font-medium text-fg caret-accent inset-ring-1 inset-ring-accent ring-4 ring-accent-soft outline-none"
+export const ONB_FIELD = "h-13 w-full rounded-item border-0 bg-hover px-5.5 font-[inherit] text-title font-medium text-fg caret-accent inset-ring-1 inset-ring-accent ring-4 ring-accent-soft outline-none"
 /** A small key or code chip in running text. */
 export const CHIP = "rounded-tag bg-hover px-1.5 py-px font-[inherit] text-small text-fg-secondary"
 
@@ -35,7 +35,7 @@ export function Row({ tile, title, optional, hint, control }: { tile: ReactNode;
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">
           {title}
-          {optional && <span className="rounded-full bg-hover px-1.5 text-label font-semibold text-fg-muted">{t("firstRun.permOptional")}</span>}
+          {optional && <span className="rounded-tag bg-hover px-1.5 text-label font-semibold text-fg-muted">{t("firstRun.permOptional")}</span>}
         </div>
         {hint && <div className={CAPTION}>{hint}</div>}
       </div>

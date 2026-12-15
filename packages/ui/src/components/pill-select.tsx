@@ -55,7 +55,7 @@ export function PillSelect({ label, options, value, onChange, lead, size = "pill
       isDisabled={isDisabled}
       className={cx("zr-select zr-pill-select", size === "filled" ? "flex w-full" : "inline-flex", className)}
     >
-      <Button className={cx(buttonStyles({ variant: "secondary", size: "sm" }), selectTriggerStyles(), "zr-pill-trigger min-w-0 gap-1.5", size === "filled" && "w-full px-3.5 text-body")}>
+      <Button className={cx(buttonStyles({ variant: "secondary", size: "sm" }), selectTriggerStyles({ size: size === "filled" ? "md" : "sm" }), "zr-pill-trigger min-w-0 gap-1.5", size === "filled" ? "w-full text-body" : "rounded-full")}>
         {lead && <span className="zr-pill-lead text-fg-muted">{lead}</span>}
         <SelectValue className="zr-pill-value inline-flex min-w-0 items-center gap-1.5 truncate" />
         <ChevronDown size={16} aria-hidden />

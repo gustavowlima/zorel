@@ -48,7 +48,7 @@ export interface Options {
   onOrphans?(gone: ReadonlySet<string>): void
 }
 
-export const TOOL_ROW = 56 // px at the top that the floating tool row covers (viewport fit leaves them free)
+export const TOOL_ROW = 56 // px at the bottom that the floating tool row covers (viewport fit leaves them free)
 export const LIVE_MS = 40 // a drag reaches the others about 25 times a second, and once exactly at the end
 export const TEXTUAL = new Set(["note", "text", "rect", "ellipse", "diamond", "frame"])
 /** What a double click can edit: the textual ones, plus a connector (its label). A new connector does not open the field by itself. */

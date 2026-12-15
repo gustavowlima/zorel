@@ -37,6 +37,8 @@ interface ModelPickerViewProps {
   accounts: readonly AccountLike[]
   /** Offers "Automatic" as the list's first row (the chat and Home's box; other pickers always pin a model). */
   automatic?: boolean
+  /** A surrounding form can expose effort as a field beside the model. */
+  showEffort?: boolean
   /** Opens above the trigger (a chat's box at the bottom) or below it (Home's box near the top). */
   above?: boolean
   /** "Sign in / Set up" for a provider that is not set up: the caller opens its page in Settings. Without it the button stays off. */
@@ -64,7 +66,7 @@ function Mark({ provider, size = 20 }: { provider: string; size?: number }) {
   return <LogoTile kind="providers" name={providerLabel(provider)} ids={[provider]} className="inline-flex flex-none items-center justify-center rounded-full bg-bg-control-hover text-label font-semibold text-fg" style={{ width: size, height: size }} />
 }
 
-export function ModelPickerView({ value, onChange, models, accounts, automatic = false, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
+export function ModelPickerView({ value, onChange, models, accounts, automatic = false, showEffort = true, above = true, onSetUp, onOpen, failed = false }: ModelPickerViewProps) {
   const [open, setOpen] = useState(false)
   const [rail, setRail] = useState<string | null>(null)
   const [query, setQuery] = useState("")
@@ -189,9 +191,9 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
         onOpenChange={setOpenState}
         label={t("model.choose")}
         placement={above ? "top end" : "bottom end"}
-        className="flex w-[448px] max-w-[92vw] flex-col overflow-hidden rounded-panel! p-0! [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
+        className="flex w-[448px] max-w-[92vw] flex-col overflow-hidden rounded-menu! p-0! [&_.zr-popover-body]:gap-0 [&_.zr-popover-body]:p-0"
         trigger={
-          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-2 rounded-control border border-border bg-field px-3 text-small text-fg-secondary [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[hovered]:border-border-strong data-[hovered]:bg-hover aria-expanded:border-accent-line" aria-label={`${t("model.choose")}: ${triggerText}`}>
+          <AriaButton className="zr-model-trigger group inline-flex h-(--control-h-sm) max-w-full cursor-default items-center gap-2 rounded-item border border-border bg-field px-3 text-small text-fg-secondary [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out data-[hovered]:border-border-strong data-[hovered]:bg-hover aria-expanded:border-accent-line" aria-label={`${t("model.choose")}: ${triggerText}`}>
             {!isAutomatic && <Mark provider={splitModel(value.model)[0]} size={16} />}
             <span className="truncate">{triggerText}</span>
             <ChevronDown size={16} aria-hidden className="transition-transform duration-(--dur) ease-out group-aria-expanded:rotate-180" />
@@ -238,7 +240,7 @@ export function ModelPickerView({ value, onChange, models, accounts, automatic =
               {pane()}
             </div>
           </div>
-          {takesEffort(value) && (
+          {showEffort && takesEffort(value) && (
             <div className="flex flex-none items-center justify-between gap-3 border-t border-border px-3 py-2.5">
               <span className={NOTE}>{t("model.effort")}</span>
               <StepSlider

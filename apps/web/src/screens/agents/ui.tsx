@@ -46,7 +46,7 @@ export function Now({ tone = "success", className, children }: { tone?: keyof ty
 }
 
 export function Tag({ as: As = "span", children, hint, className }: { as?: "span" | "li"; children: ReactNode; hint?: string; className?: string }) {
-  return <As className={cx("inline-flex h-5.5 items-center rounded-control border border-border bg-hover px-2 text-small-sm whitespace-nowrap text-fg-secondary", className)} title={hint}>{children}</As>
+  return <As className={cx("inline-flex h-5.5 items-center rounded-tag bg-hover px-2 text-small-sm whitespace-nowrap text-fg-secondary", className)} title={hint}>{children}</As>
 }
 
 /** A row of chips and tags. */
@@ -57,7 +57,7 @@ export function Chips({ as: As = "div", className, ...props }: { as?: "div" | "o
 
 /** A chip that ends in a remove button. */
 export function Chip({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-7 items-center gap-1 rounded-seg bg-control pr-1 pl-3 text-small font-medium text-fg-secondary">{children}</span>
+  return <span className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-full bg-control pr-1 pl-3 text-small font-medium text-fg-secondary">{children}</span>
 }
 
 /** A block on a card: the profile's identity and limits. */

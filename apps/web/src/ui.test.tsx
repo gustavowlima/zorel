@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react"
-import { AgentFace, Button, Dialog, Field, IconButton, Menu, Select, Switch, Tabs, hueColor } from "@zorel/ui"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { AgentFace, Button, Dialog, Field, IconButton, Menu, PillSelect, SearchField, Select, Switch, Tabs, hueColor } from "@zorel/ui"
 import { Plus } from "@zorel/icons"
-import { expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
+
+afterEach(cleanup)
 
 test("a button runs its action, and the primary one is the solid one", () => {
   const press = vi.fn()
@@ -20,6 +22,21 @@ test("a field is labelled and shows its error", () => {
   render(<Field label="Name" error="Required" />)
   expect(screen.getByLabelText("Name")).toBeTruthy()
   expect(screen.getByText("Required")).toBeTruthy()
+})
+
+test("form controls share a shape while filter pills and actions stay distinct", () => {
+  const choice = { options: [{ id: "a", label: "One" }], value: "a", onChange: vi.fn() }
+  const { container } = render(<>
+    <Field label="Name" /><Field label="Notes" multiline />
+    <SearchField label="Search" value="" onChange={vi.fn()} />
+    <Select label="Model" {...choice} /><PillSelect label="Owner" size="filled" {...choice} />
+    <PillSelect label="Filter" {...choice} /><Button>Save</Button>
+  </>)
+  const fields = container.querySelectorAll(".zr-input, .zr-search, .zr-select-trigger")
+  expect([...fields].map((field) => field.className.match(/\brounded-[\w-]+/g))).toEqual([
+    ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-item"], ["rounded-full"]
+  ])
+  expect(screen.getByRole("button", { name: "Save" }).classList.contains("rounded-control")).toBe(true)
 })
 
 test("a dialog shows its title when open and nothing when closed", () => {
@@ -58,4 +75,16 @@ test("an agent's colour is its named hue's token, its own hex, or the position's
   expect(hueColor(null, 7)).toBe("var(--color-agent-2)")
   render(<AgentFace color="rose" label="Duda" />)
   expect(screen.getByRole("img", { name: "Duda" })).toBeTruthy()
+})
+
+test("icon buttons follow the control scale and keep explicit icon overrides", () => {
+  const view = render(<IconButton icon={Plus} label="Add" />)
+  const icon = () => screen.getByRole("button", { name: "Add" }).querySelector("svg")!
+  expect(icon().getAttribute("width")).toBe("16")
+  view.rerender(<IconButton icon={Plus} size="md" label="Add" />)
+  expect(icon().getAttribute("width")).toBe("20")
+  view.rerender(<IconButton icon={Plus} size="lg" label="Add" />)
+  expect(icon().getAttribute("width")).toBe("24")
+  view.rerender(<IconButton icon={Plus} iconSize={16} size="md" label="Add" />)
+  expect(icon().getAttribute("width")).toBe("16")
 })

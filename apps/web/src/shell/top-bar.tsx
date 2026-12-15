@@ -10,12 +10,12 @@ export const TopBarSlot = createContext<HTMLElement | null | undefined>(undefine
 
 /** The bar's row: the content of the frame's top bar, and of the panel bar beside the Artefatos list (same look, same heights). */
 export function TopBarRow({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex min-w-0 flex-1 items-center gap-2", className)} />
+  return <div {...props} className={cx("@container/topbar flex min-w-0 flex-1 items-center gap-2", className)} />
 }
 
 /** The actions, pushed to the end of the row. */
 export function TopBarEnd({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("ml-auto flex items-center gap-2 [&_.zr-segment]:h-[calc(var(--control-h-sm)-6px)] [&_.zr-tab]:h-[calc(var(--control-h-sm)-6px)]", className)} />
+  return <div {...props} className={cx("ml-auto flex items-center gap-2", className)} />
 }
 
 /** `crumbs` replaces the plain title with a breadcrumb the screen builds (the heading is then its own). */

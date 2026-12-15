@@ -10,6 +10,8 @@ import {
   Chat,
   DraftAgentOutput,
   type DraftAgentInput,
+  type ImproveInstructionsInput,
+  ImproveInstructionsOutput,
   FileSkill,
   McpServer,
   Memory,
@@ -43,6 +45,7 @@ export const agentsApi = (client: Client) => ({
   restore: (id: string, n: number) => client.post(`/api/agents/${id}/versions/${n}/restore`, {}, Agent),
   /** Spec 042: a draft of new agents from the person's words. Stateless: send back `previous` and the fields the person
    * edited as `locked` (the reply never changes those). Saves nothing; create with `create`. Fails with DraftFailed. */
+  improveInstructions: (input: ImproveInstructionsInput) => client.post("/api/agents/improve-instructions", input, ImproveInstructionsOutput),
   draft: (input: DraftAgentInput) => client.post("/api/agents/draft", input, DraftAgentOutput),
   teams: () => client.get("/api/teams", Schema.Array(AgentTeam)),
   createTeam: (input: { projectId: string | null; name: string; agentIds: string[] }) => client.post("/api/teams", input, AgentTeam),

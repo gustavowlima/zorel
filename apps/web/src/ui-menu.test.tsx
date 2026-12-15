@@ -89,3 +89,25 @@ test("prompt dialog: submits the trimmed text; cancel closes", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   expect(cancel).toHaveBeenCalled()
 })
+
+test("a tall context menu uses extra columns only while the viewport needs them", () => {
+  const entries = ["Copy", "Paste", "Delete"].map((label) => ({ type: "item" as const, id: label, label }))
+  render(<ContextMenu at={{ x: 5, y: 5 }} label="Actions" entries={entries} onAction={vi.fn()} onClose={vi.fn()} />)
+  const menu = screen.getByRole("menu")
+  const panel = menu.parentElement!
+  menu.style.columnGap = "12px"
+  panel.style.maxWidth = "500px"
+  Object.defineProperty(menu, "offsetWidth", { value: 200 })
+  Object.defineProperties(panel, {
+    offsetWidth: { value: 214 },
+    clientHeight: { value: 100 },
+    scrollHeight: { get: () => menu.style.columnCount === "2" ? 100 : 160, configurable: true }
+  })
+  fireEvent.resize(window)
+  expect(menu.style.columnCount).toBe("2")
+  expect(menu.style.width).toBe("412px")
+  Object.defineProperty(panel, "scrollHeight", { value: 100 })
+  fireEvent.resize(window)
+  expect(menu.style.columnCount).toBe("")
+  expect(menu.hasAttribute("data-compact")).toBe(false)
+})

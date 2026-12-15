@@ -138,7 +138,7 @@ function TestedView({ result, readOnly }: { result: Tested | undefined; readOnly
         const hidden = hiddenInReadMode(readOnly, tool.cls)
         return (
           <li key={tool.name} data-hidden={hidden || undefined} className="group flex items-center gap-2">
-            <span className={cx("flex-none rounded-control bg-control px-1.5 text-label text-fg-muted", CLS_TONE[tool.cls])}>{t(`mcp.cls.${tool.cls}`)}</span>
+            <span className={cx("flex-none rounded-tag bg-control px-1.5 text-label text-fg-muted", CLS_TONE[tool.cls])}>{t(`mcp.cls.${tool.cls}`)}</span>
             <code className="text-small group-data-[hidden]:text-fg-dim">{tool.name}</code>
             <span className="min-w-0 flex-1 text-fg-muted">{tool.description}</span>
             {hidden && <span className="text-fg-muted">{t("mcp.hiddenInReadMode")}</span>}

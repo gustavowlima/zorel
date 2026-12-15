@@ -236,7 +236,7 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
   return (
     <Dialog title={t("agenda.connectTitle")} isOpen onClose={onClose}>
       <p className="zr-dialog-body">{t("agenda.connectLede")}</p>
-      <ul className="m-0 list-none rounded-card border border-border bg-surface p-0">
+      <ul className="m-0 list-none rounded-block border border-border bg-surface p-0">
         <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
           <Calendar size={16} aria-hidden />
           <span className="flex min-w-0 flex-1 flex-col">

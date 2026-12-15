@@ -50,6 +50,11 @@ export const DraftAgentInput = Schema.Struct({
 export type DraftAgentInput = typeof DraftAgentInput.Type
 export const DraftedAgent = Schema.Struct({ ...ProposedAgent.fields, effort: Schema.NullOr(Effort) }).annotate({ identifier: "DraftedAgent" })
 export type DraftedAgent = typeof DraftedAgent.Type
+const InstructionText = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(8000))
+export const ImproveInstructionsInput = Schema.Struct({ model: ModelId, instructions: InstructionText })
+export type ImproveInstructionsInput = typeof ImproveInstructionsInput.Type
+export const ImproveInstructionsOutput = Schema.Struct({ instructions: InstructionText })
+
 export const DraftAgentOutput = Schema.Struct({ agents: Schema.Array(DraftedAgent) }).annotate({ identifier: "DraftAgentOutput" })
 export type DraftAgentOutput = typeof DraftAgentOutput.Type
 // The drafter could not give a usable draft (engine down, unusable reply, unknown model). message: for the person.

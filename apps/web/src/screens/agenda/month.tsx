@@ -55,7 +55,7 @@ export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
             const number = parseDay(day)!.day
             return (
               <div key={day} className={CELL} role="gridcell" aria-current={day === today ? "date" : undefined}>
-                <button type="button" className={cx("h-6 min-w-6 cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
+                <button type="button" className={cx("h-(--control-h-xs) min-w-(--control-h-xs) cursor-default self-start rounded-full border-0 bg-transparent px-1.5 font-[inherit] font-semibold text-[length:inherit] text-fg", day === today && TODAY)} aria-label={m("openDay", { day })} onClick={() => onDay(day)}>
                   {number}
                 </button>
                 {list.slice(0, CELL_ITEMS).map((item) => (

@@ -4,8 +4,8 @@
 
 /** Minutes a drag moves by. */
 const SNAP = 15
-/** The latest minute a drag lands on: 23:00 (a drop stays inside the shown hours). */
-const LAST_MINUTE = 23 * 60
+/** The latest minute a drag lands on: 23:59. */
+const LAST_MINUTE = 24 * 60 - 1
 
 const digits = (s: string, max = 2): boolean => s.length > 0 && s.length <= max && /^\d+$/.test(s)
 
@@ -118,18 +118,32 @@ export function oncePassed(date: string, time: string, now: number): boolean {
   return at.getTime() <= now
 }
 
-/**
- * Blocks that overlap cascade, like a calendar: each takes the first lane free among the earlier ones it overlaps.
- * `spans`: (start, end) of each block; the answer is each block's lane, in the same order (zorel-model agenda::lanes).
- */
-export function lanes(spans: ReadonlyArray<readonly [number, number]>): number[] {
+/** Each block gets the first free lane and the shared lane count of its overlap group, in input order. */
+export function lanes(spans: ReadonlyArray<readonly [number, number]>): { lane: number; laneCount: number }[] {
   const order = spans.map((_, i) => i).sort((a, b) => spans[a]![0] - spans[b]![0])
-  const out = new Array<number>(spans.length).fill(0)
-  order.forEach((i, k) => {
-    const busy = order.slice(0, k).filter((j) => spans[j]![1] > spans[i]![0]).map((j) => out[j]!)
-    let lane = 0
-    while (busy.includes(lane)) lane += 1
-    out[i] = lane
-  })
+  const out = spans.map(() => ({ lane: 0, laneCount: 1 }))
+  let group: number[] = []
+  let laneEnds: number[] = []
+  let groupEnd = -Infinity
+  const finishGroup = () => {
+    for (const i of group) out[i]!.laneCount = laneEnds.length
+  }
+
+  for (const i of order) {
+    const [start, end] = spans[i]!
+    if (start >= groupEnd) {
+      finishGroup()
+      group = []
+      laneEnds = []
+      groupEnd = -Infinity
+    }
+    const free = laneEnds.findIndex((until) => until <= start)
+    const lane = free === -1 ? laneEnds.length : free
+    laneEnds[lane] = end
+    out[i]!.lane = lane
+    group.push(i)
+    groupEnd = Math.max(groupEnd, end)
+  }
+  finishGroup()
   return out
 }

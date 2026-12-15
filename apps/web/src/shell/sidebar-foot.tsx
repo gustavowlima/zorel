@@ -195,7 +195,7 @@ function UsageButton({ onSeeAll }: { onSeeAll: () => void }) {
 export function SidebarFoot({ folded, place, paused, pending, onTogglePause, onInbox, onUsage, onSettings }: { folded: boolean; place: React.ReactNode; paused: boolean; pending: number; onTogglePause: () => void; onInbox: () => void; onUsage: () => void; onSettings: () => void }) {
   // Each child fades in when the sidebar unfolds; folded, the foot is a column.
   return (
-    <div className="flex w-full items-center justify-between gap-1 group-data-[folded]/side:flex-col [&>*]:animate-[zr-fade_var(--dur)_ease-out]">
+    <div className="flex w-full shrink-0 items-center gap-1 border-t border-border pt-2 group-data-[folded]/side:flex-col [&>*]:animate-[zr-fade_var(--dur)_ease-out]">
       {place}
       <span className="relative inline-flex">
         <Tooltip text={t("nav.notifications")}>

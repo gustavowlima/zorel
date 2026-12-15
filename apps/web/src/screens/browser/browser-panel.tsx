@@ -5,7 +5,7 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action), a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Pill, cx } from "@zorel/ui"
 import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { BrowserConnection } from "./browser-connection"
@@ -297,7 +297,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             {act && !held && act.x !== undefined && act.y !== undefined && (
               <div className="pn-pointer" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
                 <Cursor size={20} aria-hidden />
-                <span className="zr-pill">{agentName(act.agentId)}</span>
+                <Pill>{agentName(act.agentId)}</Pill>
               </div>
             )}
           </div>

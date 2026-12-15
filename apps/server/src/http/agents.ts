@@ -8,7 +8,7 @@ import { Actor } from "../access.ts"
 import { Actions, Audit, changed } from "../audit.ts"
 import { Runtime } from "../runtime.ts"
 import { INSTALLER } from "../team.ts"
-import { draftAgents } from "../agent-draft.ts"
+import { draftAgents, improveInstructions } from "../agent-draft.ts"
 import { handleClash, invalidMembers, teamHandle } from "../agent-teams.ts"
 import { notFound, projectOk, seen } from "../route-helpers.ts"
 import { found } from "./shared.ts"
@@ -138,6 +138,7 @@ export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
         })
       )
       // Spec 042: a draft of new agents from the person's words; stateless, nothing saved.
+      .handle("improveInstructions", ({ payload }) => improveInstructions(payload))
       .handle("draft", ({ payload }) =>
         Effect.gen(function* () {
           if (!(yield* projectOk(store, payload.projectId ?? null))) return yield* notFound()
