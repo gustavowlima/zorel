@@ -1,5 +1,5 @@
 // The document editor module against in-memory rooms: the module contract, two clients converging, and the pure parts.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { getSchema } from "@tiptap/core"
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap"
 import { createExtensions, fromTree, type PMNode, write as writeMarkdown } from "@zorel/doc-core"
@@ -10,6 +10,7 @@ import { caretAwareness, hueToHex } from "./awareness"
 import { menus } from "./menus"
 import { sectionAt, selectionContext } from "./selection-context"
 import { DocEditor } from "./doc-editor"
+import { safeHref } from "./panels"
 import DocModule from "./index"
 
 editorModuleContract("document", () => import("./index"), "document", ["selection", "block", "link", "image", "table"])
@@ -20,6 +21,19 @@ const write = (doc: import("yjs").Doc, content: object[]) =>
   act(() => void prosemirrorJSONToYXmlFragment(schema, { type: "doc", content }, doc.getXmlFragment("default")))
 const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] })
 
+describe("live fields", () => {
+  test("a field draws its value from the facts and redraws when they change", async () => {
+    const [room] = testRooms(1)
+    const props = { artifact: artifactOf("document"), room: room!, readOnly: false, onSelection: vi.fn(), onMenu: vi.fn() }
+    const { rerender } = render(<DocEditor {...props} facts={{ lastEditor: "Rita" }} />)
+    write(room!.doc, [{ type: "paragraph", content: [{ type: "text", text: "By " }, { type: "field", attrs: { kind: "lastEditor" } }] }])
+    await waitFor(() => expect(screen.getByText("Rita")).toBeTruthy())
+    rerender(<DocEditor {...props} facts={{ lastEditor: "Tom" }} />)
+    await waitFor(() => expect(screen.getByText("Tom")).toBeTruthy())
+    expect(screen.queryByText("Rita")).toBeNull()
+  })
+})
+
 describe("document editor", () => {
   test("two clients see each other's text", async () => {
     const [a, b] = testRooms(2)
@@ -28,17 +42,20 @@ describe("document editor", () => {
     write(a!.doc, [para("Hello from A")])
     await waitFor(() => expect(screen.getAllByText("Hello from A")).toHaveLength(2))
   })
-  test("read-only: no toolbar and the text is not editable", () => {
+  test("read-only text is not editable and its only tool is Find", () => {
     const [room] = testRooms(1)
     render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly onSelection={vi.fn()} onMenu={vi.fn()} />)
-    expect(screen.queryByRole("toolbar")).toBeNull()
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Find"])
     expect(screen.getByRole("textbox").getAttribute("contenteditable")).toBe("false")
   })
-  test("editable: the toolbar is named and its tools are toggles", () => {
+  test("editable: the dock offers undo and redo, disabled while there is no history; read-only has a dock with Find alone", () => {
     const [room] = testRooms(1)
     render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
-    expect(screen.getByRole("toolbar")).toBeTruthy()
-    expect(screen.getByRole("button", { name: /bold|negrito/i }).getAttribute("aria-pressed")).toBe("false")
+    expect(screen.getByRole("toolbar", { name: /document tools|ferramentas do documento/i })).toBeTruthy()
+    expect((screen.getByRole("button", { name: /^undo$|^voltar$/i }) as HTMLButtonElement).disabled).toBe(true)
+    cleanup()
+    render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly onSelection={vi.fn()} onMenu={vi.fn()} />)
+    expect(within(screen.getByRole("toolbar")).getAllByRole("button")).toHaveLength(1)
   })
   test("module registers an Editor, menus and Diff", () => {
     expect(DocModule.Editor).toBe(DocEditor)
@@ -46,43 +63,13 @@ describe("document editor", () => {
   })
 })
 
-const mount = () => {
-  const [room] = testRooms(1)
-  render(<DocEditor artifact={artifactOf("document")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
-  return room!
-}
 const markdown = (doc: import("yjs").Doc) => writeMarkdown(fromTree(yXmlFragmentToProseMirrorRootNode(doc.getXmlFragment("default"), schema).toJSON() as PMNode))
 
 describe("rich tools", () => {
-  test("the toolbar offers underline, font, size, image and table", () => {
-    mount()
-    for (const name of [/underline|sublinhado/i, /^image|^imagem/i, /^table|^tabela/i, /font|fonte/i, /size|tamanho/i]) expect(screen.getAllByRole("button", { name }).length).toBeGreaterThan(0)
-  })
-  test("underline toggles", () => {
-    mount()
-    const button = screen.getByRole("button", { name: /underline|sublinhado/i })
-    fireEvent.click(button)
-    expect(button.getAttribute("aria-pressed")).toBe("true")
-  })
-  test("the table tool inserts an editable table that the snapshot writes as a GFM table", async () => {
-    const room = mount()
-    fireEvent.click(screen.getByRole("button", { name: /^table|^tabela/i }))
-    await waitFor(() => expect(document.querySelectorAll("th")).toHaveLength(3))
-    expect(document.querySelectorAll("td")).toHaveLength(6)
-    expect(markdown(room.doc)).toMatch(/^\| {2}\| {2}\| {2}\|\n\| --- \| --- \| --- \|\n/)
-  })
-  test("an image goes in by address; an unsafe address is refused", async () => {
-    const room = mount()
-    fireEvent.click(screen.getByRole("button", { name: /^image|^imagem/i }))
-    const field = screen.getByRole("textbox", { name: /image address|endereço da imagem/i })
-    fireEvent.change(field, { target: { value: "javascript:alert(1)" } })
-    fireEvent.submit(field.closest("form")!)
-    expect(screen.getByRole("alert")).toBeTruthy()
-    expect(document.querySelector("img[src]")).toBeNull()
-    fireEvent.change(field, { target: { value: "https://example.com/a.png" } })
-    fireEvent.submit(field.closest("form")!)
-    await waitFor(() => expect(document.querySelector("img[src]")?.getAttribute("src"), document.body.innerHTML.slice(-600)).toBe("https://example.com/a.png"))
-    expect(markdown(room.doc).trim()).toBe("![](https://example.com/a.png)")
+  test("an address is safe only when it is http(s), mailto or relative", () => {
+    expect([safeHref("https://a.b"), safeHref("mailto:a@b.c"), safeHref("/x"), safeHref("javascript:alert(1)"), safeHref("data:text/html,x")]).toEqual([true, true, true, false, false])
+    expect(["\tjavascript:alert(1)", "\n javascript:alert(1)", "java\tscript:alert(1)", "\u0001data:text/html,x", " JavaScript:x"].map(safeHref)).toEqual([false, false, false, false, false])
+    expect(["\thttps://a.b", "  /x"].map(safeHref)).toEqual([true, true])
   })
   test("a document with a table, an image and styled text shows them and writes them back", async () => {
     const [a] = testRooms(1)

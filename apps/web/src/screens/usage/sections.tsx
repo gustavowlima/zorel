@@ -2,8 +2,8 @@
 // most expensive replies. Every bar is the shared ProgressMeter.
 import type { ProviderAccount } from "@zorel/client"
 import { formatAge, formatPercent, t } from "@zorel/i18n"
-import { AgentFace, Button, ProgressMeter } from "@zorel/ui"
-import { ChevronRight } from "lucide-react"
+import { AgentFace, Button, ProgressMeter, cx } from "@zorel/ui"
+import { ChevronRight } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, valueOf, type AgentRow } from "./model"
 import { time } from "./format"
@@ -49,7 +49,7 @@ function AgentLine({ row, lookup, chosen, onPick }: { row: AgentRow; lookup: Loo
         {face}
         <span className="zr-usage-agent-name">
           <span className="zr-usage-strong">{row.label}</span>
-          <span className={`zr-usage-small${row.warn ? " zr-usage-warn" : " zr-usage-muted"}`}>{row.sub}</span>
+          <span className={cx("zr-usage-small", row.warn ? "zr-usage-warn" : "zr-usage-muted")}>{row.sub}</span>
         </span>
         <span className="zr-usage-agent-figure">
           <span className="zr-usage-semibold">{row.figure}</span>
@@ -118,13 +118,13 @@ function AccountLine({ account, now, narrow, onOpen }: { account: ProviderAccoun
     )
   return (
     <button type="button" className="zr-usage-account" aria-label={account.label} onClick={() => onOpen(account.id)}>
-      <span className={`zr-usage-account-name${narrow ? " zr-usage-grow" : ""}`}>
+      <span className={cx("zr-usage-account-name", narrow && "zr-usage-grow")}>
         <span className="zr-usage-medium">{account.label}</span>
         <span className="zr-usage-small zr-usage-muted">{account.identity ?? ""}</span>
       </span>
       {middle}
-      {head && <span className={`zr-usage-percent zr-usage-percent-${percentTone(head.pace.used, crosses)}`}>{formatPercent(head.pace.used)}</span>}
-      <ChevronRight size={14} aria-hidden className="zr-usage-chevron" />
+      {head && <span className={cx("zr-usage-percent", "zr-usage-percent-" + (percentTone(head.pace.used, crosses)))}>{formatPercent(head.pace.used)}</span>}
+      <ChevronRight size={16} aria-hidden className="zr-usage-chevron" />
     </button>
   )
 }

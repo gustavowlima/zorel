@@ -4,12 +4,13 @@
 // status changes (`refreshKey`) and every five seconds while the popover is open: nothing polls with it shut.
 import { engine } from "../../../engine"
 import { formatBytes, t, type MessageKey } from "@zorel/i18n"
-import { Button } from "@zorel/ui"
-import { Server } from "lucide-react"
+import { Button, buttonStyles } from "@zorel/ui"
+import { Server } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
 import { ofChat, type ChatProcess, type ProcessKind } from "./rules"
 import type { ProcessList } from "./types"
+import { Rows, STATIC_ROW, Text } from "./ui"
 
 const EVERY_MS = 5000
 
@@ -65,31 +66,31 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
   const key = (row: ChatProcess) => (row.stop.type === "server" ? `server-${row.stop.pid}` : row.stop.type === "terminal" ? `terminal-${row.stop.id}` : `session-${row.stop.key}`)
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <AriaButton className="zr-button zr-button-ghost zr-size-sm" aria-label={t("processes.inChat", { count: mine.rows.length })}>
-        <Server size={14} aria-hidden /> {mine.rows.length}
+      <AriaButton className={buttonStyles({ variant: "ghost", size: "sm" })} aria-label={t("processes.inChat", { count: mine.rows.length })}>
+        <Server size={16} aria-hidden /> {mine.rows.length}
       </AriaButton>
-      <Popover className="zr-popover pn-processes" placement="bottom end">
-        <Dialog className="pn-roster" aria-label={t("processes.title")}>
-          <div className="pn-head-line">
-            <strong className="pn-grow">{t("processes.inChat", { count: mine.rows.length })}</strong>
-            <span className="pn-muted">{usage(mine.cpu, mine.memory)}</span>
+      <Popover className="zr-popover" placement="bottom end">
+        <Dialog className="flex max-h-120 w-90 flex-col gap-0.5 overflow-y-auto outline-none" aria-label={t("processes.title")}>
+          <div className="flex items-baseline gap-2">
+            <strong className="min-w-0 flex-1">{t("processes.inChat", { count: mine.rows.length })}</strong>
+            <Text as="span">{usage(mine.cpu, mine.memory)}</Text>
           </div>
-          <ul className="pn-rows">
+          <Rows>
             {mine.rows.map((row) => {
               const agent = row.what.kind === "session" ? agentName(row.what.agentId) : ""
               const harness = row.what.kind === "session" ? providerName(row.what.provider) : ""
               const name = processTitle(row.what, agent, harness)
               return (
-                <li key={key(row)} className="pn-row-static" style={{ paddingLeft: row.nested ? 24 : undefined }}>
-                  <span className="pn-grow pn-truncate">{name}</span>
-                  <span className="pn-muted">{usage(row.cpu, row.memory)}</span>
+                <li key={key(row)} className={STATIC_ROW} style={{ paddingLeft: row.nested ? 24 : undefined }}>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <Text as="span">{usage(row.cpu, row.memory)}</Text>
                   <Button size="sm" variant="ghost" aria-label={`${stopLabel(row.what)}: ${name}`} onPress={() => void stop(row)}>
                     {stopLabel(row.what)}
                   </Button>
                 </li>
               )
             })}
-          </ul>
+          </Rows>
           <Button size="sm" variant="ghost" onPress={() => (setOpen(false), onSeeAll())}>
             {t("processes.seeAll")}
           </Button>

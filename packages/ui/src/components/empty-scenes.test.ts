@@ -10,7 +10,7 @@ const styles = read("../tokens.css") + read("../components.css")
 
 test("the thirteen scenes are all drawn", () => {
   expect(EMPTY_SCENES).toHaveLength(13)
-  for (const scene of EMPTY_SCENES) expect(sceneMarkup(scene).length).toBeGreaterThan(1000)
+  for (const scene of EMPTY_SCENES) expect(sceneMarkup(scene).length).toBeGreaterThan(150)
 })
 
 test("the markup is clean: no holes, no raw colours, every url(#x) has its id", () => {
@@ -31,6 +31,13 @@ test("a scene has no ids or filters, so two copies on one page never share one",
   expect(html).not.toContain("undefined")
 })
 
+test("a scene is clean: no hexagon background, no animation classes", () => {
+  for (const scene of EMPTY_SCENES) {
+    expect(sceneMarkup(scene)).not.toContain("<polygon")
+    expect(sceneMarkup(scene)).not.toContain("class=")
+  }
+})
+
 test("the markup is built once per scene", () => {
   expect(sceneMarkup("chat")).toBe(sceneMarkup("chat"))
 })
@@ -38,6 +45,6 @@ test("the markup is built once per scene", () => {
 test("every variable a scene uses is defined in the stylesheets", () => {
   const defined = new Set([...styles.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
   const used = new Set(EMPTY_SCENES.flatMap((scene) => [...sceneMarkup(scene).matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1])))
-  expect(used.size).toBeGreaterThan(10)
+  expect(used.size).toBeGreaterThan(5)
   for (const name of used) expect(defined.has(name)).toBe(true)
 })

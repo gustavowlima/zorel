@@ -5,11 +5,12 @@
 // is the one place in Settings that opens it; the sidebar's place picker opens it too (`AddServerDialog`).
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, SettingsGroup, SettingRow } from "@zorel/ui"
-import { Check, Plus } from "lucide-react"
+import { Check, Plus } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
 import { claimTarget, hostOf, mayPair, parseInvite, verdictLine, type Invite, type Verdict } from "./rules/invite"
 import { shell } from "./shell"
+import { Actions, Column, ErrorLine, Muted } from "./ui"
 
 interface AddServerDialogProps {
   onClose: () => void
@@ -20,6 +21,9 @@ interface AddServerDialogProps {
   /** The server is added and this computer is signed in to it. */
   onAdded?: (origin: string) => void
 }
+
+/** The invite check's line: red when refused, green when verified, quiet otherwise. */
+const lineTone = (bad: boolean, verified: boolean) => [[bad, "text-danger"], [verified, "text-success"], [true, "text-fg-muted"]].find(([on]) => on)![1] as string
 
 function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddServerDialogProps) {
   const [byHand, setByHand] = useState(address !== "")
@@ -81,16 +85,15 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
   const refused = !byHand && checked?.verdict !== undefined && !mayPair(checked.verdict)
   const hint = nameNeeded ? t("servers.nameHint") : byHand ? t("servers.codeHint") : t("servers.inviteHint")
   return (
-    <Dialog title={t("servers.addTitle")} isOpen onClose={onClose} width={560}>
+    <Dialog title={t("servers.addTitle")} isOpen onClose={onClose} size="lg">
       <form
-        className="zb-field-block"
-        style={{ gap: 12 }}
+        className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
-        <p className="zb-muted">{t("servers.addBody")}</p>
+        <Muted className="block">{t("servers.addBody")}</Muted>
         {byHand ? (
           <>
             <Field autoFocus={address === ""} label={t("servers.addressLabel")} placeholder={t("servers.placeholder")} value={typed} onChange={setTyped} />
@@ -100,17 +103,17 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
           <>
             <Field autoFocus label={t("servers.inviteLabel")} placeholder={t("servers.invitePlaceholder")} value={pasted} onChange={setPasted} />
             {line && (
-              <span className="zb-actions" style={{ color: line.bad ? "var(--color-danger)" : checked?.verdict === "verified" ? "var(--color-success)" : "var(--color-text-muted)" }} role={line.bad ? "alert" : "status"} data-testid="invite-line">
+              <Actions className={lineTone(line.bad, checked?.verdict === "verified")} role={line.bad ? "alert" : "status"} data-testid="invite-line">
                 {checked?.verdict === "verified" && <Check size={16} aria-hidden />}
                 {t(line.key, { host: line.host })}
-              </span>
+              </Actions>
             )}
           </>
         )}
         {nameNeeded && <Field autoFocus label={t("servers.nameLabel")} placeholder={t("servers.namePlaceholder")} value={name} onChange={setName} />}
-        <span className="zb-muted">{hint}</span>
-        {problem && <span className="zb-error" role="alert">{problem}</span>}
-        <div className="zb-actions">
+        <Muted>{hint}</Muted>
+        {problem && <ErrorLine>{problem}</ErrorLine>}
+        <Actions>
           <Button
             variant="ghost"
             size="sm"
@@ -122,7 +125,7 @@ function AddServerDialog({ onClose, address = "", invite = "", onAdded }: AddSer
           <span style={{ flex: 1 }} />
           <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" isDisabled={busy || refused} data-testid="add-server-connect">{busy ? t("servers.pairing") : t("servers.connect")}</Button>
-        </div>
+        </Actions>
       </form>
     </Dialog>
   )
@@ -135,7 +138,7 @@ export default function Places() {
   const invite = params.get("invite") ?? ""
   const [open, setOpen] = useState(invite !== "")
   return (
-    <div className="zb-section">
+    <Column>
       <SettingsGroup title={t("servers.title")}>
         <SettingRow
           title={t("servers.add")}
@@ -149,6 +152,6 @@ export default function Places() {
         />
       </SettingsGroup>
       {open && <AddServerDialog onClose={() => setOpen(false)} invite={invite} />}
-    </div>
+    </Column>
   )
 }

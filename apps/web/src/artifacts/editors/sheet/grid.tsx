@@ -2,16 +2,21 @@
 // canvas as big as the whole sheet, so the browser's own scrollbars, wheel and touch work; headers are `position: sticky`;
 // pointer selection, the fill handle and the context menu read positions as arithmetic (layout.ts), never from cell nodes.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react"
-import { CellEditor, CellRow, ColumnHeaders, Pane, RemoteLayer, RowHeaders, SelectionLayer, cellId } from "./grid-layers"
+import { CellEditor, CellRow, CommentLayer, ColumnHeaders, marksByPane, Pane, RemoteLayer, RowHeaders, SelectionLayer, cellId } from "./grid-layers"
 import { HEAD_H, HEAD_W, ROW_H, clampWidth, columnsOf, indexAt, scrollInto, windowOf } from "./layout"
 import { m } from "./messages"
 import type { Rect } from "./model"
+import type { Marker } from "./comment-anchors"
 import type { Remote } from "./presence"
 import { single, wholeCols, wholeRows, type Pos } from "./selection"
+import type { GridApi } from "./use-sheet-comments"
+import type { Finds } from "./find"
 import { clipboardEvent, editKeyDown, gridKeyDown } from "./use-grid-keys"
+import { ColumnFilter } from "./filter-menu"
 import type { Sheet, Target } from "./use-sheet"
 
-const FOOTER = 56
+const FOOTER = 56 // the "add rows" button and its air
+const DOCK_ROOM = 72 // scroll end kept clear for the floating dock (its height, its gap to the edge and some air)
 const FALLBACK = { w: 900, h: 600 } // before the first measure (and in a test without layout)
 
 type Drag = { kind: "cell" | "column" | "row"; anchor: Pos }
@@ -20,17 +25,28 @@ type Hit = { zone: "corner" | "column" | "row" | "cell"; r: number; c: number }
 export interface GridProps {
   readonly sheet: Sheet
   readonly remote: readonly Remote[]
+  /** The cells that hold a comment thread, and what a click on a mark does. The grid draws the ones on screen. */
+  readonly marks: readonly Marker[]
+  onMark(thread: string): void
+  /** The grid gives the comments a way to bring a cell into view and to take the keyboard back. */
+  readonly api: { current: GridApi | null }
   /** A right-click or the menu key: where, and on what. */
   onMenu(at: { x: number; y: number }, target: Target): void
+  /** The cells the find bar tints. */
+  readonly finds?: Finds | undefined
 }
 
-export function Grid({ sheet, remote, onMenu }: GridProps) {
+export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridProps) {
   const { model, tab, sel, rect, editing, readOnly } = sheet
   const [rows, colCount] = [tab.rows.length, tab.cols.length]
+  // `rows` is the sheet's real rows (selection, edits); `map.count` the rows on screen after the person's filters and sort.
+  const map = sheet.rows
+  const count = map.count
+  const [filterCol, setFilterCol] = useState<number | null>(null)
   const [widthDraft, setWidthDraft] = useState<{ c: number; w: number } | null>(null)
   const columns = useMemo(() => columnsOf(tab.cols, tab.widths, widthDraft), [tab, tab.cols, tab.widths, widthDraft, model.revision])
   // The panes that stay in view: at most every row / column but one, so something always scrolls.
-  const fr = Math.min(tab.freeze?.rows ?? 0, Math.max(0, rows - 1))
+  const fr = Math.min(tab.freeze?.rows ?? 0, Math.max(0, count - 1))
   const fc = Math.min(tab.freeze?.cols ?? 0, Math.max(0, colCount - 1))
   const frozenW = columns.x(fc)
   const frozenH = fr * ROW_H
@@ -62,19 +78,25 @@ export function Grid({ sheet, remote, onMenu }: GridProps) {
     })
   }, [])
 
-  const rowSpan = useMemo(() => windowOf(scroll.top, view.h - HEAD_H, ROW_H, rows), [scroll.top, view.h, rows])
+  const rowSpan = useMemo(() => windowOf(scroll.top, view.h - HEAD_H, ROW_H, count), [scroll.top, view.h, count])
   const colSpan = useMemo(() => columns.window(scroll.left, view.w - HEAD_W), [columns, scroll.left, view.w])
 
   const reveal = useCallback((p: Pos) => {
     const el = scroller.current
     if (!el) return
     // A cell in a frozen pane is always in view; any other must clear the pane that covers the edge.
-    const top = p.r < fr ? el.scrollTop : scrollInto(p.r * ROW_H, (p.r + 1) * ROW_H, el.scrollTop, el.clientHeight - HEAD_H || FALLBACK.h - HEAD_H, frozenH)
+    const d = map.of(p.r) >= 0 ? map.of(p.r) : map.nearest(p.r)
+    const top = d < fr ? el.scrollTop : scrollInto(d * ROW_H, (d + 1) * ROW_H, el.scrollTop, el.clientHeight - HEAD_H || FALLBACK.h - HEAD_H, frozenH)
     const left = p.c < fc ? el.scrollLeft : scrollInto(columns.x(p.c), columns.x(p.c + 1), el.scrollLeft, el.clientWidth - HEAD_W || FALLBACK.w - HEAD_W, frozenW)
     el.scrollTop = top
     el.scrollLeft = left
     setScroll({ top, left })
-  }, [columns, fr, fc, frozenH, frozenW])
+  }, [columns, map, fr, fc, frozenH, frozenW])
+
+  useEffect(() => {
+    api.current = { reveal, focus: () => grid.current?.focus({ preventScroll: true }) }
+    return () => void (api.current = null)
+  }, [api, reveal])
 
   // The grid has focus unless a cell is being typed into; when typing ends it gets focus back.
   const wasEditing = useRef(false)
@@ -92,8 +114,11 @@ export function Grid({ sheet, remote, onMenu }: GridProps) {
     // A frozen pane does not scroll: a pointer inside it reads positions from the top-left, the rest adds the scroll.
     const [px, py] = [x - HEAD_W, y - HEAD_H]
     const c = columns.at(px < frozenW ? px : px + el.scrollLeft)
-    const r = indexAt(py < frozenH ? py : py + el.scrollTop, ROW_H, rows)
-    return { zone: x < HEAD_W && y < HEAD_H ? "corner" : y < HEAD_H ? "column" : x < HEAD_W ? "row" : "cell", r, c }
+    const d = indexAt(py < frozenH ? py : py + el.scrollTop, ROW_H, count)
+    const zone = x < HEAD_W && y < HEAD_H ? "corner" : y < HEAD_H ? "column" : x < HEAD_W ? "row" : "cell"
+    if (d < 0 && (zone === "cell" || zone === "row")) return null // every row is filtered out: nothing to hit below the headers
+    const r = d < 0 ? 0 : map.at(d)
+    return { zone, r, c }
   }
 
   const dims = { rows, cols: colCount }
@@ -104,7 +129,7 @@ export function Grid({ sheet, remote, onMenu }: GridProps) {
   }
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest(".sheet-editor, .sheet-more")) return
+    if (e.button !== 0 || (e.target as HTMLElement).closest("[data-sheet-hook]")) return
     const hit = hitAt(e)
     if (!hit) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -158,7 +183,7 @@ export function Grid({ sheet, remote, onMenu }: GridProps) {
 
   const onDoubleClick = (e: React.MouseEvent) => {
     const hit = hitAt(e)
-    if (hit?.zone === "cell" && !(e.target as HTMLElement).closest(".sheet-editor")) sheet.startEdit()
+    if (hit?.zone === "cell" && !(e.target as HTMLElement).closest("[data-sheet-hook=editor]")) sheet.startEdit()
   }
 
   // The fill handle: drag from the corner of the selection; the preview grows along one axis, release repeats the cells.
@@ -193,49 +218,54 @@ export function Grid({ sheet, remote, onMenu }: GridProps) {
   const openMenuAtFocus = () => {
     const box = scroller.current?.getBoundingClientRect()
     if (!box) return
-    const [x, y] = [box.left + HEAD_W + columns.x(sel.focus.c + 1) - (sel.focus.c < fc ? 0 : scroll.left), box.top + HEAD_H + (sel.focus.r + 1) * ROW_H - (sel.focus.r < fr ? 0 : scroll.top)]
+    const d = Math.max(0, map.of(sel.focus.r))
+    const [x, y] = [box.left + HEAD_W + columns.x(sel.focus.c + 1) - (sel.focus.c < fc ? 0 : scroll.left), box.top + HEAD_H + (d + 1) * ROW_H - (d < fr ? 0 : scroll.top)]
     onMenu({ x: Math.min(x, box.right - 8), y: Math.min(y, box.bottom - 8) }, { kind: "cell" })
   }
 
-  const row = (r: number, start: number, end: number) => (
-    <CellRow key={r} model={model} tab={tab} r={r} cols={columns} start={start} end={end} width={columns.total} revision={model.revision} uid={uid} fr={fr} fc={fc} />
+  const row = (d: number, start: number, end: number) => (
+    <CellRow key={d} model={model} tab={tab} r={map.at(d)} d={d} cols={columns} start={start} end={end} width={columns.total} revision={model.revision} uid={uid} fr={fr} fc={fc} finds={finds} />
   )
   /** The rows [r0, r1) of columns [c0, c1) for a frozen pane; `skip` rows at the top belong to the pane above. */
   const pane = (r0: number, r1: number, c0: number, c1: number, skip = 0) =>
     Array.from({ length: Math.max(0, r1 - Math.max(r0, skip)) }, (_, i) => row(Math.max(r0, skip) + i, c0, c1))
+  // Comment marks follow their cell to its place on screen; one on a hidden row is not drawn.
+  const placed = useMemo(() => (map.changed ? marks.flatMap((k) => (map.of(k.r) >= 0 ? [{ ...k, r: map.of(k.r) }] : [])) : marks), [marks, map])
+  const layered = marksByPane(placed, fr, fc, rowSpan, colSpan)
   const rowsToDraw = Array.from({ length: rowSpan.end - rowSpan.start }, (_, i) => rowSpan.start + i)
   return (
     <div
       ref={grid}
-      className="sheet-grid"
+      className="relative min-h-0 flex-1 border-t border-border outline-none"
       role="grid"
       aria-label={m("grid")}
-      aria-rowcount={rows + 1}
+      aria-rowcount={count + 1}
       aria-colcount={colCount + 1}
       aria-readonly={readOnly || undefined}
       aria-multiselectable
       aria-activedescendant={editing ? undefined : cellId(uid, sel.focus.r, sel.focus.c)}
       tabIndex={0}
-      onKeyDown={(e) => gridKeyDown(e, { sheet, page, reveal, openMenu: openMenuAtFocus })}
+      onKeyDown={(e) => gridKeyDown(e, { sheet, page, reveal, openMenu: openMenuAtFocus, openFilter: (c) => (reveal({ r: sel.focus.r, c }), setFilterCol(c)) })}
       onCopy={(e) => clipboardEvent(e, sheet)}
       onCut={(e) => clipboardEvent(e, sheet)}
       onPaste={(e) => clipboardEvent(e, sheet)}
     >
-      <div ref={scroller} className="sheet-scroller" onScroll={onScroll} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onContextMenu={onContextMenu} onDoubleClick={onDoubleClick}>
-        <div className="sheet-canvas" style={{ width: HEAD_W + columns.total, height: HEAD_H + rows * ROW_H + (readOnly ? 0 : FOOTER) }}>
-          <ColumnHeaders span={colSpan} rect={rect} cols={columns} frozen={fc} resizable={!readOnly} onResize={startResize} onReset={(c) => sheet.setWidth(c, null)} />
-          <RowHeaders span={rowSpan} rect={rect} rows={rows} frozen={fr} />
-          <div className="sheet-body" style={{ left: HEAD_W, top: HEAD_H, width: columns.total, height: rows * ROW_H }}>
-            {fr > 0 && <Pane edge="rows" top={HEAD_H}>{pane(0, fr, Math.max(colSpan.start, fc), colSpan.end)}</Pane>}
-            {fc > 0 && <Pane edge="cols" left={HEAD_W}>{pane(rowSpan.start, rowSpan.end, 0, fc, fr)}</Pane>}
-            {fr > 0 && fc > 0 && <Pane edge="corner" top={HEAD_H} left={HEAD_W}>{pane(0, fr, 0, fc)}</Pane>}
+      <div ref={scroller} data-part="scroller" className="absolute inset-0 overflow-auto overscroll-contain" onScroll={onScroll} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onContextMenu={onContextMenu} onDoubleClick={onDoubleClick}>
+        <div className="relative" style={{ width: HEAD_W + columns.total, height: HEAD_H + count * ROW_H + (readOnly ? 0 : FOOTER + DOCK_ROOM) }}>
+          <ColumnHeaders span={colSpan} rect={rect} cols={columns} frozen={fc} resizable={!readOnly} onResize={startResize} onReset={(c) => sheet.setWidth(c, null)} filter={(c) => <ColumnFilter sheet={sheet} c={c} open={filterCol === c} onOpenChange={(open) => setFilterCol(open ? c : null)} />} />
+          <RowHeaders span={rowSpan} rect={rect} rows={map} frozen={fr} />
+          <div className="absolute z-1" style={{ left: HEAD_W, top: HEAD_H, width: columns.total, height: count * ROW_H }}>
+            {fr > 0 && <Pane edge="rows" top={HEAD_H}>{pane(0, fr, Math.max(colSpan.start, fc), colSpan.end)}<CommentLayer marks={layered.rows} cols={columns} onOpen={onMark} /></Pane>}
+            {fc > 0 && <Pane edge="cols" left={HEAD_W}>{pane(rowSpan.start, rowSpan.end, 0, fc, fr)}<CommentLayer marks={layered.cols} cols={columns} onOpen={onMark} /></Pane>}
+            {fr > 0 && fc > 0 && <Pane edge="corner" top={HEAD_H} left={HEAD_W}>{pane(0, fr, 0, fc)}<CommentLayer marks={layered.corner} cols={columns} onOpen={onMark} /></Pane>}
             {rowsToDraw.filter((r) => r >= fr).map((r) => row(r, Math.max(colSpan.start, fc), colSpan.end))}
-            <RemoteLayer remote={remote} cols={columns} />
-            <SelectionLayer cols={columns} rect={rect} focus={sel.focus} fillTo={fillTo} canFill={!readOnly && !editing} onFillStart={startFill} />
-            {editing && <CellEditor at={sel.focus} cols={columns} editing={editing} onChange={sheet.setDraft} onKey={(e) => editKeyDown(e, sheet, () => grid.current?.focus({ preventScroll: true }))} grab={(el) => el.focus({ preventScroll: true })} />}
+            <CommentLayer marks={layered.body} cols={columns} onOpen={onMark} />
+            <RemoteLayer remote={remote} cols={columns} rows={map} />
+            <SelectionLayer cols={columns} boxes={map.boxes(rect)} focus={map.of(sel.focus.r) >= 0 ? { r: map.of(sel.focus.r), c: sel.focus.c } : null} fillTo={fillTo} canFill={!readOnly && !editing && !map.changed} onFillStart={startFill} />
+            {editing && <CellEditor at={{ r: Math.max(0, map.of(sel.focus.r)), c: sel.focus.c }} cols={columns} editing={editing} onChange={sheet.setDraft} onKey={(e) => editKeyDown(e, sheet, () => grid.current?.focus({ preventScroll: true }))} grab={(el) => el.focus({ preventScroll: true })} />}
           </div>
           {!readOnly && (
-            <button type="button" className="sheet-more" style={{ left: HEAD_W, top: HEAD_H + rows * ROW_H + 12 }} onClick={sheet.growRows}>
+            <button type="button" data-sheet-hook="more" className="absolute h-(--control-h-sm) cursor-default rounded-item bg-control px-3 text-small text-fg-secondary hover:bg-(--color-bg-control-hover)" style={{ left: HEAD_W, top: HEAD_H + count * ROW_H + 12 }} onClick={sheet.growRows}>
               {m("addRows")}
             </button>
           )}

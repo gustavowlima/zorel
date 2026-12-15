@@ -2,7 +2,7 @@
 // lines by model or by agent (with an agent chosen, its own days by model), today named on the axis. Narrow, they stack.
 import type { Agent } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, t } from "@zorel/i18n"
-import { Chart, Segmented } from "@zorel/ui"
+import { Chart, Segmented, cx } from "@zorel/ui"
 import { type Lookup, contextLine, daysChart, showMetric, showOrUnpriced, valueOf, type Metric } from "./model"
 import { knownCost, tokensOf, type Range , type UsageRow } from "./rules"
 
@@ -43,7 +43,7 @@ export function Hero({ rows, since, now, range, metric, split, agent, lookup, na
     </div>
   )
   return (
-    <section className={`zr-usage-hero zr-card${narrow ? " zr-usage-stack" : ""}`} aria-label={t("usage.totals")}>
+    <section className={cx("zr-usage-hero", "zr-card", narrow && "zr-usage-stack")} aria-label={t("usage.totals")}>
       <div className="zr-usage-summary">
         <div>
           <div className="zr-usage-small">{`${rangeName(range)} · ${unit}`}</div>

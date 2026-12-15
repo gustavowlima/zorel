@@ -2,12 +2,13 @@
 // JSON checked by the same rules (apps/desktop fields.rs args_form, arg_field, args_as_json).
 import { Button, Field, Segmented, Select, Switch } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Link2, Unlink } from "lucide-react"
+import { Link, Unlink } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../../../engine"
 import { title } from "./kinds"
 import { refOf, type Node } from "./model"
 import { argProblems, completions, fieldHint, fieldProblemOf, listToolFor, pathsFromSample, pathsFromSchema, problemText, said, spotAt, type ArgProblem } from "./rules"
+import { Heading, Problem, Stack } from "../parts"
 import { Hint } from "./tool-picker"
 import type { FlowEditorState, Tested } from "./use-flow-editor"
 
@@ -64,9 +65,9 @@ export function ArgsForm(p: ArgsProps) {
   const required = schema.required ?? []
   if (omit && schema.properties) delete schema.properties[omit]
   return (
-    <div className="rt-stack">
-      <div className="rt-row-between">
-        <h4 className="rt-heading">{t("flows.form.args")}</h4>
+    <Stack>
+      <div className="flex items-center justify-between gap-3">
+        <Heading as="h4" className="mb-0">{t("flows.form.args")}</Heading>
         <Segmented label={t("flows.form.mode")} options={[{ id: "form", label: t("flows.form.asForm") }, { id: "json", label: "JSON" }]} value={ed.argsJson ? "json" : "form"} onChange={(m) => ed.setArgsJson(m === "json")} />
       </div>
       {ed.argsJson ? (
@@ -74,7 +75,7 @@ export function ArgsForm(p: ArgsProps) {
       ) : (
         props.map(([name, prop]) => <ArgField key={`${p.id}:${name}`} {...p} name={name} prop={prop} required={required.includes(name)} />)
       )}
-    </div>
+    </Stack>
   )
 }
 
@@ -100,13 +101,13 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
     } catch { /* not an object yet: only the message under it changes */ }
   }
   return (
-    <div className="rt-stack">
+    <Stack>
       <label className="zr-field">
         <span className="zr-field-label">{t("flows.form.json")}</span>
         <textarea
           ref={area}
           id={`${id}-json`}
-          className="zr-input zr-textarea rt-mono"
+          className="zr-input zr-textarea font-[family-name:ui-monospace,monospace]"
           value={raw}
           spellCheck={false}
           aria-invalid={broken || problems.length > 0}
@@ -116,9 +117,9 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
         />
         <span className="zr-field-hint">{t("flows.form.jsonHint")}</span>
       </label>
-      {hint && <p className="rt-hint">{hint}</p>}
+      {hint && <Hint>{hint}</Hint>}
       {options.length > 0 && (
-        <div className="rt-chips" role="group" aria-label={t("flows.form.json")}>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("flows.form.json")}>
           {options.map((o) => (
             <Button key={o.label} variant="secondary" size="sm" onPress={() => {
               const at = area.current?.selectionStart ?? raw.length
@@ -127,8 +128,8 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
           ))}
         </div>
       )}
-      {broken ? <p className="rt-danger">{t("flows.form.badJson")}</p> : problems.map((pr, i) => <p key={i} className="rt-danger">{problemText(pr)}</p>)}
-    </div>
+      {broken ? <Problem>{t("flows.form.badJson")}</Problem> : problems.map((pr, i) => <Problem key={i}>{problemText(pr)}</Problem>)}
+    </Stack>
   )
 }
 
@@ -147,17 +148,17 @@ function ArgField({ ed, id, serverId, args, onArgs, sources, name, prop, require
   const linked = reference !== undefined
   const link = sources.length > 0 && (
     <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={linked ? t("flows.form.typeValue") : t("flows.form.fromStep")} onPress={() => set(linked ? undefined : { $from: sources.at(-1)!.id })}>
-      {linked ? <Unlink size={14} aria-hidden /> : <Link2 size={14} aria-hidden />}
+      {linked ? <Unlink size={16} aria-hidden /> : <Link size={16} aria-hidden />}
     </Button>
   )
   let control: React.ReactNode
   if (reference) {
     const source = sources.find((s) => s.id === reference.from)
     control = (
-      <div className="rt-stack">
+      <Stack>
         <Select label={t("flows.form.fromStep")} options={sources.map((s) => ({ id: s.id, label: title(s) }))} value={reference.from} onChange={(v) => set({ $from: v })} />
         {source && (source.kind === "trigger" || source.kind === "tool") && <PathPick ed={ed} source={source} serverId={serverId} path={reference.path} onPath={(path) => set({ $from: reference.from, ...(path ? { path } : {}) })} test={ed.tests[source.id]} />}
-      </div>
+      </Stack>
     )
   } else if (lister) {
     control = <ByName ed={ed} serverId={serverId} tool={lister} label={label} value={plainText(value)} onValue={(v) => set(v === "" ? undefined : v)} />
@@ -181,12 +182,12 @@ function ArgField({ ed, id, serverId, args, onArgs, sources, name, prop, require
     )
   }
   return (
-    <div className="rt-arg" data-arg={`${id}:${name}`}>
-      {(linked || lister || kind === "toggle" || kind === "choice") && <div className="rt-row-between"><span className="rt-muted">{label}</span>{link}</div>}
-      {!(linked || lister || kind === "toggle" || kind === "choice") && link && <div className="rt-arg-link">{link}</div>}
+    <div className="flex flex-col gap-1.5" data-arg={`${id}:${name}`}>
+      {(linked || lister || kind === "toggle" || kind === "choice") && <div className="flex items-center justify-between gap-3"><span className="text-fg-muted">{label}</span>{link}</div>}
+      {!(linked || lister || kind === "toggle" || kind === "choice") && link && <div className="flex justify-end">{link}</div>}
       {control}
-      {problem && <p className="rt-danger rt-small">{said(problem)}</p>}
-      {typeof prop.description === "string" && <p className="rt-hint">{prop.description.slice(0, 200)}</p>}
+      {problem && <Problem className="text-small">{said(problem)}</Problem>}
+      {typeof prop.description === "string" && <Hint>{prop.description.slice(0, 200)}</Hint>}
     </div>
   )
 }
@@ -204,7 +205,7 @@ function PathPick({ ed, source, serverId, path, onPath, test }: { ed: FlowEditor
       <Field label={t("flows.form.path")} value={path ?? ""} placeholder={t("flows.form.pathHint")} onChange={onPath} />
       <datalist id={list}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       {suggestions.length > 0 && (
-        <div className="rt-chips" role="group" aria-label={t("flows.form.path")}>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("flows.form.path")}>
           {suggestions.slice(0, 12).map((s) => <Button key={s} variant={s === path ? "primary" : "secondary"} size="sm" onPress={() => onPath(s)}>{s}</Button>)}
         </div>
       )}

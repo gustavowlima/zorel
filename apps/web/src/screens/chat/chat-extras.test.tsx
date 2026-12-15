@@ -98,16 +98,16 @@ test("in a shared channel another person's message has their byline and initials
   expect(screen.getByText("AS")).toBeTruthy()
   // mine: a bubble with its copy button, no byline of my own
   expect(screen.queryByText("Rui Alves")).toBeNull()
-  expect(screen.getByText("From me").closest(".chat-bubble")).toBeTruthy()
-  expect(screen.getByText("From Ana").closest(".chat-bubble")).toBeNull()
+  expect(screen.getByText("From me").closest("[data-bubble]")).toBeTruthy()
+  expect(screen.getByText("From Ana").closest("[data-bubble]")).toBeNull()
 })
 
 test("on a local engine (no team) every message is a bubble and no person shows", async () => {
   await open()
   await push(snapshot([message("m1", { text: "Mine", authorPersonId: "u1" })]))
   await screen.findByText("Mine")
-  expect(screen.getByText("Mine").closest(".chat-bubble")).toBeTruthy()
-  expect(document.querySelector(".chat-avatar")).toBeNull()
+  expect(screen.getByText("Mine").closest("[data-bubble]")).toBeTruthy()
+  expect(document.querySelector("[data-avatar]")).toBeNull()
 })
 
 // ---------- an agent's proposal of new agents (any agent, spec 042) ----------

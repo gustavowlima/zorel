@@ -1,8 +1,12 @@
-import type { LucideIcon } from "lucide-react"
+import type { ZIcon } from "@zorel/icons"
 import { useEffect, useRef, type ReactNode } from "react"
+import { Button as AriaButton, type PressEvent } from "react-aria-components"
+import { ScrollRow } from "./scroll-row.tsx"
+import { Tooltip } from "./tooltip.tsx"
+import { cx } from "../cx.ts"
 
 /** A row of tool buttons with one tab stop: Left and Right (Home, End) move focus between them. */
-export function Toolbar({ label, children }: { label: string; children: ReactNode }) {
+export function Toolbar({ label, children, scrollLabels, className }: { label: string; children: ReactNode; className?: string; /** Set: the row never wraps, it scrolls sideways with arrows named like this. */ scrollLabels?: { back: string; forward: string } }) {
   const bar = useRef<HTMLDivElement>(null)
   const tools = () => [...(bar.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])]
   // Roving tab stop: exactly one tool is tabbable (the focused one, else the first).
@@ -24,43 +28,42 @@ export function Toolbar({ label, children }: { label: string; children: ReactNod
     rove(all[next])
     all[next]?.focus()
   }
-  return (
-    <div ref={bar} role="toolbar" aria-label={label} aria-orientation="horizontal" className="zr-toolbar" onKeyDown={move} onFocus={(event) => event.target instanceof HTMLElement && event.target.tagName === "BUTTON" && rove(event.target)}>
+  const row = (
+    <div ref={bar} role="toolbar" aria-label={label} aria-orientation="horizontal" className={cx("zr-toolbar flex flex-wrap items-center gap-0.5 p-1", scrollLabels && "flex-none flex-nowrap", className)} onKeyDown={move} onFocus={(event) => event.target instanceof HTMLElement && event.target.tagName === "BUTTON" && rove(event.target)}>
       {children}
     </div>
   )
+  return scrollLabels ? <ScrollRow labels={scrollLabels}>{row}</ScrollRow> : row
 }
 
 export interface ToolButtonProps {
-  icon?: LucideIcon
+  icon?: ZIcon
   /** Names the tool for assistive tech (and is the tooltip). */
   label: string
   /** Text shown beside or instead of the icon (a font name, a size). */
   text?: string
+  /** The keys that run it, shown after the label in the tooltip ("Negrito ⌘B"). */
+  shortcut?: string
   /** A toggle tool (bold, a list): its state is exposed as `aria-pressed`. */
   pressed?: boolean
   disabled?: boolean
-  onPress: () => void
+  /** An extra class (a handle's grab cursor). */
+  className?: string
+  onPress: (event: PressEvent) => void
 }
 
-export function ToolButton({ icon: Icon, label, text, pressed, disabled, onPress }: ToolButtonProps) {
+/** One tool of a toolbar. The label is its accessible name and its tooltip (the app's own Tooltip), with the shortcut when it has one. */
+export function ToolButton({ icon: Icon, label, text, shortcut, pressed, disabled, className, onPress }: ToolButtonProps) {
   return (
-    <button
-      type="button"
-      className="zr-tool"
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onPress}
-    >
-      {Icon && <Icon size={16} strokeWidth={1.6} aria-hidden />}
-      {text && <span>{text}</span>}
-    </button>
+    <Tooltip text={shortcut ? <>{label} <span className="zr-tooltip-keys ml-1 text-fg-muted">{shortcut}</span></> : label}>
+      <AriaButton className={cx("zr-tool inline-flex h-(--control-h-sm) min-w-(--control-h-sm) cursor-default items-center justify-center gap-1.5 rounded-item border-0 bg-transparent px-2 text-small text-fg-secondary outline-none transition-colors duration-(--dur-fast) [font-family:inherit] data-[hovered]:not-data-[disabled]:bg-hover aria-pressed:bg-accent-soft aria-pressed:text-accent-text data-[disabled]:opacity-40 motion-reduce:transition-none", className)} aria-label={label} aria-pressed={pressed} isDisabled={disabled} preventFocusOnPress onPress={onPress}>
+        {Icon && <Icon size={16} strokeWidth={1.6} aria-hidden />}
+        {text && <span>{text}</span>}
+      </AriaButton>
+    </Tooltip>
   )
 }
 
-export function ToolSeparator() {
-  return <span role="separator" aria-orientation="vertical" className="zr-tool-sep" />
+export function ToolSeparator({ className }: { className?: string }) {
+  return <span role="separator" aria-orientation="vertical" className={cx("zr-tool-sep mx-1 h-4.5 w-px bg-border", className)} />
 }

@@ -4,6 +4,7 @@ import { t } from "@zorel/i18n"
 import { Switch } from "@zorel/ui"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine"
+import { Block, ErrorText, Muted, NameSub, Rows, Row } from "./parts"
 import type { Project, Team } from "./types"
 
 interface Loaded {
@@ -40,26 +41,25 @@ export function People({ project }: { project: Project }) {
     await load()
   }
   return (
-    <section className="zr-projects-block">
-      <h2 className="zr-projects-heading">{t("project.people")}</h2>
-      <p className="zr-projects-muted">{t("project.peopleHint")}</p>
-      <div className="zr-card zr-projects-rows">
+    <Block title={t("project.people")}>
+      <Muted>{t("project.peopleHint")}</Muted>
+      <Rows>
         {loaded.team.members.map((member) => (
-          <div key={member.userId} className="zr-projects-person">
-            <span className="zr-projects-grow"><span className="zr-projects-strong">{member.name}</span><br /><span className="zr-projects-muted">{t(`people.roles.${member.role}` as "people.roles.member")}</span></span>
+          <Row key={member.userId}>
+            <NameSub name={member.name} sub={t(`people.roles.${member.role}` as "people.roles.member")} />
             {member.role !== "member" ? (
-              <span className="zr-projects-muted">{t("project.seesAll")}</span>
+              <span className="text-fg-muted">{t("project.seesAll")}</span>
             ) : admin ? (
               <Switch isSelected={loaded.members.includes(member.userId)} onChange={(on) => void setMember(member.userId, on)} aria-label={member.name}>{""}</Switch>
             ) : (
-              <span className="zr-projects-muted">{loaded.members.includes(member.userId) ? t("project.inProject") : t("project.notInProject")}</span>
+              <span className="text-fg-muted">{loaded.members.includes(member.userId) ? t("project.inProject") : t("project.notInProject")}</span>
             )}
-          </div>
+          </Row>
         ))}
-      </div>
-      <div className="zr-card zr-projects-rows">
-        <div className="zr-projects-person">
-          <span className="zr-projects-grow"><span className="zr-projects-strong">{t("project.sharedBrowser")}</span><br /><span className="zr-projects-muted">{t("project.sharedBrowserHint")}</span></span>
+      </Rows>
+      <Rows>
+        <Row>
+          <NameSub name={t("project.sharedBrowser")} sub={t("project.sharedBrowserHint")} />
           {admin ? (
             <Switch
               isSelected={project.sharedBrowser}
@@ -67,11 +67,11 @@ export function People({ project }: { project: Project }) {
               aria-label={t("project.sharedBrowserOn")}
             >{""}</Switch>
           ) : (
-            <span className="zr-projects-muted">{project.sharedBrowser ? t("project.sharedYes") : t("project.sharedNo")}</span>
+            <span className="text-fg-muted">{project.sharedBrowser ? t("project.sharedYes") : t("project.sharedNo")}</span>
           )}
-        </div>
-      </div>
-      {error && <p className="zr-projects-error" role="alert">{t("knowledge.saveFailed")}</p>}
-    </section>
+        </Row>
+      </Rows>
+      {error && <ErrorText>{t("knowledge.saveFailed")}</ErrorText>}
+    </Block>
   )
 }

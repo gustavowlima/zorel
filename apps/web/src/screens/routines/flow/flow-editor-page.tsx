@@ -1,9 +1,9 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, Field, Page, Segmented, Select, Skeleton } from "@zorel/ui"
+import { Button, Dialog, Field, Page, Segmented, Select, Skeleton, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ArrowLeft, CircleAlert, Clock, Settings } from "lucide-react"
+import { ArrowLeft, ErrorIcon, Clock, Sliders } from "@zorel/icons"
 import { useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
@@ -16,6 +16,10 @@ import { StepList } from "./step-list"
 import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
 import { newAgentHref } from "../../agents/new-agent/new-agent-host"
+import { BACK_LINK, Empty, PageHeader, RoutinePage, Stack, Surface } from "../parts"
+
+/** A notice under the header: what was restored, or what the engine refused. */
+const NOTICE = "flex items-center gap-3 bg-control px-6 py-2"
 
 const VIEW = "zorel.routines.stepsFlow"
 const stored = (): boolean => read(VIEW) === "1"
@@ -46,15 +50,15 @@ function DraftCard({ ed, fixed }: { ed: FlowEditorState; fixed: boolean }) {
   const { state } = useAround()
   const agents = state.kind === "ready" ? state.data.agents.filter((a) => a.archivedAt === null && !a.builtin) : []
   return (
-    <div className="rt-card rt-stack rt-draft">
+    <Surface as={Stack} className="p-4">
       <Field label={t("routines.name")} placeholder={t("routines.namePlaceholder")} value={ed.name} onChange={ed.setName} autoFocus />
       {!fixed && (
-        <div className="rt-stack">
+        <Stack>
           <span className="zr-field-label">{t("routines.agent")}</span>
           <Select label={t("routines.agent")} options={agents.map((a) => ({ id: a.id, label: a.name }))} value={ed.agent || null} onChange={ed.setAgent} />
-        </div>
+        </Stack>
       )}
-    </div>
+    </Surface>
   )
 }
 
@@ -80,13 +84,13 @@ export function FlowEditorPage() {
   useShortcut("submit", () => void create(), { enabled: ed.isNew })
   const keycap = useShortcutLabel()
   const pickView = (v: string) => { setFlowView(v === "flow"); write(VIEW, v === "flow" ? "1" : "0") }
-  const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.back")}</Link>
+  const back = <Link className={BACK_LINK} to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.back")}</Link>
 
-  if (!around && state.kind !== "failed") return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
-  if (ed.loadFailed || state.kind === "failed") return <section className="rt-page">{back}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
-  if (ed.isNew && around && around.agents.every((a) => a.archivedAt !== null || a.builtin)) return <section className="rt-page">{back}<div className="rt-empty"><h2>{t("routines.noAgents")}</h2><p className="rt-muted">{t("routines.emptyHint")}</p><Button variant="primary" size="sm" onPress={() => go(newAgentHref())}>{t("nav.newAgent")}</Button></div></section>
+  if (!around && state.kind !== "failed") return <RoutinePage>{back}<Skeleton rows={4} label={t("common.loading")} /></RoutinePage>
+  if (ed.loadFailed || state.kind === "failed") return <RoutinePage>{back}<Empty role="alert"><h2>{t("notFound.title")}</h2></Empty></RoutinePage>
+  if (ed.isNew && around && around.agents.every((a) => a.archivedAt !== null || a.builtin)) return <RoutinePage>{back}<Empty><h2>{t("routines.noAgents")}</h2><p className="text-fg-muted">{t("routines.emptyHint")}</p><Button variant="primary" size="sm" onPress={() => go(newAgentHref())}>{t("nav.newAgent")}</Button></Empty></RoutinePage>
   const g = ed.graph
-  if (!g) return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
+  if (!g) return <RoutinePage>{back}<Skeleton rows={4} label={t("common.loading")} /></RoutinePage>
 
   const routine = around?.routines.find((r) => r.id === id)
   const problem = ed.blocked
@@ -97,12 +101,12 @@ export function FlowEditorPage() {
   const summary = [trig ? detail(trig, ed.servers) : "", ed.delivery?.connectors.length ? t("newRoutine.summary.posts", { tools: ed.delivery.connectors.map((c) => c.tool).join(", ") }) : ""].filter(Boolean).join(" ")
 
   return (
-    <section className="rt-page rt-editor">
-      <header className="rt-header">
+    <RoutinePage className="gap-0 overflow-hidden p-0">
+      <PageHeader className="px-6 py-4">
         {back}
-        <h1>{ed.isNew ? t("routines.new") : routine?.name ?? t("flows.title")}</h1>
+        <PageHeader.Title>{ed.isNew ? t("routines.new") : routine?.name ?? t("flows.title")}</PageHeader.Title>
         <Segmented label={t("flows.canvas.view")} options={[{ id: "list", label: t("flows.canvas.list") }, { id: "flow", label: t("flows.canvas.flow") }]} value={flowView ? "flow" : "list"} onChange={pickView} />
-        {flowView && <Button variant="secondary" size="sm" onPress={() => setSettings(true)}><Settings size={14} aria-hidden /> {t("flows.settings")}</Button>}
+        {flowView && <Button variant="secondary" size="sm" onPress={() => setSettings(true)}><Sliders size={16} aria-hidden /> {t("flows.settings")}</Button>}
         {ed.isNew ? (
           <>
             <Button variant="ghost" size="sm" onPress={() => go("/routines")}>{t("common.cancel")}</Button>
@@ -110,27 +114,27 @@ export function FlowEditorPage() {
           </>
         ) : (
           <>
-            <span className="rt-muted" role="status">{status}</span>
+            <span className="text-fg-muted" role="status">{status}</span>
             {ed.dirty && <Button variant="ghost" size="sm" onPress={ed.discard}>{t("flows.discard")}</Button>}
             <Button variant="primary" size="sm" isDisabled={problem} onPress={() => void ed.save()}>{t("common.save")}</Button>
           </>
         )}
-      </header>
+      </PageHeader>
       {ed.restored && (
-        <div className="rt-notice" role="status">
-          <span>{ed.isNew ? t("newRoutine.restored") : t("flows.restored")}</span>
+        <div className={NOTICE} role="status">
+          <span className="flex-1">{ed.isNew ? t("newRoutine.restored") : t("flows.restored")}</span>
           <Button variant="secondary" size="sm" onPress={ed.isNew ? ed.startOver : ed.discard}>{ed.isNew ? t("newRoutine.startOver") : t("flows.discard")}</Button>
         </div>
       )}
       {ed.failure && !ed.failure.node && (
-        <div className="rt-notice rt-notice-warn" role="alert">
-          <span>{ed.failure.message}</span>
+        <div className={cx(NOTICE, "bg-wait-soft text-warning")} role="alert">
+          <span className="flex-1">{ed.failure.message}</span>
           {ed.failure.conflict && <Button variant="secondary" size="sm" onPress={ed.reload}>{t("flows.reload")}</Button>}
         </div>
       )}
-      <div className="rt-editor-body">
+      <div className="min-h-0 flex-1 overflow-auto">
         {flowView ? <CanvasView ed={ed} g={g} /> : (
-          <Page className="rt-column">
+          <Page className="gap-4">
             {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} />}
             <StepList ed={ed} g={g} />
             <DeliveryCard ed={ed} />
@@ -138,21 +142,21 @@ export function FlowEditorPage() {
         )}
       </div>
       {ed.isNew && (
-        <footer className="rt-foot">
+        <footer className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
           {ed.todo && touched ? (
-            <button type="button" className="rt-todo" onClick={() => ed.todo?.kind === "step" && ed.setOpen(ed.todo.node)}>
-              <CircleAlert size={14} aria-hidden /> {todoText(ed, ed.todo)}
+            <button type="button" className="inline-flex items-center gap-2 border-0 bg-transparent text-warning [font:inherit]" onClick={() => ed.todo?.kind === "step" && ed.setOpen(ed.todo.node)}>
+              <ErrorIcon size={16} aria-hidden /> {todoText(ed, ed.todo)}
             </button>
-          ) : <span className="rt-muted"><Clock size={14} aria-hidden /> {summary}</span>}
-          {ready && <span className="rt-dim">{keycap("submit")}</span>}
+          ) : <span className="text-fg-muted"><Clock size={16} aria-hidden /> {summary}</span>}
+          {ready && <span className="text-fg-dim">{keycap("submit")}</span>}
         </footer>
       )}
-      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)} width={640}>
+      <Dialog title={t("flows.settings")} isOpen={settings} onClose={() => setSettings(false)} size="lg">
         {ed.isNew && <DraftCard ed={ed} fixed={query.get("agent") !== null} />}
         <DeliveryCard ed={ed} />
-        <div className="rt-row-end"><Button variant="secondary" onPress={() => setSettings(false)}>{t("common.close")}</Button></div>
+        <div className="flex justify-end gap-2"><Button variant="secondary" onPress={() => setSettings(false)}>{t("common.close")}</Button></div>
       </Dialog>
-    </section>
+    </RoutinePage>
   )
 }
 

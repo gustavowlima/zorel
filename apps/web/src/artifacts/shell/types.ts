@@ -44,6 +44,23 @@ export interface MenuRequest {
   onClose?(): void
 }
 
+/** What the shell knows about the artifact that an editor may write into the text (a snapshot, never a live field). */
+export interface ArtifactFacts {
+  readonly creator?: string | undefined
+  readonly lastEditor?: string | undefined
+  readonly createdAt?: number | undefined
+  readonly updatedAt?: number | undefined
+}
+
+/** Where a deep link (`#/artifacts/<id>?item=...`) points inside the artifact; each editor reads the fields it knows and ignores the rest. */
+export interface EditorFocus {
+  readonly page?: string | undefined
+  readonly block?: string | undefined
+  readonly section?: string | undefined
+  readonly frame?: string | undefined
+  readonly item?: string | undefined
+}
+
 export interface EditorProps {
   readonly artifact: ArtifactMeta
   /** null: read-only (a viewer, an old version, no edit access). */
@@ -51,8 +68,17 @@ export interface EditorProps {
   readonly readOnly: boolean
   /** What "Pedir ao agente" and the chat panel send to the turn. */
   onSelection(ctx: SelectionContext | null): void
+  /** The editor offers undo and redo to the shell (null: none, e.g. read-only). */
+  /** The person chose "ask the agent" in an editor's own control (a floating bar): the shell opens the Conversa panel. */
+  onAsk?: ((mode: "open" | "toggle") => void) | undefined
+  /** The Conversa panel is open (the "Pedir ao agente" buttons show pressed). */
+  readonly chatOpen?: boolean | undefined
+  /** Creator, last editor and dates, for the editors that insert them as text (the document's "/" menu). */
+  readonly facts?: ArtifactFacts | undefined
   /** Opens a context menu; the shell draws it, so every editor's menus look and behave the same. */
   onMenu(request: MenuRequest): void
+  /** Where the route asked to land on arrival (board: `item`/`frame`; doc: hook point for `page`/`block`/`section`). */
+  readonly focus?: EditorFocus | undefined
 }
 
 /** A saved version, as the version drawer hands it to an editor's Diff. */
@@ -73,4 +99,6 @@ export interface EditorModule {
   /** Context menus by target, as data. */
   menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>>
   Diff: ComponentType<{ from: Snapshot; to: Snapshot }>
+  /** An old version's saved bytes as a local room, so the shell shows it in this same editor, read-only; null when the bytes are not readable. Absent: the viewers show it. */
+  roomOfSnapshot?: (bytes: Uint8Array) => LiveRoom | null
 }

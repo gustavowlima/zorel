@@ -2,7 +2,8 @@
 // and its loading state, and the notes between messages.
 import { t } from "@zorel/i18n"
 import { Button, Collapse, EmptyState, Menu } from "@zorel/ui"
-import { Brain, Sparkles } from "lucide-react"
+import { RowCard } from "./parts"
+import { Brain, Agent } from "@zorel/icons"
 import { Loading } from "../../../components/loaded"
 import { useChatCtx } from "../chat-context"
 import { m } from "../messages"
@@ -17,16 +18,16 @@ export function SummaryRow() {
   const ctx = useChatCtx()
   const open = ctx.open.has(SUMMARY_KEY)
   return (
-    <div className="chat-summary">
+    <div className="flex flex-col gap-2">
       <Button variant="ghost" size="sm" aria-expanded={open} aria-controls="chat-summary-body" onPress={() => ctx.actions.toggle(SUMMARY_KEY)}>
-        <Sparkles size={14} strokeWidth={1.6} aria-hidden />
+        <Agent size={16} aria-hidden />
         {t("chat.summaryTitle")}
       </Button>
       <Collapse open={open}>
-        <div id="chat-summary-body" className="chat-summary-body">
-          <p className="chat-tone-dim">{t("chat.summaryHint")}</p>
-          <p className="chat-tone-secondary">{ctx.record?.summary}</p>
-        </div>
+        <RowCard id="chat-summary-body" className="flex flex-col gap-1.5 px-3 py-2.5">
+          <p className="m-0 text-fg-dim">{t("chat.summaryHint")}</p>
+          <p className="m-0 text-fg-secondary">{ctx.record?.summary}</p>
+        </RowCard>
       </Collapse>
     </div>
   )
@@ -47,13 +48,13 @@ export function MemoryRow({ memory }: { memory: Memory }) {
   const places = destinations(memory.scope, owners(ctx))
   const lead = memory.agentId ? t("memory.chipKept", { name: agentName(ctx.agents, memory.agentId) }) : t("memory.chipLearned")
   return (
-    <div className="chat-memory">
-      <span className="chat-memory-mark" aria-hidden><Brain size={14} strokeWidth={1.6} /></span>
-      <div className="chat-memory-text">
-        <span className="chat-memory-meta">{lead.replace(/:\s*$/, "")} · {scopeLabel(memory.scope, ctx)}</span>
-        <p>{memory.title.trim() ? memory.title : memory.text}</p>
+    <RowCard className="flex items-center gap-3 px-3 py-2.5">
+      <span className="inline-flex size-7 flex-none items-center justify-center rounded-item bg-accent-soft text-accent" aria-hidden><Brain size={16} /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-small text-fg-muted">{lead.replace(/:\s*$/, "")} · {scopeLabel(memory.scope, ctx)}</span>
+        <p className="m-0 leading-body text-fg wrap-anywhere">{memory.title.trim() ? memory.title : memory.text}</p>
       </div>
-      <div className="chat-memory-actions">
+      <div className="flex flex-none items-center gap-1">
         <Menu
           trigger={<Button variant="ghost" size="sm" isDisabled={places.length === 0}>{t("memory.move")}</Button>}
           items={places.map((scope) => ({ id: scope, label: `${t("memory.moveTo")} ${ownerName(scope, owners(ctx))}` }))}
@@ -61,7 +62,7 @@ export function MemoryRow({ memory }: { memory: Memory }) {
         />
         <Button variant="ghost" size="sm" onPress={() => ctx.actions.forgetMemory(memory.id)}>{t("memory.undo")}</Button>
       </div>
-    </div>
+    </RowCard>
   )
 }
 

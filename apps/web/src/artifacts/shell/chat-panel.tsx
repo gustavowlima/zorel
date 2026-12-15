@@ -3,16 +3,16 @@
 // card of what the agent's latest run changed with "Desfazer tudo".
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { Button, EmptyState, IconButton, Menu } from "@zorel/ui"
-import { ChevronDown, X } from "lucide-react"
-import { useMemo } from "react"
+import { ChevronDown, CommentIcon, Plus, Close } from "@zorel/icons"
+import { useMemo, useState } from "react"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { chatTitle } from "../../screens/chat/model/labels"
 import { ChatScreen } from "../../screens/chat/chat-screen"
 import { ChangeCard } from "./change-card"
+import { DraftChat } from "./draft-chat"
 import { m } from "./chat-panel-messages"
 import { useArtifactChat } from "./use-artifact-chat"
-import "./chat-panel.css"
 
 export interface ChatPanelProps {
   artifact: ArtifactMeta
@@ -22,10 +22,14 @@ export interface ChatPanelProps {
 }
 
 const NEW = "new"
+// A chip of what the conversation is about: the artifact, or the selection.
+const CHIP = "inline-flex h-6 max-w-40 items-center gap-1 overflow-hidden rounded-tag bg-control px-2 text-label text-ellipsis whitespace-nowrap text-fg-muted"
 const MORE = 20 // other readable chats offered after the artifact's own
 
 export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPanelProps) {
-  const { chatId, chats, used, pick, start, failed, ready } = useArtifactChat(artifact)
+  const { chatId, chats, used, pick, create, failed, ready } = useArtifactChat(artifact)
+  const [drafting, setDrafting] = useState(false)
+  const choose = (id: string) => (setDrafting(false), pick(id))
   const versions = useResource(() => engine.artifacts.versions(artifact.id), ["artifacts"]).state
 
   // What each message carries: the selection, or the artifact as a whole when nothing is selected.
@@ -36,38 +40,43 @@ export function ChatPanel({ artifact, selection, close, clearSelection }: ChatPa
     const rank = new Map(used.map((u, i) => [u.chatId, i]))
     const mine = chats.filter((c) => rank.has(c.id) || c.id === artifact.chatId).sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99))
     const others = chats.filter((c) => !mine.includes(c)).slice(0, MORE)
-    return [{ id: NEW, label: m("newChat") }, ...[...mine, ...others].map((c) => ({ id: c.id, label: chatTitle(c), checked: c.id === chatId }))]
-  }, [chats, used, artifact.chatId, chatId])
+    return [{ id: NEW, label: m("newChat"), icon: Plus }, ...[...mine, ...others].map((c) => ({ id: c.id, label: chatTitle(c), icon: CommentIcon, checked: !drafting && c.id === chatId }))]
+  }, [chats, used, artifact.chatId, chatId, drafting])
   const current = chats.find((c) => c.id === chatId)
 
   const chips = (
-    <span className="acp-chips">
-      <span className="acp-chip" title={artifact.title}>{artifact.title}</span>
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <span className={CHIP} title={artifact.title}>{artifact.title}</span>
       {selection && (
-        <span className="acp-chip acp-chip-selection">
-          <span className="acp-chip-text">{selection.label || m("selection")}</span>
-          {clearSelection && <IconButton icon={X} label={m("clearSelection")} onPress={clearSelection} />}
+        <span className={CHIP}>
+          <span className="truncate">{selection.label || m("selection")}</span>
+          {clearSelection && <IconButton icon={Close} label={m("clearSelection")} onPress={clearSelection} />}
         </span>
       )}
     </span>
   )
 
+  // `acp` is the hook of artifact-shell.css (beside the list this panel overlays the editor).
+
   return (
-    <aside className="acp" aria-label={m("panel", { title: artifact.title })}>
-      <header className="acp-head">
+    <aside className="acp flex min-h-0 w-95 min-w-0 flex-none flex-col border-l border-border bg-surface" aria-label={m("panel", { title: artifact.title })}>
+      <header className="flex min-h-12 flex-none items-center justify-between gap-2 border-b border-border px-3">
         <Menu
-          trigger={<Button variant="ghost" size="sm">{current ? chatTitle(current) : m("pickNone")}<ChevronDown size={14} aria-hidden /></Button>}
+          trigger={<Button variant="ghost" size="sm">{drafting ? m("newChat") : current ? chatTitle(current) : m("pickNone")}<ChevronDown size={16} aria-hidden /></Button>}
+          lead="icon"
           items={items}
-          onAction={(id) => (id === NEW ? void start() : pick(id))}
+          onAction={(id) => (id === NEW ? setDrafting(true) : choose(id))}
         />
-        <IconButton icon={X} label={m("close")} onPress={close} />
+        <IconButton icon={Close} label={m("close")} onPress={close} />
       </header>
       {versions.kind === "ready" && <ChangeCard artifact={artifact} versions={versions.data} />}
-      <div className="acp-body">
-        {chatId ? (
+      <div className="flex min-h-0 flex-1 flex-col [&>.chat-screen]:min-h-0 [&>.chat-screen]:flex-1">
+        {drafting ? (
+          <DraftChat context={context} bar={chips} create={create} onSent={choose} />
+        ) : chatId ? (
           <ChatScreen key={chatId} chatId={chatId} embedded bar={chips} artifact={context} />
         ) : ready ? (
-          <EmptyState scene="chat" compact title={m("emptyTitle")} hint={failed ? m("newFailed") : m("emptyHint")} action={<Button size="sm" onPress={() => void start()}>{m("start")}</Button>} />
+          <EmptyState scene="chat" compact title={m("emptyTitle")} hint={failed ? m("newFailed") : m("emptyHint")} action={<Button size="sm" onPress={() => setDrafting(true)}>{m("start")}</Button>} />
         ) : null}
       </div>
     </aside>

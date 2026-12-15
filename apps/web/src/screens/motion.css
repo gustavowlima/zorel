@@ -1,0 +1,7 @@
+/* Keyframes the screens share (utilities cannot declare them): a card springing back, a heading fading in, the week or day sliding in from the side it moved to.
+   Used as `animate-[name_duration_ease-out]`; `--slide` is set at runtime by the grid that slides. */
+@keyframes slide-back { from { transform: translateX(8px); } to { transform: none; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(var(--slide, 0px)); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-solid { from { transform: translateX(var(--slide, 0)); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }

@@ -7,6 +7,9 @@ import { clock, weekdayShort } from "./format"
 import * as agenda from "./rules"
 import { addDays, atMinutes, dayOf, daysBetween, minutesOf, weekdayOfDay, type Day } from "./time"
 import type { AgendaItem } from "./types"
+import { cx } from "@zorel/ui"
+import { SlotGhost } from "../slot-ghost"
+import "../motion.css"
 
 export const HOUR_PX = 44
 /** A routine's block: one short line. */
@@ -18,6 +21,20 @@ const TWO_LINES_PX = 40
 /** Room above the top hour line for its label when the agenda opens. */
 const LABEL_ROOM = 12
 const DAY_PX = 24 * HOUR_PX
+
+/** The card the grid (and the month) sit in. */
+export const CARD = "flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-surface"
+/** The week sliding in from the side it moved to (`--slide`, set where the move is known). */
+const SLIDE = "animate-[slide-in_220ms_ease-out] motion-reduce:animate-none"
+/** Today's number in the head, and in the month. */
+export const TODAY = "min-w-6 bg-accent text-on-accent"
+/** A meeting is blue, a routine run muted: the look of its block and of its chip in the month. */
+export const KIND: Record<AgendaItem["kind"], string> = {
+  meeting: "border-accent-line bg-accent-soft text-accent-text",
+  routine: "border-border bg-hover text-fg-muted"
+}
+const BLOCK = "absolute z-2 flex cursor-default flex-col gap-px overflow-hidden rounded-item border-0 px-2 py-0.75 text-left [font:inherit] transition-[filter] duration-(--dur-fast) hover:brightness-125 motion-reduce:transition-none"
+const SUB = "truncate text-label leading-3.5 tabular-nums opacity-80"
 /** How far each overlapping block steps right of the one under it (a calendar's cascade). */
 const CASCADE_PX = 14
 
@@ -65,18 +82,19 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
   }, [dayStart])
 
   const dayList = Array.from({ length: days }, (_, d) => addDays(fromDay, d))
-  const slideStyle = { "--agenda-slide": `${32 * slide}px` } as CSSProperties
+  const slideStyle = { "--slide": `${32 * slide}px` } as CSSProperties
   return (
-    <div className="agenda-card">
-      <div className="agenda-head">
-        <div className="agenda-hours-spacer" />
-        <div className="agenda-days agenda-slide" key={`head-${slideKey}`} style={slideStyle}>
+    <div className={CARD}>
+      {/* The head's hairline stops short of the card's edges. */}
+      <div className="relative flex h-11 flex-none after:absolute after:inset-x-3.5 after:bottom-0 after:h-px after:bg-border">
+        <div className="w-12 flex-none" />
+        <div className={cx("flex min-w-0 flex-1", SLIDE)} key={`head-${slideKey}`} style={slideStyle}>
           {dayList.map((day, d) => {
             const { name, number } = weekdayShort(atMinutes(day, 12 * 60) ?? from)
             return (
-              <div key={day} className={`agenda-day-head${weekdayOfDay(day) > 4 ? " agenda-weekend" : ""}`}>
+              <div key={day} className={cx("flex flex-1 items-center justify-center gap-1 text-small-sm text-fg-muted", d === today && "text-fg")}>
                 <span>{name}</span>
-                <span className={`agenda-day-number${d === today ? " agenda-today" : ""}`} aria-current={d === today ? "date" : undefined}>
+                <span className={cx("inline-flex h-6 items-center justify-center rounded-full text-body font-semibold text-fg-secondary tabular-nums", d === today && TODAY)} aria-current={d === today ? "date" : undefined}>
                   {number}
                 </span>
               </div>
@@ -84,26 +102,26 @@ export function Grid({ from, days, items, face, dayStart, quiet, now, onPick, on
           })}
         </div>
       </div>
-      <div className="agenda-scroll" ref={scroller} data-testid="agenda-scroll">
-        <div className="agenda-body">
-          <div className="agenda-hours" style={{ height: DAY_PX }}>
+      <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller} data-testid="agenda-scroll">
+        <div className="flex">
+          <div className="relative w-12 flex-none" style={{ height: DAY_PX }}>
             {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => {
               const top = h * HOUR_PX - 7
               // The now label takes the place of an hour it would cover.
               if (todayShown && Math.abs(top + 7 - topOf(nowMinutes, 38)) < 14) return null
               return (
-                <span key={h} className="agenda-hour" style={{ top }}>
+                <span key={h} className="absolute right-2 text-label text-fg-dim tabular-nums" style={{ top }}>
                   {String(h).padStart(2, "0")}:00
                 </span>
               )
             })}
             {todayShown && (
-              <span className="agenda-now-label" style={{ top: topOf(nowMinutes, 38) - 8 }}>
+              <span className="absolute right-1 rounded-tag bg-danger px-1 text-label font-semibold text-on-accent" style={{ top: topOf(nowMinutes, 38) - 8 }}>
                 {clock(now)}
               </span>
             )}
           </div>
-          <div className="agenda-cols agenda-slide" key={`cols-${slideKey}`} style={slideStyle}>
+          <div className={cx("flex min-w-0 flex-1", SLIDE)} key={`cols-${slideKey}`} style={slideStyle}>
             {dayList.map((day, d) => (
               <DayColumn
                 key={day}
@@ -149,19 +167,19 @@ function DayColumn({
   const lanes = agenda.lanes(blocks.map(({ at }) => [at.minutes, at.minutes + at.span] as const))
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
-    <div className={`agenda-col${weekday > 4 ? " agenda-weekend-col" : ""}${nowAt !== null ? " agenda-today-col" : ""}`} style={{ height: DAY_PX }}>
+    <div className={cx("relative min-w-0 flex-1 border-l border-border", nowAt !== null && "bg-hover")} style={{ height: DAY_PX }}>
       {Array.from({ length: 24 }, (_, h) => (
-        <i key={h} className="agenda-line" style={{ top: h * HOUR_PX }} />
+        <i key={h} className="absolute inset-x-0 -mt-px h-px bg-border" style={{ top: h * HOUR_PX }} />
       ))}
       {bands.map(([s, e]) => (
-        <i key={s} className="agenda-quiet" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
+        <i key={s} className="absolute inset-x-0 bg-canvas/60" style={{ top: (s! / 60) * HOUR_PX, height: ((e! - s!) / 60) * HOUR_PX }} />
       ))}
-      {weekday < 5 && <i className="agenda-day-start" style={{ top: topOf(dayStart, 38) }} />}
-      <div className="agenda-slots" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
+      {weekday < 5 && <i className="absolute inset-x-0 h-0 border-t border-dashed border-border-strong" style={{ top: topOf(dayStart, 38) }} />}
+      <div className="absolute inset-0 cursor-pointer" aria-hidden onPointerMove={(e) => setGhost(halfAt(e.nativeEvent.offsetY))} onPointerLeave={() => setGhost(null)} onClick={(e) => onSlot(halfAt(e.nativeEvent.offsetY) * 30)} />
       {ghost !== null && (
-        <i className="agenda-ghost" aria-hidden style={{ transform: `translateY(${(ghost * HOUR_PX) / 2}px)` }}>
+        <SlotGhost style={{ transform: `translateY(${(ghost * HOUR_PX) / 2}px)` }}>
           <span>{clock30(ghost * 30)}</span>
-        </i>
+        </SlotGhost>
       )}
       {blocks.map(({ item, at }, i) => {
         const meeting = item.kind === "meeting"
@@ -172,47 +190,45 @@ function DayColumn({
           <button
             key={item.id}
             type="button"
-            className={`agenda-block ${meeting ? "agenda-meeting" : "agenda-routine"}`}
+            className={cx(BLOCK, KIND[item.kind], !meeting && "justify-center", meeting && height >= TWO_LINES_PX && "pt-1.25")}
             style={{ top: topOf(at.minutes, height), height, left: 4 + lanes[i]! * CASCADE_PX, right: 4 }}
             aria-label={`${item.title}: ${times}`}
             title={`${item.title}: ${times}`}
             data-testid={`agenda-block-${item.id}`}
             onClick={() => onPick(item)}
           >
-            <span className="agenda-block-title">
+            <span className={cx("flex min-w-0 items-center gap-1.5 text-label leading-3.75 font-semibold whitespace-nowrap", !meeting && "font-medium")}>
               {!meeting && face(item)}
-              <span>{lead}</span>
+              <span className="truncate">{lead}</span>
             </span>
-            {meeting && height >= TWO_LINES_PX && <span className="agenda-block-sub">{times}</span>}
-            {meeting && height >= TWO_LINES_PX + 18 && item.link && <span className="agenda-block-sub">{agenda.linkName(item.link)}</span>}
+            {meeting && height >= TWO_LINES_PX && <span className={SUB}>{times}</span>}
+            {meeting && height >= TWO_LINES_PX + 18 && item.link && <span className={SUB}>{agenda.linkName(item.link)}</span>}
           </button>
         )
       })}
-      {nowAt !== null && <i className="agenda-now-line" style={{ top: topOf(nowAt, 38) - 1 }} aria-hidden />}
+      {nowAt !== null && <i className="pointer-events-none absolute inset-x-0 z-3 h-0.5 bg-danger before:absolute before:-top-0.75 before:-left-1 before:size-2 before:rounded-full before:bg-danger" style={{ top: topOf(nowAt, 38) - 1 }} aria-hidden />}
     </div>
   )
 }
 
 const clock30 = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
 
+function Key({ swatch, children }: { swatch: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <i className={cx("inline-block w-3.5", swatch)} />
+      {children}
+    </span>
+  )
+}
+
 /** What the colours mean, under the grid. */
 export function Legend({ routines }: { routines: boolean }) {
   return (
-    <div className="agenda-legend">
-      <span>
-        <i className="agenda-swatch agenda-swatch-meeting" />
-        {t("agenda.legend.meeting")}
-      </span>
-      {routines && (
-        <span>
-          <i className="agenda-swatch agenda-swatch-routine" />
-          {t("agenda.legend.routine")}
-        </span>
-      )}
-      <span>
-        <i className="agenda-swatch agenda-swatch-now" />
-        {t("agenda.legend.now")}
-      </span>
+    <div className="flex flex-none flex-wrap items-center gap-4.5 px-1 text-small-sm text-fg-muted">
+      <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-accent-soft">{t("agenda.legend.meeting")}</Key>
+      {routines && <Key swatch="h-2.5 rounded-[calc(var(--radius-tag)/2)] bg-hover">{t("agenda.legend.routine")}</Key>}
+      <Key swatch="h-0.5 bg-danger">{t("agenda.legend.now")}</Key>
     </div>
   )
 }

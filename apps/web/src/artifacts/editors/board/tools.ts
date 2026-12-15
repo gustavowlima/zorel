@@ -1,13 +1,16 @@
 // One entry per tool, in a table (no chain on the tool name): what a pointer press does under it. A press starts a
 // `Session` that follows the pointer until it is released. Tools only talk to the controller.
-import type { BoardElement, ElementType, Point } from "@zorel/board-core"
+import { type ElementType, isLocked, type Point } from "@zorel/board-core"
+import { connectorOf, dragEnd, endAt, endsApart, startGrab } from "./connector-drag"
 import { type BoardController, type Tool } from "./controller"
-import { defaultBox, moveElements, newElement, rectOf, reparent, resizeElement, strokeOf } from "./edit-ops"
+import { boxOf, defaultBox, moveElements, newElement, rectOf, reparent, resizeElement, strokeOf } from "./edit-ops"
 import { handleAt, resize } from "./handles"
+import { draggedHandle, snapMoved, snapResized } from "./snap-session"
 
 /** `p` is the pointer in board coordinates, `screen` in host pixels (panning works in those). */
-export interface Session { move(p: Point, screen: Point): void; up(p: Point, screen: Point): void }
-export interface ToolDef { cursor: string; down(c: BoardController, p: Point, ev: { shiftKey: boolean; screen: Point }): Session | null }
+/** `cancel` (Esc during the drag) puts back what the drag changed; sessions without it just end. */
+export interface Session { move(p: Point, screen: Point): void; up(p: Point, screen: Point): void; cancel?(): void }
+export interface ToolDef { cursor: string; /** The element type a click with this tool inserts (the placement preview shows it). */ makes?: ElementType; down(c: BoardController, p: Point, ev: { shiftKey: boolean; screen: Point }): Session | null }
 
 const MOVED = 3 // screen pixels before a press becomes a drag
 
@@ -16,31 +19,54 @@ const marquee = (c: BoardController, p: Point, keep: ReadonlySet<string>): Sessi
   up() { c.setMarquee(null) }
 })
 
+/** A press on a pin: a click opens its thread (a pin never moves). */
+const pinPress = (c: BoardController, id: string): Session => ({ move() {}, up() { c.openPin(id) } })
+
 const select: ToolDef["down"] = (c, p, ev) => {
-  const one = c.selection.size === 1 && c.canEdit ? c.boxOfSelection() : null
+  const onPin = c.pinAt(p) // pins sit above everything, the "+" dots and handles included
+  if (onPin) return pinPress(c, onPin.id)
+  const handle = c.grabAt(p) // a "+" dot or a connector's handle: it wins over the body and the items below
+  if (handle) return startGrab(c, handle, p)
+  const one = c.resizeBox() // the one selected element that can be resized (not a connector or a pencil stroke)
   const grab = one && handleAt(one, p, c.viewport.zoom)
   if (one && grab) {
     const [id] = [...c.selection]
     const base = c.board
-    const el = base.elements.find((e) => e.id === id)
-    if (el && el.type !== "arrow" && el.type !== "freehand") return { move: (q) => c.setDraft(resizeElement(base, id!, resize(one, grab, q))), up: () => c.commitDraft() }
+    const only = new Set([id!])
+    return {
+      move(q) {
+        const snapped = snapResized(c.snapEnv, resize(one, grab, q), draggedHandle(one, grab, q), q, only)
+        c.guides = snapped.guides
+        c.setDraft(resizeElement(base, id!, resize(one, grab, snapped.to)))
+      },
+      up() { c.clearGuides(); c.commitDraft() }
+    }
   }
-  const id = c.hit(p)
-  if (!id) return marquee(c, p, ev.shiftKey ? c.selection : new Set())
+  const id = c.hit(p) ?? c.tabAt(p) // a frame's title pill selects the frame
+  if (!id) {
+    if (!ev.shiftKey) c.select([]) // a press on empty space deselects at once; the drag then draws a marquee
+    return marquee(c, p, ev.shiftKey ? c.selection : new Set())
+  }
   if (ev.shiftKey) { c.select(c.selection.has(id) ? [...c.selection].filter((x) => x !== id) : [...c.selection, id]); return null }
   const inGroup = c.selection.has(id)
   if (!inGroup) c.select([id])
   if (!c.canEdit) return null
   const base = c.board
   const moving = new Set(c.selection)
+  const pinned = base.elements.some((e) => moving.has(e.id) && isLocked(e, base)) // a locked item stays selectable but never drags
+  const start = boxOf(base, moving)
   let moved = false
   return {
     move(q) {
+      if (pinned) return
       if (!moved && Math.hypot(q.x - p.x, q.y - p.y) * c.viewport.zoom < MOVED) return
       moved = true
-      c.setDraft(moveElements(base, moving, q.x - p.x, q.y - p.y))
+      const to = start ? snapMoved(c.snapEnv, start, { x: q.x - p.x, y: q.y - p.y }, moving) : { dx: q.x - p.x, dy: q.y - p.y, guides: [] }
+      c.guides = to.guides
+      c.setDraft(moveElements(base, moving, to.dx, to.dy))
     },
     up() {
+      c.clearGuides()
       if (moved) { c.setDraft(reparent(c.shown, moving)); c.commitDraft() } else if (inGroup) c.select([id])
     }
   }
@@ -57,34 +83,45 @@ const hand: ToolDef["down"] = (c, _p, ev) => panSession(c, ev.screen)
 const shape = (type: ElementType): ToolDef["down"] => (c, p) => {
   if (!c.canEdit) return null
   const id = c.newId()
-  const ghost = (r: ReturnType<typeof rectOf>) => newElement(type, r, id)
+  const ghost = (r: ReturnType<typeof rectOf>) => c.styled(newElement(type, r, id))
   return {
     move(q) { c.setGhost(ghost(rectOf(p, q))) },
     up(q) {
       c.setGhost(null)
       const dragged = Math.hypot(q.x - p.x, q.y - p.y) * c.viewport.zoom >= MOVED * 3
       const r = dragged ? rectOf(p, q) : defaultBox(type, p)
-      c.create(newElement(type, r.w < 24 || r.h < 24 ? defaultBox(type, p) : r, id))
+      c.create(c.styled(newElement(type, r.w < 24 || r.h < 24 ? defaultBox(type, p) : r, id)))
     }
   }
 }
 
+const creator = (type: ElementType): ToolDef => ({ cursor: "crosshair", makes: type, down: shape(type) })
+
 const arrow: ToolDef["down"] = (c, p) => {
   if (!c.canEdit) return null
-  const shapeAt = (q: Point) => { const id = c.hit(q); return id && c.elementAt(id)?.type !== "arrow" ? id : null }
-  const end = (q: Point) => { const id = shapeAt(q); return id ? { shape: id, side: "auto" as const } : q }
-  const from = end(p)
+  const { end: from } = endAt(c, p)
   const id = c.newId()
-  const make = (to: BoardElement["to"]): BoardElement => ({ ...newElement("arrow", { x: 0, y: 0, w: 0, h: 0 }, id), from, to })
+  return dragEnd(c, p, { build: (to) => connectorOf(c, id, from, to), keep: (to) => endsApart(c, from, to), dropFrom: from })
+}
+
+/** What a click with the comment tool is on: the element or frame under it, else nothing (a pin on the empty canvas). */
+export const commentTarget = (c: BoardController, p: Point) => { const id = c.hit(p) ?? c.tabAt(p); return id ? (c.elementAt(id) ?? null) : null }
+
+/** The comment tool: a click on a pin opens it, a click on an element or frame comments on it, a click on empty canvas drops a pin there. Works for people who may only comment. */
+const comment: ToolDef["down"] = (c, p) => {
+  const onPin = c.pinAt(p)
+  if (onPin) return pinPress(c, onPin.id)
+  if (!c.canComment) return null
+  let dragged = false
   return {
-    move(q) { c.setGhost(make(end(q))) },
+    move(q) { dragged ||= Math.hypot(q.x - p.x, q.y - p.y) * c.viewport.zoom >= MOVED },
     up(q) {
-      c.setGhost(null)
-      const to = end(q)
-      const same = "shape" in from && "shape" in to && from.shape === to.shape
-      const short = !("shape" in from) && !("shape" in to) && Math.hypot(to.x - from.x, to.y - from.y) * c.viewport.zoom < 12
-      if (!same && !short) c.create(make(to))
-    }
+      c.setHoverFrame(null)
+      if (dragged) return // a drag is not a click; Esc (cancel) just ends the press
+      c.commentOn(commentTarget(c, q), q)
+      c.setTool("select") // one comment per pick, like the creation tools
+    },
+    cancel() { c.setHoverFrame(null) }
   }
 }
 
@@ -93,20 +130,22 @@ const freehand: ToolDef["down"] = (c, p) => {
   const pts = [p]
   const id = c.newId()
   return {
-    move(q) { pts.push(q); const s = strokeOf(pts, id, 1.5 / c.viewport.zoom); if (s) c.setGhost(s) },
-    up() { c.setGhost(null); const s = strokeOf(pts, id, 2 / c.viewport.zoom); if (s) c.create(s) }
+    move(q) { pts.push(q); const s = strokeOf(pts, id, 1.5 / c.viewport.zoom); if (s) c.setGhost(c.styled(s)) },
+    up() { c.setGhost(null); const s = strokeOf(pts, id, 2 / c.viewport.zoom); if (s) c.create(c.styled(s)) }
   }
 }
 
 export const TOOLS: Readonly<Record<Tool, ToolDef>> = {
   select: { cursor: "default", down: select },
   hand: { cursor: "grab", down: hand },
-  note: { cursor: "crosshair", down: shape("note") },
-  text: { cursor: "text", down: shape("text") },
-  rect: { cursor: "crosshair", down: shape("rect") },
-  ellipse: { cursor: "crosshair", down: shape("ellipse") },
-  diamond: { cursor: "crosshair", down: shape("diamond") },
-  frame: { cursor: "crosshair", down: shape("frame") },
+  note: creator("note"),
+  text: creator("text"),
+  rect: creator("rect"),
+  ellipse: creator("ellipse"),
+  diamond: creator("diamond"),
+  shape: creator("rect"),
+  frame: creator("frame"),
   arrow: { cursor: "crosshair", down: arrow },
-  freehand: { cursor: "crosshair", down: freehand }
+  freehand: { cursor: "crosshair", down: freehand },
+  comment: { cursor: "crosshair", down: comment }
 }

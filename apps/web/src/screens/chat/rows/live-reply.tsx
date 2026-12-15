@@ -7,7 +7,8 @@ import { PageCard, isPage } from "./page-card"
 import { isConnect, isQuestion } from "../../../shell/rules"
 import { formatDuration, t } from "@zorel/i18n"
 import { IconButton } from "@zorel/ui"
-import { Clock, Square } from "lucide-react"
+import { SHIMMER } from "./parts"
+import { Clock, Rectangle } from "@zorel/icons"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -31,6 +32,9 @@ function useNow(running: boolean): number {
   }, [running])
   return now
 }
+
+/** The status text by what the reply is doing: amber while it waits for you, muted before anything came, a light sweep while it works. */
+const LABEL = { waiting: "text-warning", idle: "text-fg-muted", working: SHIMMER } as const
 
 export function LiveReply({ turnId }: { turnId: string }) {
   const ctx = useChatCtx()
@@ -85,7 +89,7 @@ export function LiveReply({ turnId }: { turnId: string }) {
       {!thought.now && thought.took >= 1000 ? <ThoughtLine took={thought.took} /> : null}
       {pieces.map((piece, n) =>
         piece.kind === "text" ? (
-          <Markdown key={`${turnId}-t${ordinal++}`} text={piece.text} />
+          <Markdown key={`${turnId}-t${ordinal++}`} text={piece.text} bubble />
         ) : (
           // A group is named by its first step, so a question cut in before or after it does not make it a new one (it would lose its open state).
           cutAtQuestions(piece.steps, (s) => s.id).map((part) =>
@@ -96,18 +100,18 @@ export function LiveReply({ turnId }: { turnId: string }) {
       {receipts.map((r) => (
         <ReceiptLine key={r.approval.id} receipt={r} />
       ))}
-      {thought.now && !carded && lastWords(thought.text, 240) ? <p className="chat-thinking">{lastWords(thought.text, 240)}</p> : null}
+      {thought.now && !carded && lastWords(thought.text, 240) ? <p className="m-0 line-clamp-2 text-small text-fg-dim">{lastWords(thought.text, 240)}</p> : null}
       {/* The agent's reason says why, in its own voice, when it wrote nothing else first. */}
-      {connect && text.trim() === "" && connect.args.trim() ? <Markdown text={connect.args} /> : null}
+      {connect && text.trim() === "" && connect.args.trim() ? <Markdown text={connect.args} bubble /> : null}
       {questions.map((a) => <ApprovalCard key={a.id} approval={a} face={false} onDecide={ctx.actions.decide} draft={ctx.drafts[a.id]} onDraft={(d) => ctx.actions.draft(a.id, d)} />)}
       {connect ? <ConnectCard approval={connect} onConnect={() => (ctx.actions.decide(connect.id, "approved"), navigate("/settings/connectors"))} onDecline={() => ctx.actions.decide(connect.id, "denied")} /> : null}
       {page ? <PageCard approval={page} onSave={() => ctx.actions.decide(page.id, "approved")} onIgnore={() => ctx.actions.decide(page.id, "denied")} /> : null}
       {!carded ? (
-        <div className="chat-status" role="status">
-          {waiting ? <span className="chat-status-mark"><Clock size={13} strokeWidth={1.6} className="chat-tone-warning" aria-hidden /></span> : null}
-          <span className={waiting ? "chat-tone-warning" : idle ? "chat-tone-muted" : "chat-shimmer"}>{label}</span>
-          {elapsed ? <span className="chat-tone-dim chat-tabular">· {elapsed}</span> : null}
-          <IconButton icon={Square} label={t("composer.stop")} className="chat-status-stop" onPress={() => ctx.actions.stop(stopTurn)} />
+        <div className="flex min-h-(--control-h-sm) items-center gap-2 text-small" role="status">
+          {waiting ? <span className="inline-flex w-4 justify-center"><Clock size={16} className="text-warning" aria-hidden /></span> : null}
+          <span className={LABEL[waiting ? "waiting" : idle ? "idle" : "working"]}>{label}</span>
+          {elapsed ? <span className="text-fg-dim tabular-nums">· {elapsed}</span> : null}
+          <IconButton icon={Rectangle} label={t("composer.stop")} className="ml-0.5 size-6 min-w-0 text-fg-muted data-[hovered]:bg-control data-[hovered]:text-fg [&_svg]:size-3 [&_svg]:fill-current" onPress={() => ctx.actions.stop(stopTurn)} />
         </div>
       ) : null}
     </>

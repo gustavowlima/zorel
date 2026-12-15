@@ -3,19 +3,26 @@
 // comment that goes to the message box (side.rs).
 import { engine } from "../../../engine"
 import { t, formatAge } from "@zorel/i18n"
-import { Button, Select } from "@zorel/ui"
-import { ChevronDown, ChevronRight, GitBranch } from "lucide-react"
+import { Button, Select, cx } from "@zorel/ui"
+import { ChevronDown, ChevronRight, Branch } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { commentParagraph, parseDiff, type DiffLine } from "./diff"
 import { baseOf, FOLDER, isAgents, keepsTurn } from "./rules"
 import type { ChangedTurn, FileDiff, Worktree } from "./types"
-import { Delta, Empty, StatusMark } from "./ui"
+import { Actions, Delta, Empty, MONO, PanelBody, PRESS_ROW, Rows, StatusMark, Text } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
 
 export interface ChangesFocus {
   turn: string
   /** One file the diffs are narrowed to. */
   path: string | null
+}
+
+const LINE: Record<string, string> = {
+  added: "bg-diff-add",
+  removed: "bg-diff-del",
+  hunk: "cursor-default bg-hover py-1 text-fg-muted",
+  context: ""
 }
 
 const diffs = new Map<string, Promise<FileDiff[]>>()
@@ -48,8 +55,8 @@ export function ChangesTab({ turns, focus, onFocus, worktrees, gitBase, only, on
   const agents = worktrees.filter(isAgents)
   const picker =
     agents.length > 0 ? (
-      <div className="pn-picker">
-        <GitBranch size={14} aria-hidden />
+      <div className="flex items-center gap-2 px-4 pt-3 text-fg-muted">
+        <Branch size={16} aria-hidden />
         <Select
           label={t("worktrees.pick")}
           value={only === null ? "*" : only === FOLDER ? "folder" : only}
@@ -75,28 +82,28 @@ export function ChangesTab({ turns, focus, onFocus, worktrees, gitBase, only, on
   }
   const current = focus ?? { turn: shown[0]?.turnId ?? "", path: null }
   return (
-    <div className="pn-column">
+    <PanelBody padded={false}>
       {picker}
       {shown.map((turn) => {
         const open = turn.turnId === current.turn
         const added = turn.changes.reduce((sum, c) => sum + c.added, 0)
         const removed = turn.changes.reduce((sum, c) => sum + c.removed, 0)
         return (
-          <section key={turn.turnId} className="pn-turn">
+          <section key={turn.turnId} className="mx-3.5 mb-2.5 overflow-hidden rounded-sheet border border-border bg-surface">
             <Button
-              className="pn-turn-head"
+              className="h-auto w-full justify-start gap-2.5 rounded-none bg-transparent px-3.5 py-3 text-left text-body leading-body font-normal text-fg-secondary data-[hovered]:bg-control"
               aria-expanded={open}
               onPress={() => onFocus(open ? { turn: "", path: null } : { turn: turn.turnId, path: null })}
             >
-              {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-              <span className="pn-grow">{t("workspace.turnBy", { agent: turn.agentName, time: formatAge(turn.at) })}</span>
-              {turn.revertedAt !== null ? <span className="pn-muted">{t("workspace.undone")}</span> : <Delta added={added} removed={removed} />}
+              {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+              <span className="min-w-0 flex-1">{t("workspace.turnBy", { agent: turn.agentName, time: formatAge(turn.at) })}</span>
+              {turn.revertedAt !== null ? <Text as="span">{t("workspace.undone")}</Text> : <Delta added={added} removed={removed} />}
             </Button>
             {open && <TurnFiles turn={turn} path={current.path} onFocus={onFocus} onAddToChat={onAddToChat} />}
           </section>
         )
       })}
-    </div>
+    </PanelBody>
   )
 }
 
@@ -117,23 +124,23 @@ function TurnFiles({ turn, path, onFocus, onAddToChat }: { turn: ChangedTurn; pa
     }
   }, [turn.turnId])
   return (
-    <div className="pn-turn-body">
-      <ul className="pn-rows" aria-label={t("workspace.changes")}>
+    <div className="flex flex-col gap-2 px-3.5 pb-3.5">
+      <Rows aria-label={t("workspace.changes")}>
         {turn.changes.map((change) => {
           const selected = path === change.path
           return (
             <li key={change.path}>
-              <Button className="pn-row" aria-pressed={selected} data-selected={selected || undefined} onPress={() => onFocus({ turn: turn.turnId, path: selected ? null : change.path })}>
+              <Button className={cx(PRESS_ROW, "h-auto justify-start font-normal")} aria-pressed={selected} data-selected={selected || undefined} onPress={() => onFocus({ turn: turn.turnId, path: selected ? null : change.path })}>
                 <StatusMark status={change.status} />
-                <span className="pn-grow pn-mono pn-truncate">{change.path}</span>
+                <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{change.path}</span>
                 <Delta added={change.added} removed={change.removed} />
               </Button>
             </li>
           )
         })}
-      </ul>
+      </Rows>
       {state.kind === "loading" && (
-        <div className="pn-inline">
+        <div className="flex items-center gap-2 text-fg-muted">
           <Loading label={t("workspace.loadingDiff")} />
           <span>{t("workspace.loadingDiff")}</span>
         </div>
@@ -143,12 +150,12 @@ function TurnFiles({ turn, path, onFocus, onAddToChat }: { turn: ChangedTurn; pa
         state.files
           .filter((file) => path === null || file.path === path)
           .map((file) => (
-            <div key={file.path} className="pn-diff-card">
-              <div className="pn-diff-head">
-                <span className="pn-grow pn-mono pn-truncate">{file.path}</span>
+            <div key={file.path} className="overflow-hidden rounded-menu border border-border">
+              <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
+                <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{file.path}</span>
                 <Delta added={file.added} removed={file.removed} />
               </div>
-              {file.patch === "" ? <p className="pn-muted pn-pad">{t("workspace.binary")}</p> : <DiffView path={file.path} patch={file.patch} onAddToChat={onAddToChat} />}
+              {file.patch === "" ? <Text className="p-4">{t("workspace.binary")}</Text> : <DiffView path={file.path} patch={file.patch} onAddToChat={onAddToChat} />}
             </div>
           ))}
     </div>
@@ -183,31 +190,31 @@ export function DiffView({ path, patch, onAddToChat }: { path: string; patch: st
     setText("")
   }
   return (
-    <div className="pn-diff" role="table" aria-label={path}>
+    <div className={cx("py-1 text-small-sm leading-5 select-none bg-code", MONO)} role="table" aria-label={path}>
       {lines.current.map((line, i) => (
         <div key={i}>
           <div
             role="row"
-            className={`pn-line pn-line-${line.kind}`}
+            className={cx("flex cursor-pointer break-all whitespace-pre-wrap data-[picked]:bg-accent-faint data-[picked]:shadow-[inset_2px_0_var(--color-accent)]", LINE[line.kind])}
             data-picked={selected && i >= (selected[0] ?? 0) && i <= (selected[1] ?? 0) ? "" : undefined}
             onPointerDown={line.kind === "hunk" ? undefined : () => { setText(""); setPick({ from: i, to: i, dragging: true, comment: null }) }}
             onPointerEnter={() => setPick((p) => (p?.dragging ? { ...p, to: i } : p))}
           >
-            <span className="pn-num">{line.old ?? ""}</span>
-            <span className="pn-num">{line.new ?? ""}</span>
-            <span className="pn-code">{line.text}</span>
+            <span className="w-9 flex-none pr-1.5 text-right text-fg-dim">{line.old ?? ""}</span>
+            <span className="w-9 flex-none pr-1.5 text-right text-fg-dim">{line.new ?? ""}</span>
+            <span className="min-w-0 flex-1">{line.text}</span>
           </div>
           {pick?.comment !== null && pick && !pick.dragging && Math.max(pick.from, pick.to) === i && (
-            <div className="pn-comment">
+            <div className="flex flex-col gap-2 border-y border-border bg-surface p-2 select-auto">
               <textarea className="zr-input zr-textarea" autoFocus aria-label={t("diff.comment")} placeholder={t("diff.commentHint")} value={text} onChange={(e) => setText(e.target.value)} />
-              <div className="pn-actions">
+              <Actions>
                 <Button size="sm" variant="ghost" onPress={() => setPick(null)}>
                   {t("common.cancel")}
                 </Button>
                 <Button size="sm" variant="primary" isDisabled={text.trim() === ""} onPress={send}>
                   {t("diff.addComment")}
                 </Button>
-              </div>
+              </Actions>
             </div>
           )}
         </div>

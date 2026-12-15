@@ -1,6 +1,8 @@
 // Text and code: the host's own editor when it has one (the Files panel), else the text read-only, focusable so the
 // keyboard can scroll it.
-import { Failed, Loading } from "../loaded"
+import { t } from "@zorel/i18n"
+import { CenterSpinner } from "@zorel/ui"
+import { Failed } from "../loaded"
 import { useResource } from "../../state/resource"
 import { m } from "./messages"
 import { Unsupported } from "./unsupported"
@@ -10,10 +12,10 @@ export function TextViewer({ source, text, editor }: ViewerProps) {
   const { state, reload } = useResource(async () => (text !== undefined || editor ? "" : ((await source.text?.()) ?? null)))
   if (editor) return <>{editor}</>
   const shown = text ?? (state.kind === "ready" ? state.data : undefined)
-  if (shown === undefined) return state.kind === "failed" ? <Failed onRetry={reload} /> : <Loading />
+  if (shown === undefined) return state.kind === "failed" ? <Failed onRetry={reload} /> : <CenterSpinner label={t("common.loading")} />
   if (shown === null) return <Unsupported source={source} title={m("cantShow")} />
   return (
-    <pre className="vw-text" tabIndex={0} role="region" aria-label={source.name}>
+    <pre className="m-0 min-h-0 flex-1 overflow-auto bg-code p-3 font-[ui-monospace,'SF_Mono',Menlo,Consolas,monospace] text-small leading-[1.5] whitespace-pre text-fg" tabIndex={0} role="region" aria-label={source.name}>
       {shown}
     </pre>
   )

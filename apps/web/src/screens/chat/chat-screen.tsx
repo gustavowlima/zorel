@@ -3,8 +3,8 @@
 // session. The state is the chat's event stream folded by the contract's reducer; the rows read it through one context.
 import type { SelectionContext } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton } from "@zorel/ui"
-import { PanelRight, Search, X } from "lucide-react"
+import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
+import { PanelRight, Search, Close } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -35,8 +35,12 @@ import { Transcript } from "./transcript"
 import { useChatData } from "./use-chat-data"
 import { useChatLog } from "./use-chat-log"
 import { useTaskState } from "./use-task-state"
+import { TONE } from "./ui"
 
 const none: never[] = []
+const NOTE = "m-0 px-6 py-3 text-fg-muted"
+/** The state line of a task panel, by state (a dictionary: Tailwind needs whole class names). */
+const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked: "text-danger", yours: "text-accent-text", working: "text-accent-text", waiting: "text-fg-muted", queued: "text-fg-dim", done: "text-success" }
 const MARK_MS = 2400
 const COPIED_MS = 1200
 
@@ -261,13 +265,13 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     else setPanel({ open: true, request: { seq: ++seq.current, kind: "tab", tab: name } })
   }
 
-  if (data.loaded && !record) return <p className="chat-note">{m("chatMissing")}</p>
+  if (data.loaded && !record) return <p className={NOTE}>{m("chatMissing")}</p>
 
   return (
     <ChatProvider value={value}>
       <MarkdownProvider value={env}>
-        <div className="chat-screen" data-embedded={embedded}>
-          <div className="chat-main">
+        <div className="chat-screen relative flex h-full min-h-0" data-embedded={embedded}>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {embedded ? null : (
               <TopBar title={record ? chatTitle(record) : t("chat.untitled")}>
                 {panelData ? <ChatProcesses chatId={chatId} agentName={(id) => agentName(data.agents, id)} refreshKey={chat.status} onSeeAll={() => navigate("/settings/processes")} /> : null}
@@ -277,21 +281,21 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
               </TopBar>
             )}
             {finding ? <FindBar messages={chat.messages} onMatch={(i) => { const id = i === undefined ? undefined : chat.messages[i]?.id; if (id) mark(id) }} onClose={() => (setFinding(false), setMarked(undefined))} /> : null}
-            {failure ? <p className="chat-note chat-tone-danger" role="alert">{failure}</p> : null}
+            {failure ? <p className={cx(NOTE, TONE.danger)} role="alert">{failure}</p> : null}
             {record?.parentId ? (
-              <div className="chat-task-origin">
-                <span>{t("task.origin", { title: origin ? taskName(chatTitle(origin)) : "" })}</span>
+              <div className="flex min-h-(--control-h-xs) items-center gap-2 border-b border-border px-4 py-1 text-small text-fg-muted">
+                <span className="min-w-0 flex-1 truncate">{t("task.origin", { title: origin ? taskName(chatTitle(origin)) : "" })}</span>
                 {embedded ? null : <Button variant="ghost" size="sm" onPress={() => navigate(`/chat/${record.parentId}`)}>{t("task.openOrigin")}</Button>}
               </div>
             ) : null}
             <Transcript key={chatId} chatId={chatId} rows={rows} loaded={chat.ready} reveal={reveal} label={m("transcript")} marks={marks} asking={asking} />
-            <div className="chat-bottom">
+            <div data-testid="chat-bottom" className="mx-auto flex w-full max-w-(--chat-w) flex-col gap-2 px-6 pb-(--inset-card)">
               {questions.map((a) => (
                 <ApprovalCard key={a.id} approval={a} face={false} onDecide={decide} draft={drafts[a.id]} onDraft={(d) => actions.draft(a.id, d)} />
               ))}
               {record?.resumeAt ? <ResumeNotice at={record.resumeAt} onCancel={() => void engine.chats.patch(chatId, { resumeAt: null }).catch(report("resume"))} /> : null}
               <Waits />
-              {gone ? <p className="chat-note chat-small chat-tone-muted" role="status">{t("chat.approvalGone")}</p> : null}
+              {gone ? <p className={cx(NOTE, "text-small leading-small", TONE.muted)} role="status">{t("chat.approvalGone")}</p> : null}
               {!orphaned && decisions.length > 0 ? <PendingTray decisions={decisions} onDecide={decide} /> : null}
               {record ? <Copies chatId={chatId} copies={shownCopies(record.agentWorktrees, engine.chats.logic.workingAgents(chat.status), (id) => agentName(data.agents, id))} /> : null}
               {record ? (
@@ -362,17 +366,17 @@ function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const tone = toneOf(data.agents, record?.agentIds[0])
   const state = useTaskState(id)
   return (
-    <aside className="chat-task-panel chat-slide" aria-label={t("task.panel", { title: record ? chatTitle(record) : "" })}>
-      <header>
+    <aside className="flex h-full min-h-0 w-120 flex-none animate-[chat-slide_200ms_ease-out] flex-col border-l border-border bg-canvas motion-reduce:animate-none" aria-label={t("task.panel", { title: record ? chatTitle(record) : "" })}>
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <AgentFace name={tone.name} color={tone.color} position={tone.position} size={22} />
-        <div>
-          <strong>{record ? chatTitle(record) : ""}</strong>
-          {state ? <span className={`chat-task-state chat-task-state-${state}`} role="status">{t(`tasks.state.${state}`)}</span> : null}
+        <div className="min-w-0 flex-1">
+          <strong className="block truncate">{record ? chatTitle(record) : ""}</strong>
+          {state ? <span className={cx("block truncate text-small", TASK_STATE_TONE[state])} role="status">{t(`tasks.state.${state}`)}</span> : null}
         </div>
         <Button variant="ghost" size="sm" onPress={() => navigate(`/chat/${id}`)}>{t("task.openFull")}</Button>
-        <IconButton icon={X} label={t("task.close")} onPress={onClose} />
+        <IconButton icon={Close} label={t("task.close")} onPress={onClose} />
       </header>
-      <div className="chat-task-body">
+      <div className="min-h-0 flex-1">
         <ChatScreen key={id} chatId={id} embedded />
       </div>
     </aside>

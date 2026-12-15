@@ -4,7 +4,7 @@
 // every 2 s (up to 5 min) until the account is connected.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field } from "@zorel/ui"
-import { Copy, ExternalLink } from "lucide-react"
+import { Copy, ExternalLink } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { engine } from "../../engine"
 import { refusalMessage } from "./api"
@@ -120,7 +120,7 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
     <Dialog title={t("google.setupTitle")} isOpen onClose={onClose}>
       <p className="zr-dialog-body">{t(info.team ? "google.setupLedeTeam" : "google.setupLede")}</p>
       <form
-        className="agenda-form"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           save()
@@ -128,24 +128,24 @@ export function GoogleClientDialog({ info, onClose, onSaved }: GoogleClientDialo
       >
         <Field label={t("google.clientId")} value={clientId} onChange={setClientId} autoFocus />
         <Field label={t("google.clientSecret")} type="password" value={secret} onChange={setSecret} autoComplete="off" />
-        <div className="agenda-field">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <span className="zr-field-label">{t("google.redirect")}</span>
-          <div className="agenda-redirect">
-            <code>{info.redirectUri}</code>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate text-small">{info.redirectUri}</code>
             <Button variant="ghost" size="sm" onPress={() => void navigator.clipboard?.writeText(info.redirectUri)}>
-              <Copy size={16} strokeWidth={1.6} aria-hidden />
+              <Copy size={16} aria-hidden />
               {t("common.copy")}
             </Button>
           </div>
         </div>
         <div>
           <Button variant="ghost" size="sm" onPress={() => void openExternal(GOOGLE_GUIDE_URL)}>
-            <ExternalLink size={16} strokeWidth={1.6} aria-hidden />
+            <ExternalLink size={16} aria-hidden />
             {t("google.guide")}
           </Button>
         </div>
         {error && (
-          <p className="agenda-problem" role="alert">
+          <p className="m-0 text-small text-danger" role="alert">
             {error}
           </p>
         )}

@@ -1,16 +1,20 @@
 // First agent: pick one of the ready-made agents (its card fills the editor) or describe one, then adjust its name and
 // colour. The face, name and role above follow the editor as it changes. "Only Zorel" leaves without an agent.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, HUES } from "@zorel/ui"
-import { Check } from "lucide-react"
+import { AgentFace, Button, HUES, cx } from "@zorel/ui"
+import { Check } from "@zorel/icons"
 import { defineMessages } from "../../state/messages"
 import { Head } from "./hello-step"
+import { BODY, CAPTION, Hero, ONB_CARD, ONB_FIELD } from "./rows"
 import { TEMPLATES, type Template } from "./rules"
 
 const m = defineMessages({
   en: { title: "Your first agent", lede: "Pick a ready-made one or describe your own. You can change everything later.", ready: "Ready-made", own: "Or describe your own", name: "Name", color: "Colour", colorOf: "Colour {n}", onlyZorel: "Skip, I'll talk to Zorel for now" },
   "pt-BR": { title: "Seu primeiro agente", lede: "Escolha um pronto ou descreva o seu. Dá para mudar tudo depois.", ready: "Prontos", own: "Ou descreva o seu", name: "Nome", color: "Cor", colorOf: "Cor {n}", onlyZorel: "Pular, vou falar só com o Zorel por enquanto" }
 })
+
+/** A ready-made agent's card: the picked one wears the blue ring. */
+const AGENT_CARD = "flex flex-col items-start gap-1 rounded-card border-0 bg-hover p-3 text-left font-[inherit] text-fg inset-ring-1 inset-ring-border transition-[background-color,transform] duration-(--dur-fast) hover:bg-select active:scale-98 aria-checked:inset-ring-accent aria-checked:ring-3 aria-checked:ring-accent-soft"
 
 /** What the person chose: a ready-made card (or none), their own words, and the name and hue they set (empty / null: the template's). */
 export interface FirstAgent {
@@ -32,47 +36,47 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
   }
   return (
     <>
-      <div className="zr-onb-hero zr-onb-hero-col">
+      <Hero column>
         {template && hue !== null && <AgentFace name={name} color={HUES[hue]} size={52} />}
         {template && (
-          <div className="zr-onb-who" key={template.key}>
-            <div className="zr-onb-who-name">{name}</div>
-            <div className="zr-onb-small zr-onb-muted">{t(`firstRun.agents.${template.key}.role` as "firstRun.agents.code.role")}</div>
+          <div className="zr-onb-rise text-center" key={template.key}>
+            <div className="text-title font-semibold">{name}</div>
+            <div className={CAPTION}>{t(`firstRun.agents.${template.key}.role` as "firstRun.agents.code.role")}</div>
           </div>
         )}
-      </div>
+      </Hero>
       <Head title={m("title")} lede={m("lede")} />
-      <div className="zr-onb-body">
-        <div className="zr-onb-small zr-onb-muted zr-onb-medium">{m("ready")}</div>
-        <div className="zr-onb-cards" role="radiogroup" aria-label={m("ready")}>
+      <div className={BODY}>
+        <div className={cx(CAPTION, "font-medium")}>{m("ready")}</div>
+        <div className="mt-2 grid grid-cols-3 gap-2 max-[560px]:grid-cols-2" role="radiogroup" aria-label={m("ready")}>
           {TEMPLATES.map((tpl) => (
             <button
               key={tpl.key}
               type="button"
               role="radio"
               aria-checked={value.picked === tpl.key}
-              className="zr-onb-agent-card"
+              className={AGENT_CARD}
               onClick={() => onChange({ picked: tpl.key, wish: "", name: "", hue: null })}
             >
               <AgentFace name={tpl.name} color={HUES[tpl.tone]} size={28} />
-              <span className="zr-onb-agent-card-name">{tpl.name}</span>
-              <span className="zr-onb-small zr-onb-muted">{t(`firstRun.agents.${tpl.key}.role` as "firstRun.agents.code.role")}</span>
+              <span className="font-medium">{tpl.name}</span>
+              <span className={CAPTION}>{t(`firstRun.agents.${tpl.key}.role` as "firstRun.agents.code.role")}</span>
             </button>
           ))}
         </div>
 
-        <div className="zr-onb-small zr-onb-muted zr-onb-medium zr-onb-gap">{m("own")}</div>
-        <input className="zr-onb-field" aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={value.wish} onChange={(e) => set({ wish: e.target.value, picked: null })} onKeyDown={enter} />
+        <div className={cx(CAPTION, "mt-4 mb-2 font-medium")}>{m("own")}</div>
+        <input className={ONB_FIELD} aria-label={t("firstRun.askName")} placeholder={t("firstRun.askPlaceholder")} value={value.wish} onChange={(e) => set({ wish: e.target.value, picked: null })} onKeyDown={enter} />
 
         {template && (
-          <div className="zr-onb-editor">
-            <label className="zr-onb-editor-name">
-              <span className="zr-onb-small zr-onb-muted">{m("name")}</span>
+          <div className="mt-3 flex flex-wrap items-end gap-4">
+            <label className="flex flex-[1_1_11.25rem] flex-col gap-1">
+              <span className={CAPTION}>{m("name")}</span>
               <input className="zr-input" data-size="sm" value={value.name} placeholder={template.name} onChange={(e) => set({ name: e.target.value })} onKeyDown={enter} />
             </label>
-            <div className="zr-onb-swatches" role="radiogroup" aria-label={m("color")}>
+            <div className="flex gap-1" role="radiogroup" aria-label={m("color")}>
               {HUES.slice(0, 8).map((h, i) => (
-                <button key={h} type="button" role="radio" aria-checked={hue === i} aria-label={m("colorOf", { n: i + 1 })} className="zr-onb-swatch" onClick={() => set({ hue: i })}>
+                <button key={h} type="button" role="radio" aria-checked={hue === i} aria-label={m("colorOf", { n: i + 1 })} className="grid size-8 cursor-default place-items-center rounded-full border-0 bg-transparent p-0 aria-checked:inset-ring-2 aria-checked:inset-ring-accent" onClick={() => set({ hue: i })}>
                   <AgentFace name={name} color={h} size={22} />
                 </button>
               ))}
@@ -80,17 +84,17 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
           </div>
         )}
 
-        <div className="zr-onb-card zr-onb-does">
+        <div className={cx(ONB_CARD, "mt-4.5 px-4.5 py-3.5")}>
           {template ? (
-            <div key={template.key} className="zr-onb-does-body">
-              <div className="zr-onb-small zr-onb-muted zr-onb-medium">{t("firstRun.askDoes", { name })}</div>
-              {[1, 2, 3].map((n) => <div key={n} className="zr-onb-does-line"><Check size={14} aria-hidden className="zr-onb-success" />{t(`firstRun.agents.${template.key}.does${n}` as "firstRun.agents.code.does1")}</div>)}
+            <div key={template.key} className="zr-onb-rise flex flex-col gap-1.5">
+              <div className={cx(CAPTION, "font-medium")}>{t("firstRun.askDoes", { name })}</div>
+              {[1, 2, 3].map((n) => <div key={n} className="flex items-center gap-2.5 text-fg-secondary"><Check size={16} aria-hidden className="text-success" />{t(`firstRun.agents.${template.key}.does${n}` as "firstRun.agents.code.does1")}</div>)}
             </div>
           ) : (
-            <span className="zr-onb-muted">{t("firstRun.askEmpty")}</span>
+            <span className="text-fg-muted">{t("firstRun.askEmpty")}</span>
           )}
         </div>
-        <div className="zr-onb-links"><Button variant="ghost" size="sm" onPress={onOnlyZorel}>{m("onlyZorel")}</Button></div>
+        <div className="mt-2.5 flex justify-center gap-1"><Button variant="ghost" size="sm" onPress={onOnlyZorel}>{m("onlyZorel")}</Button></div>
       </div>
     </>
   )

@@ -2,12 +2,13 @@
 // chat, names it and opens it.
 import { t } from "@zorel/i18n"
 import { Button, CheckList, Dialog, Field, Note, Segmented, Select } from "@zorel/ui"
-import { Lock } from "lucide-react"
+import { Lock } from "@zorel/icons"
 import { useState } from "react"
 import { useOpenNewAgent } from "../screens/agents/new-agent/new-agent-host"
 import { engine } from "../engine"
 import { defineMessages } from "../state/messages"
 import { CHAT_MEMBERS_MAX, callable, defaultAnswer, modelFor, projectCrew } from "./crew"
+import { DialogForm } from "./dialog-form"
 import { holds, query } from "./rules"
 import { useShell } from "./store"
 import type { Agent, Chat, Project, Team } from "./types"
@@ -85,10 +86,10 @@ export function ChannelNewDialog({
   }
 
   return (
-    <Dialog title={t("channel.new")} isOpen onClose={onClose} width={480}>
-      <form onSubmit={(e) => (e.preventDefault(), create())} className="sh-form">
+    <Dialog title={t("channel.new")} isOpen onClose={onClose} size="md">
+      <DialogForm onSubmit={(e) => (e.preventDefault(), create())}>
         <Field label={t("channel.name")} value={name} onChange={setName} autoFocus />
-        <div className="sh-form-group">
+        <DialogForm.Group>
           <span className="zr-field-label">{t("channel.project")}</span>
           <Select
             label={t("channel.project")}
@@ -97,18 +98,18 @@ export function ChannelNewDialog({
             options={[{ id: NONE, label: t("channel.projectNone") }, ...projects.map((p) => ({ id: p.id, label: p.name }))]}
           />
           <p className="zr-field-hint">{t(project ? "channel.projectHint" : "channel.noProjectHint")}</p>
-        </div>
-        <div className="sh-form-group">
-          <div className="sh-form-head">
+        </DialogForm.Group>
+        <DialogForm.Group>
+          <DialogForm.Head>
             <span className="zr-field-label">{t("channel.agents")}</span>
             {available.length > 0 && <span className="zr-field-hint">{t("channel.chosen", { count: on.length })}</span>}
-          </div>
+          </DialogForm.Head>
           {available.length === 0 ? (
-            <div className="sh-empty-card">
+            <DialogForm.Callout layout="stack">
               <strong>{m("noAgentsYet")}</strong>
               <span>{t("channel.noAgent")}</span>
               <Button variant="secondary" size="sm" onPress={() => (onClose(), openNewAgent(project ? { kind: "project", id: project } : null))}>{m("makeAgent")}</Button>
-            </div>
+            </DialogForm.Callout>
           ) : (
             <>
               <CheckList
@@ -121,9 +122,9 @@ export function ChannelNewDialog({
               <p className="zr-field-hint">{t("channel.agentsLater")}</p>
             </>
           )}
-        </div>
+        </DialogForm.Group>
         {people ? (
-          <div className="sh-form-group">
+          <DialogForm.Group>
             <span className="zr-field-label">{t("channel.who")}</span>
             <Segmented
               label={t("channel.who")}
@@ -137,20 +138,20 @@ export function ChannelNewDialog({
             <p className="zr-field-hint">{t(shared ? "channel.addMembersHint" : "channel.onlyMeHint")}</p>
             {shared && (
               <>
-                <div className="sh-form-head">
+                <DialogForm.Head>
                   <span className="zr-field-label">{t("channel.people")}</span>
                   <span className="zr-field-hint">{t("channel.chosen", { count: picked.length })}</span>
-                </div>
+                </DialogForm.Head>
                 <Field label={t("channel.searchPeople")} placeholder={t("channel.searchPeople")} value={search} onChange={setSearch} />
                 <CheckList label={t("channel.people")} options={others} value={picked} onChange={setPicked} />
               </>
             )}
-          </div>
+          </DialogForm.Group>
         ) : (
-          <div className="sh-note-card">
+          <DialogForm.Callout>
             <Lock size={16} aria-hidden />
             <span>{t("channel.localNote")}</span>
-          </div>
+          </DialogForm.Callout>
         )}
         {model === undefined && available.length > 0 && <p className="zr-field-hint">{t("channel.noAgent")}</p>}
         {problem && <Note tone="danger">{problem}</Note>}
@@ -158,7 +159,7 @@ export function ChannelNewDialog({
           <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy || model === undefined}>{t("channel.create")}</Button>
         </div>
-      </form>
+      </DialogForm>
     </Dialog>
   )
 }

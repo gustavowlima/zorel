@@ -1,6 +1,8 @@
+import { buttonStyles } from "./button.tsx"
+import { cx } from "../cx.ts"
 import type { KeyboardEvent, ReactNode } from "react"
 import { Button, GridList, GridListItem, useDragAndDrop } from "react-aria-components"
-import { GripVertical } from "lucide-react"
+import { Grip } from "@zorel/icons"
 
 export interface SortableListProps<T> {
   label: string
@@ -13,6 +15,7 @@ export interface SortableListProps<T> {
   gripLabel: (item: T, index: number) => string
   /** The keys in their new order. */
   onReorder: (keys: string[]) => void
+  className?: string
 }
 
 /** Where the keys end up when `moved` are dropped before or after `target`: the order the list takes. */
@@ -27,7 +30,7 @@ export function reorderKeys(order: readonly string[], moved: readonly string[], 
 
 /** A list the person puts in order: drag a row's grip (pointer, touch or keyboard: Enter on the grip, arrows, Enter), or
  *  Alt + ↑/↓ on the row. */
-export function SortableList<T>({ label, items, getKey, children, gripLabel, onReorder }: SortableListProps<T>) {
+export function SortableList<T>({ label, items, getKey, children, gripLabel, onReorder, className }: SortableListProps<T>) {
   const order = items.map(getKey)
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
@@ -52,16 +55,16 @@ export function SortableList<T>({ label, items, getKey, children, gripLabel, onR
   }
   return (
     <div onKeyDown={onKeyDown}>
-    <GridList aria-label={label} items={items.map((item, index) => ({ id: getKey(item), item, index }))} dragAndDropHooks={dragAndDropHooks} className="zr-sort" selectionMode="none">
+    <GridList aria-label={label} items={items.map((item, index) => ({ id: getKey(item), item, index }))} dragAndDropHooks={dragAndDropHooks} className={cx("zr-sort flex flex-col gap-1 outline-none", className)} selectionMode="none">
       {({ id, item, index }) => (
         <GridListItem
           id={id}
           textValue={gripLabel(item, index)}
-          className="zr-sort-item"
+          className="zr-sort-item flex items-center gap-2 rounded-row p-1 outline-none data-[dragging]:opacity-50 data-[drop-target]:ring-2 data-[drop-target]:ring-accent"
         >
-          <Button slot="drag" aria-label={gripLabel(item, index)} className="zr-button zr-button-ghost zr-icon-button zr-grip"><GripVertical size={16} aria-hidden /></Button>
-          <span className="zr-sort-num" aria-hidden>{index + 1}</span>
-          <div className="zr-sort-body">{children(item, index)}</div>
+          <Button slot="drag" aria-label={gripLabel(item, index)} className={cx(buttonStyles({ variant: "ghost", size: "sm" }), "zr-icon-button zr-grip size-(--control-h-sm) cursor-grab p-0")}><Grip size={16} aria-hidden /></Button>
+          <span className="zr-sort-num w-5 text-right text-small text-fg-muted" aria-hidden>{index + 1}</span>
+          <div className="zr-sort-body flex min-w-0 flex-1 items-center gap-2">{children(item, index)}</div>
         </GridListItem>
       )}
     </GridList>

@@ -36,11 +36,11 @@ const active = () => (gridEl().getAttribute("aria-activedescendant") ?? "").repl
 const key = (k: string, init: object = {}) => fireEvent.keyDown(gridEl(), { key: k, ...init })
 const type = (text: string) => {
   key(text.charAt(0))
-  const input = screen.getAllByLabelText("Value or formula").find((el) => el.className.includes("sheet-editor"))!
+  const input = screen.getAllByLabelText("Value or formula").find((el) => el.getAttribute("data-sheet-hook") === "editor")!
   fireEvent.change(input, { target: { value: text } })
   return input
 }
-const scroller = () => document.querySelector<HTMLElement>(".sheet-scroller")!
+const scroller = () => document.querySelector<HTMLElement>("[data-part=scroller]")!
 const press = (r: number, c: number, init: object = {}) => fireEvent.pointerDown(scroller(), { button: 0, clientX: HEAD_W + c * COL_W + 10, clientY: HEAD_H + r * ROW_H + 5, ...init })
 
 describe("sheet editor", () => {
@@ -75,7 +75,7 @@ describe("sheet editor", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/formula/i)
     expect(cell(0, 0).textContent).toBe("")
     fireEvent.keyDown(input, { key: "Escape" })
-    expect(document.querySelector(".sheet-editor")).toBeNull()
+    expect(document.querySelector("[data-sheet-hook=editor]")).toBeNull()
   })
 
   test("arrows, ctrl+arrows and shift+arrows move the selection", async () => {
@@ -85,7 +85,7 @@ describe("sheet editor", () => {
     key("ArrowRight")
     expect(active()).toBe("1-1")
     key("ArrowDown", { shiftKey: true })
-    expect(document.querySelector<HTMLElement>(".sheet-selection")!.style.height).toBe(`${2 * ROW_H}px`)
+    expect(document.querySelector<HTMLElement>("[data-part=selection]")!.style.height).toBe(`${2 * ROW_H}px`)
     key("ArrowRight", { ctrlKey: true })
     expect(active()).toBe("2-11")
     expect(screen.getByLabelText("Cell").textContent).toBe("L3")
@@ -94,10 +94,10 @@ describe("sheet editor", () => {
   test("the formula bar edits the same draft as the cell", async () => {
     mount(seeded()[0]!)
     await screen.findByRole("grid")
-    const bar = document.querySelector<HTMLInputElement>(".sheet-formula-input")!
+    const bar = document.querySelector<HTMLInputElement>("[data-part=formula-input]")!
     fireEvent.focus(bar)
     fireEvent.change(bar, { target: { value: "hello" } })
-    expect(document.querySelector<HTMLInputElement>(".sheet-editor")!.value).toBe("hello")
+    expect(document.querySelector<HTMLInputElement>("[data-sheet-hook=editor]")!.value).toBe("hello")
     fireEvent.keyDown(bar, { key: "Enter" })
     expect(cell(0, 0).textContent).toBe("hello")
   })
@@ -108,7 +108,7 @@ describe("sheet editor", () => {
     press(2, 3)
     expect(active()).toBe("2-3")
     fireEvent.doubleClick(scroller(), { clientX: HEAD_W + 3 * COL_W + 10, clientY: HEAD_H + 2 * ROW_H + 5 })
-    const input = document.querySelector<HTMLInputElement>(".sheet-editor")!
+    const input = document.querySelector<HTMLInputElement>("[data-sheet-hook=editor]")!
     fireEvent.change(input, { target: { value: "x" } })
     fireEvent.keyDown(input, { key: "Enter" })
     expect(cell(2, 3).textContent).toBe("x")
@@ -123,7 +123,7 @@ describe("sheet editor", () => {
     mount(seeded()[0]!)
     await screen.findByRole("grid")
     fireEvent.pointerDown(scroller(), { button: 0, clientX: HEAD_W + 2 * COL_W + 10, clientY: 5 })
-    expect(document.querySelector<HTMLElement>(".sheet-selection")!.style.height).toBe(`${40 * ROW_H}px`)
+    expect(document.querySelector<HTMLElement>("[data-part=selection]")!.style.height).toBe(`${40 * ROW_H}px`)
     fireEvent.contextMenu(scroller(), { clientX: HEAD_W + 2 * COL_W + 10, clientY: 5 })
     const menu = await screen.findByRole("menu")
     expect(within(menu).getByText("Insert column left")).toBeTruthy()
@@ -131,21 +131,32 @@ describe("sheet editor", () => {
     await waitFor(() => expect(gridEl().getAttribute("aria-colcount")).toBe("14"))
   })
 
+  test("Enter after a run of Tab commits goes back to the column where the run started", async () => {
+    mount(seeded()[0]!)
+    await screen.findByRole("grid")
+    press(1, 1) // B2
+    type("a")
+    fireEvent.keyDown(document.querySelector<HTMLInputElement>("[data-sheet-hook=editor]")!, { key: "Tab" }) // C2
+    fireEvent.keyDown(type("b"), { key: "Tab" }) // D2
+    fireEvent.keyDown(type("c"), { key: "Enter" })
+    await waitFor(() => expect(active()).toBe("2-1")) // B3, not D3
+  })
+
   test("fill handle: dragging the corner repeats a formula with moved references", async () => {
     const [room] = seeded()
     mount(room!)
     await screen.findByRole("grid")
     key("5")
-    fireEvent.change(document.querySelector<HTMLInputElement>(".sheet-editor")!, { target: { value: "2" } })
-    fireEvent.keyDown(document.querySelector<HTMLInputElement>(".sheet-editor")!, { key: "Tab" }) // writes A1, moves to B1
+    fireEvent.change(document.querySelector<HTMLInputElement>("[data-sheet-hook=editor]")!, { target: { value: "2" } })
+    fireEvent.keyDown(document.querySelector<HTMLInputElement>("[data-sheet-hook=editor]")!, { key: "Tab" }) // writes A1, moves to B1
     const b1 = type("=A1+1")
     fireEvent.keyDown(b1, { key: "Enter" }) // B1, focus moves to B2
     press(0, 1)
-    const handle = document.querySelector<HTMLElement>(".sheet-fill-handle")!
+    const handle = document.querySelector<HTMLElement>("[data-part=fill-handle]")!
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1 })
     fireEvent.pointerMove(handle, { clientX: HEAD_W + 1 * COL_W + 10, clientY: HEAD_H + 3 * ROW_H + 5 })
     fireEvent.pointerUp(handle, { clientX: HEAD_W + 1 * COL_W + 10, clientY: HEAD_H + 3 * ROW_H + 5 })
-    await waitFor(() => expect(document.querySelector(".sheet-fill-preview")).toBeNull())
+    await waitFor(() => expect(document.querySelector("[data-part=fill-preview]")).toBeNull())
     expect(cell(3, 1).textContent).toBe("1") // =A4+1 with A4 empty
   })
 
@@ -188,7 +199,7 @@ describe("sheet editor", () => {
   test("read-only: no resize handles", async () => {
     mount(seeded()[0]!, true)
     await screen.findByRole("grid")
-    expect(document.querySelector(".sheet-resize")).toBeNull()
+    expect(document.querySelector("[data-part=resize]")).toBeNull()
   })
 
   test("the menus freeze the first row and column and unfreeze; frozen panes draw once and never both places", async () => {
@@ -206,15 +217,15 @@ describe("sheet editor", () => {
     await waitFor(() => expect(tab().freeze).toEqual({ rows: 1, cols: 1 }))
     // every cell exists exactly once, and the frozen ones sit in their panes
     for (const [r, c] of [[0, 0], [0, 3], [4, 0], [4, 3]] as const) expect(gridEl().querySelectorAll(`[id$="-${r}-${c}"]`)).toHaveLength(1)
-    const panes = [...gridEl().querySelectorAll<HTMLElement>(".sheet-body > .sheet-pane")].map((p) => p.dataset.pane)
+    const panes = [...gridEl().querySelectorAll<HTMLElement>("[data-pane]")].filter((p) => p.querySelector("[role=gridcell]")).map((p) => p.dataset.pane)
     expect(panes).toEqual(["rows", "cols", "corner"])
-    expect(cell(0, 0).closest(".sheet-pane")?.getAttribute("data-pane")).toBe("corner")
-    expect(cell(0, 3).closest(".sheet-pane")?.getAttribute("data-pane")).toBe("rows")
-    expect(cell(4, 0).closest(".sheet-pane")?.getAttribute("data-pane")).toBe("cols")
-    expect(cell(4, 3).closest(".sheet-pane")).toBeNull()
-    expect(screen.getByRole("columnheader", { name: "Column A" }).closest(".sheet-pane")).not.toBeNull()
-    expect(screen.getByRole("rowheader", { name: "Row 1" }).closest(".sheet-pane")).not.toBeNull()
-    expect(screen.getByRole("rowheader", { name: "Row 2" }).closest(".sheet-pane")).toBeNull()
+    expect(cell(0, 0).closest("[data-pane]")?.getAttribute("data-pane")).toBe("corner")
+    expect(cell(0, 3).closest("[data-pane]")?.getAttribute("data-pane")).toBe("rows")
+    expect(cell(4, 0).closest("[data-pane]")?.getAttribute("data-pane")).toBe("cols")
+    expect(cell(4, 3).closest("[data-pane]")).toBeNull()
+    expect(screen.getByRole("columnheader", { name: "Column A" }).closest("[data-pane]")).not.toBeNull()
+    expect(screen.getByRole("rowheader", { name: "Row 1" }).closest("[data-pane]")).not.toBeNull()
+    expect(screen.getByRole("rowheader", { name: "Row 2" }).closest("[data-pane]")).toBeNull()
     // the pointer reads a frozen cell from the top-left even when scrolled
     scroller().scrollLeft = 500
     scroller().scrollTop = 200
@@ -222,7 +233,7 @@ describe("sheet editor", () => {
     expect(active()).toBe("0-0")
     await choose("Unfreeze panes")
     await waitFor(() => expect(tab().freeze).toBeUndefined())
-    expect(gridEl().querySelector(".sheet-pane")).toBeNull()
+    expect(gridEl().querySelector("[data-pane]")).toBeNull()
   })
 
   test("read-only: the freeze entries are disabled", async () => {
@@ -255,7 +266,7 @@ describe("sheet editor", () => {
     const input = type("shared")
     fireEvent.keyDown(input, { key: "Enter" })
     await waitFor(() => expect(screen.getAllByText("shared")).toHaveLength(2))
-    await waitFor(() => expect(document.querySelector(".sheet-remote")).toBeTruthy())
+    await waitFor(() => expect(document.querySelector("[data-part=remote]")).toBeTruthy())
     expect(document.querySelector(".zr-flag-name")!.textContent).toMatch(/Person/)
   })
 
@@ -264,24 +275,24 @@ describe("sheet editor", () => {
     mount(a!)
     await screen.findByRole("grid")
     act(() => agent!.awareness.setLocal({ kind: "agent", id: "a1", name: "Ana", hue: 120, working: { target: "Sheet1!B2:D4", action: "writing", since: 1 } }))
-    await waitFor(() => expect(document.querySelector(".sheet-remote[data-working]")).toBeTruthy())
-    const box = document.querySelector<HTMLElement>(".sheet-remote[data-working]")!
+    await waitFor(() => expect(document.querySelector("[data-part=remote][data-working]")).toBeTruthy())
+    const box = document.querySelector<HTMLElement>("[data-part=remote][data-working]")!
     expect(box.style.left).toBe(`${1 * COL_W}px`)
     expect(box.style.height).toBe(`${3 * ROW_H}px`)
     expect(within(box).getByText("Ana")).toBeTruthy()
     act(() => agent!.awareness.setLocal({ kind: "agent", id: "a1", name: "Ana", hue: 120 }))
-    await waitFor(() => expect(document.querySelector(".sheet-remote")).toBeNull())
+    await waitFor(() => expect(document.querySelector("[data-part=remote]")).toBeNull())
   })
 
   test("read-only: no editing keys, no fill handle, no add rows; copy still works", async () => {
     mount(seeded()[0]!, true)
     await screen.findByRole("grid")
     key("5")
-    expect(document.querySelector(".sheet-editor")).toBeNull()
-    expect(document.querySelector(".sheet-fill-handle")).toBeNull()
+    expect(document.querySelector("[data-sheet-hook=editor]")).toBeNull()
+    expect(document.querySelector("[data-part=fill-handle]")).toBeNull()
     expect(screen.queryByText("Add 100 rows")).toBeNull()
     expect(gridEl().getAttribute("aria-readonly")).toBe("true")
-    expect((screen.getByLabelText("Undo") as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByLabelText("Bold")).toBeNull() // no dock when nothing can be edited
   })
 
   test("the selection is reported for the agent: range, target and a few rows", async () => {
@@ -303,5 +314,15 @@ describe("sheet editor", () => {
     expect(screen.getByText("Sheet1!A1")).toBeTruthy()
     expect(screen.getByText("hi")).toBeTruthy()
     expect(workbookOf(new TextEncoder().encode("nope"))).toBeNull()
+  })
+
+  test("Diff of the first version (no bytes before it) lists what it added, not 'unreadable'", () => {
+    const { Diff } = SheetModule
+    const wb = createWorkbook({ rows: 3, cols: 3 })
+    const tab = wb.tabs[wb.tabOrder[0]!]!
+    tab.cells[`${tab.rows[0]}:${tab.cols[0]}`] = { v: "first" }
+    const bytes = new TextEncoder().encode(JSON.stringify({ format: "zorel-sheet", version: 1, workbook: wb }))
+    render(<Diff from={{ n: 0, bytes: new Uint8Array(), contentType: "application/json" }} to={{ n: 1, bytes, contentType: "application/json" }} />)
+    expect(screen.getByText("Sheet1: added")).toBeTruthy()
   })
 })

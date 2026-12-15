@@ -11,14 +11,14 @@ afterEach(cleanup)
 
 const usage = (usedTokens: number, windowTokens: number | null): ContextUsage => ({ model: "m", usedTokens, windowTokens, parts: [], lastInputTokens: null, compactAfter: 40, messagesSinceSummary: 0 })
 const meter = (u: ContextUsage | undefined) => render(<ContextMeter usage={u} reload={() => {}} onCompact={() => {}} onNewChat={() => {}} />)
-const ring = (c: HTMLElement) => c.querySelector(".chat-context-ring")!
+const ring = (c: HTMLElement) => c.querySelector("[data-testid=context-ring]")!
 
 test("the integer percent sits inside the ring, hidden from screen readers; the button label carries it", () => {
   const { container } = meter(usage(4_200, 10_000))
   expect(ring(container).textContent).toBe("42")
   expect(ring(container).getAttribute("aria-hidden")).toBe("true")
   expect(screen.getByRole("button").getAttribute("aria-label")).toContain("42%")
-  expect(ring(container).classList.contains("is-warn")).toBe(false)
+  expect(ring(container).getAttribute("data-warn")).toBe("false")
 })
 
 test("no number while the window or the usage is unknown", () => {
@@ -28,10 +28,10 @@ test("no number while the window or the usage is unknown", () => {
 })
 
 test("the warning tone from 80%", () => {
-  expect(ring(meter(usage(7_900, 10_000)).container).classList.contains("is-warn")).toBe(false)
+  expect(ring(meter(usage(7_900, 10_000)).container).getAttribute("data-warn")).toBe("false")
   cleanup()
   const { container } = meter(usage(8_000, 10_000))
-  expect(ring(container).classList.contains("is-warn")).toBe(true)
+  expect(ring(container).getAttribute("data-warn")).toBe("true")
   expect(ring(container).textContent).toBe("80")
 })
 

@@ -1,23 +1,26 @@
 // Settings › Providers › a provider's subscriptions: its accounts (who, the usage window closest to its limit), Add
 // account, Remove (asked first), and a sign-in that waits for a device code or a pasted code.
 import { formatDuration, formatPercent, t } from "@zorel/i18n"
-import { Button, ConfirmDialog, Field, IconButton, ProgressMeter } from "@zorel/ui"
-import { Check, Copy, ExternalLink, Plus, X } from "lucide-react"
+import { Button, ConfirmDialog, Field, IconButton, Pill, ProgressMeter, cx } from "@zorel/ui"
+import { Check, Copy, ExternalLink, Plus, Close } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { LogoTile } from "../../components/logo-tile"
 import { engine } from "../../engine.ts"
 import { paceOf, toneOf, windowLabel } from "./labels.ts"
-import { logFailure } from "./parts.tsx"
+import { Hint, MONO, RowCard, SetStack, logFailure } from "./parts.tsx"
 import { PROVIDERS, deviceCode, type LoginStart, type Provider, type ProviderState } from "./provider-data.ts"
 import { isWebLink, shell } from "./shell.ts"
 import type { Account } from "./types.ts"
 import type { ProviderData } from "./use-provider-data.ts"
 
+/** The tile is 36px in the settings column; the large mark (a provider's own page) only sets a larger letter. */
+const MARK_SIZE = { md: "", lg: "text-lead" } as const
+
 const ADD_PROVIDERS = new Set(["claude", "codex", "antigravity"])
 
 export function ProviderMark({ provider, size = "md" }: { provider: Provider; size?: "md" | "lg" }) {
   // HACK: no provider logos in the shared UI yet: a tile with the provider's initial. Replace with the logo assets.
-  return <LogoTile kind="providers" name={t(`providers.names.${provider.id}`)} ids={[provider.mark, provider.id]} className={`zr-mark zr-mark-${size}`} />
+  return <LogoTile kind="providers" name={t(`providers.names.${provider.id}`)} ids={[provider.mark, provider.id]} className={cx("inline-flex size-9 flex-none items-center justify-center rounded-item bg-control font-semibold text-fg", MARK_SIZE[size])} />
 }
 
 export function Subscriptions({ provider, state, data, setError }: { provider: "claude" | "codex" | "antigravity"; state: ProviderState; data: ProviderData; setError: (m: string | null) => void }) {
@@ -78,32 +81,32 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
   }
 
   return (
-    <div className="zr-set-stack-tight">
-      <div className="zr-set-title">
+    <SetStack tight>
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="zr-set-sub">{t("settings.subscriptions")}</div>
-          <div className="zr-set-hint">{t("accounts.intro")}</div>
+          <div className="text-fg-muted">{t("settings.subscriptions")}</div>
+          <Hint>{t("accounts.intro")}</Hint>
         </div>
         <Button variant="secondary" size="sm" isDisabled={adding} onPress={() => setAdding(true)}>
-          <Plus size={14} aria-hidden />
+          <Plus size={16} aria-hidden />
           {t("accounts.add")}
         </Button>
       </div>
       {adding && (
-        <div className="zr-card zr-add-account">
+        <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
           <Field label={t("accounts.name")} placeholder={t("accounts.namePlaceholder")} value={name} onChange={setName} autoFocus onKeyDown={(e) => e.key === "Enter" && void add()} />
-          <div className="zr-set-control">
+          <div className="flex flex-none items-center gap-2">
             <Button variant="ghost" size="sm" onPress={() => { setAdding(false); setName("") }}>{t("common.cancel")}</Button>
             <Button variant="primary" size="sm" isDisabled={name.trim() === ""} onPress={() => void add()}>{t("accounts.addAndSignIn")}</Button>
           </div>
         </div>
       )}
       {accounts.length > 0 && (
-        <div className="zr-set-card">
+        <RowCard>
           {accounts.map((a) => (
             <AccountRow key={a.id} account={a} provider={PROVIDERS.find((p) => p.account === a.provider)} start={waiting[a.id]} onSignIn={() => void signIn(a)} onRemove={() => setRemoving(a)} onCode={(code) => void sendCode(a.id, code)} />
           ))}
-        </div>
+        </RowCard>
       )}
       <ConfirmDialog
         isOpen={removing !== null}
@@ -114,7 +117,7 @@ export function Subscriptions({ provider, state, data, setError }: { provider: "
         onCancel={() => setRemoving(null)}
         onConfirm={() => removing && void remove(removing)}
       />
-    </div>
+    </SetStack>
   )
 }
 
@@ -131,24 +134,24 @@ function AccountRow({ account: a, provider, start, onSignIn, onRemove, onCode }:
   })()
 
   return (
-    <div className="zr-account">
-      <div className="zr-account-main">
+    <div className="flex flex-col gap-2 py-3">
+      <div className="flex items-center gap-4">
         {provider && <ProviderMark provider={provider} />}
-        <div className="zr-set-body">
-          <div className="zr-account-name">
-            <span className="zr-set-name">{a.label}</span>
-            {a.isDefault && <span className="zr-pill">{t("accounts.default")}</span>}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{a.label}</span>
+            {a.isDefault && <Pill>{t("accounts.default")}</Pill>}
           </div>
-          <div className="zr-set-hint">{who}</div>
+          <Hint>{who}</Hint>
         </div>
         {meter && (
-          <div className="zr-account-meter">
+          <div className="flex w-45 flex-none flex-col gap-1 text-small text-fg-muted">
             <ProgressMeter kind="limit" used={meter.used / 100} label={windowLabel(worst!.id)} />
-            <span className={meter.tone === "ok" ? "" : "zr-set-warn"}>{formatPercent(meter.used / 100)} · {meter.reset}</span>
+            <span className={cx(meter.tone !== "ok" && "text-warning")}>{formatPercent(meter.used / 100)} · {meter.reset}</span>
           </div>
         )}
         <Button variant={a.loggedIn ? "ghost" : "primary"} size="sm" onPress={onSignIn}>{a.loggedIn ? t("providers.reconnect") : t("accounts.signIn")}</Button>
-        {!a.isDefault && <IconButton icon={X} label={t("accounts.removeTitle", { name: a.label })} onPress={onRemove} />}
+        {!a.isDefault && <IconButton icon={Close} label={t("accounts.removeTitle", { name: a.label })} onPress={onRemove} />}
       </div>
       {start && <SignInSteps start={start} onCode={onCode} />}
     </div>
@@ -164,30 +167,30 @@ function SignInSteps({ start, onCode }: { start: LoginStart; onCode: (code: stri
     navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(logFailure("providers: copy code"))
   }
   const step = (n: number, text: string, controls: ReactNode) => (
-    <div className="zr-step">
-      <span className="zr-step-n" aria-hidden>{n}</span>
-      <div className="zr-step-body"><p>{text}</p>{controls}</div>
+    <div className="flex gap-3">
+      <span className="inline-flex size-6 flex-none items-center justify-center rounded-full bg-control text-small" aria-hidden>{n}</span>
+      <div className="flex flex-col items-start gap-2"><p className="m-0">{text}</p>{controls}</div>
     </div>
   )
   return (
-    <div className="zr-steps">
+    <div className="flex flex-col gap-4 pt-1">
       {step(1, t("accounts.stepOpen"), start.url && isWebLink(start.url) ? (
-        <Button variant="secondary" size="sm" onPress={() => shell.openExternal(start.url!).catch(logFailure("providers: open sign-in"))}><ExternalLink size={14} aria-hidden />{t("accounts.openLogin")}</Button>
+        <Button variant="secondary" size="sm" onPress={() => shell.openExternal(start.url!).catch(logFailure("providers: open sign-in"))}><ExternalLink size={16} aria-hidden />{t("accounts.openLogin")}</Button>
       ) : null)}
       {device
         ? step(2, t("accounts.stepDevice"), (
-            <div className="zr-set-control">
-              <code className="zr-code">{device}</code>
-              <Button variant="ghost" size="sm" onPress={() => copy(device)}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? t("common.copied") : t("common.copy")}</Button>
+            <div className="flex flex-none items-center gap-2">
+              <code className={cx("rounded-control bg-control px-2.5 py-1", MONO)}>{device}</code>
+              <Button variant="ghost" size="sm" onPress={() => copy(device)}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? t("common.copied") : t("common.copy")}</Button>
             </div>
           ))
         : step(2, t("accounts.stepPaste"), (
-            <div className="zr-set-control">
+            <div className="flex flex-none items-center gap-2">
               <Field label={t("accounts.codePlaceholder")} value={code} onChange={setCode} onKeyDown={(e) => e.key === "Enter" && code.trim() && onCode(code.trim())} />
               <Button variant="primary" size="sm" isDisabled={code.trim() === ""} onPress={() => onCode(code.trim())}>{t("accounts.connect")}</Button>
             </div>
           ))}
-      {start.url === null && start.output && <pre className="zr-code-block" aria-label="sign-in">{start.output}</pre>}
+      {start.url === null && start.output && <pre className={cx("m-0 rounded-block bg-code p-3 text-small whitespace-pre-wrap", MONO)} aria-label="sign-in">{start.output}</pre>}
     </div>
   )
 }

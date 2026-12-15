@@ -2,7 +2,7 @@
 // what it may reach (the agent page's Tools editor, on a draft). What changes here is what Create makes. A modal sheet,
 // not an inline drawer: the card lives in the scrolling list, whose rows are transformed and clip anything positioned in them.
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Dialog, Section, Segmented, SettingRow, SettingsGroup } from "@zorel/ui"
+import { AgentFace, Button, Card, Dialog, Section, Segmented, SettingRow, SettingsGroup } from "@zorel/ui"
 import { useState } from "react"
 import { AccessTab } from "../../agents/access-tab"
 import { blankDraft, type Draft } from "../../agents/rules"
@@ -19,9 +19,9 @@ type Tab = "profile" | "tools"
 /** A read-only fact of the proposal: its label and, under it, the words. */
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="chat-fact-row">
-      <span className="chat-fact-label">{label}</span>
-      <p>{children}</p>
+    <div className="flex flex-col gap-1">
+      <span className="text-label font-semibold tracking-wider text-fg-muted uppercase">{label}</span>
+      <p className="m-0 text-body-sm leading-body text-fg-secondary">{children}</p>
     </div>
   )
 }
@@ -33,11 +33,11 @@ export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { d
   // The Tools editor works on a profile draft: only the access and permissions of this one matter.
   const profile: Draft = { ...blankDraft(null), access: edit?.access ?? draft.access, permissions: edit?.permissions ?? draft.permissions }
   return (
-    <Dialog title={draft.name} isOpen onClose={onClose} width={640}>
-      <div className="chat-editor" data-testid="proposal-editor">
-        <div className="chat-editor-head">
+    <Dialog title={draft.name} isOpen onClose={onClose} size="lg">
+      <div className="-mx-6 -mb-6 flex max-h-[min(72vh,calc(var(--spacing)*170))] flex-col" data-testid="proposal-editor">
+        <div className="flex items-center gap-3 px-6 pb-3.5">
           <AgentFace name={draft.name} position={tone} size={36} />
-          <span className="chat-editor-sub">{draft.title ? `${draft.title} · ${t("builder.proposedBy", { name: by })}` : t("builder.proposedBy", { name: by })}</span>
+          <span className="min-w-0 flex-1 truncate text-small text-fg-muted">{draft.title ? `${draft.title} · ${t("builder.proposedBy", { name: by })}` : t("builder.proposedBy", { name: by })}</span>
           <Segmented
             role="tabs"
             label={draft.name}
@@ -46,15 +46,15 @@ export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { d
             options={[{ id: "profile", label: t("agent.tabs.profile") }, { id: "tools", label: t("agent.tabs.tools") }]}
           />
         </div>
-        <div className="chat-editor-body">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-2">
           {tab === "profile" ? (
             <>
               <Section title={t("builder.details", { name: draft.name })}>
-                <div className="zr-card chat-facts-card">
+                <Card className="flex flex-col gap-3.5">
                   {draft.title ? <Fact label={t("agent.role")}>{draft.title}</Fact> : null}
                   {draft.description ? <Fact label={t("agent.description")}>{draft.description}</Fact> : null}
                   {draft.reason ? <Fact label={t("builder.why")}>{draft.reason}</Fact> : null}
-                </div>
+                </Card>
               </Section>
               <Section title={t("agent.brain")}>
                 <SettingsGroup>
@@ -63,7 +63,7 @@ export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { d
               </Section>
               {draft.instructions ? (
                 <Section title={t("builder.seeInstructions")}>
-                  <pre className="chat-instructions">{draft.instructions}</pre>
+                  <pre className="m-0 max-h-60 overflow-auto rounded-block bg-code px-3 py-2.5 text-small leading-body whitespace-pre-wrap text-fg-secondary">{draft.instructions}</pre>
                 </Section>
               ) : null}
             </>
@@ -71,7 +71,7 @@ export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { d
             <AccessTab draft={profile} setDraft={(next) => onChange({ access: next.access, permissions: next.permissions })} homes={ctx.record?.projectId ? [ctx.record.projectId] : []} />
           )}
         </div>
-        <div className="chat-editor-foot">
+        <div className="flex flex-none justify-end border-t border-border px-6 py-3.5">
           <Button variant="primary" onPress={onClose}>{t("builder.done")}</Button>
         </div>
       </div>

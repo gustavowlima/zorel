@@ -28,6 +28,9 @@ import { TrustStep } from "./trust-step"
 import { useScan } from "./use-scan"
 import "./onboarding.css"
 
+/** The first run covers the whole window on the black frame; it takes the keys on the steps without a field. */
+const ONB = "fixed inset-0 z-10 flex flex-col items-center overflow-auto bg-frame outline-none"
+
 /** How long "Copied" stays on its button. */
 export const COPIED_MS = 1200
 /** The command Gemini's CLI runs in a terminal once (the first run copies it). */
@@ -209,7 +212,7 @@ export default function Onboarding() {
 
   if (done) {
     return (
-      <div className="zr-onb" data-dir="1">
+      <div className={ONB} data-onboarding data-dir="1">
         <OrbitBackdrop step="ready" />
         <Island at={STEPS.length} ready />
         <Ready agent={done} person={name.trim()} position={0} onStart={() => navigate(`/?agent=${encodeURIComponent(done.id)}${wish.trim() === "" ? "" : `&draft=${encodeURIComponent(wish.trim())}`}`)} onMore={() => navigate(newAgentHref())} />
@@ -219,11 +222,11 @@ export default function Onboarding() {
 
   const at = STEPS.indexOf(step)
   return (
-    <div className="zr-onb" ref={root} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
+    <div className={ONB} data-onboarding ref={root} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
       <OrbitBackdrop step={step} />
       <Island at={at} />
-      <div className="zr-onb-skip"><Button variant="ghost" size="sm" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button></div>
-      <div className="zr-onb-step" key={visits}>
+      <div className="absolute top-4.5 right-6 z-5"><Button variant="ghost" size="sm" isDisabled={busy} onPress={skip}>{t("firstRun.skip")}</Button></div>
+      <div className="zr-onb-slide relative z-2 flex w-full flex-col items-center px-6 pt-24 pb-35" key={visits}>
         {step === "hello" && <HelloStep name={name} onName={setName} invite={invite} onInvite={setInvite} onUseInvite={() => invite.trim() !== "" && navigate(`/settings/places?invite=${encodeURIComponent(invite.trim())}`)} onEnter={advance} />}
         {step === "scan" && (
           <ScanStep
@@ -246,7 +249,7 @@ export default function Onboarding() {
         {step === "perms" && <PermsStep perms={perms} onPerms={setPerms} agentName={template?.name ?? ""} onAllowNotices={() => void allowNotices()} onOpenAccessibility={() => openUrl(ACCESSIBILITY_PAGE)} />}
         {step === "suggest" && <SuggestStep />}
       </div>
-      {error && step !== "scan" && <p className="zr-onb-error zr-onb-error-foot" role="alert">{error}</p>}
+      {error && step !== "scan" && <p className="absolute inset-x-0 bottom-24 m-0 text-center text-danger" role="alert">{error}</p>}
       <Footer step={step} busy={busy} canContinue={allowed} onBack={back} onMove={run} />
     </div>
   )

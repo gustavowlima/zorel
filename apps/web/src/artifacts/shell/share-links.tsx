@@ -10,6 +10,7 @@ import { platform } from "../../platform"
 import { useResource } from "../../state/resource"
 import { m } from "./messages"
 import { shareError } from "./share-draft"
+import { ShareError, ShareForm, ShareName, ShareRow } from "./share-parts"
 
 const LATEST = "latest"
 const endOfDay = (date: string) => new Date(`${date}T23:59:59`).getTime()
@@ -18,10 +19,10 @@ const day = (at: number) => new Date(at).toLocaleDateString()
 function Existing({ link, onRevoke }: { link: ArtifactLink; onRevoke: () => void }) {
   const note = [link.version === null ? m("linkLatest") : m("linkVersion", { n: link.version }), link.expiresAt !== null && m("linkUntil", { date: day(link.expiresAt) }), link.hasPassword && m("linkPassword"), m("linkUses", { n: link.uses })].filter(Boolean).join(" · ")
   return (
-    <li className="ash-share-row">
-      <span className="ash-who-name">{note}</span>
-      <Button size="sm" variant="ghost" onPress={onRevoke}>{m("linkRevoke")}</Button>
-    </li>
+    <ShareRow as="li">
+      <ShareName>{note}</ShareName>
+      <Button variant="ghost" onPress={onRevoke}>{m("linkRevoke")}</Button>
+    </ShareRow>
   )
 }
 
@@ -51,19 +52,19 @@ function Form({ artifact, onMade }: { artifact: ArtifactMeta; onMade: () => void
     }
   }
   return (
-    <div className="ash-form">
-      <Select label={m("linkWhich")} options={options} value={version} onChange={setVersion} size="sm" />
-      <Field label={m("linkExpiry")} type="date" value={expires} onChange={setExpires} size="sm" />
-      <Field label={m("linkPasswordLabel")} type="password" value={password} onChange={setPassword} size="sm" description={m("linkPasswordHint")} />
-      {error && <p role="alert" className="ash-error">{error}</p>}
-      <Button size="sm" onPress={() => void make()}>{m("linkCreate")}</Button>
+    <ShareForm>
+      <Select label={m("linkWhich")} options={options} value={version} onChange={setVersion} />
+      <Field label={m("linkExpiry")} type="date" value={expires} onChange={setExpires} />
+      <Field label={m("linkPasswordLabel")} type="password" value={password} onChange={setPassword} description={m("linkPasswordHint")} />
+      {error && <ShareError>{error}</ShareError>}
+      <Button onPress={() => void make()}>{m("linkCreate")}</Button>
       {address && (
-        <div className="ash-share-row">
-          <Field label={m("linkAddress")} value={address} isReadOnly size="sm" />
-          <Button size="sm" onPress={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}>{copied ? m("linkCopied") : m("linkCopy")}</Button>
-        </div>
+        <ShareRow>
+          <Field label={m("linkAddress")} value={address} isReadOnly />
+          <Button onPress={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}>{copied ? m("linkCopied") : m("linkCopy")}</Button>
+        </ShareRow>
       )}
-    </div>
+    </ShareForm>
   )
 }
 
@@ -73,12 +74,12 @@ export function ShareLinks({ artifact }: { artifact: ArtifactMeta }) {
   if (enabled.state.kind !== "ready" || !enabled.state.data || artifact.source !== "own") return null
   const live = links.state.kind === "ready" ? links.state.data.filter((l) => l.revokedAt === null && (l.expiresAt === null || l.expiresAt > Date.now())) : []
   return (
-    <section className="ash-form" aria-label={m("linksTitle")}>
-      <h3 className="ash-who-name">{m("linksTitle")}</h3>
-      <ul className="ash-share-rows">
+    <ShareForm as="section" aria-label={m("linksTitle")}>
+      <h3 className="truncate">{m("linksTitle")}</h3>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {live.map((l) => <Existing key={l.id} link={l} onRevoke={() => void engine.artifacts.revokeLink(l.id).then(links.reload)} />)}
       </ul>
       <Form artifact={artifact} onMade={links.reload} />
-    </section>
+    </ShareForm>
   )
 }

@@ -11,8 +11,8 @@ import { engine } from "../../../engine"
 import { ContentView, EDITABLE } from "../../../components/viewers"
 import { chatFileSource } from "./file-source"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, SearchField, Segmented, Splitter } from "@zorel/ui"
-import { ChevronDown, ChevronRight, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Save, X } from "lucide-react"
+import { Button, IconButton, SearchField, Segmented, Splitter, cx } from "@zorel/ui"
+import { ChevronDown, ChevronRight, Maximize, Collapse, PanelLeft, Refresh, Save, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useResource } from "../../../state/resource"
 import { IS_MAC } from "../../../shell/platform"
@@ -22,7 +22,7 @@ import { VirtualRows } from "../../../components/virtual-rows"
 import { goneWith, lineRange, movable, type Row } from "./files-tree"
 import { Choice, ContextMenu, TextPrompt, type ContextItem } from "./overlays"
 import type { ChangedTurn } from "./types"
-import { baseName, Empty, FileIcon, parentOf, StatusMark } from "./ui"
+import { baseName, Empty, FileIcon, MONO, parentOf, StatusMark, TAB_CHIP, TabChip, TabLabel, Text } from "./ui"
 import { Loading, Failed } from "../../../components/loaded"
 import { useFileTree } from "./use-file-tree"
 import { useOpenDocs, type Doc } from "./use-open-docs"
@@ -263,19 +263,19 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   }
 
   const treeView = (
-    <div className="pn-tree-wrap">
-      <div className="pn-tree-bar">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex gap-2 px-3 py-2">
         <SearchField fill label={t("explorer.search")} value={query} onChange={setQuery} />
-        <IconButton icon={RefreshCw} label={t("common.reload")} onPress={files.reload} />
+        <IconButton icon={Refresh} label={t("common.reload")} onPress={files.reload} />
       </div>
       {error && (
-        <p role="alert" className="pn-error pn-pad">
+        <Text tone="error" role="alert" className="p-4">
           {error}
-        </p>
+        </Text>
       )}
       {trashed && (
-        <div className="pn-bar" role="status">
-          <span className="pn-grow">{t("explorer.deleted", { count: trashed.count })}</span>
+        <div className="flex items-center gap-2 border-y border-border bg-surface px-4 py-2" role="status">
+          <span className="min-w-0 flex-1">{t("explorer.deleted", { count: trashed.count })}</span>
           <Button size="sm" variant="ghost" onPress={() => void fs({ op: "restore", id: trashed.id })}>
             {t("explorer.undo")}
           </Button>
@@ -283,7 +283,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       )}
       {files.state.kind === "loading" && <Loading />}
       {files.state.kind === "failed" && <Failed detail={t("common.loadFailedHint")} onRetry={files.reload} />}
-      {files.state.kind === "ready" && rows.length === 0 && <p className="pn-muted pn-pad">{searching ? t("explorer.noMatch") : t("workspace.noFolderHint")}</p>}
+      {files.state.kind === "ready" && rows.length === 0 && <Text className="p-4">{searching ? t("explorer.noMatch") : t("workspace.noFolderHint")}</Text>}
       {files.state.kind === "ready" && rows.length > 0 && (
         <VirtualRows
           own
@@ -293,7 +293,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           rowRole="none"
           reveal={cursor === null ? undefined : rows.findIndex((r) => r.path === cursor)}
           label={t("explorer.label")}
-          className="pn-tree"
+          className="flex-1 overflow-y-auto px-1 pb-2 outline-none"
           hostProps={{
             role: "tree",
             "aria-multiselectable": true,
@@ -316,7 +316,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                 aria-selected={pick}
                 data-cursor={cursor === row.path || undefined}
                 draggable
-                className="pn-tree-row"
+                className="flex h-(--control-h-sm) cursor-default items-center gap-1.5 rounded-row pr-2 text-fg-secondary hover:bg-hover aria-selected:bg-select aria-selected:text-fg data-[cursor]:outline-1 data-[cursor]:outline-select-line"
                 style={{ paddingLeft: 8 + row.depth * 14 }}
                 onClick={(e) => clickRow(row, e)}
                 onContextMenu={(e) => rowMenu(row, e)}
@@ -334,9 +334,9 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
                   moveInto(row.path, dragged.current)
                 }}
               >
-                {row.folder ? isOpen ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden /> : <span className="pn-chevron-space" />}
+                {row.folder ? isOpen ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden /> : <span className="w-3.5 flex-none" />}
                 <FileIcon path={row.path} folder={row.folder} />
-                <span className="pn-grow pn-truncate">{row.node.name}</span>
+                <span className="min-w-0 flex-1 truncate">{row.node.name}</span>
                 {row.node.status && <StatusMark status={row.node.status} />}
               </div>
             )
@@ -348,8 +348,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
 
   // ---------- tabs and the shown file ----------
   const sidebar = full ? (
-    <div className="pn-sidebar" style={{ width: treeWidth }}>
-      <div className="pn-segmented">
+    <div className="relative flex min-h-0 flex-none flex-col border-r border-border" style={{ width: treeWidth }}>
+      <div className="px-3 pt-2">
         <Segmented role="tabs" label={t("explorer.label")} value={side} onChange={(id) => (setSide(id as "files" | "find"), id === "find" && setFindSignal((n) => n + 1))}
           options={[{ id: "files", label: t("workspace.files") }, { id: "find", label: t("explorer.find") }]} />
       </div>
@@ -377,47 +377,47 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
       onShowChanges={() => showChanges(shown)}
     />
   ) : full ? (
-    <p className="pn-muted pn-pad">{t("explorer.noFile")}</p>
+    <Text className="p-4">{t("explorer.noFile")}</Text>
   ) : (
     treeView
   )
 
   return (
-    <div className={`pn-files${full ? " pn-files-full" : ""}`} ref={panel}>
-      <div className="pn-file-tabs" role="tablist" aria-label={t("workspace.files")}>
+    <div className={cx("flex min-h-0 flex-1 flex-col bg-canvas", full && "fixed inset-0 z-60")} ref={panel}>
+      <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-border px-2 py-1.5" role="tablist" aria-label={t("workspace.files")}>
         {full && (
           <IconButton
-            icon={treeHidden ? PanelLeftOpen : PanelLeftClose}
+            icon={treeHidden ? PanelLeft : PanelLeft}
             label={treeHidden ? t("explorer.showTree") : t("explorer.hideTree")}
             onPress={() => setTreeHidden(!treeHidden)}
           />
         )}
         {!full && (
-          <button role="tab" aria-selected={shown === null} className="pn-file-tab" onClick={() => setShown(null)}>
+          <button role="tab" aria-selected={shown === null} className={cx(TAB_CHIP, "bg-transparent")} onClick={() => setShown(null)}>
             {t("workspace.files")}
           </button>
         )}
         {open.map((path) => (
-          <span key={path} className="pn-file-tab" role="presentation" data-selected={shown === path || undefined}>
-            <button role="tab" aria-selected={shown === path} onClick={() => setShown(path)}>
+          <TabChip key={path} role="presentation" selected={shown === path}>
+            <TabLabel role="tab" aria-selected={shown === path} onClick={() => setShown(path)}>
               <FileIcon path={path} size={12} />
-              <span className="pn-truncate">{baseName(path)}</span>
-            </button>
+              <span className="min-w-0 truncate">{baseName(path)}</span>
+            </TabLabel>
             {dirty(path) ? (
-              <button className="pn-dirty" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
-                <span aria-hidden />
+              <button className="mx-0.5 inline-flex size-6 items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
+                <span aria-hidden className="size-2 rounded-full bg-fg-secondary" />
               </button>
             ) : (
-              <IconButton icon={X} label={t("explorer.closeFile", { name: baseName(path) })} onPress={() => askClose(path)} />
+              <IconButton className="size-6" icon={Close} label={t("explorer.closeFile", { name: baseName(path) })} onPress={() => askClose(path)} />
             )}
-          </span>
+          </TabChip>
         ))}
-        <span className="pn-grow" />
-        <IconButton icon={full ? Minimize2 : Maximize2} label={full ? t("explorer.exitFull") : t("explorer.full")} onPress={() => setFull(!full)} />
+        <span className="min-w-0 flex-1" />
+        <IconButton icon={full ? Collapse : Maximize} label={full ? t("explorer.exitFull") : t("explorer.full")} onPress={() => setFull(!full)} />
       </div>
-      <div className="pn-files-body">
+      <div className="flex min-h-0 flex-1">
         {full && !treeHidden && sidebar}
-        <div className="pn-file-main">{body}</div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{body}</div>
       </div>
       {overlay?.kind === "menu" && <ContextMenu x={overlay.x} y={overlay.y} items={overlay.items} label={t("workspace.files")} onClose={closeOverlay} />}
       {overlay?.kind === "dialog" && overlay.node}
@@ -459,17 +459,17 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
   const editable = EDITABLE.has(kindOfFile(path).kind)
   const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local]) // eslint-disable-line react-hooks/exhaustive-deps
   const editor = ready ? (
-    <textarea ref={area} className="pn-editor" aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />
+    <textarea ref={area} className={cx("min-h-0 w-full flex-1 resize-none overflow-auto border-0 bg-code p-3 text-small leading-[1.5] whitespace-pre text-fg outline-none [tab-size:2]", MONO)} aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />
   ) : null
   return (
-    <div className="pn-file">
-      <div className="pn-file-head">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-none items-center gap-2 border-b border-border px-3 py-2">
         <FileIcon path={path} />
-        <span className="pn-grow pn-mono pn-truncate">{path}</span>
-        {dirty && <span className="pn-muted">{t("explorer.unsaved")}</span>}
+        <span className={cx("min-w-0 flex-1 truncate text-small", MONO)}>{path}</span>
+        {dirty && <Text as="span">{t("explorer.unsaved")}</Text>}
         {editable && ready && (
           <Button size="sm" variant={dirty ? "primary" : "secondary"} isDisabled={!dirty || saving} onPress={onSave}>
-            <Save size={14} aria-hidden /> {saving ? t("explorer.saving") : t("explorer.save")}
+            <Save size={16} aria-hidden /> {saving ? t("explorer.saving") : t("explorer.save")}
           </Button>
         )}
         {local && (

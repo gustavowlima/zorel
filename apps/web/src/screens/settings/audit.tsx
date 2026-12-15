@@ -2,16 +2,17 @@
 // newest first by day, with who did it and the fields before -> after. Filters by kind, words and days run on the server
 // (one page of 50 and the total); each change opens to everything recorded.
 import { formatTime, t } from "@zorel/i18n"
-import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse } from "@zorel/ui"
-import { ArrowRight, Check, ChevronRight, Folder, KeyRound, Orbit, Plug, Shield, Undo2, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Button, DatePicker, IconButton, Note, SearchField, Select, SettingsGroup, Collapse, cx } from "@zorel/ui"
+import { ArrowRight, Check, ChevronRight, Folder, Key, Agent, Plug, Shield, Undo, Close } from "@zorel/icons"
+import { type ReactNode, useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
 import { useResource } from "../../state/resource.ts"
 import { KINDS, fieldName, groupByDay, look, pager, sentence, shown, span, type AuditGlyph, type AuditKind } from "./audit-rules.ts"
+import { Hint, SetStack } from "./parts.tsx"
 import { Failed, Loading } from "../../components/loaded"
 import type { AuditEntry } from "./types.ts"
 
-const GLYPHS = { agent: Orbit, project: Folder, connector: Plug, undo: Undo2, approval: Shield, key: KeyRound } satisfies Record<AuditGlyph, unknown>
+const GLYPHS = { agent: Agent, project: Folder, connector: Plug, undo: Undo, approval: Shield, key: Key } satisfies Record<AuditGlyph, unknown>
 const todayKey = () => new Date().toLocaleDateString("sv") // YYYY-MM-DD in this computer's calendar
 
 export default function Audit() {
@@ -50,12 +51,12 @@ export default function Audit() {
   }
 
   return (
-    <div className="zr-set-stack">
-      <div className="zr-audit-filters">
+    <SetStack>
+      <div className="flex flex-wrap items-center gap-2 [&>*]:flex-none [&_.zr-field-label]:sr-only">
         <Select label={t("audit.kind")} value={kind} options={KINDS.map((k) => ({ id: k, label: t(`audit.kinds.${k}`) }))} onChange={(k) => { setKind(k as AuditKind); setPage(0) }} size="sm" />
-        <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" className="zr-audit-search" />
+        <SearchField label={t("audit.search")} value={words} onChange={setWords} size="sm" className="w-50" />
         {/* The range is one unit: when the row wraps, the two days move together, never apart. */}
-        <div className="zr-audit-dates">
+        <div className="flex items-center gap-2">
           <DatePicker size="sm" label={t("dateRange.from")} max={today} value={first} onChange={(day) => { setFirst(day); if (!last) setLast(day); setPage(0) }} />
           <DatePicker size="sm" label={t("dateRange.to")} max={today} min={first || undefined} value={last} onChange={(day) => { setLast(day); if (!first) setFirst(day); setPage(0) }} />
         </div>
@@ -64,7 +65,7 @@ export default function Audit() {
       {state.kind === "loading" && <Loading />}
       {state.kind === "failed" && <Failed detail={state.message} onRetry={reload} />}
       {state.kind === "ready" && <Entries data={state.data} filtered={filtered} page={page} setPage={setPage} />}
-    </div>
+    </SetStack>
   )
 }
 
@@ -76,16 +77,16 @@ function Entries({ data, filtered, page, setPage }: { data: { entries: readonly 
   const { pages, first, last } = pager(data.total, data.pageSize, data.page, data.entries.length)
   return (
     <>
-      <p className="zr-set-hint">{t("audit.range", { first, last, total: data.total })}</p>
+      <Hint>{t("audit.range", { first, last, total: data.total })}</Hint>
       {groupByDay(data.entries, Date.now()).map((g) => (
         <SettingsGroup key={g.day} title={g.day}>
           {g.entries.map((e) => <AuditRow key={e.id} entry={e} agentName={agentName} />)}
         </SettingsGroup>
       ))}
       {data.total > data.pageSize && (
-        <div className="zr-audit-pager">
+        <div className="flex items-center justify-end gap-2">
           <Button variant="secondary" size="sm" isDisabled={page === 0} onPress={() => setPage(page - 1)}>{t("audit.newer")}</Button>
-          <span className="zr-set-hint">{t("audit.pageOf", { page: data.page + 1, pages })}</span>
+          <Hint>{t("audit.pageOf", { page: data.page + 1, pages })}</Hint>
           <Button variant="secondary" size="sm" isDisabled={page + 1 >= pages} onPress={() => setPage(page + 1)}>{t("audit.older")}</Button>
         </div>
       )}
@@ -93,11 +94,22 @@ function Entries({ data, filtered, page, setPage }: { data: { entries: readonly 
   )
 }
 
-const OUTCOME = { success: Check, denied: X, failure: X } as const
+const OUTCOME = { success: Check, denied: Close, failure: Close } as const
+const OUTCOME_TONE = { success: "text-success", denied: "text-warning", failure: "text-danger" } as const
+
+/** One line of an entry's details: the field, then what it became. */
+function Detail({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-4">
+      <dt className="w-28 flex-none text-fg-muted">{name}</dt>
+      <dd className="m-0 min-w-0 flex-1">{children}</dd>
+    </div>
+  )
+}
 
 function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: string) => string | undefined }) {
   const [open, setOpen] = useState(false)
-  const { glyph, tone } = look(e)
+  const { glyph } = look(e)
   const Glyph = GLYPHS[glyph]
   const Outcome = OUTCOME[e.outcome]
   const who =
@@ -110,31 +122,28 @@ function AuditRow({ entry: e, agentName }: { entry: AuditEntry; agentName: (id: 
   const id = `audit-${e.id}`
 
   return (
-    <div className="zr-set-row zr-audit-row">
-      <span className={`zr-audit-glyph zr-audit-${tone}`}><Glyph size={16} aria-hidden /></span>
-      <div className="zr-set-body">
-        <div className="zr-set-name">{sentence(e)}</div>
-        <div className="zr-set-hint">{meta}</div>
+    <div className="flex min-h-16 items-start gap-3 py-3">
+      <span className="flex size-7 flex-none items-center justify-center rounded-full bg-hover text-fg-secondary"><Glyph size={16} aria-hidden /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="font-medium">{sentence(e)}</div>
+        <Hint>{meta}</Hint>
         <Collapse open={open}>
-          <dl className="zr-audit-details" id={id}>
+          <dl className="m-0 mt-2.5 flex flex-col gap-1.5 rounded-item bg-hover px-3.5 py-3 text-small" id={id}>
             {e.changes.length === 0 ? (
-              <><dt>{t("audit.target")}</dt><dd>{e.target.type} · {e.target.id}</dd></>
+              <Detail name={t("audit.target")}>{e.target.type} · {e.target.id}</Detail>
             ) : (
               e.changes.map((c) => (
-                <div key={c.field}>
-                  <dt>{fieldName(c.field)}</dt>
-                  <dd>
-                    {shown(c.before) !== "—" && <><s>{shown(c.before)}</s> <ArrowRight size={12} aria-hidden /> </>}
-                    {shown(c.after)}
-                  </dd>
-                </div>
+                <Detail key={c.field} name={fieldName(c.field)}>
+                  {shown(c.before) !== "—" && <><s className="text-danger">{shown(c.before)}</s> <ArrowRight size={16} aria-hidden /> </>}
+                  {shown(c.after)}
+                </Detail>
               ))
             )}
           </dl>
         </Collapse>
       </div>
-      <span className="zr-audit-outcome" data-outcome={e.outcome}><Outcome size={13} strokeWidth={2.4} aria-hidden /> {t(`audit.outcomes.${e.outcome}`)}</span>
-      <span className="zr-audit-chev" data-open={open || undefined}>
+      <span className={cx("inline-flex min-h-7 flex-none items-center gap-1.5 text-small font-medium", OUTCOME_TONE[e.outcome])} data-outcome={e.outcome}><Outcome size={13} aria-hidden /> {t(`audit.outcomes.${e.outcome}`)}</span>
+      <span className="inline-flex flex-none text-fg-muted [&[data-open]_svg]:rotate-90 [&_svg]:transition-transform [&_svg]:duration-(--dur-fast) motion-reduce:[&_svg]:transition-none" data-open={open || undefined}>
         <IconButton icon={ChevronRight} label={t("audit.details")} aria-expanded={open} aria-controls={id} onPress={() => setOpen(!open)} />
       </span>
     </div>

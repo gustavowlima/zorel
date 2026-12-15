@@ -2,7 +2,8 @@
 // It sits under the reply, quiet: the page's title and its first words, then Ignore / Save page.
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { FileText } from "lucide-react"
+import { RowCard } from "./parts"
+import { DocumentIcon } from "@zorel/icons"
 import type { Approval } from "../../../shell/types"
 
 export const PAGE_TOOL = "zorel_knowledge_write"
@@ -18,19 +19,19 @@ export function pageOf(args: string): { title: string; lead: string } {
 export function PageCard({ approval, onSave, onIgnore }: { approval: Approval; onSave: () => void; onIgnore: () => void }) {
   const { title, lead } = pageOf(approval.args)
   return (
-    <section className="chat-page" aria-label={t("chat.page.suggest", { title })}>
-      <div className="chat-page-head">
-        <span className="chat-page-mark" aria-hidden><FileText size={16} strokeWidth={1.6} /></span>
-        <div className="chat-page-text">
-          <span className="chat-page-kind">{t("chat.page.kind")}</span>
-          <strong>{title}</strong>
-          {lead ? <p>{lead}</p> : null}
+    <RowCard as="section" className="flex w-full max-w-90 flex-col gap-2 self-start p-3" aria-label={t("chat.page.suggest", { title })}>
+      <div className="flex items-start gap-2.5">
+        <span className="inline-flex size-7 flex-none items-center justify-center rounded-item bg-control text-fg-secondary" aria-hidden><DocumentIcon size={16} /></span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-small text-fg-muted">{t("chat.page.kind")}</span>
+          <strong className="truncate font-medium text-fg">{title}</strong>
+          {lead ? <p className="m-0 line-clamp-2 text-small text-fg-muted">{lead}</p> : null}
         </div>
       </div>
-      <div className="chat-page-actions">
+      <div className="flex justify-end gap-1.5">
         <Button variant="ghost" size="sm" onPress={onIgnore}>{t("chat.connect.ignore")}</Button>
         <Button variant="secondary" size="sm" onPress={onSave}>{t("chat.page.save")}</Button>
       </div>
-    </section>
+    </RowCard>
   )
 }

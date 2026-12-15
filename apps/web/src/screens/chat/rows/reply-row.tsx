@@ -2,7 +2,8 @@
 // how it ended (a warning line, or Failed with Try again / Continue), what hangs under it (copy, details, the trace chip).
 import { formatCompact, formatCost, formatDuration, formatTime, t } from "@zorel/i18n"
 import { Button, Menu } from "@zorel/ui"
-import { Check, ChevronDown, CircleAlert, Copy, RefreshCw } from "lucide-react"
+import { chatIconButton } from "../ui"
+import { Check, ChevronDown, ErrorIcon, Copy, Refresh } from "@zorel/icons"
 import { engine } from "../../../engine"
 import { toneOf, useChatCtx } from "../chat-context"
 import { Markdown } from "../markdown"
@@ -10,6 +11,7 @@ import { agentName, modelName, providerLabel, splitModel, switchText } from "../
 import { continues, cutAtQuestions, ending, isPass, report, workOf } from "../model/rules"
 import type { Message, Step } from "../types"
 import { AskedCard } from "./asked-card"
+import { LINK, ROW_ACTIONS, RowCard } from "./parts"
 import { BrowserCard } from "./browser-card"
 import { InfoButton, PassLine } from "./trace-row"
 import { ReplyFrame, Separator } from "./reply-frame"
@@ -33,7 +35,7 @@ function OtherModel({ messageId, failed }: { messageId: string; failed: string |
       trigger={
         <Button size="sm" aria-label={t("chat.useOtherModelHint")}>
           {t("chat.useOtherModel")}
-          <ChevronDown size={14} strokeWidth={1.6} aria-hidden />
+          <ChevronDown size={16} aria-hidden />
         </Button>
       }
       items={choices}
@@ -53,27 +55,27 @@ function Ending({ message, last }: { message: Message; last: boolean }) {
     ) : null
   ) : (
     <Button size="sm" onPress={() => ctx.actions.retry(message.id)}>
-      <RefreshCw size={14} strokeWidth={1.6} aria-hidden />
+      <Refresh size={16} aria-hidden />
       {message.error === "reply_limit" ? t("chat.continue") : t("chat.retry")}
     </Button>
   )
   if (end.tone === "warning")
     return (
-      <div className="chat-ending chat-tone-warning">
-        <span>{end.text}</span>
+      <div className="flex items-center gap-3 text-warning">
+        <span className="flex-1">{end.text}</span>
         {action}
       </div>
     )
   return (
-    <div className="chat-failed" role="alert">
-      <CircleAlert size={16} strokeWidth={1.6} className="chat-tone-danger" aria-hidden />
-      <div>
+    <RowCard surface className="flex items-center gap-3 px-3 py-2.5" role="alert">
+      <ErrorIcon size={16} className="text-danger" aria-hidden />
+      <div className="min-w-0 flex-1">
         <strong>{t("chat.failed")}</strong>
-        <p className="chat-tone-secondary">{end.text}</p>
+        <p className="m-0 mt-0.5 text-fg-secondary">{end.text}</p>
       </div>
       {last ? <OtherModel messageId={message.id} failed={message.model} /> : null}
       {action}
-    </div>
+    </RowCard>
   )
 }
 
@@ -105,7 +107,7 @@ export function ReplyRow({ index }: { index: number }) {
   const groups = pieces.filter((p) => p.kind === "steps").length
   let first = true
   const column = pieces.map((piece, n) => {
-    if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} />
+    if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} bubble />
     // The steps stay where they were while it worked: open for a reply with a turn (its chip below opens the full trace), folded for an older one.
     // A question the agent asked is its own card, with the answer; the rest of the run stays one fold.
     return cutAtQuestions(piece.steps, (s) => `${message.id}-q${message.steps.indexOf(s)}`).map((part) => {
@@ -138,24 +140,24 @@ export function ReplyRow({ index }: { index: number }) {
   )
   const tail = (
     <>
-      <div className="chat-hover-actions">
+      <div className={ROW_ACTIONS}>
         {message.text ? (
-          <button type="button" className="chat-icon-button" aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
-            {copied ? <Check size={13} strokeWidth={1.6} aria-hidden /> : <Copy size={13} strokeWidth={1.6} aria-hidden />}
+          <button type="button" className={chatIconButton} aria-label={copied ? t("common.copied") : t("common.copy")} onClick={() => ctx.actions.copy(message.id, message.text)}>
+            {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
           </button>
         ) : null}
         <InfoButton index={index} details={details} />
-        {continued ? <span className="chat-tone-dim chat-small">{time}</span> : null}
+        {continued ? <span className="text-small leading-small text-fg-dim">{time}</span> : null}
       </div>
       {waits ? (
-        <button type="button" className="chat-link" onClick={ctx.actions.openPending}>
+        <button type="button" className={LINK} onClick={ctx.actions.openPending}>
           {t("chat.tray.seeInPending")}
         </button>
       ) : null}
     </>
   )
   return (
-    <div className="chat-reply-wrap">
+    <div className="group/row flex flex-col gap-4">
       {message.switches.map((sw, n) => (
         <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
       ))}

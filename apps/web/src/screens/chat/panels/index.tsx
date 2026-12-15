@@ -7,8 +7,8 @@
 // Opened tabs stay mounted (hidden) while the chat is open, so a shell, a browser or an unsaved file survives a switch.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { Button, IconButton, Menu, Splitter } from "@zorel/ui"
-import { FileDiff, GitBranch, GitPullRequest, Folder, Globe, Pin, Plus, SquareTerminal, Users, X, type LucideIcon } from "lucide-react"
+import { Button, IconButton, Menu, Splitter, cx } from "@zorel/ui"
+import { Diff, Branch, PullRequest, Folder, Globe, Pin, Plus, TerminalWindow, People, Close, type ZIcon } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { read, write } from "../../../platform/local-store"
 import { useResource } from "../../../state/resource"
@@ -24,14 +24,15 @@ import { afterClose, ALL_TABS, DEFAULT_WIDTH, MIN_WIDTH, offered, sideMax, type 
 import { TerminalsTab } from "./terminals"
 import type { ChangedTurn } from "./types"
 import { Failed, Loading } from "../../../components/loaded"
-import "./panels.css"
+import { Delta, TabChip, TabLabel } from "./ui"
+import "./panels.css" // legacy rules of the browser panel only
 
 export { ChatProcesses } from "./processes"
 export { MemberPicker } from "./members"
 export { useChatContext } from "./context"
 export type { ChangedTurn } from "./types"
 
-const ICONS: Record<Tab, LucideIcon> = { changes: FileDiff, git: GitPullRequest, files: Folder, browser: Globe, terminal: SquareTerminal, worktrees: GitBranch, members: Users }
+const ICONS: Record<Tab, ZIcon> = { changes: Diff, git: PullRequest, files: Folder, browser: Globe, terminal: TerminalWindow, worktrees: Branch, members: People }
 const LABELS: Record<Tab, () => string> = {
   changes: () => t("workspace.changes"),
   git: () => t("git.pullRequest"),
@@ -193,7 +194,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
 
   const offeredTabs = ALL_TABS.filter((tab) => offered(tab, at))
   return (
-    <aside className="pn-side" style={{ width: wide }} aria-label={t("workspace.panel")}>
+    <aside className="relative flex h-full min-w-0 flex-none flex-col border-l border-border bg-canvas" style={{ width: wide }} aria-label={t("workspace.panel")}>
       <Splitter
         label={t("workspace.resizePanel")}
         edge="left"
@@ -203,36 +204,37 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
         onChange={setWidth}
         onCommit={(value) => write(WIDTH_KEY, String(value))}
       />
-      <header className="pn-side-head">
-        <div className="pn-side-tabs" role="tablist" aria-label={t("workspace.panel")}>
+      {/* the hairline under the tabs sits 14px in from each side, as in the design */}
+      <header className="relative mb-3 flex flex-none items-center gap-1 pt-3 pr-3 pb-2.5 pl-3.5 after:absolute after:right-3.5 after:bottom-0 after:left-3.5 after:h-px after:bg-border-strong">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-hidden" role="tablist" aria-label={t("workspace.panel")}>
           {tabs.map((tab) => {
             const Icon = ICONS[tab]
             const pinned = sidePinned(memory, tab)
             return (
-              <span key={tab} className="pn-side-tab" data-selected={tab === current || undefined} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}>
-                <button role="tab" aria-selected={tab === current} onClick={() => open(tab)}>
-                  <Icon size={14} aria-hidden />
-                  <span className="pn-truncate">{LABELS[tab]()}</span>
+              <TabChip key={tab} selected={tab === current} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, tab }))}>
+                <TabLabel role="tab" aria-selected={tab === current} onClick={() => open(tab)}>
+                  <Icon size={16} aria-hidden />
+                  <span className="min-w-0 truncate">{LABELS[tab]()}</span>
                   {tab === "changes" && <ChangesDelta turns={turns} />}
-                  {pinned && <Pin size={12} role="img" aria-label={t("workspace.pinned")} />}
-                </button>
-                <IconButton icon={X} label={t("workspace.closeTab", { name: LABELS[tab]() })} onPress={() => close(tab)} />
-              </span>
+                  {pinned && <Pin size={16} role="img" aria-label={t("workspace.pinned")} />}
+                </TabLabel>
+                <IconButton className="size-6" icon={Close} label={t("workspace.closeTab", { name: LABELS[tab]() })} onPress={() => close(tab)} />
+              </TabChip>
             )
           })}
         </div>
         {tabs.length > 0 && <Menu trigger={<IconButton icon={Plus} label={t("workspace.openTab")} />} items={offeredTabs.map((tab) => ({ id: tab, label: LABELS[tab]() }))} onAction={(id) => open(id as Tab)} />}
-        <IconButton icon={X} label={t("workspace.closePanel")} onPress={onClose} />
+        <IconButton icon={Close} label={t("workspace.closePanel")} onPress={onClose} />
       </header>
-      <div className="pn-side-body">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {current === undefined && (
           // No tab open: what can open, as a centred column of buttons.
-          <div className="pn-launcher">
-            <div className="pn-launch-list">
+          <div className="m-auto w-full max-w-80 p-4">
+            <div className="flex w-full flex-col gap-2">
               {offeredTabs.map((tab) => {
                 const Icon = ICONS[tab]
                 return (
-                  <Button key={tab} className="pn-launch" onPress={() => open(tab)}>
+                  <Button key={tab} className="h-(--control-h-lg) w-full justify-start" onPress={() => open(tab)}>
                     <Icon size={16} aria-hidden /> {LABELS[tab]()}
                   </Button>
                 )
@@ -241,7 +243,7 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
           </div>
         )}
         {tabs.map((tab) => (
-          <div key={tab} className="pn-tab-body" hidden={tab !== current} data-scroll={tab === "files" || tab === "terminal" || tab === "browser" ? "own" : "panel"}>
+          <div key={tab} className={cx("min-h-0 flex-1 [&[hidden]]:hidden", tab === "files" || tab === "terminal" || tab === "browser" ? "flex flex-col overflow-hidden" : "overflow-y-auto")} hidden={tab !== current}>
             {bodyOf(tab)}
           </div>
         ))}
@@ -270,12 +272,7 @@ function ChangesDelta({ turns }: { turns: readonly ChangedTurn[] }) {
   const added = live.reduce((sum, turn) => sum + turn.changes.reduce((s, c) => s + c.added, 0), 0)
   const removed = live.reduce((sum, turn) => sum + turn.changes.reduce((s, c) => s + c.removed, 0), 0)
   if (added + removed === 0) return null
-  return (
-    <span className="pn-delta">
-      <span className="pn-add">+{Math.round(added)}</span>
-      <span className="pn-del">−{Math.round(removed)}</span>
-    </span>
-  )
+  return <Delta added={added} removed={removed} />
 }
 
 /** What was pinned from the side panel, beside the chat's title: tabs, the Git branch pill, shells. */
@@ -286,13 +283,13 @@ function PinnedTabs({ chatId, onOpenTab, onShowShell }: { chatId: string; onOpen
   const [menu, setMenu] = useState<{ x: number; y: number; unpin: () => void } | null>(null)
   const onMenu = (unpin: () => void) => (e: React.MouseEvent) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, unpin }))
   return (
-    <div className="pn-pinned">
+    <div className="flex items-center gap-1">
       {memory.sidePins.map((tab) => {
         const Icon = ICONS[tab]
         const branch = tab === "git" && status?.repo ? status : undefined
         return (
           <Button key={tab} size="sm" variant="ghost" onContextMenu={onMenu(() => updateMemory((w) => toggleSidePin(w, tab)))} onPress={() => onOpenTab(tab)}>
-            <Icon size={14} aria-hidden />
+            <Icon size={16} aria-hidden />
             {branch ? (
               <span aria-label={t("git.button", { branch: branch.branch ?? t("git.detached"), count: branch.files.length })}>
                 {branch.branch ?? t("git.detached")}
@@ -307,7 +304,7 @@ function PinnedTabs({ chatId, onOpenTab, onShowShell }: { chatId: string; onOpen
       })}
       {(memory.shellPins[chatId] ?? []).map((pin) => (
         <Button key={pin.session} size="sm" variant="ghost" onContextMenu={onMenu(() => updateMemory((w) => dropShellPin(w, chatId, pin.session)))} onPress={() => onShowShell(pin.session)}>
-          <SquareTerminal size={14} aria-hidden /> {pin.label}
+          <TerminalWindow size={16} aria-hidden /> {pin.label}
         </Button>
       ))}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("workspace.pin")} onClose={() => setMenu(null)} items={[{ id: "unpin", label: t("workspace.unpin"), run: menu.unpin }]} />}

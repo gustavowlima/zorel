@@ -1,0 +1,28 @@
+// The top bar's breadcrumb, composed by the screen: <Crumbs><Crumbs.Link onPress={back}>Agents</Crumbs.Link><Crumbs.Current>Name</Crumbs.Current></Crumbs>.
+// Every part before the last steps back (a link, then its "/"); only the current page is the heading and the pure white one.
+import { cx } from "@zorel/ui"
+import type { ElementType, ReactNode } from "react"
+
+/** The look of a crumb you can press: as tall as a small control, the heading's own font. Exported for the one that renames in place. */
+export const crumbButtonStyles = "inline-flex h-(--control-h-sm) min-w-0 cursor-default items-center rounded-control bg-transparent px-1.5 font-[family-name:inherit] text-[length:inherit] leading-[inherit]"
+
+function Root({ children }: { children: ReactNode }) {
+  return <span className="ml-0.5 flex min-w-0 items-center gap-1 text-body">{children}</span>
+}
+
+/** A step back: a quiet button followed by its separator. */
+function Link({ onPress, children }: { onPress: () => void; children: ReactNode }) {
+  return (
+    <>
+      <button type="button" className={cx(crumbButtonStyles, "font-medium text-fg-muted hover:bg-hover hover:text-fg")} onClick={onPress}>{children}</button>
+      <span aria-hidden className="flex-none font-normal text-fg-dim">/</span>
+    </>
+  )
+}
+
+/** Where you are: the heading of the screen. Plain text, or anything the screen needs inside it (a rename button). */
+function Current({ as: Heading = "h1", className, children }: { as?: ElementType; className?: string; children: ReactNode }) {
+  return <Heading className={cx("m-0 min-w-0 truncate text-[length:inherit] font-semibold tracking-[-0.01em] text-fg", className)}>{children}</Heading>
+}
+
+export const Crumbs = Object.assign(Root, { Link, Current })

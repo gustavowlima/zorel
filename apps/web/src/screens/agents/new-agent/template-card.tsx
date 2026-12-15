@@ -2,29 +2,30 @@
 // focus change only tone and border, so nothing moves when one is picked.
 import { AgentFace } from "@zorel/ui"
 import type { Ref } from "react"
+import { pickStyles } from "./parts.tsx"
 import { splitMatch, type TemplateView } from "./rules.ts"
 
 /** The text with the query's first match marked. */
 export function Marked({ text, query }: { text: string; query: string }) {
   const parts = splitMatch(text, query)
   if (!parts) return <>{text}</>
-  return <>{parts[0]}<mark className="na-mark">{parts[1]}</mark>{parts[2]}</>
+  return <>{parts[0]}<mark className="rounded-tag bg-accent-soft text-inherit">{parts[1]}</mark>{parts[2]}</>
 }
 
 export function TemplateCard({ view, query, active, onOpen, buttonRef }: { view: TemplateView; query: string; active: boolean; onOpen: () => void; buttonRef?: Ref<HTMLButtonElement> }) {
   return (
-    <button ref={buttonRef} type="button" className="na-card" tabIndex={active ? 0 : -1} data-nav onClick={onOpen} data-testid={`template-${view.tpl.id}`}>
-      <span className="na-card-head">
+    <button ref={buttonRef} type="button" className={pickStyles("card")} tabIndex={active ? 0 : -1} data-nav onClick={onOpen} data-testid={`template-${view.tpl.id}`}>
+      <span className="flex min-w-0 items-center gap-2.5">
         <AgentFace name={view.tpl.name} size={32} />
-        <span className="na-card-who">
-          <span className="na-card-role"><Marked text={view.role} query={query} /></span>
-          <span className="na-card-name"><Marked text={view.tpl.name} query={query} /></span>
+        <span className="flex min-w-0 flex-col">
+          <span className="font-semibold text-balance"><Marked text={view.role} query={query} /></span>
+          <span className="text-body-sm text-fg-muted"><Marked text={view.tpl.name} query={query} /></span>
         </span>
       </span>
-      <span className="na-card-line"><Marked text={view.line} query={query} /></span>
+      <span className="line-clamp-2 text-body-sm leading-small text-fg-secondary text-pretty"><Marked text={view.line} query={query} /></span>
       {view.tags.length > 0 && (
-        <span className="na-tags">
-          {view.tags.slice(0, 3).map((tag) => <span key={tag} className="na-tag">{tag}</span>)}
+        <span className="mt-auto flex flex-wrap gap-1.5">
+          {view.tags.slice(0, 3).map((tag) => <span key={tag} className="inline-flex h-5 items-center rounded-tag bg-control px-2 text-small-sm text-fg-secondary">{tag}</span>)}
         </span>
       )}
     </button>

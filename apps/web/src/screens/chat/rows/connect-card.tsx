@@ -8,15 +8,15 @@ import { LogoTile } from "../../../components/logo-tile"
 export function ConnectCard({ approval, onConnect, onDecline }: { approval: Approval; onConnect: () => void; onDecline: () => void }) {
   const service = approval.summary
   return (
-    <section className="chat-connect" aria-label={service}>
-      <div className="chat-connect-head">
-        <LogoTile kind="connectors" name={service} className="chat-connect-mark" />
-        <div className="chat-connect-text">
-          <strong>{service}</strong>
-          <span>{t("chat.connect.notConnected")}</span>
+    <section className="flex w-full max-w-80 flex-col gap-3 self-start rounded-card bg-control p-3" aria-label={service}>
+      <div className="flex items-center gap-3">
+        <LogoTile kind="connectors" name={service} className="inline-flex size-10 flex-none items-center justify-center rounded-item text-fg-secondary font-semibold" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <strong className="font-semibold text-fg">{service}</strong>
+          <span className="text-small text-fg-muted">{t("chat.connect.notConnected")}</span>
         </div>
       </div>
-      <div className="chat-connect-actions">
+      <div className="grid grid-cols-2 gap-2">
         <Button variant="secondary" onPress={onDecline}>{t("chat.connect.ignore")}</Button>
         <Button variant="primary" onPress={onConnect}>{t("chat.connect.connect")}</Button>
       </div>

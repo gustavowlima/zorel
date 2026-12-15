@@ -2,7 +2,7 @@
 // box. Questions keep their own card; the tray is for yes-or-no asks. The caller maps its approvals to `Decision`.
 import { t } from "@zorel/i18n"
 import { Button, IconButton } from "@zorel/ui"
-import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react"
+import { ChevronLeft, ChevronRight, ErrorIcon } from "@zorel/icons"
 import { useState } from "react"
 
 export interface Decision {
@@ -25,22 +25,22 @@ export function PendingTray({ decisions, onDecide, onSeeWhere }: { decisions: re
   const here = Math.min(at, n - 1)
   const d = decisions[here]!
   return (
-    <section className="zr-pending" aria-label={t("nav.needsYou")}>
-      <div className="zr-pending-head">
-        <CircleAlert size={14} aria-hidden style={{ color: "var(--color-warning)" }} />
-        <span className="zr-pending-asks">{t("chat.tray.asks", { agent: d.agentName })}</span>
+    <section className="flex flex-col gap-2.5 rounded-card border border-border-strong bg-surface px-4.5 py-4" aria-label={t("nav.needsYou")}>
+      <div className="flex min-h-6.5 items-center gap-2">
+        <ErrorIcon size={16} aria-hidden className="text-warning" />
+        <span className="min-w-0 flex-1 truncate text-body-xs font-medium text-warning">{t("chat.tray.asks", { agent: d.agentName })}</span>
         {n > 1 && (
           <>
-            <span className="zr-pending-count">{t("chat.tray.count", { at: here + 1, total: n })}</span>
+            <span className="text-body-xs text-fg-muted tabular-nums">{t("chat.tray.count", { at: here + 1, total: n })}</span>
             <IconButton icon={ChevronLeft} label={t("chat.tray.prev")} isDisabled={step(here, -1, n) === here} onPress={() => setAt(step(here, -1, n))} />
             <IconButton icon={ChevronRight} label={t("chat.tray.next")} isDisabled={step(here, 1, n) === here} onPress={() => setAt(step(here, 1, n))} />
           </>
         )}
       </div>
-      <div className="zr-pending-title">{d.title}</div>
-      <div className="zr-pending-actions">
+      <div className="text-lead leading-body font-semibold text-fg">{d.title}</div>
+      <div className="flex items-center gap-2">
         {onSeeWhere && <Button variant="ghost" size="sm" onPress={() => onSeeWhere(d.id)}>{t("chat.tray.seeWhere")}</Button>}
-        <span className="zr-pending-grow" />
+        <span className="flex-1" />
         {d.canAlways && <span title={t("approval.allowAlwaysHint")}><Button variant="ghost" size="sm" onPress={() => onDecide(d.id, "always")}>{t("approval.allowAlways")}</Button></span>}
         <Button size="sm" onPress={() => onDecide(d.id, "denied")}>{t("approval.deny")}</Button>
         <Button variant="primary" size="sm" onPress={() => onDecide(d.id, "approved")}>{t("chat.tray.approve")}</Button>

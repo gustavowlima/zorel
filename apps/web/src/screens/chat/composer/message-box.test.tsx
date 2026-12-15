@@ -137,7 +137,7 @@ test("a send handed back returns the text and its reason; append adds a paragrap
 
 test("handles of the people the chat offers are worn as chips", () => {
   const { container } = render(<MessageBox placeholder="Message" onSubmit={() => {}} sources={sources} initialText="oi @atlas, e @at" />)
-  const chips = container.querySelectorAll(".zr-box-chip")
+  const chips = container.querySelectorAll("[data-chip]")
   expect(chips).toHaveLength(1)
   expect(chips[0]!.textContent).toBe("@atlas")
 })

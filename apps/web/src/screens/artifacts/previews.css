@@ -1,0 +1,28 @@
+/* The miniatures an artifact card draws of its content (document lines, a sheet grid, table rows, option tags, a tick, a board image): a scaled
+   DRAWING, so its sizes (8 to 12px type, 46px cells) are its own scale and not the app's type tokens. Colours and radii are tokens. */
+.art-doc { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; padding: 14px 14px 0; overflow: hidden; text-align: left; }
+.art-doc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px; color: var(--color-text-muted); }
+.art-doc-h { font-weight: 600; font-size: 12px !important; line-height: 18px !important; color: var(--color-text) !important; }
+.art-doc-li::before { content: "•"; margin-right: 4px; }
+.art-grid-view { display: flex; flex-direction: column; width: max-content; min-width: 100%; }
+.art-grid-row { display: flex; flex: none; border-bottom: 1px solid var(--color-border); }
+.art-grid-head { background: var(--color-bg-control); color: var(--color-text-dim); }
+.art-grid-gutter { flex: none; width: 18px; padding: 3px 0; text-align: center; font-size: 8px; line-height: 12px; color: var(--color-text-dim); background: var(--color-bg-hover); border-right: 1px solid var(--color-border); }
+.art-grid-cell { flex: none; width: 46px; padding: 3px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; line-height: 12px; color: var(--color-text-secondary); border-right: 1px solid var(--color-border); box-sizing: border-box; }
+.art-grid-head .art-grid-cell { text-align: center; font-size: 8px; color: var(--color-text-dim); }
+.art-grid-cell[data-num] { text-align: right; font-variant-numeric: tabular-nums; }
+.art-table { display: flex; flex-direction: column; width: max-content; min-width: 100%; }
+.art-table-row { display: flex; align-items: center; flex: none; height: 22px; border-bottom: 1px solid var(--color-border); }
+.art-table-head { background: var(--color-bg-control); }
+.art-table-head .art-table-cell { font-weight: 600; color: var(--color-text-muted); }
+.art-table-cell { flex: 1 0 60px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; line-height: 22px; color: var(--color-text-secondary); box-sizing: border-box; border-right: 1px solid var(--color-border); }
+.art-table-cell[data-k="select"], .art-table-cell[data-k="text"] { flex-basis: 74px; }
+.art-table-cell[data-num] { text-align: right; font-variant-numeric: tabular-nums; }
+.art-tag { --art-tag: var(--palette-c-gray); display: inline-flex; align-items: center; max-width: 100%; height: 15px; box-sizing: border-box; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--art-tag) 38%, transparent); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--art-tag) 16%, transparent); color: color-mix(in srgb, var(--art-tag) 68%, var(--color-text)); font-size: 8.5px; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.art-tag[data-color="red"] { --art-tag: var(--palette-c-red); } .art-tag[data-color="orange"] { --art-tag: var(--palette-c-orange); } .art-tag[data-color="yellow"] { --art-tag: var(--palette-c-yellow); }
+.art-tag[data-color="green"] { --art-tag: var(--palette-c-green); } .art-tag[data-color="teal"] { --art-tag: var(--palette-c-teal); } .art-tag[data-color="blue"] { --art-tag: var(--palette-c-blue); }
+.art-tag[data-color="purple"] { --art-tag: var(--palette-c-purple); } .art-tag[data-color="pink"] { --art-tag: var(--palette-c-pink); }
+.art-tick { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; vertical-align: middle; border: 1px solid var(--color-border-strong); border-radius: 3px; }
+.art-tick[data-on] { border-color: var(--color-accent); background: var(--color-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.4 5.2 4.3 7 7.7 3.2' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.zr-art-paper > .art-board { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; }
+.zr-art-paper:has(> .art-board) { background: var(--color-bg-canvas); }

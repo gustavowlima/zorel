@@ -95,7 +95,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
   return (
     <Dialog title={t("tasks.new.button")} isOpen onClose={onClose}>
       <form
-        className="task-new"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           send()
@@ -103,7 +103,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
       >
         <Field label={t("tasks.new.titleField")} placeholder={t("tasks.new.titlePlaceholder")} value={title} onChange={setTitle} autoFocus />
         <Field label={t("tasks.new.detail")} description={t("tasks.new.detailHint")} multiline value={detail} onChange={setDetail} />
-        <div className="task-new-field">
+        <div className="flex flex-col gap-1.5">
           <span className="zr-field-label">{t("tasks.new.where")}</span>
           <PillSelect
             label={t("tasks.new.where")}
@@ -118,7 +118,7 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
             placeholder={t("select.choose")}
           />
         </div>
-        <div className="task-new-field">
+        <div className="flex flex-col gap-1.5">
           <span className="zr-field-label">{t("tasks.new.agent")}</span>
           <PillSelect
             label={t("tasks.new.agent")}
@@ -130,14 +130,14 @@ export function NewTaskDialog({ channel, start: startFirst, agents, chats, proje
           />
           {choices.length === 0 && place && <span className="zr-field-hint">{t("tasks.new.noAgent")}</span>}
         </div>
-        <div className="task-new-field">
+        <div className="flex flex-col gap-1.5">
           <Switch isSelected={start} onChange={setStart}>
             {t("tasks.new.startNow")}
           </Switch>
           {!start && <span className="zr-field-hint">{t("tasks.new.startNowHint")}</span>}
         </div>
         {problem && (
-          <p className="task-problem" role="alert">
+          <p className="m-0 text-small text-danger" role="alert">
             {problem}
           </p>
         )}

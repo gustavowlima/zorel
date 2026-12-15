@@ -4,6 +4,7 @@ import { Button, Dialog, SearchField, Segmented } from "@zorel/ui"
 import { useState } from "react"
 import { m } from "./connector-messages"
 import { Mark } from "./connector-dialogs"
+import { Muted, RowHint } from "./ui"
 import { CATEGORIES, marketplaceList, type CatalogEntry, type Category } from "./rules/connectors"
 
 export function Marketplace({ available, onConnect, onClose }: { available: readonly CatalogEntry[]; onConnect: (c: CatalogEntry) => void; onClose: () => void }) {
@@ -19,17 +20,17 @@ export function Marketplace({ available, onConnect, onClose }: { available: read
         onChange={(id) => setCategory(id as Category | "all")}
         options={[{ id: "all", label: m("all") }, ...CATEGORIES.map((id) => ({ id, label: m(id) }))]}
       />
-      <div className="zb-market">
-        {shown.length === 0 && <p className="zb-muted">{m("none", { query })}</p>}
-        <div className="zb-grid">
+      <div className="-mx-1 mt-3 h-90 overflow-y-auto p-1">
+        {shown.length === 0 && <Muted className="block">{m("none", { query })}</Muted>}
+        <div className="grid grid-cols-2 gap-2.5 max-[640px]:grid-cols-1">
           {shown.map((c) => (
-            <div key={c.id} className="zb-conn-card">
-              <span className="zb-conn-top">
+            <div key={c.id} className="flex flex-col gap-1 rounded-card border border-border bg-surface p-4 transition-[border-color] duration-(--dur-fast) hover:border-border-strong">
+              <span className="mb-2 flex items-start justify-between">
                 <Mark name={c.name} id={c.id} />
                 <Button size="sm" onPress={() => onConnect(c)} data-testid={`conn-add-${c.id}`}>{t("connectors.connect")}</Button>
               </span>
-              <span className="zb-conn-name">{c.name}</span>
-              <span className="zb-row-hint">{t(`connectors.about.${c.id}` as never)}</span>
+              <span className="text-body leading-5 font-semibold">{c.name}</span>
+              <RowHint>{t(`connectors.about.${c.id}` as never)}</RowHint>
             </div>
           ))}
         </div>

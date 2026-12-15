@@ -4,8 +4,8 @@
 // chat always shows. Folded (Mod+B, or a narrow window) it is a rail of the places. Its folded state, open projects and
 // closed sections are remembered (prefs.ts). Keyboard: the places and the lists are two trees, each one Tab stop.
 import { formatAge, t } from "@zorel/i18n"
-import { AgentFace, Button, ConfirmDialog, IconButton, Menu, Tooltip } from "@zorel/ui"
-import { ChevronDown, Ellipsis as MoreIcon, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react"
+import { AgentFace, ConfirmDialog, IconButton, Menu, Tooltip, cx } from "@zorel/ui"
+import { ChevronDown, More, CommentIcon, PanelLeft, Plus, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { engine } from "../engine"
@@ -16,6 +16,8 @@ import { chatOf, homeProjectOf, paths, PLACES, placeOf } from "./navigation"
 import { faceState, flip, lifted, mergePlaces, ordered, setMember } from "./order"
 import { LOCAL_PLACES, NewWorkspaceDialog, PlaceSwitcher } from "./places"
 import { updatePrefs, usePrefs } from "./prefs"
+import { RowDetail, RowText, RowTitle } from "./row-parts"
+import { rowStyles } from "./row-styles"
 import { PauseButton, SidebarFoot, usePaused } from "./sidebar-foot"
 import { NewProjectDialog, RenameChatDialog } from "./shell-dialogs"
 import { useShortcutLabel } from "./shortcuts"
@@ -23,6 +25,22 @@ import { useShell } from "./store"
 import type { Agent, Chat, Project, Statuses } from "./types"
 import { type TreeItem, useNavTree } from "./use-nav-tree"
 import { useReorder } from "./use-reorder"
+
+// Where a row's controls show: only on hover or focus of the row (or while their menu is open).
+const REVEAL = "flex-none opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[focus-visible]:opacity-100 data-[pressed]:opacity-100"
+// A badge at the end of a row: how many chats wait for you in a collapsed group (the section) or in a project.
+const WAITING = "flex-none rounded-full px-0 text-center text-label leading-small font-semibold text-warning"
+
+// The sidebar: 268px, 56px folded; the width eases and the screen follows. On macOS (overlay title bar) the window controls sit in its first row.
+const SIDE = "group/side flex min-h-0 w-67 flex-none flex-col gap-4 overflow-hidden bg-frame px-3 py-2 tracking-[-0.01em] text-fg-secondary transition-[width,padding] duration-(--dur) ease-out data-[folded]:w-14 data-[folded]:items-center data-[folded]:gap-2 data-[folded]:px-1.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pt-10 motion-reduce:transition-none"
+// Its first row: the mark, search, pause and the fold button; on macOS the controls take the first 76px.
+const HEAD = "flex h-(--control-h) items-center gap-2.5 pl-2.5 data-[folded]:justify-center data-[folded]:p-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:gap-0.5 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pr-0 [:root[data-titlebar=overlay]_&]:not-data-[folded]:pl-19"
+// The + of a section head: a 26px pill.
+const ADD = "size-(--control-h-xs)"
+const EMPTY = "m-0 px-3 py-1 text-body-xs text-fg-muted"
+
+// Folding the sidebar: the labels that come back fade in.
+const FADE = "animate-[zr-fade_var(--dur)_ease-out]"
 
 const VISIBLE = 5
 const LOOSE = "chats"
@@ -35,6 +53,11 @@ type Dialog =
   | { kind: "channel"; projectId: string | null }
   | { kind: "workspace" }
 
+/** The chevron of a section or a project: points right, turns down when open. */
+function Chevron({ open, className }: { open: boolean; className?: string }) {
+  return <ChevronDown size={16} aria-hidden className={cx("flex-none -rotate-90 text-fg-dim transition-transform duration-150 data-[open]:rotate-0 motion-reduce:transition-none", className)} data-open={open || undefined} />
+}
+
 /** The face of the agent who worked last (the status's, else the lead): the chat's mark. */
 function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; agents: readonly Agent[] }) {
   const status = statuses.get(chat.id)
@@ -42,9 +65,9 @@ function ChatMark({ chat, statuses, agents }: { chat: Chat; statuses: Statuses; 
   const index = agents.findIndex((a) => a.id === id)
   const state = faceState(status)
   return (
-    <span className="sh-mark" data-state={state}>
-      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={26} working={state === "working"} /> : <MessageCircle size={18} aria-hidden />}
-      {state !== "idle" && <i className="sh-mark-dot" aria-hidden />}
+    <span className="group/mark relative inline-flex size-5 flex-none items-center justify-center text-fg-muted" data-state={state}>
+      {index >= 0 ? <AgentFace name={agents[index]!.name} color={agents[index]!.color} position={index} size={26} working={state === "working"} /> : <CommentIcon size={20} aria-hidden />}
+      {state !== "idle" && <i className={cx("absolute -right-0.75 -bottom-0.75 size-2 rounded-full border-2 border-frame bg-accent", "group-data-[state=waiting]/mark:bg-warning group-data-[state=failed]/mark:bg-danger")} aria-hidden />}
     </span>
   )
 }
@@ -164,7 +187,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
         aria-level={level}
         aria-current={active ? "page" : undefined}
         title={chatDetail(c, agents, models)}
-        className="sh-row sh-chat"
+        className={rowStyles({ kind: "chat" })}
         data-active={active || undefined}
         data-emphasis={state === "waiting" || undefined}
         data-lifted={reorder.dragging === c.id || undefined}
@@ -172,14 +195,14 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
         onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
       >
         <ChatMark chat={c} statuses={status} agents={agents} />
-        <span className="sh-row-text">
-          <span className="sh-row-title">{chatTitle(c)}</span>
-          {label && <span className="sh-row-detail" data-tone={state}>{label}</span>}
-        </span>
-        {s?.unread && state === "idle" && <i className="sh-unread" role="img" aria-label={t("notifications.unread")} />}
-        <span className="sh-row-age">{formatAge(at)}</span>
+        <RowText>
+          <RowTitle className="group-data-[emphasis]/row:font-semibold group-data-[emphasis]/row:text-fg">{chatTitle(c)}</RowTitle>
+          {label && <RowDetail tone={state}>{label}</RowDetail>}
+        </RowText>
+        {s?.unread && state === "idle" && <i className="size-2 flex-none rounded-full bg-accent" role="img" aria-label={t("notifications.unread")} />}
+        <span className="flex-none text-small text-fg-dim">{formatAge(at)}</span>
         <Menu
-          trigger={<IconButton icon={MoreIcon} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className="sh-more" data-more={id} />}
+          trigger={<IconButton icon={More} label={t("nav.moreFor", { name: chatTitle(c) })} excludeFromTabOrder className={REVEAL} data-more={id} />}
           items={[
             { id: "open", label: t("common.open") },
             { id: "rename", label: t("common.rename") },
@@ -193,16 +216,16 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
 
   const moreRow = (key: string, g: ReturnType<typeof groupOf>, level: number) =>
     g.total > VISIBLE && (
-      <div key={`more-${key}`} {...listsNav.row(`more-${key}`)} aria-level={level} className="sh-row sh-more-row" onClick={() => setShowAll((a) => flip(a, key))}>
-        <span className="sh-row-title">{g.all ? t("nav.showLess") : t("nav.showMore", { count: g.hidden })}</span>
+      <div key={`more-${key}`} {...listsNav.row(`more-${key}`)} aria-level={level} className={rowStyles({ kind: "more" })} onClick={() => setShowAll((a) => flip(a, key))}>
+        <RowTitle>{g.all ? t("nav.showLess") : t("nav.showMore", { count: g.hidden })}</RowTitle>
       </div>
     )
 
   const section = (key: string, label: string, open: boolean, waiting: number, add: ReactNode) => (
-    <div key={`section-${key}`} {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} className="sh-row sh-section" onClick={() => fold(`section-${key}`, !open)} title={key === LOOSE ? t("nav.chatsHint") : undefined}>
-      <span className="sh-row-title">{label}</span>
-      {!open && waiting > 0 && <span className="sh-waiting">{t("nav.waitingIn", { count: waiting })}</span>}
-      <ChevronDown size={16} strokeWidth={1.6} aria-hidden className="sh-chevron" data-open={open || undefined} />
+    <div key={`section-${key}`} {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} className={cx(rowStyles({ kind: "section" }), FADE)} onClick={() => fold(`section-${key}`, !open)} title={key === LOOSE ? t("nav.chatsHint") : undefined}>
+      <RowTitle>{label}</RowTitle>
+      {!open && waiting > 0 && <span className={cx(WAITING, "min-w-0")}>{t("nav.waitingIn", { count: waiting })}</span>}
+      <Chevron open={open} className="text-fg-muted" />
       {add}
     </div>
   )
@@ -210,32 +233,31 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
   const projectsWaiting = projectGroups.reduce((n, g) => n + countOf(g.members, "waiting"), 0)
 
   return (
-    <aside className="sh-side" data-folded={folded || undefined}>
-      <div className="sh-side-head" data-tauri-drag-region>
+    <aside className={SIDE} data-folded={folded || undefined}>
+      <div className={HEAD} data-folded={folded || undefined} data-tauri-drag-region>
         {!folded && (
           <>
-            <span className="sh-brand"><BrandMark className="sh-brand-mark" />{t("app.name")}</span>
+            <span className={cx("inline-flex min-w-0 flex-1 items-center gap-2 text-lead font-bold tracking-[-0.02em] whitespace-nowrap text-fg", FADE)}><BrandMark className="size-4 flex-none" />{t("app.name")}</span>
             <Tooltip text={searchLabel}>
-              <IconButton icon={Search} label={searchLabel} onPress={onPalette} />
+              <IconButton icon={Search} label={searchLabel} className={FADE} onPress={onPalette} />
             </Tooltip>
             <PauseButton paused={pause.paused} onToggle={pause.toggle} />
           </>
         )}
-        <IconButton icon={folded ? PanelLeftOpen : PanelLeftClose} label={t(folded ? "nav.showSidebar" : "nav.hideSidebar", { key: keycap("sidebar") })} onPress={toggleFold} />
+        <IconButton icon={PanelLeft} label={t(folded ? "nav.showSidebar" : "nav.hideSidebar", { key: keycap("sidebar") })} onPress={toggleFold} />
       </div>
 
       <nav aria-label={t("nav.label")}>
-      <div aria-label={t("nav.label")} {...placesNav.tree} className="sh-places">
+      <div aria-label={t("nav.label")} {...placesNav.tree} className="flex w-full flex-col gap-0.5">
         {folded && (
-          <div {...placesNav.row("search-rail")} aria-level={1} aria-label={t("nav.searchOrGo")} title={t("nav.searchOrGo")} className="sh-row sh-place-row" onClick={onPalette}>
-            <Search size={16} strokeWidth={1.6} aria-hidden />
+          <div {...placesNav.row("search-rail")} aria-level={1} aria-label={t("nav.searchOrGo")} title={t("nav.searchOrGo")} className={rowStyles({ kind: "place" })} onClick={onPalette}>
+            <Search size={18} aria-hidden />
           </div>
         )}
         {placeOrder.map((id) => {
           const p = PLACES.find((x) => x.id === id)
           if (!p) return null
           const Icon = p.icon
-          const count = id === "nav-inbox" && pending > 0 ? pending : 0
           const label = t(p.label)
           return (
             <div
@@ -244,16 +266,15 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
               {...reorder.dragProps("places", id)}
               aria-level={1}
               aria-current={place === id ? "page" : undefined}
-              aria-label={folded ? (count ? `${label}, ${count}` : label) : undefined}
+              aria-label={folded ? label : undefined}
               title={folded ? label : undefined}
-              className="sh-row sh-place-row"
+              className={rowStyles({ kind: "place" })}
               data-active={place === id || undefined}
               data-lifted={reorder.dragging === id || undefined}
               onClick={() => navigate(p.path === "" ? paths.home() : `/${p.path}`)}
             >
-              <Icon size={16} strokeWidth={1.6} aria-hidden />
-              {!folded && <span className="sh-row-title">{label}</span>}
-              {count > 0 && <span className="sh-count" data-place data-rail={folded || undefined}>{count}</span>}
+              <Icon size={18} aria-hidden />
+              {!folded && <RowTitle>{label}</RowTitle>}
             </div>
           )
         })}
@@ -261,41 +282,41 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
       </nav>
 
       {!folded && (
-        <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="sh-lists">
-          {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} label={t("nav.newProject")} excludeFromTabOrder onPress={() => setDialog({ kind: "newProject" })} />)}
+        <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+          {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} label={t("nav.newProject")} className={ADD} excludeFromTabOrder onPress={() => setDialog({ kind: "newProject" })} />)}
           {projectsOpen && (
             <>
-              {projects.length === 0 && <p className="sh-empty">{t("nav.emptyProjects")}</p>}
+              {projects.length === 0 && <p className={EMPTY}>{t("nav.emptyProjects")}</p>}
               {projectGroups.map(({ project: p, members, group, expanded }) => {
                 const id = `project-${p.id}`
                 const waiting = countOf(members, "waiting")
                 const running = countOf(members, "running")
                 return (
-                  <div key={p.id} className="sh-block">
+                  <div key={p.id}>
                     <div
                       {...listsNav.row(id)}
                       {...reorder.dragProps("projects", p.id)}
                       aria-level={2}
                       aria-expanded={expanded}
                       aria-current={openProject === p.id ? "page" : undefined}
-                      className="sh-row sh-project"
+                      className={rowStyles({ kind: "project" })}
                       data-active={openProject === p.id || undefined}
                       data-lifted={reorder.dragging === p.id || undefined}
                       onClick={() => updatePrefs((x) => ({ expandedProjects: flip(x.expandedProjects, p.id) }))}
                       onContextMenu={(e) => (e.preventDefault(), openMenu(id))}
                     >
-                      <ChevronDown size={16} strokeWidth={1.6} aria-hidden className="sh-chevron" data-open={expanded || undefined} />
-                      <span className="sh-row-title">{p.name}</span>
+                      <Chevron open={expanded} />
+                      <RowTitle>{p.name}</RowTitle>
                       {waiting > 0 ? (
-                        <span className="sh-waiting" aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>
+                        <span className={WAITING} aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>
                       ) : running > 0 ? (
-                        <span className="sh-ring" role="img" aria-label={t("nav.runningIn", { count: running })} />
+                        <span className="size-3.5 flex-none animate-[zr-spin_0.9s_linear_infinite] rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-[zr-spin_3s_linear_infinite]" role="img" aria-label={t("nav.runningIn", { count: running })} />
                       ) : (
-                        <span className="sh-row-age">{members.length}</span>
+                        <span className="flex-none text-small text-fg-muted tabular-nums">{members.length}</span>
                       )}
-                      <IconButton icon={Plus} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className="sh-more" onPress={() => navigate(paths.home(p.id))} />
+                      <IconButton icon={Plus} label={t("nav.newChatIn", { name: p.name })} excludeFromTabOrder className={REVEAL} onPress={() => navigate(paths.home(p.id))} />
                       <Menu
-                        trigger={<IconButton icon={MoreIcon} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className="sh-more" data-more={id} />}
+                        trigger={<IconButton icon={More} label={t("nav.moreFor", { name: p.name })} excludeFromTabOrder className={REVEAL} data-more={id} />}
                         items={[
                           { id: "overview", label: t("project.overview") },
                           { id: "new", label: t("nav.newChatIn", { name: p.name }) },
@@ -315,23 +336,25 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
               })}
             </>
           )}
-          {section(LOOSE, t("nav.channels"), looseOpen, countOf(loose, "waiting"), <IconButton icon={Plus} label={t("channel.new")} excludeFromTabOrder onPress={() => setDialog({ kind: "channel", projectId: null })} />)}
+          {section(LOOSE, t("nav.channels"), looseOpen, countOf(loose, "waiting"), <IconButton icon={Plus} label={t("channel.new")} className={ADD} excludeFromTabOrder onPress={() => setDialog({ kind: "channel", projectId: null })} />)}
           {looseOpen && (
             <>
-              {loose.length === 0 && <p className="sh-empty">{t("nav.noChannels")}</p>}
+              {loose.length === 0 && <p className={EMPTY}>{t("nav.noChannels")}</p>}
               {looseGroup.visible.map((c) => chatRow(c, 2, LOOSE))}
               {moreRow(LOOSE, looseGroup, 2)}
             </>
           )}
         </div>
       )}
-      {folded && <div className="sh-grow" />}
+      {folded && <div className="flex-1" />}
 
       <SidebarFoot
         folded={folded}
         place={<PlaceSwitcher places={LOCAL_PLACES} folded={folded} onNew={() => setDialog({ kind: "workspace" })} />}
         paused={pause.paused}
         onTogglePause={pause.toggle}
+        pending={pending}
+        onInbox={() => navigate(paths.inbox)}
         onUsage={() => navigate(paths.usage)}
         onSettings={() => navigate(paths.settings)}
       />

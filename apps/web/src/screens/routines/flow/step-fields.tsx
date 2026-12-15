@@ -3,12 +3,13 @@
 // check, a condition and an "Ask me" decide which way it goes. Test now tries a step alone.
 import { Button, DatePicker, Field, Select, Switch, TimeField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Trash2 } from "lucide-react"
+import { Trash } from "@zorel/icons"
 import { useState } from "react"
 import type { Routine } from "../data"
 import { weekdayAbbr, weekdayName } from "../dates"
 import { tk } from "../i18n"
 import { oncePassed, weekly, weeklyCron } from "../week"
+import { CODE, Chip, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
 import { kindIcon, ON, title } from "./kinds"
 import { earlierValues, refOf, text, type Graph, type Node } from "./model"
@@ -24,7 +25,7 @@ const num = (v: unknown, fallback: string) => (typeof v === "number" ? String(v)
 const asArgs = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
 function Pick({ label, options, value, onChange }: { label: string; options: Array<{ id: string; label: string }>; value: string | null; onChange: (id: string) => void }) {
-  return <div className="rt-stack"><span className="zr-field-label">{label}</span><Select label={label} options={options} value={value} onChange={onChange} /></div>
+  return <Stack><span className="zr-field-label">{label}</span><Select label={label} options={options} value={value} onChange={onChange} /></Stack>
 }
 
 /** A text input that commits on every change. */
@@ -44,11 +45,11 @@ export function StepFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Nod
     end: <Hint>{t("flows.endHint")}</Hint>
   }
   return (
-    <div className="rt-stack rt-fields">
-      <p className="rt-muted">{tk(`flows.kindHint.${n.kind}`)}</p>
+    <Stack>
+      <p className="text-fg-muted">{tk(`flows.kindHint.${n.kind}`)}</p>
       <Text label={t("flows.panel.label")} value={label} placeholder={title({ ...n, label: undefined })} onChange={(v) => ed.edit((x) => ({ ...x, nodes: x.nodes.map((m) => { if (m.id !== n.id) return m; const { label: _l, ...rest } = m; return v.trim() ? { ...rest, label: v } : rest }) }))} />
       {own[n.kind]}
-    </div>
+    </Stack>
   )
 }
 
@@ -60,11 +61,11 @@ function ToolFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Node }) {
       {text(n, "tool") !== "" && (
         <>
           <ArgsForm ed={ed} id={n.id} serverId={text(n, "serverId")} tool={text(n, "tool")} args={asArgs(n.config.args)} onArgs={(a) => ed.set(n.id, "args", a)} sources={earlierValues(g, n.id)} />
-          <div className="rt-stack">
+          <Stack>
             <span className="zr-field-label">{t("flows.panel.retries")}</span>
             <Select label={t("flows.panel.retries")} options={[0, 1, 2, 3].map((r) => ({ id: String(r), label: t("flows.panel.retryCount", { count: r }) }))} value={retries} onChange={(v) => ed.set(n.id, "retries", Number(v))} />
             <span className="zr-field-hint">{t("flows.panel.retriesHint")}</span>
-          </div>
+          </Stack>
           {!ed.isNew && <TestButton label={t("flows.panel.test")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, false)} />}
           <TestResult result={ed.tests[n.id]} />
         </>
@@ -86,7 +87,7 @@ function AgentFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   return (
     <>
       <Text label={t("flows.panel.prompt")} description={t("flows.panel.promptHint", { agent: agent?.name ?? "" })} multiline value={text(n, "prompt")} onChange={(v) => ed.set(n.id, "prompt", v)} />
-      <p><span className="rt-muted">{t("flows.panel.canUse")}</span> {reach.length ? reach.join(", ") : t("flows.panel.noConnectors")}</p>
+      <p><span className="text-fg-muted">{t("flows.panel.canUse")}</span> {reach.length ? reach.join(", ") : t("flows.panel.noConnectors")}</p>
     </>
   )
 }
@@ -137,21 +138,21 @@ function ScheduleFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   if (cron.trim() === "") queueMicrotask(() => write(days))
   return (
     <>
-      <div className="rt-stack">
+      <Stack>
         <span className="zr-field-label">{t("newRoutine.days")}</span>
-        <div className="rt-chips" role="group" aria-label={t("newRoutine.days")}>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newRoutine.days")}>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => {
             const on = days.includes(d)
             return (
-              <button key={d} type="button" className="rt-chip rt-day" aria-pressed={on} aria-label={weekdayName(d)} onClick={() => { const next = on ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b); if (next.length > 0) write(next) }}>
+              <Chip key={d} className="w-(--control-h) px-0" aria-pressed={on} aria-label={weekdayName(d)} onClick={() => { const next = on ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b); if (next.length > 0) write(next) }}>
                 {weekdayAbbr(d).charAt(0).toUpperCase()}
-              </button>
+              </Chip>
             )
           })}
           <Button variant="ghost" size="sm" onPress={() => write(WEEKDAYS)}>{t("newRoutine.weekdays")}</Button>
           <Button variant="ghost" size="sm" onPress={() => write(EVERY_DAY)}>{t("newRoutine.everyDay")}</Button>
         </div>
-      </div>
+      </Stack>
       <TimeField label={t("flows.panel.time")} value={time} onChange={(v) => { const [hh, mm] = v.split(":"); write(days, Number(hh), Number(mm)) }} />
       <div><Button variant="ghost" size="sm" onPress={() => setRaw(true)}>{t("flows.panel.cron")}</Button></div>
     </>
@@ -180,16 +181,16 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
         <>
           <DatePicker label={t("flows.panel.date")} min={today()} value={text(n, "date")} onChange={(day) => ed.set(n.id, "date", day)} />
           <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
-          {oncePassed(text(n, "date"), text(n, "time"), Date.now()) && <p role="alert" className="rt-danger">{t("newRoutine.past")}</p>}
+          {oncePassed(text(n, "date"), text(n, "time"), Date.now()) && <Problem role="alert">{t("newRoutine.past")}</Problem>}
         </>
       )}
       {on === "monthly" && (
         <>
-          <div className="rt-stack">
+          <Stack>
             <span className="zr-field-label">{t("flows.panel.day")}</span>
             <Select label={t("flows.panel.day")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
             <span className="zr-field-hint">{t("flows.panel.dayHint")}</span>
-          </div>
+          </Stack>
           <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
         </>
       )}
@@ -221,12 +222,12 @@ function HookAddress({ routine }: { routine: Routine | undefined }) {
   const address = routine?.token ? `/api/hooks/${routine.token}` : null
   if (!address) return <Hint>{t("flows.panel.callAddressLater")}</Hint>
   return (
-    <div className="rt-stack">
+    <Stack>
       <span className="zr-field-label">{t("flows.panel.callAddress")}</span>
-      <code className="rt-code">{address}</code>
+      <code className={CODE}>{address}</code>
       <span className="zr-field-hint">{t("flows.panel.callAddressHint")}</span>
       <div><Button variant="secondary" size="sm" onPress={() => void navigator.clipboard.writeText(address).catch((e) => console.error("copy failed", e))}>{t("common.copy")}</Button></div>
-    </div>
+    </Stack>
   )
 }
 
@@ -242,13 +243,13 @@ function WatchFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
         <>
           <ArgsForm ed={ed} id={n.id} serverId={serverId} tool={tool} args={asArgs(n.config.args)} onArgs={(a) => ed.set(n.id, "args", a)} sources={[]} />
           {more.map((args, i) => (
-            <div key={i} className="rt-card rt-stack">
-              <div className="rt-row-between">
-                <span className="rt-muted">{t("flows.panel.channel", { n: i + 2 })}</span>
-                <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.panel.removeChannel")} onPress={() => ed.config(n.id, (c) => { const next = more.filter((_, j) => j !== i); if (next.length) c.more = next; else delete c.more })}><Trash2 size={14} aria-hidden /></Button>
+            <Surface as={Stack} key={i}>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-fg-muted">{t("flows.panel.channel", { n: i + 2 })}</span>
+                <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.panel.removeChannel")} onPress={() => ed.config(n.id, (c) => { const next = more.filter((_, j) => j !== i); if (next.length) c.more = next; else delete c.more })}><Trash size={16} aria-hidden /></Button>
               </div>
               <ArgsForm ed={ed} id={`${n.id}~more~${i}`} serverId={serverId} tool={tool} args={args} onArgs={(a) => ed.config(n.id, (c) => { c.more = more.map((m, j) => (j === i ? a : m)) })} sources={[]} />
-            </div>
+            </Surface>
           ))}
           {more.length < MORE_MAX && <div><Button variant="secondary" size="sm" onPress={() => ed.config(n.id, (c) => { c.more = [...more, {}] })}>{t("flows.panel.addChannel")}</Button></div>}
           <Text label={t("flows.panel.filter")} description={t("flows.panel.filterHint")} placeholder={t("flows.panel.filterPlaceholder")} value={text(n, "filter")} onChange={(v) => ed.set(n.id, "filter", v || undefined)} />

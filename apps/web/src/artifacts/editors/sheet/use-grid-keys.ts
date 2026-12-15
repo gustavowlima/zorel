@@ -1,7 +1,10 @@
 // The grid's keyboard: movement keys by a table (selection.ts), editing keys by another. Nothing here touches the DOM
 // except what a key needs to say (preventDefault) and the clipboard events' data.
 import type { ClipboardEvent, KeyboardEvent } from "react"
+import { ACTIONS } from "./actions"
+import { chordAction } from "./style-keys"
 import { advance, everything, navigate, wholeCols, wholeRows } from "./selection"
+import { moveOnScreen } from "./row-map"
 import type { Sheet } from "./use-sheet"
 
 export interface KeyHost {
@@ -10,6 +13,8 @@ export interface KeyHost {
   readonly page: number
   reveal(pos: { r: number; c: number }): void
   openMenu(): void
+  /** Opens the filter menu of a column (Alt+Down on the column of the cell). */
+  openFilter(c: number): void
 }
 
 type Handler = (e: KeyboardEvent, h: KeyHost) => void
@@ -34,7 +39,7 @@ const KEYS: Readonly<Record<string, Handler>> = {
   Backspace: (_e, { sheet }) => sheet.clear(),
   ContextMenu: (_e, h) => h.openMenu(),
   Tab: (e, { sheet, reveal }) => {
-    const next = advance(sheet.sel, "Tab", e.shiftKey, sheet.dims())
+    const next = moveOnScreen(sheet.rows, sheet.sel, sheet.tab.cols.length, (s, d) => advance(s, "Tab", e.shiftKey, d))
     sheet.select(next)
     reveal(next.focus)
   }
@@ -45,6 +50,12 @@ export function gridKeyDown(e: KeyboardEvent, h: KeyHost) {
   const { sheet } = h
   const mod = e.ctrlKey || e.metaKey
   if (mod && !MOVES.includes(e.key)) {
+    const style = chordAction(e)
+    if (style) {
+      e.preventDefault()
+      void ACTIONS[style]?.(sheet, { kind: "cell" })
+      return
+    }
     const run = COMMANDS[e.key.toLowerCase()]
     if (run) {
       e.preventDefault()
@@ -58,8 +69,13 @@ export function gridKeyDown(e: KeyboardEvent, h: KeyHost) {
     return
   }
   if (e.shiftKey && e.key === "F10") return h.openMenu()
-  const moved = navigate(sheet.sel, e.key, { shift: e.shiftKey, ctrl: mod }, sheet.dims(), h.page, (p) => sheet.model.isEmpty(sheet.tab, p.r, p.c))
-  if (moved) {
+  if (e.altKey && e.key === "ArrowDown") {
+    e.preventDefault()
+    return h.openFilter(sheet.sel.focus.c)
+  }
+  // Movement runs on the rows that show (a filter hides rows, a sort moves them) and comes back as real rows.
+  if (MOVES.includes(e.key)) {
+    const moved = moveOnScreen(sheet.rows, sheet.sel, sheet.tab.cols.length, (s, d) => navigate(s, e.key, { shift: e.shiftKey, ctrl: mod }, d, h.page, (p) => sheet.model.isEmpty(sheet.tab, sheet.rows.at(p.r), p.c))!)
     e.preventDefault()
     sheet.select(moved)
     h.reveal(moved.focus)

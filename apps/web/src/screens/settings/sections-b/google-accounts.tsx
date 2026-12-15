@@ -2,13 +2,15 @@
 // Google OAuth client they sign in with.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, SettingsGroup, SettingRow } from "@zorel/ui"
-import { Calendar } from "lucide-react"
+import { Calendar } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
 import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
 import { useResource } from "../../../state/resource"
 import { Loaded } from "../../../components/loaded"
+import { MONO } from "../parts.tsx"
 import { shell } from "./shell"
+import { Actions, ErrorLine, FieldBlock, Muted } from "./ui"
 
 /** Your accounts: the person's own accounts that are not connectors (Google Calendar): Connect or Disconnect, and the Google client. */
 export function YourAccounts({ onError }: { onError: (text: string) => void }): ReactNode {
@@ -58,7 +60,7 @@ export function YourAccounts({ onError }: { onError: (text: string) => void }): 
 function GoogleClientDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const info = useResource(engine.settingsB.googleClient)
   return (
-    <Dialog title={t("google.setupTitle")} isOpen onClose={onClose} width={520}>
+    <Dialog title={t("google.setupTitle")} isOpen onClose={onClose} size="md">
       <Loaded resource={info.state} reload={info.reload}>
         {(c) => <GoogleClientForm info={c} onClose={onClose} onSaved={() => (onSaved(), info.reload())} />}
       </Loaded>
@@ -76,22 +78,22 @@ function GoogleClientForm({ info, onClose, onSaved }: { info: { configured: bool
       () => setError(t("google.saveFailed"))
     )
   const clear = () => engine.settingsB.clearGoogleClient().then(() => (onSaved(), onClose()), () => setError(t("google.saveFailed")))
-  if (!info.canEdit) return <p className="zb-muted">{t("google.askAdmin")}</p>
+  if (!info.canEdit) return <Muted className="block">{t("google.askAdmin")}</Muted>
   return (
-    <div className="zb-field-block" style={{ gap: 12 }}>
-      <p className="zb-muted">{info.team ? t("google.setupLedeTeam") : t("google.setupLede")}</p>
+    <FieldBlock className="gap-3">
+      <Muted className="block">{info.team ? t("google.setupLedeTeam") : t("google.setupLede")}</Muted>
       <Field autoFocus label={t("google.clientId")} value={clientId} onChange={setClientId} isDisabled={info.fromEnv} />
       <Field type="password" label={t("google.clientSecret")} value={secret} onChange={setSecret} isDisabled={info.fromEnv} />
-      <div className="zb-field-block">
-        <span className="zb-muted">{t("google.redirect")}</span>
-        <span className="zb-mono">{info.redirectUri}</span>
-      </div>
-      {error && <span className="zb-error" role="alert">{error}</span>}
-      <div className="zb-actions" style={{ justifyContent: "flex-end" }}>
+      <FieldBlock>
+        <Muted>{t("google.redirect")}</Muted>
+        <span className={MONO}>{info.redirectUri}</span>
+      </FieldBlock>
+      {error && <ErrorLine>{error}</ErrorLine>}
+      <Actions className="justify-end">
         {info.configured && !info.fromEnv && <Button variant="ghost" onPress={() => void clear()}>{t("common.remove")}</Button>}
         <Button onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={info.fromEnv || clientId.trim() === ""} onPress={() => void save()}>{t("common.save")}</Button>
-      </div>
-    </div>
+      </Actions>
+    </FieldBlock>
   )
 }

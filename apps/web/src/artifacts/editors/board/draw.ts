@@ -1,271 +1,283 @@
-// How each element type is drawn on a Canvas 2D context: one function per type in a table (no chain on the type), plus
-// the scene and the overlay. Pure drawing: no DOM, no state beyond a text-measure cache. Works on any 2D context, so the
-// frame cost can be measured with a recording one.
-import { type Board, type BoardElement, byId, center, route } from "@zorel/board-core"
+// The scene and the overlay on a Canvas 2D context. Elements are drawn by a table keyed by type (no chain on the type); the
+// drawers live in `draw-shape.ts` (bodies) and `draw-connector.ts` (arrows), text in `draw-text.ts`. Pure drawing: no DOM,
+// no state beyond the caches in those files. Works on any 2D context, so the frame cost can be measured with a recording one.
+import { type Anchor, type PathHandle, pathHandles } from "./connector-handles"
+import { drawGuides } from "./draw-guides"
+import { type Board, type BoardElement, boundsOf, byId, center, resolveStyle, shapeKindOf, SHAPES, STROKE_WIDTH, union } from "@zorel/board-core"
+import type { Overlay } from "./renderer"
 import type { ImageSource } from "./images"
 import type { Palette } from "./palette"
-import type { Overlay } from "./renderer"
-import { DETAIL_ZOOM, type Viewport } from "./viewport"
-import { HANDLE_IDS, handlePoint } from "./handles"
+import { type Ctx, type Env, rounded } from "./draw-base"
+import { drawArrow, labelBox, pathOf } from "./draw-connector"
+import { drawEmbed } from "./draw-embed"
+import type { EmbedSource } from "./embed-source"
+import { drawBody, drawFrame, drawFreehand, drawImage, radiusOf } from "./draw-shape"
+import { HANDLE_IDS, handlePoint, PLUS_SIDES, plusPoint } from "./handles"
+import { type Pin, PIN_R, pinsOf } from "./pins"
+import { shapePath, trace } from "./path-cache"
+import { type BoardRoutes, createRouter, type Router } from "./routes"
+import { type Viewport, visibleRect } from "./viewport"
 
-export type Ctx = CanvasRenderingContext2D
-interface Env { ctx: Ctx; p: Palette; zoom: number; dpr: number; shapes: ReadonlyMap<string, BoardElement>; images?: ImageSource }
-
-// Placeholder words are drawn on a canvas, outside React; they are the same in every language on purpose (a glyph, not a sentence).
-const IMAGE_LOADING = "…"
-const IMAGE_FAILED = "×"
-const FONT_PX = 14
-const LINE = 1.3
-const PAD = 10
-
-// Wrapped lines per (font, width, text): measuring is the slow part of drawing text, so it is done once per change.
-const wrapCache = new Map<string, string[]>()
-const wrap = (ctx: Ctx, text: string, width: number, font: string): string[] => {
-  const key = `${font}|${Math.round(width)}|${text}`
-  const hit = wrapCache.get(key)
-  if (hit) return hit
-  const lines: string[] = []
-  for (const para of text.split("\n")) {
-    let line = ""
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word
-      if (line && ctx.measureText(next).width > width) { lines.push(line); line = word } else line = next
-    }
-    lines.push(line)
-  }
-  if (wrapCache.size > 4000) wrapCache.clear()
-  wrapCache.set(key, lines)
-  return lines
-}
-
-const text = (e: Env, el: BoardElement, ink: string, align: "center" | "left"): void => {
-  if (!el.text) return
-  const { ctx, p } = e
-  if (e.zoom < DETAIL_ZOOM) {
-    // Level of detail: a bar where the text would be.
-    ctx.fillStyle = ink
-    ctx.globalAlpha = 0.35
-    ctx.fillRect(el.x + PAD, el.y + el.h / 2 - 3, Math.min(el.w - PAD * 2, el.text.length * 7), 6)
-    ctx.globalAlpha = 1
-    return
-  }
-  const font = `${FONT_PX}px ${p.font}`
-  ctx.font = font
-  const lines = wrap(ctx, el.text, el.w - PAD * 2, font)
-  const step = FONT_PX * LINE
-  const top = align === "center" ? el.y + (el.h - lines.length * step) / 2 : el.y + PAD
-  ctx.fillStyle = ink
-  ctx.textBaseline = "top"
-  ctx.textAlign = align
-  const x = align === "center" ? el.x + el.w / 2 : el.x + PAD
-  for (const [i, l] of lines.entries()) if (top + i * step < el.y + el.h) ctx.fillText(l, x, top + i * step)
-}
-
-const rounded = (ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void => {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
-}
-
-const paint = (e: Env, el: BoardElement, path: () => void): void => {
-  const { ctx, p } = e
-  path()
-  ctx.fillStyle = p.fill(el.style.color)
-  ctx.fill()
-  ctx.strokeStyle = p.line
-  ctx.lineWidth = 1 / e.zoom
-  ctx.stroke()
-}
+export type { Ctx }
+export { familyOf, fontPxOf, textInkOf, weightFor } from "./draw-text"
 
 const DRAWERS: Readonly<Record<BoardElement["type"], (e: Env, el: BoardElement) => void>> = {
-  note(e, el) {
-    paint(e, el, () => rounded(e.ctx, el.x, el.y, el.w, el.h, 6))
-    text(e, el, e.p.ink(el.style.color), "center")
-  },
-  text(e, el) {
-    text(e, el, e.p.text, "left")
-  },
-  rect(e, el) {
-    paint(e, el, () => rounded(e.ctx, el.x, el.y, el.w, el.h, 4))
-    text(e, el, e.p.ink(el.style.color), "center")
-  },
-  ellipse(e, el) {
-    paint(e, el, () => { e.ctx.beginPath(); e.ctx.ellipse(el.x + el.w / 2, el.y + el.h / 2, el.w / 2, el.h / 2, 0, 0, Math.PI * 2) })
-    text(e, el, e.p.ink(el.style.color), "center")
-  },
-  diamond(e, el) {
-    const c = center(el)
-    paint(e, el, () => { const { ctx } = e; ctx.beginPath(); ctx.moveTo(c.x, el.y); ctx.lineTo(el.x + el.w, c.y); ctx.lineTo(c.x, el.y + el.h); ctx.lineTo(el.x, c.y); ctx.closePath() })
-    text(e, el, e.p.ink(el.style.color), "center")
-  },
-  frame(e, el) {
-    const { ctx, p } = e
-    rounded(ctx, el.x, el.y, el.w, el.h, 8)
-    ctx.fillStyle = p.frameFill
-    ctx.fill()
-    ctx.strokeStyle = p.line
-    ctx.lineWidth = 1 / e.zoom
-    ctx.stroke()
-    if (el.text && e.zoom >= DETAIL_ZOOM) {
-      ctx.font = `600 ${FONT_PX}px ${p.font}`
-      ctx.fillStyle = p.muted
-      ctx.textBaseline = "bottom"
-      ctx.textAlign = "left"
-      ctx.fillText(el.text, el.x + 4, el.y - 6)
-    }
-  },
-  arrow(e, el) {
-    const pts = route(el, e.shapes)
-    if (!pts) return
-    const [a, b] = pts as [{ x: number; y: number }, { x: number; y: number }]
-    const { ctx, p } = e
-    ctx.strokeStyle = p.text
-    ctx.fillStyle = p.text
-    ctx.lineWidth = 1.5 / e.zoom
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
-    const angle = Math.atan2(b.y - a.y, b.x - a.x)
-    const head = 10 / Math.max(e.zoom, 0.5)
-    ctx.beginPath()
-    ctx.moveTo(b.x, b.y)
-    ctx.lineTo(b.x - head * Math.cos(angle - 0.4), b.y - head * Math.sin(angle - 0.4))
-    ctx.lineTo(b.x - head * Math.cos(angle + 0.4), b.y - head * Math.sin(angle + 0.4))
-    ctx.closePath(); ctx.fill()
-    if (el.text && e.zoom >= DETAIL_ZOOM) {
-      ctx.font = `${12}px ${p.font}`
-      const w = ctx.measureText(el.text).width + 8
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
-      ctx.fillStyle = p.bg
-      ctx.fillRect(mx - w / 2, my - 9, w, 18)
-      ctx.fillStyle = p.muted
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"
-      ctx.fillText(el.text, mx, my)
-    }
-  },
-  freehand(e, el) {
-    const pts = el.points ?? []
-    if (pts.length < 4) return
-    const { ctx, p } = e
-    ctx.strokeStyle = el.style.color === "default" ? p.text : p.fill(el.style.color)
-    ctx.lineWidth = 2 / Math.max(e.zoom, 0.5)
-    ctx.lineJoin = "round"; ctx.lineCap = "round"
-    ctx.beginPath()
-    // Level of detail: far out, every other point is enough.
-    const skip = e.zoom < DETAIL_ZOOM ? 4 : 2
-    ctx.moveTo(el.x + pts[0]!, el.y + pts[1]!)
-    for (let i = skip; i < pts.length; i += skip) ctx.lineTo(el.x + pts[i]!, el.y + pts[i + 1]!)
-    ctx.stroke()
-  },
-  image(e, el) {
-    // The thumbnail when it is loaded; otherwise a plain box that says why (loading, failed, or still uploading).
-    const bitmap = el.artifactId ? e.images?.bitmap(el.artifactId, el.w * e.zoom * e.dpr) : null
-    if (bitmap) {
-      const { ctx } = e
-      rounded(ctx, el.x, el.y, el.w, el.h, 4)
-      ctx.save()
-      ctx.clip()
-      ctx.drawImage(bitmap, el.x, el.y, el.w, el.h)
-      ctx.restore()
-      ctx.strokeStyle = e.p.line
-      ctx.lineWidth = 1 / e.zoom
-      rounded(ctx, el.x, el.y, el.w, el.h, 4)
-      ctx.stroke()
-      return
-    }
-    paint(e, el, () => rounded(e.ctx, el.x, el.y, el.w, el.h, 4))
-    const failed = !!el.artifactId && !!e.images?.failed(el.artifactId)
-    text(e, { ...el, text: failed ? IMAGE_FAILED : el.text || IMAGE_LOADING }, failed ? e.p.danger : e.p.muted, "center")
-  }
+  note: drawBody,
+  text: drawBody,
+  rect: drawBody,
+  ellipse: drawBody,
+  diamond: drawBody,
+  frame: drawFrame,
+  arrow: drawArrow,
+  freehand: drawFreehand,
+  image: drawImage,
+  embed: drawEmbed
 }
 
-export interface SceneStats { drawn: number }
+/** Opacity of the shape being drawn and of the placement preview: one value, so both read as the same kind of preview. */
+export const GHOST_ALPHA = 0.6
 
-/** Draws the elements `ids` (already culled, in z order) under the viewport. The caller sized the canvas; `dpr` is its pixel ratio. */
-export const drawScene = (ctx: Ctx, board: Board, ids: readonly string[], v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette, images?: ImageSource): SceneStats => {
+/** The router used when a caller gives none (tests, one-off draws); the canvas renderer owns its own. */
+const shared = createRouter()
+
+/** The dot grid: the step doubles as the zoom drops so the dots stay about 24 screen pixels apart or more, and they fade out with the zoom. */
+const dots = (ctx: Ctx, v: Viewport, size: { w: number; h: number }, p: Palette): void => {
+  let step = 24
+  while (step * v.zoom < 20) step *= 2
+  const fade = Math.min(1, (step * v.zoom - 8) / 16)
+  if (fade <= 0) return
+  ctx.fillStyle = p.dot
+  ctx.globalAlpha = fade
+  const d = Math.max(1.5 / v.zoom, 1)
+  const x0 = Math.floor(-v.panX / v.zoom / step) * step, y0 = Math.floor(-v.panY / v.zoom / step) * step
+  for (let x = x0; x < x0 + size.w / v.zoom + step; x += step) for (let y = y0; y < y0 + size.h / v.zoom + step; y += step) ctx.fillRect(x - d / 2, y - d / 2, d, d)
+  ctx.globalAlpha = 1
+}
+
+export interface SceneStats { drawn: number; routes: BoardRoutes }
+
+/** Draws the elements `ids` (already culled, in z order) under the viewport. The caller sized the canvas; `dpr` is its pixel ratio; `router` keeps routes between frames. */
+export const drawScene = (ctx: Ctx, board: Board, ids: readonly string[], v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette, images?: ImageSource, router: Router = shared, embeds?: EmbedSource): SceneStats => {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = p.bg
   ctx.fillRect(0, 0, size.w * dpr, size.h * dpr)
   ctx.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * v.panX, dpr * v.panY)
-  if (v.zoom >= 0.5) {
-    // A dot grid: one small rect per dot, only while the dots are far enough apart to read.
-    const step = 24
-    ctx.fillStyle = p.dot
-    const x0 = Math.floor(-v.panX / v.zoom / step) * step, y0 = Math.floor(-v.panY / v.zoom / step) * step
-    for (let x = x0; x < x0 + size.w / v.zoom + step; x += step) for (let y = y0; y < y0 + size.h / v.zoom + step; y += step) ctx.fillRect(x, y, 1.5 / v.zoom, 1.5 / v.zoom)
-  }
+  dots(ctx, v, size, p)
   const shapes = byId(board)
-  const env: Env = { ctx, p, zoom: v.zoom, dpr, shapes, ...(images ? { images } : {}) }
-  for (const id of ids) {
-    const el = shapes.get(id)
-    if (el) DRAWERS[el.type](env, el)
-  }
-  return { drawn: ids.length }
+  const visible = ids.flatMap((id) => { const el = shapes.get(id); return el ? [el] : [] })
+  const routes = router.route(visible.filter((el) => el.type === "arrow"), shapes)
+  const env: Env = { ctx, p, zoom: v.zoom, dpr, shapes, routes, ...(images ? { images } : {}), ...(embeds ? { embeds } : {}) }
+  for (const el of visible) DRAWERS[el.type](env, el)
+  return { drawn: visible.length, routes }
 }
 
-const box = (ctx: Ctx, r: { x: number; y: number; w: number; h: number }): void => { ctx.strokeRect(r.x, r.y, r.w, r.h) }
+/** A name chip: a pill in the person's colour with white text; `px` is the size of one screen pixel in world units. */
+const chip = (ctx: Ctx, p: Palette, label: string, x: number, y: number, hue: number, px: number): void => {
+  ctx.font = `600 ${11 * px}px ${p.font}`
+  const w = ctx.measureText(label).width + 14 * px, h = 20 * px
+  rounded(ctx, x, y, w, h, h / 2)
+  ctx.fillStyle = `hsl(${hue} 62% 46%)`
+  ctx.fill()
+  ctx.fillStyle = "#ffffff"
+  ctx.textAlign = "left"; ctx.textBaseline = "middle"
+  ctx.fillText(label, x + 7 * px, y + h / 2 + 0.5 * px)
+}
+
+interface Scope { shapes: ReadonlyMap<string, BoardElement>; routes: BoardRoutes | undefined; router: Router }
+
+/** The route of a connector: the one the scene drew (merging included), else routed alone. */
+const routeOf = (s: Scope, el: BoardElement) => s.routes?.routes.get(el.id) ?? s.router.one(el, s.shapes).routes.get(el.id)
+
+/** The outline of an element, following its shape (a connector is its whole path); `g` grows a shape outward by that many world units. Strokes are set by the caller. */
+const outline = (ctx: Ctx, el: BoardElement, s: Scope, g: number): void => {
+  if (el.type === "arrow") return // a selected connector keeps its own colour: its handles and the label box mark it (`connectorHandles`)
+  const kind = shapeKindOf(el) ?? "rect"
+  const r = radiusOf(el)
+  if (g === 0) trace(ctx, shapePath(kind, el.w, el.h, r), el.x, el.y)
+  else trace(ctx, SHAPES[kind].path(el.w + 2 * g, el.h + 2 * g, r + g), el.x - g, el.y - g)
+  ctx.stroke()
+}
+
+const square = (ctx: Ctx, c: { x: number; y: number }, half: number, r: number): void => { rounded(ctx, c.x - half, c.y - half, half * 2, half * 2, r) }
 
 /** Selection, handles, marquee, the shape being drawn, agent work rings and other people's cursors. */
-export const drawOverlay = (ctx: Ctx, board: Board, o: Overlay, v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette): void => {
+export const drawOverlay = (ctx: Ctx, board: Board, o: Overlay, v: Viewport, size: { w: number; h: number }, dpr: number, p: Palette, routes?: BoardRoutes, router: Router = shared): void => {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, size.w * dpr, size.h * dpr)
   ctx.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * v.panX, dpr * v.panY)
   const shapes = byId(board)
+  const scope: Scope = { shapes, routes, router }
   const px = 1 / v.zoom
-  const bounds = (el: BoardElement) => (el.type === "arrow" ? null : { x: el.x, y: el.y, w: el.w, h: el.h })
-  ctx.lineWidth = 2 * px
-  ctx.strokeStyle = p.accent
-  for (const id of o.selection) {
-    const el = shapes.get(id)
-    const b = el && bounds(el)
-    if (b) box(ctx, b)
-    else if (el) { const pts = route(el, shapes); if (pts) { ctx.beginPath(); ctx.moveTo(pts[0]!.x, pts[0]!.y); ctx.lineTo(pts[1]!.x, pts[1]!.y); ctx.stroke() } }
-  }
-  if (o.handles) {
-    ctx.fillStyle = p.surface
+  ctx.lineJoin = "round"; ctx.lineCap = "round"
+  // Other people's selections, in their colour.
+  for (const r of o.remote) {
+    ctx.strokeStyle = `hsl(${r.hue} 62% 56%)`
     ctx.lineWidth = 1.5 * px
-    for (const h of HANDLE_IDS) {
-      const c = handlePoint(o.handles, h)
-      ctx.beginPath(); ctx.rect(c.x - 5 * px, c.y - 5 * px, 10 * px, 10 * px); ctx.fill(); ctx.stroke()
+    for (const id of r.ids) { const el = shapes.get(id); if (el) outline(ctx, el, scope, 2 * px) }
+  }
+  const hovered = o.hoverFrame && !o.selection.has(o.hoverFrame) ? shapes.get(o.hoverFrame) : undefined
+  if (hovered) { ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5 * px; ctx.globalAlpha = 0.6; outline(ctx, hovered, scope, 0); ctx.globalAlpha = 1 }
+  // My selection: a crisp 1.5 px accent outline; a group also gets one box around everything.
+  ctx.strokeStyle = p.accent
+  ctx.lineWidth = 1.5 * px
+  const chosen = [...o.selection].flatMap((id) => { const el = shapes.get(id); return el ? [el] : [] })
+  if (chosen.length > 1) ctx.globalAlpha = 0.4
+  for (const el of chosen) outline(ctx, el, scope, 0)
+  ctx.globalAlpha = 1
+  if (chosen.length > 1) {
+    const all = union(chosen.flatMap((el) => { const b = boundsOf(el, shapes); return b ? [b] : [] }))
+    if (all) { rounded(ctx, all.x - 6 * px, all.y - 6 * px, all.w + 12 * px, all.h + 12 * px, 6 * px); ctx.stroke() }
+  }
+  if (chosen.length === 1 && chosen[0]!.type === "arrow") connectorHandles(ctx, routeOf(scope, chosen[0]!), chosen[0]!, p, px, v.zoom)
+  if (o.handles) {
+    // Square white handles with an accent edge, the same size on screen at any zoom.
+    ctx.fillStyle = p.handle
+    ctx.lineWidth = 1.5 * px
+    for (const h of HANDLE_IDS) { square(ctx, handlePoint(o.handles, h), 4 * px, 1.5 * px); ctx.fill(); ctx.stroke() }
+  }
+  if (o.plus) {
+    // Round "+" buttons just outside each side: accent disc, white cross.
+    for (const side of PLUS_SIDES) {
+      const c = plusPoint(o.plus, side, v.zoom)
+      ctx.beginPath(); ctx.arc(c.x, c.y, 6.5 * px, 0, Math.PI * 2)
+      ctx.fillStyle = p.accent; ctx.fill()
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5 * px
+      ctx.beginPath(); ctx.moveTo(c.x - 3 * px, c.y); ctx.lineTo(c.x + 3 * px, c.y); ctx.moveTo(c.x, c.y - 3 * px); ctx.lineTo(c.x, c.y + 3 * px); ctx.stroke()
     }
   }
+  if (o.anchor) drawAnchor(ctx, o.anchor, p, px)
   if (o.marquee) {
     ctx.fillStyle = p.accentSoft
     ctx.fillRect(o.marquee.x, o.marquee.y, o.marquee.w, o.marquee.h)
+    ctx.strokeStyle = p.accent
     ctx.lineWidth = px
-    box(ctx, o.marquee)
+    ctx.strokeRect(o.marquee.x, o.marquee.y, o.marquee.w, o.marquee.h)
   }
-  if (o.ghost) {
-    ctx.globalAlpha = 0.6
-    const env: Env = { ctx, p, zoom: v.zoom, dpr, shapes: new Map([...shapes, [o.ghost.id, o.ghost]]) }
-    DRAWERS[o.ghost.type](env, o.ghost)
+  for (const el of [o.ghost, o.placement]) {
+    if (!el) continue
+    ctx.globalAlpha = GHOST_ALPHA
+    const all = new Map([...shapes, [el.id, el]])
+    DRAWERS[el.type]({ ctx, p, zoom: v.zoom, dpr, shapes: all, routes: router.one(el, all) }, el)
     ctx.globalAlpha = 1
   }
+  if (o.guides) drawGuides(ctx, o.guides, v, p)
   for (const w of o.working) {
     const el = shapes.get(w.id)
-    const b = el && bounds(el)
-    if (!b) continue
-    ctx.strokeStyle = `hsl(${w.hue} 70% 60%)`
-    ctx.lineWidth = 3 * px
-    ctx.setLineDash([8 * px, 5 * px])
-    box(ctx, { x: b.x - 6 * px, y: b.y - 6 * px, w: b.w + 12 * px, h: b.h + 12 * px })
+    const b = el && boundsOf(el, shapes)
+    if (!b || el.type === "arrow") continue
+    ctx.strokeStyle = `hsl(${w.hue} 62% 56%)`
+    ctx.lineWidth = 2 * px
+    ctx.setLineDash([7 * px, 5 * px])
+    rounded(ctx, b.x - 8 * px, b.y - 8 * px, b.w + 16 * px, b.h + 16 * px, 12 * px)
+    ctx.stroke()
     ctx.setLineDash([])
-    ctx.font = `600 ${11 * px}px ${p.font}`
-    ctx.fillStyle = `hsl(${w.hue} 70% 60%)`
-    ctx.textAlign = "left"; ctx.textBaseline = "bottom"
-    ctx.fillText(w.label, b.x - 6 * px, b.y - 10 * px)
+    chip(ctx, p, w.label, b.x - 8 * px, b.y - 34 * px, w.hue, px)
   }
+  if (o.pins?.length) drawPins(ctx, pinsOf(o.pins, shapes, v.zoom, visibleRect(v, size.w, size.h), o.activePin), o.activePin ?? null, p, px)
   for (const c of o.cursors) {
-    const color = `hsl(${c.hue} 70% 60%)`
-    ctx.fillStyle = color
-    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + 4 * px, c.y + 16 * px); ctx.lineTo(c.x + 10 * px, c.y + 11 * px); ctx.closePath(); ctx.fill()
-    ctx.font = `600 ${11 * px}px ${p.font}`
-    const w = ctx.measureText(c.name).width + 10 * px
-    ctx.beginPath(); ctx.roundRect(c.x + 10 * px, c.y + 12 * px, w, 18 * px, 4 * px); ctx.fill()
-    ctx.fillStyle = p.bg
-    ctx.textAlign = "left"; ctx.textBaseline = "middle"
-    ctx.fillText(c.name, c.x + 15 * px, c.y + 21 * px)
+    // A pointer arrow with a white edge so it reads on any note, and the name in a pill beside it.
+    ctx.beginPath()
+    ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + 4 * px, c.y + 16 * px); ctx.lineTo(c.x + 8 * px, c.y + 11.5 * px); ctx.lineTo(c.x + 14 * px, c.y + 11 * px); ctx.closePath()
+    ctx.fillStyle = `hsl(${c.hue} 62% 52%)`
+    ctx.fill()
+    ctx.strokeStyle = "#ffffff"
+    ctx.lineWidth = 1.25 * px
+    ctx.stroke()
+    chip(ctx, p, c.name, c.x + 12 * px, c.y + 16 * px, c.hue, px)
   }
+}
+
+/** The bubble of a pin: a circle whose bottom left corner is square, so it points at what it comments on. */
+const bubble = (ctx: Ctx, c: { x: number; y: number }, r: number): void => {
+  ctx.beginPath()
+  ctx.moveTo(c.x - r, c.y + r)
+  ctx.lineTo(c.x - r, c.y)
+  ctx.arc(c.x, c.y, r, Math.PI, Math.PI * 2.5)
+  ctx.closePath()
+}
+
+/** Comment pins, on top of the selection: accent when open, dim when resolved, a light ring on the active one, the reply count in a small badge. */
+const drawPins = (ctx: Ctx, pins: readonly Pin[], active: string | null, p: Palette, px: number): void => {
+  for (const pin of pins) {
+    const on = pin.id === active
+    const r = PIN_R * px * (on ? 1.1 : 1)
+    const c = pin.at
+    const dim = pin.resolved || pin.orphan
+    ctx.globalAlpha = dim && !on ? 0.55 : 1
+    bubble(ctx, c, r)
+    ctx.fillStyle = dim ? p.surface : p.accent
+    ctx.fill()
+    ctx.strokeStyle = on ? p.text : dim ? p.muted : p.bg
+    ctx.lineWidth = (on ? 2 : 1.5) * px
+    if (pin.orphan) ctx.setLineDash([3 * px, 3 * px]) // dashed: its target is gone
+    ctx.stroke()
+    ctx.setLineDash([])
+    // Two short lines: a comment.
+    ctx.strokeStyle = dim ? p.muted : "#ffffff"
+    ctx.lineWidth = 1.75 * px
+    ctx.beginPath(); ctx.moveTo(c.x - 4.5 * px, c.y - 2 * px); ctx.lineTo(c.x + 4.5 * px, c.y - 2 * px); ctx.moveTo(c.x - 4.5 * px, c.y + 2 * px); ctx.lineTo(c.x + 1.5 * px, c.y + 2 * px); ctx.stroke()
+    if (pin.replies > 0) {
+      const b = { x: c.x + r * 0.8, y: c.y + r * 0.8 }
+      ctx.beginPath(); ctx.arc(b.x, b.y, 7 * px, 0, Math.PI * 2)
+      ctx.fillStyle = p.surface; ctx.fill()
+      ctx.strokeStyle = p.accent; ctx.lineWidth = 1.25 * px; ctx.stroke()
+      ctx.fillStyle = p.text
+      ctx.font = `700 ${9 * px}px ${p.font}`
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"
+      ctx.fillText(pin.replies > 9 ? "9+" : String(pin.replies), b.x, b.y + 0.5 * px)
+    }
+    ctx.globalAlpha = 1
+  }
+}
+
+/** Pill size (screen px) per slide axis of a path handle: along the segment long, across it short; the curve's is a round knob. */
+const PILL: Readonly<Record<PathHandle["axis"], readonly [number, number]>> = { x: [6, 18], y: [18, 6], curve: [10, 10] }
+/** The soft ring around a selected connector, in screen px beyond the line's own width, and its opacity. */
+const HALO = { extra: 7, alpha: 0.22 }
+
+/** The editing marks of a selected connector: a soft accent halo along the path, a white round handle with an accent ring at each end, and an accent pill with a light ring on each long enough segment (it slides across the segment). */
+const connectorHandles = (ctx: Ctx, r: ReturnType<typeof routeOf>, el: BoardElement, p: Palette, px: number, zoom: number): void => {
+  if (!r) return
+  ctx.save()
+  ctx.strokeStyle = p.accent
+  ctx.globalAlpha = HALO.alpha
+  ctx.lineWidth = STROKE_WIDTH.arrow[resolveStyle(el).strokeWidth] + HALO.extra * px
+  trace(ctx, pathOf(r))
+  ctx.stroke()
+  ctx.restore()
+  if (el.text) { const b = labelBox(ctx, p, el, r.labelAt); ctx.strokeStyle = p.accent; ctx.lineWidth = 1.75 * px; ctx.strokeRect(b.x, b.y, b.w, b.h) }
+  ctx.fillStyle = p.handle
+  ctx.strokeStyle = p.accent
+  ctx.lineWidth = 1.75 * px
+  for (const q of [r.points[0]!, r.points.at(-1)!]) { ctx.beginPath(); ctx.arc(q.x, q.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
+  ctx.fillStyle = p.accent
+  ctx.strokeStyle = p.handle
+  ctx.lineWidth = 1.5 * px
+  for (const s of pathHandles(r, zoom)) {
+    const [w, h] = PILL[s.axis]
+    rounded(ctx, s.at.x - (w / 2) * px, s.at.y - (h / 2) * px, w * px, h * px, (Math.min(w, h) / 2) * px)
+    ctx.fill(); ctx.stroke()
+  }
+}
+
+const SIDE_MID: Readonly<Record<Anchor["side"], readonly [number, number]>> = { top: [0.5, 0], right: [1, 0.5], bottom: [0.5, 1], left: [0, 0.5] }
+
+/** The glue target of a dragged connector end: the item outlined softly and a bar along the side that takes the end. */
+const drawAnchor = (ctx: Ctx, a: Anchor, p: Palette, px: number): void => {
+  const { box: b, side } = a
+  ctx.strokeStyle = p.accent
+  ctx.lineWidth = 1.5 * px
+  ctx.globalAlpha = 0.45
+  rounded(ctx, b.x - 3 * px, b.y - 3 * px, b.w + 6 * px, b.h + 6 * px, 6 * px)
+  ctx.stroke()
+  ctx.globalAlpha = 1
+  const horizontal = side === "top" || side === "bottom"
+  const [fx, fy] = SIDE_MID[side]
+  const c = { x: b.x + b.w * fx, y: b.y + b.h * fy }
+  const half = Math.min((horizontal ? b.w : b.h) / 2, 28 * px)
+  ctx.lineWidth = 3 * px
+  ctx.beginPath()
+  ctx.moveTo(c.x - (horizontal ? half : 0), c.y - (horizontal ? 0 : half))
+  ctx.lineTo(c.x + (horizontal ? half : 0), c.y + (horizontal ? 0 : half))
+  ctx.stroke()
 }

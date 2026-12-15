@@ -5,7 +5,7 @@
 // (mode "approve" on connect). Then the custom servers you added yourself, and "Add a custom connector".
 import { t } from "@zorel/i18n"
 import { Button, EmptyState, Menu, SettingsGroup, Note, SettingRow } from "@zorel/ui"
-import { AlertTriangle, Check, Clock, Plus } from "lucide-react"
+import { Warning, Check, Clock, Plus } from "@zorel/icons"
 import { useCallback, useState } from "react"
 import { engine } from "../../../engine"
 import { usePollUntil } from "../../../state/poll"
@@ -18,7 +18,7 @@ import { CustomDialog, CustomRow, Mark, TestedView, TokenDialog } from "./connec
 import { YourAccounts } from "./google-accounts"
 import { shell } from "./shell"
 import type { McpServer } from "./types"
-import { failureText, Status, useConfirm } from "./ui"
+import { Column, FieldBlock, Group, Lede, Muted, failureText, Status, useConfirm } from "./ui"
 
 export default function Connectors() {
   const servers = useResource(engine.settingsB.servers)
@@ -99,8 +99,8 @@ export default function Connectors() {
   }
 
   return (
-    <div className="zb-section">
-      <p className="zb-hint zb-intro">{t("connectors.intro")}</p>
+    <Column>
+      <Lede className="max-w-135 leading-small">{t("connectors.intro")}</Lede>
       {error && <Note tone="danger">{error}</Note>}
       <YourAccounts onError={setError} />
       <Loaded resource={servers.state} reload={servers.reload}>
@@ -135,12 +135,12 @@ export default function Connectors() {
                           hint={t(`connectors.about.${c.id}` as never)}
                           control={
                             <>
-                              <span className="zb-field-block" style={{ alignItems: "flex-end", gap: 0 }}>
-                                {state === "waiting" && <Status tone="wait" icon={<Clock size={14} aria-hidden />}>{t("connectors.waiting")}</Status>}
-                                {attention && <Status tone="warn" icon={<AlertTriangle size={14} aria-hidden />}>{state === "attention" ? t("connectors.attention") : t("connectors.notSignedIn")}</Status>}
-                                {state === "connected" && <Status tone="ok" icon={<Check size={14} aria-hidden />}>{sign.accounts[s.id] ?? t("connectors.connected")}</Status>}
-                                <span className="zb-muted">{t(`mcp.modes.${s.mode}` as const)}</span>
-                              </span>
+                              <FieldBlock className="items-end gap-0">
+                                {state === "waiting" && <Status tone="wait" icon={<Clock size={16} aria-hidden />}>{t("connectors.waiting")}</Status>}
+                                {attention && <Status tone="warn" icon={<Warning size={16} aria-hidden />}>{state === "attention" ? t("connectors.attention") : t("connectors.notSignedIn")}</Status>}
+                                {state === "connected" && <Status tone="ok" icon={<Check size={16} aria-hidden />}>{sign.accounts[s.id] ?? t("connectors.connected")}</Status>}
+                                <Muted>{t(`mcp.modes.${s.mode}` as const)}</Muted>
+                              </FieldBlock>
                               {(attention || state === "waiting") && (
                                 <Button
                                   variant="ghost"
@@ -180,14 +180,15 @@ export default function Connectors() {
           )
         }}
       </Loaded>
-      <section className="zb-group">
-        <div className="zb-head">
-          <h2 className="zb-title">{custom.length > 0 ? `${t("settings.customConnectors")} · ${custom.length}` : t("settings.customConnectors")}</h2>
+      <Group
+        title={custom.length > 0 ? `${t("settings.customConnectors")} · ${custom.length}` : t("settings.customConnectors")}
+        aside={
           <Button variant="ghost" size="sm" onPress={() => setAdding(true)} data-testid="mcp-add-custom">
             <Plus size={16} aria-hidden />
             {t("settings.addCustom")}
           </Button>
-        </div>
+        }
+      >
         {custom.length > 0 && (
           <SettingsGroup>
                   {custom.map((s) => (
@@ -203,7 +204,7 @@ export default function Connectors() {
                   ))}
                 </SettingsGroup>
               )}
-      </section>
+      </Group>
       {tokenFor && <TokenDialog entry={tokenFor} onClose={() => setTokenFor(undefined)} onConnect={(token) => (setTokenFor(undefined), void connect(tokenFor, token))} />}
       {adding && (
         <CustomDialog
@@ -215,6 +216,6 @@ export default function Connectors() {
         />
       )}
       {confirm}
-    </div>
+    </Column>
   )
 }

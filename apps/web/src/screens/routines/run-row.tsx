@@ -1,7 +1,9 @@
 // One run as a row: its outcome, summary, when and how it started (apps/desktop routines/runs.rs run_row).
 import { formatCost, formatTime, t } from "@zorel/i18n"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight } from "@zorel/icons"
 import { tk } from "./i18n"
+import { cx } from "@zorel/ui"
+import { Dot, Lines } from "./parts"
 import { toldOf } from "./week"
 import type { Run } from "./data"
 
@@ -22,23 +24,25 @@ function runWords(run: Run, now: number): { title: string; meta: string } {
   return { title, meta }
 }
 
+const RUN = "flex w-full items-center gap-3 rounded-row border-0 bg-transparent px-3 py-2.5 text-start text-inherit [font:inherit]"
+
 /** `onOpen`: what pressing it does (its steps, or the reply in its chat); none for a row that only tells. */
 export function RunRow({ run, now, onOpen }: { run: Run; now: number; onOpen?: () => void }) {
   const { title, meta } = runWords(run, now)
   // Meaning is in the word, never in the colour alone: the outcome is also in the row's text and name.
   const body = (
     <>
-      <span className={`rt-dot rt-dot-${run.outcome ?? "none"}`} aria-hidden />
-      <span className="rt-run-text">
-        <span className="rt-trunc">{title}</span>
-        <span className="rt-trunc rt-muted">{meta}</span>
-      </span>
-      {onOpen && <ChevronRight size={14} aria-hidden />}
+      <Dot outcome={run.outcome} />
+      <Lines>
+        <span className="min-w-0 truncate">{title}</span>
+        <span className="min-w-0 truncate text-fg-muted">{meta}</span>
+      </Lines>
+      {onOpen && <ChevronRight size={16} aria-hidden />}
     </>
   )
   return onOpen ? (
-    <button type="button" className="rt-run" aria-label={`${title} · ${meta}`} onClick={onOpen}>{body}</button>
+    <button type="button" className={cx(RUN, "hover:bg-control")} aria-label={`${title} · ${meta}`} onClick={onOpen}>{body}</button>
   ) : (
-    <div className="rt-run">{body}</div>
+    <div className={RUN}>{body}</div>
   )
 }

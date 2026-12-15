@@ -2,12 +2,13 @@
 // after a pause, delete with its confirm, and where Edit / chat / agent lead.
 import { Button, Dialog, Menu } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Ellipsis } from "lucide-react"
+import { More } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
 import type { Routine } from "./data"
 import { hookOf } from "./routine-text"
+import { Toast } from "../toast"
 
 /** How long the pause toast stays. */
 const TOAST_MS = 8_000
@@ -60,18 +61,18 @@ export function useRoutineActions(reload: () => void) {
 
 export function PauseToast({ id, onUndo }: { id: string; onUndo: (id: string) => void }) {
   return (
-    <div className="rt-toast" role="status">
+    <Toast className="fixed inset-x-0 bottom-6 mx-auto w-max max-w-9/10 gap-3 py-2 pr-3 pl-4">
       <span>{t("routines.toast.paused")}</span>
       <Button variant="secondary" size="sm" onPress={() => onUndo(id)}>{t("routines.toast.undo")}</Button>
-    </div>
+    </Toast>
   )
 }
 
 export function DeleteDialog({ routine, onClose, onDelete }: { routine: Routine | null; onClose: () => void; onDelete: (id: string) => void }) {
   return (
     <Dialog title={t("routines.deleteTitle", { name: routine?.name ?? "" })} isOpen={routine !== null} onClose={onClose}>
-      <p className="rt-muted">{t("routines.deleteBody")}</p>
-      <div className="rt-row-end">
+      <p className="text-fg-muted">{t("routines.deleteBody")}</p>
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="danger" onPress={() => { if (routine) onDelete(routine.id); onClose() }}>{t("common.delete")}</Button>
       </div>
@@ -102,7 +103,7 @@ export function RoutineMenu({ routine, agent, base, onRun, onHistory, onDelete }
   }
   return (
     <Menu
-      trigger={<Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("routines.actions", { name: routine.name })}><Ellipsis size={16} aria-hidden /></Button>}
+      trigger={<Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("routines.actions", { name: routine.name })}><More size={16} aria-hidden /></Button>}
       items={items}
       onAction={(id) => act[id]?.()}
     />

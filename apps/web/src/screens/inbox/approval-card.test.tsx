@@ -15,13 +15,13 @@ const show = (a: ReturnType<typeof approval>, extra: Partial<Parameters<typeof A
 
 test("Approve is the solid button only on the card in focus, and Deny and Approve send their outcome", () => {
   const onDecide = show(approval("ap1"))
-  expect(screen.getByRole("button", { name: "Approve" }).className).toContain("zr-button-primary")
+  expect(screen.getByRole("button", { name: "Approve" }).getAttribute("data-variant")).toBe("primary")
   fireEvent.click(screen.getByRole("button", { name: "Deny" }))
   fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   expect(onDecide.mock.calls).toEqual([["ap1", "denied"], ["ap1", "approved"]])
   cleanup()
   show(approval("ap2"), { focus: false })
-  expect(screen.getByRole("button", { name: "Approve" }).className).not.toContain("zr-button-primary")
+  expect(screen.getByRole("button", { name: "Approve" }).getAttribute("data-variant")).not.toBe("primary")
 })
 
 test("Always allow shows only when the request can be allowed for good", () => {

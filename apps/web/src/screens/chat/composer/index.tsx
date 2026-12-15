@@ -260,7 +260,7 @@ function ChatComposer(props: ComposerProps) {
 
   if (props.needsAgent) {
     return (
-      <div className="zr-scene">
+      <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface p-6 text-center text-fg-secondary">
         <p>{t("chat.needsAgent")}</p>
         <Button variant="primary" onPress={() => props.onAddAgent?.()}>{t("chat.addAgent")}</Button>
       </div>
@@ -269,7 +269,7 @@ function ChatComposer(props: ComposerProps) {
 
   const placeholder = props.placeholder ?? (props.replyName ? t("chat.replyTo", { name: props.replyName }) : t("composer.placeholder"))
   return (
-    <div className="zr-composer">
+    <div>
       <QueueTray
         texts={queue.map((d) => d.text)}
         busy={busy}
@@ -284,7 +284,7 @@ function ChatComposer(props: ComposerProps) {
         }}
         onRemove={(n) => save(queueRef.current.filter((_, i) => i !== n))}
       />
-      {note && <p className="zr-queue-note" role="status">{note}</p>}
+      {note && <p className="m-0 px-3 text-small text-fg-dim" role="status">{note}</p>}
       <MessageBox
         ref={box}
         placeholder={placeholder}
@@ -298,14 +298,14 @@ function ChatComposer(props: ComposerProps) {
         autoFocus
         bar={bar}
         tools={
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div className="flex flex-wrap items-center gap-2">
             <ModelPicker value={value} onChange={changeModel} automatic above onSetUp={onCommand && ((provider) => onCommand("set-up", provider))} />
-            <span style={{ flex: 1 }} />
+            <span className="flex-1" />
             {props.context}
           </div>
         }
       />
-      {problem && <p className="zr-box-error" role="alert">{problem}</p>}
+      {problem && <p className="m-0 px-1 text-danger" role="alert">{problem}</p>}
     </div>
   )
 }

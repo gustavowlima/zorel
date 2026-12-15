@@ -34,7 +34,7 @@ const open = (place: Place | null = null) =>
       <Routes><Route path="*" element={<><NewAgentDialog place={place} onClose={onClose} /><Where /></>} /></Routes>
     </MemoryRouter>
   )
-const firstCard = () => screen.getAllByRole("button").find((b) => b.classList.contains("na-card") || b.classList.contains("na-scratch"))
+const firstCard = () => screen.getAllByRole("button").find((b) => b.hasAttribute("data-nav"))
 
 beforeEach(() => {
   setLocale("en")

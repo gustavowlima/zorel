@@ -2,6 +2,7 @@
 // chart series follow it.
 import { t } from "@zorel/i18n"
 import { agentHue, ColorPick, hueKey, type ColorPickLabels } from "@zorel/ui"
+import { Setting } from "./setting.tsx"
 
 const colorLabels = (): ColorPickLabels => ({
   group: t("agent.color"),
@@ -21,12 +22,12 @@ const colorLabels = (): ColorPickLabels => ({
 
 export function ColorField({ color, position, onPick }: { color: string | null | undefined; position: number; onPick: (key: string) => void }) {
   return (
-    <div className="ag-setting" style={{ padding: 0 }}>
-      <div className="ag-setting-text">
-        <span className="ag-setting-title">{t("agent.color")}</span>
-        <span className="ag-setting-hint">{t("agent.colorHint")}</span>
-      </div>
+    <Setting className="grow basis-70 p-0">
+      <Setting.Text>
+        <Setting.Title>{t("agent.color")}</Setting.Title>
+        <Setting.Hint className="text-balance">{t("agent.colorHint")}</Setting.Hint>
+      </Setting.Text>
       <ColorPick value={hueKey(agentHue(color, position))} onChange={onPick} labels={colorLabels()} />
-    </div>
+    </Setting>
   )
 }

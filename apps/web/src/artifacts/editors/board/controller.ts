@@ -1,191 +1,42 @@
 // The board's state machine, with no React: it owns the scene read from Yjs, the viewport, the selection, the tool and
 // the undo manager, and tells the renderer and the UI what changed. Pointer handling is in input.ts and the tools in
 // tools.ts; both only call this. A drag works on a `draft` board shown at once and written to the doc at a throttled
-// rate (so others see it move) and exactly once at the end.
-import { aliasesOf, type Board, type BoardElement, boundsOf, byId, copyBoard, pasteBoard, SpatialIndex, type Point, type Rect } from "@zorel/board-core"
+// rate (so others see it move) and exactly once at the end. The scene/viewport/pins base is in controller-core.ts.
+import { aliasesOf, alignBoard, type Board, type BoardElement, boundsOf, byId, copyBoard, isLocked, routeBoard, type ElementStyle, type LockMode, pasteBoard, resolveStyle, type ShapeKind, SpatialIndex, type Point, type Rect, type StackMove, type StylePatch, type TextAlign } from "@zorel/board-core"
+import { restack as restackDoc } from "@zorel/board-core/yjs"
 import type * as Y from "yjs"
-import { defaultBox, duplicate, newElement, removeElements, setColor, setText, boxOf } from "./edit-ops"
+import type { ConnectorDrop } from "./connector-drag"
+import { type Anchor, type Grab, grabOf, plusBoxOf } from "./connector-handles"
+import { defaultBox, duplicate, propsOn, editElements, type ElementProps, groupElements, newElement, PROP_KEYS, removeElements, setColor, setText, boxOf, ungroupElements, unlockAll } from "./edit-ops"
+import { frameTab, tabReach, onTab } from "./frame-tab"
+import { saveBlob, selectionSvg, svgToPng, writeClipboard } from "./export-image"
 import { fitSize, isImageFile, uploadImage } from "./images"
+import { linkOfRef, refOfLink, routeOfRef } from "../../shared/embed/ref-address"
 import { announce, othersOf } from "./presence"
 import { emptyOverlay, type Overlay, type Renderer } from "./renderer"
-import { observeBoard, readBoard, restack, undoManagerOf, writeBoard } from "./scene-sync"
-import { fit, type Viewport, identity, pan, toWorld, zoomAt } from "./viewport"
+import { LOCAL, observeBoard, readBoard, undoManagerOf, writeBoard } from "./scene-sync"
+import { loadPrefs, patchPrefs, type PrefTool, type Prefs, savePrefs, styledElement } from "./tool-options/prefs"
+import type { Guide } from "@zorel/board-core"
+import type { SnapEnv } from "./snap-session"
+import { anchorFor, type BoardAnchor, goneThreads, keepOrphans, type Pin, pinAt, type PinThread, pinsOf, pinThreads, tipOf } from "./pins"
+import { TOOLS } from "./tools"
+import { fit, type Viewport, identity, pan, toWorld, visibleRect, zoomAt } from "./viewport"
 import type { LiveRoom } from "../../shell/types"
+import type { ArtifactRef, Thread } from "@zorel/client"
+import { BoardCore } from "./controller-core"
+import { EDITABLE, TEXTUAL, type Editing, type Options, type Tool, type UiState } from "./controller-types"
 
-export type Tool = "select" | "hand" | "note" | "text" | "rect" | "ellipse" | "diamond" | "frame" | "arrow" | "freehand"
-export interface Editing { id: string; text: string; /** Screen box of the element, in host pixels. */ box: Rect; align: "center" | "left" }
-export interface UiState { tool: Tool; selection: readonly string[]; canUndo: boolean; canRedo: boolean; zoom: number; editing: Editing | null }
+export type { Editing, Options, Tool, UiState }
 
-export interface Options {
-  room: LiveRoom
-  readOnly: boolean
-  host: HTMLElement
-  renderer: Renderer
-  onUi(state: UiState): void
-  onSelection(ids: readonly string[], board: Board): void
-  /** Uploads a picture and says which artifact it became and how big it is (default: the engine's artifact upload). */
-  upload?(file: File): Promise<{ id: string; w: number; h: number }>
-  /** Something the person should hear about (a refused or failed picture), as a message key. */
-  onNotice?(key: "imageRefused" | "imageFailed"): void
-  /** The menu asks for a picture: the UI opens its file picker and calls `addImages` with the answer. */
-  onPickImage?(at: Point): void
-}
-
-const LIVE_MS = 40 // a drag reaches the others about 25 times a second, and once exactly at the end
-const TEXTUAL = new Set(["note", "text", "rect", "ellipse", "diamond", "frame"])
-const READ_ONLY_TOOLS = new Set<Tool>(["select", "hand"])
-
-export class BoardController {
-  board: Board = { background: "default", elements: [] }
-  tool: Tool = "select"
-  selection = new Set<string>()
-  viewport: Viewport = identity()
-  private draft: Board | null = null
-  private index = new SpatialIndex(this.board)
-  private ghost: BoardElement | null = null
-  private marquee: Rect | null = null
-  private editing: Editing | null = null
-  private pointer: Point | null = null
-  private liveTimer: ReturnType<typeof setTimeout> | null = null
-  private frame = 0
-  private fitted = false
-  private joined = false
-  private pasted = { text: "", count: 0 }
-  private uploading = 0
-  private readonly undoManager: Y.UndoManager
-  private readonly stops: Array<() => void> = []
-  readonly doc: Y.Doc
-
-  constructor(private readonly o: Options) {
-    this.doc = o.room.doc
-    this.undoManager = undoManagerOf(this.doc)
-    this.undoManager.on("stack-item-added", () => this.emitUi())
-    this.undoManager.on("stack-item-popped", () => this.emitUi())
-    this.stops.push(observeBoard(this.doc, () => this.later()), o.room.awareness.onChange(() => this.overlay()))
-    this.sync()
-  }
-
-  get canEdit(): boolean { return !this.o.readOnly }
-  get shown(): Board { return this.draft ?? this.board }
-  get size(): { w: number; h: number } { return { w: this.o.host.clientWidth, h: this.o.host.clientHeight } }
-  newId = (): string => crypto.randomUUID()
-
-  // ---- state in, state out
-
-  /** One read of the doc per animation frame, however many updates arrived. */
-  private later(): void {
-    if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.sync() })
-  }
-
-  sync(): void {
-    this.board = readBoard(this.doc)
-    const alive = new Set(this.board.elements.map((e) => e.id))
-    const kept = [...this.selection].filter((id) => alive.has(id))
-    if (kept.length !== this.selection.size) { this.selection = new Set(kept); this.o.onSelection(kept, this.board) }
-    if (!this.fitted && this.board.elements.length) { this.fitted = true; this.fitAll() }
-    this.scene()
-  }
-
-  private scene(): void {
-    this.index = new SpatialIndex(this.shown)
-    this.o.renderer.setScene(this.shown, this.index)
-    this.overlay()
-    this.emitUi()
-  }
-
-  private overlay(): void {
-    const sel = this.selection
-    const one = sel.size === 1 ? this.shown.elements.find((e) => sel.has(e.id)) : undefined
-    const others = othersOf(this.o.room, this.shown)
-    const overlay: Overlay = {
-      ...emptyOverlay(), selection: sel, marquee: this.marquee, ghost: this.ghost, working: others.working, cursors: others.cursors,
-      handles: this.canEdit && one && !["arrow", "freehand"].includes(one.type) ? { x: one.x, y: one.y, w: one.w, h: one.h } : null
-    }
-    this.o.renderer.setOverlay(overlay)
-  }
-
-  private emitUi(): void {
-    this.o.onUi({ tool: this.tool, selection: [...this.selection], canUndo: this.undoManager.canUndo(), canRedo: this.undoManager.canRedo(), zoom: this.viewport.zoom, editing: this.editing && this.editingBox(this.editing) })
-  }
-
-  private editingBox(e: Editing): Editing {
-    const el = this.shown.elements.find((x) => x.id === e.id)
-    if (!el) return e
-    const z = this.viewport.zoom
-    return { ...e, box: { x: el.x * z + this.viewport.panX, y: el.y * z + this.viewport.panY, w: el.w * z, h: el.h * z } }
-  }
-
-  // ---- viewport
-
-  private setViewport(v: Viewport): void {
-    this.viewport = v
-    this.o.renderer.setViewport(v)
-    this.emitUi()
-  }
-  panBy(dx: number, dy: number): void { this.setViewport(pan(this.viewport, dx, dy)) }
-  zoomBy(factor: number, at: Point = { x: this.size.w / 2, y: this.size.h / 2 }): void { this.setViewport(zoomAt(this.viewport, factor, at)) }
-  fitAll(): void {
-    const all = boxOf(this.board, new Set(this.board.elements.map((e) => e.id)))
-    this.setViewport(fit(all, this.size.w, this.size.h))
-  }
-  world(screen: Point): Point { return toWorld(this.viewport, screen) }
-
-  // ---- tools and selection
-
-  setTool(tool: Tool): void {
-    if (this.o.readOnly && !READ_ONLY_TOOLS.has(tool)) return
-    this.tool = tool
-    this.emitUi()
-  }
-
-  select(ids: Iterable<string>): void {
-    this.selection = new Set(ids)
-    this.overlay()
-    this.emitUi()
-    this.o.onSelection([...this.selection], this.shown)
-    announce(this.o.room, this.pointer, [...this.selection])
-  }
-
-  hit(p: Point): string | null { return this.index.hit(p, 6 / this.viewport.zoom) }
-  boxOfSelection(): Rect | null { return boxOf(this.shown, this.selection) }
-  marqueeIds(r: Rect): string[] { return this.index.marquee(r, "inside") }
-
-  setGhost(g: BoardElement | null): void { this.ghost = g; this.overlay() }
-  setMarquee(r: Rect | null): void { this.marquee = r; this.overlay() }
-  setPointer(p: Point | null): void { this.pointer = p; announce(this.o.room, p, [...this.selection]) }
-
-  // ---- writes
-
-  /** Shows `next` at once and sends it to the others at a throttled rate. */
-  setDraft(next: Board): void {
-    this.draft = next
-    this.scene()
-    if (!this.liveTimer) this.liveTimer = setTimeout(() => { this.liveTimer = null; if (this.draft) this.write(this.draft) }, LIVE_MS)
-  }
-
-  commitDraft(): void {
-    if (this.liveTimer) clearTimeout(this.liveTimer)
-    this.liveTimer = null
-    const d = this.draft
-    this.draft = null
-    if (d) this.commit(d)
-    this.undoManager.stopCapturing()
-  }
-
-  private write(next: Board): void {
-    if (!this.canEdit) return
-    writeBoard(this.doc, this.board, next)
-    this.board = next
-  }
-
-  /** One discrete change: written at once, its own undo unit. */
-  commit(next: Board, joinNext = false): void {
-    if (!this.joined) this.undoManager.stopCapturing()
-    this.joined = false
-    this.write(next)
-    if (joinNext) this.joined = true // the next write (the first typing in a new element) is part of this unit
-    else this.undoManager.stopCapturing()
-    this.scene()
+export class BoardController extends BoardCore {
+  /** Shows or hides the author line on the selected notes (everyone gets the current person's name), and remembers the choice for the next notes. */
+  toggleAuthor(): void {
+    const notes = this.selectedElements().filter((e) => e.type === "note")
+    const name = this.authorName()
+    if (!notes.length || !name) return
+    const show = !notes.every((e) => e.author)
+    this.edit({ author: show ? name : undefined })
+    this.setPrefs("note", { showAuthor: show })
   }
 
   create(el: BoardElement): void {
@@ -199,8 +50,9 @@ export class BoardController {
 
   beginEdit(id: string): void {
     const el = this.board.elements.find((e) => e.id === id)
-    if (!el || !this.canEdit || !TEXTUAL.has(el.type)) return
-    this.editing = this.editingBox({ id, text: el.text, box: { x: 0, y: 0, w: 0, h: 0 }, align: el.type === "text" || el.type === "frame" ? "left" : "center" })
+    if (!el || !this.canEdit || !EDITABLE.has(el.type) || isLocked(el, this.board)) return
+    this.placement = null
+    this.editing = this.editingBox({ id, text: el.text, type: el.type, color: el.style.color, box: { x: 0, y: 0, w: 0, h: 0 }, align: resolveStyle(el).textAlign, style: el.style, ...(el.author ? { author: el.author } : {}) })
     this.emitUi()
   }
 
@@ -222,7 +74,8 @@ export class BoardController {
   undo(): void { this.undoManager.undo() }
   redo(): void { this.undoManager.redo() }
   removeSelection(): void {
-    if (this.canEdit && this.selection.size) { this.commit(removeElements(this.board, this.selection)); this.select([]) }
+    const ids = new Set(this.selectedElements().filter((e) => !isLocked(e, this.board)).map((e) => e.id))
+    if (this.canEdit && ids.size) { this.commit(removeElements(this.board, ids)); this.select([...this.selection].filter((id) => !ids.has(id))) }
   }
   duplicateSelection(): void {
     if (!this.canEdit || !this.selection.size) return
@@ -231,14 +84,37 @@ export class BoardController {
     this.select(d.ids)
   }
   colorSelection(color: string): void { if (this.canEdit) this.commit(setColor(this.board, this.selection, color)) }
-  restackSelection(where: "front" | "back"): void { if (this.canEdit) { restack(this.doc, this.board.elements.filter((e) => this.selection.has(e.id)).map((e) => e.id), where); this.undoManager.stopCapturing() } }
+  restackSelection(where: StackMove): void { if (this.canEdit) { restackDoc(this.doc, this.board.elements.filter((e) => this.selection.has(e.id)).map((e) => e.id), where, LOCAL); this.undoManager.stopCapturing() } }
+  /** One change of style and props for the selection: one undo step. Fields an element does not honour are skipped. */
+  edit(patch: StylePatch & ElementProps): void {
+    if (!this.canEdit || !this.selection.size) return
+    const style: Record<string, unknown> = {}, props: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(patch)) (PROP_KEYS.includes(k as never) ? props : style)[k] = v
+    this.commit(editElements(this.board, this.selection, style as StylePatch, props as ElementProps))
+  }
+  /** Bold on, or back to regular when every selected element is already bold. */
+  toggleBold(): void {
+    const els = this.selectedElements()
+    if (els.length) this.edit({ weight: els.every((e) => resolveStyle(e).weight === "bold") ? "regular" : "bold" })
+  }
+  /** Back to the automatic route: drops the manual corners of the selected connectors. One undo step; nothing when none has any. */
+  resetRoute(): void {
+    const ids = new Set(this.selectedElements().filter((e) => e.via && !isLocked(e, this.board)).map((e) => e.id))
+    if (!this.canEdit || !ids.size) return
+    this.commit({ ...this.board, elements: this.board.elements.map((e) => { if (!ids.has(e.id)) return e; const next = { ...e }; delete next.via; return next }) })
+  }
+  lockSelection(mode: LockMode | undefined): void { this.edit({ locked: mode }) }
+  unlockAll(): void { if (this.canEdit) this.commit(unlockAll(this.board)) }
+  groupSelection(): void { if (this.canEdit) this.commit(groupElements(this.board, this.selection, this.newId)) }
+  ungroupSelection(): void { if (this.canEdit) this.commit(ungroupElements(this.board, this.selection)) }
+  alignSelection(layout: string): void { if (this.canEdit) this.commit(alignBoard(this.board, this.selection, layout)) }
   nudge(dx: number, dy: number): void {
     if (!this.canEdit || !this.selection.size) return
-    const moved = new Set(this.selection)
-    this.commit({ ...this.board, elements: this.board.elements.map((e) => (moved.has(e.id) && e.type !== "arrow" ? { ...e, x: e.x + dx, y: e.y + dy } : e)) })
+    const moved = new Set(this.selectedElements().filter((e) => !isLocked(e, this.board)).map((e) => e.id))
+    if (moved.size) this.commit({ ...this.board, elements: this.board.elements.map((e) => (moved.has(e.id) && e.type !== "arrow" ? { ...e, x: e.x + dx, y: e.y + dy } : e)) })
   }
   selectAll(): void { this.select(this.board.elements.map((e) => e.id)) }
-  editSelection(): void { const [id] = [...this.selection]; if (id && this.selection.size === 1) this.beginEdit(id) }
+  editSelection(): void { const [id] = [...this.selection]; if (id && this.selection.size === 1) this.activate(id) } // an embed opens its source, the rest edit text
 
   // ---- clipboard (the `zorel-board` JSON, so it works within a board and between two) and pictures
 
@@ -264,17 +140,49 @@ export class BoardController {
     const step = 24 * this.pasted.count
     const at = this.pointer ? { center: { x: this.pointer.x + step, y: this.pointer.y + step } } : { offset: 24 + step }
     const out = pasteBoard(this.board, text, this.newId, at)
+    if (!out) { const ref = refOfLink(text); return !!ref && this.addEmbed(ref) } // a pasted artifact link becomes an embed
+    this.commit(out.board)
+    this.select(out.ids)
+    return true
+  }
+
+  /** Replaces the selection with the elements a clipboard text holds, centred where the selection was; one undo step. */
+  pasteReplace(text: string): boolean {
+    const box = this.canEdit && this.selection.size ? boxOf(this.board, this.selection) : null
+    if (!box) return this.pasteText(text)
+    const out = pasteBoard(removeElements(this.board, this.selection), text, this.newId, { center: { x: box.x + box.w / 2, y: box.y + box.h / 2 } })
     if (!out) return false
     this.commit(out.board)
     this.select(out.ids)
     return true
   }
 
+  /** The selection as a PNG on the clipboard. */
+  async copyPng(): Promise<void> {
+    const svg = selectionSvg(this.board, this.selection)
+    if (!svg) return
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": svgToPng(svg) })])
+  }
+  /** The selection as a downloaded file. */
+  async exportSelection(format: "png" | "svg"): Promise<void> {
+    const svg = selectionSvg(this.board, this.selection)
+    if (!svg) return
+    saveBlob(format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, 3), `board-selection.${format}`)
+  }
+  /** The link to the (first) selected element, on the clipboard. */
+  copyLink(): void {
+    const [id] = [...this.selection]
+    writeClipboard(id ? (this.o.itemLink?.(id) ?? null) : null)
+  }
+
+  /** Where something added without a place lands: under the pointer, else the middle of the view. */
+  private dropPoint(): Point { return this.pointer ?? this.world({ x: this.size.w / 2, y: this.size.h / 2 }) }
+
   /** Puts each picture on the board: a box with the picture's own proportions while it uploads, then the picture. */
-  async addImages(files: Iterable<File>, at: Point | null = this.pointer ?? this.world({ x: this.size.w / 2, y: this.size.h / 2 })): Promise<void> {
+  async addImages(files: Iterable<File>, at: Point = this.dropPoint()): Promise<void> {
     if (!this.canEdit) return
     const upload = this.o.upload ?? uploadImage
-    let point = at ?? { x: 0, y: 0 }
+    let point = at
     for (const file of files) {
       if (!isImageFile(file)) { this.o.onNotice?.("imageRefused"); continue }
       const id = this.newId()
@@ -299,8 +207,68 @@ export class BoardController {
     }
   }
 
+  // ---- embeds (references to other artifacts)
+
+  pickEmbed(at: Point): void { this.o.onPickEmbed?.(at) }
+
+  /** Puts an embed card of `ref` on the board, selected; false when it cannot (read-only, or the board itself). */
+  addEmbed(ref: ArtifactRef, at: Point = this.dropPoint()): boolean {
+    if (!this.canEdit || (!ref.origin && ref.artifact === this.o.artifactId)) return false
+    const id = this.newId()
+    this.commit({ ...this.board, elements: [...this.board.elements, { ...newElement("embed", defaultBox("embed", at), id), ref }] })
+    this.select([id])
+    return true
+  }
+
+  private embeds(): BoardElement[] { return this.selectedElements().filter((e) => e.type === "embed" && e.ref) }
+
+  /** Opens the source of the embed `id` (default: the first selected one). Works on a read-only board. */
+  openSource(id?: string): void {
+    const el = id ? this.elementAt(id) : this.embeds()[0]
+    if (el?.type !== "embed" || !el.ref) return
+    if (this.o.openRef) this.o.openRef(el.ref)
+    else location.hash = `#${routeOfRef(el.ref)}`
+  }
+
+  /** Asks the sources of the selected embeds again now (they follow them on their own; this is the manual way). */
+  refreshEmbeds(): void {
+    for (const e of this.embeds()) this.o.renderer.refreshEmbed?.(e.ref!)
+  }
+
+  /** The link to the selected embed's source, on the clipboard. */
+  copyEmbedLink(): void {
+    const ref = this.embeds()[0]?.ref
+    writeClipboard(ref ? linkOfRef(ref) : null)
+  }
+
+  /** Removes the selected embeds. Nothing of the source stays on the board (the element held only its address). */
+  unlinkSelection(): void {
+    const ids = new Set(this.embeds().map((e) => e.id))
+    if (this.canEdit && ids.size) { this.commit(removeElements(this.board, ids)); this.select([]) }
+  }
+
+  /** A double click: an embed opens its source, a textual element starts editing. */
+  activate(id: string): void {
+    if (this.elementAt(id)?.type === "embed") this.openSource(id)
+    else this.beginEdit(id)
+  }
+
   get busy(): boolean { return this.uploading > 0 }
   pickImage(at: Point): void { this.o.onPickImage?.(at) }
+  connectorDrop(drop: ConnectorDrop): void { this.o.onConnectorDrop?.(drop) }
+
+  /** Creates a shape of `kind` at a connector drop (its facing side meets the release point) and glues the connector's free end to it: one commit. */
+  completeDrop(drop: ConnectorDrop, kind: ShapeKind): void {
+    const link = this.canEdit ? this.elementAt(drop.connectorId) : undefined
+    if (!link || link.type !== "arrow") return
+    const { at, side } = drop
+    const { w, h } = defaultBox("rect", at)
+    const box = { x: side === "left" ? at.x : side === "right" ? at.x - w : at.x - w / 2, y: side === "top" ? at.y : side === "bottom" ? at.y - h : at.y - h / 2, w, h }
+    const id = this.newId()
+    const item = propsOn(this.styled(newElement("rect", box, id)), { shape: kind })
+    this.commit({ ...this.board, elements: [...this.board.elements.map((e) => (e.id === link.id ? { ...e, to: { shape: id, side } } : e)), item] })
+    this.select([link.id])
+  }
 
   /** The aliases an agent would use for the selection (what "Pedir ao agente" sends). */
   aliasesOfSelection(): string[] {
@@ -308,11 +276,9 @@ export class BoardController {
     return [...this.selection].flatMap((id) => map.toAlias.get(id) ?? [])
   }
 
-  elementAt(id: string): BoardElement | undefined { return byId(this.shown).get(id) }
-  boundsOfElement(id: string): Rect | null { const el = this.elementAt(id); return el ? boundsOf(el, byId(this.shown)) : null }
-
   destroy(): void {
     cancelAnimationFrame(this.frame)
+    cancelAnimationFrame(this.uiFrame)
     if (this.liveTimer) clearTimeout(this.liveTimer)
     for (const stop of this.stops) stop()
     this.undoManager.destroy()

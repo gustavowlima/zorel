@@ -3,17 +3,18 @@
 // source of truth; nothing here keeps state the doc does not have.
 import { locale } from "@zorel/i18n"
 import {
-  applyOps, boolToLocal, cellKey, Engine, extendSeries, formatOfStyle, formatValue, isError, parseInput, SheetError, styleOfFormat, toCanonical, toDisplay,
-  type Cell, type Format, type Freeze, type Locale, type Tab, type Workbook
+  applyOps, boolToLocal, cellKey, Engine, extendSeries, formatCell, formatValue, isError, LIMITS, parseInput, parseStyle, patchStyle, SheetError, toCanonical, toDisplay, withBorders,
+  type BorderKind, type Cell, type Format, type Freeze, type Locale, type Style, type StylePatch, type Tab, type Workbook
 } from "@zorel/sheet-core"
 import { layoutOf } from "@zorel/sheet-core/yjs"
 import * as Y from "yjs"
 import { LOCAL, isLayoutKey, orderOf, readWorkbook, tabsOf, writeCells, writeFreeze, writeWidth, writeWorkbook } from "./live-doc"
 
 export type SheetOps = Parameters<typeof applyOps>[1]
+type Edges = Parameters<typeof withBorders>[2]
 export interface Rect { readonly r1: number; readonly c1: number; readonly r2: number; readonly c2: number }
 /** What the grid draws for a cell: the text as shown and how to align and colour it. */
-export interface CellView { readonly text: string; readonly kind: "text" | "number" | "error" }
+export interface CellView { readonly text: string; readonly kind: "text" | "number" | "error"; /** the style id, when the cell has one */ readonly s?: string }
 
 const inside = (rect: Rect, r: number, c: number) => r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2
 
@@ -102,9 +103,9 @@ export class SheetModel {
     const cell = this.cellAt(tab, r, c)
     if (!cell) return null
     const v = cell.f !== undefined ? this.engine.value(tab.id, tab.rows[r]!, tab.cols[c]!) : (cell.v ?? null)
-    if (v === null) return null
-    const text = formatValue(v, formatOfStyle(cell.s), this.language())
-    return { text, kind: isError(v) ? "error" : typeof v === "number" ? "number" : "text" }
+    if (v === null) return cell.s !== undefined ? { text: "", kind: "text", s: cell.s } : null // a fill or a border shows on an empty cell
+    const text = formatCell(v, cell.s, this.language())
+    return { text, kind: isError(v) ? "error" : typeof v === "number" ? "number" : "text", ...(cell.s !== undefined ? { s: cell.s } : {}) }
   }
 
   /** What a person edits: "=" + the formula in their language, or the value as they would type it. */
@@ -114,7 +115,13 @@ export class SheetModel {
     if (cell.f !== undefined) return `=${toDisplay(cell.f, { wb: this.wb, tabId: tab.id, locale: this.language() })}`
     const v = cell.v
     if (v === undefined || v === null) return ""
-    return typeof v === "boolean" ? boolToLocal(v, this.language()) : typeof v === "number" ? formatValue(v, "general", this.language()) : v
+    return typeof v === "boolean" ? boolToLocal(v, this.language()) : typeof v === "number" ? formatValue(v, "general", this.language()) : this.asText(v)
+  }
+
+  /** A text that typing would read as something else (a number, a formula, a leading apostrophe) gets the apostrophe back. */
+  private asText(v: string): string {
+    const typed = parseInput(v, this.language())
+    return "value" in typed && typed.value === v ? v : `'${v}`
   }
 
   isEmpty(tab: Tab, r: number, c: number): boolean {
@@ -160,15 +167,47 @@ export class SheetModel {
     writeCells(this.doc, tab.id, out)
   }
 
-  setFormat(tab: Tab, rect: Rect, format: Format) {
-    const s = styleOfFormat(format)
+  /** The style of a cell as a record (empty when it has none). */
+  styleAt(tab: Tab, r: number, c: number): Style {
+    return parseStyle(this.cellAt(tab, r, c)?.s)
+  }
+
+  /** One write, so one undo step: `next` gives each cell's new style id from its old one and its place in the range. */
+  private restyle(tab: Tab, rect: Rect, next: (id: string | undefined, at: Edges) => string | undefined) {
     const out: Array<[string, Cell | null]> = []
     for (let r = rect.r1; r <= rect.r2; r++)
       for (let c = rect.c1; c <= rect.c2; c++) {
-        const { f, v } = this.cellAt(tab, r, c) ?? {}
-        out.push(this.entry(tab, r, c, { ...(f !== undefined ? { f } : {}), ...(v !== undefined ? { v } : {}), ...(s !== undefined ? { s } : {}) }))
+        const { s: old, ...rest } = this.cellAt(tab, r, c) ?? {}
+        const s = next(old, { first: { r: r === rect.r1, c: c === rect.c1 }, last: { r: r === rect.r2, c: c === rect.c2 } })
+        if (s !== old) out.push(this.entry(tab, r, c, s !== undefined ? { ...rest, s } : rest))
       }
     writeCells(this.doc, tab.id, out)
+  }
+
+  /** `patch` on every cell of the range; `borders` adds edges computed against the range (a patch and borders may come together). */
+  setStyle(tab: Tab, rect: Rect, patch: StylePatch, borders?: BorderKind) {
+    this.restyle(tab, rect, (id, at) => {
+      const s = patchStyle(id, patch)
+      return borders ? withBorders(s, borders, at) : s
+    })
+  }
+
+  clearStyle(tab: Tab, rect: Rect) {
+    this.restyle(tab, rect, () => undefined)
+  }
+
+  setFormat(tab: Tab, rect: Rect, format: Format) {
+    this.setStyle(tab, rect, { f: format === "general" ? null : format })
+  }
+
+  /** The style ids of a range, row by row (what an in-app paste carries). */
+  stylesOf(tab: Tab, rect: Rect): Array<Array<string | undefined>> {
+    return Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, dr) => Array.from({ length: rect.c2 - rect.c1 + 1 }, (_, dc) => this.cellAt(tab, rect.r1 + dr, rect.c1 + dc)?.s))
+  }
+
+  /** Every column goes back to the default width. */
+  resetWidths(tab: Tab) {
+    for (const colId of Object.keys(tab.widths ?? {})) writeWidth(this.doc, tab.id, colId, null)
   }
 
   /**
@@ -245,23 +284,39 @@ export class SheetModel {
     return lines.join("\n")
   }
 
-  /** Tab-separated text typed from (r, c): numbers and formulas are read as if typed. Clipped to the sheet. */
-  paste(tab: Tab, r0: number, c0: number, text: string): Rect | null {
-    const grid = text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map((line) => line.split("\t"))
+  /** Tab-separated text typed from (r, c): numbers and formulas are read as if typed. The sheet grows to hold it, up to its limits. */
+  paste(tab: Tab, r0: number, c0: number, text: string, styles?: ReadonlyArray<ReadonlyArray<string | undefined>>): Rect | null {
+    const grid = gridOf(text)
     const out: Array<[string, Cell | null]> = []
     let [r2, c2] = [r0, c0]
-    grid.forEach((row, dr) =>
-      row.forEach((value, dc) => {
-        const [r, c] = [r0 + dr, c0 + dc]
-        if (r >= tab.rows.length || c >= tab.cols.length) return
-        const cell = this.cellOf(tab, r, c, value)
-        out.push(this.entry(tab, r, c, cell === "invalid" ? { v: value } : cell))
-        ;[r2, c2] = [Math.max(r2, r), Math.max(c2, c)]
-      })
-    )
-    if (!out.length) return null
-    writeCells(this.doc, tab.id, out)
-    return { r1: r0, c1: c0, r2, c2 }
+    this.doc.transact(() => {
+      // One undo step covers the growth and the cells.
+      const [rows, cols] = [Math.min(LIMITS.rows, r0 + grid.length), Math.min(LIMITS.cols, c0 + Math.max(0, ...grid.map((row) => row.length)))]
+      const ops: SheetOps = [
+        ...(rows > tab.rows.length ? [{ op: "insert_rows" as const, tab: tab.name, at: tab.rows.length + 1, count: rows - tab.rows.length }] : []),
+        ...(cols > tab.cols.length ? [{ op: "insert_cols" as const, tab: tab.name, at: tab.cols.length + 1, count: cols - tab.cols.length }] : [])
+      ]
+      if (ops.length) {
+        const problem = this.structure(ops)
+        if (!problem) this.wb = readWorkbook(this.doc) // observers only run when the transaction ends
+      }
+      const grown = this.tab(tab.id) ?? tab
+      grid.forEach((row, dr) =>
+        row.forEach((value, dc) => {
+          const [r, c] = [r0 + dr, c0 + dc]
+          if (r >= grown.rows.length || c >= grown.cols.length) return
+          const cell = this.cellOf(grown, r, c, value)
+          const typed = cell === "invalid" ? { v: value } : cell
+          // Copied inside the app: the styles come along (a plain-text paste keeps what the target cell had).
+          const { s: _kept, ...bare } = typed
+          const carried = styles?.[dr]?.[dc]
+          out.push(this.entry(grown, r, c, styles ? (carried !== undefined ? { ...bare, s: carried } : bare) : typed))
+          ;[r2, c2] = [Math.max(r2, r), Math.max(c2, c)]
+        })
+      )
+      if (out.length) writeCells(this.doc, tab.id, out)
+    }, LOCAL)
+    return out.length ? { r1: r0, c1: c0, r2, c2 } : null
   }
 
   /** Structural changes (rows, columns, tabs, sort) go through sheet-core, all or nothing. Returns an error text or null. */
@@ -280,5 +335,8 @@ export class SheetModel {
   canUndo = () => this.undoer.undoStack.length > 0
   canRedo = () => this.undoer.redoStack.length > 0
 }
+
+/** The rows of tab-separated text, each split in cells. */
+export const gridOf = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map((line) => line.split("\t"))
 
 export { inside }

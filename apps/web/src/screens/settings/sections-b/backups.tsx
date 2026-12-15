@@ -5,7 +5,7 @@
 // until it is accepted. It saves as it changes. The editor is exported for the agent page's own list.
 import { t } from "@zorel/i18n"
 import { Button, Dialog, IconButton, SortableList, SettingsGroup } from "@zorel/ui"
-import { AlertCircle, Plus, X } from "lucide-react"
+import { ErrorIcon, Plus, Close } from "@zorel/icons"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -13,6 +13,7 @@ import { useResource } from "../../../state/resource"
 import { freshTarget, isPerToken, MAX_BACKUPS, termsPending, type Target } from "../../agents/rules"
 import { ModelPicker } from "../../chat/model-picker"
 import { modelName } from "../../../shell/labels"
+import { Actions, FieldBlock, LinkButton, Muted, Panel } from "./ui"
 import { Loaded } from "../../../components/loaded"
 import type { ModelInfo, ProviderAccount } from "./types"
 
@@ -68,29 +69,29 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
     emit(list.map((r) => (r.key === key ? { key, target: { model: choice.model, accountId: choice.accountId } } : r)))
 
   return (
-    <div className="zb-field-block" style={{ gap: 8, padding: "8px 0" }}>
-      <div className="zb-actions" style={{ justifyContent: "space-between", gap: 16 }}>
+    <FieldBlock className="gap-2 py-2">
+      <Actions className="justify-between gap-4">
         {list.length === 0 ? (
-          <span className="zb-muted">
+          <Muted>
             {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}
-            {fallsBack && onOpenDefaults && <button type="button" className="zb-linklike" onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</button>}
-          </span>
+            {fallsBack && onOpenDefaults && <LinkButton onClick={onOpenDefaults} data-testid="failover-open-defaults">{t("failover.openDefaults")}</LinkButton>}
+          </Muted>
         ) : <span />}
-        <span className="zb-actions">
-          {full && <span className="zb-muted">{t("failover.max", { max: MAX_BACKUPS })}</span>}
+        <Actions>
+          {full && <Muted>{t("failover.max", { max: MAX_BACKUPS })}</Muted>}
           <Button size="sm" onPress={() => setManaging(true)} data-testid="failover-manage">{t("failover.manage")}</Button>
-        </span>
-      </div>
+        </Actions>
+      </Actions>
       {pending && (
-        <div className="zb-panel zb-field-block" style={{ gap: 8 }} role="alert" data-testid="failover-terms">
-          <span className="zb-actions" style={{ fontWeight: 500 }}><AlertCircle size={16} aria-hidden style={{ color: "var(--color-warning)" }} />{t("failover.termsTitle")}</span>
-          <span className="zb-muted">{t("failover.termsBody")}</span>
+        <Panel className="flex flex-col gap-2" role="alert" data-testid="failover-terms">
+          <Actions className="font-medium"><ErrorIcon size={16} aria-hidden style={{ color: "var(--color-warning)" }} />{t("failover.termsTitle")}</Actions>
+          <Muted>{t("failover.termsBody")}</Muted>
           <div><Button size="sm" onPress={onAccept} data-testid="failover-terms-accept">{t("failover.termsAccept")}</Button></div>
-        </div>
+        </Panel>
       )}
       {managing && (
-        <Dialog title={t("failover.title")} isOpen onClose={() => setManaging(false)} width={560}>
-          <p className="zb-muted">{t("failover.intro")}</p>
+        <Dialog title={t("failover.title")} isOpen onClose={() => setManaging(false)} size="lg">
+          <Muted className="block">{t("failover.intro")}</Muted>
           {list.length > 0 && (
             <SortableList
               label={t("failover.title")}
@@ -101,23 +102,23 @@ export function FailoverEditor({ targets, onChange, models, accounts, primary, a
             >
               {(r, i) => (
                 <>
-                  <span className="zb-muted" style={{ width: 20, textAlign: "right" }}>{i + 1}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
+                  <Muted className="w-5 text-right">{i + 1}</Muted>
+                  <span className="min-w-0 flex-1">
                     <ModelPicker value={{ model: r.target.model, accountId: r.target.accountId, effort: null, pinned: true }} onChange={(c) => pickModel(r.key, c)} above={false} onSetUp={onSetUp} />
                   </span>
-                  {isPerToken(r.target.model, models) && <span className="zb-muted" data-testid={`failover-per-token-${i}`}>{t("failover.perToken")}</span>}
-                  <IconButton icon={X} label={`${t("failover.remove")} ${modelName(r.target.model, models)}`} onPress={() => remove(r.key)} />
+                  {isPerToken(r.target.model, models) && <Muted data-testid={`failover-per-token-${i}`}>{t("failover.perToken")}</Muted>}
+                  <IconButton icon={Close} label={`${t("failover.remove")} ${modelName(r.target.model, models)}`} onPress={() => remove(r.key)} />
                 </>
               )}
             </SortableList>
           )}
-          <div className="zb-actions" style={{ justifyContent: "space-between" }}>
-            <Button size="sm" isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={14} aria-hidden />{t("failover.addModel")}</Button>
+          <Actions className="justify-between">
+            <Button size="sm" isDisabled={full} onPress={add} data-testid="failover-manage-add"><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
             <Button onPress={() => setManaging(false)}>{t("common.close")}</Button>
-          </div>
+          </Actions>
         </Dialog>
       )}
-    </div>
+    </FieldBlock>
   )
 }
 

@@ -3,11 +3,12 @@
 // say where its value came from: "From the draft" or "Yours" (Do zero only).
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, Collapse, Select, StepSlider, Switch } from "@zorel/ui"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@zorel/icons"
 import { type ReactNode, useState } from "react"
 import { ModelPicker } from "../../chat/model-picker"
 import { EFFORTS, takesEffort } from "../../chat/model-picker/rules"
 import type { Effort } from "../types.ts"
+import { Dim, FormField, Panel, UseRow } from "./parts.tsx"
 import type { FieldKey, Fields, Sources } from "./rules.ts"
 
 export interface Connector {
@@ -17,6 +18,9 @@ export interface Connector {
 }
 
 const SOURCE_LABEL = { draft: "newAgent.source.draft", mine: "newAgent.source.mine" } as const
+
+/** Full-width controls inside a field (the select and model triggers are other components' classes). */
+const WIDE = "[&_.zr-select]:w-full [&_.zr-select-trigger]:w-full [&_.zr-model]:w-full [&_.zr-model-trigger]:w-full"
 
 export interface AgentFormProps {
   fields: Fields
@@ -42,10 +46,9 @@ export function AgentForm(props: AgentFormProps) {
   const slot = (key: FieldKey, body: ReactNode, wide = true) => {
     const source = sources?.[key]
     return (
-      <div className={wide ? "na-field" : "na-field na-field-half"} data-pending={pending(key) || undefined} data-filled={filled(key) || undefined}>
-        {source && source !== "empty" && <span className={`na-source na-source-${source}`}>{t(SOURCE_LABEL[source])}</span>}
+      <FormField half={!wide} className={WIDE} data-pending={pending(key) || undefined} data-filled={filled(key) || undefined} {...(source && source !== "empty" ? { source: { text: t(SOURCE_LABEL[source]), mine: source === "mine" } } : {})}>
         {body}
-      </div>
+      </FormField>
     )
   }
   const text = (key: "name" | "title" | "description", label: string, multiline = false) =>
@@ -54,7 +57,7 @@ export function AgentForm(props: AgentFormProps) {
       <label className="zr-field">
         <span className="zr-field-label">{label}</span>
         {multiline ? (
-          <textarea className="zr-input zr-textarea" rows={2} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
+          <textarea className="zr-input zr-textarea resize-none!" rows={2} value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} />
         ) : (
           <input className="zr-input" value={fields[key]} onChange={(e) => onEdit(key, e.target.value)} data-testid={`field-${key}`} />
         )}
@@ -64,12 +67,12 @@ export function AgentForm(props: AgentFormProps) {
   const choice = { model: fields.model, accountId: null, effort: fields.effort, pinned: true }
   const name = fields.name.trim()
   return (
-    <div className="na-form">
-      <div className="na-who">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
         <AgentFace name={name || "?"} size={44} />
         <div>
-          <strong className="na-who-name">{name || t("newAgent.create")}</strong>
-          <p className="na-who-sub">{props.subtitle}</p>
+          <strong className="text-title leading-title">{name || t("newAgent.create")}</strong>
+          <p className="mt-0.5 mb-0 text-body-sm text-fg-secondary">{props.subtitle}</p>
         </div>
       </div>
       {text("name", t("newAgent.form.name"))}
@@ -77,17 +80,17 @@ export function AgentForm(props: AgentFormProps) {
       {text("description", t("newAgent.form.description"), true)}
       {slot(
         "instructions",
-        <div className="na-fold">
-          <button type="button" className="na-fold-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Panel>
+          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span>{t("newAgent.form.instructions")}</span>
-            <span className="na-fold-count">{t("newAgent.form.lines", { count: lines })}<ChevronDown size={14} aria-hidden className="na-fold-chevron" /></span>
+            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{t("newAgent.form.lines", { count: lines })}<ChevronDown size={16} aria-hidden data-open={open || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast) ease-out motion-reduce:transition-none" /></span>
           </button>
           <Collapse open={open}>
-            <textarea className="zr-input zr-textarea na-instructions" aria-label={t("newAgent.form.instructions")} rows={9} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
+            <textarea className="zr-input zr-textarea mx-3 mb-3 w-[calc(100%-var(--spacing)*6)] resize-none! font-[family-name:inherit]" aria-label={t("newAgent.form.instructions")} rows={9} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
           </Collapse>
-        </div>
+        </Panel>
       )}
-      <div className="na-row">
+      <div className="flex items-start gap-4 max-[720px]:flex-col">
         {slot(
           "model",
           <div className="zr-field">
@@ -130,39 +133,39 @@ export function AgentForm(props: AgentFormProps) {
           />
         </div>
       )}
-      <div className="na-field">
+      <FormField>
         <span className="zr-field-label">{t("newAgent.form.uses")}</span>
-        <div className="na-uses">
-          <div className="na-use" data-filled={filled("web") || undefined}>
+        <Panel className="flex flex-col">
+          <UseRow data-filled={filled("web") || undefined}>
             <Switch isSelected={fields.web} onChange={(on) => onEdit("web", on)}>{t("newAgent.form.web")}</Switch>
-          </div>
-          <div className="na-use" data-filled={filled("browser") || undefined}>
+          </UseRow>
+          <UseRow data-filled={filled("browser") || undefined}>
             <Switch isSelected={fields.browser} onChange={(on) => onEdit("browser", on)}>{t("newAgent.form.browser")}</Switch>
-          </div>
+          </UseRow>
           {props.connectors.map((c) => (
-            <div key={c.id} className="na-use">
-              <span className="na-use-name">{c.name}</span>
+            <UseRow key={c.id}>
+              <span className="font-medium">{c.name}</span>
               {c.connected ? (
-                <span className="na-use-state">{t("newAgent.form.connected")}</span>
+                <Dim>{t("newAgent.form.connected")}</Dim>
               ) : (
-                <span className="na-use-end">
-                  <span className="na-use-state">{t("newAgent.form.connectorHint")}</span>
+                <span className="inline-flex items-center gap-3">
+                  <Dim>{t("newAgent.form.connectorHint")}</Dim>
                   <Button size="sm" variant="secondary" onPress={props.onConnect}>{t("newAgent.form.connect")}</Button>
                 </span>
               )}
-            </div>
+            </UseRow>
           ))}
-        </div>
-      </div>
-      <div className="na-field">
+        </Panel>
+      </FormField>
+      <FormField>
         <span className="zr-field-label">{t("newAgent.where.title")}</span>
         {props.place ? (
-          <div className="na-use">
+          <UseRow alone>
             <Switch isSelected={props.addToPlace} onChange={props.onAddToPlace}>{t("newAgent.where.add", { place: props.place.name })}</Switch>
-          </div>
+          </UseRow>
         ) : null}
-        {(!props.place || !props.addToPlace) && <p className="zr-field-hint">{t("newAgent.where.nowhere")}</p>}
-      </div>
+        {(!props.place || !props.addToPlace) && <p className="zr-field-hint m-0">{t("newAgent.where.nowhere")}</p>}
+      </FormField>
     </div>
   )
 }

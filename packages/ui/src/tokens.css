@@ -1,6 +1,16 @@
-/* The design tokens (dark only). Brought from the GPUI client's palette when it was retired (spec 036); this file is the source now. */
-:root {
-  color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */
+/* The design tokens (dark only; a light theme is postponed). Brought from the GPUI client's palette when it was retired (spec 036); this file is the source now. */
+/* Tailwind: the defaults are cleared so only these names exist as utilities (bg-accent, rounded-card, text-body, h-(--control-h)). */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --leading-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+  --font-*: initial;
+}
+:root { color-scheme: dark; /* native scrollbars, form controls and the selection draw dark */ }
+@theme static {
   --color-eye: rgba(11, 12, 16, 1);
   --color-bg-frame: rgba(0, 0, 0, 1);
   --color-bg-glass: rgba(0, 0, 0, 1);
@@ -95,12 +105,18 @@
   --leading-title: 24px;
   --leading-headline: 35px;
   --leading-display: 40px;
-  --control-h: 36px;
-  --control-h-sm: 30px;
+  --control-h: 36px; /* md: buttons, inputs, selects, search (forms, dialogs) */
+  --control-h-sm: 30px; /* sm: toolbars and inline rows */
   --control-h-xs: 26px;
   --control-h-lg: 44px;
   --topbar-h: 52px; /* the frame's top bar: Back, Forward, the title and the screen's actions */
-  --field-h: 40px;
+  --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
+  --menu-row-h: 32px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
+  --dialog-pad-y: 20px;
+  --dialog-pad-x: 24px;
+  --dialog-w-sm: 420px;
+  --dialog-w-md: 520px;
+  --dialog-w-lg: 640px;
   --nav-h: 36px;
   --nav-h-tall: 56px;
   --row-h: 60px;
@@ -129,5 +145,21 @@
   --radius-bubble: 16px; /* your own message in a chat */
   --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
   --menu-max-h: 280px;
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.25); /* a floating card: popover, menu, dialog, tooltip */
+  --shadow-paper: 0 6px 16px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3); /* a sheet of paper on a stage (artifact previews) */
+  --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
+  --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
+  --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */
   --radius-tag: 6px;
+  /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each is a series/status tone with
+     4.5:1 or better against the dark surfaces; the kind's icon and word always travel with it, so colour is never the only cue.
+     html reads as a document and a diagram as a board (data-kind aliases in components.css). */
+  --kind-document: var(--color-series-1);
+  --kind-sheet: var(--color-success);
+  --kind-board: var(--color-series-7);
+  --kind-table: var(--color-series-3);
+  --kind-image: var(--color-series-2);
+  --kind-pdf: var(--color-danger);
+  --kind-folder: rgba(110, 152, 186, 1); /* cool steel: distinct from the document blue, a place rather than content */
+  --kind-file: var(--color-text-dim);
 }

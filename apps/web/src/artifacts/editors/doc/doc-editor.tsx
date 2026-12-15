@@ -4,29 +4,73 @@
 import type { Editor, Node as TiptapNode } from "@tiptap/core"
 import Collaboration from "@tiptap/extension-collaboration"
 import CollaborationCaret from "@tiptap/extension-collaboration-caret"
-import { EditorContent, useEditor } from "@tiptap/react"
-import { clipboardTextParser, clipboardTextSerializer, createExtensions, type PMNode } from "@zorel/doc-core"
+import { TextSelection } from "@tiptap/pm/state"
+import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react"
+import { clipboardTextParser, clipboardTextSerializer, createExtensions, fieldOf, headingsOfPage, type PMNode, readPages, type Ref, targetExists } from "@zorel/doc-core"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCommentsHost } from "../../comments/use-comments"
+import { usePagesOpen } from "../../shared/pages-open"
 import { caretAwareness } from "./awareness"
-import { COMMANDS, isCommand, isTableCommand, TABLE_COMMANDS } from "./commands"
+import { CommentBubble } from "./comment-bubble"
+import { CommentMarks } from "./comment-marks"
+import { useDocComments, useMarkSource } from "./use-doc-comments"
+import { COMMANDS, isCommand, isTableCommand, TABLE_COMMANDS, wrapInDetails } from "./commands"
+import { type FieldStore, fieldNodeView, newFieldStore, setFacts } from "./field-view"
 import { imageNodeView } from "./image-view"
+import { EmbedPicker } from "../../shared/embed"
+import { EmbedNodeView } from "./embed-view"
+import { DataTableNodeView } from "./data-table-view"
+import { DataTableContext } from "./data-table/data-table-context"
+import { insertDataTable } from "./data-table/create"
+import { EmbedPaste } from "./embed-paste"
+import { type Arrival, arrivalOf, reveal } from "./focus"
 import { m } from "./messages"
 import { blockText, selectionContext } from "./selection-context"
-import { DocToolbar, type Panel, safeHref } from "./toolbar"
+import { createSlashView } from "./slash-menu"
+import { docPlaceholder } from "./placeholder"
+import { SlashCommand } from "./slash"
+import { SelectionBubble } from "./bubble"
+import { read, write as store } from "../../../platform/local-store"
+import { useAskAgent } from "../../shared/use-ask-agent"
+import { detailsNodeView } from "./details-view"
+import { InternalLinks, RECHECK } from "./internal-links"
+import { LinkDialog } from "./link-dialog"
+import { LinkPicker, linkTargets } from "./link-picker"
+import { createPickerView } from "./link-picker-view"
+import type { PagesNavProps } from "./pages/pages-section"
+import { PagesNav } from "./pages/pages-section"
+import { revealHeading, useActiveHeading, useHeadings } from "./pages/use-headings"
+import { usePageActions } from "./pages/use-page-actions"
+import { usePages } from "./pages/use-pages"
+import { BlockHandles } from "./blocks"
+import { DocDock } from "./dock"
+import { DocFind, findState, replaceCurrent, replaceEvery, setFind, stepFind } from "./find"
+import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
+import { type Panel, PanelForms, safeHref } from "./panels"
 import type { EditorProps } from "../../shell/types"
+import "./doc.css"
 
 /** The Yjs fragment the document lives in; the server's document adapter uses the same name. */
 export const DOC_FIELD = "default"
+export const WIDE_KEY = "zorel.doc.wide"
 
 // The Collaboration extension owns undo and redo (per client), so the kit's own history is switched off.
 // Images are drawn by imageNodeView (an artifact's bytes come through the shell).
-const baseExtensions = () =>
+const baseExtensions = (fields: FieldStore, artifactId: string) =>
   createExtensions(() => m("taskDone"), { rich: true }).map((each) =>
     each.name === "starterKit"
       ? each.configure({ undoRedo: false })
       : each.name === "image"
         ? (each as TiptapNode).extend({ addNodeView: () => ({ node }) => imageNodeView(node) })
-        : each
+        : each.name === "field"
+          ? (each as TiptapNode).extend({ addNodeView: () => fieldNodeView(fields) })
+          : each.name === "embed"
+            ? (each as TiptapNode).extend({ addNodeView: () => ReactNodeViewRenderer(EmbedNodeView) })
+          : each.name === "dataTable"
+            ? (each as TiptapNode).extend({ addNodeView: () => ReactNodeViewRenderer(DataTableNodeView, { stopEvent: ({ event }) => !/^dr(ag|op)/.test(event.type) }) })
+          : each.name === "details"
+            ? (each as TiptapNode).extend({ addNodeView: () => detailsNodeView(artifactId) })
+            : each
   )
 
 const caret = (user: Record<string, unknown>) => {
@@ -35,7 +79,7 @@ const caret = (user: Record<string, unknown>) => {
   el.style.cssText = `border-left:2px solid ${color};margin-left:-1px;margin-right:-1px;position:relative;pointer-events:none;word-break:normal`
   const label = document.createElement("span")
   label.textContent = String(user.name)
-  label.style.cssText = `position:absolute;bottom:100%;left:-2px;white-space:nowrap;background:${color};color:#fff;font-size:11px;line-height:1;padding:2px 4px;border-radius:3px 3px 3px 0;user-select:none`
+  label.style.cssText = `position:absolute;bottom:100%;left:-2px;white-space:nowrap;background:${color};color:#fff;font-size:11px;line-height:1;padding:2px 4px;border-radius:var(--radius-tag) var(--radius-tag) var(--radius-tag) 0;user-select:none`
   el.append(label)
   return el
 }
@@ -51,22 +95,44 @@ const contextOf = (editor: Editor, props: EditorProps) => {
 }
 
 export function DocEditor(props: EditorProps) {
-  const { room, readOnly, artifact, onSelection, onMenu } = props
+  const { room, readOnly, artifact, onMenu } = props
+  const agent = useAskAgent(props)
+  const comments = useCommentsHost()
+  const markSource = useMarkSource(comments)
   const propsRef = useRef(props)
   propsRef.current = props
   const [panel, setPanel] = useState<Panel>(null)
   const editable = !!room && !readOnly
+  // The reading column is 780px; "widen the page" is remembered on this computer and applies to every document.
+  const [wide, setWide] = useState(() => read(WIDE_KEY) === "1")
+  const toggleWide = () => setWide((on) => (store(WIDE_KEY, on ? "0" : "1"), !on))
 
+  const [finding, setFinding] = useState(false)
+  const [findQuery, setFindQuery] = useState("")
+  const [matchCase, setMatchCase] = useState(false)
+  const fields = useRef<FieldStore>(newFieldStore())
+  // The pages live in the room's document; the page being edited decides which fragment the editor binds to.
+  const pages = usePages(room?.doc ?? null)
+  const field = pages.active ? fieldOf(pages.active.id) : DOC_FIELD
+  const pagesRef = useRef(pages)
+  pagesRef.current = pages
+  const goRef = useRef<(ref: Ref) => void>(() => {})
   const extensions = useMemo(() => {
-    const base = baseExtensions()
+    const base = [...baseExtensions(fields.current, artifact.id), DocFind, docPlaceholder(), CommentMarks.configure({ source: markSource })]
     if (!room) return base
+    const doc = room.doc
     return [
       ...base,
-      Collaboration.configure({ document: room.doc, field: DOC_FIELD }),
+      EmbedPaste.configure({ artifactId: artifact.id }),
+      SlashCommand.configure({ panel: setPanel, facts: () => propsRef.current.facts ?? {}, view: createSlashView, dataTable: () => void (editorRef.current && insertDataTable(editorRef.current, propsRef.current.artifact).catch((e: unknown) => console.warn("data table was not created", e))) }),
+      InternalLinks.configure({ artifactId: artifact.id, exists: (ref) => targetExists(doc, readPages(doc), ref), go: (ref) => goRef.current(ref) }),
+      LinkPicker.configure({ targets: () => linkTargets(artifact.id, readPages(doc), (id) => headingsOfPage(doc, id)), view: createPickerView }),
+      Collaboration.configure({ document: doc, field }),
       CollaborationCaret.configure({ provider: { awareness: caretAwareness(room) }, user: { name: "", color: "#000000" }, render: caret })
     ]
-  }, [room])
+  }, [room, field, artifact.id, markSource])
 
+  const editorRef = useRef<Editor | null>(null)
   const editor = useEditor(
     {
       extensions,
@@ -75,22 +141,86 @@ export function DocEditor(props: EditorProps) {
       editorProps: {
         attributes: { class: "mem-prose", role: "textbox", "aria-multiline": "true", "aria-label": m("editor") },
         clipboardTextParser,
-        clipboardTextSerializer
+        clipboardTextSerializer,
+        // Escape over a selection closes the floating bar: the caret goes to the selection's end, focus stays in the text.
+        handleKeyDown: (view, event) => {
+          if (event.key !== "Escape" || view.state.selection.empty) return false
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.selection.to)))
+          return true
+        }
       },
       // What the person selected, for "Pedir ao agente" and the chat panel; nothing selected clears it.
-      onSelectionUpdate: ({ editor: current }) => propsRef.current.onSelection(current.state.selection.empty ? null : contextOf(current, propsRef.current))
+      onSelectionUpdate: ({ editor: current }) => agent.publish(current.state.selection.empty ? null : contextOf(current, propsRef.current))
     },
     [extensions]
   )
+  editorRef.current = editor
+  // The fields follow the artifact: new facts (a save moved updatedAt) redraw them; "today" is re-read every minute and on focus.
+  const facts = props.facts
+  useEffect(() => setFacts(fields.current, facts ?? {}), [facts?.creator, facts?.lastEditor, facts?.createdAt, facts?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const refresh = () => setFacts(fields.current, propsRef.current.facts ?? {})
+    const timer = setInterval(refresh, 60_000)
+    window.addEventListener("focus", refresh)
+    return () => (clearInterval(timer), window.removeEventListener("focus", refresh))
+  }, [])
   useEffect(() => {
     editor?.setEditable(editable)
   }, [editor, editable])
-  useEffect(() => () => onSelection(null), [onSelection])
+
+  // Layout: the dock's Pages button is the way in (a reader gets a dock with just it); pinned pages float in the margin where the editor is wide enough.
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  useFindShortcut(root, () => setFinding(true))
+  const found = useEditorState({ editor, selector: ({ editor: current }) => (current ? { total: findState(current.state).matches.length, at: findState(current.state).at } : { total: 0, at: 0 }) })
+  const pagesOpen = usePagesOpen()
+  const headings = useHeadings(editor)
+  const activeHeading = useActiveHeading(editor, headings, scroller)
+  const actions = usePageActions(pages, artifact.id)
+  useDocComments(editor, comments, pages)
+  const pendingBlock = useRef<Arrival | null>(null)
+  goRef.current = (ref) => {
+    if (ref.artifact !== artifact.id) return void (window.location.hash = `#/artifacts/${ref.artifact}`)
+    const page = ref.page ?? pagesRef.current.pages[0]?.id
+    if (page && page !== pagesRef.current.active?.id) {
+      pendingBlock.current = ref.block ? { block: ref.block } : null
+      pagesRef.current.setActive(page)
+    } else if (ref.block && editor) revealHeading(editor, ref.block)
+  }
+  // After a page switch the editor is new: go to the block the link named, and re-check the links against the pages that exist.
+  useEffect(() => {
+    if (!editor) return
+    editor.view.dispatch(editor.state.tr.setMeta(RECHECK, true))
+    const to = pendingBlock.current
+    if (!to) return
+    pendingBlock.current = null
+    const timer = setTimeout(() => reveal(editor, to), 80)
+    return () => clearTimeout(timer)
+  }, [editor, pages.pages])
+  // Arrival from a deep link (`?page=&block=&section=`): open the page, then scroll once per distinct focus.
+  const arrived = useRef("")
+  const focusKey = JSON.stringify(props.focus ?? null)
+  useEffect(() => {
+    const to = props.focus ? arrivalOf(props.focus) : null
+    if (!editor || !to || arrived.current === focusKey || pages.pages.length === 0) return
+    arrived.current = focusKey
+    if (to.page && to.page !== pagesRef.current.active?.id && pagesRef.current.pages.some((p) => p.id === to.page)) {
+      pendingBlock.current = to
+      pagesRef.current.setActive(to.page)
+    } else {
+      const timer = setTimeout(() => reveal(editor, to), 80)
+      return () => clearTimeout(timer)
+    }
+  }, [editor, focusKey, pages.pages]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nav: PagesNavProps | null = room
+    ? { pages, actions, canEdit: editable, headings, activeHeading, onGo: (page, block) => goRef.current({ artifact: artifact.id, page, block }) }
+    : null
 
   const act = useCallback(
     (id: string) => {
       if (!editor) return
-      if (id === "ask") onSelection(contextOf(editor, propsRef.current))
+      if (id === "wrapDetails") wrapInDetails(editor)
+      else if (id === "ask") agent.publish(contextOf(editor, propsRef.current))
       else if (id === "editLink") setPanel("link")
       else if (id === "imageAlt") setPanel("alt")
       else if (id === "imageRemove") editor.chain().focus().deleteSelection().run()
@@ -101,7 +231,7 @@ export function DocEditor(props: EditorProps) {
       } else if (isCommand(id)) COMMANDS[id].run(editor)
       else if (isTableCommand(id)) TABLE_COMMANDS[id](editor)
     },
-    [editor, onSelection]
+    [editor, agent]
   )
 
   const openMenu = (event: React.MouseEvent) => {
@@ -117,13 +247,52 @@ export function DocEditor(props: EditorProps) {
     onMenu({ x: event.clientX, y: event.clientY, menu: target, target, label: m(menuLabel[target]), onAction: act })
   }
 
+  const closeFind = () => (setFinding(false), setFindQuery(""), setFind(editor!, "", matchCase), void editor?.commands.focus())
+  const factsNow = () => propsRef.current.facts ?? {}
+  // With text selected the panel opens with it; without, the button just opens or closes the panel.
+  const ask = () => agent.ask(editor && !editor.state.selection.empty ? contextOf(editor, propsRef.current) : null)
   if (!editor) return null
   return (
-    <div className="mem-editor" data-artifact={artifact.id}>
-      {editable && <DocToolbar editor={editor} panel={panel} onPanel={setPanel} />}
-      <div onContextMenu={openMenu}>
-        <EditorContent editor={editor} />
+    <div ref={setRoot} className="mem-editor doc-editor" data-artifact={artifact.id} data-wide={wide || undefined}>
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-auto" ref={setScroller}>
+        {finding && (
+          <div className="find-slot">
+            <FindBar
+              query={findQuery}
+              onQuery={(q) => (setFindQuery(q), setFind(editor, q, matchCase))}
+              matchCase={matchCase}
+              onMatchCase={(on) => (setMatchCase(on), setFind(editor, findQuery, on))}
+              total={found?.total ?? 0}
+              at={found?.at ?? 0}
+              onStep={(by) => stepFind(editor, by)}
+              onClose={closeFind}
+              replace={editable ? { onOne: (text) => replaceCurrent(editor, text), onAll: (text) => replaceEvery(editor, text) } : undefined}
+            />
+          </div>
+        )}
+        {editable && panel && panel !== "embed" && panel !== "link" && (
+          <div className="doc-panel flex border-b border-border px-(--page-pad) py-2">
+            <PanelForms editor={editor} panel={panel} onPanel={setPanel} />
+          </div>
+        )}
+        <div className="flex-1" onContextMenu={openMenu}>
+          <DataTableContext.Provider value={{ docId: artifact.id, editable }}>
+            <EditorContent editor={editor} />
+          </DataTableContext.Provider>
+        </div>
+        {editable && panel === "link" && room && <LinkDialog editor={editor} targets={() => linkTargets(artifact.id, readPages(room.doc), (id) => headingsOfPage(room.doc, id))} onClose={() => setPanel(null)} />}
+        {editable && panel === "embed" && <EmbedPicker isOpen onClose={() => setPanel(null)} exclude={artifact.id} onPick={(ref) => (setPanel(null), void editor.chain().focus().insertContent({ type: "embed", attrs: { ref } }).run())} />}
+        {editable && <BlockHandles editor={editor} />}
+        {editable && <SelectionBubble editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} onComment={comments?.canComment ? () => comments.startDraft() : undefined} />}
+        {!editable && comments?.canComment && <CommentBubble editor={editor} onComment={() => comments.startDraft()} />}
+        {!editable && room && <FindOnlyDock onPress={() => setFinding(true)} />}
+        {editable && <DocDock onFind={() => setFinding(true)} editor={editor} facts={factsNow} wide={wide} onWide={toggleWide} onPanel={setPanel} onAsk={ask} chatOpen={!!props.chatOpen} />}
       </div>
+      {nav && pagesOpen && (
+        <aside className="doc-pages-side box-border w-65 flex-none overflow-y-auto border-l border-border px-2 py-3" aria-label={m("pagesList")}>
+          <PagesNav {...nav} />
+        </aside>
+      )}
     </div>
   )
 }

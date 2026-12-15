@@ -3,8 +3,8 @@
 // on the first model no row uses yet. Two subscriptions of one provider in the chain show the terms notice, and the
 // owner's Save waits until it is accepted.
 import { t } from "@zorel/i18n"
-import { Button, Dialog, IconButton, SettingRow, SortableList } from "@zorel/ui"
-import { Plus, X } from "lucide-react"
+import { Button, Card, Dialog, IconButton, SettingRow, SortableList } from "@zorel/ui"
+import { Plus, Close } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
@@ -12,6 +12,7 @@ import type { ModelCatalog } from "./data.ts"
 import { modelLabel } from "./data.ts"
 import { ModelField } from "./model-field.tsx"
 import { freshTarget, isPerToken, MAX_BACKUPS, type Target } from "./rules.ts"
+import { Actions, Chips, ErrorText, Hint, Tag } from "./ui.tsx"
 
 export function FailoverEditor({ primary, targets, onChange, catalog, accepted, pending, onAccepted, fallsBack }: {
   primary: Target
@@ -41,29 +42,29 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
         hint={t("failover.intro")}
         actions={
           targets.length === 0 ? (
-            <span className="ag-hint">
+            <Hint as="span">
               {fallsBack ? t("failover.usesDefaultShort") : t("failover.emptyDefault")}{" "}
               {fallsBack && <Link to="/settings">{t("failover.openDefaults")}</Link>}
-            </span>
+            </Hint>
           ) : (
             <>
-              <ol className="ag-chips" style={{ listStyle: "none", margin: 0, padding: 0 }}>{targets.map((target, i) => <li key={i} className="ag-tag">{i + 1}. {modelLabel(target.model, catalog.models)}</li>)}</ol>
-              {full && <span className="ag-hint">{t("failover.max", { max: MAX_BACKUPS })}</span>}
+              <Chips as="ol" className="m-0 list-none p-0">{targets.map((target, i) => <Tag key={i} as="li">{i + 1}. {modelLabel(target.model, catalog.models)}</Tag>)}</Chips>
+              {full && <Hint as="span">{t("failover.max", { max: MAX_BACKUPS })}</Hint>}
             </>
           )
         }
         control={<Button size="sm" onPress={() => setOpen(true)}>{t("failover.manage")}</Button>}
       />
       {pending && (
-        <div className="zr-card" role="alert" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Card role="alert" className="flex flex-col gap-2">
           <strong>{t("failover.termsTitle")}</strong>
-          <span className="ag-hint">{t("failover.termsBody")}</span>
+          <Hint as="span">{t("failover.termsBody")}</Hint>
           <div><Button size="sm" onPress={accept} isDisabled={accepted === undefined}>{t("failover.termsAccept")}</Button></div>
-          {error && <p className="ag-error">{error}</p>}
-        </div>
+          {error && <ErrorText>{error}</ErrorText>}
+        </Card>
       )}
-      <Dialog title={t("failover.title")} isOpen={open} onClose={() => setOpen(false)} width={640}>
-        <p className="ag-hint">{t("failover.intro")}</p>
+      <Dialog title={t("failover.title")} isOpen={open} onClose={() => setOpen(false)} size="lg">
+        <Hint>{t("failover.intro")}</Hint>
         {targets.length > 0 && (
           <SortableList
             label={t("failover.title")}
@@ -75,16 +76,16 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
             {(row, i) => (
               <>
                 <ModelField label={`${t("failover.title")} ${i + 1}`} value={{ ...row.target, effort: null }} withEffort={false} catalog={catalog} onChange={(c) => onChange(targets.map((x, at) => (at === i ? { model: c.model, accountId: c.accountId } : x)))} />
-                {isPerToken(row.target.model, catalog.models) && <span className="ag-hint">{t("failover.perToken")}</span>}
-                <IconButton icon={X} label={t("failover.remove")} onPress={() => onChange(targets.filter((_, at) => at !== i))} />
+                {isPerToken(row.target.model, catalog.models) && <Hint as="span">{t("failover.perToken")}</Hint>}
+                <IconButton icon={Close} label={t("failover.remove")} onPress={() => onChange(targets.filter((_, at) => at !== i))} />
               </>
             )}
           </SortableList>
         )}
-        <div className="ag-actions" style={{ justifyContent: "space-between" }}>
-          <Button size="sm" isDisabled={full} onPress={() => onChange([...targets, freshTarget(primary.model, targets, catalog.models)])}><Plus size={14} aria-hidden />{t("failover.addModel")}</Button>
+        <Actions className="justify-between">
+          <Button size="sm" isDisabled={full} onPress={() => onChange([...targets, freshTarget(primary.model, targets, catalog.models)])}><Plus size={16} aria-hidden />{t("failover.addModel")}</Button>
           <Button size="sm" onPress={() => setOpen(false)}>{t("common.close")}</Button>
-        </div>
+        </Actions>
       </Dialog>
     </div>
   )

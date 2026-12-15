@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { AgentFace, Button, Dialog, Field, IconButton, Menu, Select, Switch, Tabs, hueColor } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { Plus } from "@zorel/icons"
 import { expect, test, vi } from "vitest"
 
 test("a button runs its action, and the primary one is the solid one", () => {
@@ -8,7 +8,7 @@ test("a button runs its action, and the primary one is the solid one", () => {
   render(<Button variant="primary" onPress={press}>Save</Button>)
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   expect(press).toHaveBeenCalledOnce()
-  expect(screen.getByRole("button").className).toContain("zr-button-primary")
+  expect(screen.getByRole("button").getAttribute("data-variant")).toBe("primary")
 })
 
 test("an icon button is named by its label", () => {

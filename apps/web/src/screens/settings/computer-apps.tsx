@@ -5,13 +5,13 @@
 // can be added as it is. The apps are the agent's permissions: controlled (`apps`, `onChange`).
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, IconButton, Note, Segmented, SettingRow, SettingsGroup } from "@zorel/ui"
-import { AppWindow, Check, Plus, TriangleAlert, X } from "lucide-react"
+import { PanelTop, Check, Plus, Warning, Close } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { engine } from "../../engine.ts"
 import { engineMessage } from "./cli.tsx"
 import { picker as pickerOf, setLevel, toggleApp } from "./computer-rules.ts"
 import { Failed, Loading } from "../../components/loaded"
-import { logFailure } from "./parts.tsx"
+import { Hint, InlineStatus, Tag, logFailure } from "./parts.tsx"
 import { shell } from "./shell.ts"
 import type { AgentApp, DesktopStatus, InstalledApp } from "./types.ts"
 
@@ -71,16 +71,16 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
   let body: React.ReactNode
   if (failed) body = <Failed onRetry={load} />
   else if (!loaded) body = <Loading />
-  else if (!loaded.status.supported) body = <SettingRow lead={<AppWindow size={16} aria-hidden />} title={t("computer.unsupported")} />
+  else if (!loaded.status.supported) body = <SettingRow lead={<PanelTop size={16} aria-hidden />} title={t("computer.unsupported")} />
   else if (!loaded.status.installed)
     body = (
       <SettingRow
-        lead={<AppWindow size={16} aria-hidden />}
+        lead={<PanelTop size={16} aria-hidden />}
         title={t("computer.needs")}
         hint={t("computer.needsHint", { version: loaded.status.version })}
         control={
           <>
-            <span className="zr-status-warn"><TriangleAlert size={14} aria-hidden /> {t("settings.computer.notInstalled")}</span>
+            <InlineStatus tone="warn"><Warning size={16} aria-hidden /> {t("settings.computer.notInstalled")}</InlineStatus>
             <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => void install()}>{t("computer.install")}</Button>
           </>
         }
@@ -91,7 +91,7 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
       <>
         {loaded.status.accessibility !== null && loaded.status.accessibility !== "granted" && (
           <SettingRow
-            lead={<AppWindow size={16} aria-hidden />}
+            lead={<PanelTop size={16} aria-hidden />}
             title={t("computer.noPermission")}
             hint={loaded.status.suggestion ?? ""}
             tone="warning"
@@ -101,9 +101,9 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
         {apps.map((app) => (
           <AppRow key={app.name} app={app} path={loaded.installed.find((i) => i.name.toLowerCase() === app.name.toLowerCase())?.path ?? null} onLevel={(level) => onChange(setLevel(apps, app.name, level))} onRemove={() => toggle(app.name)} />
         ))}
-        <div className="zr-set-row">
-          <span className="zr-set-hint zr-grow">{apps.length === 0 ? t("computer.none") : t("computer.chosen", { count: apps.length })}</span>
-          <Button variant="secondary" size="sm" onPress={openPicker}><Plus size={14} aria-hidden />{t("computer.add")}</Button>
+        <div className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 py-3">
+          <Hint className="flex-1">{apps.length === 0 ? t("computer.none") : t("computer.chosen", { count: apps.length })}</Hint>
+          <Button variant="secondary" size="sm" onPress={openPicker}><Plus size={16} aria-hidden />{t("computer.add")}</Button>
         </div>
       </>
     )
@@ -114,7 +114,7 @@ export function ComputerApps({ apps, onChange }: ComputerAppsProps) {
         {body}
       </SettingsGroup>
       {error && <Note tone="danger">{error}</Note>}
-      <Dialog title={t("computer.add")} isOpen={picking} onClose={() => setPicking(false)} width={480}>
+      <Dialog title={t("computer.add")} isOpen={picking} onClose={() => setPicking(false)} size="md">
         <AppPicker loaded={loaded} apps={apps} onToggle={toggle} />
         <div className="zr-dialog-actions"><Button onPress={() => setPicking(false)}>{t("common.close")}</Button></div>
       </Dialog>
@@ -133,7 +133,7 @@ function AppIcon({ path }: { path: string | null }) {
       live = false
     }
   }, [path])
-  return src ? <img className="zr-app-icon" src={src} alt="" /> : <AppWindow size={16} aria-hidden />
+  return src ? <img className="size-4" src={src} alt="" /> : <PanelTop size={16} aria-hidden />
 }
 
 function AppRow({ app, path, onLevel, onRemove }: { app: AgentApp; path: string | null; onLevel: (level: AgentApp["level"]) => void; onRemove: () => void }) {
@@ -144,35 +144,37 @@ function AppRow({ app, path, onLevel, onRemove }: { app: AgentApp; path: string 
       control={
         <>
           <Segmented label={app.name} value={app.level} options={[{ id: "read", label: t("computer.read") }, { id: "use", label: t("computer.use") }]} onChange={(id) => onLevel(id as AgentApp["level"])} />
-          <IconButton icon={X} label={t("computer.remove", { name: app.name })} onPress={onRemove} />
+          <IconButton icon={Close} label={t("computer.remove", { name: app.name })} onPress={onRemove} />
         </>
       }
     />
   )
 }
 
+const PICKER_ROW = "flex w-full cursor-pointer items-center gap-2 rounded-item border-0 bg-transparent px-3 py-2 text-left text-fg [font:inherit] hover:bg-hover aria-pressed:bg-accent-soft"
+
 function AppPicker({ loaded, apps, onToggle }: { loaded: Loaded | null; apps: readonly AgentApp[]; onToggle: (name: string) => void }) {
   const [query, setQuery] = useState("")
   const { rows, typed } = pickerOf(loaded?.running ?? [], (loaded?.installed ?? []).map((a) => a.name), apps, query)
   return (
-    <div className="zr-picker">
+    <div className="flex flex-col gap-3">
       <Field label={t("computer.search")} placeholder={t("computer.search")} value={query} onChange={setQuery} autoFocus />
-      <ul className="zr-picker-list" aria-label={t("computer.title")}>
+      <ul className="m-0 flex max-h-(--menu-max-h) list-none flex-col overflow-auto p-0" aria-label={t("computer.title")}>
         {rows.map((row) => (
           <li key={row.name}>
-            <button type="button" className="zr-picker-row" aria-pressed={row.chosen} onClick={() => onToggle(row.name)}>
-              <span className="zr-picker-name">{row.name}</span>
-              {row.open && <span className="zr-tag">{t("computer.open")}</span>}
-              {row.chosen && <Check size={14} aria-hidden />}
+            <button type="button" className={PICKER_ROW} aria-pressed={row.chosen} onClick={() => onToggle(row.name)}>
+              <span className="flex-1">{row.name}</span>
+              {row.open && <Tag>{t("computer.open")}</Tag>}
+              {row.chosen && <Check size={16} aria-hidden />}
             </button>
           </li>
         ))}
         {typed && (
           <li>
-            <button type="button" className="zr-picker-row" onClick={() => onToggle(typed)}>{t("computer.addTyped", { name: typed })}</button>
+            <button type="button" className={PICKER_ROW} onClick={() => onToggle(typed)}>{t("computer.addTyped", { name: typed })}</button>
           </li>
         )}
-        {rows.length === 0 && !typed && <li className="zr-set-hint">{t("computer.noApps")}</li>}
+        {rows.length === 0 && !typed && <li><Hint>{t("computer.noApps")}</Hint></li>}
       </ul>
     </div>
   )

@@ -1,9 +1,10 @@
 // The sidebar's dialogs: rename a chat, add a project (GPUI chat_actions.rs and sidebar_actions.rs).
 import { t } from "@zorel/i18n"
 import { Button, Dialog, Field, IconButton, Note, Segmented, Skeleton } from "@zorel/ui"
-import { ArrowUp, FolderOpen, Home } from "lucide-react"
+import { ArrowUp, FolderOpen, House } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
+import { DialogForm } from "./dialog-form"
 import { follows, projectRequest, suggestedName, type Where } from "./project-form"
 
 export const TITLE_MAX = 80
@@ -23,15 +24,15 @@ export function RenameChatDialog({ chatId, title, onClose, onDone }: { chatId: s
     engine.workspaces.renameChat(chatId, clean).then(onDone, (e: Error) => setError(e.message))
   }
   return (
-    <Dialog title={t("chat.renameTitle")} isOpen onClose={onClose} width={420}>
-      <form onSubmit={(e) => (e.preventDefault(), save())} className="sh-form">
+    <Dialog title={t("chat.renameTitle")} isOpen onClose={onClose} size="sm">
+      <DialogForm onSubmit={(e) => (e.preventDefault(), save())}>
         <Field label={t("common.rename")} value={value} onChange={setValue} autoFocus />
         {error && <Note tone="danger">{error}</Note>}
         <div className="zr-dialog-actions">
           <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={!clean}>{t("common.save")}</Button>
         </div>
-      </form>
+      </DialogForm>
     </Dialog>
   )
 }
@@ -55,20 +56,20 @@ function FolderBrowser({ start, onPick }: { start?: string; onPick: (dir: string
   if (failed) return <Note tone="danger">{t("project.cantOpenFolder")}</Note>
   if (!listing) return <Skeleton rows={3} row="line" label={t("common.loading")} />
   return (
-    <div className="sh-folders">
-      <div className="sh-folders-bar">
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
         <IconButton icon={ArrowUp} label={t("project.up")} isDisabled={listing.parent === null} onPress={() => listing.parent !== null && setDir(listing.parent)} />
-        <IconButton icon={Home} label={t("project.home")} onPress={() => setDir(listing.home)} />
-        <span className="sh-folders-dir">{listing.dir}</span>
+        <IconButton icon={House} label={t("project.home")} onPress={() => setDir(listing.home)} />
+        <span className="min-w-0 flex-1 truncate text-fg-secondary">{listing.dir}</span>
         <Button size="sm" variant="secondary" onPress={() => onPick(listing.dir)}>{t("project.useFolder")}</Button>
       </div>
-      <ul className="sh-folders-list" aria-label={listing.dir}>
+      <ul className="m-0 max-h-55 list-none overflow-y-auto rounded-card border border-border bg-surface p-1" aria-label={listing.dir}>
         {listing.folders.length === 0 && <li><Note>{t("project.noFolders")}</Note></li>}
         {listing.folders.map((f) => (
           <li key={f.path}>
-            <Button variant="ghost" className="sh-folder" aria-label={t("project.open", { name: f.name })} onPress={() => setDir(f.path)}>
+            <Button variant="ghost" className="w-full justify-start" aria-label={t("project.open", { name: f.name })} onPress={() => setDir(f.path)}>
               <FolderOpen size={16} aria-hidden /> {f.name}
-              {f.git && <span className="sh-folder-git">{t("project.gitRepo")}</span>}
+              {f.git && <span className="ml-auto text-label text-fg-muted">{t("project.gitRepo")}</span>}
             </Button>
           </li>
         ))}
@@ -121,8 +122,8 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
     <IconButton icon={FolderOpen} label={t("project.browse")} variant="secondary" onPress={() => setBrowsing((b) => !b)} />
   )
   return (
-    <Dialog title={t("project.addTitle")} isOpen onClose={busy ? () => {} : onClose} width={640}>
-      <form onSubmit={(e) => (e.preventDefault(), submit())} className="sh-form">
+    <Dialog title={t("project.addTitle")} isOpen onClose={busy ? () => {} : onClose} size="lg">
+      <DialogForm onSubmit={(e) => (e.preventDefault(), submit())}>
         <Field
           label={t("project.name")}
           value={name}
@@ -132,7 +133,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
           }}
           autoFocus
         />
-        <div className="sh-form-group">
+        <DialogForm.Group>
           <span className="zr-field-label">{t("project.where")}</span>
           <Segmented
             label={t("project.where")}
@@ -150,24 +151,24 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
               { id: "repo", label: t("project.whereRepo") }
             ]}
           />
-        </div>
+        </DialogForm.Group>
         {where === "none" && <p className="zr-field-hint">{t("project.whereNoneHint")}</p>}
         {where === "folder" && (
           <>
-            <div className="sh-form-row">
+            <DialogForm.Row>
               <Field label={t("project.pathLabel")} placeholder={t("project.pathPlaceholder")} value={folder} onChange={(v) => (setFolder(v), follow({ where, folder: v, repo }))} />
               {browse}
-            </div>
+            </DialogForm.Row>
             {browsing && <FolderBrowser start={folder} onPick={(dir) => (setFolder(dir), follow({ where, folder: dir, repo }), setBrowsing(false))} />}
           </>
         )}
         {where === "repo" && (
           <>
             <Field label={t("project.repository")} placeholder={t("project.repositoryPlaceholder")} value={repo} onChange={(v) => (setRepo(v), follow({ where, folder, repo: v }))} />
-            <div className="sh-form-row">
+            <DialogForm.Row>
               <Field label={t("project.cloneInto")} placeholder={t("project.cloneIntoPlaceholder", { name: "app" })} value={cloneInto} onChange={setCloneInto} />
               {browse}
-            </div>
+            </DialogForm.Row>
             {browsing && <FolderBrowser onPick={(dir) => (setCloneInto(dir), setBrowsing(false))} />}
           </>
         )}
@@ -176,7 +177,7 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
           <Button variant="ghost" isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy}>{busy && where === "repo" ? t("project.cloning") : t("project.add")}</Button>
         </div>
-      </form>
+      </DialogForm>
     </Dialog>
   )
 }

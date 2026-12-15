@@ -4,9 +4,8 @@ import { diffWorkbooks, findTab, toDisplay, type Cell, type Workbook } from "@zo
 import { locale } from "@zorel/i18n"
 import { useMemo } from "react"
 import type { Snapshot } from "../../shell/types"
+import { ChangesView, DiffNote } from "../changes-view"
 import { m } from "./messages"
-
-const MAX_CHANGES = 200
 
 /** The workbook of a saved version, or null when the bytes are not one of ours. */
 export function workbookOf(bytes: Uint8Array): Workbook | null {
@@ -29,42 +28,18 @@ function show(wb: Workbook, tab: string, cell: Cell | undefined): string {
   }
 }
 
+/** The first version diffs against nothing: no bytes at all is an empty workbook, not an unreadable one. */
+const snapshotWorkbook = (s: Snapshot): Workbook | null => (s.bytes.length === 0 ? { tabOrder: [], tabs: {} } : workbookOf(s.bytes))
+
 export function SheetDiff({ from, to }: { from: Snapshot; to: Snapshot }) {
   const result = useMemo(() => {
-    const [a, b] = [workbookOf(from.bytes), workbookOf(to.bytes)]
+    const [a, b] = [snapshotWorkbook(from), snapshotWorkbook(to)]
     return a && b ? { a, b, diff: diffWorkbooks(a, b) } : null
   }, [from, to])
-  if (!result) return <p className="sheet-diff-note">{m("diffUnreadable")}</p>
+  if (!result) return <DiffNote>{m("diffUnreadable")}</DiffNote>
   const { a, b, diff } = result
   const tabs = [...diff.tabsAdded.map((n) => `${n}: ${m("diffAdded")}`), ...diff.tabsRemoved.map((n) => `${n}: ${m("diffRemoved")}`), ...diff.tabsRenamed.map((t) => `${t.from} ${m("diffRenamed")} ${t.to}`)]
-  if (!tabs.length && !diff.changes.length) return <p className="sheet-diff-note">{m("diffNone")}</p>
-  return (
-    <div className="sheet-diff">
-      {tabs.length > 0 && (
-        <ul aria-label={m("diffTabs")}>
-          {tabs.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-      {diff.changes.length > 0 && (
-        <table aria-label={m("diffCells")}>
-          <tbody>
-            {diff.changes.slice(0, MAX_CHANGES).map((c) => (
-              <tr key={`${c.tab}!${c.a1}`}>
-                <th scope="row">{`${c.tab}!${c.a1}`}</th>
-                <td>
-                  <del className="diff-del">{show(a, c.tab, c.before)}</del>
-                </td>
-                <td>
-                  <ins className="diff-ins">{show(b, c.tab, c.after)}</ins>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {diff.changes.length > MAX_CHANGES && <p className="sheet-diff-note">{m("diffMore", { n: diff.changes.length - MAX_CHANGES })}</p>}
-    </div>
-  )
+  if (!tabs.length && !diff.changes.length) return <DiffNote>{m("diffNone")}</DiffNote>
+  const rows = diff.changes.map((c) => ({ key: `${c.tab}!${c.a1}`, head: `${c.tab}!${c.a1}`, before: show(a, c.tab, c.before), after: show(b, c.tab, c.after) }))
+  return <ChangesView lines={tabs} linesLabel={m("diffTabs")} rows={rows} rowsLabel={m("diffCells")} more={(n) => m("diffMore", { n })} nowrapHead />
 }

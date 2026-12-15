@@ -4,6 +4,7 @@ import { t } from "@zorel/i18n"
 import { Button, Dialog, Switch } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../engine"
+import { TONE } from "./ui"
 
 const rewindFailure = (error: unknown): string => {
   const files = engine.chats.conflictFiles(error)
@@ -27,10 +28,10 @@ export function RewindDialog({ chatId, messageId, hasChanges, onDone, onClose }:
     )
   }
   return (
-    <Dialog title={t("chat.rewindTitle")} isOpen onClose={onClose} width={480}>
+    <Dialog title={t("chat.rewindTitle")} isOpen onClose={onClose} size="md">
       <p className="zr-dialog-body">{t("chat.rewindBody")}</p>
       {hasChanges ? <Switch isSelected={files} onChange={setFiles}>{t("chat.rewindFiles")}</Switch> : null}
-      {error ? <p className="chat-tone-danger" role="alert">{error}</p> : null}
+      {error ? <p className={TONE.danger} role="alert">{error}</p> : null}
       <div className="zr-dialog-actions">
         <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" isDisabled={busy} onPress={rewind}>{t("chat.rewindAction")}</Button>
@@ -42,7 +43,7 @@ export function RewindDialog({ chatId, messageId, hasChanges, onDone, onClose }:
 /** Undo a turn's file changes, after a confirmation. */
 export function UndoDialog({ onConfirm, onClose }: { onConfirm: () => void; onClose: () => void }) {
   return (
-    <Dialog title={t("workspace.undoTitle")} isOpen onClose={onClose} width={480}>
+    <Dialog title={t("workspace.undoTitle")} isOpen onClose={onClose} size="md">
       <p className="zr-dialog-body">{t("workspace.undoBody")}</p>
       <div className="zr-dialog-actions">
         <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>

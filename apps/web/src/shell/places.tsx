@@ -4,9 +4,10 @@
 // `LOCAL_PLACES`, the one place it is bound to, and "New workspace" collects its fields but has nothing to create it
 // with. Pass a real `Places` (places and callbacks) to wire it; the UI below needs no change.
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, CheckList, ColorPick, Dialog, Field, Menu, Note, Segmented } from "@zorel/ui"
-import { ChevronUp, Server } from "lucide-react"
+import { Button, CheckList, ColorPick, Dialog, Field, Menu, Note, Segmented, cx } from "@zorel/ui"
+import { ChevronUp, Server } from "@zorel/icons"
 import { useState } from "react"
+import { DialogForm } from "./dialog-form"
 import { hueColor } from "@zorel/ui"
 
 interface WorkspaceItem {
@@ -58,6 +59,12 @@ const placeNotes = (p: Places["places"][number], current: string): MessageKey[] 
   return notes.filter(([holds]) => holds).slice(0, 1).map(([, key]) => key)
 }
 
+/** The foot's place switcher: a 36px pill on the faint fill with a hairline ring; folded, a square holding the swatch. */
+const PLACE_BUTTON = cx(
+  "mr-auto h-(--nav-h) min-w-0 justify-start gap-2.5 bg-hover px-3 font-medium text-fg inset-ring-1 inset-ring-select-line [&>svg]:text-fg-muted",
+  "group-data-[folded]/side:mr-0 group-data-[folded]/side:w-(--control-h) group-data-[folded]/side:justify-center group-data-[folded]/side:p-0"
+)
+
 export function PlaceSwitcher({ onNew, folded, places: { places, current, switchTo, connectServer } }: { onNew: () => void; folded: boolean; places: Places }) {
   const here = places.find((p) => p.id === current) ?? places[0]!
   const items = [
@@ -72,10 +79,10 @@ export function PlaceSwitcher({ onNew, folded, places: { places, current, switch
   return (
     <Menu
       trigger={
-        <Button variant="ghost" className="sh-place" aria-label={t("servers.pick")}>
-          <span className="sh-swatch" style={{ background: hueColor(here.color) }} aria-hidden>{nameOf(here).slice(0, 1).toUpperCase()}</span>
-          {!folded && <span className="sh-place-name">{nameOf(here)}</span>}
-          {!folded && (here.kind === "server" ? <Server size={14} aria-hidden /> : <ChevronUp size={14} aria-hidden />)}
+        <Button variant="ghost" className={PLACE_BUTTON} aria-label={t("servers.pick")}>
+          <span className="inline-flex size-4 flex-none items-center justify-center rounded-full text-label font-semibold text-eye" style={{ background: hueColor(here.color) }} aria-hidden>{nameOf(here).slice(0, 1).toUpperCase()}</span>
+          {!folded && <span className="truncate">{nameOf(here)}</span>}
+          {!folded && (here.kind === "server" ? <Server size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />)}
         </Button>
       }
       items={items}
@@ -103,10 +110,10 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
     })
   }
   return (
-    <Dialog title={t("workspaces.newTitle")} isOpen onClose={busy ? () => {} : onClose} width={640}>
-      <form className="sh-form" onSubmit={(e) => (e.preventDefault(), submit())}>
+    <Dialog title={t("workspaces.newTitle")} isOpen onClose={busy ? () => {} : onClose} size="lg">
+      <DialogForm onSubmit={(e) => (e.preventDefault(), submit())}>
         <Field label={t("workspaces.name")} placeholder={t("workspaces.namePlaceholder")} value={name} onChange={setName} autoFocus />
-        <div className="sh-form-group">
+        <DialogForm.Group>
           <span className="zr-field-label">{t("workspaces.color")}</span>
           <ColorPick
             value={color}
@@ -123,8 +130,8 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
               use: t("common.add")
             }}
           />
-        </div>
-        <div className="sh-form-group">
+        </DialogForm.Group>
+        <DialogForm.Group>
           <span className="zr-field-label">{t("workspaces.start")}</span>
           <Segmented
             label={t("workspaces.start")}
@@ -135,13 +142,13 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
               { id: "copy", label: t("workspaces.copyFromOther") }
             ]}
           />
-        </div>
+        </DialogForm.Group>
         {copy && (
           <>
-            <div className="sh-form-group">
+            <DialogForm.Group>
               <span className="zr-field-label">{t("workspaces.copyFrom")}</span>
               <Segmented label={t("workspaces.copyFrom")} value={source} onChange={setSource} options={places.filter((p) => p.kind === "workspace").map((p) => ({ id: p.id, label: nameOf(p) }))} />
-            </div>
+            </DialogForm.Group>
             <CheckList
               label={t("workspaces.start")}
               options={ITEMS.map((i) => ({ id: i, name: `${t(`workspaces.items.${ITEM_KEYS[i]}`)} · ${t(`workspaces.items.${ITEM_KEYS[i]}Hint`)}` }))}
@@ -156,7 +163,7 @@ export function NewWorkspaceDialog({ onClose, places: { places, current, create 
           <Button variant="ghost" isDisabled={busy} onPress={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" type="submit" isDisabled={busy}>{busy ? t("workspaces.starting") : t("workspaces.create")}</Button>
         </div>
-      </form>
+      </DialogForm>
     </Dialog>
   )
 }

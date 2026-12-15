@@ -2,32 +2,33 @@
 // Each kind reads at a glance by its colour: the trigger keeps the blue (where it starts), an "Ask me" the warning (the
 // one step that waits for you), the end stays quiet; the steps between take the chart series.
 import { t } from "@zorel/i18n"
-import { CircleStop, Funnel, MessageSquare, ShieldCheck, Split, Wrench, Zap, type LucideIcon } from "lucide-react"
+import { Stop, Filter, CommentIcon, ShieldCheck, Split, Wrench, Bolt, type ZIcon } from "@zorel/icons"
 import { weekdayAbbr } from "../dates"
 import { tk } from "../i18n"
 import type { Kind, Node } from "./model"
 import { text } from "./model"
+import { Tile } from "../parts"
 import { weekly } from "../week"
 
-const LOOK: Record<Kind, { icon: LucideIcon; color: string }> = {
-  trigger: { icon: Zap, color: "var(--color-accent)" },
+const LOOK: Record<Kind, { icon: ZIcon; color: string }> = {
+  trigger: { icon: Bolt, color: "var(--color-accent)" },
   tool: { icon: Wrench, color: "var(--color-series-3)" },
-  agent: { icon: MessageSquare, color: "var(--color-series-7)" }, // a model call is a speech bubble, never an AI glyph
-  check: { icon: Funnel, color: "var(--color-series-5)" },
+  agent: { icon: CommentIcon, color: "var(--color-series-7)" }, // a model call is a speech bubble, never an AI glyph
+  check: { icon: Filter, color: "var(--color-series-5)" },
   condition: { icon: Split, color: "var(--color-series-2)" },
   approval: { icon: ShieldCheck, color: "var(--color-warning)" },
-  end: { icon: CircleStop, color: "var(--color-text-dim)" }
+  end: { icon: Stop, color: "var(--color-text-dim)" }
 }
 
-export const kindIcon = (kind: Kind): LucideIcon => LOOK[kind].icon
+export const kindIcon = (kind: Kind): ZIcon => LOOK[kind].icon
 
 /** The kind's tile: its icon on a soft wash of its colour. */
 export function KindTile({ kind, size = 36 }: { kind: Kind; size?: number }) {
   const { icon: Icon, color } = LOOK[kind]
   return (
-    <span className="rt-tile" style={{ width: size, height: size, ["--tile" as string]: color }} aria-hidden>
-      <Icon size={Math.round(size * 0.5)} strokeWidth={1.7} />
-    </span>
+    <Tile color={color} size={size}>
+      <Icon size={Math.round(size * 0.5)} />
+    </Tile>
   )
 }
 

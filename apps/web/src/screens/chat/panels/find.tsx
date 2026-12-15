@@ -4,10 +4,10 @@
 import { engine } from "../../../engine"
 import { EngineError } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { IconButton, SearchField } from "@zorel/ui"
-import { CaseSensitive, ChevronDown, ChevronRight, Regex, SlidersHorizontal, WholeWord } from "lucide-react"
+import { IconButton, SearchField, cx } from "@zorel/ui"
+import { MatchCase, ChevronDown, ChevronRight, Regex, Sliders, WholeWord } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
-import { baseName, FileIcon } from "./ui"
+import { baseName, FileIcon, MONO, Text } from "./ui"
 import { Loading } from "../../../components/loaded"
 import type { FindResult } from "./types"
 
@@ -65,40 +65,40 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
   }, [chatId, text, flags, filters, include, exclude])
 
   const toggle = (key: keyof typeof flags, label: string, Icon: typeof Regex) => (
-    <IconButton icon={Icon} label={label} aria-pressed={flags[key]} data-on={flags[key] || undefined} onPress={() => setFlags({ ...flags, [key]: !flags[key] })} />
+    <IconButton className={ON} icon={Icon} label={label} aria-pressed={flags[key]} data-on={flags[key] || undefined} onPress={() => setFlags({ ...flags, [key]: !flags[key] })} />
   )
   return (
-    <div className="pn-find">
-      <div className="pn-find-bar">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-1 px-3 py-2">
         <SearchField fill inputRef={field} label={t("explorer.findPlaceholder")} value={text} onChange={setText} />
-        {toggle("caseSensitive", t("explorer.caseSensitive"), CaseSensitive)}
+        {toggle("caseSensitive", t("explorer.caseSensitive"), MatchCase)}
         {toggle("wholeWord", t("explorer.wholeWord"), WholeWord)}
         {toggle("regex", t("explorer.regex"), Regex)}
-        <IconButton icon={SlidersHorizontal} label={t("explorer.filters")} aria-pressed={filters} data-on={filters || undefined} onPress={() => setFilters(!filters)} />
+        <IconButton className={ON} icon={Sliders} label={t("explorer.filters")} aria-pressed={filters} data-on={filters || undefined} onPress={() => setFilters(!filters)} />
       </div>
       {filters && (
-        <div className="pn-stack">
+        <div className="flex flex-col gap-2">
           <input className="zr-input" aria-label={t("explorer.include")} placeholder={t("explorer.include")} value={include} onChange={(e) => setInclude(e.target.value)} />
           <input className="zr-input" aria-label={t("explorer.exclude")} placeholder={t("explorer.exclude")} value={exclude} onChange={(e) => setExclude(e.target.value)} />
         </div>
       )}
-      <div className="pn-find-results" aria-live="polite">
+      <div className="flex-1 overflow-y-auto" aria-live="polite">
         {state.kind === "loading" && <Loading label={t("common.loading")} />}
-        {state.kind === "failed" && <p className="pn-error pn-pad">{state.message}</p>}
-        {state.kind === "ready" && state.result.files.length === 0 && <p className="pn-muted pn-pad">{t("explorer.findNone")}</p>}
+        {state.kind === "failed" && <Text tone="error" className="p-4">{state.message}</Text>}
+        {state.kind === "ready" && state.result.files.length === 0 && <Text className="p-4">{t("explorer.findNone")}</Text>}
         {state.kind === "ready" && state.result.files.length > 0 && (
           <>
-            <p className="pn-muted pn-pad">
+            <Text className="p-4">
               {t("explorer.findResults", { count: state.result.matches })} {t("explorer.findInFiles", { count: state.result.files.length })}
-            </p>
-            {state.result.truncated && <p className="pn-warn pn-pad">{t("explorer.findTruncated")}</p>}
+            </Text>
+            {state.result.truncated && <Text tone="warn" className="p-4">{t("explorer.findTruncated")}</Text>}
             {state.result.files.map((file) => {
               const closed = folded.has(file.path)
               const count = file.lines.reduce((sum, line) => sum + line.ranges.length, 0)
               return (
                 <div key={file.path}>
                   <button
-                    className="pn-find-file"
+                    className={FIND_ROW}
                     aria-expanded={!closed}
                     onClick={() => {
                       const next = new Set(folded)
@@ -107,11 +107,11 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
                       setFolded(next)
                     }}
                   >
-                    {closed ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+                    {closed ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
                     <FileIcon path={file.path} />
-                    <span className="pn-truncate">{baseName(file.path)}</span>
-                    <span className="pn-muted pn-truncate pn-grow">{file.path}</span>
-                    <span className="pn-count">{count}</span>
+                    <span className="min-w-0 truncate">{baseName(file.path)}</span>
+                    <Text as="span" className="min-w-0 flex-1 truncate">{file.path}</Text>
+                    <span className="text-small text-fg-muted">{count}</span>
                   </button>
                   {!closed &&
                     file.lines.map((line) => {
@@ -119,11 +119,11 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
                       return (
                         <button
                           key={line.line}
-                          className="pn-find-line"
+                          className={cx(FIND_ROW, "pl-8 text-small")}
                           onClick={() => first && onOpen({ path: file.path, line: line.line, start: line.offset + first.start, end: line.offset + first.end })}
                         >
-                          <span className="pn-num">{line.line}</span>
-                          <span className="pn-mono pn-truncate">
+                          <span className="w-9 flex-none pr-1.5 text-right text-fg-dim">{line.line}</span>
+                          <span className={cx("min-w-0 truncate text-small", MONO)}>
                             <Marked preview={line.preview} ranges={line.ranges} />
                           </span>
                         </button>
@@ -139,6 +139,9 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
   )
 }
 
+const FIND_ROW = "flex min-h-(--control-h-sm) w-full items-center gap-1.5 bg-transparent px-3 py-1 text-left text-fg-secondary [font:inherit] hover:bg-hover"
+const ON = "data-[on]:bg-accent-soft data-[on]:text-accent-text"
+
 /** The line's preview with its matches marked; ranges are UTF-8 bytes of the preview. */
 function Marked({ preview, ranges }: { preview: string; ranges: ReadonlyArray<{ start: number; end: number }> }) {
   const bytes = new TextEncoder().encode(preview)
@@ -153,7 +156,7 @@ function Marked({ preview, ranges }: { preview: string; ranges: ReadonlyArray<{ 
   if (at < bytes.length) parts.push({ text: decode(at, bytes.length), hit: false })
   return (
     <>
-      {parts.map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : part.text))}
+      {parts.map((part, i) => (part.hit ? <mark key={i} className="rounded-tag bg-accent-soft text-accent-text">{part.text}</mark> : part.text))}
     </>
   )
 }

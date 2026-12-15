@@ -2,8 +2,8 @@
 // ("3 channels · 1 project", "Nowhere yet"); pressing it lists every channel and project, ticked where the agent is, and
 // a choice adds it there or takes it out (a full one, 8 agents, can't take more).
 import { t } from "@zorel/i18n"
-import { Menu } from "@zorel/ui"
-import { ChevronDown } from "lucide-react"
+import { Menu, cx } from "@zorel/ui"
+import { ChevronDown } from "@zorel/icons"
 import { useState } from "react"
 import { Button as AriaButton } from "react-aria-components"
 import { engine } from "../../engine"
@@ -19,6 +19,12 @@ export function placesText({ channels, projects }: Places): string {
   ].filter((p) => p !== "")
   return parts.length > 0 ? parts.join(" · ") : t("agents.nowhere")
 }
+
+/** Quiet text that opens the places; the -8px margin keeps its words on the column header's line. */
+const WHERE = cx(
+  "-ml-2 inline-flex max-w-[calc(100%+(var(--spacing)*2))] cursor-pointer items-center gap-1 rounded-item border-0 bg-transparent px-2 py-1 text-body-sm text-fg-secondary outline-none",
+  "transition-[background-color,color,transform] duration-(--dur-fast) data-[hovered]:bg-hover data-[hovered]:text-fg data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-line data-[pressed]:scale-[0.98] motion-reduce:transform-none"
+)
 
 /** A long title kept to one menu line (the menu sizes to its widest item). */
 const short = (text: string) => (text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text)
@@ -59,9 +65,9 @@ export function WhereMenu({ agent, places, channels, projects, onFailed }: {
   return (
     <Menu
       trigger={
-        <AriaButton className="ag-where" aria-label={`${t("agents.whereLabel", { name: agent.name })}: ${placesText(places)}`}>
-          <span className="ag-where-text">{placesText(places)}</span>
-          <ChevronDown size={14} aria-hidden />
+        <AriaButton className={WHERE} aria-label={`${t("agents.whereLabel", { name: agent.name })}: ${placesText(places)}`}>
+          <span className="truncate">{placesText(places)}</span>
+          <ChevronDown size={16} className="flex-none text-fg-muted" aria-hidden />
         </AriaButton>
       }
       items={items.length > 0 ? items : [{ id: "none", label: t("agents.whereNone"), disabled: true }]}

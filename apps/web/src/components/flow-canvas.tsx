@@ -1,5 +1,5 @@
 // The flow canvas (spec 036 D8): React Flow behind our own component, so a screen never imports the library and it can
-// be replaced (Konva, PixiJS or tldraw if a DOM canvas proves too slow or a whiteboard comes). Nodes are DOM, edges SVG.
+// be replaced (Konva, PixiJS or a whiteboard library if a DOM canvas proves too slow or a whiteboard comes). Nodes are DOM, edges SVG.
 //
 // Two ways to use it. The plain one hands React Flow's own node and edge shapes through (`onNodesChange`, ...). The
 // step-flow one (routines) is library-free: give `renderNode` and nodes whose `data.handles` list their connection
@@ -22,7 +22,7 @@ import {
   type OnNodesChange
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Maximize2, Minus, Plus } from "lucide-react"
+import { Maximize, Minus, Plus } from "@zorel/icons"
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
 
 export type FlowNode = Node
@@ -94,7 +94,7 @@ function Controls({ labels }: { labels: NonNullable<FlowCanvasProps["controls"]>
     <div className="zr-flow-controls">
       <button type="button" className="zr-flow-control" aria-label={labels.zoomIn} onClick={() => void flow.zoomIn({ duration: 150 })}><Plus size={16} aria-hidden /></button>
       <button type="button" className="zr-flow-control" aria-label={labels.zoomOut} onClick={() => void flow.zoomOut({ duration: 150 })}><Minus size={16} aria-hidden /></button>
-      <button type="button" className="zr-flow-control" aria-label={labels.fit} onClick={() => void flow.fitView({ duration: 200, padding: 0.2 })}><Maximize2 size={16} aria-hidden /></button>
+      <button type="button" className="zr-flow-control" aria-label={labels.fit} onClick={() => void flow.fitView({ duration: 200, padding: 0.2 })}><Maximize size={16} aria-hidden /></button>
     </div>
   )
 }

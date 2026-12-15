@@ -40,7 +40,7 @@ test("a dirty repository puts the primary button on Commit, and a commit sends i
   const changed = vi.fn()
   render(<GitTab chatId="c1" state={git()} failed={false} chat={row()} onChanged={changed} newBranch={null} onNewBranch={() => {}} />)
   const commit = screen.getByRole("button", { name: "Commit 1 file" })
-  expect(commit.className).toContain("zr-button-primary") // the first step not done holds the primary button
+  expect(commit.getAttribute("data-variant")).toBe("primary") // the first step not done holds the primary button
   expect((commit as HTMLButtonElement).disabled).toBe(true) // an empty message waits
   fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "fix a" } })
   await waitFor(() => expect((screen.getByRole("button", { name: "Commit 1 file" }) as HTMLButtonElement).disabled).toBe(false))
@@ -65,7 +65,7 @@ test("a folder that is not a repository says so", () => {
 
 test("a clean branch with commits to push has Push as its first step", () => {
   render(<GitTab chatId="c1" state={git({ files: [], ahead: 2 })} failed={false} chat={row()} onChanged={() => {}} newBranch={null} onNewBranch={() => {}} />)
-  expect(screen.getByRole("button", { name: "Push 2 commits" }).className).toContain("zr-button-primary")
+  expect(screen.getByRole("button", { name: "Push 2 commits" }).getAttribute("data-variant")).toBe("primary")
 })
 
 test("dragging over diff lines picks them and the comment goes to the message box", () => {

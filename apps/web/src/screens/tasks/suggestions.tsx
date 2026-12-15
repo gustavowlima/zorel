@@ -2,12 +2,16 @@
 // why), Hide and Start. Only on Today. A suggestion past its expiry is hidden on render; no timer.
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { Calendar } from "lucide-react"
+import { Calendar } from "@zorel/icons"
 import { LogoTile } from "../../components/logo-tile"
 import { clock } from "../agenda/format"
 import { CALENDAR_KINDS, minutesLeft, suggestionExpired } from "./rules"
-import { Group } from "./task-row"
+import { ROW_LIST } from "../row-list"
+import { Group, ROW, ROW_MAIN, RowText } from "./task-row"
 import type { Suggestion } from "./types"
+
+/** A suggestion's source, where the face would be. */
+const MARK = "inline-flex size-6.5 flex-none items-center justify-center rounded-item bg-control text-small font-semibold text-fg-muted"
 
 /** "Google Calendar · detail", then how long it stays: "disappears in 12 min" under an hour, "until 14:00" otherwise. */
 function suggestionDetail(s: Suggestion, now: number): string {
@@ -33,21 +37,18 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
   if (live.length === 0) return null
   return (
     <Group title={t("tasks.suggestions")} count={live.length} note={t("tasks.suggestionsNote")}>
-      <ul className="task-rows">
+      <ul className={ROW_LIST}>
         {live.map((s) => (
-          <li key={s.id} className="task-row" data-testid={`suggestion-${s.id}`}>
-            <span className="task-row-main task-suggest-main">
+          <li key={s.id} className={ROW} data-testid={`suggestion-${s.id}`}>
+            <span className={ROW_MAIN}>
               {CALENDAR_KINDS.has(s.kind ?? "") ? (
-                <span className="task-mark" aria-hidden><Calendar size={16} strokeWidth={1.6} /></span>
+                <span className={MARK} aria-hidden><Calendar size={16} /></span>
               ) : (
-                <LogoTile kind="connectors" name={s.connector} className="task-mark" />
+                <LogoTile kind="connectors" name={s.connector} className={MARK} />
               )}
-              <span className="task-row-text">
-                <span className="task-row-title">{s.title}</span>
-                <span className="task-row-meta">{suggestionDetail(s, now)}</span>
-              </span>
+              <RowText title={s.title} meta={suggestionDetail(s, now)} />
             </span>
-            <span className="task-row-actions">
+            <span className="flex flex-none items-center gap-1.5">
               <Button variant="ghost" size="xs" onPress={() => onHide(s.id)}>
                 {t("tasks.suggestHide")}
               </Button>
@@ -59,7 +60,7 @@ export function Suggestions({ suggestions, failed, onStart, onHide, now = Date.n
         ))}
       </ul>
       {failed && (
-        <p className="task-problem" role="alert">
+        <p className="m-0 text-small text-danger" role="alert">
           {t("tasks.suggestFailed")}
         </p>
       )}

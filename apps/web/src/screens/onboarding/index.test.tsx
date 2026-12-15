@@ -17,7 +17,7 @@ const start = async () => {
   const view = render(<MemoryRouter initialEntries={["/onboarding"]}><Routes><Route path="*" element={<><Onboarding /><Where /></>} /></Routes></MemoryRouter>)
   return view.container
 }
-const page = (c: HTMLElement) => c.querySelector<HTMLElement>(".zr-onb")!
+const page = (c: HTMLElement) => c.querySelector<HTMLElement>("[data-onboarding]")!
 const press = (c: HTMLElement, key: string) => fireEvent.keyDown(page(c), { key })
 const toStep = async (steps: number) => {
   // The footer's Continue, step after step; the words that make an agent are typed when Ask asks for them.
@@ -225,7 +225,7 @@ test("a connected Gemini row says Connected once, in its badge, and not again un
   api.models.mockResolvedValue([model, { id: "antigravity/gemini", provider: "antigravity", kind: "subscription", available: true, hint: "" }])
   await start()
   fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
-  const row = (await screen.findByText("Gemini (Antigravity)")).closest(".zr-onb-row") as HTMLElement
+  const row = (await screen.findByText("Gemini (Antigravity)")).closest("[data-row]") as HTMLElement
   expect(row.textContent?.match(/Connected|Signed in/g)).toEqual(["Connected"])
 })
 
@@ -233,6 +233,6 @@ test("the white provider tiles carry the light class, so their letter is dark in
   await start()
   fireEvent.keyDown(screen.getByLabelText("Your name"), { key: "Enter" })
   await screen.findByText("I found your AIs.")
-  expect(screen.getByText("C").classList.contains("zr-onb-tile-light")).toBe(true)
-  expect(screen.getByText("L").classList.contains("zr-onb-tile-light")).toBe(false)
+  expect(screen.getByText("C").hasAttribute("data-light")).toBe(true)
+  expect(screen.getByText("L").hasAttribute("data-light")).toBe(false)
 })

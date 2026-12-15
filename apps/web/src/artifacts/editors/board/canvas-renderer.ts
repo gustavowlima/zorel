@@ -2,9 +2,12 @@
 // viewport changes (culled by the spatial index) and a thin interactive layer for selection and cursors. Everything is
 // drawn at most once per animation frame, however many changes arrive in it.
 import type { Board, SpatialIndex } from "@zorel/board-core"
+import type { ArtifactRef } from "@zorel/client"
 import { drawOverlay, drawScene } from "./draw"
 import { type Palette, resolvePalette } from "./palette"
+import { EmbedStore, type EmbedSource } from "./embed-source"
 import { ImageStore, type ImageSource } from "./images"
+import { type BoardRoutes, createRouter } from "./routes"
 import { emptyOverlay, type FrameStats, type Overlay, type Renderer } from "./renderer"
 import { identity, type Viewport, visibleRect } from "./viewport"
 
@@ -25,11 +28,15 @@ export class CanvasRenderer implements Renderer {
   private dirty = { scene: false, top: false }
   private frame = 0
   private last: FrameStats = { lastDrawMs: 0, drawn: 0, total: 0 }
+  private readonly router = createRouter()
+  private routes: BoardRoutes | undefined
   private readonly images: ImageSource & { destroy(): void }
+  private readonly embeds: EmbedSource & { watch(refs: ReadonlyArray<ArtifactRef>): void; refresh?(ref: ArtifactRef): void; destroy(): void }
 
   /** `images` is injectable so a test can give bitmaps without a server. */
-  constructor(images?: ImageSource & { destroy(): void }) {
+  constructor(images?: ImageSource & { destroy(): void }, embeds?: EmbedSource & { watch(refs: ReadonlyArray<ArtifactRef>): void; refresh?(ref: ArtifactRef): void; destroy(): void }) {
     this.images = images ?? new ImageStore(() => this.invalidate("scene"))
+    this.embeds = embeds ?? new EmbedStore(() => this.invalidate("scene"))
   }
 
   mount(host: HTMLElement): void {
@@ -42,9 +49,15 @@ export class CanvasRenderer implements Renderer {
     this.refresh()
   }
 
-  setScene(board: Board, index: SpatialIndex): void { this.board = board; this.index = index; this.invalidate("scene") }
+  setScene(board: Board, index: SpatialIndex): void {
+    this.board = board; this.index = index
+    this.router.retain(new Set(board.elements.flatMap((e) => (e.type === "arrow" ? [e.id] : []))))
+    this.embeds.watch(board.elements.flatMap((e) => (e.type === "embed" && e.ref ? [e.ref] : [])))
+    this.invalidate("scene")
+  }
   setViewport(v: Viewport): void { this.viewport = v; this.invalidate("scene") }
   setOverlay(o: Overlay): void { this.overlay = o; this.invalidate("top") }
+  refreshEmbed(ref: ArtifactRef): void { this.embeds.refresh?.(ref) }
   stats(): FrameStats { return this.last }
 
   refresh(): void {
@@ -60,6 +73,7 @@ export class CanvasRenderer implements Renderer {
   destroy(): void {
     cancelAnimationFrame(this.frame)
     this.images.destroy()
+    this.embeds.destroy()
     this.scene.remove()
     this.top.remove()
     this.host = null
@@ -81,13 +95,16 @@ export class CanvasRenderer implements Renderer {
         const v = this.viewport
         const area = visibleRect(v, this.size.w, this.size.h)
         const ids = this.index.query({ x: area.x - MARGIN, y: area.y - MARGIN, w: area.w + MARGIN * 2, h: area.h + MARGIN * 2 })
-        const { drawn } = drawScene(ctx, this.board, ids, v, this.size, this.dpr, p, this.images)
+        const { drawn, routes } = drawScene(ctx, this.board, ids, v, this.size, this.dpr, p, this.images, this.router, this.embeds)
+        this.routes = routes
         this.last = { lastDrawMs: performance.now() - t0, drawn, total: this.board.elements.length }
+        // A harness (the browser benchmark) installs this array to collect every scene frame's CPU time; nothing keeps it otherwise.
+        ;(globalThis as { __boardPerf?: number[] }).__boardPerf?.push(this.last.lastDrawMs)
       }
     }
     if (this.dirty.top) {
       const ctx = this.top.getContext("2d")
-      if (ctx) drawOverlay(ctx, this.board, this.overlay, this.viewport, this.size, this.dpr, p)
+      if (ctx) drawOverlay(ctx, this.board, this.overlay, this.viewport, this.size, this.dpr, p, this.routes, this.router)
     }
     this.dirty = { scene: false, top: false }
   }

@@ -5,8 +5,8 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action), a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, IconButton } from "@zorel/ui"
-import { ArrowLeft, ArrowRight, Globe, Maximize2, MousePointerClick, Minimize2, Plus, RotateCw, X } from "lucide-react"
+import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
+import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
@@ -175,7 +175,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   // ---------- cards ----------
   if (showingCards) {
     return (
-      <div className={`pn-browser${full ? " pn-browser-full" : ""}`}>
+      <div className={cx("pn-browser", full && "pn-browser-full")}>
         <div className="pn-cards-grid">
           <p className="pn-muted">{t("browser.cardsHint")}</p>
           {owners.map((owner) => {
@@ -224,7 +224,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     ) : null
 
   return (
-    <div className={`pn-browser${full ? " pn-browser-full" : ""}`} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest(".pn-page") && leaveFull()}>
+    <div className={cx("pn-browser", full && "pn-browser-full")} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest(".pn-page") && leaveFull()}>
       <div className="pn-browser-tabs" role="tablist" aria-label={t("browser.title")}>
         {owners.length > 1 && (
           <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
@@ -236,7 +236,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             <button role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
               <span className="pn-truncate">{tab.title || tab.url || t("browser.newTab")}</span>
             </button>
-            <IconButton icon={X} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
+            <IconButton icon={Close} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
           </span>
         ))}
         <IconButton icon={Plus} label={t("browser.newTab")} onPress={newTab} />
@@ -244,7 +244,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
       <div className="pn-browser-bar">
         <IconButton icon={ArrowLeft} label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
         <IconButton icon={ArrowRight} label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
-        <IconButton icon={RotateCw} label={t("browser.reload")} onPress={() => send({ t: "reload" })} />
+        <IconButton icon={RotateRight} label={t("browser.reload")} onPress={() => send({ t: "reload" })} />
         <input
           className="zr-input"
           aria-label={t("browser.address")}
@@ -258,7 +258,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         <Button size="sm" onPress={() => address.trim() !== "" && send({ t: "nav", url: address.trim() })}>
           {t("browser.go")}
         </Button>
-        <IconButton icon={full ? Minimize2 : Maximize2} label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
+        <IconButton icon={full ? Collapse : Maximize} label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
       </div>
       <div className="pn-browser-body">
         {own.length === 0 ? (
@@ -297,7 +297,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             {masked && <div className="pn-masked">{t("browser.masked")}</div>}
             {act && !held && act.x !== undefined && act.y !== undefined && (
               <div className="pn-pointer" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
-                <MousePointerClick size={18} aria-hidden />
+                <Cursor size={20} aria-hidden />
                 <span className="zr-pill">{agentName(act.agentId)}</span>
               </div>
             )}

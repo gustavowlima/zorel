@@ -9,7 +9,7 @@ import { engine } from "../../engine"
 import { placeInProject } from "./data.ts"
 import { exportAgentFile, fileSlug, importAgentFile } from "./rules.ts"
 import type { Agent } from "./types.ts"
-import { refusal } from "./ui.tsx"
+import { Actions, Hint, refusal } from "./ui.tsx"
 
 /** A file bigger than this is not an agent's: the cap keeps a wrong pick from being read whole. */
 const MAX_BYTES = 1 << 20
@@ -50,8 +50,8 @@ export function useAgentImport(projectId: string | null) {
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden aria-hidden tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f) }} />
       <Dialog title={notice?.title ?? ""} isOpen={notice !== null} onClose={() => setNotice(null)}>
-        {notice?.reason && <p className="ag-hint">{notice.reason}</p>}
-        <div className="ag-actions"><Button onPress={() => setNotice(null)}>{t("common.close")}</Button></div>
+        {notice?.reason && <Hint>{notice.reason}</Hint>}
+        <Actions><Button onPress={() => setNotice(null)}>{t("common.close")}</Button></Actions>
       </Dialog>
     </>
   )

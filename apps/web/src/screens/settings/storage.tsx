@@ -4,13 +4,13 @@
 // kept as a backup). Measured on open and on demand; cleanups ask first.
 import { formatAge, formatBytes, formatPercent, t, type MessageKey } from "@zorel/i18n"
 import { Button, ConfirmDialog, ProgressMeter, Note, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Folder, MessageCircle, RefreshCw } from "lucide-react"
+import { Folder, CommentIcon, Refresh } from "@zorel/icons"
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine.ts"
 import { Failed, Loading } from "../../components/loaded"
 import { ArtifactStorageSettings } from "./artifact-storage.tsx"
-import { logFailure } from "./parts.tsx"
+import { Hint, SetStack, logFailure } from "./parts.tsx"
 import { shell } from "./shell.ts"
 import type { ImportState, StorageReport } from "./types.ts"
 
@@ -92,26 +92,26 @@ export default function Storage() {
     : t("storage.move.importHint")
 
   return (
-    <div className="zr-set-stack">
+    <SetStack>
       {failed && <Note tone="danger">{failed}</Note>}
-      <section className="zr-card zr-storage-overview">
-        <div className="zr-storage-top">
+      <section className="flex flex-col gap-3 rounded-card border border-border bg-surface px-5.5 py-5">
+        <div className="flex items-start justify-between">
           <div>
-            <div className="zr-set-hint">{t("storage.onThisComputer")}</div>
-            <div className="zr-storage-total">{formatBytes(report.total)}</div>
-            <div className="zr-set-hint">{measured}</div>
+            <Hint>{t("storage.onThisComputer")}</Hint>
+            <div className="text-display leading-display font-bold tracking-tight tabular-nums">{formatBytes(report.total)}</div>
+            <Hint>{measured}</Hint>
           </div>
-          <Button variant="secondary" size="sm" isDisabled={measuring} onPress={measure}><RefreshCw size={14} aria-hidden />{t("storage.measure")}</Button>
+          <Button variant="secondary" size="sm" isDisabled={measuring} onPress={measure}><Refresh size={16} aria-hidden />{t("storage.measure")}</Button>
         </div>
-        <div className="zr-storage-bar" role="img" aria-label={t("storage.onThisComputer")}>
-          {parts.map((p) => <span key={p.id} style={{ flexGrow: p.bytes, background: colourOf(p.id) }} />)}
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-tag" role="img" aria-label={t("storage.onThisComputer")}>
+          {parts.map((p) => <span key={p.id} className="basis-0" style={{ flexGrow: p.bytes, background: colourOf(p.id) }} />)}
         </div>
-        <ul className="zr-storage-legend">
+        <ul className="m-0 grid list-none grid-cols-2 gap-x-6 gap-y-1.5 p-0">
           {parts.map((p) => (
-            <li key={p.id}>
-              <i style={{ background: colourOf(p.id) }} aria-hidden />
-              <span>{p.id === "other" ? `${t("storage.categories.other")} · ${t("storage.otherShort")}` : t(`storage.categories.${p.id}` as MessageKey)}</span>
-              <b>{formatBytes(p.bytes)}</b>
+            <li key={p.id} className="flex items-center gap-2 text-body-xs text-fg-secondary">
+              <i className="size-2 flex-none rounded-full" style={{ background: colourOf(p.id) }} aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{p.id === "other" ? `${t("storage.categories.other")} · ${t("storage.otherShort")}` : t(`storage.categories.${p.id}` as MessageKey)}</span>
+              <b className="font-semibold text-fg">{formatBytes(p.bytes)}</b>
             </li>
           ))}
         </ul>
@@ -119,7 +119,7 @@ export default function Storage() {
       {report.projects.length > 0 && (
         <SettingsGroup title={t("storage.projects")}>
           {report.projects.map((p) => (
-            <SettingRow key={p.id} lead={p.id ? <Folder size={16} aria-hidden /> : <MessageCircle size={16} aria-hidden />} title={p.name} hint={t("storage.chatsIn", { count: p.chats })}
+            <SettingRow key={p.id} lead={p.id ? <Folder size={16} aria-hidden /> : <CommentIcon size={16} aria-hidden />} title={p.name} hint={t("storage.chatsIn", { count: p.chats })}
               control={<ShareRow share={shareOf(p.bytes, report.total)} label={p.name} note={`${formatBytes(p.bytes)} · ${formatPercent(shareOf(p.bytes, report.total))}`} />} />
           ))}
         </SettingsGroup>
@@ -129,7 +129,7 @@ export default function Storage() {
           {report.chats.map((c) => {
             const project = report.projects.find((p) => p.id === c.projectId)?.name ?? t("storage.noProject")
             return (
-              <SettingRow key={c.id} lead={<MessageCircle size={16} aria-hidden />} title={<button type="button" className="zr-link-row" onClick={() => navigate(`/chat/${c.id}`)}>{c.title}</button>}
+              <SettingRow key={c.id} lead={<CommentIcon size={16} aria-hidden />} title={<button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left font-medium [font:inherit] hover:underline" onClick={() => navigate(`/chat/${c.id}`)}>{c.title}</button>}
                 hint={`${t("storage.files", { count: c.files })} · ${t("storage.messages", { count: c.messages })}`}
                 control={<ShareRow share={c.bytes / largest} label={c.title} note={`${formatBytes(c.bytes)} · ${project}`} />} />
             )
@@ -156,14 +156,14 @@ export default function Storage() {
         onCancel={() => setCleaning(null)} onConfirm={() => cleaning && void clean(cleaning)} />
       <ConfirmDialog isOpen={confirmImport} title={t("storage.move.confirmTitle")} body={t("storage.move.confirmBody", { name: t("storage.move.import") })} action={t("storage.move.confirm")} cancel={t("common.cancel")}
         onCancel={() => setConfirmImport(false)} onConfirm={() => void importWorkspace()} />
-    </div>
+    </SetStack>
   )
 }
 
 /** A row's share as a meter with its note beside it. */
 function ShareRow({ share, label, note }: { share: number; label: string; note: string }) {
   return (
-    <div className="zr-share">
+    <div className="flex w-50 flex-col gap-1 text-right text-small text-fg-muted">
       <ProgressMeter kind="share" share={share} label={label} />
       <span>{note}</span>
     </div>

@@ -3,15 +3,16 @@
 // Hidden until there are two versions, as the web's. Below it, the agent's routines: one row each (Run now, on or off, its
 // chat) and New routine, which starts one with this agent fixed.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Section, Switch } from "@zorel/ui"
-import { Plus } from "lucide-react"
+import { Button, Dialog, EmptyState, Section, Switch, cx, buttonStyles } from "@zorel/ui"
+import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { Link } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { changedFields, VERSION_FIELDS } from "./rules.ts"
 import type { Agent, AgentVersion, Routine } from "./types.ts"
-import { refusal } from "./ui.tsx"
+import { List, Row } from "./rows.tsx"
+import { Actions, ErrorText, Hint, MONO, Tag, refusal } from "./ui.tsx"
 import type { ChatStatus } from "./data.ts"
 import { WorkSections } from "./work-sections.tsx"
 import { Loaded } from "../../components/loaded"
@@ -41,24 +42,26 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
   const toggle = (r: Routine, on: boolean) => engine.agents.setRoutineEnabled(r.id, on).catch((e: unknown) => setError(refusal(e, t("routines.runFailed"))))
 
   return (
-    <div className="ag-page" style={{ padding: 0 }}>
+    <>
       <WorkSections agent={agent} statuses={statuses} />
       <Loaded resource={versions.state} reload={versions.reload}>
         {(list) =>
           list.length < 2 ? null : (
             <Section title={t("agent.history")} note={t("agent.historyNote")}>
-              <ul className="ag-list">
+              <List>
                 {list.map((v, i) => (
-                  <li key={v.id} className="ag-row">
-                    <span className={`ag-version-n${i === 0 ? " ag-version-n-current" : ""}`}>{v.n}</span>
-                    <span className="ag-row-text">
-                      <span className="ag-row-name">{versionWhat(list, i)}</span>
-                      <span className="ag-row-line">{`${v.by === "you" ? t("agent.byYou") : names(v.by)} · ${formatAge(v.at, now)}`}</span>
-                    </span>
-                    {i === 0 ? <span className="ag-tag">{t("agent.current")}</span> : <Button variant="ghost" size="sm" onPress={() => setRestoring(v.n)}>{t("agent.restore")}</Button>}
-                  </li>
+                  <List.Item key={v.id}>
+                    <Row>
+                      <span className={cx("inline-flex size-7 flex-none items-center justify-center rounded-full bg-control text-small font-medium text-fg-secondary", (i === 0) && "bg-select text-accent-text")}>{v.n}</span>
+                      <Row.Text>
+                        <Row.Name>{versionWhat(list, i)}</Row.Name>
+                        <Row.Line>{`${v.by === "you" ? t("agent.byYou") : names(v.by)} · ${formatAge(v.at, now)}`}</Row.Line>
+                      </Row.Text>
+                      {i === 0 ? <Tag>{t("agent.current")}</Tag> : <Button variant="ghost" size="sm" onPress={() => setRestoring(v.n)}>{t("agent.restore")}</Button>}
+                    </Row>
+                  </List.Item>
                 ))}
-              </ul>
+              </List>
             </Section>
           )
         }
@@ -66,41 +69,41 @@ export function ActivityTab({ agent, statuses, onRestored, names }: { agent: Age
       <Section
         title={t("agent.routinesOf", { name: agent.name })}
         {...(mine.length > 0 ? { note: String(mine.length) } : {})}
-        action={<Link to={`/routines?agent=${agent.id}`} className="zr-button zr-button-ghost zr-size-sm"><Plus size={14} aria-hidden />{t("routines.new")}</Link>}
+        action={<Link to={`/routines?agent=${agent.id}`} className={buttonStyles({ variant: "ghost", size: "sm" })}><Plus size={16} aria-hidden />{t("routines.new")}</Link>}
       >
         {mine.length === 0 ? (
           <EmptyState compact scene="agenda" title={t("routines.none")} />
         ) : (
-          <ul className="ag-list">
+          <List>
             {mine.map((r) => (
-              <li key={r.id}>
-                <div className="ag-row">
-                  <span className="ag-row-text">
-                    <span className="ag-row-name">{r.name}</span>
-                    <span className="ag-row-line">{[r.cron ?? t("routines.onDemand"), r.nextRunAt ? formatTime(r.nextRunAt, now) : null, r.lastRunAt ? t(`routines.last.${r.lastStatus ?? "started"}`) : null].filter(Boolean).join(" · ")}</span>
-                    {r.token && <span className="ag-mono">POST /api/hooks/{r.token}</span>}
-                  </span>
-                  <div className="ag-row-tail">
-                    <Link to={`/chat/${r.chatId}`} className="zr-button zr-button-ghost zr-size-sm">{t("routines.openChat")}</Link>
+              <List.Item key={r.id}>
+                <Row>
+                  <Row.Text>
+                    <Row.Name>{r.name}</Row.Name>
+                    <Row.Line>{[r.cron ?? t("routines.onDemand"), r.nextRunAt ? formatTime(r.nextRunAt, now) : null, r.lastRunAt ? t(`routines.last.${r.lastStatus ?? "started"}`) : null].filter(Boolean).join(" · ")}</Row.Line>
+                    {r.token && <span className={MONO}>POST /api/hooks/{r.token}</span>}
+                  </Row.Text>
+                  <Row.Tail>
+                    <Link to={`/chat/${r.chatId}`} className={buttonStyles({ variant: "ghost", size: "sm" })}>{t("routines.openChat")}</Link>
                     <Button size="sm" onPress={() => run(r)}>{t("routines.runNow")}</Button>
                     <Switch isSelected={r.enabled} onChange={(on) => void toggle(r, on)}>{t("routines.enabled", { name: r.name })}</Switch>
-                  </div>
-                </div>
-              </li>
+                  </Row.Tail>
+                </Row>
+              </List.Item>
             ))}
-          </ul>
+          </List>
         )}
-        {error && <p className="ag-error" role="alert">{error}</p>}
+        {error && <ErrorText role="alert">{error}</ErrorText>}
       </Section>
       {restoring !== null && (
-        <Dialog title={t("agent.restoreTitle", { n: restoring })} isOpen onClose={() => setRestoring(null)} width={480}>
-          <p className="ag-hint">{t("agent.restoreBody")}</p>
-          <div className="ag-actions">
+        <Dialog title={t("agent.restoreTitle", { n: restoring })} isOpen onClose={() => setRestoring(null)} size="md">
+          <Hint>{t("agent.restoreBody")}</Hint>
+          <Actions>
             <Button onPress={() => setRestoring(null)}>{t("common.cancel")}</Button>
             <Button variant="primary" onPress={() => { const n = restoring; setRestoring(null); void restore(n) }}>{t("agent.restore")}</Button>
-          </div>
+          </Actions>
         </Dialog>
       )}
-    </div>
+    </>
   )
 }

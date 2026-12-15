@@ -2,7 +2,7 @@
 // calendar account. A save the calendar refuses keeps its dialog open with the calendar's own words.
 import { formatDuration, t } from "@zorel/i18n"
 import { Button, DatePicker, Dialog, Field, PillSelect } from "@zorel/ui"
-import { Calendar, Link as LinkIcon, Lock } from "lucide-react"
+import { Calendar, Link, Lock } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { refusalMessage } from "./api"
@@ -21,13 +21,13 @@ export function PeopleStack({ item }: { item: AgendaItem }) {
   const people = item.people ?? []
   if (people.length === 0) return null
   return (
-    <span className="agenda-people" aria-hidden>
+    <span className="inline-flex flex-none items-center" aria-hidden>
       {people.slice(0, 3).map((who) => (
-        <span key={who.email} className="agenda-avatar">
+        <span key={who.email} className="ml-1 inline-flex size-5 items-center justify-center rounded-full border border-surface bg-bg-control-hover text-label font-semibold first:ml-0">
           {initials(who.name ?? who.email)}
         </span>
       ))}
-      {people.length > 3 && <span className="agenda-people-more">+{people.length - 3}</span>}
+      {people.length > 3 && <span className="ml-1.5 text-small text-fg-muted">+{people.length - 3}</span>}
     </span>
   )
 }
@@ -55,23 +55,23 @@ export function MeetingDetail({ item, account, now, onEdit, onClose }: DetailPro
   })
   const link = item.link
   return (
-    <Dialog title={item.title} isOpen onClose={onClose} width={560}>
-      <p className="agenda-when">{when}</p>
+    <Dialog title={item.title} isOpen onClose={onClose} size="lg">
+      <p className="m-0 -mt-2.5 text-body-xs text-fg-muted">{when}</p>
       {link && (
-        <p className="agenda-link">
-          <LinkIcon size={16} strokeWidth={1.6} aria-hidden />
+        <p className="m-0 flex items-center gap-3">
+          <Link size={16} aria-hidden />
           <span>{link.replace(/^https?:\/\//, "")}</span>
         </p>
       )}
       {says.length > 0 && (
-        <p className="agenda-who">
+        <p className="m-0 flex items-center gap-3">
           <PeopleStack item={item} />
           <span>{says.join(", ")}</span>
         </p>
       )}
-      <div className="agenda-detail-foot">
-        <span className="agenda-source">
-          <Calendar size={14} strokeWidth={1.6} aria-hidden />
+      <div className="flex items-center gap-3 border-t border-border pt-4">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-small text-fg-muted">
+          <Calendar size={16} aria-hidden />
           {t("agenda.source", { name: account?.name ?? "" })}
         </span>
         <Button size="sm" onPress={() => onEdit(item)}>
@@ -175,7 +175,7 @@ export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
   return (
     <Dialog title={t(editing ? "agenda.editTitle" : "agenda.newTitle")} isOpen onClose={onClose}>
       <form
-        className="agenda-form"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           save()
@@ -183,8 +183,8 @@ export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
       >
         <Field label={t("agenda.fieldTitle")} value={title} onChange={setTitle} autoFocus />
         <DatePicker label={t("agenda.fieldDay")} value={form.day} onChange={(day) => setForm((f) => ({ ...f, day }))} />
-        <div className="agenda-times">
-          <div className="agenda-field">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="zr-field-label">{t("agenda.fieldStart")}</span>
             <PillSelect
               label={t("agenda.fieldStart")}
@@ -201,7 +201,7 @@ export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
               }
             />
           </div>
-          <div className="agenda-field">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="zr-field-label">{t("agenda.fieldEnd")}</span>
             <PillSelect label={t("agenda.fieldEnd")} size="filled" options={timeOptions(form.end)} value={String(form.end)} onChange={(id) => setForm((f) => ({ ...f, end: Number(id) }))} />
           </div>
@@ -209,7 +209,7 @@ export function MeetingForm({ item, slot, now, onClose, onSaved }: EditProps) {
         <Field label={t("agenda.fieldPeople")} description={t("agenda.peopleHint")} value={people} onChange={setPeople} />
         <Field label={t("agenda.fieldLink")} value={link} onChange={setLink} />
         {problem && (
-          <p className="agenda-problem" role="alert">
+          <p className="m-0 text-small text-danger" role="alert">
             {problem}
           </p>
         )}
@@ -236,28 +236,28 @@ export function ConnectDialog({ onConnect, onClose }: { onConnect: () => void; o
   return (
     <Dialog title={t("agenda.connectTitle")} isOpen onClose={onClose}>
       <p className="zr-dialog-body">{t("agenda.connectLede")}</p>
-      <ul className="agenda-accounts">
-        <li>
-          <Calendar size={16} strokeWidth={1.6} aria-hidden />
-          <span className="agenda-account-text">
+      <ul className="m-0 list-none rounded-card border border-border bg-surface p-0">
+        <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
+          <Calendar size={16} aria-hidden />
+          <span className="flex min-w-0 flex-1 flex-col">
             <strong>{t("agenda.google")}</strong>
-            <span>{t("agenda.googleHint")}</span>
+            <span className="text-small text-fg-muted">{t("agenda.googleHint")}</span>
           </span>
           <Button size="sm" onPress={() => (onClose(), onConnect())}>
             {t("agenda.connect")}
           </Button>
         </li>
-        <li>
-          <Calendar size={16} strokeWidth={1.6} aria-hidden />
-          <span className="agenda-account-text">
+        <li className="flex items-center gap-3 p-3 not-first:border-t not-first:border-border">
+          <Calendar size={16} aria-hidden />
+          <span className="flex min-w-0 flex-1 flex-col">
             <strong>{t("agenda.outlook")}</strong>
-            <span>{t("agenda.outlookHint")}</span>
+            <span className="text-small text-fg-muted">{t("agenda.outlookHint")}</span>
           </span>
-          <span className="agenda-soon">{t("agenda.soon")}</span>
+          <span className="text-small text-fg-muted">{t("agenda.soon")}</span>
         </li>
       </ul>
-      <p className="agenda-only">
-        <Lock size={14} strokeWidth={1.6} aria-hidden />
+      <p className="m-0 flex items-center gap-2 text-small text-fg-muted">
+        <Lock size={16} aria-hidden />
         {t("agenda.onlyYours")}
       </p>
       <div className="zr-dialog-actions">

@@ -2,7 +2,7 @@
 import { read, write } from "../../platform/local-store"
 import { Button, EmptyState, Segmented, Skeleton } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Plus } from "lucide-react"
+import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -11,6 +11,7 @@ import { AgendaList } from "./agenda-list"
 import { DeleteDialog, PauseToast, useRoutineActions } from "./actions"
 import { useAround, type Routine } from "./data"
 import { RoutineSheet } from "./routine-sheet"
+import { Empty, RoutinePage } from "./parts"
 import { WeekView } from "./week-view"
 
 const VIEW = "zorel.routines.list"
@@ -31,13 +32,13 @@ export function RoutinesHome() {
       <Button variant="primary" onPress={() => go("/routines/new")}><Plus size={16} aria-hidden />{t("routines.new")}</Button>
     </TopBar>
   )
-  if (state.kind === "loading") return <section className="rt-page">{header}<Skeleton rows={4} label={t("common.loading")} /></section>
+  if (state.kind === "loading") return <RoutinePage>{header}<Skeleton rows={4} label={t("common.loading")} /></RoutinePage>
   if (state.kind === "failed") {
-    return <section className="rt-page">{header}<div role="alert" className="rt-empty"><h2>{t("common.loadFailed")}</h2><p className="rt-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></div></section>
+    return <RoutinePage>{header}<Empty role="alert"><h2>{t("common.loadFailed")}</h2><p className="text-fg-muted">{t("common.loadFailedHint")}</p><Button variant="secondary" onPress={reload}>{t("common.retry")}</Button></Empty></RoutinePage>
   }
   const around = state.data
   return (
-    <section className="rt-page">
+    <RoutinePage>
       {header}
       {list ? (
         around.routines.length === 0 ? (
@@ -51,6 +52,6 @@ export function RoutinesHome() {
       <RoutineSheet around={around} routineId={sheet?.id ?? null} runId={sheet?.run} error={acts.error} onClose={() => setSheet(null)} onRun={(id) => void acts.run(id)} onToggle={(id, on) => void acts.toggle(id, on)} />
       <DeleteDialog routine={deleting} onClose={() => setDeleting(null)} onDelete={(id) => void acts.remove(id)} />
       {acts.undo && <PauseToast id={acts.undo} onUndo={(id) => { acts.dismissUndo(); void acts.toggle(id, true) }} />}
-    </section>
+    </RoutinePage>
   )
 }

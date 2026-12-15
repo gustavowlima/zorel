@@ -4,16 +4,20 @@
 // it would clash; owners join or discard an agent's copy, others read it).
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Menu, Section, SearchField } from "@zorel/ui"
-import { Folder, GitBranch, MoreHorizontal, Plus } from "lucide-react"
+import { AgentFace, Button, IconButton, Menu, Section, SearchField, cx } from "@zorel/ui"
+import { Folder, Branch, More, Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useResource } from "../../../state/resource"
 import { useAction } from "./action"
 import { type ChatContext, initials } from "./context"
 import { Choice } from "./overlays"
 import { baseOf, isAgents, matches, owns, withMember, withRole, worktreeState, type Person } from "./rules"
-import { Delta, Empty } from "./ui"
+import { Actions, Delta, Empty, Initials, MONO, PanelBody, PRESS_ROW, Rows, STATIC_ROW, Text } from "./ui"
 import { Failed, Loading } from "../../../components/loaded"
+
+const WORKTREE = "flex items-start gap-3 rounded-card border border-border bg-surface p-3"
+// The state word is never alone: its dot takes the same colour.
+const STATE_TONE: Record<string, string> = { stateReady: "text-success", stateWorking: "text-accent-text", stateConflict: "text-danger", stateIdle: "text-fg-muted" }
 
 const agentPosition = (ctx: ChatContext, id: string) => Math.max(0, ctx.agents.findIndex((a) => a.id === id))
 
@@ -35,46 +39,46 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
   const candidates = ctx.people.filter((p) => !members.some((m) => m.personId === p.id) && p.id !== ctx.me && matches(query, p.name)).slice(0, 6)
   const projectName = (id: string | null) => ctx.projects.find((p) => p.id === id)?.name
   return (
-    <div className="pn-column pn-pad">
-      <div className="pn-head-line">
-        <h2 className="pn-title">{t("channel.panel.title")}</h2>
-        <span className="pn-muted">
+    <PanelBody>
+      <div className="flex items-baseline gap-2">
+        <h2 className="m-0 text-lead font-semibold">{t("channel.panel.title")}</h2>
+        <Text as="span">
           {t("channel.panel.people", { count: members.length })} · {t("channel.panel.agents", { count: agents.length })}
-        </span>
+        </Text>
       </div>
       {owner && (
         <Section title={t("channel.panel.addPerson")}>
           <SearchField fill label={t("channel.searchPeople")} value={query} onChange={setQuery} />
-          <p className="pn-muted">{t("channel.panel.addHint")}</p>
+          <Text>{t("channel.panel.addHint")}</Text>
           {candidates.length > 0 && (
-            <ul className="pn-rows">
+            <Rows>
               {candidates.map((p) => (
                 <li key={p.id}>
-                  <button className="pn-row" onClick={() => void set(withMember(members, p.id, true))}>
-                    <span className="pn-avatar">{initials(p.name)}</span>
-                    <span className="pn-grow pn-truncate">{p.name}</span>
-                    <Plus size={14} aria-hidden />
+                  <button className={PRESS_ROW} onClick={() => void set(withMember(members, p.id, true))}>
+                    <Initials>{initials(p.name)}</Initials>
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <Plus size={16} aria-hidden />
                   </button>
                 </li>
               ))}
-            </ul>
+            </Rows>
           )}
         </Section>
       )}
       <Section title={t("channel.panel.peopleHeading")}>
-        <ul className="pn-rows">
+        <Rows>
           {members.map((m) => {
             const mine = m.personId === ctx.me
             const name = mine ? t("channel.panel.you") : nameOf(m.personId)
             return (
-              <li key={m.personId} className="pn-row-static">
-                <span className="pn-avatar">{initials(nameOf(m.personId))}</span>
-                <span className="pn-grow pn-truncate">{name}</span>
-                <span className="pn-muted">{m.role === "owner" ? t("channel.panel.owner") : t("channel.panel.member")}</span>
-                <span className="pn-slot">
+              <li key={m.personId} className={STATIC_ROW}>
+                <Initials>{initials(nameOf(m.personId))}</Initials>
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <Text as="span">{m.role === "owner" ? t("channel.panel.owner") : t("channel.panel.member")}</Text>
+                <span className="flex w-8 justify-end">
                   {owner && !mine && (
                     <Menu
-                      trigger={<IconButton icon={MoreHorizontal} label={t("channel.panel.more", { name })} />}
+                      trigger={<IconButton icon={More} label={t("channel.panel.more", { name })} />}
                       items={[
                         { id: "role", label: m.role === "owner" ? t("channel.panel.makeMember") : t("channel.panel.makeOwner") },
                         { id: "remove", label: t("channel.panel.remove"), danger: true }
@@ -93,19 +97,19 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
               </li>
             )
           })}
-        </ul>
+        </Rows>
       </Section>
       <Section title={t("channel.panel.agentsHeading")}>
-        <ul className="pn-rows">
+        <Rows>
           {agents.map((a) => (
-            <li key={a.id} className="pn-row-static">
+            <li key={a.id} className={STATIC_ROW}>
               <AgentFace name={a.name} color={a.color} position={agentPosition(ctx, a.id)} size={24} />
-              <span className="pn-grow pn-truncate">{a.name}</span>
+              <span className="min-w-0 flex-1 truncate">{a.name}</span>
             </li>
           ))}
-        </ul>
+        </Rows>
       </Section>
-      <p className="pn-muted">{t("channel.panel.note")}</p>
+      <Text>{t("channel.panel.note")}</Text>
       {ctx.me && !owner && members.some((m) => m.personId === ctx.me) && (
         // A member leaves: the list minus only themself, the one change the engine lets them make.
         <Button variant="danger" size="sm" onPress={() => void set(members.filter((m) => m.personId !== ctx.me))}>
@@ -113,11 +117,11 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
         </Button>
       )}
       {action.error && (
-        <p role="alert" className="pn-error">
+        <Text tone="error" role="alert">
           {action.error}
-        </p>
+        </Text>
       )}
-    </div>
+    </PanelBody>
   )
 }
 
@@ -161,19 +165,19 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
   const ready = worktrees.filter((w) => isAgents(w) && worktreeState(w, working(w.agentId)) === "stateReady").length
   if (worktrees.length === 0) return <Empty title={t("worktrees.empty")} hint={t("worktrees.emptyHint")} />
   return (
-    <div className="pn-column pn-pad">
-      <p className="pn-muted">
+    <PanelBody>
+      <Text>
         {t("worktrees.summary", { count: worktrees.length })}
         {ready > 0 && ` · ${t("worktrees.ready", { count: ready })}`}
-      </p>
-      <ul className="pn-rows pn-cards">
-        <li className="pn-worktree">
-          <span className="pn-icon-box">
+      </Text>
+      <Rows cards>
+        <li className={WORKTREE}>
+          <span className="inline-flex size-7 flex-none items-center justify-center rounded-row bg-control">
             <Folder size={16} aria-hidden />
           </span>
-          <div className="pn-grow">
-            <div className="pn-mono">{base}</div>
-            <div className="pn-muted">{t("worktrees.channelOwn")}</div>
+          <div className="min-w-0 flex-1">
+            <div className={cx("text-small", MONO)}>{base}</div>
+            <Text as="div">{t("worktrees.channelOwn")}</Text>
           </div>
         </li>
         {worktrees.map((w) => {
@@ -183,18 +187,18 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
           const line = [name, t("worktrees.fromBase", { base: baseName }), w.ahead > 0 ? t("worktrees.ahead", { count: w.ahead }) : null, w.behind > 0 ? t("worktrees.behind", { count: w.behind }) : null].filter(Boolean)
           const agent = w.agentId
           return (
-            <li key={w.path} className="pn-worktree">
-              {agent ? <AgentFace name={name} color={ctx.agents.find((a) => a.id === agent)?.color} position={agentPosition(ctx, agent)} size={28} /> : <GitBranch size={16} aria-hidden />}
-              <div className="pn-grow pn-stack-tight">
-                <div className="pn-mono pn-truncate">{w.branch}</div>
-                <div className="pn-muted">{line.join(" · ")}</div>
-                <div className="pn-line-flex">
-                  <span className={`pn-state pn-${state}`}>{t(`worktrees.${state}`, { base: baseName })}</span>
+            <li key={w.path} className={WORKTREE}>
+              {agent ? <AgentFace name={name} color={ctx.agents.find((a) => a.id === agent)?.color} position={agentPosition(ctx, agent)} size={28} /> : <Branch size={16} aria-hidden />}
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className={cx("min-w-0 truncate text-small", MONO)}>{w.branch}</div>
+                <Text as="div">{line.join(" · ")}</Text>
+                <div className="flex flex-wrap items-center gap-2 text-small">
+                  <span className={cx("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current before:content-['']", STATE_TONE[state])}>{t(`worktrees.${state}`, { base: baseName })}</span>
                   <Delta added={w.added} removed={w.removed} />
-                  <span className="pn-muted">· {t("worktrees.files", { count: w.files })}</span>
+                  <Text as="span">· {t("worktrees.files", { count: w.files })}</Text>
                 </div>
                 {agent && (
-                  <div className="pn-actions pn-start">
+                  <Actions start>
                     <Button size="sm" onPress={() => onViewChanges(agent)}>
                       {t("worktrees.viewChanges")}
                     </Button>
@@ -209,7 +213,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
                       </Button>
                     )}
                     <Menu
-                      trigger={<IconButton icon={MoreHorizontal} label={t("common.more")} />}
+                      trigger={<IconButton icon={More} label={t("common.more")} />}
                       items={[
                         { id: "terminal", label: t("worktrees.openTerminal") },
                         { id: "pr", label: t("git.openPr") },
@@ -224,23 +228,23 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
                         else if (id === "discard") setDiscard(agent)
                       }}
                     />
-                  </div>
+                  </Actions>
                 )}
               </div>
             </li>
           )
         })}
-      </ul>
-      <p className="pn-muted">{t("worktrees.ownerNote")}</p>
-      <div className="pn-actions pn-start">
+      </Rows>
+      <Text>{t("worktrees.ownerNote")}</Text>
+      <Actions start>
         <Button size="sm" variant="ghost" onPress={onNewWorktree}>
-          <Plus size={14} aria-hidden /> {t("worktrees.new")}
+          <Plus size={16} aria-hidden /> {t("worktrees.new")}
         </Button>
-      </div>
+      </Actions>
       {action.error && (
-        <p role="alert" className="pn-error">
+        <Text tone="error" role="alert">
           {action.error}
-        </p>
+        </Text>
       )}
       {discard && (
         <Choice
@@ -253,7 +257,7 @@ export function WorktreesTab({ chatId, ctx, gitBase, workingAgentId, onViewChang
           ]}
         />
       )}
-    </div>
+    </PanelBody>
   )
 }
 

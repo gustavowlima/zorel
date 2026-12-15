@@ -6,11 +6,12 @@ import type { ViewerSource } from "../../components/viewers"
 import { engine } from "../../engine"
 import { artifactBytes } from "./bytes"
 
-const EXTENSION: Readonly<Record<string, string>> = { image: "png", pdf: "pdf", html: "html", document: "md", sheet: "csv", board: "json" }
+const EXTENSION: Readonly<Record<string, string>> = { image: "png", pdf: "pdf", html: "html", document: "md", sheet: "csv", board: "json", table: "json" }
 
 export const viewerName = (a: Pick<ArtifactMeta, "title" | "kind">) => (kindOfFile(a.title).kind !== "unsupported" || !EXTENSION[a.kind] ? a.title : `${a.title}.${EXTENSION[a.kind]}`)
 
-export function useSource(a: ArtifactMeta, version: number): ViewerSource {
+/** `fill`: rewrites a text version before it is shown (a document's live fields resolved against that version). */
+export function useSource(a: ArtifactMeta, version: number, fill?: (text: string) => string): ViewerSource {
   return useMemo(() => {
     const name = viewerName(a)
     return {
@@ -19,7 +20,10 @@ export function useSource(a: ArtifactMeta, version: number): ViewerSource {
       mime: kindOfFile(name).rule.mime,
       bytes: () => artifactBytes(a.id, version),
       sheet: () => engine.artifacts.sheet(a.id, version),
-      text: async () => new TextDecoder().decode(await artifactBytes(a.id, version))
+      text: async () => {
+        const text = new TextDecoder().decode(await artifactBytes(a.id, version))
+        return fill ? fill(text) : text
+      }
     }
-  }, [a.id, a.title, a.kind, version])
+  }, [a.id, a.title, a.kind, version, fill])
 }

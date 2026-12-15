@@ -4,6 +4,7 @@
 // readout (a guide, a dot on every line and a tooltip), which the pointer moves too. The readout glides between columns and
 // fades by transform and opacity only, and not at all under reduced motion. Ported from the GPUI client's ui/chart.rs.
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { cx } from "../cx.ts"
 import { columnX, keyColumn, linePath, monotonePath, nearestColumn, ticks, valueBetween, type Point } from "./chart-rules.ts"
 
 export interface ChartSeries {
@@ -32,9 +33,12 @@ export interface ChartProps {
   total?: string
   /** Straight segments instead of curves (a limit's history, where a reset is a drop). */
   straight?: boolean
+  className?: string
 }
 
 /** The tooltip's width: fixed, so it can glide beside the guide and swap sides without jumping. */
+const FADE = "transition-[transform,opacity] duration-220 ease-out motion-reduce:transition-none"
+const DOT = cx("zr-chart-dot pointer-events-none absolute -top-1 -left-1 size-2 rounded-full border-2 border-surface", FADE)
 const TIP_W = 168
 const TIP_GAP = 12
 /** px per character of the axis labels' type, plus a margin: the axis never measures text, it estimates. */
@@ -53,7 +57,7 @@ export function tipAt(s: ChartSeries, i: number, show: (v: number) => string): s
   return s.tips?.[i] ?? show(s.values[i] ?? 0)
 }
 
-export function Chart({ label, labels, series, top, show, mark, total, straight = false }: ChartProps) {
+export function Chart({ label, labels, series, top, show, mark, total, straight = false, className }: ChartProps) {
   const columns = labels.length
   const last = Math.max(columns - 1, 0)
   const safeTop = top > 0 ? top : 1
@@ -121,16 +125,16 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
   const sum = tip === undefined ? 0 : series.reduce((acc, s) => acc + (s.values[tip] ?? 0), 0)
 
   return (
-    <div className="zr-chart">
-      <div className="zr-chart-main">
+    <div className={cx("zr-chart flex h-full min-h-0 flex-col gap-2.5 text-small leading-small", className)}>
+      <div className="zr-chart-main flex min-h-0 flex-1">
         {axisWidth > 0 && (
-          <div className="zr-chart-yaxis" style={{ width: axisWidth }} aria-hidden>
+          <div className="zr-chart-yaxis flex flex-none flex-col justify-between pr-2 text-right tabular-nums text-fg-dim" style={{ width: axisWidth }} aria-hidden>
             {[1, 0.5, 0].map((t) => <span key={t}>{show(safeTop * t)}</span>)}
           </div>
         )}
         <div
           ref={plotRef}
-          className="zr-chart-plot"
+          className="zr-chart-plot relative h-full min-w-0 flex-1 touch-none rounded-tag outline-none"
           role="slider"
           tabIndex={0}
           aria-label={label}
@@ -146,8 +150,8 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
           onPointerLeave={() => setHovered(null)}
         >
           {w > 0 && h > 0 && (
-            <svg className="zr-chart-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
-              {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid" x1={0} x2={w} y1={t * h} y2={t * h} />)}
+            <svg className="zr-chart-svg absolute inset-0 overflow-visible" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+              {[0, 0.5, 1].map((t) => <line key={t} className="zr-chart-grid stroke-border stroke-1 [stroke-dasharray:4_4]" x1={0} x2={w} y1={t * h} y2={t * h} />)}
               {series.map((s) => {
                 const pts = points(s.values)
                 if (pts.length === 0) return null
@@ -165,45 +169,45 @@ export function Chart({ label, labels, series, top, show, mark, total, straight 
           )}
           {w > 0 && columns > 0 && (
             <>
-              <span className="zr-chart-guide" style={{ transform: `translateX(${guideX}px)`, opacity: presence * 0.6 }} aria-hidden />
+              <span className={cx("zr-chart-guide pointer-events-none absolute inset-y-0 left-0 w-0 border-l border-dashed border-border-strong", FADE)} style={{ transform: `translateX(${guideX}px)`, opacity: presence * 0.6 }} aria-hidden />
               {series.map((s) => (
                 <span key={`rest-${s.name}`}>
-                  <span className="zr-chart-dot zr-chart-dot-halo" style={{ transform: `translate(${x(last)}px, ${y(s.values[last] ?? 0)}px)`, opacity: 1 - presence, background: s.color }} aria-hidden />
-                  <span className="zr-chart-dot" style={{ transform: `translate(${guideX}px, ${y(valueBetween(s.values, columns > 1 ? (guideX / w) * last : 0))}px)`, opacity: presence, background: s.color }} aria-hidden />
+                  <span className={cx(DOT, "zr-chart-dot-halo -top-2 -left-2 size-4 border-4 bg-clip-padding")} style={{ transform: `translate(${x(last)}px, ${y(s.values[last] ?? 0)}px)`, opacity: 1 - presence, background: s.color }} aria-hidden />
+                  <span className={DOT} style={{ transform: `translate(${guideX}px, ${y(valueBetween(s.values, columns > 1 ? (guideX / w) * last : 0))}px)`, opacity: presence, background: s.color }} aria-hidden />
                 </span>
               ))}
             </>
           )}
           {w > 0 && tip !== undefined && (
-            <div className="zr-chart-tip" style={{ width: TIP_W, transform: `translateX(${tipLeft}px)`, opacity: presence }} aria-hidden>
-              <span className="zr-chart-tip-head">{labels[tip]}</span>
+            <div className={cx("zr-chart-tip pointer-events-none absolute top-2 left-0 flex flex-col gap-1.5 rounded-card border border-border-strong bg-float px-3 py-2.5 tabular-nums shadow-float", FADE)} style={{ width: TIP_W, transform: `translateX(${tipLeft}px)`, opacity: presence }} aria-hidden>
+              <span className="zr-chart-tip-head text-fg-muted">{labels[tip]}</span>
               {series.map((s) => (
-                <span key={s.name} className="zr-chart-tip-row">
-                  <i style={{ background: s.color }} />
-                  <span className="zr-chart-tip-name">{s.name}</span>
-                  <b>{tipAt(s, tip, show)}</b>
+                <span key={s.name} className="zr-chart-tip-row flex items-center gap-2">
+                  <i className="size-2 flex-none rounded-full" style={{ background: s.color }} />
+                  <span className="zr-chart-tip-name min-w-0 flex-1 truncate text-fg-secondary">{s.name}</span>
+                  <b className="flex-none font-medium">{tipAt(s, tip, show)}</b>
                 </span>
               ))}
               {total !== undefined && series.length > 1 && (
-                <span className="zr-chart-tip-total">
-                  <span>{total}</span>
-                  <b>{show(sum)}</b>
+                <span className="zr-chart-tip-total flex border-t border-border pt-1.5 text-fg-muted">
+                  <span className="flex-1">{total}</span>
+                  <b className="flex-none font-semibold text-fg">{show(sum)}</b>
                 </span>
               )}
             </div>
           )}
         </div>
       </div>
-      <div className="zr-chart-xaxis" style={{ marginLeft: axisWidth }} aria-hidden>
+      <div className="zr-chart-xaxis relative h-5.5 flex-none" style={{ marginLeft: axisWidth }} aria-hidden>
         {shownTicks.map((i) => {
           const strong = live === i || mark === i
           const left = Math.min(Math.max(x(i) - label_w / 2, 0), Math.max(w - label_w, 0))
-          return <span key={i} className={strong ? "zr-chart-tick zr-chart-tick-strong" : "zr-chart-tick"} style={{ width: label_w, transform: `translateX(${left}px)` }}>{labels[i]}</span>
+          return <span key={i} className={cx("zr-chart-tick absolute top-0 left-0 whitespace-nowrap text-center text-fg-dim", strong && "zr-chart-tick-strong font-medium text-fg")} style={{ width: label_w, transform: `translateX(${left}px)` }}>{labels[i]}</span>
         })}
       </div>
       {series.length > 1 && (
-        <ul className="zr-chart-legend" style={{ marginLeft: axisWidth }}>
-          {series.map((s) => <li key={s.name}><i style={{ background: s.color }} />{s.name}</li>)}
+        <ul className="zr-chart-legend m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-fg-secondary" style={{ marginLeft: axisWidth }}>
+          {series.map((s) => <li key={s.name} className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: s.color }} />{s.name}</li>)}
         </ul>
       )}
     </div>

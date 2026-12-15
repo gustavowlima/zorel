@@ -3,10 +3,11 @@
 // message) show under the row.
 import { t } from "@zorel/i18n"
 import { Button, ConfirmDialog } from "@zorel/ui"
-import { GitBranch } from "lucide-react"
+import { Branch } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
 import { type Copy } from "./model/copies"
+import { RowCard } from "./rows/parts"
 
 function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {
   const [busy, setBusy] = useState(false)
@@ -25,17 +26,17 @@ function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {
     )
   }
   return (
-    <div className="chat-copy">
-      <div className="chat-copy-line">
-        <GitBranch size={16} strokeWidth={1.6} className="chat-tone-muted" aria-hidden />
-        <div className="chat-copy-text">
+    <RowCard surface className="flex flex-col gap-1.5 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Branch size={16} className="text-fg-muted" aria-hidden />
+        <div className="flex min-w-0 flex-1 flex-col">
           <span>{t("copies.line", { agent: copy.name })}</span>
-          <code className="chat-small chat-tone-muted">{copy.branch}</code>
+          <code className="text-small leading-small text-fg-muted">{copy.branch}</code>
         </div>
         <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => setAsking(true)}>{t("copies.discard")}</Button>
         <Button variant="primary" size="sm" isDisabled={busy} onPress={() => run(() => engine.panels.joinWorktree(chatId, copy.agentId))}>{t("copies.merge")}</Button>
       </div>
-      {error ? <p className="chat-tone-danger" role="alert">{error}</p> : null}
+      {error ? <p className="m-0 text-danger" role="alert">{error}</p> : null}
       <ConfirmDialog
         title={t("copies.discardTitle", { agent: copy.name })}
         body={t("copies.discardBody")}
@@ -45,14 +46,14 @@ function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {
         onCancel={() => setAsking(false)}
         onConfirm={() => (setAsking(false), run(() => engine.panels.discardWorktree(chatId, copy.agentId)))}
       />
-    </div>
+    </RowCard>
   )
 }
 
 export function Copies({ chatId, copies }: { chatId: string; copies: ReadonlyArray<Copy> }) {
   if (copies.length === 0) return null
   return (
-    <div className="chat-copies">
+    <div className="mb-2 flex flex-col gap-2">
       {copies.map((copy) => <CopyRow key={copy.agentId} chatId={chatId} copy={copy} />)}
     </div>
   )

@@ -3,21 +3,25 @@
 // the top bar; the toolbar has two filters (working now, waiting on you). A row opens the agent's page; on hover Watch takes you to the chat
 // it works in, and ⋯ archives, restores, exports or deletes it (never the last one: every chat needs an agent).
 import { t } from "@zorel/i18n"
-import { EmptyState, Page, SearchField, Segmented } from "@zorel/ui"
+import { EmptyState, Page, SearchField, Segmented, cx } from "@zorel/ui"
 import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { useResource } from "../../state/resource"
 import { AgentRow, statusOf } from "./agent-row.tsx"
+import { Table } from "./table.tsx"
 import { useModelCatalog, useStatuses } from "./data.ts"
 import { NewAgentMenu } from "./new-agent-menu.tsx"
 import { isTeammate, matchesQuery, placesOf } from "./rules.ts"
 import { TeamsSection } from "./teams-section.tsx"
 import { WhereMenu } from "./where-menu.tsx"
 import type { Agent } from "./types.ts"
-import { Confirm, refusal } from "./ui.tsx"
+import { Confirm, ErrorText, Lead, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
 import { TopBar } from "../../shell/top-bar"
+
+/** A filter on the table: a pill that is pressed while on. */
+const FILTER = cx("inline-flex h-(--control-h) flex-none cursor-default items-center gap-2 rounded-control border border-border bg-transparent px-3.5 text-body-sm whitespace-nowrap text-fg-secondary", "transition-colors duration-(--dur-fast) ease-out hover:border-border-strong aria-pressed:border-select-line aria-pressed:bg-select aria-pressed:text-fg")
 
 type Tab = "agents" | "teams" | "archived"
 type Filter = "working" | "waiting"
@@ -47,12 +51,12 @@ export function AgentsList() {
   }
 
   return (
-    <Page className="ag-page">
+    <Page className="@container gap-2.5!">
       <TopBar title={t("agents.title")}>
         {params.get("tab") !== "teams" && <SearchField size="sm" label={t("agents.search")} value={query} onChange={setQuery} />}
         <NewAgentMenu project={null} style="primary" />
       </TopBar>
-      {error && <p className="ag-error" role="alert">{error}</p>}
+      {error && <ErrorText role="alert">{error}</ErrorText>}
       <Loaded resource={agents.state} reload={agents.reload}>
         {(all) => {
           const team = all.filter(isTeammate)
@@ -79,21 +83,21 @@ export function AgentsList() {
           )
           const listed = team.filter(passes)
           const table = (rows: React.ReactNode) => (
-            <div className="ag-table" role="table" aria-label={t("agents.title")}>
-              <div className="ag-row ag-thead" role="row">
-                <span role="columnheader">{t("agents.colAgent")}</span>
-                <span role="columnheader" className="ag-hide-s">{t("agents.colRole")}</span>
-                <span role="columnheader" className="ag-hide-s">{t("agents.colWhere")}</span>
-                <span role="columnheader" className="ag-hide-m">{t("agents.colModel")}</span>
-                <span role="columnheader">{t("agents.colNow")}</span>
-                <span role="columnheader" aria-hidden />
-              </div>
+            <Table columns="agents" label={t("agents.title")}>
+              <Table.Head>
+                <Table.Col>{t("agents.colAgent")}</Table.Col>
+                <Table.Col hide="s">{t("agents.colRole")}</Table.Col>
+                <Table.Col hide="s">{t("agents.colWhere")}</Table.Col>
+                <Table.Col hide="m">{t("agents.colModel")}</Table.Col>
+                <Table.Col>{t("agents.colNow")}</Table.Col>
+                <Table.Col aria-hidden />
+              </Table.Head>
               {rows}
-            </div>
+            </Table>
           )
           return (
             <>
-              <div className="ag-tabs-row">
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
                 <Segmented role="tabs" label={t("agents.tabsLabel")} value={tab} onChange={pick}
                   options={[
                     { id: "agents", label: t("agents.title"), count: team.length },
@@ -102,11 +106,11 @@ export function AgentsList() {
                   ]}
                 />
                 {tab === "agents" && (
-                  <div className="ag-toolbar">
+                  <div className="ml-auto flex items-center gap-2">
                     {(["working", "waiting"] as const).map((f) => (
-                      <button key={f} type="button" className="ag-filter" aria-pressed={filter === f} onClick={() => setFilter(filter === f ? null : f)}>
+                      <button key={f} type="button" className={FILTER} aria-pressed={filter === f} onClick={() => setFilter(filter === f ? null : f)}>
                         {f === "working" ? t("agents.workingNow") : t("agents.waitingYou")}
-                        <span className="mem-count">{count(f)}</span>
+                        <span className="text-label text-fg-dim tabular-nums">{count(f)}</span>
                       </button>
                     ))}
                   </div>
@@ -116,13 +120,13 @@ export function AgentsList() {
                 team.length === 0 ? (
                   <div id="agents-empty"><EmptyState scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} action={<NewAgentMenu project={null} style="primary" />} /></div>
                 ) : listed.length === 0 ? (
-                  <p className="ag-lead">{filter ? t(filter === "working" ? "agents.noWork" : "agents.noWaiting") : t("agents.noMatch")}</p>
+                  <Lead>{filter ? t(filter === "working" ? "agents.noWork" : "agents.noWaiting") : t("agents.noMatch")}</Lead>
                 ) : table(listed.map(row))
               )}
               {tab === "teams" && <TeamsSection teams={teamList} agents={all} projects={projectList} onChanged={teams.reload} />}
               {tab === "archived" && (
                 <>
-                  <p className="ag-lead">{t("agents.archivedHint")}</p>
+                  <Lead>{t("agents.archivedHint")}</Lead>
                   {table(archived.filter((a) => matchesQuery(a, q)).map(row))}
                 </>
               )}

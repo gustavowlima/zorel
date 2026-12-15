@@ -2,8 +2,9 @@
 // ids, so an insert above does not move anyone) and turns the others' into rectangles to draw. An agent shows the range it
 // is writing in `working.target` ("Sheet1!B2:D40", A1 text), which is also a rectangle.
 import { findTab, parseA1Range } from "@zorel/sheet-core"
-import { useEffect, useMemo, useState } from "react"
-import type { LiveRoom, Presence } from "../../shell/types"
+import { useMemo } from "react"
+import type { LiveRoom } from "../../shell/types"
+import { useAwarenessTick, usePublishPresence } from "../awareness-hooks"
 import type { Rect } from "./model"
 import type { Sheet } from "./use-sheet"
 
@@ -23,26 +24,12 @@ interface Where { readonly tab: string; readonly from: CellRef; readonly to: Cel
 const isWhere = (v: unknown): v is Where => typeof v === "object" && v !== null && "tab" in v && "from" in v && "to" in v
 
 /** Puts the local cursor in the awareness while the editor is open; removes it on the way out. */
-export function usePublishPresence(room: LiveRoom | null, sheet: Sheet | null) {
+export function usePublishSheetPresence(room: LiveRoom | null, sheet: Sheet | null) {
   const { tab, rect } = sheet ?? {}
-  useEffect(() => {
-    if (!room || !tab || !rect) return
-    const mine = room.awareness.states().get(room.doc.clientID)
-    if (!mine) return // the shell sets the identity when it joins; without one there is nothing to show
-    const [from, to] = [{ row: tab.rows[rect.r1], col: tab.cols[rect.c1] }, { row: tab.rows[rect.r2], col: tab.cols[rect.c2] }]
-    if (!from.row || !from.col || !to.row || !to.col) return
-    room.awareness.setLocal({ ...mine, cursor: { tab: tab.id, from, to: from }, selection: { tab: tab.id, from, to } })
-  }, [room, tab, rect?.r1, rect?.c1, rect?.r2, rect?.c2]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(
-    () => () => {
-      const mine = room?.awareness.states().get(room.doc.clientID)
-      if (room && mine) {
-        const { cursor: _cursor, selection: _selection, ...rest } = mine
-        room.awareness.setLocal(rest as Presence)
-      }
-    },
-    [room]
-  )
+  const at = (r: number, c: number) => ({ row: tab?.rows[r], col: tab?.cols[c] })
+  const [from, to] = rect ? [at(rect.r1, rect.c1), at(rect.r2, rect.c2)] : []
+  const ok = tab && from?.row && from.col && to?.row && to.col
+  usePublishPresence(room, ok ? { cursor: { tab: tab.id, from, to: from }, selection: { tab: tab.id, from, to } } : null)
 }
 
 const rectOfWhere = (tab: NonNullable<Sheet["tab"]>, w: Where): Rect | null => {
@@ -53,8 +40,7 @@ const rectOfWhere = (tab: NonNullable<Sheet["tab"]>, w: Where): Rect | null => {
 
 /** The others' cursors and agent work on the active tab. */
 export function useRemote(room: LiveRoom | null, sheet: Sheet | null): Remote[] {
-  const [tick, setTick] = useState(0)
-  useEffect(() => room?.awareness.onChange(() => setTick((n) => n + 1)), [room])
+  const tick = useAwarenessTick(room)
   const tab = sheet?.tab
   const revision = sheet?.model.revision
   return useMemo(() => {

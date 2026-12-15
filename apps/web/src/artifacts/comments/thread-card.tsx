@@ -1,0 +1,161 @@
+// One thread: who said what and when (replies under the first comment), the text it is about, resolve or reopen, "go to" and a
+// reply box. Edit and delete belong to the comment's own author only; resolve to an editor, or to the thread's author.
+import { type Comment, type Thread } from "@zorel/client"
+import { formatAge } from "@zorel/i18n"
+import { AgentFace, Button, ConfirmDialog, IconButton, Menu, PersonAvatar, Tooltip } from "@zorel/ui"
+import { t } from "@zorel/i18n"
+import { Check, Locate, More, Pencil, RotateLeft, Trash } from "@zorel/icons"
+import { useState } from "react"
+import type { Who } from "../shell/use-who"
+import { anchorUi } from "./anchor-ui"
+import { Composer } from "./composer"
+import { MentionBody } from "./mention-body"
+import type { MentionTarget } from "./mention-targets"
+import { m } from "./messages"
+import { Quote } from "./quote"
+import type { CommentsHost } from "./use-comments"
+
+interface Props {
+  thread: Thread
+  host: CommentsHost
+  find: (kind: "person" | "agent", id: string) => Who
+  targets: readonly MentionTarget[]
+  onShare?: (() => void) | undefined
+}
+
+const ACTIONS = [
+  { id: "edit", label: () => m("edit"), icon: Pencil },
+  { id: "delete", label: () => m("delete"), icon: Trash, danger: true }
+] as const
+
+function Author({ comment, host, find }: { comment: Comment; host: CommentsHost; find: Props["find"] }) {
+  const who = find(comment.author.kind, comment.author.id)
+  const mine = comment.author.kind === host.me.kind && comment.author.id === host.me.id
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      {comment.author.kind === "agent" ? <AgentFace name={who.name} color={who.color} size={24} /> : <PersonAvatar name={who.name} color={who.color} size={24} />}
+      <span className="truncate text-small font-semibold">{mine ? m("youLabel") : who.name}</span>
+    </span>
+  )
+}
+
+export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Comment | null>(null)
+  const [replying, setReplying] = useState(false)
+  const ui = anchorUi(thread.anchor.kind)
+  const orphan = host.isOrphan(thread)
+  const quote = ui?.quote(thread.anchor, host.editor())
+  const hidden = orphan ? undefined : host.editor()?.hidden?.(thread)
+  const pending = host.snapshot.pending.has(thread.id)
+  const isMine = (c: Comment) => c.author.kind === host.me.kind && c.author.id === host.me.id
+  const mayResolve = host.canResolveAny || (host.canComment && thread.author.kind === host.me.kind && thread.author.id === host.me.id)
+  const active = host.active === thread.id
+
+  return (
+    <article
+      id={`cm-thread-${thread.id}`}
+      className="group/thread flex flex-col gap-2 rounded-block border border-border bg-field p-3 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"
+      data-status={thread.status}
+      data-active={active || undefined}
+      data-orphan={orphan || undefined}
+      data-pending={pending || undefined}
+      aria-label={quote ? `${ui?.label() ?? ""} ${quote}` : ui?.label()}
+      onClick={() => host.setActive(thread.id)}
+    >
+      {orphan ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="self-start rounded-tag bg-warning-soft px-2 text-label leading-label text-warning">{m("orphaned")}</span>
+          {quote && <Quote tone="warning">{m("orphanedQuote", { quote })}</Quote>}
+        </div>
+      ) : (
+        quote && (
+          <Quote as="button" type="button" onClick={() => host.goTo(thread)} aria-label={m("goTo")}>
+            {quote}
+          </Quote>
+        )
+      )}
+      {hidden && (
+        <div className="flex items-center gap-2 text-label leading-label text-fg-muted" role="note">
+          <span>{m("hiddenByFilter")}</span>
+          {hidden.reveal && <Button variant="ghost" size="sm" onPress={() => { hidden.reveal?.(); setTimeout(() => host.goTo(thread), 80) /* the view redraws first */ }}>{m("clearFilter")}</Button>}
+        </div>
+      )}
+      <ul className="m-0 flex list-none flex-col gap-3 p-0 group-data-[status=resolved]/thread:opacity-70 group-data-[pending]/thread:opacity-60">
+        {thread.comments.map((comment) => (
+          <li key={comment.id} className="group/comment flex flex-col gap-1 data-[pending]:opacity-60" data-pending={host.snapshot.pending.has(comment.id) || undefined}>
+            <div className="flex min-h-(--control-h-sm) items-center gap-2">
+              <Author comment={comment} host={host} find={find} />
+              <time className="flex-none text-label text-fg-dim" dateTime={new Date(comment.createdAt).toISOString()}>{formatAge(comment.createdAt)}</time>
+              {comment.editedAt !== undefined && <span className="flex-none text-label text-fg-dim">{m("edited")}</span>}
+              {isMine(comment) && host.canComment && editing !== comment.id && (
+                <span className="ml-auto opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                  <Menu
+                    trigger={<IconButton icon={More} label={t("common.more")} size="sm" />}
+                    lead="icon"
+                    items={ACTIONS.map((a) => ({ id: a.id, label: a.label(), icon: a.icon, ...("danger" in a && { danger: true }) }))}
+                    onAction={(id) => (id === "edit" ? setEditing(comment.id) : setDeleting(comment))}
+                  />
+                </span>
+              )}
+            </div>
+            {editing === comment.id ? (
+              <Composer
+                initial={comment.body}
+                submitLabel={m("save")}
+                label={m("edit")}
+                targets={targets}
+                find={find}
+                autoFocus
+                onShare={onShare}
+                onCancel={() => setEditing(null)}
+                onSubmit={(body) => host.store.edit(thread.id, comment.id, body).then(() => setEditing(null))}
+              />
+            ) : (
+              <MentionBody body={comment.body} find={find} />
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-1 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
+        {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
+        <span className="flex-1" />
+        {ui && (orphan
+          ? <span title={m("goToGone")}><IconButton icon={Locate} label={m("goToGone")} isDisabled /></span> // disabled: the target is gone, the title says why
+          : <Tooltip text={m("goTo")}><IconButton icon={Locate} label={m("goTo")} onPress={() => host.goTo(thread)} /></Tooltip>)}
+        {mayResolve && (
+          <Button variant="ghost" size="sm" onPress={() => void (thread.status === "open" ? host.store.resolve(thread.id) : host.store.reopen(thread.id)).catch(() => undefined)}>
+            {thread.status === "open" ? <Check size={16} aria-hidden /> : <RotateLeft size={16} aria-hidden />}
+            {thread.status === "open" ? m("resolve") : m("reopen")}
+          </Button>
+        )}
+      </div>
+      {replying && (
+        <Composer
+          placeholder={m("replyPlaceholder")}
+          submitLabel={m("reply")}
+          label={m("reply")}
+          targets={targets}
+          find={find}
+          autoFocus
+          onShare={onShare}
+          onCancel={() => setReplying(false)}
+          onSubmit={(body) => host.store.reply(thread.id, body, host.me).then(() => setReplying(false))}
+        />
+      )}
+      <ConfirmDialog
+        title={m("deleteTitle")}
+        body={m("deleteBody")}
+        action={m("delete")}
+        cancel={m("cancel")}
+        isOpen={deleting !== null}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          const target = deleting
+          setDeleting(null)
+          if (target) void host.store.remove(thread.id, target.id).catch(() => undefined)
+        }}
+      />
+    </article>
+  )
+}

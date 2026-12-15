@@ -2,10 +2,11 @@
 import type { Agent } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Button } from "@zorel/ui"
-import { AtSign, Inbox, Search } from "lucide-react"
+import { Mention, Inbox, Search } from "@zorel/icons"
 import { useShortcutLabel } from "../../shell/shortcuts"
 import { Head } from "./hello-step"
-import { CardRows } from "./rows"
+import { FooterBar } from "./chrome"
+import { BODY, CHIP, CardRows, Hero, RowFrame, Tile } from "./rows"
 
 /** "Call it with @duda in any chat": how a name is called in a message. */
 export const handleOf = (name: string): string => name.toLowerCase().split(/\s+/).filter(Boolean).join("-")
@@ -16,28 +17,28 @@ export function Ready({ agent, person, position, onStart, onMore }: { agent: Pic
   const tag = `@${handle}`
   const [before = "", after = ""] = t("firstRun.readyTipMention", { handle }).split(tag)
   const title = person === "" ? t("firstRun.readyHeadlineAnon", { name: agent.name }) : t("firstRun.readyHeadline", { name: agent.name, person })
-  const line = (icon: React.ReactNode, content: React.ReactNode) => <div className="zr-onb-row"><span className="zr-onb-tile" aria-hidden>{icon}</span><span className="zr-onb-ready-line">{content}</span></div>
+  const line = (icon: React.ReactNode, content: React.ReactNode) => <RowFrame><Tile>{icon}</Tile><span className="flex flex-wrap items-center gap-1.5 text-fg-secondary">{content}</span></RowFrame>
   return (
-    <div className="zr-onb-ready">
-      <div className="zr-onb-hero">
-        <span className="zr-onb-arrival" aria-hidden>
-          <i /><i />
+    <div className="relative z-2 flex w-full flex-col items-center px-6 pt-24 pb-35">
+      <Hero>
+        <span className="relative inline-flex size-40 items-center justify-center rounded-full border border-border-strong" aria-hidden>
+          <i className="zr-onb-ripple absolute inset-10 rounded-full border border-accent-line" /><i className="zr-onb-ripple absolute inset-10 rounded-full border border-accent-line" style={{ animationDelay: "1200ms" }} />
           <AgentFace name={agent.name} color={agent.color} position={position} size={84} />
         </span>
-      </div>
+      </Hero>
       <Head title={title} lede={t("firstRun.readyLedeNamed")} />
-      <div className="zr-onb-body">
+      <div className={BODY}>
         <CardRows>
-          {line(<AtSign size={16} />, <>{before}<code className="zr-onb-chip">{tag}</code>{after}</>)}
+          {line(<Mention size={16} />, <>{before}<code className={CHIP}>{tag}</code>{after}</>)}
           {line(<Inbox size={16} />, t("firstRun.readyTipApprovals"))}
-          {line(<Search size={16} />, <><kbd className="zr-onb-chip">{keycap("palette")}</kbd>{t("firstRun.readyTipSearch")}</>)}
+          {line(<Search size={16} />, <><kbd className={CHIP}>{keycap("palette")}</kbd>{t("firstRun.readyTipSearch")}</>)}
         </CardRows>
       </div>
-      <footer className="zr-onb-footer">
+      <FooterBar>
         <Button variant="ghost" size="sm" onPress={onMore}>{t("firstRun.readyMore")}</Button>
-        <span className="zr-onb-grow" />
+        <span className="min-w-0 flex-1" />
         <Button variant="primary" size="sm" onPress={onStart}>{t("firstRun.readyStart")}</Button>
-      </footer>
+      </FooterBar>
     </div>
   )
 }

@@ -6,10 +6,9 @@
 // holds the rest: attach files (Ctrl/⌘U), call someone, use a skill (its list, searched as you type) and what the screen
 // adds. ↑/↓ move, Enter or Tab pick, Esc closes. Files come by the + menu, Ctrl/⌘U, a drop, or a paste of files or an image.
 import { t } from "@zorel/i18n"
-import { AgentFace, IconButton, Menu, Spinner, hueColor } from "@zorel/ui"
-import { ArrowUp, File as FileIcon, FileDiff, Layers, Minimize2, Plus, Square, SquarePen, SquareTerminal, Users, X, Zap } from "lucide-react"
+import { AgentFace, IconButton, Menu, Spinner, hueColor, cx } from "@zorel/ui"
+import { ArrowUp, FileIcon, Diff, Layers, Collapse, Plus, Rectangle, Pencil, TerminalWindow, People, Close, Bolt } from "@zorel/icons"
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref } from "react"
-import "./composer.css"
 import { useShortcut } from "../../../shell/shortcuts"
 import { MAX_FILES, admit, handleSpans, isPicture, rank, sigilOf, triggerAt, type Icon, type MenuOption, type Trigger } from "./rules"
 
@@ -56,13 +55,18 @@ export interface MessageBoxProps {
   ref?: Ref<MessageBoxHandle>
 }
 
-const ICONS: Record<Icon, typeof FileIcon> = { file: FileIcon, users: Users, zap: Zap, layers: Layers, minimize: Minimize2, "new-chat": SquarePen, diff: FileDiff, terminal: SquareTerminal }
+const ICONS: Record<Icon, typeof FileIcon> = { file: FileIcon, users: People, zap: Bolt, layers: Layers, minimize: Collapse, "new-chat": Pencil, diff: Diff, terminal: TerminalWindow }
 
 function MarkView({ mark }: { mark: MenuOption["mark"] }) {
   if (mark.kind === "face") return <AgentFace name={mark.name} color={mark.color} position={mark.position} size={18} />
   const Glyph = ICONS[mark.icon]
-  return <Glyph size={16} strokeWidth={1.6} aria-hidden />
+  return <Glyph size={16} aria-hidden />
 }
+
+/** The text field and its mirror share one grid cell and the same metrics, so the chips drawn behind the text line up with it. */
+const BOX_LAYER = "col-start-1 row-start-1 m-0 min-w-0 border-0 p-0 [font:inherit] leading-[inherit] tracking-[inherit] [overflow-wrap:anywhere] whitespace-pre-wrap"
+const FILE_CHIP = "flex h-(--control-h-sm) items-center gap-1.5 rounded-control bg-control pr-1 pl-2.5 text-small text-fg-secondary"
+const PICTURE = "relative size-14 overflow-hidden rounded-item border border-border bg-control"
 
 interface Pending {
   key: string
@@ -288,7 +292,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     const out: ReactNode[] = []
     let at = 0
     for (const s of spans) {
-      out.push(text.slice(at, s.from), <span key={s.from} className="zr-box-chip" style={chipStyle(s.mark)}>{text.slice(s.from, s.to)}</span>)
+      out.push(text.slice(at, s.from), <span key={s.from} data-chip className="rounded-tag" style={chipStyle(s.mark)}>{text.slice(s.from, s.to)}</span>)
       at = s.to
     }
     out.push(text.slice(at), "​")
@@ -297,33 +301,36 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
 
   const showDrop = dropping
   return (
-    <div className="zr-box">
+    <div className="relative flex flex-col gap-2">
       {menu && (
-        <div className="zr-box-list" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
+        <div className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-(--menu-max-h) w-[min(420px,100%)] overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
           {menu.options.map((o, i) => (
             <div
               key={`${o.id}-${i}`}
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === menu.selected}
-              className="zr-box-option"
+              className="flex min-h-(--control-h) cursor-default items-center gap-2.5 rounded-item px-2.5 py-1 text-fg-secondary aria-selected:bg-control aria-selected:text-fg"
               onMouseMove={() => i !== menu.selected && setMenu({ ...menu, selected: i })}
               onMouseDown={(event) => {
                 event.preventDefault() // the text keeps its focus
                 pick(i)
               }}
             >
-              <span className="zr-box-option-mark"><MarkView mark={o.mark} /></span>
-              <span className="zr-box-option-text">
-                <span className="zr-box-option-label">{o.label}</span>
-                {o.hint && <span className="zr-box-option-hint">{o.hint}</span>}
+              <span className="inline-flex w-[18px] flex-none justify-center"><MarkView mark={o.mark} /></span>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{o.label}</span>
+                {o.hint && <span className="text-small text-fg-muted">{o.hint}</span>}
               </span>
             </div>
           ))}
         </div>
       )}
       <div
-        className={`zr-box-card${showDrop ? " zr-box-dropping" : ""}${large ? " zr-box-large" : ""}`}
+        className={cx(
+          "relative flex flex-col rounded-row border border-border bg-surface p-1.25 pl-2 focus-within:border-accent-line",
+          showDrop && "border-accent-line bg-accent-faint"
+        )}
         data-testid="composer-box"
         onDragEnter={(event) => hasFiles(event) && setDropping(true)}
         onDragOver={(event) => hasFiles(event) && event.preventDefault()}
@@ -331,27 +338,27 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         onDrop={onDrop}
       >
         {files.length > 0 && (
-          <ul className="zr-box-files" aria-label={t("composer.attach")}>
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 pb-2" aria-label={t("composer.attach")}>
             {files.map((p) => (
-              <li key={p.key} className={p.url ? "zr-box-picture" : "zr-box-file"}>
-                {p.url ? <img src={p.url} alt={p.file.name} /> : (
+              <li key={p.key} className={p.url ? PICTURE : FILE_CHIP}>
+                {p.url ? <img src={p.url} alt={p.file.name} className="size-full object-cover" /> : (
                   <>
-                    <FileIcon size={14} aria-hidden />
-                    <span className="zr-box-file-name">{p.file.name}</span>
+                    <FileIcon size={16} aria-hidden />
+                    <span className="max-w-[180px] truncate">{p.file.name}</span>
                   </>
                 )}
-                <IconButton icon={X} label={t("composer.removeFile", { name: p.file.name })} onPress={() => removeFile(p.key)} />
+                <IconButton icon={Close} label={t("composer.removeFile", { name: p.file.name })} className={p.url ? "absolute top-0.5 right-0.5 bg-control" : undefined} onPress={() => removeFile(p.key)} />
               </li>
             ))}
           </ul>
         )}
-        <div className="zr-box-row">
-        <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} />} items={entries} onAction={onMore} />
-        <div className="zr-box-text">
-          <div className="zr-box-mirror" aria-hidden>{segments}</div>
+        <div className="flex min-h-(--nav-h) items-center gap-1.5">
+        <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} className="flex-none" />} items={entries} onAction={onMore} />
+        <div className={cx("grid min-w-0 flex-1 self-center px-1 py-1.5", large ? "text-lead leading-lead" : "text-body leading-body")}>
+          <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}
-            className="zr-box-input"
+            className={cx(BOX_LAYER, "max-h-[calc(8*1lh)] resize-none overflow-y-auto bg-transparent text-transparent caret-fg outline-none placeholder:text-fg-dim")}
             rows={1}
             value={text}
             placeholder={placeholder}
@@ -371,15 +378,15 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             }}
           />
         </div>
-        {onStop && <IconButton icon={Square} label={t("composer.stop")} onPress={onStop} />}
-        <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
+        {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className="flex-none" onPress={onStop} />}
+        <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} className="flex-none" variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
         <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => (attach([...(event.target.files ?? [])]), (event.target.value = ""))} />
-        {showDrop && <div className="zr-box-drop">{t("composer.dropHere")}</div>}
+        {showDrop && <div className="absolute inset-0 flex items-center justify-center rounded-card bg-raised text-body text-fg-secondary">{t("composer.dropHere")}</div>}
       </div>
-      {(bar || tools) && <div className="zr-box-tools">{bar}{tools}</div>}
-      {why && <p className="zr-box-why">{why}</p>}
-      {error && <p className="zr-box-error" role="alert">{error}</p>}
+      {(bar || tools) && <div className="flex flex-wrap items-center gap-2 px-1">{bar}{tools}</div>}
+      {why && <p className="m-0 px-1 text-fg-muted">{why}</p>}
+      {error && <p className="m-0 px-1 text-danger" role="alert">{error}</p>}
     </div>
   )
 }

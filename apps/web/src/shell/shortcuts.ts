@@ -18,6 +18,8 @@ export const SHORTCUTS = {
   createAgent: "Mod+Enter",
   /** Find in the open chat. */
   chatFind: "Mod+F",
+  /** Find in the document or the sheet, from inside its editor. */
+  artifactFind: "Mod+F",
   /** Attach files, from the message box. */
   attach: "Mod+U",
   /** Save the file open in the files panel, from its editor. */

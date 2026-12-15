@@ -2,10 +2,11 @@
 // The selected old version's diff against the one before it is in the drawer's diff slot (editable kinds).
 import type { ArtifactMeta, ArtifactVersion } from "@zorel/client"
 import { t } from "@zorel/i18n"
-import { Button, Dialog, Field, VersionHistoryDrawer } from "@zorel/ui"
+import { Button, PromptDialog, VersionHistoryDrawer } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
 import { m } from "./messages"
+import { ShareError } from "./share-parts"
 import { isEditable } from "./artifact-body"
 import { VersionDiff } from "./version-diff"
 import { versionRows } from "./version-rows"
@@ -26,7 +27,6 @@ interface Props {
 export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, onClose, onDone }: Props) {
   const rows = useMemo(() => versionRows(versions, whoOf), [versions, whoOf])
   const [naming, setNaming] = useState(false)
-  const [name, setName] = useState("")
   const [error, setError] = useState<string | undefined>()
   const newest = Math.max(0, ...versions.map((v) => v.n))
   const n = selected ?? newest
@@ -49,31 +49,28 @@ export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, o
         onClose={onClose}
         diff={selected !== null && isEditable(artifact.kind) ? <VersionDiff key={`${artifact.id}:${selected}`} artifact={artifact} versions={versions} n={selected} /> : undefined}
         footer={
-          <div className="ash-foot">
-            {error && <p role="alert" className="ash-error">{error}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            {error && <ShareError>{error}</ShareError>}
             <Button variant="primary" size="sm" isDisabled={!canEdit || n === newest} onPress={() => run(() => engine.artifacts.restoreVersion(artifact.id, n), () => onSelect(null))}>
               {m("restore")}
             </Button>
-            <Button size="sm" isDisabled={!canEdit} onPress={() => { setName(chosen?.name ?? ""); setNaming(true) }}>{m("nameVersion")}</Button>
+            <Button size="sm" isDisabled={!canEdit} onPress={() => setNaming(true)}>{m("nameVersion")}</Button>
             <Button size="sm" isDisabled={!canEdit} onPress={() => run(() => engine.artifacts.copyVersion(artifact.id, n, m("copyOf", { title: artifact.title })), () => onDone())}>{m("makeCopy")}</Button>
           </div>
         }
       />
-      <Dialog title={m("nameVersion")} isOpen={naming} onClose={() => setNaming(false)} width={420}>
-        <form
-          className="ash-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => engine.artifacts.nameVersion(artifact.id, n, name.trim() || null), () => setNaming(false))
-          }}
-        >
-          <Field label={m("nameLabel")} value={name} onChange={setName} autoFocus />
-          <div className="zr-dialog-actions">
-            <Button variant="ghost" onPress={() => setNaming(false)}>{t("common.cancel")}</Button>
-            <Button variant="primary" type="submit">{t("common.save")}</Button>
-          </div>
-        </form>
-      </Dialog>
+      {naming && (
+        <PromptDialog
+          title={m("nameVersion")}
+          label={m("nameLabel")}
+          initial={chosen?.name ?? ""}
+          confirm={t("common.save")}
+          cancel={t("common.cancel")}
+          isOpen
+          onCancel={() => setNaming(false)}
+          onSubmit={(text) => void run(() => engine.artifacts.nameVersion(artifact.id, n, text || null), () => setNaming(false))}
+        />
+      )}
     </>
   )
 }

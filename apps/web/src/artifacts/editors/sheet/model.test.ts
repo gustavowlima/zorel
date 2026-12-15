@@ -1,5 +1,5 @@
 import { createWorkbook } from "@zorel/sheet-core"
-import { expect, test } from "vitest"
+import { describe, expect, test } from "vitest"
 import * as Y from "yjs"
 import { writeWorkbook } from "./live-doc"
 import { SheetModel } from "./model"
@@ -88,6 +88,35 @@ test("copy gives tab-separated shown values and paste types them like a person",
   expect(model.copyText(tab, { r1: 0, c1: 0, r2: 1, c2: 1 })).toBe("a\t2\nb\t6")
 })
 
+test("paste past the edge grows the sheet in one undo step, up to the limits", () => {
+  const { model } = open()
+  const tab = model.tabOrFirst(null)
+  const [rows, cols] = [tab.rows.length, tab.cols.length]
+  const text = Array.from({ length: rows + 50 }, (_, r) => Array.from({ length: cols + 3 }, (_, c) => `${r}-${c}`).join("\t")).join("\n")
+  const at = model.paste(tab, 0, 0, text)
+  const grown = model.tabOrFirst(null)
+  expect(at).toEqual({ r1: 0, c1: 0, r2: rows + 49, c2: cols + 2 })
+  expect([grown.rows.length, grown.cols.length]).toEqual([rows + 50, cols + 3])
+  expect(text_(model, grown, rows + 49, cols + 2)).toBe(`${rows + 49}-${cols + 2}`)
+  model.undo()
+  expect(model.tabOrFirst(null).rows.length).toBe(rows)
+})
+
+test("a leading apostrophe makes text: '05 stays 05, the formula bar gets the prefix back", () => {
+  const { model } = open()
+  const tab = model.tabOrFirst(null)
+  set(model, "A1", "'05")
+  expect(text(model, "A1")).toBe("05")
+  expect(model.cellAt(tab, 0, 0)).toEqual({ v: "05" })
+  expect(model.raw(tab, 0, 0)).toBe("'05")
+  model.paste(tab, 1, 0, "'=A1\t'12")
+  expect(text(model, "A2")).toBe("=A1")
+  expect(text(model, "B2")).toBe("12")
+  expect(model.raw(tab, 1, 0)).toBe("'=A1")
+  set(model, "A3", "plain")
+  expect(model.raw(tab, 2, 0)).toBe("plain")
+})
+
 test("clear keeps the format; set format shows it", () => {
   const { model } = open()
   const tab = model.tabOrFirst(null)
@@ -95,7 +124,7 @@ test("clear keeps the format; set format shows it", () => {
   model.setFormat(tab, { r1: 0, c1: 0, r2: 0, c2: 0 }, "percent")
   expect(text(model, "A1")).toBe("50.00%")
   model.clear(tab, { r1: 0, c1: 0, r2: 0, c2: 0 })
-  expect(model.cellAt(tab, 0, 0)).toEqual({ s: "f:percent" })
+  expect(model.cellAt(tab, 0, 0)).toEqual({ s: "f=percent" })
 })
 
 test("inserting a row keeps a formula pointing at its cell; deleting it gives #REF!", () => {
@@ -186,4 +215,47 @@ test("a width and a freeze are written to the doc, reach another model, and undo
   expect(other.tabOrFirst(null).widths).toEqual({ [tab().cols[1]!]: 220 })
   model.setWidth(tab(), 1, null)
   expect(other.tabOrFirst(null).widths).toBeUndefined()
+})
+
+const text_ = (model: SheetModel, tab: Parameters<SheetModel["view"]>[0], r: number, c: number) => model.view(tab, r, c)?.text
+
+describe("styles in the model", () => {
+  const set = () => {
+    const doc = new Y.Doc()
+    writeWorkbook(doc, createWorkbook({ rows: 6, cols: 4 }), "seed")
+    const model = new SheetModel(doc, () => "en")
+    return { model, tab: () => model.tabOrFirst(null) }
+  }
+  test("a style change on a range is one undo step and keeps values; a styled empty cell has a view", () => {
+    const { model, tab } = set()
+    model.setText(tab(), 0, 0, "5")
+    model.setStyle(tab(), { r1: 0, c1: 0, r2: 1, c2: 1 }, { b: true, fc: "red" })
+    expect(model.styleAt(tab(), 1, 1)).toEqual({ b: true, fc: "red" })
+    expect(model.view(tab(), 1, 1)).toEqual({ text: "", kind: "text", s: "b;fc=red" })
+    expect(model.view(tab(), 0, 0)?.text).toBe("5")
+    model.undo()
+    expect(model.styleAt(tab(), 1, 1)).toEqual({})
+    expect(model.cellAt(tab(), 0, 0)?.v).toBe(5)
+  })
+  test("clearStyle drops every style but not the values; fill copies styles", () => {
+    const { model, tab } = set()
+    model.setText(tab(), 0, 0, "5")
+    model.setStyle(tab(), { r1: 0, c1: 0, r2: 0, c2: 0 }, { i: true })
+    model.fill(tab(), { r1: 0, c1: 0, r2: 0, c2: 0 }, { r1: 0, c1: 0, r2: 2, c2: 0 })
+    expect(model.styleAt(tab(), 2, 0)).toEqual({ i: true })
+    model.clearStyle(tab(), { r1: 0, c1: 0, r2: 2, c2: 0 })
+    expect(model.styleAt(tab(), 2, 0)).toEqual({})
+    expect(model.cellAt(tab(), 0, 0)?.v).toBe(5)
+  })
+  test("an in-app paste carries styles, a plain-text paste keeps the target's", () => {
+    const { model, tab } = set()
+    model.setText(tab(), 0, 0, "7")
+    model.setStyle(tab(), { r1: 0, c1: 0, r2: 0, c2: 0 }, { b: true })
+    model.setStyle(tab(), { r1: 3, c1: 0, r2: 3, c2: 0 }, { u: true })
+    model.paste(tab(), 3, 0, "7", [["b"]])
+    expect(model.styleAt(tab(), 3, 0)).toEqual({ b: true })
+    model.setStyle(tab(), { r1: 4, c1: 0, r2: 4, c2: 0 }, { u: true })
+    model.paste(tab(), 4, 0, "7")
+    expect(model.styleAt(tab(), 4, 0)).toEqual({ u: true })
+  })
 })

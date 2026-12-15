@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -263,7 +263,7 @@ test("a team section opened by its link waits for the team-server answer instead
 test("a provider whose CLI is out of date says so in its line, not only in the amber colour", async () => {
   settings.clis.mockResolvedValue([{ id: "opencode", name: "OpenCode", version: "0.9", latest: "1.0", keeper: "zorel", behind: true, update: true }])
   page("/settings/providers", <Providers />)
-  const card = (await screen.findByText("OpenCode")).closest(".zr-provider-card") as HTMLElement
-  expect(card.querySelector(".zr-set-hint")?.textContent).toMatch(/update available$/)
-  expect(card.querySelector(".zr-set-warn")).toBeTruthy()
+  const card = (await screen.findByText("OpenCode")).closest("[data-provider]") as HTMLElement
+  const line = within(card).getByText(/update available$/)
+  expect(line.dataset.tone).toBe("warning")
 })

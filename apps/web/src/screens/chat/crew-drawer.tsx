@@ -3,7 +3,7 @@
 // the timeline draws it; Make lead and Remove at the foot.
 import { formatAge, formatDuration, t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton } from "@zorel/ui"
-import { X } from "lucide-react"
+import { Close } from "@zorel/icons"
 import { toneOf, useChatCtx } from "./chat-context"
 import { agentName, joinNames } from "./model/labels"
 import { crewActivity } from "./model/rules"
@@ -31,26 +31,26 @@ export function CrewDrawer({ agentId, now, onClose, onLead, onRemove }: { agentI
   const mine = ctx.chat.messages.flatMap((m, n) => (m.role === "assistant" && m.agentId === agentId ? [n] : []))
   const live = ctx.chat.lives.filter((l) => l.agentId === agentId)
   return (
-    <aside className="chat-drawer chat-slide" aria-label={agent.name}>
-      <header>
+    <aside className="absolute top-0 right-0 bottom-0 z-5 flex h-full min-h-0 w-120 flex-none animate-[chat-slide_200ms_ease-out] flex-col border-l border-border bg-raised motion-reduce:animate-none" aria-label={agent.name}>
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <AgentFace name={tone.name} color={tone.color} position={tone.position} size={36} />
-        <div>
-          <h2>{agent.name}</h2>
-          <p className="chat-small chat-tone-muted">{i === 0 ? `${t("team.lead")} · ${line}` : line}</p>
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0">{agent.name}</h2>
+          <p className="m-0 text-small leading-small text-fg-muted">{i === 0 ? `${t("team.lead")} · ${line}` : line}</p>
         </div>
-        <IconButton icon={X} label={t("common.close")} onPress={onClose} />
+        <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
       </header>
-      <div className="chat-drawer-body">
-        {mine.length === 0 && live.length === 0 ? <p className="chat-tone-dim">{t("team.sessionEmpty")}</p> : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        {mine.length === 0 && live.length === 0 ? <p className="m-0 text-fg-dim">{t("team.sessionEmpty")}</p> : null}
         {mine.map((n) => <ReplyRow key={ctx.chat.messages[n]!.id} index={n} />)}
         {live.map((l) => <LiveReply key={l.turnId} turnId={l.turnId} />)}
       </div>
-      <footer>
+      <footer className="flex gap-2 border-t border-border px-4 py-2">
         {i > 0 ? <Button variant="ghost" size="sm" onPress={onLead}>{t("team.makeLead")}</Button> : null}
         {/* A chat always keeps one agent: the last one can't be removed, only swapped for another. */}
         {ids.length > 1 && i >= 0 ? (
           <Button variant="ghost" size="sm" aria-label={t("team.removeMember", { name: agent.name })} onPress={onRemove}>
-            <X size={14} strokeWidth={1.6} aria-hidden />
+            <Close size={16} aria-hidden />
             {t("common.remove")}
           </Button>
         ) : null}

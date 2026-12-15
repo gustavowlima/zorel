@@ -7,16 +7,15 @@ import { useMemo } from "react"
 import * as Y from "yjs"
 import { useResource } from "../../../state/resource"
 import { artifactBytes } from "../../shell/bytes"
+import { localRoomOf } from "../../shared/local-room"
 import type { LiveRoom } from "../../shell/types"
 import { writeBoard } from "./scene-sync"
-
-const noAwareness: LiveRoom["awareness"] = { setLocal: () => {}, states: () => new Map(), onChange: () => () => {} }
 
 /** A local, read-only room holding `board`. */
 export const localRoom = (board: Board): LiveRoom => {
   const doc = new Y.Doc()
   writeBoard(doc, emptyBoard(), board, "load")
-  return { doc, awareness: noAwareness }
+  return localRoomOf(doc)
 }
 
 export interface BoardSource { room: LiveRoom; forceReadOnly: boolean; notice?: string }

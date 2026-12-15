@@ -1,6 +1,9 @@
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@zorel/icons"
 import type { ReactNode } from "react"
 import { Button, Collection, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select as AriaSelect, SelectValue } from "react-aria-components"
+import { buttonStyles } from "./button.tsx"
+import { cx } from "../cx.ts"
+import { menuItemStyles, menuStyles, popoverStyles, selectTriggerStyles } from "./looks.ts"
 
 export interface PillOption {
   id: string
@@ -23,11 +26,12 @@ export interface PillSelectProps {
   size?: "pill" | "filled"
   placeholder?: string
   isDisabled?: boolean
+  className?: string
 }
 
 function Item({ option }: { option: PillOption }) {
   return (
-    <ListBoxItem id={option.id} textValue={option.label} className="zr-menu-item zr-pill-item">
+    <ListBoxItem id={option.id} textValue={option.label} className={menuItemStyles()}>
       {option.mark}
       <span>{option.label}</span>
     </ListBoxItem>
@@ -35,7 +39,7 @@ function Item({ option }: { option: PillOption }) {
 }
 
 /** A select for filters and forms: a lead, a mark in front of each option and group headings, on React Aria's Select. */
-export function PillSelect({ label, options, value, onChange, lead, size = "pill", placeholder, isDisabled }: PillSelectProps) {
+export function PillSelect({ label, options, value, onChange, lead, size = "pill", placeholder, isDisabled, className }: PillSelectProps) {
   const groups: Array<{ name: string | undefined; items: PillOption[] }> = []
   for (const option of options) {
     const found = groups.find((g) => g.name === option.group)
@@ -49,21 +53,21 @@ export function PillSelect({ label, options, value, onChange, lead, size = "pill
       onSelectionChange={(key) => key !== null && onChange(String(key))}
       placeholder={placeholder}
       isDisabled={isDisabled}
-      className={`zr-select zr-pill-select zr-pill-select-${size}`}
+      className={cx("zr-select zr-pill-select", size === "filled" ? "flex w-full" : "inline-flex", className)}
     >
-      <Button className="zr-button zr-button-secondary zr-size-sm zr-select-trigger zr-pill-trigger">
-        {lead && <span className="zr-pill-lead">{lead}</span>}
-        <SelectValue className="zr-pill-value" />
-        <ChevronDown size={14} aria-hidden />
+      <Button className={cx(buttonStyles({ variant: "secondary", size: "sm" }), selectTriggerStyles(), "zr-pill-trigger min-w-0 gap-1.5", size === "filled" && "w-full px-3.5 text-body")}>
+        {lead && <span className="zr-pill-lead text-fg-muted">{lead}</span>}
+        <SelectValue className="zr-pill-value inline-flex min-w-0 items-center gap-1.5 truncate" />
+        <ChevronDown size={16} aria-hidden />
       </Button>
-      <Popover className="zr-popover">
-        <ListBox className="zr-menu">
+      <Popover className={popoverStyles}>
+        <ListBox className={menuStyles}>
           {groups.map((group, at) =>
             group.name === undefined ? (
               <Collection key={`g${at}`}>{group.items.map((o) => <Item key={o.id} option={o} />)}</Collection>
             ) : (
               <ListBoxSection key={group.name}>
-                <Header className="zr-pill-group">{group.name}</Header>
+                <Header className="zr-pill-group px-3 pt-2 pb-1 text-label leading-label font-semibold text-fg-muted">{group.name}</Header>
                 <Collection>{group.items.map((o) => <Item key={o.id} option={o} />)}</Collection>
               </ListBoxSection>
             )

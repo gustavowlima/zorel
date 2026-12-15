@@ -37,7 +37,7 @@ test("500 routines in the agenda mount only the rows in view, keyed", async () =
   localStorage.setItem("zorel.routines.list", "1")
   const { container } = render(<MemoryRouter><RoutinesHome /></MemoryRouter>)
   await screen.findByText("Routine 0")
-  const rows = container.querySelectorAll(".rt-list[role=list] [role=listitem][data-key]")
+  const rows = container.querySelectorAll("[role=list] [role=listitem][data-key]")
   expect(rows.length).toBeGreaterThan(0)
   expect(rows.length).toBeLessThan(60)
   expect(screen.queryByText("Routine 499")).toBeNull()
@@ -48,7 +48,7 @@ test("500 runs in a routine's history mount only the rows in view", async () => 
   const around = { routines: [routine(0)], agents: [{ id: "a1", name: "Duda", color: null, archivedAt: null, projectId: null }], servers: [], waiting: new Set<string>(), dayStart: 540, quiet: null }
   const { baseElement } = render(<MemoryRouter><RoutineSheet around={around as never} routineId="r0" error={null} onClose={() => {}} onRun={() => {}} onToggle={() => {}} /></MemoryRouter>)
   await screen.findByText("Run 0")
-  const rows = baseElement.querySelectorAll(".rt-history [data-key]")
+  const rows = baseElement.querySelectorAll("[role=list] [data-key]")
   expect(rows.length).toBeGreaterThan(0)
   expect(rows.length).toBeLessThan(60)
   expect(screen.queryByText("Run 499")).toBeNull()

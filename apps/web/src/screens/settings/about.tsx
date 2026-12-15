@@ -1,11 +1,11 @@
 // Updates: the version, what the last check said, and Check now (the shell's update model).
 import { t } from "@zorel/i18n"
 import { Button, SettingRow, SettingsGroup } from "@zorel/ui"
-import { Check } from "lucide-react"
+import { Check } from "@zorel/icons"
 import { useEffect, useState } from "react"
 import { platform } from "../../platform"
 import { platformText } from "../../platform/messages"
-import { logFailure } from "./parts.tsx"
+import { InlineStatus, logFailure } from "./parts.tsx"
 import { shell, type UpdateAnswer } from "./shell.ts"
 
 /** Not asked yet, asking, or what the feed answered. */
@@ -51,7 +51,7 @@ export function AboutGroup() {
         control={
           <>
             {about === "latest" && (
-              <span className="zr-status-ok"><Check size={14} aria-hidden /> {t("appearance.upToDate")}</span>
+              <InlineStatus tone="ok"><Check size={16} aria-hidden /> {t("appearance.upToDate")}</InlineStatus>
             )}
             <Button variant="secondary" size="sm" isDisabled={!canCheck || about === "checking"} onPress={check}>{t("settings.general.updates.check")}</Button>
           </>

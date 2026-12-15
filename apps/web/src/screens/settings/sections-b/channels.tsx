@@ -2,13 +2,14 @@
 // bot. The token goes to the system keychain (the engine keeps it); pairing is a one-time code sent to the bot as /pair CODE;
 // only paired accounts get through; the teammate picked here answers there (unset: the one used last).
 import { t } from "@zorel/i18n"
-import { Button, Field, Select, SettingsGroup, Note, SettingRow } from "@zorel/ui"
+import { Button, Field, Select, SettingsGroup, Note, SettingRow, cx } from "@zorel/ui"
 import { useState } from "react"
 import { engine } from "../../../engine"
 import { useResource } from "../../../state/resource"
 import { isTeammate } from "../../agents/rules"
 import { Loaded } from "../../../components/loaded"
-import { useConfirm } from "./ui"
+import { MONO } from "../parts.tsx"
+import { BADGE, Column, Lede, useConfirm } from "./ui"
 
 export default function Channels() {
   const status = useResource(engine.settingsB.telegram)
@@ -30,7 +31,7 @@ export default function Channels() {
     )
 
   return (
-    <div className="zb-section">
+    <Column>
       <Loaded resource={status.state} reload={reload}>
         {(s) => {
           const teammates = (agents.state.kind === "ready" ? agents.state.data : []).filter(isTeammate) // picking one puts it in Telegram (spec 041)
@@ -83,7 +84,7 @@ export default function Channels() {
                     control={
                       <>
                         {s.pairing ? (
-                          <code className="zb-badge zb-mono">{`/pair ${s.pairing.code}`}</code>
+                          <code className={cx(BADGE, MONO)}>{`/pair ${s.pairing.code}`}</code>
                         ) : (
                           <Button size="sm" data-testid="telegram-pair" onPress={() => void change(engine.settingsB.telegramPair)}>{t("channels.pair")}</Button>
                         )}
@@ -109,13 +110,13 @@ export default function Channels() {
                   />
                 )}
               </SettingsGroup>
-              <p className="zb-hint" style={{ maxWidth: 560 }}>{t("channels.telegramIntro")}</p>
+              <Lede className="max-w-140">{t("channels.telegramIntro")}</Lede>
               {failed && <Note tone="danger">{t("channels.saveFailed")}</Note>}
             </>
           )
         }}
       </Loaded>
       {confirm}
-    </div>
+    </Column>
   )
 }

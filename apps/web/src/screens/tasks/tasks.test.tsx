@@ -147,8 +147,8 @@ test("a card dragged to Done closes it, and a closed one dragged to a live colum
   const card = screen.getByTestId("task-card-t1")
   const dt = dataTransfer()
   fireEvent.dragStart(card, { dataTransfer: dt })
-  expect(screen.getByTestId("tasks-col-queued").className).toContain("task-col-dim")
-  expect(done.className).toContain("task-col-takes")
+  expect(screen.getByTestId("tasks-col-queued").dataset.drop).toBe("dim")
+  expect(done.dataset.drop).toBe("takes")
   fireEvent.drop(done, { dataTransfer: dt })
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 
@@ -166,7 +166,7 @@ test("an open card dropped on another live column springs back and says why", as
   fireEvent.drop(screen.getByTestId("tasks-col-working"), { dataTransfer: dt })
   expect((await screen.findByRole("status")).textContent).toContain("Columns follow what the agent is doing")
   expect(e.close).not.toHaveBeenCalled()
-  expect(screen.getByTestId("task-card-t1").className).toContain("task-card-back")
+  expect(screen.getByTestId("task-card-t1").hasAttribute("data-back")).toBe(true)
 })
 
 test("a column draws 20 cards and the rest are behind See all", async () => {

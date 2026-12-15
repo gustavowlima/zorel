@@ -6,8 +6,8 @@
 // Drawn as SVG by hand, not with FlowCanvas: that component is a node editor (it has no point selection, no per-point
 // look, no dashed bridges and lays nothing out by force), and this map is read-only with its own layout rules.
 import { formatAge, t } from "@zorel/i18n"
-import { Button, EmptyState, IconButton, Menu, Segmented } from "@zorel/ui"
-import { Link as LinkIcon, Maximize2, Minus, Plus, Unlink, X } from "lucide-react"
+import { Button, EmptyState, IconButton, Menu, Segmented, cx } from "@zorel/ui"
+import { Link, Maximize, Minus, Plus, Unlink, Close } from "@zorel/icons"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../engine"
@@ -223,7 +223,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
             const bridge = link.bridge === true
             return (
               <g key={`${link.a}-${link.b}-${i}`}>
-                <line className={`mem-link-line${bridge ? " mem-bridge" : ""}`} x1={at[a]!.x} y1={at[a]!.y} x2={at[b]!.x} y2={at[b]!.y} strokeDasharray={bridge ? "5 4" : undefined} opacity={lit ? 0.6 : near ? 0.06 : bridge ? 0.45 : 0.18} />
+                <line className={cx("mem-link-line", bridge && "mem-bridge")} x1={at[a]!.x} y1={at[a]!.y} x2={at[b]!.x} y2={at[b]!.y} strokeDasharray={bridge ? "5 4" : undefined} opacity={lit ? 0.6 : near ? 0.06 : bridge ? 0.45 : 0.18} />
                 {lit && link.rel !== "" && view.k > 0.8 && (
                   <text className="mem-rel" x={(at[a]!.x + at[b]!.x) / 2} y={(at[a]!.y + at[b]!.y) / 2 - 8} textAnchor="middle">
                     {link.rel}
@@ -257,7 +257,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
                 {selected === p.id && <circle cx={at[i]!.x} cy={at[i]!.y} r={rr + 3} fill="none" stroke="var(--color-text)" strokeWidth={2} />}
                 {/* A point of another owner's map is a hollow ring. */}
                 <circle cx={at[i]!.x} cy={at[i]!.y} r={rr} fill={far(p) ? "none" : c} stroke={c} strokeWidth={far(p) ? 2 : 0} />
-                <text className={`mem-point-name${p.type === "project" ? " mem-strong" : ""}`} x={at[i]!.x} y={at[i]!.y + rr + 14} textAnchor="middle">
+                <text className={cx("mem-point-name", (p.type === "project") && "mem-strong")} x={at[i]!.x} y={at[i]!.y + rr + 14} textAnchor="middle">
                   {p.name}
                 </text>
                 {far(p) && (
@@ -271,7 +271,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
         </svg>
         <div className="mem-zoom">
           <IconButton icon={Minus} label={t("memory.zoomOut")} onPress={() => zoom(1 / 1.2)} />
-          <IconButton icon={Maximize2} label={t("memory.zoomFit")} onPress={() => setView({ x: 0, y: 0, k: 1 })} />
+          <IconButton icon={Maximize} label={t("memory.zoomFit")} onPress={() => setView({ x: 0, y: 0, k: 1 })} />
           <IconButton icon={Plus} label={t("memory.zoomIn")} onPress={() => zoom(1.2)} />
         </div>
         <div className="mem-meta mem-map-count">{mapSummary(data.points.length, data.links.length)}</div>
@@ -325,7 +325,7 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
           </div>
           <h2 className="mem-title">{point.name}</h2>
         </div>
-        <IconButton icon={X} label={t("common.close")} onPress={onClose} />
+        <IconButton icon={Close} label={t("common.close")} onPress={onClose} />
       </div>
       <h3 className="mem-label">{t("memory.knows")}</h3>
       <div className="mem-card">
@@ -353,14 +353,14 @@ function PointPanel({ point, data, all, memories, onClose, onSelect, onOpenList,
       </div>
       {bridges.map(({ link, point: o }) => (
         <Button key={o.id} variant="ghost" size="sm" onPress={() => void write(() => engine.memory.disconnect(link.a, link.b))}>
-          <Unlink size={14} aria-hidden /> {t("memory.disconnect", { name: o.name })}
+          <Unlink size={16} aria-hidden /> {t("memory.disconnect", { name: o.name })}
         </Button>
       ))}
       {options.length > 0 && (
         <Menu
           trigger={
             <Button variant="ghost" size="sm">
-              <LinkIcon size={14} aria-hidden /> {t("memory.connect")}
+              <Link size={16} aria-hidden /> {t("memory.connect")}
             </Button>
           }
           items={options.map((o) => ({ id: o.id, label: `${o.name} · ${scopeLabel(o.scope, owners)}` }))}

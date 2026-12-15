@@ -1,7 +1,7 @@
 // The files a turn changed: how many and how much (+added −removed), View, and Undo (confirmed) or "Undone".
 import { t } from "@zorel/i18n"
 import { Button } from "@zorel/ui"
-import { File } from "lucide-react"
+import { FileIcon } from "@zorel/icons"
 import { useChatCtx } from "../chat-context"
 import type { Message } from "../types"
 
@@ -13,14 +13,14 @@ export function TurnChanges({ message }: { message: Message }) {
   const removed = message.changes.reduce((sum, c) => sum + c.removed, 0)
   const error = ctx.undoErrors[turn]
   return (
-    <div className="chat-changes">
-      <div className="chat-changes-row">
-        <File size={13} strokeWidth={1.6} className="chat-tone-muted" aria-hidden />
-        <span className="chat-tone-secondary">{t("workspace.filesChanged", { count: message.changes.length })}</span>
-        <span className="chat-tone-success">+{added}</span>
-        <span className="chat-tone-danger">−{removed}</span>
+    <div className="flex flex-col gap-1.5">
+      <div className="inline-flex flex-wrap items-center gap-2 self-start rounded-card border border-border px-3 py-0.5">
+        <FileIcon size={16} className="text-fg-muted" aria-hidden />
+        <span className="text-fg-secondary">{t("workspace.filesChanged", { count: message.changes.length })}</span>
+        <span className="text-success">+{added}</span>
+        <span className="text-danger">−{removed}</span>
         {message.revertedAt !== null ? (
-          <span className="chat-tone-muted">· {t("workspace.undone")}</span>
+          <span className="text-fg-muted">· {t("workspace.undone")}</span>
         ) : (
           <>
             <Button variant="ghost" size="sm" onPress={() => ctx.actions.viewChanges(turn)}>{t("workspace.viewDiff")}</Button>
@@ -28,7 +28,7 @@ export function TurnChanges({ message }: { message: Message }) {
           </>
         )}
       </div>
-      {error ? <p className="chat-tone-danger" role="alert">{error}</p> : null}
+      {error ? <p className="text-danger" role="alert">{error}</p> : null}
     </div>
   )
 }

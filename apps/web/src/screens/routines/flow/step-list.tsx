@@ -2,14 +2,18 @@
 // joined by a line; a split's yes and no paths step in, each tagged. A card opens in place (one at a time) with its
 // fields; + adds a step after it (on a split, on its yes or its no path); arrows move a plain step along its path; the
 // bin removes one.
-import { Button, Menu } from "@zorel/ui"
+import { Button, Menu, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronUp, Plus, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
+import { Lines, Problem, Surface } from "../parts"
 import { detail, KindTile, missing, title } from "./kinds"
 import { ADDABLE, canMove, insertAfter, moved, order, remove, splits, validate, type Branch, type Graph, type Item } from "./model"
 import { StepFields } from "./step-fields"
 import type { FlowEditorState } from "./use-flow-editor"
+
+/** How far a split's yes and no paths step in. */
+const INDENT_PX = 28
 
 /** The step the person should look at: what the engine refused, else the first problem the rules find. */
 export function issueOf(ed: FlowEditorState, g: Graph): { node: string; message: string } | undefined {
@@ -43,36 +47,36 @@ function AddMenu({ ed, item }: { ed: FlowEditorState; item: Item }) {
 export function StepList({ ed, g }: { ed: FlowEditorState; g: Graph }) {
   const issue = issueOf(ed, g)
   return (
-    <ol className="rt-steps">
+    <ol className="m-0 flex list-none flex-col gap-4 p-0">
       {order(g).map((item) => {
         const n = item.node
         const open = ed.open === n.id
         const flagged = issue?.node === n.id ? issue.message : undefined
         const name = title(n)
         return (
-          <li key={n.id} className="rt-step" style={{ marginInlineStart: `calc(var(--rt-indent) * ${item.depth})` }}>
-            {item.branch && <span className="rt-branch" aria-label={tk(`flows.branch.${item.branch}`)}>{tk(`flows.branch.${item.branch}`)}</span>}
-            <div className={`rt-card rt-stepcard${flagged ? " rt-flagged" : ""}`}>
-              <div className="rt-step-head">
-                <button type="button" className="rt-step-open" aria-expanded={open} onClick={() => ed.setOpen(open ? null : n.id)}>
+          <li key={n.id} className="relative" style={{ marginInlineStart: INDENT_PX * item.depth }}>
+            {item.branch && <span className="mb-1 inline-block rounded-control bg-control px-2 text-label text-fg-secondary" aria-label={tk(`flows.branch.${item.branch}`)}>{tk(`flows.branch.${item.branch}`)}</span>}
+            <Surface className={cx("overflow-hidden", flagged && "border-warning")}>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <button type="button" className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" aria-expanded={open} onClick={() => ed.setOpen(open ? null : n.id)}>
                   <KindTile kind={n.kind} />
-                  <span className="rt-item-text">
-                    <span className="rt-trunc rt-name">{name}</span>
-                    <span className={`rt-trunc rt-small ${flagged ? "rt-warn" : "rt-muted"}`}>{flagged ?? detail(n, ed.servers)}</span>
-                  </span>
+                  <Lines>
+                    <Lines.Title>{name}</Lines.Title>
+                    <Lines.Sub className={cx(flagged && "text-warning")}>{flagged ?? detail(n, ed.servers)}</Lines.Sub>
+                  </Lines>
                 </button>
                 {canMove(g, n.id, false) && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.up", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, false))}><ChevronUp size={16} aria-hidden /></Button>}
                 {canMove(g, n.id, true) && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.down", { step: name })} onPress={() => ed.edit((x) => moved(x, n.id, true))}><ChevronDown size={16} aria-hidden /></Button>}
                 {n.kind !== "end" && <AddMenu ed={ed} item={item} />}
-                {n.kind !== "trigger" && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.remove", { step: name })} onPress={() => { if (open) ed.setOpen(null); ed.edit((x) => remove(x, n.id)) }}><Trash2 size={16} aria-hidden /></Button>}
+                {n.kind !== "trigger" && <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.list.remove", { step: name })} onPress={() => { if (open) ed.setOpen(null); ed.edit((x) => remove(x, n.id)) }}><Trash size={16} aria-hidden /></Button>}
               </div>
               {open && (
-                <div className="rt-step-body">
-                  {ed.failure?.node === n.id && <p role="alert" className="rt-danger">{ed.failure.message}</p>}
+                <div className="px-4 pb-4">
+                  {ed.failure?.node === n.id && <Problem role="alert">{ed.failure.message}</Problem>}
                   <StepFields ed={ed} g={g} n={n} />
                 </div>
               )}
-            </div>
+            </Surface>
           </li>
         )
       })}

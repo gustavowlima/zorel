@@ -1,5 +1,6 @@
 // Which chat the Conversa panel shows (plan 3.6): the one the person used last for this artifact, else the chat it came
-// from, else none until they pick or start one. Starting one makes a chat with an agent and links it to the artifact.
+// from, else none until they pick or start one. A new conversation is only a draft until the first message is sent:
+// `create` makes the chat then (with an agent, linked to the artifact), so an unsent one never reaches the sidebar.
 import type { ArtifactMeta } from "@zorel/client"
 import { useEffect, useState } from "react"
 import { engine } from "../../engine"
@@ -22,18 +23,18 @@ export function useArtifactChat(artifact: ArtifactMeta) {
     setChosen(id)
     void engine.artifacts.useChat(artifact.id, id).catch(() => undefined) // remembered for next time; the panel works without it
   }
-  /** A chat with the agent of the chat the artifact came from (else the first live agent), linked to the artifact. */
-  const start = async () => {
+  /** A chat with the agent of the chat the artifact came from (else the first live agent); null when none could be made. */
+  const create = async (): Promise<string | null> => {
     setFailed(false)
     try {
       const from = known.find((c) => c.id === artifact.chatId)?.agentIds[0]
       const live = agents.kind === "ready" ? agents.data.filter((a) => a.archivedAt === null) : []
       const agent = live.find((a) => a.id === from) ?? live[0]
-      if (!agent) return setFailed(true)
-      pick((await engine.agents.createChat({ id: agent.id, model: agent.model })).id)
+      if (!agent) return setFailed(true), null
+      return (await engine.agents.createChat({ id: agent.id, model: agent.model })).id
     } catch {
-      setFailed(true)
+      return setFailed(true), null
     }
   }
-  return { chatId, chats: known, used: used.kind === "ready" ? used.data : [], pick, start, failed, ready: chats.kind === "ready" }
+  return { chatId, chats: known, used: used.kind === "ready" ? used.data : [], pick, create, failed, ready: chats.kind === "ready" }
 }
