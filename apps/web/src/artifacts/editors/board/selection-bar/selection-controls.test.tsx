@@ -90,9 +90,9 @@ test("the bar is hidden while dragging, while typing, with no selection or on an
   }
 })
 
-test("the context menu follows the reference: clipboard, delete, link and export, order, lock", () => {
+test("the context menu follows the one order: ask, edit, order and lock, link and export, delete last", () => {
   const ids = (target: string) => element({ readOnly: false, target }).map((e) => (e.type === "item" ? e.id : "|"))
-  expect(ids("element")).toEqual(["ask", "comment", "|", "edit", "duplicate", "cut", "copy", "paste", "paste-replace", "|", "delete", "|", "copy-link", "copy-png", "export-png", "export-svg", "|", "front", "forward", "backward", "back", "|", "lock", "unlock-all"])
+  expect(ids("element")).toEqual(["ask", "comment", "|", "edit", "duplicate", "cut", "copy", "paste", "paste-replace", "|", "front", "forward", "backward", "back", "lock", "unlock-all", "|", "copy-link", "copy-png", "export-png", "export-svg", "|", "delete"])
   expect(ids("locked")).toContain("unlock")
   expect(element({ readOnly: true, target: "element" }).filter((e) => e.type === "item" && e.disabled).length).toBeGreaterThan(8)
 })
