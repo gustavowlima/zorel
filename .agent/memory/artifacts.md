@@ -1,7 +1,7 @@
 # artifacts
 keywords: folders, pastas, folder access, folder.widens, sheet filter, column filter, sheet view, sort view, data table block, inline table, owned table, parentId, comments, threads, anchors, comment-core, zorel_comment_add, comment access level, mentions, data tables, table kind, tabela, table-core, zorel_table_read, artifacts, artefatos, drive, spec 044, spec 045, blob store, s3, public link, reconciler, storage migration, sharing, artifact access, live editing, agent presence, doc editor, doc-core rich mode, doc tables, doc images, underline, font size
 status: active
-updated: 2026-12-07
+updated: 2026-12-15
 
 ## current
 
@@ -116,6 +116,8 @@ updated: 2026-12-07
 - Leftovers closed 2026-12-07: (a) card previews (`screens/artifacts/previews.tsx`): `runsOf` reads the doc's inline `<u>`/`<span style>` through doc-core `htmlTag` (allow-list, hex colours only) into styled runs, never injected HTML; an empty excerpt or an empty board's lone background rect draws `.art-blank` (`data-blank` dots/cells/lines, tokens only) instead of a white square. (b) Starter table words: `starterTable(gen, locale)` + `STARTER_NAMES` (en, pt-BR) in table-core; `NewArtifact.locale` ("en"|"pt-BR", the web sends `locale()`) makes the create route write the localised starter as version 1 and restore it into the room (`starterOf` in artifacts/routes.ts); no locale = the English default of `empty()`. (c) `GET /api/team` exists on team servers only; a local engine answers 404 by design, so `panels.team()` remembers "no team" and asks once per engine (no repeated console 404s). (d) Titles: doc-core `titleOfMarkdown` (first heading, else first line, 80 chars) and `shownTitle` (only a stored name still equal to a placeholder is replaced); web `artifacts/shared/shown-title.ts` `shownOf` (documents only; placeholders "Document"/"Documento") used by the list card and the shell header; the rename box starts from the shown title; the stored title changes only on a rename. Boards keep "Quadro".
 
 - Card previews 2026-12-07: `screens/artifacts/previews.tsx` + `blanks.tsx`. The server keeps an excerpt per version: doc Markdown, sheet rows (JSON array), table `{cols:[{n,k}],rows:[[text|bool|[label,colour]]]}` (real header, ticks, select options with palette colour; written at create too, so an empty table shows its real fields), board dark SVG (`toSvg` dark+aspect 1.5, board-core `SvgOptions`). Web draws sheet/table as one grid path with padding rows (empty = filled without values). ArtifactMeta has no views/public/comment counts, so the footer status is the existing pill only (add the fields server-side before showing a globe/eye).
+
+- timing budgets live in `*.perf.test.ts[x]` next to the correctness tests (board-core route/guides/spatial-index, sheet-core engine, table-core budget, web board render-budget/snap-session, sheet model); the default lanes exclude them (`bun test --path-ignore-patterns "**/*.perf.test.ts"` in the root `test` script; `exclude` in apps/web/vitest.config.ts) so load on the machine cannot fail the gate. `bun run test:perf` runs them serially (bun file list, then `apps/web/vitest.perf.config.ts` with `fileParallelism: false`); run it alone on an idle machine. Ceilings stay real; the normal test files keep the correctness part of each scenario (2026-12-15)
 
 ## avoid
 
