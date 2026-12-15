@@ -5,15 +5,28 @@
 // doing so takes the browser from the agents, and "Hand back" returns it. Under it: who holds it, what an agent is doing
 // now (for 3 s after its last action), a password being typed (the page hides).
 import { t, type MessageKey } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, Pill, cx } from "@zorel/ui"
+import { AgentFace, Button, EmptyState, IconButton, Pill, cx } from "@zorel/ui"
 import { ArrowLeft, ArrowRight, Globe, Maximize, Cursor, Collapse, Plus, RotateRight, Close } from "@zorel/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { TabChip, TabLabel } from "../chat/panels/ui"
 import { BrowserConnection } from "./browser-connection"
 import { agentOf, doingKey, isYours, keyFrame } from "./keys"
 
 const IDLE_MS = 3000
 const PREVIEW_MS = 4000
 const YOU = "you"
+
+const BLANK = "about:blank"
+/** What a tab is called: a page not opened yet has no title, only the browser's own address for it. */
+const tabName = (tab: Tab | undefined) => [tab?.title, tab?.url].find((name) => name && name !== BLANK) ?? t("browser.newTab")
+
+const PANEL = "flex min-h-0 flex-1 flex-col bg-canvas"
+/** Over the whole window (an agent's browser asked for in full screen). */
+const FULL = "fixed inset-0 z-60"
+const MUTED = "m-0 text-small text-fg-muted"
+const PICTURE = "aspect-[16/10] w-full rounded-tag bg-code"
+/** The row of tabs and the toolbar share the panel's own side padding. */
+const BAR = "flex flex-none items-center gap-1 px-3.5"
 
 interface Tab {
   id: string
@@ -94,7 +107,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           setMasked(m.masked === true)
           setMayControl(m.mayControl !== false)
           const url = list.find((tab) => tab.active)?.url ?? ""
-          if (!typing.current) setAddress(url === "about:blank" ? "" : url)
+          if (!typing.current) setAddress(url === BLANK ? "" : url)
         } else if (m.t === "previews") {
           setPreviews((old) => ({ ...old, ...Object.fromEntries(Object.entries((m.previews as Record<string, string>) ?? {}).map(([owner, b64]) => [owner, `data:image/jpeg;base64,${b64}`])) }))
         } else if (m.t === "error") setError(typeof m.message === "string" ? m.message : null)
@@ -172,23 +185,23 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   // ---------- cards ----------
   if (showingCards) {
     return (
-      <div className={cx("pn-browser", full && "pn-browser-full")}>
-        <div className="pn-cards-grid">
-          <p className="pn-muted">{t("browser.cardsHint")}</p>
+      <div className={cx(PANEL, full && FULL)}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-3 overflow-y-auto p-3.5 pt-0">
+          <p className={cx(MUTED, "col-span-full")}>{t("browser.cardsHint")}</p>
           {owners.map((owner) => {
             const mine = tabs.filter((tab) => tab.owner === owner)
-            const title = mine.find((tab) => tab.active)?.title || mine.at(-1)?.title || t("browser.newTab")
+            const title = tabName(mine.find((tab) => tab.active) ?? mine.at(-1))
             const who = isYours(owner) ? null : agentOf(owner) === "assistant" ? null : agentOf(owner)
             const look = agentColor?.(who)
             return (
-              <button key={owner} type="button" className="pn-browser-card" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
-                <span className="pn-browser-card-head">
+              <button key={owner} type="button" className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3 text-left text-fg [font:inherit] hover:bg-hover" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
+                <span className="flex items-center gap-2">
                   {!isYours(owner) && <AgentFace name={look?.name} color={look?.color} position={look?.position ?? 0} size={20} />}
-                  <strong className="pn-truncate pn-grow">{ownerLabel(owner)}</strong>
-                  <span className="pn-muted">{t("browser.tabCount", { count: mine.length })}</span>
+                  <strong className="min-w-0 flex-1 truncate font-semibold">{ownerLabel(owner)}</strong>
+                  <span className={MUTED}>{t("browser.tabCount", { count: mine.length })}</span>
                 </span>
-                {previews[owner] ? <img src={previews[owner]} alt={t("browser.card.picture")} /> : <span className="pn-browser-card-empty"><Globe size={20} aria-hidden /></span>}
-                <span className="pn-truncate pn-muted">{title}</span>
+                {previews[owner] ? <img src={previews[owner]} alt={t("browser.card.picture")} className={cx(PICTURE, "object-cover")} /> : <span className={cx(PICTURE, "flex items-center justify-center text-fg-dim")}><Globe size={20} aria-hidden /></span>}
+                <span className={cx(MUTED, "truncate")}>{title}</span>
               </button>
             )
           })}
@@ -198,11 +211,13 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
   }
 
   // ---------- one browser, live ----------
+  // A blank tab is drawn as the empty state too: its picture is only a white box.
+  const noPage = own.length === 0 || activeTab?.url === BLANK
   const doing = act ? t(doingKey(act.tool) as MessageKey, { name: agentName(act.agentId) }) + (act.target ? ` “${act.target}”` : "") : null
   const status =
     held && yours ? (
       <>
-        <span className="pn-grow">{t("browser.youHold")}</span>
+        <span className="min-w-0 flex-1">{t("browser.youHold")}</span>
         <Button size="sm" onPress={() => send({ t: "release" })}>
           {t("browser.handBack")}
         </Button>
@@ -210,9 +225,9 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     ) : held ? (
       <span>{t("browser.otherHolds")}</span>
     ) : act ? (
-      <span className="pn-line-flex">
+      <span className="flex min-w-0 items-center gap-2">
         {act.done ? <AgentFace name={agentColor?.(act.agentId)?.name} color={agentColor?.(act.agentId)?.color} position={agentColor?.(act.agentId)?.position ?? 0} size={16} /> : <span className="zr-spinner" role="status" aria-label={t("common.loading")} />}
-        <span className="pn-truncate">{doing}</span>
+        <span className="min-w-0 truncate">{doing}</span>
       </span>
     ) : !mayControl ? (
       <span>{t("browser.watchOnly")}</span>
@@ -222,29 +237,35 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape bubbling up from the controls inside to leave full screen; it is not a control itself.
-    <div className={cx("pn-browser", full && "pn-browser-full")} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest(".pn-page") && leaveFull()}>
-      <div className="pn-browser-tabs" role="tablist" aria-label={t("browser.title")}>
-        {owners.length > 1 && (
-          <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
-            {t("browser.allBrowsers")}
-          </Button>
-        )}
-        {own.map((tab) => (
-          <span key={tab.id} className="pn-term-tab" data-selected={tab.active || undefined}>
-            <button type="button" role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
-              <span className="pn-truncate">{tab.title || tab.url || t("browser.newTab")}</span>
-            </button>
-            <IconButton icon={Close} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
-          </span>
-        ))}
-        <IconButton icon={Plus} label={t("browser.newTab")} onPress={newTab} />
-      </div>
-      <div className="pn-browser-bar">
-        <IconButton icon={ArrowLeft} label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
-        <IconButton icon={ArrowRight} label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
-        <IconButton icon={RotateRight} label={t("browser.reload")} onPress={() => send({ t: "reload" })} />
+    <div className={cx(PANEL, full && FULL)} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest("[role=application]") && leaveFull()}>
+      {/* No page yet: the address is the one way in, so there is no row of tabs to show. */}
+      {(own.length > 0 || owners.length > 1) && (
+        <div className={cx(BAR, "overflow-x-auto pb-2")} role="tablist" aria-label={t("browser.title")}>
+          {owners.length > 1 && (
+            <Button size="sm" variant="ghost" onPress={() => setCards(true)}>
+              {t("browser.allBrowsers")}
+            </Button>
+          )}
+          {own.map((tab) => (
+            <TabChip key={tab.id} selected={tab.active}>
+              <TabLabel type="button" role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
+                <span className="min-w-0 truncate">{tabName(tab)}</span>
+              </TabLabel>
+              <IconButton className="size-(--control-h-xs)" icon={Close} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
+            </TabChip>
+          ))}
+          <IconButton icon={Plus} size="sm" label={t("browser.newTab")} onPress={newTab} />
+        </div>
+      )}
+      <div className={cx(BAR, "border-b border-border pb-3")}>
+        <IconButton icon={ArrowLeft} size="sm" label={t("browser.back")} isDisabled={!activeTab?.canGoBack} onPress={() => send({ t: "back" })} />
+        <IconButton icon={ArrowRight} size="sm" label={t("browser.forward")} isDisabled={!activeTab?.canGoForward} onPress={() => send({ t: "forward" })} />
+        <IconButton icon={RotateRight} size="sm" label={t("browser.reload")} isDisabled={noPage} onPress={() => send({ t: "reload" })} />
         <input
-          className="zr-input"
+          className="zr-input mx-1 min-w-0 flex-1 text-ellipsis"
+          data-size="sm"
+          inputMode="url"
+          enterKeyHint="go"
           aria-label={t("browser.address")}
           placeholder={t("browser.addressHint")}
           value={address}
@@ -253,22 +274,15 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && address.trim() !== "" && send({ t: "nav", url: address.trim() })}
         />
-        <Button size="sm" onPress={() => address.trim() !== "" && send({ t: "nav", url: address.trim() })}>
-          {t("browser.go")}
-        </Button>
-        <IconButton icon={full ? Collapse : Maximize} label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
+        <IconButton icon={full ? Collapse : Maximize} size="sm" label={full ? t("browser.exitFullScreen") : t("browser.fullScreen")} onPress={() => (full ? leaveFull() : setFull(true))} />
       </div>
-      <div className="pn-browser-body">
-        {own.length === 0 ? (
-          <div className="pn-empty">
-            <Globe size={20} aria-hidden />
-            <strong>{t("browser.empty")}</strong>
-            <span>{t("browser.emptyHint")}</span>
-          </div>
+      <div className="flex min-h-0 flex-1 justify-center overflow-auto p-3.5">
+        {noPage ? (
+          <EmptyState scene="browser" compact className="m-auto" title={t("browser.empty")} hint={t("browser.emptyHint")} />
         ) : (
           <div
             ref={page}
-            className="pn-page"
+            className="relative aspect-[16/10] w-full cursor-pointer self-start overflow-hidden rounded-block bg-code outline-none"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
@@ -292,10 +306,10 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
               send(frame)
             }}
           >
-            {frame && <img src={frame} alt="" draggable={false} />}
-            {masked && <div className="pn-masked">{t("browser.masked")}</div>}
+            {frame && <img src={frame} alt="" draggable={false} className="absolute inset-0 size-full object-contain" />}
+            {masked && <div className="absolute inset-0 flex items-center justify-center bg-canvas text-fg-muted">{t("browser.masked")}</div>}
             {act && !held && act.x !== undefined && act.y !== undefined && (
-              <div className="pn-pointer" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
+              <div className="pointer-events-none absolute flex items-start gap-0.5" style={{ left: `${act.x * 100}%`, top: `${act.y * 100}%` }}>
                 <Cursor size={20} aria-hidden />
                 <Pill>{agentName(act.agentId)}</Pill>
               </div>
@@ -303,9 +317,9 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           </div>
         )}
       </div>
-      {status && <div className="pn-browser-status" role="status">{status}</div>}
+      {status && <div className="flex flex-none items-center gap-3 border-t border-border px-3.5 py-2.5 text-small text-fg-secondary" role="status">{status}</div>}
       {error && (
-        <p role="alert" className="pn-error pn-pad">
+        <p role="alert" className="m-0 px-3.5 py-3 text-small text-danger">
           {error}
         </p>
       )}

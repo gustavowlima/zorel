@@ -25,7 +25,6 @@ import { TerminalsTab } from "./terminals"
 import type { ChangedTurn } from "./types"
 import { Failed, Loading } from "../../../components/loaded"
 import { Delta, TabChip, TabLabel } from "./ui"
-import "./panels.css" // legacy rules of the browser panel only
 
 export { ChatProcesses } from "./processes"
 export { MemberPicker } from "./members"
