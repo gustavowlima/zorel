@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Point } from "@zorel/board-core"
 import type { EditorProps, LiveRoom } from "../../shell/types"
 import { BoardToolbar, BoardZoom } from "./board-toolbar"
+import { BoardMinimap } from "./minimap"
 import { CanvasRenderer } from "./canvas-renderer"
 import { useCommentsHost } from "../../comments/use-comments"
 import { registerLiveBoard } from "../../shared/live-boards"
@@ -120,6 +121,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}
         {controller && <BoardZoom ui={ui} controller={controller} />}
+        {controller && <BoardMinimap ui={ui} controller={controller} />}
         <input ref={picker} type="file" accept="image/*" multiple hidden aria-label={m("insertImage")} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (controller && files.length) void controller.addImages(files, pickAt.current ?? undefined) }} />
         {controller && embedPicking && <EmbedPicker isOpen exclude={artifact.id} onClose={() => setEmbedPicking(false)} onPick={(ref) => { setEmbedPicking(false); controller.addEmbed(ref, embedAt.current ?? undefined) }} />}
         {controller && drop && (
