@@ -99,3 +99,16 @@ test("the menus offer copy, cut and paste on an element and paste and image on t
   const ro = Object.fromEntries(ids("element", true))
   expect([ro.copy, ro.cut, ro.paste]).toEqual([false, true, true])
 })
+
+test("a board with elements shows the minimap in the corner; an empty one does not", async () => {
+  const [room] = testRooms(1)
+  const start = applyOps(emptyBoard(), [{ op: "add", type: "note", text: "ideia" }], () => "n1")
+  if (!start.ok) throw new Error("ops")
+  const empty = render(<Editor artifact={artifactOf("board")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+  expect(screen.queryByRole("img", { name: /minimap|minimapa/i })).toBeNull()
+  empty.unmount()
+  const [full] = testRooms(1)
+  writeBoard(full!.doc, emptyBoard(), start.board, "seed")
+  render(<Editor artifact={artifactOf("board")} room={full!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+  expect(await screen.findByRole("img", { name: /minimap|minimapa/i })).toBeTruthy()
+})

@@ -1,6 +1,6 @@
 // The board's context menus as data (plan 2b): pure functions of what is under the pointer. The editor renders them with
 // the shared ContextMenu and runs the chosen id through `MENU_ACTIONS`. Sections follow the whiteboards people know:
-// clipboard, delete, link and export, order, lock. The colour lives in the selection bar, not here.
+// ask and comment, edit and clipboard, order and lock, link and export, delete last (the order every context menu follows). The colour lives in the selection bar, not here.
 import type { MenuEntry } from "@zorel/client"
 import { type BoardElement, isLocked } from "@zorel/board-core"
 import type { MenuCtx } from "../../shell/types"
@@ -48,20 +48,19 @@ export const element = ({ readOnly, target }: MenuCtx): MenuEntry[] => [
   item("paste", m("paste"), readOnly, { shortcut: keys("Mod+V") }),
   item("paste-replace", m("pasteReplace"), readOnly || frozen(target), { shortcut: keys("Mod+Shift+R") }),
   SEPARATOR,
-  item("delete", m("delete"), readOnly || frozen(target), { danger: true, shortcut: "⌫" }),
+  item("front", m("front"), readOnly, { shortcut: "]" }),
+  item("forward", m("forward"), readOnly, { shortcut: keys("Mod+]") }),
+  item("backward", m("backward"), readOnly, { shortcut: keys("Mod+[") }),
+  item("back", m("back"), readOnly, { shortcut: "[" }),
+  traits(target).has("locked") ? item("unlock", m("unlock"), readOnly, { shortcut: keys("Mod+Shift+L") }) : item("lock", m("lock"), readOnly, { shortcut: keys("Mod+Shift+L") }),
+  item("unlock-all", m("unlockAll"), readOnly),
   SEPARATOR,
   item("copy-link", m("copyLink")),
   item("copy-png", m("copyPng"), false, { shortcut: keys("Mod+Shift+C") }),
   item("export-png", m("exportPng")),
   item("export-svg", m("exportSvg")),
   SEPARATOR,
-  item("front", m("front"), readOnly, { shortcut: "]" }),
-  item("forward", m("forward"), readOnly, { shortcut: keys("Mod+]") }),
-  item("backward", m("backward"), readOnly, { shortcut: keys("Mod+[") }),
-  item("back", m("back"), readOnly, { shortcut: "[" }),
-  SEPARATOR,
-  traits(target).has("locked") ? item("unlock", m("unlock"), readOnly, { shortcut: keys("Mod+Shift+L") }) : item("lock", m("lock"), readOnly, { shortcut: keys("Mod+Shift+L") }),
-  item("unlock-all", m("unlockAll"), readOnly)
+  item("delete", m("delete"), readOnly || frozen(target), { danger: true, shortcut: "⌫" })
 ]
 
 export const background = ({ readOnly, target }: MenuCtx): MenuEntry[] => [
