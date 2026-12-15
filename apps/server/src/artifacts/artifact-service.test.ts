@@ -4,8 +4,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Context, Effect, Exit, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Layer, PubSub, Scope } from "effect"
 import { People } from "../access.ts"
+import { changes } from "../changes.ts"
 import { Store } from "../db.ts"
 import { buildArtifactService } from "./artifact-service.ts"
 import { singleBackend } from "./blob-store/blob-store.ts"
@@ -197,4 +198,20 @@ test("thumbnails exist for images only and only at the offered widths", async ()
   expect(await failure(world.reader.thumb(ana, img.id, 100))).toBe("artifact.not_found")
   expect(await failure(world.reader.thumb(caio, img.id, 96))).toBe("artifact.not_found")
   expect(await failure(world.reader.thumb(ana, (await make(ana)).id, 96))).toBe("artifact.not_found")
+})
+
+test("a written version tells every client which artifact changed and its version, and nothing else", async () => {
+  const a = await make(ana)
+  const seen = await run(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const queue = yield* PubSub.subscribe(changes)
+        yield* world.writer.writeVersion(ana, a.id, { bytes: bytes("secret text"), contentType: "text/markdown", author: { type: "person", id: "ana" } })
+        return yield* PubSub.takeAll(queue)
+      })
+    )
+  )
+  const event = [...seen].find((c) => c.list !== "threads" && c.id === a.id)
+  expect(event).toEqual({ list: "artifacts", id: a.id, version: 1 })
+  expect(JSON.stringify(event)).not.toContain("secret")
 })

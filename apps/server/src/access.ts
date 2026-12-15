@@ -1,8 +1,11 @@
-// Who makes the request (D17 seam). Locally (desktop, local web) it's always the one owner: LocalOnly already blocks
-// anyone else. In server mode (spec 014) ServerGuard resolves the signed-in person and their role for each request.
-// A Reference with the local owner as its default, not a layer service: handlers read the request's own value (a
-// service captured when the routes were built would always be the local owner).
-import { Context, Layer } from "effect"
+// Who makes the request (D17 seam). Locally (desktop, local web) it's the one owner: LocalOnly (http/guard.ts) checks the
+// per-launch secret and provides LOCAL_ACTOR for the request. In server mode (spec 014) the guard resolves the signed-in
+// person and their role for each request. A Reference whose default is NO principal, not the owner: a route that no
+// guard provided a person for (a path the guard missed, a new middleware) acts as nobody, never as the owner (security
+// audit 2026-12-07, finding 1). Handlers read the request's own value (a service captured when the routes were built
+// would be one value for every request).
+import { Context, Layer, Option } from "effect"
+import type { HttpServerRequest } from "effect/http"
 
 interface ActorInfo {
   readonly id: string
@@ -13,13 +16,23 @@ interface ActorInfo {
 }
 
 export const LOCAL_ACTOR: ActorInfo = { id: "local", role: "owner" }
+// Nobody: the lowest role and an id no person has, so it owns nothing and sees no private chat or project.
+export const NO_ACTOR: ActorInfo = { id: "nobody", role: "member" }
 
 // Who the team is (spec 030), to check the people named for a channel. Locally only the one owner exists; on a team
 // server ServerGuard provides the team's own directory.
-export const People = Context.Reference<{ readonly exists: (personId: string) => boolean }>("People", {
-  defaultValue: () => ({ exists: (personId: string) => personId === LOCAL_ACTOR.id })
+// `role` is the person's role, for the places that must know what someone else could open (a mention): absent, they count as a member.
+export const People = Context.Reference<{ readonly exists: (personId: string) => boolean; readonly role?: (personId: string) => ActorInfo["role"] | undefined }>("People", {
+  defaultValue: () => ({ exists: (personId: string) => personId === LOCAL_ACTOR.id, role: (personId: string) => (personId === LOCAL_ACTOR.id ? LOCAL_ACTOR.role : undefined) })
 })
 
-export const Actor = Object.assign(Context.Reference<ActorInfo>("Actor", { defaultValue: () => LOCAL_ACTOR }), {
-  local: Layer.empty // kept for the layers that named it: the default already is the local owner
+export const Actor = Object.assign(Context.Reference<ActorInfo>("Actor", { defaultValue: () => NO_ACTOR }), {
+  local: Layer.empty // kept for the layers that named it; it provides nothing: the guard gives each request its actor
+})
+
+// The address a request comes from, for the limits on routes without a person (the public link). Server mode's guard
+// provides the reverse-proxy-aware one (devices.ts peerOf: the forwarded address only from a proxy the operator named);
+// without it, the socket's peer.
+export const Peer = Context.Reference<(req: HttpServerRequest.HttpServerRequest) => string>("Peer", {
+  defaultValue: () => (req) => Option.getOrElse(req.peerAddress, () => "unknown")
 })

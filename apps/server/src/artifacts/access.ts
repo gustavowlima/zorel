@@ -11,7 +11,7 @@ export interface AccessRow {
   readonly workspaceLevel: AccessLevel
   readonly agentsLevel: AccessLevel
 }
-export interface ShareEntry { readonly subject: "person" | "agent"; readonly subjectId: string; readonly level: "view" | "edit" }
+export interface ShareEntry { readonly subject: "person" | "agent"; readonly subjectId: string; readonly level: "view" | "comment" | "edit" }
 export interface AccessFacts {
   /** The principal is a person who reads the artifact's chat (visibility.ts), or an agent taking part in it. */
   readonly inChat: boolean
@@ -19,9 +19,9 @@ export interface AccessFacts {
   readonly agentReaches: boolean
 }
 
-const RANK: Readonly<Record<AccessLevel, number>> = { none: 0, view: 1, edit: 2 }
+const RANK: Readonly<Record<AccessLevel, number>> = { none: 0, view: 1, comment: 2, edit: 3 }
 export const maxLevel = (...levels: ReadonlyArray<AccessLevel>): AccessLevel => levels.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), "none")
-export const atLeast = (level: AccessLevel, need: "view" | "edit") => RANK[level] >= RANK[need]
+export const atLeast = (level: AccessLevel, need: "view" | "comment" | "edit") => RANK[level] >= RANK[need]
 
 export const levelOf = (row: AccessRow, shares: ReadonlyArray<ShareEntry>, who: Principal, facts: AccessFacts): AccessLevel => {
   // Where it lives, readers keep access: a chat's own artifact is worked on by that chat, its files are only seen.

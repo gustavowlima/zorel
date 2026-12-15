@@ -2,6 +2,7 @@
 // the artifacts port of spec 038: a reader (list, get, versions, share) and a writer (create, version, share, trash).
 // The access check (`canRead`, `writable`) lives inside the implementation, never in a caller; "not allowed" answers
 // `artifact.not_found`. One Layer provides both.
+import type { FolderNotFound, FolderWidens } from "@zorel/contracts/artifact-folders"
 import type { AccessLevel, ArtifactAccessInvalid, ArtifactKind, ArtifactMeta, ArtifactNotFound, ArtifactShare, ArtifactSharingForbidden, ArtifactTooLarge, ArtifactVersion, ArtifactViewOnly, EditableKind } from "@zorel/contracts/artifacts"
 import { Context, type Effect } from "effect"
 import type { BlobBody, ByteRange } from "./blob-store/blob-store.ts"
@@ -18,7 +19,11 @@ export interface ArtifactFilter {
   readonly owner?: string
   readonly chat?: string
   readonly project?: string
+  /** undefined: every folder; null: the root only; a string: that folder. */
+  readonly folder?: string | null
   readonly trashed?: boolean
+  /** Also list what documents own (hidden by default; a search `q` finds them anyway). */
+  readonly owned?: boolean
   readonly before?: number
   readonly limit?: number
 }
@@ -55,7 +60,7 @@ export interface ArtifactReaderShape {
   indexChatFile(who: Principal, chatId: string, path: string): Effect.Effect<ArtifactMeta, ArtifactNotFound>
 }
 
-export interface NewOwnArtifact { readonly kind: EditableKind; readonly title: string; readonly chatId?: string; readonly projectId?: string }
+export interface NewOwnArtifact { readonly kind: EditableKind; readonly title: string; readonly chatId?: string; readonly projectId?: string; readonly parentId?: string; readonly folderId?: string }
 export interface NewVersion { readonly bytes: Uint8Array; readonly contentType: string; readonly author: Author; readonly name?: string; readonly excerpt?: string }
 
 /** A file the person sends: the body streams to the store, hashed while it is written. */
@@ -67,17 +72,22 @@ export interface Upload {
   readonly title?: string
   readonly chatId?: string
   readonly projectId?: string
+  readonly folderId?: string
 }
 
 export interface ArtifactWriterShape {
-  create(who: Principal, input: NewOwnArtifact): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
+  create(who: Principal, input: NewOwnArtifact): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly | FolderNotFound>
   /** A new immutable version (object first, then the row); the one gate for writes is `writable` inside. */
   writeVersion(who: Principal, id: string, input: NewVersion): Effect.Effect<ArtifactVersion, ArtifactNotFound | ArtifactViewOnly | ArtifactTooLarge>
   setShare(who: Principal, id: string, share: ArtifactShare): Effect.Effect<ArtifactShare, ArtifactNotFound | ArtifactSharingForbidden | ArtifactAccessInvalid>
   trash(who: Principal, id: string): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
   untrash(who: Principal, id: string): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
+  /** Only an artifact Zorel owns has a title of its own (a file or page keeps its source name). */
+  rename(who: Principal, id: string, title: string): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
   remove(who: Principal, id: string): Effect.Effect<void, ArtifactNotFound | ArtifactViewOnly>
-  upload(who: Principal, input: Upload): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly | ArtifactTooLarge | ArtifactAccessInvalid>
+  upload(who: Principal, input: Upload): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly | ArtifactTooLarge | ArtifactAccessInvalid | FolderNotFound>
+  /** Files an artifact in a folder (null: the root). Whoever edits it may file it, in a folder they edit. Filing under a folder shared with people who cannot read it widens access: `confirm` (a person only) lets it through, with an audit entry. */
+  move(who: Principal, id: string, folderId: string | null, confirm?: boolean): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly | FolderNotFound | FolderWidens>
   /** Makes version `n` the newest (a new version with its bytes; history is never rewritten). */
   restoreVersion(who: Principal, id: string, n: number): Effect.Effect<ArtifactMeta, ArtifactNotFound | ArtifactViewOnly>
   nameVersion(who: Principal, id: string, n: number, name: string | null): Effect.Effect<ArtifactVersion, ArtifactNotFound | ArtifactViewOnly>

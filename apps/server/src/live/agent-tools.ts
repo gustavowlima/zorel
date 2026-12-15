@@ -6,12 +6,15 @@ import { Deferred, Effect, Option } from "effect"
 import type * as Y from "yjs"
 import { docVersion } from "../artifacts/kinds/board.ts"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
+import type { CommentServiceShape } from "../artifacts/comments/service.ts"
 import type { ArtifactReaderShape, ArtifactWriterShape, Principal } from "../artifacts/service.ts"
 import type { ArtifactsPort } from "../turn-tools/artifacts.ts"
-import type { BoardAccess } from "../turn-tools/boards.ts"
+import type { CommentsPort } from "../turn-tools/comments.ts"
+import type { BoardAccess, RefsPort } from "../turn-tools/boards.ts"
 import type { ArtifactPorts, TurnToolCtx } from "../turn-tools/context.ts"
 import type { DocsPort } from "../turn-tools/docs.ts"
 import type { SheetHost } from "../turn-tools/sheets.ts"
+import type { TableHost } from "../turn-tools/tables.ts"
 import { ToolRefusal } from "../turn-tools/tool-effects.ts"
 import type { AgentSession, LiveDenied, LiveIo, Rooms } from "./rooms.ts"
 
@@ -58,7 +61,14 @@ function artifactsPort(api: { reader: ArtifactReaderShape; writer: ArtifactWrite
   }
 }
 
-export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; writer: ArtifactWriterShape }): ArtifactPorts & { docs: DocsPort; sheets: SheetHost; boards: BoardAccess } {
+export const commentsPort = (service: CommentServiceShape): CommentsPort => ({
+  list: (ctx, id, f) => service.list(principalOf(ctx), id, f),
+  start: (ctx, id, input) => service.startThread(principalOf(ctx), id, input),
+  reply: (ctx, id, thread, body) => service.reply(principalOf(ctx), id, thread, body),
+  setStatus: (ctx, id, thread, status) => service.setStatus(principalOf(ctx), id, thread, status)
+})
+
+export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; writer: ArtifactWriterShape; refs?: RefsPort; comments?: CommentServiceShape }): ArtifactPorts & { docs: DocsPort; sheets: SheetHost; boards: BoardAccess; tables: TableHost } {
   const turns = new Map<string, Map<string, Held>>() // turn id -> artifact id -> what the turn holds
   const heldOf = (ctx: TurnToolCtx, artifactId: string) => {
     const mine = turns.get(ctx.row.id) ?? new Map<string, Held>()
@@ -124,6 +134,7 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
     open: (ctx, id, mode) =>
       Effect.map(open(ctx, id, mode), ({ doc, session }) => ({ doc, working: (target, action) => (target === "" && action === "" ? session?.clear() : session?.present(target, action)) }))
   }
+  const tables: TableHost = sheets // the same shape: a live doc and where the agent is working
   const boards: BoardAccess = {
     open: (ctx, id, write) =>
       Effect.gen(function* () {
@@ -133,6 +144,8 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
       })
   }
 
+  // Comments: the agent comments as itself, through the service (it decides the level and the refusals).
+  const comments: CommentsPort | undefined = api?.comments && commentsPort(api.comments)
   const artifacts = api && artifactsPort(api, (ctx, id) => Effect.map(open(ctx, id, "read"), ({ doc }) => ({ doc })))
 
   /** The turn is over: clear the agent's presence, cut the end version and let the rooms go. */
@@ -149,8 +162,11 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
   return {
     docs,
     sheets,
+    tables,
     boards,
     ...(artifacts && { artifacts }),
+    ...(api?.refs && { refs: api.refs }),
+    ...(comments && { comments }),
     finishTurn: (turnId) => Effect.runPromise(finish(turnId))
   }
 }

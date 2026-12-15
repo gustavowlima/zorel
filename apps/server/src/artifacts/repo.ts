@@ -3,20 +3,25 @@
 import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import type { Core } from "../repo/core.ts"
-import { attachments, artifactChats, artifactLinks, artifacts, artifactShares, artifactVersions } from "../schema.ts"
+import { attachments, artifactChats, artifactLinks, artifactRefs, artifacts, artifactShares, artifactVersions } from "../schema.ts"
 
 export type ArtifactRow = typeof artifacts.$inferSelect
 export type NewArtifactRow = typeof artifacts.$inferInsert
 export type VersionRow = typeof artifactVersions.$inferSelect
 export type ShareRowRecord = typeof artifactShares.$inferSelect
 export type LinkRow = typeof artifactLinks.$inferSelect
+export type RefRow = typeof artifactRefs.$inferSelect
 export interface ListQuery {
   readonly q?: string | undefined
   readonly kind?: ArtifactRow["kind"] | undefined
   readonly owner?: string | undefined
   readonly chat?: string | undefined
   readonly project?: string | undefined
+  /** undefined: every folder; null: the root only; a string: that folder. */
+  readonly folder?: string | null | undefined
   readonly trashed?: boolean | undefined
+  /** Also the artifacts owned by a document (hidden otherwise, unless the list is a search). */
+  readonly owned?: boolean | undefined
   readonly before?: number | undefined
   readonly limit: number
 }
@@ -34,10 +39,12 @@ export const artifactsRepo = ({ db, first }: Core) => ({
         .where(
           and(
             f.trashed ? isNotNull(artifacts.trashedAt) : isNull(artifacts.trashedAt),
+            f.owned || f.q ? undefined : isNull(artifacts.parentId),
             f.kind ? eq(artifacts.kind, f.kind) : undefined,
             f.owner ? eq(artifacts.ownerId, f.owner) : undefined,
             f.chat ? eq(artifacts.chatId, f.chat) : undefined,
             f.project ? eq(artifacts.projectId, f.project) : undefined,
+            f.folder === undefined ? undefined : f.folder === null ? isNull(artifacts.folderId) : eq(artifacts.folderId, f.folder),
             f.before !== undefined ? lt(artifacts.updatedAt, f.before) : undefined,
             f.q ? sql`(${artifacts.title} like ${like(f.q)} escape '\\' or ${artifacts.excerpt} like ${like(f.q)} escape '\\')` : undefined
           )
@@ -45,6 +52,8 @@ export const artifactsRepo = ({ db, first }: Core) => ({
         .orderBy(desc(artifacts.updatedAt), sql`rowid desc`)
         .limit(f.limit)
     ),
+  /** The artifacts a document owns (its inline data tables), trashed or not. */
+  artifactChildren: (parentId: string) => Effect.orDie(db.select().from(artifacts).where(eq(artifacts.parentId, parentId))),
   artifactBySource: (source: ArtifactRow["source"], ref: string, chatId: string | null) =>
     Effect.orDie(
       db
@@ -111,6 +120,10 @@ export const artifactsRepo = ({ db, first }: Core) => ({
   versionsNotIn: (storage: VersionRow["storage"], limit: number) => Effect.orDie(db.select().from(artifactVersions).where(ne(artifactVersions.storage, storage)).limit(limit)),
   setVersionStorage: (id: string, n: number, storage: VersionRow["storage"]) =>
     Effect.orDie(db.update(artifactVersions).set({ storage }).where(and(eq(artifactVersions.artifactId, id), eq(artifactVersions.n, n))).pipe(Effect.asVoid)),
+  // Excerpt backfill: the own editable artifacts, and a write of the excerpt column alone (updatedAt stays, so the list order does not move).
+  ownEditableRows: () =>
+    Effect.orDie(db.select().from(artifacts).where(and(eq(artifacts.source, "own"), isNull(artifacts.trashedAt), inArray(artifacts.kind, ["document", "sheet", "table", "board"])))),
+  setExcerpt: (id: string, excerpt: string) => Effect.orDie(db.update(artifacts).set({ excerpt }).where(eq(artifacts.id, id)).pipe(Effect.asVoid)),
   ownTrashedBefore: (at: number) => Effect.orDie(db.select().from(artifacts).where(and(eq(artifacts.source, "own"), isNotNull(artifacts.trashedAt), lt(artifacts.trashedAt, at)))),
 
   // Public links: only the hash of the token is stored.
@@ -120,6 +133,18 @@ export const artifactsRepo = ({ db, first }: Core) => ({
   linksOf: (artifactId: string) => Effect.orDie(db.select().from(artifactLinks).where(eq(artifactLinks.artifactId, artifactId)).orderBy(desc(artifactLinks.createdAt))),
   revokeLink: (id: string, at: number) => Effect.orDie(db.update(artifactLinks).set({ revokedAt: at }).where(and(eq(artifactLinks.id, id), isNull(artifactLinks.revokedAt))).pipe(Effect.asVoid)),
   countLinkUse: (id: string, at: number) => Effect.orDie(db.update(artifactLinks).set({ uses: sql`${artifactLinks.uses} + 1`, lastUsedAt: at }).where(eq(artifactLinks.id, id)).pipe(Effect.asVoid)),
+
+  // Backlinks: the rows of one embedder are replaced together (a half-rebuilt index would hide or invent a "used in").
+  replaceArtifactRefs: (from: string, rows: ReadonlyArray<Omit<RefRow, "fromArtifact">>) =>
+    Effect.orDie(
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          yield* tx.delete(artifactRefs).where(eq(artifactRefs.fromArtifact, from))
+          if (rows.length) yield* tx.insert(artifactRefs).values(rows.map((r) => ({ ...r, fromArtifact: from })))
+        })
+      )
+    ),
+  artifactRefsTo: (to: string) => Effect.orDie(db.select().from(artifactRefs).where(eq(artifactRefs.toArtifact, to))),
 
   // What a chat's attachments are, for the lazy index (rows of the database, never a scan of the disk).
   attachmentsOfChat: (chatId: string) => Effect.orDie(db.select().from(attachments).where(eq(attachments.chatId, chatId)))

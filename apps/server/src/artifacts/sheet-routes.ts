@@ -8,7 +8,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { Rooms } from "../live/rooms.ts"
 import { bytesOf } from "./blob-store/blob-store.ts"
 import { readSheet } from "../sheet-read.ts"
-import { importedWorkbook, snapshotBytes } from "./kinds/sheet.ts"
+import { sheetExcerpt } from "./excerpt.ts"
+import { importedWorkbook, previewOfSnapshot, snapshotBytes } from "./kinds/sheet.ts"
 import { personOf } from "./person.ts"
 import type { ArtifactReaderShape, ArtifactWriterShape, Principal } from "./service.ts"
 
@@ -27,10 +28,15 @@ const preview = (reader: ArtifactReaderShape, who: Principal, id: string, v?: nu
     const opened = yield* reader.open(who, id, v).pipe(Effect.option)
     if (opened._tag === "None") return undefined
     const kind = sheetKind(opened.value.name, opened.value.contentType)
-    if (!kind) return "unsupported" as const
+    // A live sheet's saved versions are our own JSON: the same viewer reads them through their cached values.
+    if (!kind && opened.value.contentType !== "application/json") return "unsupported" as const
     const blob = yield* opened.value.body().pipe(Effect.option)
     if (blob._tag === "None") return undefined
     const bytes = yield* bytesOf(blob.value)
+    if (!kind) {
+      const saved = previewOfSnapshot(bytes)
+      return saved ? { sheet: saved, name: opened.value.name } : ("unsupported" as const)
+    }
     return yield* Effect.try(() => ({ sheet: readSheet(bytes, kind), name: opened.value.name }))
   }).pipe(
     Effect.tapError((error) => Effect.logWarning(`artifact sheet read failed: ${String(error)}`)),
@@ -70,7 +76,7 @@ export const artifactAsSheet = (reader: ArtifactReaderShape, writer: ArtifactWri
       const made = yield* Effect.gen(function* () {
         const meta = yield* writer.create(who, { kind: "sheet", title: title(got.name), ...(source.chatId && { chatId: source.chatId }), ...(source.projectId && { projectId: source.projectId }) })
         const bytes = snapshotBytes(importedWorkbook(got.sheet))
-        yield* writer.writeVersion(who, meta.id, { bytes, contentType: "application/json", author: { type: "person", id: who.id } })
+        yield* writer.writeVersion(who, meta.id, { bytes, contentType: "application/json", author: { type: "person", id: who.id }, excerpt: sheetExcerpt({ bytes, contentType: "application/json" }) })
         yield* rooms.restore(who, meta.id, bytes) // the live state starts from the file, not from an empty sheet
         return yield* reader.get(who, meta.id)
       }).pipe(Effect.option)

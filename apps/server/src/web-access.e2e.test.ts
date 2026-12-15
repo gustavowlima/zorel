@@ -416,3 +416,11 @@ test("every browser is a device (spec 037): created at sign-in, listed with the 
   expect(again.res.status).toBe(303)
   expect((await list(again.jar)).filter((d) => d.kind === "browser")).toHaveLength(1) // only the new one is left
 })
+
+test("the public link limit is per client address behind the trusted proxy, not per proxy (finding 4)", async () => {
+  const open = (from: string) => fetch(`${base}/api/public/artifacts/nothing-here`, { headers: { "x-forwarded-for": from } }).then((r) => r.status)
+  const noisy = ip()
+  for (let i = 0; i < 240; i++) await open(noisy)
+  expect(await open(noisy)).toBe(429)
+  expect(await open(ip())).toBe(404) // another client behind the same proxy is not shut out
+})

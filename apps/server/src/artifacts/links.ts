@@ -10,8 +10,8 @@ import { ArtifactReader, type ArtifactReaderShape, type Opened, type Principal }
 import { ArtifactStorage } from "./storage.ts"
 import type { LinkRow } from "./repo.ts"
 
-/** A token that opens nothing: `gone` covers missing, revoked, expired and "links are off" alike; `password` is the one distinct answer. */
-export class LinkRefused extends Data.TaggedError("LinkRefused")<{ readonly why: "gone" | "password" }> {}
+/** A token that opens nothing: `gone` covers missing, revoked, expired and "links are off" alike; `password` is the one distinct answer, `limited` is too many wrong passwords on this link. */
+export class LinkRefused extends Data.TaggedError("LinkRefused")<{ readonly why: "gone" | "password" | "limited" }> {}
 
 export interface LinkMeta {
   readonly id: string
@@ -28,6 +28,9 @@ export interface LinkMeta {
 export interface NewLink { readonly version?: number | undefined; readonly expiresAt?: number | undefined; readonly password?: string | undefined }
 export const PUBLIC_PATH = "/api/public/artifacts/"
 
+/** Wrong passwords counted per link: asked before the password is checked, told after a wrong one. */
+export interface PasswordGate { readonly blocked: (linkId: string) => boolean; readonly failed: (linkId: string) => void }
+
 export interface LinksShape {
   /** Whether an admin allows public links; readable by any signed-in person (the share dialog shows link creation only when true). */
   enabled(): boolean
@@ -36,7 +39,7 @@ export interface LinksShape {
   list(who: Principal, artifactId: string): Effect.Effect<ReadonlyArray<LinkMeta>, ArtifactNotFound | ArtifactSharingForbidden>
   revoke(who: Principal, linkId: string): Effect.Effect<void, ArtifactNotFound | ArtifactSharingForbidden>
   /** What a request with this token may read, or why not. The rate limits are counted by the route, not here. */
-  open(token: string, password: string | undefined): Effect.Effect<{ readonly opened: Opened; readonly linkId: string }, LinkRefused>
+  open(token: string, password: string | undefined, gate?: PasswordGate): Effect.Effect<{ readonly opened: Opened; readonly linkId: string }, LinkRefused>
 }
 export class ArtifactLinks extends Context.Service<ArtifactLinks, LinksShape>()("ArtifactLinks") {}
 
@@ -98,12 +101,18 @@ export const buildLinks = (d: { readonly store: Repository; readonly reader: Art
         yield* d.store.revokeLink(linkId, Date.now())
         yield* audit("artifact.link_revoked", p.id, linkId, row.artifactId, "revoked")
       }),
-    open: (token, password) =>
+    open: (token, password, gate) =>
       Effect.gen(function* () {
         const gone = new LinkRefused({ why: "gone" })
         const row = token.length > 0 && token.length <= 128 ? yield* d.store.linkByHash(sha256(token)) : undefined
         if (!row || row.revokedAt !== null || (row.expiresAt !== null && row.expiresAt <= Date.now()) || !d.linksOn()) return yield* Effect.fail(gone)
-        if (row.passwordHash !== null && !(password !== undefined && (yield* passwordMatches(password, row.passwordHash!)))) return yield* Effect.fail(new LinkRefused({ why: "password" }))
+        if (row.passwordHash !== null) {
+          if (gate?.blocked(row.id)) return yield* Effect.fail(new LinkRefused({ why: "limited" }))
+          if (!(password !== undefined && (yield* passwordMatches(password, row.passwordHash)))) {
+            gate?.failed(row.id)
+            return yield* Effect.fail(new LinkRefused({ why: "password" }))
+          }
+        }
         const opened = yield* Effect.mapError(d.reader.openShared(row.artifactId, row.version ?? undefined), () => gone)
         yield* d.store.countLinkUse(row.id, Date.now())
         yield* audit("artifact.link_opened", `link:${row.id}`, row.id, row.artifactId, "opened")

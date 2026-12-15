@@ -10,6 +10,7 @@ import { createHash } from "node:crypto"
 import { Effect, Layer, Option } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addPerson, auditRaw, personOf, roleOf, SESSION_MS, type ZorelAuth } from "./auth.ts"
+import { pathId } from "./http/path-id.ts"
 import { hashOf } from "./page-files.ts"
 import { clip, issueCode, pairingOffer, peekCode, useCode } from "./pairing.ts"
 import { replaceInstall } from "./relay-devices.ts"
@@ -95,7 +96,7 @@ export function requestSignatures(db: Database) {
 }
 const reply = (body: unknown, status = 200) => HttpServerResponse.jsonUnsafe(body, { status })
 const bodyOf = (req: HttpServerRequest.HttpServerRequest) => Effect.orElseSucceed(req.json, () => ({})) as Effect.Effect<Record<string, unknown>>
-const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => new URL(req.url, "http://x").pathname.split("/").at(-back)!
+const lastPart = (req: HttpServerRequest.HttpServerRequest, back = 1) => pathId(req, -back)
 // Claims: a few per minute per address, whatever the code (the code itself is 60 bits).
 export const claimLimit = (max = 10) => {
   const hits = new Map<string, number[]>()

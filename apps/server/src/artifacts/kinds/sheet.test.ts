@@ -32,6 +32,16 @@ describe("sheet adapter", () => {
     expect(sheetAdapter.outline(doc, { range: "A1:B3" })).toContain("1 | 2 | 6")
   })
 
+  test("agent format ops style cells; the outline tells it compactly and a saved version keeps it", () => {
+    const doc = open()
+    apply(doc, [{ op: "set", range: "A1:A2", value: 1234.5 }, { op: "format", range: "A1:A2", bold: true, fillColor: "yellow", format: "currency", decimals: 0 }])
+    const text = sheetAdapter.outline(doc, { range: "A1:A2" })
+    expect(text).toContain("$1,235 {b;fc=yellow}")
+    expect(tabsOutline(readWorkbook(doc))).toContain("(2 styled)")
+    const back = workbookOfSnapshot(snapshotBytes(readWorkbook(doc)))!
+    expect(back.tabs[back.tabOrder[0]!]!.cells[`${back.tabs[back.tabOrder[0]!]!.rows[0]}:${back.tabs[back.tabOrder[0]!]!.cols[0]}`]?.s).toBe("b;fc=yellow;f=currency;d=0")
+  })
+
   test("a formula that ends in an error is listed in the summary", () => {
     const doc = open()
     expect(apply(doc, [{ op: "set", range: "A1", value: "=1/0" }]).summary).toContain("#DIV/0!")

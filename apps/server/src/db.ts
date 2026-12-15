@@ -25,6 +25,8 @@ import { visibilityRepo } from "./repo/visibility.ts"
 import { stepsRepo } from "./repo/steps.ts"
 import { auditRepo } from "./repo/audit.ts"
 import { artifactsRepo } from "./artifacts/repo.ts"
+import { foldersRepo } from "./artifacts/folders-repo.ts"
+import { commentsRepo } from "./artifacts/comments/repo.ts"
 import { liveRepo } from "./live/repo.ts"
 
 export { canonical, ftsQuery, handleFromName, normalize, sameName, STOPWORDS, twins } from "./text.ts"
@@ -55,6 +57,8 @@ export const repository = (db: Db, pagesDir?: string) => {
     ...stepsRepo(d),
     ...auditRepo(d),
     ...artifactsRepo(d),
+    ...foldersRepo(d),
+    ...commentsRepo(d),
     ...liveRepo(d),
   }
 }

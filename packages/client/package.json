@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@zorel/comment-core": "workspace:*",
     "@zorel/contracts": "workspace:*",
     "effect": "4.1.2",
     "lib0": "^0.2.120",

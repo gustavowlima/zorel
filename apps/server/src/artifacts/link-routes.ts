@@ -5,7 +5,8 @@ import { ArtifactAccessInvalid } from "@zorel/contracts/artifacts"
 import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { personOf } from "./person.ts"
-import { rateLimiter } from "./rate-limit.ts"
+import { Peer } from "../access.ts"
+import { failureCounter, rateLimiter } from "./rate-limit.ts"
 import { sendOpened } from "./raw-routes.ts"
 import type { LinksShape } from "./links.ts"
 
@@ -16,9 +17,15 @@ const tokenOnly = Schema.Struct({ token: Schema.String })
 const STATUS: Readonly<Record<string, number>> = { "artifact.sharing_forbidden": 403, "artifact.access_invalid": 400, "artifact.not_found": 404 }
 const failed = (e: { readonly _tag: string; readonly message?: string }) => HttpServerResponse.jsonUnsafe({ error: e._tag, ...(e instanceof ArtifactAccessInvalid && { message: e.message }) }, { status: STATUS[e._tag] ?? 400 })
 const notFound = () => HttpServerResponse.empty({ status: 404 })
+// What each refusal answers: only the password and its limit differ from the bare 404.
+const REFUSALS = {
+  gone: notFound,
+  password: () => HttpServerResponse.jsonUnsafe({ error: "password_required" }, { status: 401 }),
+  limited: () => HttpServerResponse.empty({ status: 429 })
+} as const
 export const PASSWORD_HEADER = "x-zorel-link-password"
 
-export const linkRoutes = (links: LinksShape, limits = { perLink: rateLimiter(120), perAddress: rateLimiter(240) }) => [
+export const linkRoutes = (links: LinksShape, limits = { perLink: rateLimiter(120), perAddress: rateLimiter(240), wrongPasswords: failureCounter(10) }) => [
   // Member-readable switch (the storage status is admin only). A literal path beats /api/artifacts/:id in the router.
   HttpRouter.add("GET", "/api/artifacts/links-enabled", Effect.gen(function* () {
     yield* personOf
@@ -42,10 +49,12 @@ export const linkRoutes = (links: LinksShape, limits = { perLink: rateLimiter(12
   HttpRouter.add("GET", "/api/public/artifacts/:token", Effect.gen(function* () {
     const { token } = yield* HttpRouter.schemaPathParams(tokenOnly)
     const req = yield* HttpServerRequest.HttpServerRequest
-    const address = Option.getOrElse(req.remoteAddress, () => "unknown")
+    const address = (yield* Peer)(req) // behind a reverse proxy, the client's address, not the proxy's
     if (!limits.perAddress(address)) return HttpServerResponse.empty({ status: 429 })
-    const opened = yield* Effect.result(links.open(token, req.headers[PASSWORD_HEADER]))
-    if (opened._tag === "Failure") return opened.failure.why === "password" ? HttpServerResponse.jsonUnsafe({ error: "password_required" }, { status: 401 }) : notFound()
+    const opened = yield* Effect.result(links.open(token, req.headers[PASSWORD_HEADER], limits.wrongPasswords))
+    if (opened._tag === "Failure") {
+      return REFUSALS[opened.failure.why]()
+    }
     if (!limits.perLink(opened.success.linkId)) return HttpServerResponse.empty({ status: 429 })
     return yield* sendOpened(opened.success.opened, req)
   }).pipe(Effect.orDie))

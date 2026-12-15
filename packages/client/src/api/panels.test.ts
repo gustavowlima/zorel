@@ -46,6 +46,15 @@ test("a team call on a local engine is no team, not an error", async () => {
   expect(await engine.panels.team()).toBeUndefined()
 })
 
+test("the team is asked once: a local engine's 404 is not repeated", async () => {
+  const { calls, engine } = record(() => {
+    throw new Error("not found")
+  })
+  await engine.panels.team()
+  await engine.panels.team()
+  expect(calls.filter((c) => c.path === "/api/team")).toHaveLength(1)
+})
+
 test("git's own words come from the refusal body", async () => {
   const { engine } = record(() => {
     throw new Error(JSON.stringify({ _tag: "GitFailed", message: "nothing to commit" }))

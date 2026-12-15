@@ -5,6 +5,8 @@ import { Effect, PubSub } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { canonicalPath } from "@zorel/contracts/capabilities"
+import { Actor, LOCAL_ACTOR } from "../access.ts"
 import { isReturnPath } from "../server-routes.ts"
 
 // The server is local and only its owner's UI may call it. Host must be local (blocks DNS rebinding) and an Origin,
@@ -60,7 +62,7 @@ export const Changes = HttpRouter.middleware(
     Effect.gen(function* () {
       const req = yield* HttpServerRequest.HttpServerRequest
       const res = yield* app
-      const list = LIST_OF[new URL(req.url, "http://x").pathname.split("/")[2] ?? ""]
+      const list = LIST_OF[canonicalPath(req.url)?.split("/")[2]?.toLowerCase() ?? ""]
       if (list && req.method !== "GET" && req.method !== "HEAD" && res.status < 400) yield* PubSub.publish(changes, { list })
       return res
     }),
@@ -71,7 +73,8 @@ export const LocalOnly = HttpRouter.middleware(
   (app) =>
     Effect.gen(function* () {
       const req = yield* HttpServerRequest.HttpServerRequest
-      return isLocalRequest(req.headers, new URL(req.url, "http://x").pathname) ? yield* app : HttpServerResponse.text("forbidden", { status: 403 })
+      const path = canonicalPath(req.url) // the path the router will run (capabilities.ts); one it can't read is refused
+      return path !== undefined && isLocalRequest(req.headers, path) ? yield* app.pipe(Effect.provideService(Actor, LOCAL_ACTOR)) : HttpServerResponse.text("forbidden", { status: 403 })
     }),
   { global: true }
 )

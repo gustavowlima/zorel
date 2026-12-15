@@ -76,6 +76,7 @@ export function refusalOf(error: unknown): string | undefined {
 }
 
 export const panelsApi = (client: Client) => {
+  let noTeam = false
   const send = (path: string, body: unknown = {}) => client.post(path, body, Schema.Unknown)
   return {
     refusalOf,
@@ -88,10 +89,14 @@ export const panelsApi = (client: Client) => {
     agentTeams: () => client.get("/api/teams", Schema.Array(AgentTeam)),
     /** A team server's people and who the caller is; undefined on this computer (the route is the team server's). */
     team: async () => {
+      if (noTeam) return undefined // asked once: the 404 of a local engine is not repeated into the console
       try {
         return await client.get("/api/team", TeamView)
       } catch (error) {
-        if (error instanceof EngineError) return undefined // a local engine has no team: not a failure to show
+        if (error instanceof EngineError) {
+          noTeam = true // a local engine has no team: not a failure to show
+          return undefined
+        }
         throw error
       }
     },

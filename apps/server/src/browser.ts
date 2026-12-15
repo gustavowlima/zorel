@@ -23,6 +23,7 @@ import type { Browser, BrowserContext, CDPSession, Dialog, Page } from "playwrig
 const playwright = (): typeof Playwright => require(process.env.ZOREL_PLAYWRIGHT || "playwright-core")
 import { DataDir } from "./chat.ts"
 import { Actor } from "./access.ts"
+import { blockedDestination } from "./browser-guard.ts"
 import { Actions, Audit } from "./audit.ts"
 import { Store } from "./db.ts"
 import { closeWhenEnded } from "./live-sessions.ts"
@@ -153,7 +154,8 @@ export class Browsers {
 
   constructor(
     private readonly stateDir: string,
-    private readonly key: Buffer
+    private readonly key: Buffer,
+    private readonly publicOnly = process.env.ZOREL_SERVER === "1" // a team server's Chromium may not reach the host's own network (browser-guard.ts)
   ) {
     // A downloaded Chromium lives with the data (the desktop app ships none); set before playwright first loads.
     process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(stateDir, "..", "engine")
@@ -206,6 +208,9 @@ export class Browsers {
         const made = await browser.newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(storageState && { storageState }) })
         await made.exposeBinding("__zorelFocus", ({ page }, on: unknown) => this.focus(page, on === true))
         await made.addInitScript(FOCUS_SCRIPT)
+        // Every request of the context, redirects and subresources too, is checked where it goes.
+        // ponytail: the name is resolved here and again by Chromium; a rebinding name could still change in between. Upgrade: an egress proxy.
+        if (this.publicOnly) await made.route("**/*", async (route) => ((await blockedDestination(route.request().url())) ? route.abort("blockedbyclient") : route.continue()))
         return made
       })()
       ctx.catch(() => this.contexts.delete(profile))

@@ -1,5 +1,6 @@
 // ArtifactReader and ArtifactWriter (spec 044): the one door to artifacts. Every method decides access first
 // (levels.ts) and answers "not allowed" exactly like "not there". Writes put the object first, then the row.
+import { FolderNotFound, FolderWidens } from "@zorel/contracts/artifact-folders"
 import { type AccessLevel, ArtifactAccessInvalid, type ArtifactMeta, ArtifactNotFound, type ArtifactShare, ArtifactSharingForbidden, ArtifactTooLarge, type ArtifactVersion, ArtifactViewOnly } from "@zorel/contracts/artifacts"
 import { Effect, Layer, Option, PubSub, Semaphore } from "effect"
 import { People } from "../access.ts"
@@ -8,12 +9,16 @@ import { DataDir } from "../chat.ts"
 import { Store } from "../db.ts"
 import { chatFolder, Workspace } from "../workspace.ts"
 import { atLeast, type ShareEntry } from "./access.ts"
-import { type BlobError, blobOf, streamOf } from "./blob-store/blob-store.ts"
+import { foldersSeenBy, mayFileIn, wideningOf } from "./folder-access.ts"
+import { grantsOf } from "./folder-grants.ts"
+import { validShareRows } from "./share-rows.ts"
+import { type BlobError, blobOf, bytesOf, streamOf } from "./blob-store/blob-store.ts"
 import { ArtifactStorage } from "./storage.ts"
 import { blobKey, type Deps, MAX_ARTIFACT_BYTES } from "./deps.ts"
 import { artifactKindOf, indexAttachment, indexChatAttachments, indexChatFile } from "./lazy-index.ts"
 import { levelFor, readsChat } from "./levels.ts"
 import { locate } from "./locate.ts"
+import { holdsRefs, indexRefs } from "./refs/refs-index.ts"
 import type { ArtifactRow, ShareRowRecord, VersionRow } from "./repo.ts"
 import { ArtifactReader, ArtifactWriter, type ArtifactReaderShape, type ArtifactWriterShape, type NewVersion, type Principal } from "./service.ts"
 import { isThumbWidth, thumbnail } from "./thumbs.ts"
@@ -21,7 +26,8 @@ import { isThumbWidth, thumbnail } from "./thumbs.ts"
 const gone = Effect.fail(new ArtifactNotFound())
 // ponytail: one process, one lock for version numbers; a per-artifact lock if writes ever contend.
 const versionLock = Semaphore.makeUnsafe(1)
-const changed = PubSub.publish(changes, { list: "artifacts" as const }).pipe(Effect.asVoid)
+// `id` + `version` tell a client which artifact changed (no content): embeds of it resolve again, through the access check.
+const changed = (id?: string, version?: number) => PubSub.publish(changes, { list: "artifacts" as const, ...(id !== undefined && { id }), ...(version !== undefined && { version }) }).pipe(Effect.asVoid)
 
 // A blob failure from a version write: too large and a body that does not match are the caller's to hear; anything
 // else is a defect (never shown).
@@ -32,8 +38,8 @@ const refuse = <A>(e: Effect.Effect<A, BlobError>): Effect.Effect<A, ArtifactToo
 
 const toVersion = (v: VersionRow): ArtifactVersion => ({ n: v.n, name: v.name, contentType: v.contentType, size: v.size, sha256: v.sha256, authorType: v.authorType, authorId: v.authorId, runId: v.runId, createdAt: v.createdAt })
 const metaOf = (r: ArtifactRow, level: AccessLevel): ArtifactMeta => ({
-  id: r.id, kind: r.kind, title: r.title, excerpt: r.excerpt, ownerType: r.ownerType, ownerId: r.ownerId, chatId: r.chatId, projectId: r.projectId, source: r.source,
-  currentVersion: r.currentVersion, trashedAt: r.trashedAt, hasThumb: r.kind === "image", access: level === "edit" ? "edit" : "view", createdAt: r.createdAt, updatedAt: r.updatedAt
+  id: r.id, kind: r.kind, title: r.title, excerpt: r.excerpt, ownerType: r.ownerType, ownerId: r.ownerId, chatId: r.chatId, projectId: r.projectId, ...(r.parentId !== null && { parentId: r.parentId }), ...(r.folderId !== null && { folderId: r.folderId }), source: r.source,
+  currentVersion: r.currentVersion, trashedAt: r.trashedAt, hasThumb: r.kind === "image", access: level === "none" ? "view" : level, createdAt: r.createdAt, updatedAt: r.updatedAt
 })
 
 export const buildArtifactService = (d: Deps) => {
@@ -43,7 +49,7 @@ export const buildArtifactService = (d: Deps) => {
   const inChat = (who: Principal, chatId: string) => (who.type === "person" ? readsChat(d, who, chatId) : Effect.succeed(who.chatId === chatId))
 
   /** The row and the level, or not-found when the principal has none (and view-only when it needs more than it has). */
-  const reach = (who: Principal, id: string, need: "view" | "edit") =>
+  const reach = (who: Principal, id: string, need: "view" | "comment" | "edit") =>
     Effect.gen(function* () {
       const row = yield* d.store.artifact(id)
       if (!row) return yield* gone
@@ -96,7 +102,8 @@ export const buildArtifactService = (d: Deps) => {
       Effect.gen(function* () {
         const { row } = yield* view(who, id)
         const rows = yield* d.store.artifactShares(id)
-        return { workspace: row.workspaceLevel, agents: row.agentsLevel, rows: rows.map((r) => ({ subject: r.subject, id: r.subjectId, level: r.level })) }
+        const inherited = row.folderId === null ? [] : grantsOf(yield* foldersSeenBy(d, who), row.folderId).map((g) => ({ subject: g.subject, ...(g.id !== undefined && { id: g.id }), level: g.level, folderId: g.folderId, from: g.from }))
+        return { workspace: row.workspaceLevel, agents: row.agentsLevel, rows: rows.map((r) => ({ subject: r.subject, id: r.subjectId, level: r.level })), ...(inherited.length > 0 && { inherited }) }
       }),
     open: (who, id, n) =>
       Effect.gen(function* () {
@@ -132,17 +139,18 @@ export const buildArtifactService = (d: Deps) => {
   }
 
   // The destination chat or project of a new artifact must be one the principal can see.
-  const placeable = (who: Principal, chatId: string | undefined, projectId: string | undefined) =>
+  const placeable = (who: Principal, chatId: string | undefined, projectId: string | undefined, folderId?: string) =>
     Effect.gen(function* () {
+      if (folderId !== undefined && !mayFileIn(yield* foldersSeenBy(d, who), folderId)) return yield* Effect.fail(new FolderNotFound())
       if (chatId !== undefined && !(yield* inChat(who, chatId))) return yield* gone
       if (projectId !== undefined && !(yield* d.store.project(projectId))) return yield* gone
     })
 
-  const newRow = (who: Principal, base: Pick<ArtifactRow, "kind" | "title"> & { chatId?: string | undefined; projectId?: string | undefined }): ArtifactRow => {
+  const newRow = (who: Principal, base: Pick<ArtifactRow, "kind" | "title"> & { chatId?: string | undefined; projectId?: string | undefined; parentId?: string | undefined; folderId?: string | undefined }): ArtifactRow => {
     const at = Date.now()
     return {
       id: crypto.randomUUID(), kind: base.kind, title: base.title, excerpt: "", ownerType: who.type, ownerId: who.id,
-      chatId: base.chatId ?? (who.type === "agent" ? who.chatId : null), projectId: base.projectId ?? null,
+      chatId: base.chatId ?? (who.type === "agent" ? who.chatId : null), projectId: base.projectId ?? null, parentId: base.parentId ?? null, folderId: base.folderId ?? null,
       source: "own", ref: "", currentVersion: 0, trashedAt: null, thumbKey: null, workspaceLevel: "none", agentsLevel: "none", createdAt: at, updatedAt: at
     }
   }
@@ -168,20 +176,18 @@ export const buildArtifactService = (d: Deps) => {
   const authorOf = (who: Principal): NewVersion["author"] => ({ type: who.type, id: who.id })
   const noBytes = new Uint8Array()
 
-  // The rows named in a share must exist, and one subject appears once. An agent's row never opens the artifact to
-  // anyone else: it only matters where that agent already reaches it (access.ts).
-  const validRows = (share: ArtifactShare) =>
-    Effect.gen(function* () {
-      const people = yield* People
-      const seen = new Set<string>()
-      for (const r of share.rows) {
-        const key = `${r.subject}:${r.id}`
-        const exists = r.subject === "person" ? people.exists(r.id) : (yield* d.store.agent(r.id)) !== undefined
-        if (seen.has(key) || !exists) return yield* Effect.fail(new ArtifactAccessInvalid({ message: seen.has(key) ? "a person or agent appears twice" : "someone named here does not exist" }))
-        seen.add(key)
-      }
-      return share.rows
-    })
+  // Backlinks (spec 044 embedded references): the embedder's index is rebuilt from what was just saved. A restore or a copy
+  // streams its bytes, so those read the new current version back (only boards and documents hold references).
+  const reindex = (row: ArtifactRow) =>
+    holdsRefs(row.kind)
+      ? Effect.flatMap(d.store.artifact(row.id), (fresh) =>
+          fresh
+            ? locate(d, fresh).pipe(Effect.flatMap((file) => file.body()), Effect.flatMap(bytesOf), Effect.flatMap((bytes) => indexRefs(d.store, row.id, row.kind, bytes)), Effect.ignore)
+            : Effect.void
+        )
+      : Effect.void
+
+  const validRows = (share: ArtifactShare) => validShareRows(d, share)
 
   // A change of sharing is recorded with the ids and levels, never the title.
   const audit = (who: Principal, id: string, before: ArtifactShare, after: ArtifactShare) => {
@@ -194,13 +200,28 @@ export const buildArtifactService = (d: Deps) => {
     )
   }
 
+  const auditWidened = (who: Principal, targetType: string, id: string, gains: ReadonlyArray<object>) =>
+    Effect.ignore(
+      d.store.addAudit({
+        id: crypto.randomUUID(), at: Date.now(), action: "artifact.folder_widened", actorType: who.type === "agent" ? "agent" : "user", actorId: who.id,
+        targetType, targetId: id, targetName: "", outcome: "success", reason: null, changes: [{ field: "gains", before: null, after: JSON.stringify(gains) }]
+      })
+    )
+
+  // A document's inline tables follow it into the trash and back, and go when it is deleted for good.
+  const patchChildren = (row: ArtifactRow, set: { trashedAt: number | null }) =>
+    row.kind === "document" ? Effect.flatMap(d.store.artifactChildren(row.id), (kids) => Effect.forEach(kids, (k) => d.store.patchArtifact(k.id, set), { discard: true })) : Effect.void
+
   const writer: ArtifactWriterShape = {
     create: (who, input) =>
       Effect.gen(function* () {
-        yield* placeable(who, input.chatId, input.projectId)
-        const row = newRow(who, input)
+        yield* placeable(who, input.chatId, input.projectId, input.folderId)
+        // An owned artifact (an inline table) needs a document the caller edits, and lives where that document lives.
+        const parent = input.parentId === undefined ? undefined : (yield* edit(who, input.parentId)).row
+        if (parent && (parent.kind !== "document" || parent.trashedAt !== null || input.kind !== "table")) return yield* gone
+        const row = newRow(who, parent ? { ...input, chatId: parent.chatId ?? undefined, projectId: parent.projectId ?? undefined, folderId: undefined } : input)
         yield* d.store.insertArtifact(row)
-        yield* changed
+        yield* changed()
         return metaOf(row, "edit")
       }),
     writeVersion: (who, id, input) =>
@@ -208,7 +229,8 @@ export const buildArtifactService = (d: Deps) => {
         const { row } = yield* edit(who, id)
         if (row.source !== "own") return yield* Effect.fail(new ArtifactViewOnly()) // bytes that have an owner elsewhere are not rewritten here
         const v = yield* addVersion(row, input)
-        yield* changed
+        yield* indexRefs(d.store, row.id, row.kind, input.bytes)
+        yield* changed(row.id, v.n)
         return toVersion(v)
       }).pipe(Effect.catchTag("artifact.access_invalid", Effect.die)),
     setShare: (who, id, share) =>
@@ -219,7 +241,7 @@ export const buildArtifactService = (d: Deps) => {
         const before = yield* reader.share(who, id)
         yield* d.store.setArtifactShare(id, { workspaceLevel: share.workspace, agentsLevel: share.agents }, rows.map((r) => ({ subject: r.subject, subjectId: r.id, level: r.level })))
         yield* audit(who, id, before, share)
-        yield* changed
+        yield* changed(id, row.currentVersion)
         return share
       }),
     trash: (who, id) =>
@@ -227,34 +249,59 @@ export const buildArtifactService = (d: Deps) => {
         const { row, level } = yield* edit(who, id)
         const at = Date.now()
         yield* d.store.patchArtifact(id, { trashedAt: at })
-        yield* changed
+        yield* patchChildren(row, { trashedAt: at })
+        yield* changed(id, row.currentVersion)
         return metaOf({ ...row, trashedAt: at }, level)
       }),
     untrash: (who, id) =>
       Effect.gen(function* () {
         const { row, level } = yield* edit(who, id)
         yield* d.store.patchArtifact(id, { trashedAt: null })
-        yield* changed
+        yield* patchChildren(row, { trashedAt: null })
+        yield* changed(id, row.currentVersion)
         return metaOf({ ...row, trashedAt: null }, level)
+      }),
+    rename: (who, id, title) =>
+      Effect.gen(function* () {
+        const { row, level } = yield* edit(who, id)
+        if (row.source !== "own") return yield* Effect.fail(new ArtifactViewOnly())
+        yield* d.store.patchArtifact(id, { title })
+        yield* changed(id, row.currentVersion)
+        return metaOf({ ...row, title }, level)
+      }),
+    move: (who, id, folderId, confirm) =>
+      Effect.gen(function* () {
+        const { row, level } = yield* edit(who, id)
+        if (row.parentId !== null) return yield* gone // an inline table moves with its document
+        const seen = yield* foldersSeenBy(d, who)
+        if (folderId !== null && !mayFileIn(seen, folderId)) return yield* Effect.fail(new FolderNotFound())
+        // Filing under a folder shared with people who cannot read it today widens it: a person confirms who gains, an agent never does.
+        const gains = yield* wideningOf(d, seen, { kind: "artifact", row }, folderId)
+        if (gains.length > 0 && !(who.type === "person" && confirm === true)) return yield* Effect.fail(new FolderWidens({ gains }))
+        yield* d.store.patchArtifact(id, { folderId })
+        if (gains.length > 0) yield* auditWidened(who, "artifact", id, gains)
+        yield* changed(id, row.currentVersion)
+        return metaOf({ ...row, folderId }, level)
       }),
     remove: (who, id) =>
       Effect.gen(function* () {
         const { row } = yield* edit(who, id)
         if (row.source === "own") for (const v of yield* d.store.artifactVersions(id)) yield* Effect.ignore(d.blobs.of(v.storage).delete(v.blobKey)) // an orphan object only wastes disk
+        if (row.kind === "document") for (const kid of yield* d.store.artifactChildren(id)) yield* Effect.ignore(writer.remove(who, kid.id))
         yield* d.store.deleteArtifact(id)
-        yield* changed
+        yield* changed(id, row.currentVersion)
       }),
     upload: (who, input) =>
       Effect.gen(function* () {
-        yield* placeable(who, input.chatId, input.projectId)
+        yield* placeable(who, input.chatId, input.projectId, input.folderId)
         const name = input.name.trim().slice(0, 200) || "file"
-        const row = newRow(who, { kind: artifactKindOf(name, input.contentType), title: (input.title?.trim() || name).slice(0, 200), chatId: input.chatId, projectId: input.projectId })
+        const row = newRow(who, { kind: artifactKindOf(name, input.contentType), title: (input.title?.trim() || name).slice(0, 200), chatId: input.chatId, projectId: input.projectId, folderId: input.folderId })
         yield* d.store.insertArtifact(row)
         // No row without its object: a refused or failed upload takes the row back.
         yield* addVersion(row, { bytes: noBytes, body: input.body, contentType: input.contentType, author: authorOf(who), ...(input.declaredSize !== undefined && { declaredSize: input.declaredSize }) }).pipe(
           Effect.onError(() => Effect.ignore(d.store.deleteArtifact(row.id)))
         )
-        yield* changed
+        yield* changed()
         return metaOf((yield* d.store.artifact(row.id))!, "edit")
       }),
     restoreVersion: (who, id, n) =>
@@ -264,8 +311,10 @@ export const buildArtifactService = (d: Deps) => {
         if (!v) return yield* gone
         const body = yield* d.blobs.of(v.storage).get(v.blobKey).pipe(Effect.catch(() => gone))
         yield* addVersion(row, { bytes: noBytes, body: streamOf(body.body), contentType: v.contentType, author: authorOf(who) }).pipe(Effect.catch(Effect.die))
-        yield* changed
-        return metaOf((yield* d.store.artifact(id))!, level)
+        yield* reindex(row)
+        const now = (yield* d.store.artifact(id))!
+        yield* changed(id, now.currentVersion)
+        return metaOf(now, level)
       }),
     nameVersion: (who, id, n, name) =>
       Effect.gen(function* () {
@@ -281,13 +330,14 @@ export const buildArtifactService = (d: Deps) => {
         const v = row.source === "own" ? yield* d.store.artifactVersion(id, n) : undefined
         if (!v) return yield* gone
         const body = yield* d.blobs.of(v.storage).get(v.blobKey).pipe(Effect.catch(() => gone))
-        const copy = newRow(who, { kind: row.kind, title: (title ?? row.title).slice(0, 200), chatId: row.chatId ?? undefined, projectId: row.projectId ?? undefined })
+        const copy = newRow(who, { kind: row.kind, title: (title ?? row.title).slice(0, 200), chatId: row.chatId ?? undefined, projectId: row.projectId ?? undefined, parentId: row.parentId ?? undefined, folderId: row.folderId ?? undefined })
         yield* d.store.insertArtifact(copy)
         yield* addVersion(copy, { bytes: noBytes, body: streamOf(body.body), contentType: v.contentType, author: authorOf(who) }).pipe(
           Effect.onError(() => Effect.ignore(d.store.deleteArtifact(copy.id))),
           Effect.catch(Effect.die)
         )
-        yield* changed
+        yield* reindex(copy)
+        yield* changed(copy.id, 1)
         return metaOf((yield* d.store.artifact(copy.id))!, "edit")
       })
   }
@@ -295,7 +345,7 @@ export const buildArtifactService = (d: Deps) => {
   return { reader, writer }
 }
 
-const deps = Effect.gen(function* () {
+export const artifactDeps = Effect.gen(function* () {
   const store = yield* Store
   const blobs = (yield* ArtifactStorage).backends
   const dataDir = yield* DataDir
@@ -308,6 +358,6 @@ const deps = Effect.gen(function* () {
 
 /** Both tags from one build over the real store, blob store and data folder. */
 export const ArtifactServiceLive = Layer.mergeAll(
-  Layer.effect(ArtifactReader, Effect.map(deps, (d) => buildArtifactService(d).reader)),
-  Layer.effect(ArtifactWriter, Effect.map(deps, (d) => buildArtifactService(d).writer))
+  Layer.effect(ArtifactReader, Effect.map(artifactDeps, (d) => buildArtifactService(d).reader)),
+  Layer.effect(ArtifactWriter, Effect.map(artifactDeps, (d) => buildArtifactService(d).writer))
 )

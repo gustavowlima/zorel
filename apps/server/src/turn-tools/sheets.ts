@@ -2,7 +2,8 @@
 // socket: it asks a `SheetHost` for the artifact's live document (the host checks access: view to read, edit to write) and
 // works on the Yjs doc through the sheet adapter. The turn carries it as `ctx.ports.sheets`; without one
 // the tools answer that sheets are not available. Listing the tools to the model (`defs` in open.ts) is W9's line.
-import { SheetOp } from "@zorel/contracts/sheet"
+import { PALETTE_IDS, SheetOp } from "@zorel/contracts/sheet"
+import { canonicalPaletteOrHex } from "@zorel/contracts/hex-color"
 import { SheetError } from "@zorel/sheet-core"
 import { Effect, Option, type Scope, Schema } from "effect"
 import type * as Y from "yjs"
@@ -43,7 +44,7 @@ export const SHEET_TOOLS: ReadonlyArray<ToolDef> = [
   {
     name: "zorel_sheet_write",
     description:
-      "Change a spreadsheet artifact. All `ops` apply or none do. Ops: {op:\"set\",range,value} (a string is typed text; \"=SUM(A1:A3)\" is a formula in English with A1 refs; a larger range repeats the value like the fill handle), {op:\"clear\",range}, {op:\"format\",range,format:general|number|currency|percent|date|text}, {op:\"insert_rows\"|\"delete_rows\"|\"insert_cols\"|\"delete_cols\",tab?,at,count} (at is 1-based), {op:\"add_tab\",name}, {op:\"rename_tab\",tab,name}, {op:\"delete_tab\",tab}, {op:\"sort\",range,by,order:asc|desc} (by is the 1-based column inside the range). Pass the `version` you read; if the sheet changed since, nothing is written and you get the current cells of the area.",
+      "Change a spreadsheet artifact. All `ops` apply or none do. Ops: {op:\"set\",range,value} (a string is typed text; \"=SUM(A1:A3)\" is a formula in English with A1 refs; a larger range repeats the value like the fill handle), {op:\"clear\",range}, {op:\"format\",range, then any of: format:general|number|currency|percent|date|text, decimals:0-10, bold, italic, underline, strike, wrap (true/false), align:left|center|right, textColor, fillColor (gray|red|orange|yellow|green|teal|blue|purple|pink, or a hex colour #rrggbb), borders:all|outer|inner|top|bottom|left|right|none; null clears align, colours and decimals; only the given fields change}, {op:\"insert_rows\"|\"delete_rows\"|\"insert_cols\"|\"delete_cols\",tab?,at,count} (at is 1-based), {op:\"add_tab\",name}, {op:\"rename_tab\",tab,name}, {op:\"delete_tab\",tab}, {op:\"sort\",range,by,order:asc|desc} (by is the 1-based column inside the range). Pass the `version` you read; if the sheet changed since, nothing is written and you get the current cells of the area.",
     inputSchema: {
       type: "object",
       properties: {
@@ -61,6 +62,17 @@ const quoteTab = (name: string) => `'${name.replaceAll("'", "''")}'`
 const decodeOps = Schema.decodeUnknownOption(Schema.Array(SheetOp))
 
 /** Ops as the agent sent them, with the default tab filled in where a range or an op names none. */
+/** The first text or fill colour of the ops that is neither a palette id nor a hex, as the same words the board uses (`unknown_color`). */
+export const unknownColor = (ops: unknown[]): string | null => {
+  for (const op of ops) {
+    for (const key of ["textColor", "fillColor"]) {
+      const v = (op as Record<string, unknown> | null)?.[key]
+      if (typeof v === "string" && canonicalPaletteOrHex(v, PALETTE_IDS) === null) return `unknown_color: unknown color ${v}; use a palette id (${PALETTE_IDS.join(", ")}) or #rrggbb`
+    }
+  }
+  return null
+}
+
 const withTab = (ops: unknown[], tab: string): unknown[] =>
   ops.map((op) => {
     if (typeof op !== "object" || op === null) return op
@@ -102,6 +114,8 @@ const write = (ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
     Effect.gen(function* () {
       const id = str(args.artifact, 100)
       if (!id || typeof args.version !== "number" || !Array.isArray(args.ops) || !args.ops.length) return yield* new ToolRefusal({ message: "artifact, version and ops are required." })
+      const color = unknownColor(args.ops)
+      if (color) return yield* new ToolRefusal({ message: color })
       const ops = decodeOps(withTab(args.ops, str(args.tab, 100)))
       if (Option.isNone(ops)) return yield* new ToolRefusal({ message: "The ops do not match the sheet ops (see the tool description): check each op's fields." })
       const room = yield* withRoom(ctx, id, "write")

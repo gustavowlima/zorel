@@ -1,6 +1,8 @@
 // The live room against the real client (packages/client live.ts) in one process: two clients converge, a read-only
 // socket cannot write, an access change drops write, an agent run shows presence and its versions carry the run id,
 // versions and rows survive an unload. The deps are an in-memory store; the route itself is in routes.e2e.test.ts.
+import { awarenessFrame, syncStep1, writeAwareness } from "./protocol.ts"
+import { LIVE_LIMITS } from "./rooms.ts"
 import { afterAll, expect, test } from "bun:test"
 import type { AccessLevel } from "@zorel/contracts/artifacts"
 import { joinRoom, type JoinedRoom, type LiveBridge } from "../../../../packages/client/src/live.ts"
@@ -235,4 +237,21 @@ test("a reader holds the room open for a view-only principal and lets it go on r
   expect(h.rooms.open).toBe(0)
   h.levels.set("bot", "none")
   expect(await h.rooms.readerDenied(bot, A)).toBeInstanceOf(LiveDenied)
+})
+
+test("one socket cannot flood a room: frame size, frames a second and awareness ids are capped (security audit)", async () => {
+  const h = harness()
+  const join = () => h.rooms.join(ana, A, { send: () => {}, close: (c) => h.closed.push(c) })
+  const big = await join()
+  big!.receive(new Uint8Array(LIVE_LIMITS.writeBytes + 1))
+  expect(h.closed).toEqual([4413])
+  const flood = await join()
+  const ping = syncStep1(new Y.Doc()) // a valid frame, only too many of them
+  for (let i = 0; i <= LIVE_LIMITS.framesPerSecond + 1 && h.closed.length < 2; i++) flood!.receive(ping)
+  expect(h.closed.slice(1)).toEqual([4413])
+  const ids = await join()
+  const entries = Array.from({ length: LIVE_LIMITS.awarenessIds + 1 }, (_, i) => ({ clientId: 1000 + i, clock: 1, state: { name: "x" } }))
+  const frame = awarenessFrame(writeAwareness(entries))
+  ids!.receive(frame)
+  expect(h.closed.slice(2)).toEqual([4413])
 })
