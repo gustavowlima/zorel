@@ -1,7 +1,7 @@
 import type { FlowGraph, RoutineWatch } from "@zorel/contracts"
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { routineRuns, routineRunSteps, routineVersions, routines, messages } from "../schema.ts"
+import { routineRuns, routineRunSteps, routineVersions, routines, messages, turns } from "../schema.ts"
 import { now, ROUTINE_DEFAULTS, defined, type RunRow, type StepRow, type RoutineSettings } from "./shared.ts"
 import type { Core } from "./core.ts"
 
@@ -53,18 +53,10 @@ export const routinesRepo = ({ db, first, chat, agent, addVersion, keep }: Core)
   runningRun: (routineId: string) => Effect.orDie(db.select().from(routineRuns).where(and(eq(routineRuns.routineId, routineId), eq(routineRuns.state, "running"))).pipe(Effect.map(first))),
   countQueued: (routineId: string) =>
     Effect.orDie(db.select({ n: sql<number>`count(*)` }).from(routineRuns).where(and(eq(routineRuns.routineId, routineId), eq(routineRuns.state, "queued"))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
-  // Automatic turns of one agent's routines started since `since` (the hourly cap's count): the turn of each routine run
-  // (clientId "routine:<run id>") and of each flow step ("flow:<step id>:<attempt>"), but not of "Run now" runs. Read from
-  // the turns, so a restart keeps the count.
+  // Automatic turns of one agent started since `since` (the hourly cap's count): the turns flagged `automatic` when they
+  // were queued (routine runs other than "Run now", and their flow steps). Read from the turns, so a restart keeps the count.
   automaticTurnsSince: (agentId: string, since: number) =>
-    Effect.orDie(
-      db.all<{ n: number }>(sql`SELECT count(*) AS n FROM turns WHERE created_at >= ${since} AND client_id IN (
-        SELECT 'routine:' || rr.id FROM routine_runs rr JOIN routines ro ON ro.id = rr.routine_id
-          WHERE ro.agent_id = ${agentId} AND rr.trigger <> 'now' AND rr.created_at >= ${since}
-        UNION ALL
-        SELECT 'flow:' || s.id || ':' || s.attempt FROM routine_run_steps s JOIN routine_runs rr ON rr.id = s.run_id JOIN routines ro ON ro.id = rr.routine_id
-          WHERE ro.agent_id = ${agentId} AND rr.trigger <> 'now' AND rr.created_at >= ${since})`)
-    ).pipe(Effect.map((r) => Number(r[0]?.n ?? 0))),
+    Effect.orDie(db.select({ n: sql<number>`count(*)` }).from(turns).where(and(eq(turns.agentId, agentId), eq(turns.automatic, true), gte(turns.createdAt, since))).pipe(Effect.map((r) => Number(r[0]?.n ?? 0)))),
   // The last finished run that reached the agent (its report is the next run's "what changed" baseline).
   lastReport: (routineId: string) =>
     Effect.orDie(

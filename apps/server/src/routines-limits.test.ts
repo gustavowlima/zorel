@@ -1,5 +1,5 @@
 // Routine limits and quiet runs: the hourly cap on automatic turns (counted from the store), and a run that has nothing
-// to report (NOTHING_TO_REPORT): quiet, no notice, its messages gone from the chat, the run kept in history.
+// to report (NOTHING_TO_REPORT): quiet, no notice, no reply saved and its prompt hidden from the chat, the run kept in history.
 // The engine is a fake that answers what the test says; nothing reaches a real model.
 import { expect, test } from "bun:test"
 import type { Notice } from "@zorel/contracts/events"
@@ -13,6 +13,7 @@ import { DataDir } from "./chat.ts"
 import { Store } from "./db.ts"
 import { Engines, type EngineEvent } from "./engines.ts"
 import { Pricing } from "./pricing.ts"
+import type { RoutineFibers } from "./routine-fibers.ts"
 import { shouldTell, todayOf } from "./routine-runs.ts"
 import { notices, RoutineScheduler, runRoutine } from "./routines.ts"
 import { Runtime } from "./runtime.ts"
@@ -24,17 +25,19 @@ import { Workspace } from "./workspace.ts"
 
 const PRICES = { anthropic: { "claude-sonnet-5-5": { cost: { input: 2, output: 10, cache_read: 0.1 }, family: "claude-sonnet", release_date: "2026-09-28" } } }
 
-// The scheduler runs as in the app (it finishes the runs); the engine answers `reply()` to every turn.
+// The scheduler runs as in the app (it finishes the runs); the engine answers `reply` to every turn, once `gate` is open
+// (a test closes it to keep a turn in flight).
 let reply = ""
+let gate: Promise<void> = Promise.resolve()
 const Fake = Layer.succeed(Engines, {
-  run: () => Stream.make<EngineEvent[]>({ type: "text", delta: reply }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } }),
+  run: () => Stream.unwrap(Effect.promise(() => gate.then(() => Stream.make<EngineEvent[]>({ type: "text", delta: reply }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })))),
 })
 const layer = () => {
   const base = Layer.mergeAll(Layer.provideMerge(Layer.mergeAll(Fake, Tools.layer), Layer.provideMerge(Secrets.memory(), Store.layer(":memory:"))), DataDir.layer(join(tmpdir(), "zorel-routine-limits")))
   const withRuntime = Layer.provideMerge(Runtime.layer, Layer.provideMerge(Layer.mergeAll(Accounts.layer, Workspace.layer, Pricing.fixed(PRICES), Audit.layer, BrowserService.layer), base))
   return Layer.provideMerge(RoutineScheduler, withRuntime)
 }
-type Services = Store | Runtime | DataDir | Engines | Secrets | Tools
+type Services = Store | Runtime | DataDir | Engines | Secrets | Tools | RoutineFibers
 const runWith = <A>(f: Effect.Effect<A, unknown, Services>) => Effect.runPromise(Effect.scoped(f.pipe(Effect.provide(layer()))) as Effect.Effect<A>)
 
 const routineOf = (store: typeof Store.Service, name: string, agentName = name) =>
@@ -64,6 +67,23 @@ test("the cap setting: absent is 30, 0 is unlimited, junk and negatives fall bac
   expect(parseMaxAutomatic("-1")).toBe(30)
   expect(parseMaxAutomatic("many")).toBe(30)
 })
+
+test("the hourly count is per agent that ran the turn: a teammate's automatic turn counts toward the teammate", () =>
+  runWith(
+    Effect.gen(function* () {
+      const store = yield* Store
+      reply = "Done.\nOutcome: nothing"
+      const lead = yield* store.createAgent({ name: "Lead", instructions: "", model: "x/y" })
+      const helper = yield* store.createAgent({ name: "Helper", instructions: "", model: "x/y" })
+      const chat = yield* store.createChat({ projectId: null, agentIds: [lead.id, helper.id], model: "x/y" })
+      // The prompt names the teammate: its turn is the one that runs (and is counted).
+      const r = yield* store.createRoutine({ agentId: lead.id, chatId: chat.id, name: "Routed", prompt: "@Helper check it", cron: null, token: null, nextRunAt: null, watch: null })
+      yield* runRoutine(r.id, "hook-1", { n: 1 })
+      yield* settled(store, r.id, 1)
+      expect(yield* store.automaticTurnsSince(helper.id, 0)).toBe(1)
+      expect(yield* store.automaticTurnsSince(lead.id, 0)).toBe(0)
+    })
+  ))
 
 test("quiet runs: the prompt asks for NOTHING_TO_REPORT; a quiet run is never announced and counts as quiet in Today", () => {
   expect(OUTCOME_RULE).toContain(`exactly ${NOTHING_TO_REPORT}`)
@@ -143,5 +163,36 @@ test("quiet run: NOTHING_TO_REPORT leaves no notice and no chat message, and the
 
       yield* Effect.sleep("100 millis")
       yield* Fiber.interrupt(listener)
+    })
+  ))
+
+test("quiet run: a person's message written while the run is in flight survives; only the run's prompt is hidden", () =>
+  runWith(
+    Effect.gen(function* () {
+      const store = yield* Store
+      const r = yield* routineOf(store, "Quiet in flight")
+      let open = () => {}
+      gate = new Promise<void>((resolve) => (open = resolve))
+      yield* Effect.ensuring(
+        Effect.gen(function* () {
+          reply = NOTHING_TO_REPORT
+          yield* runRoutine(r.id, "hook-3", { n: 3 })
+          // The run's prompt is in the chat while the engine holds its answer; then the person writes in the same chat.
+          for (let i = 0; i < 200 && (yield* store.messages(r.chatId)).length === 0; i++) yield* Effect.sleep("10 millis")
+          yield* store.addMessage({ chatId: r.chatId, role: "user", agentId: null, text: "my own note", model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
+          open()
+          yield* settled(store, r.id, 1)
+        }),
+        Effect.sync(() => {
+          open()
+          gate = Promise.resolve()
+        })
+      )
+
+      const [quiet] = yield* store.routineRunsOf(r.id)
+      expect(quiet).toMatchObject({ outcome: "quiet", messageId: null })
+      const turn = yield* store.turnRow(quiet!.turnId!)
+      expect(turn).toMatchObject({ state: "completed", quiet: true, messageId: null })
+      expect((yield* store.messages(r.chatId)).map((m) => m.text)).toEqual(["my own note"])
     })
   ))

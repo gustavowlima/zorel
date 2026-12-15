@@ -21,6 +21,7 @@ import { redact } from "./observability.ts"
 import { mcpRoute, permissionsOf } from "./permissions.ts"
 import { forRun, nextScheduled, outcomeOf } from "./routine-runs.ts"
 import { profileOf } from "./time-profile.ts"
+import type { RoutineFibers } from "./routine-fibers.ts"
 import { type FinishedTurn, Runtime } from "./runtime.ts"
 import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
 import type { Secrets } from "./secrets.ts"
@@ -122,7 +123,7 @@ const RULES: Record<"hasItems" | "isEmpty" | "contains" | "equals", (v: unknown,
 
 // ---------- running ----------
 
-type Env = Store | Runtime | Tools | DataDir | Engines | Secrets
+type Env = Store | Runtime | Tools | DataDir | Engines | Secrets | RoutineFibers
 type RunEnd = { outcome: RoutineOutcome; summary: string; report: string }
 export interface FlowHooks {
   readonly finish: (end: RunEnd) => Effect.Effect<void, never, Env>
@@ -243,12 +244,12 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       const sent = yield* store.turnByClientId(clientId)
       const done =
         sent && sent.state !== "queued" && sent.state !== "running" && sent.messageId
-          ? ({ turnId: sent.id, chatId: sent.chatId, clientId, state: sent.state === "completed" ? "completed" : "failed", messageId: sent.messageId, error: sent.error, cost: null } as FinishedTurn)
+          ? ({ turnId: sent.id, chatId: sent.chatId, clientId, state: sent.state === "completed" ? "completed" : "failed", messageId: sent.messageId, error: sent.error, cost: null, quiet: false } as FinishedTurn)
           : undefined
       if (!sent) {
         const source = ctx.last === undefined || ctx.last === null ? undefined : ctx.last
         const text = addressed(runText(ctx.r.name, node.config.prompt, source, "From the step before", ctx.agentRan ? undefined : ctx.previous), ctx.run, yield* store.agent(ctx.r.agentId))
-        const ok = yield* runtime.send({ chatId: ctx.r.chatId, clientId, text }, { outside: ctx.outside }).pipe(
+        const ok = yield* runtime.send({ chatId: ctx.r.chatId, clientId, text }, { outside: ctx.outside, run: { automatic: ctx.run.trigger !== "now", quiet: false } }).pipe(
           Effect.as(true),
           Effect.catchCause((c) => Effect.logWarning("flow agent step failed to start", { routineId: ctx.r.id, cause: String(c) }).pipe(Effect.as(false)))
         )
@@ -260,6 +261,8 @@ const HANDLERS: Record<FlowNode["kind"], (ctx: Ctx, node: FlowNode, step: StepRo
       const t = done ?? (yield* Deferred.await(d).pipe(Effect.ensuring(Effect.sync(() => turnWaiters.delete(clientId)))))
       turnWaiters.delete(clientId)
       if (t.state !== "completed") return { kind: "failed", error: t.state === "interrupted" ? "The agent's turn was stopped." : `The agent's turn failed: ${t.error ?? "unknown error"}` } as const
+      // A flow's agent turn carries no run mark, so it never ends quiet: a completed one has its reply.
+      if (!t.messageId) return { kind: "failed", error: "The agent's turn had no reply." } as const
       const reply = (yield* store.messageText(t.messageId)) ?? ""
       const read = outcomeOf(reply)
       if (read.marked) yield* store.setMessageText(t.messageId, read.text)

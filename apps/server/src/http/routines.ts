@@ -10,6 +10,7 @@ import type { Secrets } from "../secrets.ts"
 import { Actions, Audit } from "../audit.ts"
 import { redact } from "../observability.ts"
 import type { Runtime } from "../runtime.ts"
+import type { RoutineFibers } from "../routine-fibers.ts"
 import { resolveStep, runRoutine } from "../routines.ts"
 import { deliveryConnectorsOk, flowOk, testToolStep, testTrigger } from "../flows.ts"
 import { nextScheduled, plannedRuns, todayOf } from "../routine-runs.ts"
@@ -24,7 +25,7 @@ export const RoutinesGroup = HttpApiBuilder.group(Api, "routines", (h) =>
     const store = yield* Store
     const audit = yield* Audit
     const dataDir = yield* DataDir
-    const services = yield* Effect.context<Store | Runtime | DataDir | Engines | Secrets | Tools>()
+    const services = yield* Effect.context<Store | Runtime | DataDir | Engines | Secrets | Tools | RoutineFibers>()
     const zone = Effect.map(profileOf(store), (p) => p.zone)
     const schedule = (cron: string | null) =>
       Effect.gen(function* () {

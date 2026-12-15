@@ -168,7 +168,7 @@ export const ChatEvent = Schema.TaggedUnion({
   // An agent in "auto" memory mode saved facts from this chat on its own: the chat says what, and Undo forgets one
   // (PATCH /api/memories/:id with state "forgotten"). Sent after the chat's consolidation, to anyone subscribed.
   remembered: { memories: Schema.Array(Schema.Struct({ id: Id, scope: Schema.String, text: Schema.String })) },
-  "turn-completed": { turn: Turn, message: Message },
+  "turn-completed": { turn: Turn, message: Schema.NullOr(Message) }, // null: a quiet routine run (no reply saved)
   "turn-failed": { turn: Turn, message: Schema.NullOr(Message) },
   interrupted: { turn: Turn, message: Schema.NullOr(Message) }, // partial text preserved
   status: { status: ChatStatus },

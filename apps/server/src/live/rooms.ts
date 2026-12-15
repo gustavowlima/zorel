@@ -12,10 +12,11 @@
 //    (an agent is changing this) only comes from a server-side agent session;
 //  - saved versions are cut on idle, when the last socket leaves, and at the start and end of an agent run.
 import type { AccessLevel, EditableKind } from "@zorel/contracts/artifacts"
-import { Data, Deferred, Effect, Exit, Fiber, Option, Semaphore, type Scope } from "effect"
+import { Data, Deferred, Effect, Exit, Option, Semaphore, type Fiber, type Scope } from "effect"
 import * as awarenessProtocol from "y-protocols/awareness"
 import * as Y from "yjs"
 import type { Principal } from "../artifacts/service.ts"
+import { runForkIn } from "../scoped-run.ts"
 import { accessFrame, awarenessFrame, parse, readAwareness, syncStep1, syncUpdate, writeAwareness } from "./protocol.ts"
 
 /** The store, the access check or a kind adapter failed under a room (the cause is for the log, never for a client). */
@@ -109,7 +110,7 @@ export const makeRooms = (deps: RoomsDeps): Effect.Effect<Rooms, never, Scope.Sc
   Effect.gen(function* () {
     const scope = yield* Effect.scope
     // The doors Yjs and the sockets knock on are synchronous: what they start runs as a fiber of the scope.
-    const fork = <A>(work: Effect.Effect<A>): Fiber.Fiber<A> => Fiber.runIn(Effect.runFork(work), scope)
+    const fork = runForkIn(scope)
     return new Rooms(deps, fork)
   })
 

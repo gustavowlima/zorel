@@ -87,7 +87,8 @@ type Outcome = { readonly notify?: string; readonly reply?: string } | undefined
 type On<K extends ChatEvent["_tag"]> = (e: Extract<ChatEvent, { _tag: K }>, turnId: string | undefined) => Outcome
 const ON_EVENT: { readonly [K in ChatEvent["_tag"]]?: On<K> } = {
   approval: (e) => ({ notify: `Waiting for your approval in Zorel: ${e.approval.summary}` }),
-  "turn-completed": (e, turnId) => (e.turn.id === turnId ? { reply: e.message.text } : undefined),
+  // A quiet routine turn saves no reply (null): nothing to report, as the app words it.
+  "turn-completed": (e, turnId) => (e.turn.id === turnId ? { reply: e.message?.text ?? "Nothing to report." } : undefined),
   "turn-failed": (e, turnId) => (e.turn.id === turnId ? { reply: `The reply failed: ${e.turn.error ?? "unknown error"}` } : undefined),
   interrupted: (e, turnId) => (e.turn.id === turnId ? { reply: e.message?.text ?? "Stopped." } : undefined)
 }

@@ -28,7 +28,7 @@ import type { Failover } from "./failover.ts"
 import type { Previews } from "./previews.ts"
 import type { Decision } from "./policy.ts"
 import type { Sessions } from "./sessions.ts"
-import type { RuntimeService } from "./types.ts"
+import type { RuntimeService, TurnMark } from "./types.ts"
 
 export const makeBase = Effect.gen(function* () {
   const store = yield* Store
@@ -91,10 +91,10 @@ export interface Shared {
   readonly speaker: Map<string, string>
   readonly queueTurn: (chat: Chat, entry: QueueEntry) => Effect.Effect<TurnRow>
   readonly personOfTurn: (chatId: string, row: Pick<TurnRow, "personId">) => Effect.Effect<string>
-  readonly addUserMessage: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside?: boolean, authorPersonId?: string | null) => Effect.Effect<void>
+  readonly addUserMessage: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, outside?: boolean, authorPersonId?: string | null) => Effect.Effect<string> // the message id
   readonly recipientsOf: (chat: Chat, text: string) => Effect.Effect<Recipients>
-  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean, artifactContext?: SelectionContext) => Effect.Effect<string | undefined>
-  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean, artifactContext?: SelectionContext) => Effect.Effect<string>
+  readonly enqueueRecipients: (chat: Chat, plan: Recipients, clientId: string | null, joined?: ReadonlyArray<string | null>, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark) => Effect.Effect<string | undefined>
+  readonly enqueueFor: (chat: Chat, text: string, clientId: string | null, outside?: boolean, artifactContext?: SelectionContext, mark?: TurnMark) => Effect.Effect<string>
   // chain.ts
   readonly teamCalls: (chat: Chat, team: ReadonlyArray<Agent>, text: string, from?: string) => Effect.Effect<Array<{ first: Agent; teamId: string }>>
   readonly chain: (row: TurnRow, done: TurnDone | undefined) => Effect.Effect<void>

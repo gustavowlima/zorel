@@ -89,8 +89,10 @@ const makeRuntime = Effect.gen(function* () {
         if (input.model && (input.model !== chat.model || !chat.modelPinned)) chat = (yield* store.updateChat(chat.id, { model: input.model, modelPinned: true }))!
         if (chat.title === "New chat" || chat.title === "Novo chat") chat = (yield* store.updateChat(chat.id, { title: input.text.replace(/\s+/g, " ").slice(0, 60) }))!
         if (chat.resumeAt && !input.clientId.startsWith("resume:")) yield* store.setResumeAt(chat.id, null) // you went on yourself
-        yield* rt.addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
-        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact) }
+        const messageId = yield* rt.addUserMessage(chat.id, input.text, input.attachmentIds, outside, opts?.personId ?? null)
+        // A routine run's prompt: its turn may end quiet, and then this message is hidden (the turn's promptId).
+        const mark = opts?.run && { automatic: opts.run.automatic, quiet: opts.run.quiet, promptId: opts.run.quiet ? messageId : null }
+        return { turnId: yield* rt.enqueueFor(chat, input.text, input.clientId, outside, input.artifact, mark) }
       }),
 
     // "Send now". The message goes into a running reply when that reply is the recipient's own (the one named, or the

@@ -62,8 +62,8 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
   Layer.mergeAll(
     server ?? LocalOnly,
     Changes,
-    HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])),
-    RoutineScheduler,
+    // The scheduler provides RoutineFibers to the routines' routes (they run flows in the scheduler's scope).
+    Layer.provideMerge(HttpApiBuilder.layer(Api).pipe(Layer.provide([Projects, Agents, Chats, Memories, ToolsGroup, AccountsGroup, Settings, RoutinesGroup, TasksGroup, SuggestionsGroup, AgendaGroup, PagesGroup, WorkspaceGroup, ArtifactsRoutes])), RoutineScheduler),
     SuggestionRunner,
     TelegramChannel,
     RpcRoute,
