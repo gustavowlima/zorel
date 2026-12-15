@@ -3,10 +3,10 @@
 // part (never stripes); a share is always the accent; stacked parts lie side by side in their own colours. The fill moves
 // by transform only, and not at all under reduced motion.
 import { cx } from "../cx.ts"
-import { clampShare, meterTone, toneColor } from "./meter-rules.ts"
+import { clampShare, meterTone, toneColor, type MeterTone } from "./meter-rules.ts"
 
 export type ProgressMeterProps = { className?: string } & (
-  | { kind: "limit"; used: number; /** Where the current pace leads, as a share of the limit (above 1 it crosses). */ pace?: number; /** The pace empties the limit before it resets, with no projection drawn. */ crosses?: boolean; label?: string }
+  | { kind: "limit"; used: number; /** The tone when the caller has its own rule (so the bar, the figure and the dot agree); else the bar's own thresholds. */ tone?: MeterTone; /** Where the current pace leads, as a share of the limit (above 1 it crosses). */ pace?: number; /** The pace empties the limit before it resets, with no projection drawn. */ crosses?: boolean; label?: string }
   | { kind: "share"; share: number; label?: string }
   | { kind: "stacked"; parts: Array<{ share: number; color: string }>; label: string }
 )
@@ -37,7 +37,7 @@ export function ProgressMeter(props: ProgressMeterProps) {
     )
   }
   const crosses = (props.crosses ?? false) || (props.pace ?? 0) > 1
-  const tone = meterTone(props.used, crosses)
+  const tone = props.tone ?? meterTone(props.used, crosses)
   const color = toneColor(tone)
   const percent = Math.round(Math.max(0, props.used) * 100)
   return (

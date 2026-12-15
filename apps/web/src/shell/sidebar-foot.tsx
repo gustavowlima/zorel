@@ -1,8 +1,8 @@
 // The sidebar's foot (GPUI screens/sidebar_foot.rs): Usage, a popover with every signed-in account's limit windows (the
 // account most at risk marks the icon), Pause / Resume all agents, and Settings. Folded, the same in a column.
 import { formatTime, t } from "@zorel/i18n"
-import { Button, IconButton, Popover, ProgressMeter, Tooltip, cx } from "@zorel/ui"
-import { Bell, Chart, Pause, Play, Refresh, Sliders } from "@zorel/icons"
+import { Button, IconButton, type MeterTone, Popover, ProgressMeter, Tooltip, cx } from "@zorel/ui"
+import { Bell, Chart, ChevronRight, Pause, Play, Refresh, Sliders } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
 import { useResource } from "../state/resource"
@@ -13,12 +13,38 @@ import { defineMessages } from "../state/messages"
 const NOTE = "m-0 text-label text-fg-muted"
 
 const m = defineMessages({
-  en: { limitWarning: "A usage limit is close", limitCritical: "A usage limit is almost used up" },
-  "pt-BR": { limitWarning: "Um limite de uso está perto", limitCritical: "Um limite de uso está quase no fim" }
+  en: {
+    limitWarning: "A usage limit is close",
+    limitCritical: "A usage limit is almost used up",
+    resetsIn: "resets in {time}",
+    runsOut: "at this pace it runs out before it resets",
+    readNow: "Read now",
+    updated: "Updated {time} ago",
+    retry: "Try again"
+  },
+  "pt-BR": {
+    limitWarning: "Um limite de uso está perto",
+    limitCritical: "Um limite de uso está quase no fim",
+    resetsIn: "renova em {time}",
+    runsOut: "no ritmo atual acaba antes de renovar",
+    readNow: "Ler agora",
+    updated: "Atualizado há {time}",
+    retry: "Tentar de novo"
+  }
 })
 
+/** A span of time in the biggest unit that reads well: 12 min, 3 h, 2 d. */
+const spanText = (ms: number): string => {
+  const min = Math.max(1, Math.round(ms / 60_000))
+  return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} d`
+}
+
+/** The bar's tone from the one rule the figure and the dot also follow. */
+const BAR_TONE: Record<Tone, MeterTone> = { ok: "accent", warning: "warning", critical: "danger" }
+
 const RISK_DOT = { warning: "bg-warning", info: "bg-accent", critical: "bg-danger" } as const
-const PERCENT_TONE = { ok: "", warning: "text-warning", critical: "text-danger" } as const
+// The figure turns colour only when it is critical: the bar and the line under it say the rest.
+const PERCENT_TONE = { ok: "", warning: "", critical: "text-danger" } as const
 
 /** The dot on a foot icon: how close a limit is (`info`: something waits in the inbox). */
 function RiskDot({ tone, ...props }: { tone: keyof typeof RISK_DOT } & React.ComponentProps<"i">) {
@@ -76,17 +102,35 @@ export function PauseButton({ paused, onToggle }: { paused: boolean; onToggle: (
   )
 }
 
-function Windows({ row }: { row: AccountRow }) {
-  if (row.windows.length === 0) return <span className={NOTE}>{row.account.kind === "api-key" ? t("nav.usageKey") : t("nav.usageNoLimits")}</span>
+function Windows({ row, onRead }: { row: AccountRow; onRead: () => void }) {
+  if (row.windows.length === 0)
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <span className={NOTE}>{row.account.kind === "api-key" ? t("nav.usageKey") : t("nav.usageNoLimits")}</span>
+        {row.account.kind !== "api-key" && <Button variant="ghost" size="sm" onPress={onRead}>{m("readNow")}</Button>}
+      </div>
+    )
+  const now = Date.now()
   return (
     <>
-      {row.windows.map((w) => (
-        <div key={w.id} className="grid grid-cols-[--spacing(27)_1fr_--spacing(8.5)] items-center gap-2.5 text-label" title={w.resetsAt !== null ? t("usage.resets", { time: formatTime(w.resetsAt) }) : windowLabel(w.id)}>
-          <span className="truncate text-fg-secondary">{windowLabel(w.id)}</span>
-          <ProgressMeter kind="limit" used={w.pace.used} crosses={w.pace.runsOutAt !== null} label={`${windowLabel(w.id)} ${Math.round(w.pace.used * 100)}%`} />
-          <span className={cx("text-right font-medium", PERCENT_TONE[toneOf(w)])} data-tone={toneOf(w)}>{Math.round(w.pace.used * 100)}%</span>
-        </div>
-      ))}
+      {row.windows.map((w) => {
+        const tone = toneOf(w)
+        return (
+          <div key={w.id} className="flex flex-col gap-1">
+            <div className="grid grid-cols-[--spacing(27)_1fr_--spacing(8.5)] items-center gap-2.5 text-label">
+              <span className="truncate text-fg-secondary">{windowLabel(w.id)}</span>
+              <ProgressMeter kind="limit" used={w.pace.used} tone={BAR_TONE[tone]} crosses={w.pace.runsOutAt !== null} label={`${windowLabel(w.id)} ${Math.round(w.pace.used * 100)}%`} />
+              <span className={cx("text-right font-medium tabular-nums", PERCENT_TONE[tone])} data-tone={tone}>{Math.round(w.pace.used * 100)}%</span>
+            </div>
+            {(w.resetsAt !== null || w.pace.runsOutAt !== null) && (
+              <p className="m-0 text-label text-fg-dim">
+                {w.resetsAt !== null && m("resetsIn", { time: spanText(Math.max(0, w.resetsAt - now)) })}
+                {w.pace.runsOutAt !== null && <span className={w.resetsAt !== null ? "block" : undefined}>{m("runsOut")}</span>}
+              </p>
+            )}
+          </div>
+        )
+      })}
     </>
   )
 }
@@ -94,12 +138,14 @@ function Windows({ row }: { row: AccountRow }) {
 function UsageButton({ onSeeAll }: { onSeeAll: () => void }) {
   const accounts = useResource(() => engine.usage.accounts(), ["agents"])
   const [reading, setReading] = useState(false)
+  const [readAt, setReadAt] = useState<number | null>(null)
   const rows = accounts.state.kind === "ready" ? rowsOf(accounts.state.data, Date.now()) : []
   const risk = rows[0]?.worst ? toneOf(rows[0].worst) : "ok"
   const refresh = async () => {
     setReading(true)
     await Promise.all(rows.map((r) => engine.usage.readLimits(r.account.id, true).catch((e: unknown) => console.warn("usage: limits not read", e))))
     setReading(false)
+    setReadAt(Date.now())
     accounts.reload()
   }
   return (
@@ -112,23 +158,32 @@ function UsageButton({ onSeeAll }: { onSeeAll: () => void }) {
           </Tooltip>
         }
       >
-        <div className="flex items-center justify-between">
-          <b>{t("nav.usage")}</b>
-          <IconButton icon={Refresh} label={t("usage.refresh")} isDisabled={rows.length === 0 || reading} onPress={() => void refresh()} />
+        <div className="flex items-center justify-between" aria-busy={reading}>
+          <span className="text-small font-semibold">{t("nav.usage")}</span>
+          <span className="flex items-center gap-1">
+            {readAt !== null && <span className="text-label text-fg-dim" aria-live="polite">{m("updated", { time: spanText(Date.now() - readAt) })}</span>}
+            <IconButton icon={Refresh} label={t("usage.refresh")} isDisabled={rows.length === 0 || reading} onPress={() => void refresh()} />
+          </span>
         </div>
         {accounts.state.kind === "failed" ? (
-          <p role="alert" className={NOTE}>{t("common.loadFailed")}</p>
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className={NOTE}>{t("common.loadFailed")}</p>
+            <Button variant="ghost" size="sm" onPress={() => accounts.reload()}>{m("retry")}</Button>
+          </div>
         ) : rows.length === 0 ? (
           <p className={NOTE}>{t("nav.usageNone")}</p>
         ) : (
           rows.map((row) => (
-            <section key={row.account.id} className="flex flex-col gap-2 border-t border-border pt-3" aria-label={row.account.label}>
-              <b>{row.account.label}</b>
-              <Windows row={row} />
+            <section key={row.account.id} className="flex flex-col gap-2.5 border-t border-border pt-3" aria-label={row.account.label}>
+              <span className="text-small font-medium text-fg-secondary">{row.account.label}</span>
+              <Windows row={row} onRead={() => void refresh()} />
             </section>
           ))
         )}
-        <Button size="sm" className="self-start border border-border-strong text-label" onPress={onSeeAll}>{t("nav.usageOpen")}</Button>
+        <Button variant="ghost" size="sm" className="w-full justify-between border-t border-border" onPress={onSeeAll}>
+          {t("nav.usageOpen")}
+          <ChevronRight size={16} aria-hidden />
+        </Button>
       </Popover>
       {risk !== "ok" && <RiskDot tone={risk} role="img" aria-label={risk === "critical" ? m("limitCritical") : m("limitWarning")} />}
     </span>
