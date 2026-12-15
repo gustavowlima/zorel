@@ -226,7 +226,7 @@ export async function openSession(d: Device, http: Fetch, nonce: string, now = D
 // elsewhere, expired, or isn't in a chat this person sees (the server answers those alike). A refused signature is
 // most often the phone's clock (the server allows ±2 min).
 export async function decideApproval(
-  d: Device, session: Session, approvalId: string, outcome: "approved" | "denied", http: Fetch, nonce: string, now = Date.now(), reason?: string
+  d: Device, session: Session, approvalId: string, outcome: "approved" | "denied", http: Fetch, nonce: string, now = Date.now(), reason?: string, actionHash?: string | null
 ): Promise<"done" | "gone"> {
   const text =
     reason === undefined
@@ -236,7 +236,7 @@ export async function decideApproval(
   const res = await call(http, `${d.server}/api/devices/${d.deviceId}/approve`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${session.token}` },
-    body: JSON.stringify({ approvalId, outcome, timestamp: now, nonce, signature, ...(reason !== undefined && { reason }) })
+    body: JSON.stringify({ approvalId, outcome, timestamp: now, nonce, signature, ...(reason !== undefined && { reason }), ...(actionHash && { actionHash }) })
   })
   if (res.ok) return "done"
   if (res.status === 404) return "gone"

@@ -106,7 +106,7 @@ export const ToolsGroup = HttpApiBuilder.group(Api, "tools", (h) =>
         Effect.gen(function* () {
           const actor = yield* Actor
           if (actor.device && !actor.signed) return yield* notFound()
-          return yield* runtime.decide(params.id, payload.approve ? "approved" : "denied").pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
+          return yield* runtime.decide(params.id, payload.approve ? "approved" : "denied", undefined, undefined, payload.actionHash).pipe(Effect.catchTag("ApprovalNotFound", () => notFound()))
         })
       )
       // Spec 013: the step picker's list, each tool with whether this agent can use it now.

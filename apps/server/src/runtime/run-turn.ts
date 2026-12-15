@@ -140,7 +140,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               if (!started) {
                 startedAt.set(n.id, acc.text.length)
                 if (n.kind === "edit" || n.kind === "run") acted = true // failover won't repeat a turn that may have changed something
-                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: null, files: n.files, status: "running", ...(n.line !== undefined && { line: n.line }) })
+                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: n.kind, args: n.kind === "edit" && n.files.length ? n.files.join(", ") : n.detail || n.title, files: n.files, status: "running", ...(n.line !== undefined && { line: n.line }) })
                 stepsById.set(n.id, s)
                 yield* rt.publish(chatId, ev("step-started", { step: s }))
                 if (n.status === "running") return

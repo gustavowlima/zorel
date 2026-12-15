@@ -57,7 +57,7 @@ export const RpcHandlers = ZorelRpc.toLayer(
           // Spec 030: in a shared channel only the person who started the turn decides; a routine's, the channel's owners.
           const access = a && (yield* store.chatAccess(a.chatId))
           if (access && !channelPolicy(access, actor.id).mayDecide(a.personId)) return yield* new ApprovalNotFound({ approvalId: p.approvalId })
-          yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides)
+          yield* runtime.decide(p.approvalId, p.outcome, p.reason, p.overrides, p.actionHash)
           yield* store.setApprovalDecider(p.approvalId, actor.id)
         }),
       subscribeChat: (p) => Stream.unwrap(reach(p.chatId).pipe(Effect.as(runtime.subscribeChat(p.chatId)))),

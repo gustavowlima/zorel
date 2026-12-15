@@ -82,9 +82,9 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const withheld = withheldTools(agent) // by the agent's memory mode and knowledge access
     // The one answer to "may this turn use the tool": what it lists and what it may call both ask it.
     const allows = (name: string) => !withheld.has(name)
-    const step = async (title: string, tool: string, detail = "") => {
+    const step = async (title: string, tool: string, detail = "", args?: unknown) => {
       await settled()
-      return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running" }).pipe(Effect.tap((s) => rt.publish(chat.id, ev("step-started", { step: s })))))
+      return run(store.addStep({ turnId: row.id, kind: "tool", title, tool, detail, files: [], status: "running", ...(args !== undefined && { args: JSON.stringify(args) }) }).pipe(Effect.tap((s) => rt.publish(chat.id, ev("step-started", { step: s })))))
     }
     // `cap`: the live step's output is cut short (300); a tool whose output is what the chat shows (a question's answer) names its own.
     const finish = (s: WorkStep, status: WorkStep["status"], output = "", cap = 300) =>
@@ -140,7 +140,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     rt.pagesReadBy.set(chat.id, pagesRead)
     const call: Session["call"] = async (name, args) => {
       if (!allows(name)) return textResult(`You don't have ${name}: the user turned it off for you.`, true)
-      return (HANDLERS[name] ?? routeCall)(ctx, name, args)
+      return (HANDLERS[name] ?? routeCall)({ ...ctx, step: (title, tool, detail) => step(title, tool, detail, args) }, name, args) // the step keeps this call's params (spec 047)
     }
     const ctx: TurnToolCtx = { rt, ports: rt.artifactPorts.current ?? {}, chat, row, agent, person, connectors, mem, browserProfile, perms, askFirst, apps, routes, mcpDefs, deferred, pagesRead, keep, onWrite, step, finish, call }
     // The turn is over: the live rooms the agent held let go. A failure is logged, never thrown into the close.

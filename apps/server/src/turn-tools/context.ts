@@ -59,7 +59,7 @@ export interface TurnToolCtx {
   // `keep` saves a finished step on the reply; `onWrite`: a tool that writes is about to run (no failover after it).
   readonly keep: (s: Step) => void
   readonly onWrite: () => void
-  readonly step: (title: string, tool: string, detail?: string) => Promise<WorkStep>
+  readonly step: (title: string, tool: string, detail?: string, args?: unknown) => Promise<WorkStep>
   readonly finish: (s: WorkStep, status: WorkStep["status"], output?: string, cap?: number) => Promise<WorkStep>
   // The turn's whole tool call (allow-list, then dispatch): zorel_use_tool goes through it again.
   readonly call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>

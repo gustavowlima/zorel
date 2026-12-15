@@ -1312,6 +1312,16 @@
               "type": "null"
             }
           ]
+        },
+        "actionHash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2444,6 +2454,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Phrase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actionHash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
             },
             {
               "type": "null"
@@ -12616,6 +12639,16 @@
       "properties": {
         "approve": {
           "type": "boolean"
+        },
+        "actionHash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

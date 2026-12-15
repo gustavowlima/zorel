@@ -3,17 +3,24 @@ import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, approvals, chats, messages, steps, turns } from "../schema.ts"
+import { redact } from "../observability.ts"
+import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
 import { now, toStep, toApproval, type NewApproval } from "./shared.ts"
 import type { Core } from "./core.ts"
 
 export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
   // ---------- steps ----------
-  addStep: (input: Omit<WorkStep, "id" | "startedAt" | "durationMs" | "changes" | "output" | "detail"> & { changes?: ReadonlyArray<FileChange>; detail?: string }) =>
+  addStep: (input: Omit<WorkStep, "id" | "startedAt" | "durationMs" | "changes" | "output" | "detail"> & { changes?: ReadonlyArray<FileChange>; detail?: string; args?: string }) =>
     Effect.gen(function* () {
-      const step: WorkStep = { id: crypto.randomUUID(), startedAt: now(), durationMs: null, output: "", ...input, detail: input.detail ?? "", changes: input.changes ?? [] }
-      yield* db.insert(steps).values({ ...step, files: JSON.stringify(step.files), changes: JSON.stringify(step.changes) })
+      const { args = "", ...rest } = input
+      const step: WorkStep = { id: crypto.randomUUID(), startedAt: now(), durationMs: null, output: "", ...rest, detail: input.detail ?? "", changes: input.changes ?? [] }
+      // The call's params, kept so a cut turn can be read back as call + result: masked like an approval's args, then clipped.
+      const masked = (yield* Effect.promise(() => redact(args))).slice(0, STEP_RESULT_CHARS)
+      yield* db.insert(steps).values({ ...step, args: masked, files: JSON.stringify(step.files), changes: JSON.stringify(step.changes) })
       return step
     }).pipe(Effect.orDie),
+  // The stored row as is (the call's masked `args` included): tests and the crash resume.
+  stepRow: (id: string) => Effect.orDie(db.select().from(steps).where(eq(steps.id, id)).pipe(Effect.map((r) => r[0]))),
   finishStep: (step: WorkStep, end: { status: WorkStep["status"]; output?: string; changes?: ReadonlyArray<FileChange> }) =>
     Effect.gen(function* () {
       const done: WorkStep = { ...step, status: end.status, output: end.output ?? step.output, changes: end.changes ?? step.changes, durationMs: end.status === "waiting" ? null : now() - step.startedAt }
@@ -58,6 +65,11 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
         .returning()
         .pipe(Effect.map((r) => (r[0] ? toApproval(r[0]) : undefined)))
     ),
+  // The stored row as is (outcome and who decided included): tests and audits.
+  approvalRow: (id: string) => Effect.orDie(db.select().from(approvals).where(eq(approvals.id, id)).pipe(Effect.map((r) => r[0]))),
+  // Spec 047: the person's yes no longer matches the action that runs; the stored row ends denied too (by the rule).
+  denyApproved: (id: string, reason: string) =>
+    Effect.orDie(db.update(approvals).set({ outcome: "denied", reason, decidedBy: "rule" }).where(and(eq(approvals.id, id), inArray(approvals.outcome, ["approved", "always"]))).pipe(Effect.asVoid)),
   // With who started each turn (spec 030): in a shared channel only that person decides.
   openApprovals: (chatId?: string) =>
     Effect.orDie(

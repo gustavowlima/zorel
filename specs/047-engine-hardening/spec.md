@@ -1,6 +1,6 @@
 # 047 Engine hardening (repetition detector, approval bound to the action, crash resume)
 
-Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) and phase 2 (action hash, server) implemented 2026-12-15; phases 3 to 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
+Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) and phase 2 (action hash, server) implemented 2026-12-15; phases 3 and 4 implemented 2026-12-15; phase 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
 Owner asked for this spec after a review of how turns stop, ask and recover
 today. Ideas only come from a review of other products' public designs; nothing of their code, copy or visuals is
 taken. Implementation order: item 3, then 2, then 1 (smallest and most independent first). Spec 046 (turn
@@ -166,9 +166,9 @@ Item 3 needs no migration. If phases ship separately, split into one migration p
 2. **Action hash (item 2), server. DONE 2026-12-15** (see "Phase 2 notes" below).
    Original scope: `action-hash.ts` with canonical JSON tests, migration column, `addApproval`,
    check in each tool handler, audit. Gate: server tests; every call site in the list above covered.
-3. **Action hash, wire and web.** Optional `actionHash` on decide, `wire.json`, card sends it, error line for a
+3. **Action hash, wire and web. DONE 2026-12-15** (see "Phase 3 and 4 notes"). Optional `actionHash` on decide, `wire.json`, card sends it, error line for a
    changed action. Gate: contracts and web tests.
-4. **Step persistence (item 1, groundwork).** `tool` and `args` stored on `steps`, `resumes` column. Gate: db tests.
+4. **Step persistence (item 1, groundwork). DONE 2026-12-15, `resumes` column left for phase 5.** `tool` and `args` stored on `steps`, `resumes` column. Gate: db tests.
 5. **Crash resume (item 1).** `recover` decision, resume prompt, `continuing` event reuse, tests. Starts after spec
    046 is merged.
 
@@ -192,8 +192,14 @@ NOT verified / deviations:
 - Routines (`flows.ts`): the connector step's `requestApproval` carries `params: args` and is rechecked in
   `requestApproval`; the "Ask me" step is a question (no hash). Resume of an approved routine step after a restart builds a
   new card, not covered.
-- On a mismatch the DB row stays `approved` (it was the person's decision); the event published says denied by rule.
-- Phase 3 pieces not done: contracts `actionHash` on the decide route, `wire.json`, web card. `decide` already accepts it.
+- On a mismatch the DB row now also ends `denied` (phase 3 fix, `store.denyApproved`, decided_by rule, reason action-changed).
+
+## Phase 3 and 4 notes (2026-12-15)
+
+Phase 3 built: `Approval.actionHash` (optional, contracts, `wire.json` regenerated), optional `actionHash` on RPC `decide`, `ApprovalDecision` (`POST /api/approvals/:id`) and the phone's signed approve route (body field, outside the signed text); `packages/client` (`approvals.decide`, `chats.decide`), web chat and inbox, mobile `decideApproval` send the card's hash. A stale hash is refused as `ApprovalNotFound`, so clients show the existing "already decided or expired" line (no separate stale message: the server answers both alike). Row/event consistency: `store.denyApproved`.
+Phase 4 built: migration `20261215130042_step_args` (`steps.args`), `addStep` stores masked, clipped `args`; native steps store `tool` = kind and `args` = files or detail; turn tools get the call's params through `ctx.step` bound in `open.ts` `call`. Not added: `turns.resumes` (phase 5).
+Verified: `approvals.test.ts` (row read back denied/approved, card carries its hash), `db.test.ts` (started step has tool and masked args, args not on the wire), `bun run typecheck`, `bun run check:app`.
+NOT verified: web/mobile behaviour on a real stale card (no UI test added; hash is never stale for one id in practice); a device approve with a hash was not exercised end to end; `args` for connector tools run through `routeCall` is the raw model params (masked), for native steps only what the engine shows (command or paths), not full params.
 
 ## Not verified (code reading only; nothing was run)
 
