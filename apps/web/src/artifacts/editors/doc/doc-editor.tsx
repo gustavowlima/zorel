@@ -275,7 +275,7 @@ export function DocEditor(props: EditorProps) {
         )}
         {editable && panel && panel !== "embed" && panel !== "link" && (
           <div className="doc-panel flex border-b border-border px-(--page-pad) py-2">
-            <PanelForms editor={editor} panel={panel} onPanel={setPanel} />
+            <PanelForms editor={editor} owner={artifact.id} panel={panel} onPanel={setPanel} />
           </div>
         )}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the context menu is a pointer shortcut; the same block actions are in the dock and the slash menu. */}

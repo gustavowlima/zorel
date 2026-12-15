@@ -195,7 +195,7 @@ test("folder sharing: create with rows, read and set the share, and a widening m
   expect(meta.inherited?.some((g) => g.from === "Compartilhada")).toBe(true)
 })
 
-test("a picture uploaded for a board belongs to it: out of the library, follows the board to the trash, refused for a non-board", async () => {
+test("a picture uploaded for a board belongs to it: out of the library, follows the board to the trash, refused for a kind that owns nothing", async () => {
   const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   const board = (await (await api("/api/artifacts", json("POST", { kind: "board", title: "Quadro dono" }))).json()) as { id: string }
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])
@@ -207,6 +207,6 @@ test("a picture uploaded for a board belongs to it: out of the library, follows 
   expect(await ids("?owned=1")).toContain(picture.id)
   expect((await api(`/api/artifacts/${board.id}/trash`, { method: "POST" })).status).toBe(200)
   expect(await ids("?owned=1&trashed=1")).toContain(picture.id)
-  const notBoard = (await (await api("/api/artifacts", json("POST", { kind: "document", title: "Doc" }))).json()) as { id: string }
+  const notBoard = (await (await api("/api/artifacts", json("POST", { kind: "sheet", title: "Planilha" }))).json()) as { id: string }
   expect((await api(`/api/artifacts/upload?parent=${notBoard.id}`, { method: "POST", body: png, headers: { "x-file-name": "x.png", "content-type": "image/png" } })).status).toBe(404)
 })
