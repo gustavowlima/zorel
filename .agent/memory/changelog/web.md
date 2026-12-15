@@ -115,3 +115,4 @@
 2026-12-15 | Empty-state scenes redrawn to say what the screen is: agenda=calendar with day grid, tasks=3-row checklist, agents=three avatars, chat=two bubbles, inbox=envelope with letter, memory=stacked notes with bookmark, projects=folder with documents, usage=bar chart with gridlines, settings=three sliders | user: illustrations bad, meaningless
 2026-12-15 | Narrow editors: dock tools/dropdown never wrap (nowrap, ellipsis), word count hides when compact, Share hides under 760px (it stays in the more menu); Projects empty state: state title + hint with examples, primary New project in the top bar, 'Start from a folder' opens the dialog on folder, short sidebar text | impeccable critique 22/40
 2026-12-15 | Docs: pasting or dropping a picture uploads it as an artifact the document owns and inserts it at the caret/drop point (paste-image.ts) | user
+2026-12-15 | Doc pictures can be resized by dragging a corner handle (width kept in the node)

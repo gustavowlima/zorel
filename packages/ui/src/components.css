@@ -318,7 +318,11 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-prose th { background: var(--color-bg-control); font-weight: 600; }
 .mem-prose .selectedCell { background: var(--color-bg-hover); }
 .mem-prose img { max-width: 100%; border-radius: var(--radius-tag); vertical-align: bottom; }
-.mem-prose img.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--color-border-strong); }
+.mem-prose img.ProseMirror-selectednode, .mem-prose .zr-img-wrap.ProseMirror-selectednode img { box-shadow: 0 0 0 2px var(--color-border-strong); }
+/* A picture in a document: a corner handle to drag its width, shown when it is selected or hovered (never in a reader's view). */
+.mem-prose .zr-img-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.mem-prose .zr-img-handle { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-bg-canvas); cursor: nwse-resize; display: none; touch-action: none; }
+.mem-prose[contenteditable="true"] .zr-img-wrap:hover .zr-img-handle, .mem-prose[contenteditable="true"] .zr-img-wrap.ProseMirror-selectednode .zr-img-handle { display: block; }
 .mem-verbatim { background: var(--color-bg-control); border-radius: var(--radius-tag); padding: 0 4px; color: var(--color-text-secondary); }
 .mem-map-page, .mem-map-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mem-map-body { flex-direction: row; flex: 1; }
