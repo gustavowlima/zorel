@@ -7,15 +7,28 @@ import { App } from "./app"
 import { choosePlatform } from "./choose-platform"
 import { setPlatform } from "./platform"
 import { applySavedAccent } from "./screens/settings/accent"
+import { AuthScreen } from "./screens/auth"
+import { kindOfPath } from "./screens/auth/forms"
 import { applyMotion, pauseWhenAway } from "./screens/settings/local-prefs"
 
-setPlatform(await choosePlatform())
-applyMotion()
-pauseWhenAway()
-applySavedAccent() // the colour was only applied when Settings opened
+const root = createRoot(document.getElementById("root")!)
+const auth = kindOfPath(location.pathname)
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
+if (auth) {
+  // /login, /join and /reset: the engine's sign-in screens, before there is a session (and so no platform to choose).
+  root.render(
+    <StrictMode>
+      <AuthScreen kind={auth} />
+    </StrictMode>
+  )
+} else {
+  setPlatform(await choosePlatform())
+  applyMotion()
+  pauseWhenAway()
+  applySavedAccent() // the colour was only applied when Settings opened
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  )
+}
