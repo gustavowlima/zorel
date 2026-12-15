@@ -49,8 +49,8 @@ migrated. This spec supersedes the GPUI direction recorded on 2026-11-16 (`specs
   DOM, edges are SVG, so rich nodes (fields, menus, states) keep focus and accessibility. Screens never import the
   library directly, so it can be replaced. It shows a small "React Flow" attribution by default; hiding it is meant for
   Pro subscribers (the library is MIT, the maintainers ask for the subscription). Plan B if S1 shows the DOM too slow on
-  a real WebView, or if a whiteboard (FigJam-like) screen is added: a canvas on Konva or PixiJS with our own document
-  model, or tldraw (watermark or paid key). Not needed now: the routines editor has tens to hundreds of nodes, and S4
+  a real WebView, or if a whiteboard (collaborative) screen is added: a canvas on Konva or PixiJS with our own document
+  model, or an off-the-shelf whiteboard library (watermark or paid key). Not needed now: the routines editor has tens to hundreds of nodes, and S4
   held 2,000 nodes under 5 ms in DOM.
 
 - **D10 One UI, two shells (proposed 2026-11-30, owner question "desktop and web, the desktop using the web"; as built, the one UI lives in `apps/web` and the Tauri shell in `apps/desktop` only loads its build).** The React app is

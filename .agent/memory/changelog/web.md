@@ -58,3 +58,4 @@
 2026-12-06 | spec 043 phase 0 F3/F4/F9: cross-block link/footnote definitions, focusable code/table regions, CommonMark fence rule | reference links rendered literally, scroll areas unreachable by keyboard, nested fences broke blocks
 2026-12-06 | chat: hand-off row in the origin chat, "Tarefa de #" strip on task chats, task state in the drawer header | owner asked for a persistent, quiet sign of a hand-off and for task chats to say they are tasks
 2026-12-06 | New agent modal (spec 042 phase 2/2b) replaces the Builder; Zorel removed from the web; agent proposals carded in any chat | owner decision: create agent is a platform feature
+2026-12-07 | home: home.css (76 lines) -> utilities, 2 lines kept | Tailwind migration

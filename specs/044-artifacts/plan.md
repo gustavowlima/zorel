@@ -1,7 +1,7 @@
 # 044 Artifacts: architecture review and build plan
 
-Status: draft, 2026-12-06. Covers spec 044 (artifacts), the live editing core planned as spec 045, documents, sheets
-and the board (spec 044 Appendix A). Nothing here is built. Written so that **one agent owns one workstream** and
+Status: W0-W11 built; W12 integration review run 2026-12-07 (gates green, see .agent/memory/artifacts.md). Drafted 2026-12-06. Covers spec 044 (artifacts), the live editing core planned as spec 045, documents, sheets
+and the board (spec 044 Appendix A). Written so that **one agent owns one workstream** and
 several agents work at once without editing the same files.
 
 Read first: `spec.md` (this folder), `specs/043-renderer-registry/spec.md`, `specs/038-module-architecture/spec.md`,
@@ -313,6 +313,15 @@ W12 review after each wave
 First visible result: end of wave 2 with W4 (a live doc with agent presence). Sheets and board follow in the same
 wave without blocking docs.
 
+## 6b. Folders (2026-12-07, access model)
+
+Files: `packages/contracts/src/{share,artifact-folders}.ts` (the share schema moved to `share.ts` so folders and artifacts use one),
+`apps/server/src/artifacts/{folder-tree,folder-grants,folder-access,folders,folders-repo,share-rows}.ts`, tables `artifact_folders`
+(+ workspace/agents levels), `artifact_folder_shares`, column `artifacts.folder_id`. Access resolution is inside `levels.ts`
+(`levelFor` = own, owned-by-document, folder chain; max wins): callers never ask about folders. Pure rules are table-tested
+(`folder-tree`, `folder-grants`); `folders.test.ts` is the matrix (private folder, shared view/edit, nested, agent rows, restricted,
+moving in and out, widening and confirmation, folder moves, `count`). `folder-count.ts` computes the per-folder count of readable direct children in one pass through `levelFor`. UI: `packages/ui` `item-frame.tsx` (`CardFrame`, `RowFrame`, `itemEvents`) is the one frame of ArtifactCard/FolderCard and ArtifactRow/FolderRow; the web listing is `Entry[]` (`rules.ts`: filter, sort, date groups over artifacts and folders together), `folder-facts.tsx` builds folder props and the drop target. The web reuses `ShareEditor` / `ShareFrame` from the artifact share dialog.
+
 ## 7. Owner decisions (2026-12-06)
 
 | # | Question | Decision |
@@ -324,6 +333,7 @@ wave without blocking docs.
 | Q5 | Artifacts core now or wait for 038 | **Decided (robust)**: core now. `ArtifactService` is declared in `packages/contracts/src/artifacts.ts` with the shape of 038's `artifacts` port (list, get, create, write version, share, trash) and is the only way the routes, the tools and the live core reach artifacts; when 038 lands, the port is that interface with no change to callers. The access check sits inside the service, not in the routes |
 | Q6 | Version cut frequency | **Decided**: after 30 s idle, on close of the last socket, and at the start and end of every agent run. Named versions are kept; retention of the rest stays an open question of spec 044 |
 | Q7 | Doc editor: tables, images, underline, font family and size (decided 2026-12-06) | **Decided**: one schema, two modes. `createExtensions(label, { rich: true })` / `parse(md, { rich: true })` / `toTree(doc, true)` are for artifact documents; the memory pages keep the plain mode (output unchanged, their tests untouched). (a) Tables: Tiptap table nodes (one paragraph per cell, first row = header); the node keeps the `source` it was read from, so an untouched table is written byte for byte and an edited one canonically (`tableMarkdown`, pipes escaped, alignment kept, a break in a cell is a space); the Markdown codec stays canonical. (b) Images: inline `image` node, Markdown `![alt](url "title")`; allowed addresses are `https:` or a relative path (the artifact bytes path `/api/artifacts/:id/bytes`), nothing with another scheme (`javascript:`, `data:`, `blob:`, `file:`, `http:`, `//host`); an unsafe address stays source text when read and is dropped when written from the editor; inserted by address or by upload as an artifact (`uploadArtifact`), drawn through the shell's `engine_download` (blob URL). (c) Underline, font family and size are marks of the live document (`underline`, `textStyle`); the Markdown snapshot writes them as `<u>` and `<span style="font-family:X;font-size:Npx">` outside the emphasis markers and the rich reader parses matched pairs back; allow-list only (six families, sizes 8 to 96 px, no other style or attribute: anything else stays source text), so a saved version and a restore round-trip. |
+| Q8 | Pages inside a document, links, collapsible sections, and the future reference model (decided 2026-12-06) | **Decided**: (a) One Y.Doc per document: Y.Map `pages` (id -> {title, parent?}), Y.Array `pageOrder`, one XmlFragment per page (`default` for the first, `page-<id>` for the rest); flat on purpose, `parent` is the room for a tree later; ids are stable (`p1`, then short random) and never reused. A document that never had pages reads as one virtual page, losslessly. (b) Saved version: one unnamed page stays canonical Markdown (every old version still reads); more pages (or a named one) is JSON `{format:"zorel-doc",version:1,pages:[{id,title,markdown}]}`, deterministic; `fromSnapshot` sniffs it, diff is per page, restore rebuilds the pages. (c) Agent: `zorel_doc_read` lists pages and the outline (`page` selects), `zorel_doc_edit` ops take `page` and add_page / rename_page / delete_page / reorder_pages, all-or-nothing and version-checked. (d) UI: pages are not a sidebar. The dock's "Pages" button (icon, current page, chevron; a reader gets a dock with just it) opens a floating list upward (pages, "In this document" outline, "+ New page", row actions, context menu, "Pin" in its header). Pinned (per person and kind, localStorage; the header "..." entry toggles it) the same list is drawn as a borderless `rail` in the left margin of the writing surface (sticky, zero height, so the centred column never moves); under about 1000 px of editor width the rail is not drawn and Pin explains why. One component (`PagesNav`), two presentations (`menu`, `rail`). (e) Links: `zorel://artifact/<artifactId>#page=<pageId>&block=<blockId>` (allow-listed scheme, `parseRef`/`formatRef`); headings and collapsible sections carry a stable id (`data-bid`; Markdown keeps it only for linked headings as a trailing `<!--zid:..-->`); click switches page and scrolls and flashes the block, another artifact opens its route, a missing target is muted "broken link"; "@" and the slash item open the picker. (f) Collapsible section: `<details><summary>` in Markdown (allow-list), per-person open state in localStorage, never in the document. (g) **Future reference model (design only)**: `ArtifactRef = {artifactId, page?, block?, version?}` in contracts (unused today) is the one shape any later feature (a chat mention, a sheet cell link, a board card, an agent citation, backlinks) resolves through; a reference never copies content, it names it; resolution = artifact access check, then page then block lookup, with "broken" as a normal answer, and a backlink index (ref -> where it is used) can be derived from versions at write time without changing the shape. |
 
 ## 8. Risks
 
@@ -391,3 +401,52 @@ stating that no permissive engine with spreadsheet syntax exists and GPL ones ca
 - **Risks**: spreadsheet compatibility edge cases (dates, blank vs zero, coercion), performance on large ranges (block
   caching later), and owning the engine.
 
+
+### 9.1 Cell styles (2026-12-06)
+
+- **Style id = canonical text of a validated record.** A cell's `s` is `b;i;u;x;wr;al=center;tc=red;fc=blue;bd=tb;f=currency;d=2`
+  (keys in this fixed order; flags are bare keys). Equal styles therefore have one id (the dedupe), ids are stable across
+  clients and versions, and the Yjs codec, the saved file, the diff and `fromSnapshot`/`toSnapshot` carry the plain string
+  they already carried. There is no separate style table in the workbook (a table would need its own Yjs map, ordering
+  and garbage collection for no gain at these sizes); `sheet-core/style.ts` is the single reader/writer (`parseStyle`,
+  `styleId`, `patchStyle`, `withBorders`). Anything invalid in an id is dropped on read; the first ids (`f:currency`) still read.
+- **Fields**: bold, italic, underline, strike, wrap, align (left|center|right), text and fill colour (an id of the
+  palette `gray red orange yellow green teal blue purple pink`; the UI maps each to a design token, sheet.css), borders
+  (edges `t r b l`), number format (`general` = none) and decimals 0-10.
+- **Op**: `{op:"format", range, ...}` takes any of `format`, `decimals`, `bold`, `italic`, `underline`, `strike`, `wrap`,
+  `align`, `textColor`, `fillColor`, `borders` (`all|outer|inner|top|bottom|left|right|none`, computed against the range);
+  only the given fields change, `false`/`null` clear. The contract lists (palette, borders) are checked equal to the
+  core's by a test. Snapshots add optional `styles` ("row,col" -> id) per tab; the agent's outline marks styled cells
+  `{b;fc=red}` (the number format shows in the text) and the tab line says `(N styled)`.
+- **Editor**: one write (= one undo step) per tool press over the selection; the fill handle copies styles; a paste of
+  text just copied inside the app carries the styles, plain TSV stays values. Left out: merge cells, charts, row heights
+  (wrap shows up to two lines), custom colours, number format patterns beyond the six, conditional formatting.
+
+**Column filter and sort view (owner request 2026-12-07).** A small filter button in each column header (on hover; always
+shown while that column is filtered or sorted) opens a popover: search "Pesquisar em <coluna>", "Classificação"
+(A a Z, Z a A), "Filtro" (conditions by cell kind, ANDed, each removable), "Sugestões" ("Valores duplicados" + row count),
+"Valores" (tri-state "Selecionar tudo" + one checkbox per distinct value with its count, virtualised; checked = visible).
+Changes apply live; "Limpar" resets the column. The tab bar shows a chip with the number of filtered columns (press clears
+them) and the sheet's "…" menu has "Limpar todos os filtros".
+- **It is a view, not data** (spec D14): the view `{ filters: { [colId]: { conditions, hidden: valueKeys[], duplicates } }, sort }`
+  lives in `localStorage` (`zorel.sheet-view.<artifactId>.<tabId>`), is per person and per tab, never enters the Yjs doc,
+  and is keyed by column ids so inserts and deletes keep it correct. Frozen rows are never hidden or moved (they act as
+  the header). The destructive sort of the menus keeps its own name, "Ordenar os dados".
+- **Pure logic in `packages/sheet-core/src/view.ts`** (table-tested): `valueKey`, `distinctValues` (value, label, count,
+  sorted, blanks last), `duplicateRows`, `columnKind` (text | number | date), `CONDITIONS` (kind -> ops, data) with a
+  `TESTS` table (text: contains, not contains, equals, begins, ends, empty, not empty; number: = != > >= < <= between;
+  date: before, after, between, empty), `passes`, `compareValues` (numbers numerically, then booleans, text natural and
+  accent-insensitive, errors; blanks always last), and `visibleRows(tab, read, view, locale, keep)` -> the real row
+  indexes in display order or `null` (no view). Values come through `readerOf(engine, tab)`, so a formula cell filters and
+  sorts by its result. An incomplete condition (operand missing) lets everything through; an op the kind lacks is ignored.
+- **Grid**: `RowMap` (`editors/sheet/row-map.ts`) maps screen rows to real rows (identity when no view). The selection and
+  every edit stay in REAL rows; the grid alone turns them into screen positions (row headers show the real number,
+  selection and remote cursors draw as the runs that show, comment marks follow their cell, keyboard movement runs on
+  screen rows and comes back as real ones). Virtualisation is unchanged (it windows the screen rows). An edit over a
+  rectangle (clear, style, format, cut, copy) touches only the shown rows of it; a paste goes line by line into the
+  next shown rows; row insert/delete work on shown runs.
+- **Known limits**: while a view is on, the fill handle, Ctrl+D/R and the Σ tool say "Limpe os filtros e a ordenação"
+  (they assume contiguous rows); in a sort view a multi-row selection is the range of original row numbers between its
+  ends; a cell edited so it no longer matches stays hidden at once (no "reapply" step); the column kind is the majority of
+  its filled cells; "Seleção" (status chips) column type is NOT in the sheet model and was left out (the data-tables kind
+  has the `select` field type).

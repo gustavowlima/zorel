@@ -1,0 +1,12 @@
+/api/chats => HTTP/1.1 401 Unauthorized | {"error":"signed_out"}
+/API/chats => HTTP/1.1 200 OK | []
+//api/chats => HTTP/1.1 200 OK | []
+/%61pi/chats => HTTP/1.1 200 OK | []
+/api/terminals?chat=nope => HTTP/1.1 401 Unauthorized | {"error":"signed_out"}
+/API/terminals?chat=nope => HTTP/1.1 404 Not Found | {"error":"chat_not_found"}
+/api/processes => HTTP/1.1 401 Unauthorized | {"error":"signed_out"}
+/API/processes => HTTP/1.1 200 OK | {"servers":[],"terminals":[],"sessions":[],"connections":[],"usage":{"cpu":0,"memory":0,"cor
+/api/audit => HTTP/1.1 401 Unauthorized | {"error":"signed_out"}
+/API/audit => HTTP/1.1 200 OK | {"entries":[],"total":0,"page":0,"pageSize":50}
+/api/workspace/export => HTTP/1.1 401 Unauthorized | {"error":"signed_out"}
+/API/workspace/export => HTTP/1.1 200 OK | .............k.e...g5.&..B...2...l..n.i...6.$F..H.%;;.n2......1D.AO".X....A{.$..x.O^.x.R.".;
