@@ -103,7 +103,7 @@ updated: 2026-12-07
 
 - Bun first where it has its own API (Bun.file/Bun.write, Bun.serve, bun:sqlite, Bun.secrets, Bun.spawn); node:fs for directories (mkdir/readdir/exists: Bun implements them natively and recommends it), node:path and node:os stay (text/trivial only)
 
-- turn runtime in runtime.ts (Runtime service): per-chat queue in the database (turns table, one worker per chat with kicked flag against races), clientId UNIQUE = idempotency, partial text saved every batch (partial_text) for kill -9; boot: running → interrupted + message with the partial, open approvals → expired, queues resumed
+- turn runtime: runtime.ts wires the Runtime service, the parts are in runtime/: per-chat queue in the database (turns table, one worker per chat with kicked flag against races; it runs one turn per agent in parallel, see the parallel agents line), clientId UNIQUE = idempotency, partial text saved every batch (partial_text) for kill -9; boot: running → interrupted + message with the partial, open approvals → expired, queues resumed
 - events: PubSub per chat + status PubSub; subscribeChat subscribes before the snapshot (nothing is lost); deltas grouped with Stream.groupedWithin(512, 100 ms)
 - approvals persisted (approvals table), wait via Deferred with 30 min timeout; end of turn expires open ones; "always" still approves only the call (persistent rule is phase 4)
 - steps (steps table) emitted as step-started/step-finished; Message.steps (legacy) remains for history

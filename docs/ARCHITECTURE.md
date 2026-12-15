@@ -127,18 +127,29 @@ RpcGroup.make(
 
 **States** (`turns` table): `queued → running → completed | failed | interrupted`. The columns are `chat_id`, `agent_id`, `model`, `client_id UNIQUE`, `started_at`, `ended_at`, `error`, `usage`.
 
-- **Queue per chat**, with one turn at a time. Agent chaining (@mention, up to 3 hand-offs) creates new turns in the same queue.
+- **Wiring:** `runtime.ts` only wires the service; each part is a `make*(rt)` factory over `runtime/core.ts` (`queue`, `worker`, `run-turn`, `chain`, `failover`, `sessions`, `approvals`, `policy`). The hand-off rules are the pure functions in `chain.ts`.
+- **Queue per chat, with turns of different agents in parallel.** One worker per chat starts every queued turn it can: a person's messages before hand-offs, oldest first. Rules it applies:
+  - at most **one running turn per agent**, so each agent's turns keep their order (a later turn of a busy agent waits);
+  - limits: `maxPerChat` (agents at once in one chat) and global `maxRunning` (turns at work, across chats); `0` = no limit, the default. A turn over the global limit stays queued and a chat with nothing at work waits in line, oldest first;
+  - turns that would edit the same folder wait for each other (or take a git worktree of their own, spec 016): the worker's `placed` check and the `writers` map;
+  - a **routed** turn (no @mention, team of more than one) gets its agent from one cheap router call (20 s timeout, the lead on any failure) that runs off the queue's path, so the chat's other queued turns start meanwhile.
+  
+  Agent chaining (@mention) creates new turns in the same queue; the rules are in 9.3.
 - **Message while the agent is busy:** goes to the queue by default. Becomes `steer` if the engine supports it and you ask for it.
 - **Interrupt:** through the engine (`interrupt`/`turn/interrupt`). The partial text is saved as `interrupted`.
 - **Approvals** are persisted (`approvals`) and no longer only in memory. When the turn closes, the open ones become refusals.
 - **Idempotency:** `send` with the same `clientId` returns the same `turnId`, so resending does not duplicate.
 - **Recovery on boot:** a `running` turn without a process becomes `interrupted`, and the partial message is preserved. It never repeats an uncertain side effect.
 - **The turn does not depend on the client.** Closing the tab stops nothing.
-- **Turn guards** (`runawayGuard` in runtime.ts):
+- **Turn guards** (`runawayGuard` in `runtime/policy.ts`):
   - **stuck:** 10 min without any engine event, outside of a pending approval, ends the turn and reopens the session on the next one;
   - **loop:** the same step (type, title and start of the output) 4 times in a row ends the turn saying which one;
   - **failures:** 6 steps in a row with an error end the turn.
   
+- **Retry:** when the last route fails in passing (`network`, `timeout` or `rate_limit`) and the turn has not acted, it is tried again on the same route up to `RETRY.max` = 2 times, waiting 1 s then 2 s, each plus up to 50% random jitter. Limit, billing, sign-in and stalled-engine failures are not retried.
+- **Atomic end:** the turn's model calls, its reply and the end of the turn are saved in one transaction; events are published after it commits.
+- **Engine sessions** (`runtime/sessions.ts`): one per (chat, agent, provider), at most 8 alive (the least recently used closes first). The next turn starts a fresh session (from the summary) after 55 min idle or when the last turn used more than 60k input tokens.
+- **In memory only (lost on restart):** the speaker per chat (`speaker`), the teammates a turn gave a task to (`tasked`) and the pages each chat's agents have read (`pagesReadBy`). The queue, chain counters and rounds are in the database.
 - **Resume at reset** (automatic): when the turn fails without having acted and **all** of the chat's routes are at the usage limit, the chat saves `resumeAt` = the nearest reset. The routines' 30 s tick sends at that time "The usage limit has reset. Continue where you left off." (clientId `resume:<chat>:<time>`, idempotent; with everything paused, it stays in the queue). The chat shows the banner with Cancel; writing something yourself also cancels.
 - **Edit from here**: `POST /api/chats/:id/rewind {messageId, files}` with the chat stopped. With `files`, it first undoes, through the checkpoints, the later turns not yet undone, from newest to oldest (a conflict stops everything, without touching the conversation). Then it deletes the message and what came after it, clears the summary if it covered that stretch and closes the chat's native sessions (`runtime.forget`), so the next turn starts from what Zorel keeps and the provider does not remember what was removed. The text goes back into the message field.
 - **Search** (Cmd+K): `GET /api/search?q=` searches the messages (LIKE with escaping, the 30 newest; FTS5 like `memory_index` when the volume calls for it) and returns chat, message, time and the surrounding snippet. Places, chats, projects and agents are filtered on the client.
@@ -459,7 +470,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
 
 ### 9.3 Interaction between agents
 
-**Implemented (2026-11-03):** delegation by `@mention` (handoff with a cap of 3 replies in a row) and Zorel's own tools, offered on every turn alongside the MCP ones:
+**Implemented (2026-11-03):** delegation by `@mention` (limits in **Limit** below) and Zorel's own tools, offered on every turn alongside the MCP ones:
 - `zorel_list_agents` and `zorel_read_agent`: read the team (global + project; agent by id or `@handle`). Free.
 - `zorel_create_agent` and `zorel_update_agent`: become an **approval card** with the profile field by field and only save on your OK; audited in the agent's name and recorded as an agent version. The new agent never has access above whoever proposes it (ask < workspace < full) and an agent only narrows another's access. Without a model, it inherits the proposer's; an invalid model comes back as an error with the valid providers (without a separate `list_models`).
 - `zorel_create_agent` accepts **a whole team** (`agents: [...]`, up to 8, distinct names): a single card with each profile under its name; approving creates all of them.
@@ -478,7 +489,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
   - **Closing:** whoever passes work by @mention gets a turn after **all** of those called reply (the replies arrive together), unless one of them already called it back; a reply that failed also counts, so nothing waits forever. Line "X handed back to Y".
   - **Format for whoever receives work:** Status: done | partial | blocked · Result · Evidence (short, checkable). Whoever asks does not repeat the answer, only closes; never mentions someone just to thank them.
   - **One delivery, one hand-off:** a colleague that received `zorel_start_task` in the turn is not called again by its mention in the reply.
-  - **Limit:** 3 replies in a row without a message from you; when it stops, the line "The agents stopped here so they don't talk in circles. Send a message to go on.".
+  - **Limit** (`planChain` in `chain.ts`, a pure function): a reply calls at most 3 teammates (`MAX_MENTIONS`; the rest are named in a "mentions" stop). The chain also stops after 3 rounds in a row with no progress (`MAX_STALL`), 30 chained turns since your last message (`MAX_CHAIN_TURNS`), an agent repeating its own reply 3 times (`SAME_STOP`) or 2 h of chaining without you (`CHAIN_QUIET_MS`); a message of yours resets the counts. When it stops, the line "The agents stopped here so they don't talk in circles. Send a message to go on.".
   - **Steer** only shows up when the turn's engine accepts mid-turn correction (Codex).
   - Tested live with Claude Haiku (Tech Lead + Tester + Docsync in demo-app): request without a mention → the lead passes it to Tester with a briefing → Tester replies in Status/Result/Evidence → the lead closes; a follow-up without a mention stays with Tester; a README + tests request → the lead splits it between the two and closes once with both deliveries.
 
@@ -516,7 +527,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
 - **Without that, the lead decides** in a call without tools, reading the channel summary and the members' **responsibilities**.
 - Each chosen member receives its task.
 - Limits: up to 8 automatic assignments per request and 2 in parallel per channel.
-- Hand-off by `@mention` between agents keeps the cap of 3 replies in a row without a message from you.
+- Hand-off by `@mention` between agents follows the limits in **Limit** above (3 mentions per reply, stall, 30 chained turns per message of yours, repeats, 2 h).
 
 **Visibility (where Zorel goes further):**
 - The exchange between agents shows up in the chat as a **collapsed** "conversation between agents" block: who asked what, of whom, and the result.

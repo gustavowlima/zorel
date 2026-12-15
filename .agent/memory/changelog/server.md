@@ -222,3 +222,4 @@
 2026-12-07 | canonical path for every guard decision; Actor defaults to no principal; /api/terminals admin-only; public link limiter on peerOf + per-link wrong-password count; server browser destination filter; live room caps | security audit 2026-12-07 findings 1-5 and live-room low
 2026-12-07 | team-routes and devices read ids with pathId (canonicalPath) | same path the guard and router use; split on the raw URL could differ
 2026-12-15 | route-variants uses route-recorder.ts and waits for the route count to settle | the router fills after beforeAll, the old patch recorded 0 routes
+2026-12-15 | docs/ARCHITECTURE.md §5 and §9.3 describe the parallel per-agent worker, retry, sessions and the real chain limits (3 mentions, stall 3, 30 chained turns, same 3, 2 h) | the doc still said one turn at a time and 3 hand-offs
