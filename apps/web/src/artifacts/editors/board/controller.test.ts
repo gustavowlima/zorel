@@ -424,3 +424,9 @@ test("Enter on a selected embed opens its source (also read-only), and Enter on 
   expect(opened).toEqual([{ artifact: "doc1", mode: "live" }])
   expect(ui.editing).toBeNull()
 })
+
+test("centerOn puts a world point at the middle of the screen (the minimap's click)", () => {
+  const c = open()
+  c.centerOn({ x: 400, y: 300 })
+  expect(c.world({ x: 500, y: 300 })).toEqual({ x: 400, y: 300 })
+})

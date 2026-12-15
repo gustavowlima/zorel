@@ -149,6 +149,8 @@ export class BoardCore {
     // A wheel burst sends several events per frame: the canvas follows each one, the React side (bars, zoom label) once per frame.
     if (!this.uiFrame) this.uiFrame = requestAnimationFrame(() => { this.uiFrame = 0; this.emitUi() })
   }
+  /** Moves the view so the world point is at the centre of the screen (the minimap's click and drag). */
+  centerOn(p: Point): void { const z = this.viewport.zoom; this.setViewport({ zoom: z, panX: this.size.w / 2 - p.x * z, panY: this.size.h / 2 - p.y * z }) }
   panBy(dx: number, dy: number): void { this.setViewport(pan(this.viewport, dx, dy)) }
   zoomBy(factor: number, at: Point = { x: this.size.w / 2, y: this.size.h / 2 }): void { this.setViewport(zoomAt(this.viewport, factor, at)) }
   fitAll(): void {
