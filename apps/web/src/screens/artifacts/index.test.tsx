@@ -155,10 +155,10 @@ test("Open beside, in the card's menu, shows the side panel with its title", asy
   show()
   fireEvent.contextMenu(await screen.findByRole("button", { name: /Doc 1/ }))
   const menu = within(screen.getByRole("menu"))
-  expect(menu.queryByRole("menuitem", { name: "Open in full view" })).toBeNull()
   fireEvent.click(menu.getByRole("menuitem", { name: "Open beside" }))
   const panel = await screen.findByRole("complementary")
   expect(await within(panel).findByRole("heading", { name: "Doc 1" })).toBeTruthy()
+  expect(within(panel).getByRole("button", { name: "Open full page" })).toBeTruthy()
   await act(async () => {})
 })
 

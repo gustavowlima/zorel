@@ -2,7 +2,7 @@
 import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip } from "@zorel/ui"
-import { More, Close, CommentIcon, Search } from "@zorel/icons"
+import { More, Close, CommentIcon, Maximize, Search } from "@zorel/icons"
 import { shownOf } from "../shared/shown-title"
 import { ArtifactTitle } from "./artifact-title"
 import { TopBar, TopBarEnd, TopBarRow } from "../../shell/top-bar"
@@ -44,9 +44,9 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
   const canShare = artifact.access === "edit"
   const keycap = useShortcutLabel()
   const pagesOpen = usePagesOpen()
-  // Pages, Chat and Expand live in the "…" (their state is the check); the header keeps people, Comments, Share and Close.
+  // Pages and Chat live in the "…" (their state is the check); the header keeps people, Comments, Share, the full page and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
-  const moreItems = dropdownItems(headerMenu(artifact, { chat: onChat !== undefined, expand: mode === "panel" && onExpand !== undefined }), menuIcon).map((item) => (checked[item.id] ? { ...item, checked: true } : item))
+  const moreItems = dropdownItems(headerMenu(artifact, { chat: onChat !== undefined }), menuIcon).map((item) => (checked[item.id] ? { ...item, checked: true } : item))
   const others = participants.length - 1
   const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} />
   const status = (
@@ -94,6 +94,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
       )}
       {canShare && <Button size="sm" variant="secondary" className="@max-[620px]/topbar:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
       <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
+      {mode === "panel" && onExpand && <Tooltip text={m("expand")}><IconButton icon={Maximize} label={m("expand")} onPress={onExpand} /></Tooltip>}
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>
   )

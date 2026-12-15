@@ -96,7 +96,6 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     else if (id === "share") setSharing(true)
     else if (id === "pages") togglePagesOpen()
     else if (id === "chat") openChat(!chat)
-    else if (id === "expand") onExpand?.()
     else if (id === "copy") run(engine.artifacts.copyVersion(artifact.id, artifact.currentVersion, m("copyOf", { title: artifact.title })))
     else if (id === "as-sheet") run(engine.artifacts.openAsSheet(artifact.id).then((made) => navigate(`${ARTIFACTS}/${made.id}`)))
     else if (id === "download" && artifact.kind === "board") setExporting(true)
