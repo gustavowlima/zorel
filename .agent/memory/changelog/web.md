@@ -111,3 +111,4 @@
 2026-12-15 | Find bar in the artifact header: field with its own border, prev/next, and an options menu (match case, replace, close) instead of Aa and X | user
 2026-12-15 | Comment pins on boards can be dragged (PUT /api/artifacts/:id/threads/:t/anchor; author or editor; optimistic store move); header find bar is one capsule (field, counter, prev/next, options menu) | user
 2026-12-15 | Comments and history panels slide out (Presence + zr-drawer-out, 180ms) before unmounting | user
+2026-12-15 | Usage popover: one tone rule for bar, figure and dot (ProgressMeter tone prop); reset time and pace in words under each window; hierarchy, states (Read now, retry, updated), full-width See-all row | impeccable critique 21/40
