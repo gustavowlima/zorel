@@ -24,6 +24,8 @@ export const commentsApi = (client: Client) => {
     remove: (artifact: string, thread: string, comment: string) => client.remove(one(artifact, thread, `/comments/${encodeURIComponent(comment)}`)),
     resolve: (artifact: string, thread: string) => client.post(one(artifact, thread, "/resolve"), {}, Thread),
     reopen: (artifact: string, thread: string) => client.post(one(artifact, thread, "/reopen"), {}, Thread),
+    /** Drags a board pin: the author or an editor moves it to a new board anchor. */
+    move: (artifact: string, thread: string, anchor: Anchor) => client.put(one(artifact, thread, "/anchor"), { anchor }, Thread),
     /** An editor tells that the target of a thread is gone (or back): the server cannot see the live content. */
     setOrphaned: (artifact: string, thread: string, orphaned: boolean) => client.put(one(artifact, thread, "/orphan"), { orphaned }, Thread),
     /** Mentions of the person and replies in threads they took part in, newest first, the ones they may still read. */

@@ -29,6 +29,7 @@ export interface CommentApi {
   reply(artifact: string, thread: string, body: string): Promise<Thread>
   resolve(artifact: string, thread: string): Promise<Thread>
   reopen(artifact: string, thread: string): Promise<Thread>
+  move(artifact: string, thread: string, anchor: Anchor): Promise<Thread>
   edit(artifact: string, thread: string, comment: string, body: string): Promise<Thread>
   remove(artifact: string, thread: string, comment: string): Promise<void>
 }
@@ -192,6 +193,9 @@ export function createCommentStore(api: CommentApi, push?: PushThreads, options:
         },
         resolve: (threadId: string) => flip(entry(), threadId, "resolved", () => api.resolve(artifact, threadId)),
         reopen: (threadId: string) => flip(entry(), threadId, "open", () => api.reopen(artifact, threadId)),
+        /** A pin dragged to a new anchor, shown at once; taken back if the engine refuses. */
+        move: (threadId: string, anchor: Anchor) =>
+          optimistic(entry(), { id: `move-${threadId}-${++tmp}`, apply: (all) => all.map((t) => (t.id === threadId ? { ...t, anchor } : t)) }, () => api.move(artifact, threadId, anchor)),
         edit: (threadId: string, commentId: string, body: string) => api.edit(artifact, threadId, commentId, body).then((t) => (act(artifact, (e) => (e.server = upsert(e.server, t))), t)),
         remove: (threadId: string, commentId: string) => api.remove(artifact, threadId, commentId).then(() => fetchNow(artifact))
       }

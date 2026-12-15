@@ -35,6 +35,13 @@ const make = (initial: Thread[] = []) => {
       state.threads = state.threads.map((x) => (x.id === id ? next : x))
       return next
     },
+    move: async (_a, id, to) => {
+      await state.gate
+      if (state.fail) throw new Error("refused")
+      const next = { ...state.threads.find((x) => x.id === id)!, anchor: to, rev: 7 }
+      state.threads = state.threads.map((x) => (x.id === id ? next : x))
+      return next
+    },
     reopen: async () => thread("x"),
     edit: async () => thread("x"),
     remove: async () => {}
@@ -170,5 +177,25 @@ test("an answer settles the thread with the engine's version", async () => {
   await tick()
   const next = await h.reply("a", "x", me)
   expect([next.rev, h.getSnapshot().all[0]!.rev]).toEqual([6, 6])
+  off()
+})
+
+test("move shows the pin at the new place at once, keeps the engine's version, and rolls back on a refusal", async () => {
+  const { store, state } = make([thread("a")])
+  const h = store.open("a1")
+  const off = h.subscribe(() => {})
+  await tick()
+  const to: Anchor = { kind: "board", v: 1, point: { x: 5, y: 6 } }
+  let release!: () => void
+  state.gate = new Promise((r) => (release = r))
+  const sent = h.move("a", to)
+  expect(h.getSnapshot().all[0]!.anchor).toEqual(to)
+  release()
+  await sent
+  expect(h.getSnapshot().all[0]!).toMatchObject({ anchor: to, rev: 7 })
+  state.gate = undefined
+  state.fail = true
+  await expect(h.move("a", { kind: "board", v: 1, element: "z" })).rejects.toThrow()
+  expect(h.getSnapshot().all[0]!.anchor).toEqual(to) // taken back to the last one
   off()
 })
