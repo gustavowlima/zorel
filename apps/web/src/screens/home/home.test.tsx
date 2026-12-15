@@ -165,16 +165,10 @@ test("a project's new chat has no greeting and no summary, and its crew answers"
   await waitFor(() => expect(engine.workspaces.createChat).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1", agentIds: ["a1"] })))
 })
 
-test("customize: a shortcut the person adds shows on Home and fills the box", async () => {
-  show()
-  fireEvent.click(await screen.findByRole("button", { name: "Customize" }))
-  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Standup" } })
-  fireEvent.change(screen.getByLabelText("What to ask"), { target: { value: "Write my standup" } })
-  fireEvent.click(screen.getByRole("button", { name: "Add shortcut" }))
-  fireEvent.click(screen.getByRole("button", { name: "Done" }))
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  fireEvent.click(await screen.findByRole("button", { name: "Standup" }))
-  await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Write my standup"))
+test("overview: the cards show live counts and open their place", async () => {
+  show({ needsYou: [approval("ap1")] })
+  fireEvent.click(await screen.findByRole("button", { name: /Needs your answer|Waiting for you/ }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/inbox"))
 })
 
 test("customize: the usual project opens once on a bare Home, and 'No project' then stays", async () => {

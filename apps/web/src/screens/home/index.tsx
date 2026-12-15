@@ -4,7 +4,7 @@
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
 import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Pencil, Search } from "@zorel/icons"
+import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -24,6 +24,7 @@ import type { Agent, Routine, RoutineRun, Today } from "../../shell/types"
 import { due } from "./activity"
 import { callable } from "../../shell/crew"
 import { CustomizeHome } from "./customize"
+import { Overview } from "./overview"
 import { type Block, visible } from "./layout"
 import { askFirst, resumable } from "./resume"
 import { usePrefs } from "../../shell/prefs"
@@ -178,9 +179,9 @@ export default function Home() {
 
   const greeting = prefsGreeting(new Date())
   const [customizing, setCustomizing] = useState(false)
-  const ideas = ideasFor(shell.agents, shell.chats, home.shortcuts)
+  const ideas = ideasFor(shell.agents, shell.chats)
   // With nothing else to show the start block stays, whatever was hidden: an empty Home is no Home.
-  const blocks = feed.kind === "start" ? (["resume", "start"] as Block[]) : visible(home.order, home.hidden)
+  const blocks = feed.kind === "start" ? ([...(shell.tasks.length > 0 || nextRun ? ["overview"] : []), "resume", "start"] as Block[]) : visible(home.order, home.hidden)
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
     <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
@@ -225,6 +226,7 @@ export default function Home() {
           // Working and the brief share a row when both are there; everything else has the full width.
           const wide = id !== "working" && id !== "brief" ? true : !pair
           const body: Record<Block, () => ReactNode> = {
+            overview: () => project === null && <Overview needs={needs} working={working} tasks={shell.tasks.length} next={nextRun} statuses={shell.statuses} />,
             needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
             working: () => shown && <Working shown={shown} chats={working} />,
             brief: () => shown && <Brief shown={shown} today={brief} routines={routines.state.kind === "ready" ? routines.state.data : []} nextRun={nextRun} onRetry={today.reload} />,
@@ -462,11 +464,10 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
 }
 
 /** The one-tap starts: the first agents of the team to ask by name, then the general ideas. */
-function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"], own: readonly { id: string; label: string; text: string }[]): Idea[] {
+function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"]): Idea[] {
   const asks = askFirst(agents, chats).map((a) => ({ id: `ask-${a.id}`, label: t("home.start.askAgent", { name: a.name }), icon: <AgentFace name={a.name} color={a.color} position={0} size={16} />, text: `@${a.name} ` }))
   const general = IDEAS.map(({ key, icon: Icon }) => ({ id: key, label: t(key), icon: <Icon size={16} aria-hidden />, text: t(key) }))
-  const mine = own.map((o) => ({ id: o.id, label: o.label, icon: <Pencil size={16} aria-hidden />, text: o.text }))
-  return [...mine, ...asks, ...general]
+  return [...asks, ...general]
 }
 
 function StartHere({ ideas, onIdea, wide }: { ideas: readonly Idea[]; onIdea: (text: string) => void; wide?: boolean }) {
