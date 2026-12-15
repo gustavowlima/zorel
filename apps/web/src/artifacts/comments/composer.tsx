@@ -2,7 +2,8 @@
 // Esc to cancel. The text is sent as soon as it is written (the store shows it at once); a refusal gives it back with the reason.
 // A mention the engine refuses (`mention_no_access`) is named, with a way to share the artifact with them.
 import { commentError, MAX_BODY } from "@zorel/client"
-import { AgentFace, Button, PersonAvatar } from "@zorel/ui"
+import { ArrowUp } from "@zorel/icons"
+import { AgentFace, Button, cx, IconButton, PersonAvatar } from "@zorel/ui"
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../platform/is-mac"
 import { keys } from "../shared/shortcut"
@@ -25,6 +26,8 @@ interface Props {
   /** The engine named people without access: the way to share the artifact with them. */
   onShare?: (() => void) | undefined
   autoFocus?: boolean
+  /** One line in a rounded field with a round send button (a comment placed on the content); Enter sends, Shift+Enter breaks the line. */
+  pill?: boolean
 }
 
 // A problem line under the box: what went wrong, and sometimes a button to fix it.
@@ -32,7 +35,7 @@ const ERROR = "m-0 flex flex-wrap items-center gap-1 text-small text-danger"
 
 const MAC = IS_MAC
 
-export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus }: Props) {
+export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus, pill }: Props) {
   const start = useMemo(() => toDisplay(initial, find), [])
   const [text, setText] = useState(start.text)
   const [picked, setPicked] = useState<Picked[]>(start.picked)
@@ -104,7 +107,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
       else onCancel?.()
       return
     }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    if (event.key === "Enter" && (pill ? !event.shiftKey : event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       void send()
     }
@@ -112,16 +115,16 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
+      <div className={cx("relative", pill && "flex items-end gap-2 rounded-[22px] border border-accent-line bg-field py-2 pr-2 pl-4 shadow-float")}>
       <textarea
         ref={area}
-        className="block field-sizing-content max-h-48 min-h-16 w-full resize-none overflow-y-auto rounded-tag border border-border bg-field px-3 py-2 text-body text-fg outline-none [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none"
+        className={cx(pill ? "block field-sizing-content max-h-32 min-h-6 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-body text-fg outline-none [font:inherit]" : "block field-sizing-content max-h-48 min-h-16 w-full resize-none overflow-y-auto rounded-tag border border-border bg-field px-3 py-2 text-body text-fg outline-none [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none")}
         aria-label={label}
         placeholder={placeholder ?? m("placeholder")}
         value={text}
         // biome-ignore lint/a11y/noAutofocus: the box opens from the user's own action (reply, edit), so focus belongs in it.
         autoFocus={autoFocus}
-        rows={2}
+        rows={pill ? 1 : 2}
         role="combobox"
         aria-expanded={open && options.length > 0}
         aria-controls={list}
@@ -159,6 +162,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
           ))}
         </ul>
       )}
+      {pill && <IconButton icon={ArrowUp} label={submitLabel} className="flex-none rounded-full bg-accent text-on-accent disabled:bg-control disabled:text-fg-dim" isDisabled={!text.trim() || tooLong} onPress={() => void send()} />}
       </div>
       {error && (
         <p role="alert" className={ERROR}>
@@ -167,11 +171,11 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         </p>
       )}
       {tooLong && <p role="alert" className={ERROR}>{m("tooLong", { n: MAX_BODY })}</p>}
-      <div className="flex items-center justify-end gap-2">
+      {!pill && <div className="flex items-center justify-end gap-2">
         <span className="mr-auto text-label text-fg-dim">{m("hint", { chord: keys("Mod+Enter", MAC) })}</span>
         {onCancel && <Button variant="ghost" size="sm" onPress={onCancel}>{m("cancel")}</Button>}
         <Button variant="primary" size="sm" isDisabled={!text.trim() || tooLong} onPress={() => void send()}>{submitLabel}</Button>
-      </div>
+      </div>}
     </div>
   )
 }
