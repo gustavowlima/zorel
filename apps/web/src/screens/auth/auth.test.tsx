@@ -123,3 +123,21 @@ test("with an owner, the sign-up links to sign in", async () => {
   render(<AuthScreen kind="join" />)
   expect((await screen.findByRole("link")).getAttribute("href")).toBe("/login")
 })
+
+test("a refused field shakes its input, again on each refusal, and stays still when motion is off", async () => {
+  const shake = vi.fn()
+  HTMLElement.prototype.animate = shake
+  vi.stubGlobal("matchMedia", () => ({ matches: false }))
+  window.matchMedia = matchMedia
+  vi.stubGlobal("fetch", answer(200, { ok: true }))
+  render(<AuthScreen kind="login" />)
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(shake).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(shake).toHaveBeenCalledTimes(2))
+  document.documentElement.dataset.motion = "off"
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(screen.getByLabelText("E-mail").getAttribute("aria-invalid")).toBe("true"))
+  expect(shake).toHaveBeenCalledTimes(2)
+  delete document.documentElement.dataset.motion
+})
