@@ -3,6 +3,7 @@ import { type Agent, type FailoverTarget, type FailureReason, MAX_RUNNING_DEFAUL
 import type { AgentOverride, ApprovalOutcome, ChatEvent } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat.ts"
+import { type AgentBudget, BUDGET_PERIODS, type BudgetPeriod } from "./budget.ts"
 
 export const MAX_RUNNING_KEY = "maxRunning"
 // The preference as stored ("" or absent: the default); never negative.
@@ -16,6 +17,19 @@ export const parseMaxPerChat = (stored: string | undefined | null): number => {
   const n = Number(stored ?? 0)
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0
 }
+// How many automatic turns (webhook, watch, schedule, day start; not "Run now", not a message or a hand-off) one
+// agent's routines may start per rolling hour. Absent: the default; 0 = unlimited. Counted from the turns table, so a
+// restart does not reset it.
+export const MAX_AUTOMATIC_KEY = "maxAutomaticPerHour"
+export const MAX_AUTOMATIC_DEFAULT = 30
+export const AUTOMATIC_WINDOW_MS = 60 * 60_000
+export const parseMaxAutomatic = (stored: string | undefined | null): number => {
+  const n = stored === undefined || stored === null || stored === "" ? MAX_AUTOMATIC_DEFAULT : Number(stored)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_AUTOMATIC_DEFAULT
+}
+// The reply a routine run gives when there is nothing to report (the prompt asks for it): such a run is quiet, its
+// reply and prompt leave the chat, and nothing is announced.
+export const NOTHING_TO_REPORT = "NOTHING_TO_REPORT"
 // The default backup models (Settings › General, §6.1), as JSON; unreadable or absent: none.
 export const FAILOVER_KEY = "failover"
 export const parseFailover = (stored: string | undefined | null): FailoverTarget[] => {
@@ -26,6 +40,28 @@ export const parseFailover = (stored: string | undefined | null): FailoverTarget
     Effect.runSync(Effect.logWarning("the default backup models are unreadable; using none", { cause: String(e) }))
     return []
   }
+}
+// An agent's token budget, stored as JSON {tokens, period} under agentBudget:<agentId>. Unreadable or the wrong shape:
+// none, logged. Absent is none too (unlimited); tokens 0 is unlimited as well (budget.ts isLimited).
+export const agentBudgetKey = (agentId: string): string => `agentBudget:${agentId}`
+const toBudget = (raw: unknown): AgentBudget | undefined => {
+  const o = raw as { tokens?: unknown; period?: unknown } | null
+  return typeof o?.tokens === "number" && Number.isFinite(o.tokens) && o.tokens >= 0 && (BUDGET_PERIODS as ReadonlyArray<unknown>).includes(o.period)
+    ? { tokens: o.tokens, period: o.period as BudgetPeriod }
+    : undefined
+}
+export const parseAgentBudget = (stored: string | undefined | null): AgentBudget | undefined => {
+  if (!stored) return undefined
+  let raw: unknown
+  try {
+    raw = JSON.parse(stored)
+  } catch (e) {
+    Effect.runSync(Effect.logWarning("the agent's token budget is unreadable; using none", { cause: String(e) }))
+    return undefined
+  }
+  const budget = toBudget(raw)
+  if (!budget) Effect.runSync(Effect.logWarning("the agent's token budget has the wrong shape; using none"))
+  return budget
 }
 // A turn's backups: the agent's own list when it has one, else the default list (empty: no failover).
 export const backupsOf = (agent: Agent | undefined, global: ReadonlyArray<FailoverTarget>): ReadonlyArray<FailoverTarget> =>
@@ -39,7 +75,20 @@ export const SKIP_MS = 10 * 60_000 // §6.1: a route that failed (not a limit) i
 export const STALL_MS = 10 * 60_000
 export const QUIET_AFTER = Duration.minutes(10) // a chat this long without a turn learns from its latest messages
 export const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
-export const SESSION_MAX_CONTEXT = 60_000 // input tokens; past it, the next turn starts a fresh session from the summary
+// Input tokens past which the next turn starts a fresh session from the summary. The default; the preference
+// `sessionMaxContext` (server only, no Settings control: each key has its own route) overrides it, read once per turn.
+export const SESSION_MAX_CONTEXT = 60_000
+export const SESSION_MAX_CONTEXT_KEY = "sessionMaxContext"
+export const SESSION_MAX_CONTEXT_RANGE = { min: 8_000, max: 400_000 }
+// The stored value: absent or empty is the default; a number is clamped to the range (fractions floored); anything
+// else is the default, with a warning, so a typo cannot disable the reset or make every turn start over.
+export const parseSessionMaxContext = (stored: string | undefined | null): Effect.Effect<number> => {
+  const text = (stored ?? "").trim()
+  if (text === "") return Effect.succeed(SESSION_MAX_CONTEXT)
+  const n = Number(text)
+  if (!Number.isFinite(n)) return Effect.logWarning("the session context limit is not a number; using the default", { stored: text, default: SESSION_MAX_CONTEXT }).pipe(Effect.as(SESSION_MAX_CONTEXT))
+  return Effect.succeed(Math.min(SESSION_MAX_CONTEXT_RANGE.max, Math.max(SESSION_MAX_CONTEXT_RANGE.min, Math.floor(n))))
+}
 export const MEMORY_NOTE_MAX = 2_000 // characters of memory changes carried as a note before the session starts over with them
 const CALL_MAX = 3 // the same call this many times in a row, whatever its output: a loop
 const ERROR_MAX = 3 // the same error signature this many times in a row, even from different calls

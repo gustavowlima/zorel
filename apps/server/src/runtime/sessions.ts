@@ -9,7 +9,7 @@ import type { Approver, EngineSession } from "../engines/session.ts"
 import { type EngineEvent, isImage, splitModel, transcript, type Turn as EngineTurn } from "../engines.ts"
 import { type GatewayHandle, NO_TOOLS } from "../tools.ts"
 import type { RuntimeBase } from "./core.ts"
-import { MAX_SESSIONS, MEMORY_NOTE_MAX, SESSION_IDLE_MS, SESSION_MAX_CONTEXT } from "./policy.ts"
+import { MAX_SESSIONS, MEMORY_NOTE_MAX, parseSessionMaxContext, SESSION_IDLE_MS, SESSION_MAX_CONTEXT_KEY } from "./policy.ts"
 
 // One per (chat, agent). `seen` is the watermark: the `at` of the last message the session has.
 interface Live {
@@ -22,7 +22,7 @@ interface Live {
   context: number // input tokens of its last turn: how big it has grown
 }
 
-export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
+export const makeSessions = ({ store, engines, gateway, dataDir }: RuntimeBase) =>
   Effect.gen(function* () {
     const sessions = new Map<string, Live>()
     // ponytail: one gateway URL per (chat, agent), closed only when the server stops; drop on chat delete if it grows.
@@ -76,10 +76,12 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
         const stable = `${turn.frame ?? turn.stable ?? turn.system}\n#tools:${(turn.tools?.defs ?? []).map((d) => d.name).sort().join(",")}\n#account:${account?.id ?? "-"}\n#cwd:${turn.cwd}\n#access:${access}\n#web:${web}\n#skills:${nativeSkills}\n#hosts:${hosts.join(",")}`
         let live = sessions.get(key)
         const note = live && turn.memories ? memoryNote(live.memories, turn.memories, turn.activeMemoryIds ?? []) : undefined
+        // The preference is read here, once per turn, so a change applies from the next turn on.
+        const maxContext = yield* store.preference(SESSION_MAX_CONTEXT_KEY).pipe(Effect.flatMap(parseSessionMaxContext))
         // Starting over beats going on when: the prompt cache expired (idle past SESSION_IDLE: resuming costs what a
-        // fresh start does), it grew past SESSION_MAX_CONTEXT (tool outputs pile up in it; a fresh start carries the
+        // fresh start does), it grew past the session's max context (tool outputs pile up in it; a fresh start carries the
         // summary and the history within HISTORY_CHARS), or the memory changes outgrew a note.
-        const stale = live && (Date.now() - live.used > SESSION_IDLE_MS || live.context > SESSION_MAX_CONTEXT || (note?.length ?? 0) > MEMORY_NOTE_MAX)
+        const stale = live && (Date.now() - live.used > SESSION_IDLE_MS || live.context > maxContext || (note?.length ?? 0) > MEMORY_NOTE_MAX)
         // A continuation (spec 046) goes on in the session that dropped: it never closes or reopens one (a new one would start
         // from the checkpoint, not from where the reply stopped), and sends only `continuation`, not the transcript.
         if (continuation !== undefined) {

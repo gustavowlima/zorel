@@ -3304,7 +3304,8 @@
           "enum": [
             "nothing",
             "something",
-            "needs"
+            "needs",
+            "quiet"
           ]
         }
       },
@@ -7948,7 +7949,8 @@
               "enum": [
                 "nothing",
                 "something",
-                "needs"
+                "needs",
+                "quiet"
               ]
             },
             {

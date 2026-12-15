@@ -128,7 +128,8 @@ export function ending(error: string | null | undefined): { tone: "warning" | "d
     cancelled: () => t("chat.cancelled"),
     server_restarted: () => t("chat.serverRestarted"),
     reply_limit: () => t("chat.replyLimit"),
-    monthly_limit: () => t("chat.monthlyLimit")
+    monthly_limit: () => t("chat.monthlyLimit"),
+    budget_limit: () => t("chat.budgetLimit")
   }
   const known = codes[error]
   if (known) return { tone: "warning", text: known() }
@@ -285,7 +286,7 @@ export type Ending = "done" | "stopped" | "failed"
 export function endingOf(error: string | null | undefined): Ending {
   if (!error) return "done"
   if (error === "interrupted" || error === "cancelled" || error.startsWith("interrompido")) return "stopped"
-  if (["server_restarted", "reply_limit", "monthly_limit"].includes(error)) return "done"
+  if (["server_restarted", "reply_limit", "monthly_limit", "budget_limit"].includes(error)) return "done"
   return "failed"
 }
 

@@ -28,6 +28,7 @@ type Telling = "tell" | "hold" | "skip"
 // What a finished (or waiting) run does with the person: tell now, hold for the brief, or nothing at all.
 const RULES: Record<RoutineOutcome, (tell: RoutineTell, urgent: boolean, quiet: boolean) => Telling> = {
   nothing: () => "skip",
+  quiet: () => "skip", // nothing to report (NOTHING_TO_REPORT): never announced, kept in the run history
   needs: (_tell, urgent, quiet) => (quiet && !urgent ? "hold" : "tell"),
   something: (tell, _urgent, quiet) => (tell === "brief" || quiet ? "hold" : "tell")
 }
@@ -103,7 +104,7 @@ export function todayOf<R extends RunLike>(runs: ReadonlyArray<R>, from: number)
   return {
     needs: since.filter((r) => r.outcome === "needs" && !r.readAt),
     found: since.filter((r) => r.outcome === "something"),
-    quiet: since.filter((r) => r.outcome === "nothing").length
+    quiet: since.filter((r) => r.outcome === "nothing" || r.outcome === "quiet").length
   }
 }
 

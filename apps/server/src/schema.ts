@@ -532,7 +532,7 @@ export const routineRuns = sqliteTable(
     payload: text({ mode: "json" }).$type<unknown>(), // the event's content while queued (a webhook body, new items)
     label: text(), // what the payload is ("New from GitHub (list_runs)")
     state: text({ enum: ["queued", "running", "done"] }).notNull(),
-    outcome: text({ enum: ["nothing", "something", "needs"] }),
+    outcome: text({ enum: ["nothing", "something", "needs", "quiet"] }),
     summary: text().notNull().default(""),
     report: text().notNull().default(""),
     turnId: text("turn_id"),

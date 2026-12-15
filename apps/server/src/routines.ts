@@ -8,6 +8,9 @@
 // - A watched connector may be checked first by a small model: no agent turn when nothing needs doing.
 // - The agent ends with "Outcome: …" (routine-runs.ts): nothing new stays quiet, something new is told per the
 //   routine's settings (or held for the brief in quiet hours), needs you is told at once.
+// - A reply that is exactly NOTHING_TO_REPORT is a quiet run (policy.ts): its messages leave the chat, nothing is announced.
+// - An agent's automatic runs (webhook, watch, schedule, day start) are capped per rolling hour (policy.ts
+//   MAX_AUTOMATIC_KEY, 30 by default): a run over the cap is recorded as skipped. "Run now" is never capped.
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
 import { Effect, Layer, PubSub, Schedule, type Scope, Stream } from "effect"
@@ -17,6 +20,7 @@ import { type RoutineRow, type RunRow, Store } from "./db.ts"
 import { cheapModel, type Engines } from "./engines.ts"
 import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs.ts"
 import { type FinishedTurn, Runtime } from "./runtime.ts"
+import { AUTOMATIC_WINDOW_MS, MAX_AUTOMATIC_KEY, NOTHING_TO_REPORT, parseMaxAutomatic } from "./runtime/policy.ts"
 import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
 import type { Secrets } from "./secrets.ts"
 import { sayToPaired } from "./telegram.ts"
@@ -98,13 +102,31 @@ const runChat = (r: RoutineRow, at: number) =>
     return chat.id
   })
 
+// The hourly cap on automatic turns (MAX_AUTOMATIC_KEY, 0 = unlimited): true when the routine's agent has used it up in the
+// last hour. Read from the store on every run, so a restart keeps the count.
+const overAutomaticCap = (routine: RoutineRow) =>
+  Effect.gen(function* () {
+    const store = yield* Store
+    const limit = parseMaxAutomatic(yield* store.preference(MAX_AUTOMATIC_KEY))
+    if (limit === 0) return false
+    const used = yield* store.automaticTurnsSince(routine.agentId, Date.now() - AUTOMATIC_WINDOW_MS)
+    if (used < limit) return false
+    yield* Effect.logWarning("automatic routine run refused: the agent is at its hourly limit", { routineId: routine.id, agentId: routine.agentId, limit, used })
+    return true
+  })
+
 // Starts a run: the cheap check first (a watched connector with "look first"), then the message to the agent with
-// the previous run's report.
+// the previous run's report. A run over the hourly cap is recorded as skipped and starts nothing; "Run now" is not capped.
 const start = (routine: RoutineRow, queued: RunRow) =>
   Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
     const at = Date.now()
+    if (queued.trigger !== "now" && (yield* overAutomaticCap(routine))) {
+      yield* store.updateRoutine(routine.id, { lastRunAt: at, lastStatus: "skipped" })
+      yield* store.updateRun(queued.id, { state: "done", summary: "Skipped: the agent reached its hourly limit of automatic turns", deliveryNote: "skipped", endedAt: at })
+      return "skipped" as Started
+    }
     const chatId = queued.chatId ?? (yield* runChat(routine, at))
     const run = (yield* store.updateRun(queued.id, { state: "running", startedAt: at, chatId })) ?? queued
     const r = forRun(routine, run)
@@ -252,7 +274,9 @@ const dispatch = (routineId: string): Effect.Effect<void, never, Env> =>
     const next = (yield* store.routineRunsIn("queued")).find((x) => x.routineId === r.id)
     if (!next) return
     dispatching.add(routineId)
-    yield* start(r, next).pipe(Effect.ensuring(Effect.sync(() => dispatching.delete(routineId))))
+    const result = yield* start(r, next).pipe(Effect.ensuring(Effect.sync(() => dispatching.delete(routineId))))
+    // A run refused by the hourly cap is over at once: the next one waiting is looked at now, not at the next tick.
+    if (result === "skipped") yield* dispatch(routineId)
   })
 
 // A run's own turn ended: its outcome from the last line (the line comes off the saved reply), then delivery.
@@ -264,10 +288,19 @@ const onFinished = (t: FinishedTurn) =>
     if (!run || run.state === "done") return
     const r = yield* store.routine(run.routineId)
     if (!r) return
+    const failed = t.state !== "completed"
     const reply = (yield* store.messageText(t.messageId)) ?? ""
+    // Nothing to report: a quiet run. Its reply and the prompt it answers leave the chat (the prompt is the newest user
+    // message at the turn's queueing); the run stays in the history with its outcome, and nothing is announced.
+    if (!failed && reply.trim() === NOTHING_TO_REPORT) {
+      const turn = yield* store.turnRow(t.turnId)
+      const prompt = turn ? yield* store.userMessageAt(t.chatId, turn.createdAt) : undefined
+      yield* store.deleteMessages([t.messageId, ...(prompt ? [prompt] : [])])
+      yield* finish(r, run, { outcome: "quiet", summary: "", report: "", messageId: null, cost: t.cost }) // no summary: the app words "nothing to report"
+      return
+    }
     const read = outcomeOf(reply)
     if (read.marked) yield* store.setMessageText(t.messageId, read.text)
-    const failed = t.state !== "completed"
     yield* finish(r, run, {
       outcome: failed ? "needs" : read.outcome,
       summary: failed ? (t.state === "interrupted" ? "The run was stopped" : `The run failed: ${t.error ?? "unknown error"}`.slice(0, 200)) : read.summary,
