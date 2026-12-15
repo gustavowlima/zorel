@@ -63,7 +63,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     <div className="relative min-h-screen bg-frame text-fg">
       <Hive className="absolute inset-0" />
       <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
-        <Card glass className="pointer-events-auto w-full max-w-sm p-8">
+        <Card className="pointer-events-auto w-full max-w-sm p-8">
         <form noValidate onSubmit={submit} className="flex flex-col gap-8">
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />
