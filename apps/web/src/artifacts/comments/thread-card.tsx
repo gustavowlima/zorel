@@ -60,7 +60,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
       id={`cm-thread-${thread.id}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the card is the unit a keyboard user moves between; Enter or focus marks it active.
       tabIndex={0}
-      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-2 rounded-block border border-border bg-field p-3 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"
+      className="group/thread animate-float-in motion-reduce:animate-none flex flex-col gap-1.5 rounded-block border border-border bg-field px-3 py-2.5 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"
       data-status={thread.status}
       data-active={active || undefined}
       data-orphan={orphan || undefined}
@@ -89,16 +89,16 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
           {hidden.reveal && <Button variant="ghost" size="sm" onPress={() => { hidden.reveal?.(); setTimeout(() => host.goTo(thread), 80) /* the view redraws first */ }}>{m("clearFilter")}</Button>}
         </div>
       )}
-      <ul className="m-0 flex list-none flex-col gap-3 p-0 group-data-[status=resolved]/thread:opacity-70 group-data-[pending]/thread:opacity-60">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 group-data-[status=resolved]/thread:opacity-70 group-data-[pending]/thread:opacity-60">
         {thread.comments.map((comment) => (
           <li key={comment.id} className="group/comment flex flex-col gap-1 data-[pending]:opacity-60" data-pending={host.snapshot.pending.has(comment.id) || undefined}>
-            <div className="flex min-h-(--control-h-sm) items-center gap-2">
+            <div className="flex min-h-6 items-center gap-2">
               <Author comment={comment} host={host} find={find} />
               <time className="flex-none text-label text-fg-dim" dateTime={new Date(comment.createdAt).toISOString()}>{formatAge(comment.createdAt)}</time>
               {host.snapshot.pending.has(comment.id) && <span className="flex-none text-label text-fg-dim">{m("sending")}</span>}
               {comment.editedAt !== undefined && <span className="flex-none text-label text-fg-dim">{m("edited")}</span>}
               {isMine(comment) && host.canComment && editing !== comment.id && (
-                <span className="ml-auto opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                <span className="ml-auto [&_button]:size-6 opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
                   <Menu
                     trigger={<IconButton icon={More} label={t("common.more")} size="sm" />}
                     lead="icon"
@@ -126,7 +126,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
           </li>
         ))}
       </ul>
-      <div className="-mx-3 flex items-center gap-1 border-t border-border pt-2 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
+      <div className="-mx-3 -mb-1 flex items-center gap-1 border-t border-border pt-1 [&_button]:h-(--control-h-xs) [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
         {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
         <span className="flex-1" />
         {ui && (!quote || orphan) && (orphan

@@ -106,3 +106,4 @@
 2026-12-15 | Typographic/spacing pass in the browser: dock text 14/500, zoom card 30px controls with 13px tabular numbers, overlays rise above the dock under 1180px (72px), comment actions row edge to edge and aligned with the avatar | user: be extremely critical
 2026-12-15 | Browser validation pass on the board (context menu trimmed to 15 rows, hover preview, header find) and doc (autofocus on an empty document, dock menu text 14px) | user: be extremely critical
 2026-12-15 | Board closed out: dock tools on the shared 30px scale (was 40px), search button in the dock, Comment tool icon distinct from Ask, minimap aria-hidden, empty-board hint | user: dock too big, close pixel perfect
+2026-12-15 | Board comment pin lands where the person clicked or right-clicked (element anchors draw at the point), menu Comment passes the click point; comment cards compact (24px author row, 26px actions, tighter gaps); dock menus on shared 30px | user
