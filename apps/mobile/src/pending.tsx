@@ -109,7 +109,6 @@ export function PendingProvider({ children }: { children: ReactNode }) {
     .map((s) => `${s.chatId}:${s.updatedAt}`)
     .sort()
     .join(",")
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `waiting` is the trigger
   useEffect(() => {
     if (!live) return
     const timer = setTimeout(loadRequests, SETTLE_MS)

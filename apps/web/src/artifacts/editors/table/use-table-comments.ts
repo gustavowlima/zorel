@@ -43,7 +43,6 @@ export function useTableComments(model: TableModel, rows: readonly TableRecord[]
     return r ? anchorOf(t.table.fields, r, field ? t.table.fields.find((f) => f.id === field) : undefined) : null
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the host object is recreated each render; only its register and editor functions should re-register the handle
   useEffect(() => {
     if (!host) return
     const handle: CommentHandle = {
@@ -79,7 +78,6 @@ export function useTableComments(model: TableModel, rows: readonly TableRecord[]
 
   // The view's filter changed: the panel's "hidden by the filter" notes follow.
   const filterKey = model.view.filter.length
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only when the filter size changes; the host is read through a ref
   useEffect(() => {
     if (all?.length) hostRef.current?.refresh()
   }, [filterKey])
@@ -91,7 +89,6 @@ export function useTableComments(model: TableModel, rows: readonly TableRecord[]
     if (gone) hostRef.current?.orphans(gone)
   }, [gone])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: memoised on the host, the marks and the permission; the open and start callbacks read the latest model through a ref
   return useMemo<RowComments | null>(
     () => (host ? { marks, active: host.active, canComment, open: (id) => host.openThread(id), start: (record, field) => { const a = anchorAt(record, field); if (a) host.startDraft(a) } } : null),
     [host, marks, canComment]

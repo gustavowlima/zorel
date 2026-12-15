@@ -39,7 +39,6 @@ export function FilesPane({ chat, projectId, onAsk }: { chat: Chat; projectId: s
       setFiles("failed")
     })
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per project
   useEffect(load, [device, projectId, chat.id])
   const list = files === undefined || files === "failed" ? [] : files
   const found = useMemo(() => findFiles(list, query), [list, query])

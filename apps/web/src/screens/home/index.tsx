@@ -63,7 +63,6 @@ export default function Home() {
   }, [draftParam, setParams])
 
   // Another place or another asked agent: a fresh scope.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `project` is not read; a change of place must reset the scope.
   useEffect(() => {
     setChosen(agentParam)
     setPicked(null)
@@ -109,7 +108,6 @@ export default function Home() {
   })
 
   const memories = useResource(() => engine.chats.memories())
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `place` is derived from `project` (listed), and a fresh array each render would rebuild the menu on every keystroke.
   const sources = useCallback(
     (trigger: Trigger): MenuOption[] => {
       if (trigger === "mention") return people(shell.agents.map((a) => ({ ...a, placed: place === null || place.includes(a.id) })), shell.teams, project, undefined)

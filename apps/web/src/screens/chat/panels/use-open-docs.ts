@@ -32,7 +32,6 @@ export function useOpenDocs(chatId: string, version: number, onVersion: () => vo
     if (!docsRef.current[path]) readDoc(path)
   }
   const first = useRef(true)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new version reads the open files again; the callbacks are re-created each render and `version` is a trigger.
   useEffect(() => {
     if (first.current) {
       first.current = false

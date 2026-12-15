@@ -171,7 +171,6 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
     engine.memory.pageVersions(page.id).then(setVersions, () => setVersions([]))
   }, [page.id])
   // Every save is a version: read them again when the page changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: page.updatedAt is a deliberate trigger, not read inside loadVersions
   useEffect(loadVersions, [loadVersions, page.updatedAt])
 
   const run = async (call: () => Promise<unknown>) => {

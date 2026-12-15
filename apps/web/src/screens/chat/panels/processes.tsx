@@ -41,7 +41,6 @@ export function ChatProcesses({ chatId, agentName, refreshKey, onSeeAll }: ChatP
   const read = useCallback(() => {
     engine.panels.processes().then(setList, (error: unknown) => console.warn("/api/processes", error)) // kept when a later read fails
   }, [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `refreshKey` and `chatId` are only triggers for a fresh read.
   useEffect(read, [read, refreshKey, chatId])
   useEffect(() => {
     if (!open) return

@@ -12,6 +12,10 @@ proto._on = function (this: unknown, method: unknown, path: unknown, ...rest: un
 }
 
 export const settledRoutes = async () => {
-  for (let last = -1; last !== registered.length || last === 0; await Bun.sleep(100)) last = registered.length
+  let n = -1
+  while (n !== registered.length || n === 0) {
+    n = registered.length
+    await Bun.sleep(100)
+  }
   return registered
 }

@@ -32,7 +32,6 @@ export function ConditionList({ kind, conditions, onChange }: ConditionListProps
         const def = defs.find((d) => d.op === cond.op) ?? defs[0]!
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no id of their own and are only appended or removed; every field is controlled, so no state sticks to a row
-          // biome-ignore lint/a11y/useSemanticElements: the row must stay an <li> of the menu list; a <fieldset> is not a valid list child
           <li key={i} role="group" aria-label={m("filterConditionKind")} className="zr-menu-condition flex flex-col gap-1.5 rounded-inset border border-border p-1.5">
             <div className="flex items-center gap-1">
               <Select label={m("filterConditionKind")} size="sm" className="min-w-0 flex-1 [&>button]:w-full" options={defs.map((d) => ({ id: d.op, label: (LABELS[d.op] ?? (() => d.op))() }))} value={def.op} onChange={(op) => onChange(conditions.map((c, k) => (k === i ? { op } : c)))} />

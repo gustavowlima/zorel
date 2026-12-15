@@ -29,7 +29,6 @@ export function ProjectPage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>("overview")
   // Another project is the same page with its own tab.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: projectId is a deliberate trigger, not read in the effect
   useEffect(() => { setTab("overview") }, [projectId])
 
   if (state.kind === "loading") return <Page className="gap-6"><Skeleton rows={4} label={t("common.loading")} /></Page>

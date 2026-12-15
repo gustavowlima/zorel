@@ -33,7 +33,6 @@ const ERROR = "m-0 flex flex-wrap items-center gap-1 text-small text-danger"
 const MAC = IS_MAC
 
 export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus }: Props) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the draft is seeded from `initial` once; later edits are the user's, not the prop's.
   const start = useMemo(() => toDisplay(initial, find), [])
   const [text, setText] = useState(start.text)
   const [picked, setPicked] = useState<Picked[]>(start.picked)

@@ -95,12 +95,10 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
 
   // Moving while warm or pulled; still otherwise. A new read or a filter warms it again.
   const dataKey = `${ids.join(",")}|${[...hidden].join(",")}`
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey is a deliberate trigger that warms the simulation again
   useEffect(() => {
     warm.current = WARM
   }, [dataKey])
   // pairs and shown follow the data and the filters, so dataKey covers them
-  // biome-ignore lint/correctness/useExhaustiveDependencies: restarting the loop on every render would reset the frame; dataKey tracks pairs and shown
   useEffect(() => {
     let frame = 0
     const tick = () => {

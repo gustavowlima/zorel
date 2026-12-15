@@ -26,7 +26,6 @@ function Resize({ field, width, onWidth, onCommitWidth }: { field: Field; width:
   const start = useRef<{ x: number; w: number } | null>(null)
   const widthAt = (e: PointerEvent) => clampWidth(start.current!.w + e.clientX - start.current!.x)
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a draggable column splitter, not a thematic break; <hr> cannot take pointer handlers or a resize cursor
     <span
       className="absolute top-0 -right-0.75 bottom-0 z-1 w-1.75 cursor-col-resize touch-none hover:bg-accent-line"
       role="separator"
@@ -50,18 +49,12 @@ function Resize({ field, width, onWidth, onCommitWidth }: { field: Field; width:
 
 export function Header({ fields, widths, sort, readOnly, template, onWidth, onCommitWidth, onOpen, onMenu, onAdd }: HeaderProps) {
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout
     <div role="row" aria-rowindex={1} className="sticky top-0 z-3 grid h-(--control-h) border-b border-border-strong bg-surface" style={{ gridTemplateColumns: template }}>
-      {/* biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant */}
-      {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout */}
       <div role="columnheader" className={cx(HEAD_CELL, GUTTER, "bg-surface")} aria-label="#" />
       {fields.map((field, i) => {
         const Icon = iconOf(field.type)
         const dir = sort.find((s) => s.field === field.id)?.dir
         return (
-          // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant
-          // biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout
           <div key={field.id} role="columnheader" className={HEAD_CELL} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
             <button
               type="button"
@@ -81,8 +74,6 @@ export function Header({ fields, widths, sort, readOnly, template, onWidth, onCo
           </div>
         )
       })}
-      {/* biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant */}
-      {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout */}
       <div role="columnheader" className={cx(HEAD_CELL, "border-r-0 pl-1.5")} aria-label={m("addField")}>
         {!readOnly && (
           <button type="button" className="inline-flex size-(--control-h-sm) cursor-default items-center justify-center rounded-control-sm bg-transparent p-0 text-fg-muted transition-[background-color] duration-(--dur-fast) ease-out outline-none hover:bg-control hover:text-fg focus-visible:bg-control focus-visible:text-fg motion-reduce:transition-none" aria-label={m("addField")} title={m("addField")} onClick={(e) => onAdd(e.currentTarget)}>

@@ -31,24 +31,17 @@ export interface HeadersProps { readonly span: Span; readonly rect: Rect; readon
 
 export function ColumnHeaders({ span, rect, cols, frozen, resizable, onResize, onReset, filter }: HeadersProps) {
   const head = (c: number, left: number) => (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way
     <div key={c} role="columnheader" aria-colindex={c + 2} aria-label={m("columnHeader", { name: colName(c) })} className={cx(HEAD, "group/head top-0 data-[edge]:border-r-border-strong")} data-on={c >= rect.c1 && c <= rect.c2 ? "" : undefined} data-edge={c === frozen - 1 ? "" : undefined} style={{ left, width: cols.width(c), height: HEAD_H }}>
       {colName(c)}
       {filter?.(c)}
       {resizable && (
-        // biome-ignore lint/a11y/useSemanticElements: a draggable column splitter, not a thematic break; <hr> cannot take pointer handlers or a resize cursor here
         <div data-part="resize" className="absolute top-0 -right-0.75 bottom-0 z-1 w-1.75 cursor-col-resize touch-none hover:bg-accent-line" role="separator" aria-orientation="vertical" aria-label={m("resizeColumn", { name: colName(c) })} onPointerDown={(e) => onResize(c, e)} onDoubleClick={(e) => { e.stopPropagation(); onReset(c) }} />
       )}
     </div>
   )
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way
     <div className="sticky top-0 z-4 border-b border-border-strong bg-surface" role="row" aria-rowindex={1} style={{ height: HEAD_H, width: HEAD_W + cols.total }}>
       {frozen > 0 && <Pane edge="cols" left={HEAD_W} className="z-5">{Array.from({ length: frozen }, (_, c) => head(c, cols.x(c)))}</Pane>}
-      {/* biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant */}
-      {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way */}
       <div className="sticky left-0 z-5 border-r border-border-strong bg-surface" role="columnheader" aria-label={m("grid")} style={{ width: HEAD_W, height: HEAD_H }} />
       {range(span).filter((c) => c >= frozen).map((c) => head(c, HEAD_W + cols.x(c)))}
     </div>
@@ -60,8 +53,6 @@ export function RowHeaders({ span, rect, rows, frozen }: { span: Span; rect: Rec
   const head = (d: number) => {
     const r = rows.at(d)
     return (
-      // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant
-      // biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way
       <div key={d} role="rowheader" aria-label={m("rowHeader", { n: r + 1 })} className={cx(HEAD, "left-0 data-[edge]:border-b-border-strong")} data-on={r >= rect.r1 && r <= rect.r2 ? "" : undefined} data-edge={d === frozen - 1 ? "" : undefined} style={{ top: d * ROW_H, width: HEAD_W, height: ROW_H }}>
         {r + 1}
       </div>
@@ -95,16 +86,12 @@ export const CellRow = memo(function CellRow({ model, tab, r, d, cols, start, en
     const attrs = cellAttrs(view?.s)
     const find = findMark(finds, r, c)
     cells.push(
-      // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant
-      // biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way
       <div key={c} id={cellId(uid, r, c)} role="gridcell" aria-colindex={c + 2} className={cx(CELL_LOOK, cellAlign(view?.kind, attrs), cellBackground(attrs, find, r < fr || c < fc))} data-kind={view?.kind} {...attrs} data-edge={c === fc - 1 ? "" : undefined} data-find={find} style={{ left: cols.x(c), width: cols.width(c), ...customColors(view?.s) }}>
         {view?.text}
       </div>
     )
   }
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid container keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on absolutely positioned, windowed divs; native table elements cannot be laid out and virtualized this way
     <div role="row" aria-rowindex={d + 2} className="group/row absolute left-0" data-edge={d === fr - 1 ? "" : undefined} style={{ top: d * ROW_H, height: ROW_H, width }}>
       {cells}
     </div>

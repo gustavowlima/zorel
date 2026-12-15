@@ -46,7 +46,6 @@ export function useSheetComments(sheet: Sheet | null, host: CommentsHost | null,
     [grid]
   )
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the host object is recreated each render; only its register function and the live flag should re-register the handle
   useEffect(() => {
     if (!host || !live) return
     host.register(handle)
@@ -56,21 +55,17 @@ export function useSheetComments(sheet: Sheet | null, host: CommentsHost | null,
   }, [host?.register, live, handle])
 
   // The threads whose target is gone (the host tells the engine once per change, and only an editor may).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: orphans are recomputed when the workbook revision or the threads change; host and sheet are read fresh and must not retrigger it
   useEffect(() => {
     if (sheet && live) host?.orphans(goneThreads(threads, sheet.model.wb))
   }, [threads, revision, live])
 
   // A row was inserted or a sort moved a cell: the labels in the panel ("B4") follow.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for the workbook content the labels read; sheet changes identity on every edit and would recompute needlessly
   const where = useMemo(() => (sheet && threads.length ? threads.map((t) => labelOf(sheet.model.wb, t.anchor) ?? "").join("|") : ""), [threads, revision, sheet?.tab.id])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh only when the joined label text changes; host is recreated each render
   useEffect(() => {
     if (live && where) host?.refresh()
   }, [where])
 
   // After "go to": the selection is on the thread's cell (maybe on another tab now); scroll to it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the effect fires on a new selection or tab, which its body does not read; it only consumes the pending jump
   useEffect(() => {
     const at = pending.current
     if (!at) return
@@ -80,6 +75,5 @@ export function useSheetComments(sheet: Sheet | null, host: CommentsHost | null,
 
   const showResolved = host?.snapshot.filter !== "open"
   const active = host?.active ?? null
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for the workbook content the markers read; sheet changes identity on every edit and would recompute needlessly
   return useMemo(() => (sheet && live ? markersOf(threads, sheet.model.wb, sheet.tab.id, showResolved, active) : []), [threads, revision, sheet?.tab.id, live, showResolved, active])
 }

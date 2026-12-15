@@ -154,7 +154,6 @@ export default function Connect() {
   }
 
   // Opened by an invite link: straight to "Join the {team} team".
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
   useEffect(() => {
     if (!params.url || !params.code) return
     const query = Object.entries(params)

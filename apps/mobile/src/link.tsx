@@ -89,7 +89,6 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // The connection: opened in front with a session, closed in the background, renewed before the session ends.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` and `generation` reconnect on purpose (another phone, renewal, retry)
   useEffect(() => {
     const device = deviceRef.current
     if (!device || !front || removed) return

@@ -103,7 +103,6 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
   const max = sideMax(room ?? window.innerWidth)
   const wide = Math.min(Math.max(width, MIN_WIDTH), max)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `git.reload` is re-created each render; `open` must stay stable for the effects that depend on it.
   const open = useCallback((tab: Tab) => {
     setTabs((all) => (all.includes(tab) ? all : [...all, tab]))
     setCurrent(tab)
@@ -121,7 +120,6 @@ export function Panels({ chatId, turns, workingAgentId = null, onAddToChat, onCl
     setFilesVersion((v) => v + 1)
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `next` is re-created each render; only a new request opens its tab.
   useEffect(() => {
     if (!request) return
     if (request.kind === "tab") open(request.tab)

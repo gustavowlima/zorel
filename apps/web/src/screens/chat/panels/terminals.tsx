@@ -85,7 +85,6 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
   }, [shells, ready, chatId])
 
   // The Terminal tab opened: the engine's shells come into the tabs, and the menus' lists are read.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the engine's shells are read when the tab opens or the chat changes, not when the remembered layouts change.
   useEffect(() => {
     let live = true
     const settle = <T,>(p: Promise<T>) => p.then((v) => v, (e: unknown) => (console.warn("terminal lists", e), undefined)) // each read on its own
@@ -128,14 +127,12 @@ export function TerminalsTab({ chatId, onAddToChat, onOpenPage, worktree, show }
   }
   // A worktree's terminal asked for from the Worktrees tab; a pinned shell asked to show.
   const lastWorktree = useRef(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `addTab` is re-created each render; the effect runs only for a new worktree request or when the panel is ready.
   useEffect(() => {
     if (!worktree || worktree.seq === lastWorktree.current || !ready) return
     lastWorktree.current = worktree.seq
     addTab(null, { kind: "worktree", agentId: worktree.agentId })
   }, [worktree, ready])
   const lastShow = useRef(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `shells` re-runs the effect so a show request waits for its shell to appear; the effect reads shells through a ref.
   useEffect(() => {
     if (!show || show.seq === lastShow.current) return
     const i = shellsRef.current.findIndex((s) => s.session === show.session)

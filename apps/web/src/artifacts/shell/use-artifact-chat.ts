@@ -12,7 +12,6 @@ export function useArtifactChat(artifact: ArtifactMeta) {
   const agents = useResource(() => engine.chats.agents(), ["agents"]).state
   const [chosen, setChosen] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `artifact.id` is the trigger, not read inside: a different artifact forgets the pick.
   useEffect(() => setChosen(null), [artifact.id])
 
   const known = chats.kind === "ready" ? chats.data : []

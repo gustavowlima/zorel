@@ -148,7 +148,6 @@ function useSwatchNav(active: boolean) {
 function Panel({ children, placement = "top" }: { children: ReactNode; placement?: "top" | "bottom" }) {
   const c = usePicker()
   const nav = useSwatchNav(c.open)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the panel opens only; `nav` is a new object on every render.
   useEffect(() => { if (c.open) nav.box.current?.querySelector<HTMLElement>("[data-swatch][tabindex='0']")?.focus({ preventScroll: true }) }, [c.open])
   if (!c.open || !c.trigger.current) return null
   return (

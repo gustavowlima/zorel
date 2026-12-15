@@ -28,7 +28,6 @@ export function useSheetFind(sheet: Sheet, grid: RefObject<GridApi | null>) {
   }, [open, hits, here, sheet.tab.id])
 
   // The current match is selected; one in another tab switches the tab first (the effect runs again once it has).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the person moves to another match or the tab switch lands; sheet and here are read fresh and must not reselect on every edit
   useEffect(() => {
     if (!moved || !here) return
     if (here.tab !== sheet.tab.id) sheet.selectTab(here.tab)

@@ -41,7 +41,6 @@ export function Toolbar({ model, query, searching, onQuery, onSearching, onNewRe
   return (
     <div className="box-border flex min-h-[calc(var(--control-h-sm)+var(--inset-card)*2)] items-center gap-2 p-2" role="toolbar" aria-label={m("grid")}>
       <div className="flex min-w-0 items-center gap-1" role="tablist">
-        {/* biome-ignore lint/a11y/useFocusableInteractive: the only view tab, always selected and not a control; there is nothing to move to */}
         <span role="tab" aria-selected className={cx("inline-flex h-(--control-h-sm) items-center bg-accent-soft px-3 text-small whitespace-nowrap text-accent-text", CORNER)}>{model.view.name}</span>
       </div>
       <SortChip model={model} />

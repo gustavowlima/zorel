@@ -67,7 +67,6 @@ function useTrace(turnId: string, ping: string): { load: Load; retry: () => void
       alive.current = false
     }
   }, [read])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `read` is stable per turn; only a change of `ping` asks for another read.
   useEffect(() => {
     if (fetching.current) stale.current = true
     else if (alive.current && ping !== "") read()

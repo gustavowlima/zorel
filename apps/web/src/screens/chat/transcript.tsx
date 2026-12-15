@@ -95,7 +95,6 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
 
   // Put the place back once the rows are here: the row it was at, and the same distance into it. A link to a message wins.
   // The list re-aims while the estimates are replaced by measures; the promise settles when it has landed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the place is put back once, when the rows first arrive (guarded by `placed`); later changes of rows, reveal or saved must not re-place it.
   useLayoutEffect(() => {
     if (placed.current || !loaded || rows.length === 0) return
     const at = !reveal && saved && !saved.atEnd && rows.some((row) => row.key === saved.key) ? saved : undefined
@@ -115,7 +114,6 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
     void list.current?.scrollToKey({ key, viewPosition: { start: 0, center: 0.5, end: 1 }[align], animated: false }).catch(logged("scroll to a row failed"))
   }, [])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new request (its nonce) scrolls, not a new object with the same nonce.
   useEffect(() => {
     if (reveal) goTo(reveal.key, "center")
     // Only a new request scrolls.
@@ -124,7 +122,6 @@ export function Transcript({ chatId, rows, loaded, reveal, label, marks, asking 
   // A question arrives. At the tail the list goes to its card and the answer box is ready (unless the person is writing
   // elsewhere); away from the tail a notice says it came and goes to it. While the saved place is still being put back the list is
   // not at the tail: the notice is set, and shows only if the place turns out to be away from it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new question (its id) is handled once; `asking` and `away` are read at that moment.
   useEffect(() => {
     if (!asking) return setUnseen(undefined)
     if (away || !placed.current) return setUnseen(asking.id)

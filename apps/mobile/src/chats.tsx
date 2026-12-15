@@ -64,7 +64,6 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
       }
     )
   }, [device, report])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when someone changed the list or the link came back
   useEffect(reload, [reload, chatsChanged, live])
   useEffect(() => {
     if (!failed || chats === undefined) return

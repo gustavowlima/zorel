@@ -72,7 +72,6 @@ export default function Phone() {
 
   const devices = useResource(() => (ready ? engine.settingsB.devices(local) : new Promise<never>(() => {})), [])
   const reload = devices.reload
-  // biome-ignore lint/correctness/useExhaustiveDependencies: local is a deliberate trigger: the device list is read again when the mode flips
   useEffect(() => {
     if (ready) reload()
   }, [ready, local, reload])
