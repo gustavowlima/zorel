@@ -2,7 +2,7 @@
 // the header menus. It owns everything around the editor; the body is an editor or a viewer (artifact-body.tsx).
 import type { ArtifactMeta, SelectionContext } from "@zorel/client"
 import { formatTime } from "@zorel/i18n"
-import { Banner, CenterSpinner, ContextMenu, type Participant } from "@zorel/ui"
+import { Banner, CenterSpinner, ContextMenu, type Participant, Presence } from "@zorel/ui"
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { Failed } from "../../components/loaded"
@@ -145,7 +145,8 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
             onShare={artifact.access === "edit" ? () => setSharing(true) : undefined}
           />
         )}
-        {comments?.panelOpen && (
+        {comments && (
+          <Presence show={comments.panelOpen}>
           <CommentsPanel
             host={comments}
             find={who.find}
@@ -156,8 +157,9 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
             ownerId={artifact.ownerId}
             onShare={artifact.access === "edit" ? () => setSharing(true) : undefined}
           />
+          </Presence>
         )}
-        {history && <VersionDrawer artifact={artifact} versions={list} selected={viewing} whoOf={who.find} onSelect={setViewing} onClose={closeHistory} onDone={() => setViewing(null)} />}
+        <Presence show={history}>{history && <VersionDrawer artifact={artifact} versions={list} selected={viewing} whoOf={who.find} onSelect={setViewing} onClose={closeHistory} onDone={() => setViewing(null)} />}</Presence>
         {chat && chatPanel({ artifact, selection, close: () => setChat(false), clearSelection: () => setSelection(null) })}
       </div>
       {sharing && <ShareDialog artifact={artifact} onClose={() => setSharing(false)} />}
