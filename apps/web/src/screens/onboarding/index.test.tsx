@@ -6,7 +6,7 @@ import { TEMPLATES } from "./rules"
 
 const account = (over: Record<string, unknown> = {}) => ({ id: "acc-claude", label: "Claude", kind: "subscription", provider: "claude", isDefault: true, installed: true, loggedIn: true, loggingIn: false, identity: "ana@x.test", limitedUntil: null, usage: null, createdAt: 0, ...over })
 const model = { id: "claude-cli/sonnet", provider: "claude-cli", kind: "subscription", available: true, hint: "" }
-const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
+const made = (over: Record<string, unknown> = {}) => ({ id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, color: "coral", ...over })
 
 const api = vi.hoisted(() => ({ accounts: vi.fn(), models: vi.fn(), cli: vi.fn(), install: vi.fn(), signIn: vi.fn(), createProject: vi.fn(), createAgent: vi.fn(), setSuggestions: vi.fn(), updateProject: vi.fn() }))
 vi.mock("../../engine", () => ({ engine: { onboarding: api, projects: { update: api.updateProject }, changes: () => () => {} } }))

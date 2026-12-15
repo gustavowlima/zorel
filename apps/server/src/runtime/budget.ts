@@ -1,19 +1,11 @@
-// An agent's token budget per period (preference agentBudget:<agentId>, parsed by policy.ts). A turn reserves an estimate
-// of its tokens when it starts; the reservations of the turns running now live here, in memory. They are empty after a
-// restart, which ends the running turns anyway. A turn's real tokens are read from the store, not from here.
+import type { BudgetPeriod } from "@zorel/contracts/budget"
 
-export const BUDGET_PERIODS = ["day", "week", "month"] as const
-export type BudgetPeriod = (typeof BUDGET_PERIODS)[number]
+// An agent's token budget (its agents row: tokenBudget per budgetPeriod). A turn reserves an estimate of its tokens when
+// it starts; the reservations of the turns running now live here, in memory. They are empty after a restart, which ends
+// the running turns anyway. A turn's real tokens are read from the store, not from here.
+
 // tokens: input + output over the period; 0 is the same as no budget.
 export type AgentBudget = { tokens: number; period: BudgetPeriod }
-
-// Start of the calendar period holding `now`, server local time; weeks start on Monday. One function per period.
-const PERIOD_START: Record<BudgetPeriod, (d: Date) => Date> = {
-  day: (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()),
-  week: (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)),
-  month: (d) => new Date(d.getFullYear(), d.getMonth(), 1)
-}
-export const periodStart = (period: BudgetPeriod, now: number): number => PERIOD_START[period](new Date(now)).getTime()
 
 // A turn reserves the average of its agent's recent turns, and never less than the floor (a new agent has no history).
 export const RESERVE_FLOOR = 2_000

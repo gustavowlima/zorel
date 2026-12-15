@@ -2,6 +2,7 @@
 // agent_page.rs): backup models and the terms of two subscriptions, the chat "Chat with" continues, what a saved version
 // changed, a team's reach and members, which agents a skill reaches, what a grant amounts to, an agent's file, and the
 // profile draft. Pure, so they are tested without a window.
+import type { BudgetPeriod } from "@zorel/client"
 import type { MessageKey } from "@zorel/i18n"
 import { projectCrew } from "../../shell/crew"
 import type { Access, Agent, AgentPermissions, AgentTeam, Chat, Effort, Project, FileSkill, Knowledge, MemoryMode, ModelInfo, ProviderAccount } from "./types.ts"
@@ -284,8 +285,6 @@ export const NAME_MAX = 80
 export const TITLE_MAX = 60
 export const DESCRIPTION_MAX = 300
 export const INSTRUCTIONS_MAX = 8000
-/** The limits' steps: the monthly and the per-reply token caps the selects offer. */
-
 /** What the profile holds: what Save sends, and what "changed" compares. */
 export interface Draft {
   name: string
@@ -365,6 +364,8 @@ export const parseLimit = (text: string): number | null | undefined => {
   const n = Number(digits)
   return /^\d+$/.test(digits) && n > 0 && Number.isSafeInteger(n) ? n : undefined
 }
+
+/** A token budget's period: its name on the period select, and the same word inside a sentence (lower case). */
 
 // ---------- the agents list ----------
 

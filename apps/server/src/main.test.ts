@@ -785,6 +785,24 @@ test("pause all: new messages wait in the queue; resuming answers", async () => 
   expect((await api((c) => c.chats.messages({ params: { id: chat.id } }))).map((m) => m.role)).toEqual(["user", "assistant"])
 })
 
+test("preferences: the hourly cap and the session context limit are saved and read back; a value outside its bounds is a 400 and changes nothing", async () => {
+  const put = (path: string, value: unknown) => fetch(`${base}/api/preferences/${path}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) })
+  expect((await api((c) => c.settings.preferences())).maxAutomaticPerHour).toBe(30) // the default
+  expect((await api((c) => c.settings.maxAutomatic({ payload: { value: 12 } }))).maxAutomaticPerHour).toBe(12)
+  expect((await api((c) => c.settings.maxAutomatic({ payload: { value: 0 } }))).maxAutomaticPerHour).toBe(0) // 0 = no limit
+  for (const bad of [-1, 1.5, "many"]) expect((await put("max-automatic", bad)).status).toBe(400)
+  expect((await api((c) => c.settings.preferences())).maxAutomaticPerHour).toBe(0)
+
+  expect((await api((c) => c.settings.preferences())).sessionMaxContext).toBe(60_000) // the default
+  expect((await api((c) => c.settings.sessionMaxContext({ payload: { value: 150_000 } }))).sessionMaxContext).toBe(150_000)
+  for (const bad of [7_999, 400_001, 2.5]) expect((await put("session-max-context", bad)).status).toBe(400)
+  expect((await api((c) => c.settings.preferences())).sessionMaxContext).toBe(150_000)
+
+  // Back to the defaults for the tests that run after this one.
+  await api((c) => c.settings.maxAutomatic({ payload: { value: 30 } }))
+  await api((c) => c.settings.sessionMaxContext({ payload: { value: 60_000 } }))
+})
+
 test("snippet: the words around the first match, one line", () => {
   expect(snippet("a\nb deploy c", "deploy")).toBe("a b deploy c")
   const long = `${"x".repeat(100)} target ${"y".repeat(100)}`

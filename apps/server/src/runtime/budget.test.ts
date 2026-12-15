@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
-import { clearReservations, estimateOf, periodStart, release, RESERVE_FLOOR, reserve } from "./budget.ts"
-import { parseAgentBudget } from "./policy.ts"
+import { BudgetPeriod, periodStart } from "@zorel/contracts/budget"
+import { Schema } from "effect"
+import { clearReservations, estimateOf, release, RESERVE_FLOOR, reserve } from "./budget.ts"
 
 const local = (y: number, m: number, d: number, h = 12, min = 0, s = 0, ms = 0) => new Date(y, m, d, h, min, s, ms).getTime()
 
@@ -47,12 +48,7 @@ test("release is idempotent; an absent or zero budget is unlimited and holds not
   expect(reserve("a", "t4", month, 0, 1)).toBe(false)
 })
 
-test("the stored budget parses; unreadable or wrong shapes mean none", () => {
-  expect(parseAgentBudget('{"tokens":5000,"period":"week"}')).toEqual({ tokens: 5000, period: "week" })
-  expect(parseAgentBudget(undefined)).toBeUndefined()
-  expect(parseAgentBudget("")).toBeUndefined()
-  expect(parseAgentBudget("{not json")).toBeUndefined()
-  expect(parseAgentBudget('{"tokens":"5000","period":"week"}')).toBeUndefined()
-  expect(parseAgentBudget('{"tokens":5000,"period":"year"}')).toBeUndefined()
-  expect(parseAgentBudget("null")).toBeUndefined()
+test("the budget's period is one of day, week, month: the agent row refuses anything else", () => {
+  expect(Schema.decodeUnknownSync(BudgetPeriod)("week")).toBe("week")
+  expect(() => Schema.decodeUnknownSync(BudgetPeriod)("year")).toThrow()
 })

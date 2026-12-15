@@ -33,7 +33,7 @@ export const chat = (over: Partial<Chat> = {}): Chat =>
 export const agent = (id: string, over: Partial<Agent> = {}): Agent =>
   ({
     id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
-    failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
+    failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month",
     replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
   }) as Agent
 

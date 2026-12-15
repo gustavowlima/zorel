@@ -6,7 +6,7 @@ import { DAY } from "./rules"
 const now = Date.now()
 const today = Math.floor(now / DAY) * DAY
 const row = (agentId: string | null, accountId: string | null) => ({ day: today, projectId: null, agentId, model: "claude-cli/sonnet", accountId, turns: 3, inputTokens: 9000, outputTokens: 1000, cachedTokens: 0, durationMs: 6000, cost: 0.3, billing: "subscription" as const })
-const agent = (id: string, name: string, monthlyTokens: number | null) => ({ id, name, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 })
+const agent = (id: string, name: string, tokenBudget: number | null) => ({ id, name, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 })
 const account = { id: "work", label: "Work", kind: "subscription", provider: "claude-cli", isDefault: true, identity: "Claude Team", installed: true, loggedIn: true, loggingIn: false, limitedUntil: null, createdAt: 0, usage: { readAt: now, windows: [{ id: "five_hour", usedPercent: 21, resetsAt: now + 3_600_000 }, { id: "seven_day", usedPercent: 72, resetsAt: now + 3 * DAY }] } }
 
 const usage = vi.hoisted(() => ({ days: vi.fn(), top: vi.fn(), history: vi.fn(), accounts: vi.fn(), readLimits: vi.fn(), agents: vi.fn(), models: vi.fn(), projects: vi.fn() }))

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 // The engine and the shell are fakes: no test reaches a real provider or the Rust process.
 const settings = vi.hoisted(() => ({
-  preferences: vi.fn(), setMaxRunning: vi.fn(), setMaxPerChat: vi.fn(), setMemoryModel: vi.fn(), setTimeProfile: vi.fn(), models: vi.fn(),
+  preferences: vi.fn(), setMaxRunning: vi.fn(), setMaxPerChat: vi.fn(), setMaxAutomatic: vi.fn(), setSessionMaxContext: vi.fn(), setMemoryModel: vi.fn(), setTimeProfile: vi.fn(), models: vi.fn(),
   accounts: vi.fn(), addAccount: vi.fn(), removeAccount: vi.fn(), signIn: vi.fn(), sendLoginCode: vi.fn(),
   keys: vi.fn(), setKey: vi.fn(), clis: vi.fn(), installCli: vi.fn(), audit: vi.fn(), storage: vi.fn(), cleanStorage: vi.fn(), importState: vi.fn(), cancelImport: vi.fn(),
   computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
@@ -231,7 +231,7 @@ test("the update check shows what the shell answered and waits while it runs", a
 })
 
 test("the settings search opens what it found, and Team is hidden off a team server", async () => {
-  settings.preferences.mockResolvedValue({ failoverTermsAcceptedAt: null, failover: [], paused: false, nativeSkills: false, maxRunning: 4, maxPerChat: 0, memoryModel: "", timeProfile: { timeZone: "UTC", quietHours: null, dayStartMinutes: 540, dayStartSet: null, learned: 0 } })
+  settings.preferences.mockResolvedValue({ failoverTermsAcceptedAt: null, failover: [], paused: false, nativeSkills: false, maxRunning: 4, maxPerChat: 0, maxAutomaticPerHour: 30, sessionMaxContext: 60_000, memoryModel: "", timeProfile: { timeZone: "UTC", quietHours: null, dayStartMinutes: 540, dayStartSet: null, learned: 0 } })
   settings.suggestions.mockResolvedValue({ enabled: false })
   render(<MemoryRouter initialEntries={["/settings"]}><Routes><Route path="/settings/*" element={<Settings />} /></Routes></MemoryRouter>)
   expect(screen.queryByRole("link", { name: "Team" })).toBeNull()

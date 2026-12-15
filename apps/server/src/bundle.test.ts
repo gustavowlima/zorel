@@ -28,7 +28,7 @@ async function seed() {
         failover: [{ model: "codex-cli/gpt-5", accountId: "acc-only-here" }],
         permissions: { web: true, browser: false, grants: { [gh.id]: "write" }, always: [`${gh.id}:delete_repo`], computer: "host", lent: ["/Users/someone/secret"] }
       })
-      yield* s.updateAgent(ana.id, { monthlyTokens: 5_000_000, color: "sky" })
+      yield* s.updateAgent(ana.id, { tokenBudget: 5_000_000, budgetPeriod: "week", color: "sky" })
       const bruno = yield* s.createAgent({ name: "Bruno", instructions: "Writes.", model: "claude-cli/sonnet", access: "workspace" })
       const p = yield* s.createProject({ name: "Loja", brief: "" })
       yield* s.createTeam({ projectId: null, name: "Ops", agentIds: [ana.id] })
@@ -76,7 +76,7 @@ test("every item makes the trip: linked by name, inert, and no secret or source 
       expect(ana!.accountId).toBeNull() // no such account here
       expect(ana!.failover).toEqual([{ model: "codex-cli/gpt-5", accountId: null }])
       expect(ana!.permissions).toEqual({ web: true, browser: false, grants: { [gh.id]: "write" }, always: [], computer: "none" })
-      expect(ana!.monthlyTokens).toBe(5_000_000)
+      expect([ana!.tokenBudget, ana!.budgetPeriod]).toEqual([5_000_000, "week"])
       expect(ana!.color).toBe("sky") // its colour comes along
       expect(bruno!.color).toBeNull()
       expect(bruno!.access).toBe("workspace")
@@ -159,6 +159,20 @@ test("a routine or skill naming an agent or connector that is nowhere is skipped
     { kind: "routines", name: "Watcher", reason: "connector_missing" }
   ])
   expect(await on(to, (s) => s.routines())).toEqual([])
+})
+
+test("a bundle from before the budget had a period: its monthlyTokens is the budget over a month", async () => {
+  const to = home()
+  const legacy: WorkspaceBundle = {
+    v: 1, exportedAt: 0, items: ["agents"], connectors: [], about: [], settings: null, skills: [], routines: [],
+    agents: [{
+      name: "Old", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace",
+      permissions: { web: true, browser: true, grants: {}, always: [] }, memory: "ask", knowledge: "read", monthlyTokens: 3_000_000, replyTokens: null, teams: []
+    }]
+  }
+  await on(to, (s) => importBundle(s, legacy, "local"))
+  const [a] = await on(to, (s) => s.agents())
+  expect([a!.tokenBudget, a!.budgetPeriod]).toEqual([3_000_000, "month"])
 })
 
 test("an import is one transaction: a failure halfway leaves nothing", async () => {

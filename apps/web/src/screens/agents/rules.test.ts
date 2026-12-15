@@ -8,7 +8,7 @@ import type { Agent, AgentTeam, Chat, ModelInfo, ProviderAccount, Project } from
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
-  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
+  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month",
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
 const chat = (id: string, title: string, agentIds: string[], lastAt: number): Chat => makeChat(id, title, { agentIds, lastAt, createdAt: 0 })

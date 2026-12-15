@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { BudgetPeriod } from "./budget.ts"
 import { Text } from "./flow.ts"
 import { Access, AgentColor, AgentPermissions, ChatPerson, Effort, FailoverList, Id, KnowledgeAccess, MemoryKind, MemoryMode, MemoryScope, MemoryState, ModelId, Name, Short, TOKEN_LIMIT, TimeProfile, ToolMode } from "./entities.ts"
 
@@ -12,7 +13,7 @@ export const ProjectPatch = Schema.Struct({ name: Schema.optional(Name), brief: 
 export const AgentTitle = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(60))
 export const AgentDescription = Text(300)
 export const NewAgent = Schema.Struct({ name: Name, title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Text(8000), model: ModelId, accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) })
-export const AgentPatch = Schema.Struct({ name: Schema.optional(Name), title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Schema.optional(Text(8000)), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), archived: Schema.optional(Schema.Boolean), monthlyTokens: Schema.optional(TOKEN_LIMIT), replyTokens: Schema.optional(TOKEN_LIMIT), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "AgentPatch" })
+export const AgentPatch = Schema.Struct({ name: Schema.optional(Name), title: Schema.optional(AgentTitle), description: Schema.optional(AgentDescription), instructions: Schema.optional(Text(8000)), model: Schema.optional(ModelId), accountId: Schema.optional(Schema.NullOr(Id)), effort: Schema.optional(Schema.NullOr(Effort)), failover: Schema.optional(FailoverList), access: Schema.optional(Access), permissions: Schema.optional(AgentPermissions), archived: Schema.optional(Schema.Boolean), tokenBudget: Schema.optional(TOKEN_LIMIT), budgetPeriod: Schema.optional(BudgetPeriod), replyTokens: Schema.optional(TOKEN_LIMIT), memory: Schema.optional(MemoryMode), knowledge: Schema.optional(KnowledgeAccess), color: Schema.optional(Schema.NullOr(AgentColor)), teamIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(50))) }).annotate({ identifier: "AgentPatch" })
 // One agent in a proposal to create agents, as it would be created: what the approval card (zorel_create_agent) and
 // the New agent form show and edit (never parsed back from the card's text). Re-exported by events.ts.
 export const ProposedAgent = Schema.Struct({
@@ -98,10 +99,13 @@ export const KeyInput = Schema.Struct({ value: Text(500) }) // empty deletes
 // nativeSkills: Claude Code and Codex may use their own skills (the person's ~/.claude/skills, plugins, Codex's).
 // maxRunning: how many agents may be at work at once, across chats (the rest wait for a free slot); 0 = no limit.
 // maxPerChat: how many of one chat's agents may work at once; 0 = no limit (the default).
+// maxAutomaticPerHour: automatic turns (webhook, watch, schedule, day start) one agent's routines may start per hour; 0 = no limit.
+// sessionMaxContext: input tokens past which a chat's next turn starts a fresh session from the summary (the bounds below).
 export const MAX_RUNNING_DEFAULT = 4
+export const SESSION_MAX_CONTEXT_RANGE = { min: 8_000, max: 400_000 }
 // memoryModel: the model that learns from chats (summary, memories, the map); "": automatic, each chat's provider's
 // small model (ZOREL_MEMORY_MODEL overrides the automatic one).
-export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
+export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, maxAutomaticPerHour: Schema.Number, sessionMaxContext: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
 
 // Turns (send, events, interrupt, approve): see events.ts (RPC over WebSocket at /rpc).
 export const ApprovalDecision = Schema.Struct({ approve: Schema.Boolean, actionHash: Schema.optional(Schema.String) }) // actionHash: the card's own (spec 047)

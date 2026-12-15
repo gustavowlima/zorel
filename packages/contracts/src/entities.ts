@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { BudgetPeriod } from "./budget.ts"
 import { FlowGraph, RoutineSchedule } from "./flow.ts"
 
 export const Id = Schema.String
@@ -184,9 +185,11 @@ export const Agent = Schema.Struct({
   builtin: Schema.optionalKey(Schema.NullOr(Schema.Literals(["installer"]))),
   // Archived: out of the lists and pickers, answers no one and runs no routine; its history stays. Restorable.
   archivedAt: Schema.NullOr(Schema.Number),
-  // Token limits (input + output): a month's (UTC) total, and one reply's. null: none. Over the month's, it doesn't
-  // start; past a reply's, the reply stops and can go on (Continue).
-  monthlyTokens: Schema.NullOr(Schema.Number),
+  // Token budget (input + output) per budgetPeriod, counted from the period's start. null or 0: none. Over it, a turn
+  // doesn't start until the period ends or the budget is raised. Past a reply's limit (replyTokens) the reply stops and
+  // can go on (Continue).
+  tokenBudget: Schema.NullOr(Schema.Number),
+  budgetPeriod: BudgetPeriod,
   replyTokens: Schema.NullOr(Schema.Number),
   // Whether the agent learns from its chats: "read" learns nothing (it only uses what's kept); "ask" (and the older
   // "auto") learns. What it learns is kept at once, with Undo.

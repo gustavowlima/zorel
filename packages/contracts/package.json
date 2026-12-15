@@ -19,6 +19,7 @@
     "./sheet": "./src/sheet.ts",
     "./table": "./src/table.ts",
     "./chat-state": "./src/chat-state.ts",
+    "./budget": "./src/budget.ts",
     "./events": "./src/events.ts",
     "./files": "./src/files.ts",
     "./routes": "./src/routes.ts",

@@ -3,7 +3,7 @@ import { MODES, PROJECT_AGENTS_MAX, addable, address, connectorBody, envLines, f
 import type { Agent, AgentTeam, ChatStatus } from "./types"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent =>
-  ({ id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over }) as Agent
+  ({ id, name: id, title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over }) as Agent
 const team = (id: string, projectId: string | null, agentIds: string[]): AgentTeam => ({ id, projectId, name: id, handle: id, agentIds, createdAt: 0, updatedAt: 0 })
 
 test("a project's crew is the ones it adds, then its teams' members, once each (spec 041)", () => {

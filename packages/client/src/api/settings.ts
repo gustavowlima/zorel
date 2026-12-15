@@ -64,6 +64,10 @@ export const settingsApi = (client: Client) => ({
   preferences: () => client.get("/api/preferences", Preferences),
   setMaxRunning: (value: number) => client.put("/api/preferences/max-running", { value }, Preferences),
   setMaxPerChat: (value: number) => client.put("/api/preferences/max-per-chat", { value }, Preferences),
+  /** Automatic turns per agent per hour; 0 = no limit. */
+  setMaxAutomatic: (value: number) => client.put("/api/preferences/max-automatic", { value }, Preferences),
+  /** Input tokens past which a chat's session starts over from its summary. */
+  setSessionMaxContext: (value: number) => client.put("/api/preferences/session-max-context", { value }, Preferences),
   /** "" goes back to the automatic memory model. */
   setMemoryModel: (model: string) => client.put("/api/preferences/memory-model", { model }, Preferences),
   setTimeProfile: (profile: TimeProfileInput) => client.put("/api/preferences/time", profile, Preferences),

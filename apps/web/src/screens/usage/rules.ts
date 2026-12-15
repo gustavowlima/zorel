@@ -1,8 +1,8 @@
 // Usage's pure rules (ported from zorel-model's home::usage, labels.rs and the usage screen): what the numbers stand for.
 // Cost is what the replies would cost at API prices; a provider with no known price reads as such, never as $0; a row whose
 // agent, project or account is gone reads "Removed"; a subscription with a window at 80% or more of its limit, or
-// rate-limited, is flagged. An agent's monthly token limit is read against the month's pace.
-import type { ModelInfo, ProviderAccount } from "@zorel/client"
+// rate-limited, is flagged. An agent's token budget is read against the pace of its budget period.
+import { type BudgetPeriod, type ModelInfo, periodStart, type ProviderAccount } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
 
 /** One finished-turns row of GET /api/usage (the contract's UsageRow, whose type the contract does not export). */
@@ -75,31 +75,45 @@ export function scoped(rows: readonly UsageRow[], since: number, agent: string |
   return rows.filter((r) => r.day + DAY > since && (agent === null || r.agentId === agent))
 }
 
-// ---------- the month's pace ----------
+// ---------- the budget period's pace ----------
 
-export interface MonthPace {
-  /** The month so far, as a share of the limit (above 1 once it is over). */
+/** A budget period as the pace reads it: where it starts (the budget's own calendar, see periodStart) and how many days it lasts. */
+export interface PeriodSpan {
+  start: number
+  days: number
+}
+/** The days each period lasts (a month: its longest; the exact length comes from the calendar). */
+const PERIOD_DAYS: Record<BudgetPeriod, number> = { day: 1, week: 7, month: 31 }
+
+/** The span of the period holding `now`: the next period's start is read off the calendar, half a day past the nominal length. */
+export function periodSpan(period: BudgetPeriod, now: number): PeriodSpan {
+  const start = periodStart(period, now)
+  const next = periodStart(period, start + PERIOD_DAYS[period] * DAY + DAY / 2)
+  return { start, days: Math.round((next - start) / DAY) }
+}
+
+export interface PeriodPace {
+  /** The period so far, as a share of the limit (above 1 once it is over). */
   used: number
-  /** Where the month closes at the pace so far, as a share of the limit. */
+  /** Where the period closes at the pace so far, as a share of the limit. */
   projected: number
-  /** The day of the month (1-based) the limit is reached at this pace, when that is before the month ends and it isn't reached yet. */
+  /** The day of the period (1-based) the limit is reached at this pace, when that is before the period ends and it isn't reached yet. */
   hitsOn: number | null
 }
 
 /** The pace crosses the limit (or already has): the warning colour. */
-export const paceOver = (pace: MonthPace): boolean => pace.projected > 1 || pace.used >= 1
+export const paceOver = (pace: PeriodPace): boolean => pace.projected > 1 || pace.used >= 1
 
 /**
- * The pace of `tokens` used this month against `limit`, at `now`. The pace is the tokens over the days elapsed (at least
- * one, so the first hours of the month don't read as a runaway pace) carried to the month's last day.
+ * The pace of `tokens` used so far in the span against `limit`, at `now`. The pace is the tokens over the days elapsed (at
+ * least one, so the first hours of a period don't read as a runaway pace) carried to the span's last day.
  */
-export function monthPace(tokens: number, limit: number, now: number): MonthPace {
+export function periodPace(tokens: number, limit: number, now: number, span: PeriodSpan): PeriodPace {
   if (limit <= 0) return { used: 0, projected: 0, hitsOn: null }
-  const { start, days } = monthOf(now)
-  const elapsed = Math.max((now - start) / DAY, 1)
+  const elapsed = Math.max((now - span.start) / DAY, 1)
   const rate = tokens / elapsed
   const hit = tokens < limit && rate > 0 ? Math.floor(limit / rate) + 1 : null
-  return { used: tokens / limit, projected: (rate * days) / limit, hitsOn: hit !== null && hit <= days ? hit : null }
+  return { used: tokens / limit, projected: (rate * span.days) / limit, hitsOn: hit !== null && hit <= span.days ? hit : null }
 }
 
 // ---------- the breakdowns ----------

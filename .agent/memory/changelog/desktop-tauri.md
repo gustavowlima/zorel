@@ -7,3 +7,4 @@
 2026-11-30 | project page: grouped chats, memory tab, usage; first run draft | inspiration from Claude Projects doc
 2026-12-06 | VirtualRows now LegendList; windowed rows are wrapped in `[data-index]` elements, hairline CSS adapted | owner asked for LegendList explicitly
 2026-12-07 | real CSP in tauri.conf.json; open_attachment allowlist of passive types | security audit 2026-12-07 lows (csp null, incomplete denylist)
+2026-12-15 | Settings › General, Agents group gains rows "Automatic runs per hour" and "Tokens per session" (select controls over settings client setMaxAutomatic / setSessionMaxContext) | owner asked for the two server limits next to the concurrency ones

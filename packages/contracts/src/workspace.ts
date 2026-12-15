@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { BudgetPeriod } from "./budget.ts"
 import { FlowGraph, RoutineSchedule, Text } from "./flow.ts"
 import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities.ts"
 import { AgentDescription, AgentTitle } from "./inputs.ts"
@@ -176,7 +177,9 @@ export const BundleAgent = Schema.Struct({
   name: Name, title: AgentTitle, description: AgentDescription, instructions: Text(8000), model: ModelId,
   accountId: Schema.NullOr(Id), // dropped on import when the target has no such account
   effort: Schema.NullOr(Effort), failover: FailoverList, access: Access, permissions: AgentPermissions,
-  memory: MemoryMode, knowledge: KnowledgeAccess, monthlyTokens: TOKEN_LIMIT, replyTokens: TOKEN_LIMIT,
+  memory: MemoryMode, knowledge: KnowledgeAccess, tokenBudget: Schema.optionalKey(TOKEN_LIMIT), budgetPeriod: Schema.optionalKey(BudgetPeriod),
+  // Bundles made before the budget had a period: their monthlyTokens is read as the budget over a month (the import).
+  monthlyTokens: Schema.optionalKey(TOKEN_LIMIT), replyTokens: TOKEN_LIMIT,
   color: Schema.optionalKey(Schema.NullOr(AgentColor)), // absent in bundles made before agents had a colour
   teams: Schema.Array(Name).check(Schema.isMaxLength(50)) // global teams it belongs to, by name
 }).annotate({ identifier: "BundleAgent" })

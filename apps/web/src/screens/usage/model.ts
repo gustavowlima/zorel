@@ -1,10 +1,11 @@
 // What Usage draws, worked out from the engine's lists (kept apart from the components so the page's rules are tested
 // without a screen): the metric, the day chart's lines, the agents' rows with their month pace, the account history.
-import type { Agent, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
+import type { Agent, BudgetPeriod, ModelInfo, Project, ProviderAccount, UsageSample } from "@zorel/client"
 import { formatCompact, formatCost, formatPercent, t } from "@zorel/i18n"
 import { hueColor, niceTop, type ChartSeries } from "@zorel/ui"
+import { PERIOD_WORD } from "../agents/budget-period.ts"
 import { dayMonthUtc } from "./format"
-import { DAY, groupBy, LINES, modelName, monthOf, monthPace, owner, paceOver, providerLabel, ranked, share, splitModel, tokensOf, windowLabel, type Group, type LimitWindow, type MonthPace , type UsageRow } from "./rules"
+import { DAY, groupBy, LINES, modelName, owner, paceOver, periodPace, periodSpan, type PeriodPace, providerLabel, ranked, scoped, share, splitModel, tokensOf, windowLabel, type LimitWindow, type UsageRow } from "./rules"
 
 export type Metric = "cost" | "tokens"
 
@@ -95,7 +96,7 @@ export function daysChart(rows: readonly UsageRow[], since: number, now: number,
   return { labels, series, top: niceTop(peak), mark: days - 1 }
 }
 
-/** One row of "By agent": who, and where its month is going against its monthly token limit. */
+/** One row of "By agent": who, and where its budget period is going against its token budget. */
 export interface AgentRow {
   key: string
   label: string
@@ -113,21 +114,22 @@ export interface AgentRow {
   meter: { kind: "limit"; used: number; pace: number } | { kind: "share"; share: number }
 }
 
-/** The agents of the range, biggest first, each with its month pace against its monthly token limit (an agent without one shows its share of the range). */
+/** The agents of the range, biggest first, each with its budget period's pace against its token budget (an agent without one shows its share of the range). */
 export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], metric: Metric, now: number, lookup: Lookup): AgentRow[] {
   const groups = ranked(groupBy(rows, (r) => stackKey(r, false, lookup), (r) => metricValue(metric, r)))
   const rangeTokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
-  const { start: month } = monthOf(now)
   return groups.map((g) => {
     const agent = agentOf(lookup.agents, g.key === "" ? null : g.key)
     const replies = rows.filter((r) => (r.agentId ?? "") === g.key).reduce((sum, r) => sum + r.turns, 0)
     const replyCount = t("usage.turnCount", { count: replies })
-    const limit = agent?.monthlyTokens && agent.monthlyTokens > 0 ? agent.monthlyTokens : null
+    const limit = agent?.tokenBudget && agent.tokenBudget > 0 ? agent.tokenBudget : null
     const base = { key: g.key === "" ? "none" : g.key, label: g.label, agent, pick: agent?.id ?? null, limit }
+    const period: BudgetPeriod = agent?.budgetPeriod ?? "month"
     if (limit !== null) {
-      const monthTokens = all.filter((r) => r.day >= month && r.agentId === g.key).reduce((sum, r) => sum + tokensOf(r), 0)
-      const pace = monthPace(monthTokens, limit, now)
-      return { ...base, sub: paceNote(pace, month), figure: formatCompact(monthTokens), small: t("usage.ofLimit", { limit: formatCompact(limit), share: formatPercent(pace.used) }), warn: paceOver(pace), meter: { kind: "limit" as const, used: pace.used, pace: pace.projected } }
+      const span = periodSpan(period, now)
+      const spent = scoped(all, span.start, g.key).reduce((sum, r) => sum + tokensOf(r), 0)
+      const pace = periodPace(spent, limit, now, span)
+      return { ...base, sub: paceNote(pace, span.start, period), figure: formatCompact(spent), small: t("usage.ofLimit", { limit: formatCompact(limit), period: t(PERIOD_WORD[period]), share: formatPercent(pace.used) }), warn: paceOver(pace), meter: { kind: "limit" as const, used: pace.used, pace: pace.projected } }
     }
     const portion = share(g.tokens, rangeTokens)
     const detail = agent ? `${providerLabel(splitModel(agent.model)[0])} · ${modelName(agent.model, lookup.models)} · ${replyCount}` : replyCount
@@ -135,10 +137,10 @@ export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], m
   })
 }
 
-/** What the pace says: over the limit, the day it is hit, or where the month closes. */
-function paceNote(pace: MonthPace, monthStart: number): string {
-  if (pace.used >= 1) return t("usage.overLimit")
-  if (pace.hitsOn !== null) return t("usage.paceHits", { date: dayMonthUtc(monthStart + (pace.hitsOn - 0.5) * DAY) })
+/** What the pace says: over the limit, the day it is hit, or where the period closes. */
+function paceNote(pace: PeriodPace, spanStart: number, period: BudgetPeriod): string {
+  if (pace.used >= 1) return t("usage.overLimit", { period: t(PERIOD_WORD[period]) })
+  if (pace.hitsOn !== null) return t("usage.paceHits", { date: dayMonthUtc(spanStart + (pace.hitsOn - 0.5) * DAY) })
   return t("usage.paceCloses", { share: formatPercent(pace.projected) })
 }
 
