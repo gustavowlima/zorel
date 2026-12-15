@@ -1,0 +1,3 @@
+{"format":"zorel-board","version":1,"background":"gray","elements":[
+  {"id":"x","type":"note","x":0,"y":5,"w":160,"h":100,"rotation":0,"frameId":null,"style":{"color":"purple"},"text":"Ünïcode ✓ 日本語"}
+]}

@@ -19,7 +19,8 @@
     "@zorel/contracts": "workspace:*",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4"

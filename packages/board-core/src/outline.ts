@@ -1,4 +1,6 @@
-import { aliasesOf } from "./aliases.ts"
+import { type AliasMap, aliasesOf } from "./aliases.ts"
+import { NEW_ARROW, NEW_STYLE } from "./defaults.ts"
+import { extrasOut, styleOut } from "./fields.ts"
 import { boundsOf, byId, center, overlaps } from "./geometry.ts"
 import type { Board, BoardElement, Rect } from "./types.ts"
 
@@ -10,6 +12,8 @@ export interface OutlineQuery {
   /** Case-insensitive text match. */
   text?: string
   region?: Rect
+  /** Embed element id -> `Title (kind) [state]`, resolved by the caller (the outline itself never reads other artifacts). */
+  embeds?: ReadonlyMap<string, string>
   kind?: BoardElement["type"]
   /** Hard cap of listed elements (default 200). */
   limit?: number
@@ -33,10 +37,34 @@ const roughPlace = (el: BoardElement, frames: BoardElement[], alias: Map<string,
   return `${dir} ${alias.get(best.id)}`
 }
 
-const line = (el: BoardElement, alias: Map<string, string>): string => {
-  const a = alias.get(el.id)!
-  const color = el.style.color === "default" ? "" : `(${el.style.color})`
-  return `${a} ${el.type}${color}${el.text ? ` ${quote(el.text)}` : ""}`
+/** Only what differs from the defaults, compact: `(yellow,dashed){bold,l,serif,24px}`; nothing for a plain element. */
+const TEXT_KEYS = ["weight", "fontSize", "textAlign", "font", "textColor", "fontPx"] as const
+const styleWords = (el: BoardElement): { paren: string[]; brace: string[] } => {
+  const s = styleOut(el)
+  const paren = [...(el.style.color === "default" ? [] : [el.style.color])]
+  const brace: string[] = []
+  for (const [k, v] of Object.entries(s)) {
+    if (k === "color" || (NEW_STYLE[el.type] as Record<string, unknown> | undefined)?.[k] === v) continue
+    if ((TEXT_KEYS as readonly string[]).includes(k)) brace.push(k === "fontPx" ? `${v}px` : k === "textColor" ? `text:${v}` : String(v))
+    else paren.push(k === "stroke" ? `stroke:${v}` : String(v))
+  }
+  return { paren, brace }
+}
+
+const line = (el: BoardElement, map: AliasMap, embeds?: ReadonlyMap<string, string>): string => {
+  const a = map.toAlias.get(el.id)!
+  const { paren, brace } = styleWords(el)
+  const group = el.groupId ? ` group ${map.groups.get(el.groupId)}` : ""
+  if (el.type === "embed") return `${a} embed -> ${embeds?.get(el.id) ?? "(not resolved)"}${el.locked ? " locked" : ""}${group}`
+  const kind = el.shape && el.shape !== "rect" ? `shape:${el.shape}` : el.type
+  return `${a} ${kind}${paren.length ? `(${paren.join(",")})` : ""}${brace.length ? `{${brace.join(",")}}` : ""}${el.locked ? " locked" : ""}${group}${el.text ? ` ${quote(el.text)}` : ""}${el.author ? ` by ${quote(el.author)}` : ""}`
+}
+
+const arrowLine = (el: BoardElement, from: string, to: string, map: AliasMap): string => {
+  const x = extrasOut(el)
+  const { paren } = styleWords(el)
+  const extra = [...(x.startHead ? [`start:${x.startHead}`] : []), ...(x.endHead && x.endHead !== NEW_ARROW.endHead ? [`end:${x.endHead}`] : []), ...paren]
+  return `${map.toAlias.get(el.id)}: ${from} -> ${to}${x.route ? ` ${x.route}` : ""}${el.text ? ` ${quote(el.text)}` : ""}${extra.length ? ` (${extra.join(", ")})` : ""}`
 }
 
 /** The compact text an agent reads instead of the raw JSON: by frame, short aliases, arrows as `n1 -> n5 "label"`. */
@@ -66,11 +94,11 @@ export const outline = (board: Board, q: OutlineQuery = {}): string => {
     if (frameOnly && f.id !== frameOnly) continue
     const kids = items.filter((e) => e.frameId === f.id && shown.has(e.id))
     const total = items.filter((e) => e.frameId === f.id).length
-    out.push(`[${alias.get(f.id)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, alias)).join("  ")}`.trimEnd())
+    out.push(`[${alias.get(f.id)} ${quote(f.text)} ${total} items]  ${kids.map((e) => line(e, map, q.embeds)).join("  ")}`.trimEnd())
   }
   const known = new Set(frames.map((f) => f.id))
   const free = items.filter((e) => (!e.frameId || !known.has(e.frameId)) && shown.has(e.id))
-  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => `${line(e, alias)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
+  if (!frameOnly && free.length) out.push(`free: ${free.map((e) => `${line(e, map, q.embeds)} (${roughPlace(e, frames, alias)})`).join("  ")}`)
 
   const filtered = !!(q.frame || q.text || q.region || q.kind)
   const touches = (e: BoardElement): boolean =>
@@ -78,7 +106,7 @@ export const outline = (board: Board, q: OutlineQuery = {}): string => {
   const arrows = board.elements.filter((e) => e.type === "arrow" && touches(e)).flatMap((e) => {
     const f = e.from && "shape" in e.from ? alias.get(e.from.shape) : undefined
     const t = e.to && "shape" in e.to ? alias.get(e.to.shape) : undefined
-    return f && t ? [`${f} -> ${t}${e.text ? ` ${quote(e.text)}` : ""}`] : []
+    return f && t ? [arrowLine(e, f, t, map)] : []
   })
   if (arrows.length) out.push(`arrows: ${arrows.join(", ")}`)
   if (items.length > shown.size) out.push(`${items.length - shown.size} more, ask for a frame, text, region or kind`)

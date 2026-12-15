@@ -3,7 +3,7 @@ import type { Engine } from "./formula/engine.ts"
 import { a1Of } from "./workbook.ts"
 import { cellKey, isError, type Cell, type Tab, type Workbook } from "./types.ts"
 
-export type TabOutline = { name: string; rows: number; cols: number; cells: number; used: string | null; header: string[] }
+export type TabOutline = { name: string; rows: number; cols: number; cells: number; /** cells that carry a style (bold, colour, format...) */ styled: number; used: string | null; header: string[] }
 
 /** A1 bounds of the cells that hold something, or null. */
 export function usedRange(tab: Tab): { r1: number; c1: number; r2: number; c2: number } | null {
@@ -32,7 +32,7 @@ export function outline(wb: Workbook, engine?: Engine): TabOutline[] {
         header.push(v === undefined || v === null ? "" : isError(v) ? v.error : String(v))
       }
     }
-    return { name: tab.name, rows: tab.rows.length, cols: tab.cols.length, cells: Object.keys(tab.cells).length, used: box ? `${a1Of(box.r1, box.c1)}:${a1Of(box.r2, box.c2)}` : null, header }
+    return { name: tab.name, rows: tab.rows.length, cols: tab.cols.length, cells: Object.keys(tab.cells).length, styled: Object.values(tab.cells).filter((c) => c.s !== undefined).length, used: box ? `${a1Of(box.r1, box.c1)}:${a1Of(box.r2, box.c2)}` : null, header }
   })
 }
 

@@ -5,7 +5,8 @@ import { mapNode, printCanonical } from "./formula/ast.ts"
 import { compare } from "./formula/coerce.ts"
 import { Engine } from "./formula/engine.ts"
 import { parseFormula } from "./formula/parser.ts"
-import { parseInput, styleOfFormat } from "./format.ts"
+import { parseInput } from "./format.ts"
+import { patchStyle, withBorders, type StylePatch } from "./style.ts"
 import { cellKey, isError, LIMITS, SheetError, type Cell, type ErrorCode, type Tab, type Workbook } from "./types.ts"
 import { a1Of, checkLimits, findTab, makeTab, parseA1Range, randomId, toCanonical, uniqueIds, type IdGen } from "./workbook.ts"
 
@@ -43,7 +44,7 @@ const each = (t: Target, f: (rowId: string, colId: string, dr: number, dc: numbe
 }
 
 /** Replace a cell whole; an empty cell is removed. */
-function patch(tab: Tab, rowId: string, colId: string, next: Cell) {
+function putCell(tab: Tab, rowId: string, colId: string, next: Cell) {
   const k = cellKey(rowId, colId)
   const clean: Cell = {}
   if (next.f !== undefined) clean.f = next.f
@@ -51,6 +52,21 @@ function patch(tab: Tab, rowId: string, colId: string, next: Cell) {
   if (next.s !== undefined) clean.s = next.s
   if (Object.keys(clean).length) tab.cells[k] = clean
   else delete tab.cells[k]
+}
+
+type FormatOp = Extract<SheetOp, { op: "format" }>
+/** The style fields a format op sets: the op's names mapped to the style's, only the ones it gave. */
+const FIELD_OF: ReadonlyArray<readonly [keyof FormatOp, keyof StylePatch]> = [
+  ["bold", "b"], ["italic", "i"], ["underline", "u"], ["strike", "x"], ["wrap", "wr"], ["align", "al"], ["textColor", "tc"], ["fillColor", "fc"], ["decimals", "d"]
+]
+function patchOf(op: FormatOp): StylePatch {
+  const out: Record<string, unknown> = {}
+  for (const [from, to] of FIELD_OF) {
+    const v = op[from]
+    if (v !== undefined) out[to] = v === false ? null : v // a flag is on or absent
+  }
+  if (op.format !== undefined) out.f = op.format === "general" ? null : op.format
+  return out as StylePatch
 }
 
 const OPS: { [K in SheetOp["op"]]: (ctx: Ctx, op: Extract<SheetOp, { op: K }>) => void } = {
@@ -63,7 +79,7 @@ const OPS: { [K in SheetOp["op"]]: (ctx: Ctx, op: Extract<SheetOp, { op: K }>) =
       const next: Cell = s !== undefined ? { s } : {}
       if ("formula" in typed) next.f = toCanonical(typed.formula, { wb: ctx.wb, tabId: t.tab.id, locale: "en" }, { rows: dr, cols: dc })
       else next.v = typed.value
-      patch(t.tab, rowId, colId, next)
+      putCell(t.tab, rowId, colId, next)
       ctx.written.push({ tab: t.tab, row: rowId, col: colId })
     })
   },
@@ -71,15 +87,19 @@ const OPS: { [K in SheetOp["op"]]: (ctx: Ctx, op: Extract<SheetOp, { op: K }>) =
     const t = target(ctx, op.range, false)
     each(t, (rowId, colId) => {
       const s = t.tab.cells[cellKey(rowId, colId)]?.s
-      patch(t.tab, rowId, colId, s !== undefined ? { s } : {})
+      putCell(t.tab, rowId, colId, s !== undefined ? { s } : {})
     })
   },
   format(ctx, op) {
     const t = target(ctx, op.range, true)
-    const s = styleOfFormat(op.format)
-    each(t, (rowId, colId) => {
-      const { f, v } = t.tab.cells[cellKey(rowId, colId)] ?? {}
-      patch(t.tab, rowId, colId, { ...(f !== undefined ? { f } : {}), ...(v !== undefined ? { v } : {}), ...(s !== undefined ? { s } : {}) })
+    const patch = patchOf(op)
+    const [h, w] = [t.r2 - t.r1, t.c2 - t.c1]
+    each(t, (rowId, colId, dr, dc) => {
+      const cell = t.tab.cells[cellKey(rowId, colId)] ?? {}
+      let s = patchStyle(cell.s, patch)
+      if (op.borders) s = withBorders(s, op.borders, { first: { r: dr === 0, c: dc === 0 }, last: { r: dr === h, c: dc === w } })
+      const { s: _drop, ...rest } = cell
+      putCell(t.tab, rowId, colId, s !== undefined ? { ...rest, s } : rest)
     })
   },
   insert_rows: (ctx, op) => insert(ctx, tabNamed(ctx.wb, op.tab), "rows", op.at, op.count),
@@ -123,7 +143,7 @@ const OPS: { [K in SheetOp["op"]]: (ctx: Ctx, op: Extract<SheetOp, { op: K }>) =
       const to = rows[i]!
       cols.forEach((c, ci) => {
         const cell = before.get(from)![ci]
-        patch(t.tab, to, c, cell ? { ...cell, ...(cell.f !== undefined ? { f: moveSameRow(cell.f, from, to) } : {}) } : {})
+        putCell(t.tab, to, c, cell ? { ...cell, ...(cell.f !== undefined ? { f: moveSameRow(cell.f, from, to) } : {}) } : {})
       })
     })
   }
