@@ -267,3 +267,24 @@ test("a provider whose CLI is out of date says so in its line, not only in the a
   const line = within(card).getByText(/update available$/)
   expect(line.dataset.tone).toBe("warning")
 })
+
+test("notifications: Test answers 'Sent', a failure is said, and the sound waits for the notices", async () => {
+  const { NotifyGroup } = await import("./notify.tsx")
+  render(<NotifyGroup />)
+  fireEvent.click(await screen.findByRole("button", { name: "Send a test notice" }))
+  expect(await screen.findByText("Sent")).toBeTruthy()
+  shellMock.sendTestNotice.mockRejectedValueOnce(new Error("blocked"))
+  fireEvent.click(screen.getByRole("button", { name: "Send a test notice" }))
+  expect(await screen.findByText(/The system blocked it/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("switch", { name: "Notify me when an agent needs me" }))
+  expect(screen.getByText("Turn notices on to use the sound.")).toBeTruthy()
+  expect((screen.getByRole("switch", { name: "Play a sound" }) as HTMLInputElement).disabled).toBe(true)
+})
+
+test("notifications and devices are their own sections", async () => {
+  shellMock.isTeamServer.mockResolvedValue(true)
+  render(<MemoryRouter initialEntries={["/settings/general"]}><Routes><Route path="/settings/*" element={<Settings />} /></Routes></MemoryRouter>)
+  expect(await screen.findByRole("link", { name: "Notifications" })).toBeTruthy()
+  expect(await screen.findByRole("link", { name: "Devices" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Team" })).toBeTruthy()
+})

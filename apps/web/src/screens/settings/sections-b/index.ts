@@ -6,6 +6,7 @@ import type { Feature } from "../../../platform"
 import Backups from "./backups.tsx"
 import Channels from "./channels.tsx"
 import Connectors from "./connectors.tsx"
+import Devices from "./devices.tsx"
 import Phone from "./phone.tsx"
 import Places from "./places.tsx"
 import Processes from "./processes.tsx"
@@ -26,6 +27,7 @@ interface SectionB {
 
 export const sectionsB: SectionB[] = [
   { id: "team", labelKey: "settings.team", Component: Team, onlyOnTeamServer: true },
+  { id: "devices", labelKey: "settings.devices", Component: Devices, onlyOnTeamServer: true },
   { id: "phone", labelKey: "settings.phone.title", Component: Phone, needs: "phoneLink" },
   { id: "connectors", labelKey: "settings.mcp", Component: Connectors },
   { id: "skills", labelKey: "settings.skills", Component: Skills },

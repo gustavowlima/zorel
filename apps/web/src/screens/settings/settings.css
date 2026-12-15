@@ -1,6 +1,6 @@
 /* Only what utilities cannot reach: @zorel/ui's SettingsGroup and SettingRow take no density prop, so the settings column
    (design: DeskSettingRow) resizes their parts from outside: 20px card inset, 64px rows, 13px group headings, 14px titles. */
-.zr-settings-col .zr-set-head h2 { font-size: var(--text-body-xs); line-height: var(--leading-small); font-weight: 400; }
+.zr-settings-col .zr-set-head h2 { font-size: var(--text-body); line-height: var(--leading-body); font-weight: 600; color: var(--color-fg-secondary); }
 .zr-settings-col .zr-set-card { padding: 0 20px; }
 .zr-settings-col .zr-set-row { min-height: 64px; }
 .zr-settings-col .zr-set-name { font-size: var(--text-body); line-height: var(--leading-body); }

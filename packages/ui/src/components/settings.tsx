@@ -11,7 +11,7 @@ export function SettingsGroup({ title, hint, action, children, id, className }: 
       {title && (
         <header className="zr-set-head">
           <div className="zr-set-title flex min-h-(--leading-small) items-center justify-between gap-3 [&>button]:flex-none [&>button]:whitespace-nowrap">
-            <h2 className="m-0 text-body leading-body font-medium text-fg-muted">{title}</h2>
+            <h2 className="m-0 text-body leading-body font-semibold text-fg-secondary">{title}</h2>
             {action}
           </div>
           {hint && <p className="mt-0.5 mb-0 max-w-[64ch] text-small leading-small text-fg-dim">{hint}</p>}
