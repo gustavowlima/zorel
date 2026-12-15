@@ -1,11 +1,11 @@
 // Where a routine's result goes (apps/desktop routines/flow/delivery.rs), as the last card of its steps: where the runs
 // happen, when you're told, where (a notification, Telegram, a page it keeps up to date), urgent, look first; and up to
 // three connector destinations (a write tool that takes text, its text input taking the result).
-import { Button, Select, Switch, cx } from "@zorel/ui"
+import { Button, Switch, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Send, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
-import { Chip, Heading, Lines, Problem, Stack, Surface, Tile } from "../parts"
+import { Chip, Fields, Heading, Lines, Pick, Problem, Stack, Surface, Tile } from "../parts"
 import { ArgsForm } from "./args-form"
 import { CHANNELS, MAX_DESTINATIONS, needsPage, RUN_IN, TELLS, type Destination } from "./delivery"
 import { outside, type FlowEditorState } from "./use-flow-editor"
@@ -16,17 +16,8 @@ import { Hint, ToolPicker } from "./tool-picker"
 
 const DEST = "dest"
 
-function Pick({ label, hint, options, value, onChange, placeholder }: { label: string; hint?: string; options: Array<{ id: string; label: string }>; value: string | null; onChange: (id: string) => void; placeholder?: string }) {
-  return (
-    <Stack>
-      <span className="zr-field-label">{label}</span>
-      <Select label={label} options={options} value={value} onChange={onChange} placeholder={placeholder} />
-      {hint && <span className="zr-field-hint">{hint}</span>}
-    </Stack>
-  )
-}
-
-export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
+/** Where the result goes. `bare`: inside a dialog, with a plain title instead of a card of its own. */
+export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?: boolean }) {
   const d = ed.delivery
   const g = ed.graph
   if (!d || !g) return null
@@ -38,13 +29,8 @@ export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
   const out = outside(g)
   const summary = [tk(`routines.tell.${d.tell}`), d.channels.map((c) => tk(`routines.channels.${c}`)).join(", ")].filter(Boolean).join(" · ")
   const addDest = () => ed.setAdding({ id: DEST, kind: "tool", x: 0, y: 0, config: { serverId: "", tool: "", args: {}, textField: "" } })
-  return (
-    <Surface as="section" className={cx("overflow-hidden", needsPage(d) && "border-warning")} aria-label={t("newRoutine.resultTitle")}>
-      <div className="flex items-center gap-3 px-4 py-3">
-        <Tile color="var(--color-accent)" size={20}><Send size={20} /></Tile>
-        <Lines><strong>{t("newRoutine.resultTitle")}</strong><Lines.Sub className="text-body">{summary}</Lines.Sub></Lines>
-      </div>
-      <Stack className="px-4 pt-2 pb-4">
+  const fields = (
+      <Fields>
         <Pick label={t("runIn.title")} hint={tk(`runIn.${d.runIn === "chat" ? "pick" : d.runIn}Hint`)} options={RUN_IN.map((k) => ({ id: k, label: tk(`runIn.${k}`) }))} value={d.runIn} onChange={(v) => ed.changeDelivery((x) => { x.runIn = v as typeof x.runIn })} />
         {d.runIn === "chat" && (chats.length === 0 ? <Hint>{t("runIn.none")}</Hint> : (
           <>
@@ -53,7 +39,7 @@ export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
           </>
         ))}
         <Pick label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />
-        <Stack>
+        <Stack className="gap-1.5">
           <span className="zr-field-label">{t("routines.where")}</span>
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("routines.where")}>
@@ -68,17 +54,28 @@ export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
             {!d.page && <Problem>{t("routines.pagePick")}</Problem>}
           </>
         )}
-        <Switch isSelected={d.urgent} onChange={(on) => ed.changeDelivery((x) => { x.urgent = on })}>{t("routines.urgent")}</Switch>
-        <span className="zr-field-hint">{t("routines.urgentHint")}</span>
+        <Stack className="gap-1">
+          <Switch isSelected={d.urgent} onChange={(on) => ed.changeDelivery((x) => { x.urgent = on })}>{t("routines.urgent")}</Switch>
+          <span className="zr-field-hint">{t("routines.urgentHint")}</span>
+        </Stack>
         {out && (
-          <>
+          <Stack className="gap-1">
             <Switch isSelected={d.lookFirst} onChange={(on) => ed.changeDelivery((x) => { x.lookFirst = on })}>{t("routines.lookFirst")}</Switch>
             <span className="zr-field-hint">{t("routines.lookFirstHint")}</span>
-          </>
+          </Stack>
         )}
         <Destinations ed={ed} onAdd={addDest} />
         {out && <Hint>{t("routines.outsideNote")}</Hint>}
-      </Stack>
+      </Fields>
+  )
+  if (bare) return <section aria-labelledby="rt-result" className="flex flex-col gap-3 border-t border-border pt-4"><Heading as="h3" id="rt-result" className="mb-0">{t("newRoutine.resultTitle")}</Heading>{fields}</section>
+  return (
+    <Surface as="section" className={cx("overflow-hidden", needsPage(d) && "border-warning")} aria-label={t("newRoutine.resultTitle")}>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <Tile color="var(--color-accent)" size={36}><Send size={18} /></Tile>
+        <Lines><Lines.Title>{t("newRoutine.resultTitle")}</Lines.Title><Lines.Sub>{summary}</Lines.Sub></Lines>
+      </div>
+      <div className="px-4 pt-1 pb-4">{fields}</div>
     </Surface>
   )
 }
@@ -88,8 +85,8 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
   if (ed.adding) return <AddDestination ed={ed} draft={ed.adding} />
   return (
     <Stack>
-      <Heading as="h4">{t("deliver.section")}</Heading>
-      <ul className="m-0 list-none p-0">
+      <Heading as="h4" className="mb-0">{t("deliver.section")}</Heading>
+      {d.connectors.length > 0 && <ul className="m-0 list-none p-0">
         {d.connectors.map((c, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: connectors have no id and the same tool can be added twice
           <li key={i} className="flex items-center gap-3 py-2.5">
@@ -102,10 +99,10 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
             <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("deliver.remove", { tool: c.tool })} onPress={() => ed.changeDelivery((x) => { x.connectors.splice(i, 1) })}><Trash size={16} aria-hidden /></Button>
           </li>
         ))}
-      </ul>
+      </ul>}
       {d.connectors.length < MAX_DESTINATIONS && (
         <div className="flex items-center justify-between gap-3">
-          <span className="text-fg-muted">{t("deliver.addHint")}</span>
+          <span className="zr-field-hint">{t("deliver.addHint")}</span>
           <Button variant="secondary" size="sm" onPress={onAdd}>{t("deliver.choose")}</Button>
         </div>
       )}
@@ -126,8 +123,8 @@ function AddDestination({ ed, draft }: { ed: FlowEditorState; draft: Node }) {
   const args = (draft.config.args ?? {}) as Record<string, unknown>
   const ready = !!tool && chosen !== "" && required.every((f) => f === chosen || (args[f] !== undefined && args[f] !== null && args[f] !== ""))
   return (
-    <Surface as={Stack} className="border-accent-line p-4">
-      <Heading as="h4">{t("deliver.add")}</Heading>
+    <Surface as={Fields} className="border-accent-line p-4">
+      <Heading as="h4" className="mb-0">{t("deliver.add")}</Heading>
       <ToolPicker ed={ed} n={draft} need="post" apply={apply} />
       {tool && (texts.length === 0 ? <Problem>{t("deliver.noText")}</Problem> : (
         <Pick label={t("deliver.field")} hint={t("deliver.fieldHint")} options={texts.map((f) => ({ id: f, label: f }))} value={chosen || null} placeholder={t("deliver.fieldPick")} onChange={(v) => apply((c) => { c.textField = v })} />

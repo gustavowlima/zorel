@@ -1,6 +1,6 @@
-// The small pieces the routines screens share: a page, its header, a stack of fields, the small-caps heading, a problem line,
+// The small pieces the routines screens share: a page, a stack of fields, a labelled select, the heading, a problem line,
 // a toggle chip, the outcome dot and the tinted tile. Each is one look written once; screens place them.
-import { cx } from "@zorel/ui"
+import { cx, Select } from "@zorel/ui"
 import type { ComponentProps, ElementType } from "react"
 
 /** A routines page: fills the panel, scrolls inside. The editor and the run trace start from it too. */
@@ -8,26 +8,30 @@ export function RoutinePage({ className, ...props }: ComponentProps<"section">) 
   return <section {...props} className={cx("flex h-full min-h-0 flex-col gap-4 overflow-auto px-5.5 pt-5 pb-4", className)} />
 }
 
-/** The row at the top of a page: back link, title (taking the free space), then the page's actions. */
-export function PageHeader({ className, ...props }: ComponentProps<"header">) {
-  return <header {...props} className={cx("flex flex-wrap items-center gap-3", className)} />
-}
-
-PageHeader.Title = function Title({ className, ...props }: ComponentProps<"h1">) {
-  return <h1 {...props} className={cx("m-0 me-auto text-title leading-title font-semibold", className)} />
-}
-
-/** "← Back" and other quiet links: `!` because the app's bare `a` rule is unlayered and would win over a utility colour. */
-export const BACK_LINK = "inline-flex items-center gap-1.5 text-fg-muted! no-underline hover:text-fg!"
-
 /** Fields and lines one under another. */
 export function Stack({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("flex min-w-0 flex-col gap-2", className)} />
 }
 
-/** The small-caps label over a block (h2, h3 or h4 by where it sits). */
+/** The fields of a form, with air between one and the next. */
+export function Fields({ className, ...props }: ComponentProps<"div">) {
+  return <div {...props} className={cx("flex min-w-0 flex-col gap-4", className)} />
+}
+
+/** A labelled select as wide as the text fields around it. */
+export function Pick({ label, hint, options, value, onChange, placeholder }: { label: string; hint?: string; options: Array<{ id: string; label: string }>; value: string | null; onChange: (id: string) => void; placeholder?: string }) {
+  return (
+    <Stack className="gap-1.5">
+      <span className="zr-field-label">{label}</span>
+      <Select label={label} options={options} value={value} onChange={onChange} placeholder={placeholder} className="[&>button]:w-full [&>button]:justify-between" />
+      {hint && <span className="zr-field-hint">{hint}</span>}
+    </Stack>
+  )
+}
+
+/** The title over a block (h2, h3 or h4 by where it sits). */
 export function Heading({ as: Tag = "h2", className, ...props }: ComponentProps<"h2"> & { as?: ElementType }) {
-  return <Tag {...props} className={cx("m-0 mb-2 flex items-center gap-2 text-label leading-label font-semibold tracking-[0.04em] text-fg-muted uppercase", className)} />
+  return <Tag {...props} className={cx("m-0 mb-2 flex items-center gap-2 text-body leading-body font-semibold text-fg", className)} />
 }
 
 /** An error line under what caused it. */

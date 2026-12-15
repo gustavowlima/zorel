@@ -1,10 +1,9 @@
 // The steps as a flow on the canvas (apps/desktop routines/flow/canvas.rs): a card per step, paths between them, steps
 // dragged anywhere; a connection drawn from a handle rewires the path (a split's yes and no are two handles); double
 // click or Enter opens a step's fields in a dialog; Delete removes the selected steps.
-import { Button, Dialog, cx } from "@zorel/ui"
+import { Button, Dialog, DialogActions, cx } from "@zorel/ui"
 import { t } from "@zorel/i18n"
-import { Grid2x2 } from "@zorel/icons"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import { FlowCanvas, type FlowEdge, type FlowNode } from "../../../components/flow-canvas"
 import { tk } from "../i18n"
 import { Lines, Surface } from "../parts"
@@ -42,6 +41,10 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
     [g]
   )
   const open = ed.open ? nodeOf(g, ed.open) : undefined
+  // The dialog keeps its last step while it closes, so it does not empty on its way out.
+  const last = useRef(open)
+  if (open) last.current = open
+  const shown = last.current
   return (
     <div className="relative h-full min-h-90 bg-canvas">
       <FlowCanvas
@@ -49,7 +52,7 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         edges={edges}
         label={t("flows.canvas.label")}
         fitKey={ed.routineId ?? "new"}
-        controls={{ zoomIn: t("flows.canvas.zoomIn"), zoomOut: t("flows.canvas.zoomOut"), fit: t("flows.canvas.fit"), map: t("flows.canvas.minimap") }}
+        controls={{ zoomIn: t("flows.canvas.zoomIn"), zoomOut: t("flows.canvas.zoomOut"), fit: t("flows.canvas.fit"), map: t("flows.canvas.minimap"), arrange: { label: t("flows.canvas.arrange"), onPress: () => ed.edit((x) => layout(x)) } }}
         renderNode={(n) => {
           const d = n.data as { kind: Graph["nodes"][number]["kind"]; title: string; detail: string; flagged?: string }
           return (
@@ -79,12 +82,9 @@ export function CanvasView({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         onNodeOpen={(id) => ed.setOpen(id)}
         onNodesDelete={(ids) => ed.edit((x) => ids.reduce((acc, id) => remove(acc, id), x))}
       />
-      <div className="absolute top-3 left-3 z-5">
-        <Button variant="ghost" size="sm" className="zr-icon-button" aria-label={t("flows.canvas.arrange")} onPress={() => ed.edit((x) => layout(x))}><Grid2x2 size={16} aria-hidden /></Button>
-      </div>
-      <Dialog title={open ? title(open) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)} size="lg">
-        {open && <div className="px-4 pt-2 pb-4"><StepFields ed={ed} g={g} n={open} /></div>}
-        <div className="flex justify-end gap-2"><Button variant="secondary" onPress={() => ed.setOpen(null)}>{t("common.close")}</Button></div>
+      <Dialog title={shown ? tk(`flows.kind.${shown.kind}`) : ""} isOpen={open !== undefined} onClose={() => ed.setOpen(null)}>
+        {shown && <StepFields ed={ed} g={g} n={shown} />}
+        <DialogActions><Button variant="secondary" onPress={() => ed.setOpen(null)}>{t("common.close")}</Button></DialogActions>
       </Dialog>
     </div>
   )

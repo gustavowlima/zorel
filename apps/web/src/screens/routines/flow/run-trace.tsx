@@ -3,10 +3,12 @@
 // stopped) the person's choice. A run still going is read again every two seconds.
 import { Button, Pill, Skeleton } from "@zorel/ui"
 import { formatCost, formatDuration, formatStepDuration, formatTime, t } from "@zorel/i18n"
-import { ArrowLeft, ShieldAlert } from "@zorel/icons"
+import { ShieldAlert } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 import { engine } from "../../../engine"
+import { Crumbs } from "../../../shell/crumbs"
+import { TopBar } from "../../../shell/top-bar"
 import { tk } from "../i18n"
 import { detail, KindTile, title } from "./kinds"
 import { node as nodeOf, type Graph } from "./model"
@@ -20,6 +22,7 @@ const TONE: Record<Step["state"], "accent" | "success" | "danger" | "neutral" | 
 
 export function RunTrace() {
   const { id = "", runId = "" } = useParams()
+  const go = useNavigate()
   const [detailState, setDetail] = useState<Detail | null>(null)
   const [failed, setFailed] = useState(false)
   const [graph, setGraph] = useState<Graph | null>(null)
@@ -48,9 +51,13 @@ export function RunTrace() {
     return () => { live = false; clearTimeout(timer) }
   }, [load])
 
-  const back = <Link className="rt-back" to="/routines"><ArrowLeft size={16} aria-hidden /> {t("flows.run.back")}</Link>
-  if (failed && !detailState) return <section className="rt-page">{back}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
-  if (!detailState) return <section className="rt-page">{back}<Skeleton rows={4} label={t("common.loading")} /></section>
+  const bar = (
+    <TopBar title={`${t("routines.title")} / ${t("flows.run.title")}`} crumbs={<Crumbs><Crumbs.Link onPress={() => go("/routines")}>{t("routines.title")}</Crumbs.Link><Crumbs.Current>{t("flows.run.title")}</Crumbs.Current></Crumbs>}>
+      <Button variant="secondary" onPress={() => go(`/routines/${id}`)}>{t("flows.edit")}</Button>
+    </TopBar>
+  )
+  if (failed && !detailState) return <section className="rt-page">{bar}<div role="alert" className="rt-empty"><h2>{t("notFound.title")}</h2></div></section>
+  if (!detailState) return <section className="rt-page">{bar}<Skeleton rows={4} label={t("common.loading")} /></section>
 
   const { run, steps } = detailState
   const now = Date.now()
@@ -65,12 +72,8 @@ export function RunTrace() {
   }
   return (
     <section className="rt-page rt-trace">
-      <header className="rt-header">
-        {back}
-        <h1>{t("flows.run.title")}</h1>
-        {run.outcome && <Pill tone={run.outcome === "needs" ? "warning" : run.outcome === "something" ? "accent" : "neutral"}>{tk(`routines.runs.outcome.${run.outcome}`)}</Pill>}
-        <Link className="rt-link" to={`/routines/${id}`}>{t("flows.edit")}</Link>
-      </header>
+      {bar}
+      {run.outcome && <div><Pill tone={run.outcome === "needs" ? "warning" : run.outcome === "something" ? "accent" : "neutral"}>{tk(`routines.runs.outcome.${run.outcome}`)}</Pill></div>}
       <dl className="rt-card rt-facts">
         <div><dt>{t("flows.run.started")}</dt><dd>{run.startedAt === null ? t("routines.runs.queued") : formatTime(run.startedAt, now)}</dd></div>
         <div><dt>{t("flows.run.took")}</dt><dd>{took === undefined ? "—" : formatDuration(took)}</dd></div>
