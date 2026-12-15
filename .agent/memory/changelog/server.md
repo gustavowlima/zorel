@@ -242,3 +242,4 @@
 2026-12-15 | hourly cap counts turns.automatic by turns.agent_id (set when queued by a routine run other than Run now, or its flow step) instead of the client_id join | the raw SQL join was fragile and counted by the routine's agent, not the agent that ran
 2026-12-15 | routines.ts global home scope replaced by the RoutineFibers service (routine-fibers.ts), provided by RoutineScheduler; main.ts merges the routines api over it | module-level mutable state
 2026-12-15 | live/rooms.ts forks through scoped-run.ts runForkIn(scope), which scopedRun is built on | one fork primitive instead of two copies
+2026-12-15 | /login no longer links to /join; invites carry a browser link (`/join?code=`) | joining happens from an invite made in the platform, not by typing a code

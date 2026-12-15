@@ -21,6 +21,7 @@ interface Shown {
   origin: string
   code: string
   link: string | null | undefined
+  web?: string | null | undefined
   hint: string
 }
 
@@ -53,7 +54,7 @@ export default function Team() {
         data.reload()
       }
     )
-  const code = (hint: string) => (answer: { code: string; link?: string | null }) => setShown({ origin, code: answer.code, link: answer.link, hint })
+  const code = (hint: string) => (answer: { code: string; link?: string | null; web?: string | null }) => setShown({ origin, code: answer.code, link: answer.link, web: answer.web, hint })
 
   return (
     <Column>
@@ -186,6 +187,12 @@ function CodeDialog({ shown, onClose }: { shown: Shown; onClose: () => void }) {
           <Button onPress={() => void shell.copy(shown.link!)} data-testid="code-copy-invite">
             <Copy size={16} aria-hidden />
             {t("people.copyInvite")}
+          </Button>
+        )}
+        {shown.web && (
+          <Button variant="ghost" onPress={() => void shell.copy(shown.web!)} data-testid="code-copy-web">
+            <Copy size={16} aria-hidden />
+            {t("people.copyWebInvite")}
           </Button>
         )}
         <Button variant="primary" autoFocus onPress={onClose} data-testid="code-done">{t("common.close")}</Button>

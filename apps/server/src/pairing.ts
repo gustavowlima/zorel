@@ -70,5 +70,6 @@ export function useCode(db: Database, typed: string): (For & { name?: string | u
 export function pairingOffer(made: { code: string; expiresAt: number }, server: { url: string; fp: string }) {
   const qr = JSON.stringify({ v: 1, url: server.url, code: made.code, fp: server.fp })
   const link = `zorel://pair?${new URLSearchParams({ url: server.url, code: made.code, fp: server.fp })}`
-  return { ...made, qr, link }
+  const web = `${server.url.replace(/\/$/, "")}/join?code=${made.code}` // the browser sign-up, code filled in
+  return { ...made, qr, link, web }
 }

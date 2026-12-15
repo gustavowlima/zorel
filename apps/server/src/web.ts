@@ -174,7 +174,7 @@ type Field = { name: string; label: CopyKey; hint?: CopyKey; type?: string; auto
 const EMAIL: Field = { name: "email", label: "f.email", type: "email", auto: "username", required: true, max: 254 }
 const NEW_PASSWORD: Field = { name: "password", label: "f.password", hint: "h.password", type: "password", auto: "new-password", required: true, max: MAX_PASSWORD }
 const PAGES: Record<Kind, { fields: Field[]; links: Array<[string, CopyKey]> }> = {
-  login: { fields: [EMAIL, { name: "password", label: "f.password", type: "password", auto: "current-password", required: true, max: MAX_PASSWORD }], links: [["/join", "login.join"], ["/reset", "login.reset"]] },
+  login: { fields: [EMAIL, { name: "password", label: "f.password", type: "password", auto: "current-password", required: true, max: MAX_PASSWORD }], links: [["/reset", "login.reset"]] },
   join: { fields: [{ name: "code", label: "f.invite", hint: "h.invite", required: true, max: 32 }, { name: "person", label: "f.name", auto: "name", required: true, max: 80 }, EMAIL, NEW_PASSWORD], links: [["/login", "join.login"]] },
   reset: { fields: [{ name: "code", label: "f.resetCode", hint: "h.resetCode", required: true, max: 32 }, { ...EMAIL, hint: "h.emailOptional", required: false }, NEW_PASSWORD], links: [["/login", "reset.login"]] }
 }
