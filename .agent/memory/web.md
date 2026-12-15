@@ -273,3 +273,8 @@ updated: 2026-11-17
 - Home start ideas (2026-12-15): when a meeting starts within 2 days (engine.agenda.list), the first idea is "Criar a pauta de <meeting>" and fills the box with an agenda request (home/resume.ts upcomingMeeting).
 - Home (2026-12-15, final): blocks in fixed order (home/layout.ts BLOCKS): suggestions, needsYou, working, tasks, artifacts, brief, resume. NO customization UI (Personalizar was removed on request). Suggestions (home/suggest.tsx) are derived from events and the person's interaction (meeting within 2 days, oldest waiting approval, news since last summary, last artifact, last used agent); the 3 general ideas only show for a person with no history. No "Comece por aqui" card, no "nobody answers" line (blocked() returns "" to keep Send disabled silently).
 - Home critique pass (2026-12-15): team strip (faces + names, links to agents) under the title when agents exist; placeholder 'Fale com o time…'; with no tasks and no artifacts ONE EmptyState card (scene tasks, button focuses the box) replaces the two empty panels; first-run group sits at pt-[18vh].
+
+## settings layout (2026-12-15)
+- Settings sections: General, Notifications, Team (people, invites), Devices (team server only), Providers… Notifications = `NotifyGroup`; Devices = `sections-b/devices.tsx`; the shared code dialog lives in `sections-b/code-dialog.tsx`.
+- Row actions (Test, Listen) are ghost `sm` buttons in the row's control, beside the switch; never links under the hint. Dependent rows are disabled with a reason, not hidden.
+- Not done: a "when to notify" list per event (needs the list of events the app really fires); per-row hint for Time zone; equal Select widths.

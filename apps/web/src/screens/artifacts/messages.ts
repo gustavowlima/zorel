@@ -5,7 +5,8 @@ export const m = defineMessages({
   en: {
     loading: "Loading artifacts",
     empty: "Nothing here yet",
-    emptyHint: "Documents, sheets, boards and files will appear here.",
+    emptyHint: "Your agents save here what they make. Create something yourself or drag files in.",
+    upload: "Upload a file",
     emptyTrash: "The trash is empty",
     emptyTrashHint: "What you move to the trash stays here for 7 days.",
     noResults: "Nothing matches",
@@ -91,7 +92,8 @@ export const m = defineMessages({
   "pt-BR": {
     loading: "Carregando artefatos",
     empty: "Nada por aqui ainda",
-    emptyHint: "Documentos, planilhas, quadros e arquivos aparecem aqui.",
+    emptyHint: "Seus agentes salvam aqui o que produzem. Crie algo você mesmo ou arraste arquivos.",
+    upload: "Enviar arquivo",
     emptyTrash: "A lixeira está vazia",
     emptyTrashHint: "O que você move para a lixeira fica aqui por 7 dias.",
     noResults: "Nada corresponde",

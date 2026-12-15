@@ -60,10 +60,10 @@ const CATEGORY: Record<string, Category> = {
   stripe: "business", paypal: "business", square: "business", intercom: "business"
 }
 
-/** The entries a marketplace search shows: in the category (or any) and with every typed word in the name or id. */
-export function marketplaceList(entries: readonly CatalogEntry[], query: string, category: Category | "all"): CatalogEntry[] {
+/** The entries a marketplace search shows: in the category (or any) and with every typed word in the name, id or description. */
+export function marketplaceList(entries: readonly CatalogEntry[], query: string, category: Category | "all", about: (id: string) => string = () => ""): CatalogEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return entries.filter((c) => (category === "all" || CATEGORY[c.id] === category) && words.every((w) => `${c.name} ${c.id}`.toLowerCase().includes(w)))
+  return entries.filter((c) => (category === "all" || CATEGORY[c.id] === category) && words.every((w) => `${c.name} ${c.id} ${about(c.id)}`.toLowerCase().includes(w)))
 }
 
 /** The catalog entry a server was added from, if any. */
