@@ -3,7 +3,7 @@
 // thread points is the kind's `ANCHOR_UI` entry.
 import type { ArtifactShare, Thread } from "@zorel/client"
 import { filterThreads, orderThreads, type ThreadOrder } from "@zorel/comment-core"
-import { Button, CenterSpinner, Drawer, EmptyState, Segmented } from "@zorel/ui"
+import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, Segmented } from "@zorel/ui"
 import { useEffect, useMemo, useState } from "react"
 import type { Who } from "../shell/use-who"
 import { anchorUi } from "./anchor-ui"
@@ -102,7 +102,14 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
         )}
       </div>
       {host.draft && host.canComment && (
-        <section className="mx-3 mt-3 flex flex-col gap-2 rounded-block border border-accent-line bg-field p-3" aria-label={draftQuote ? m("composeNew", { quote: draftQuote }) : m("composeNewNoQuote")}>
+        <FloatingPanel
+          anchor={host.draftAt ?? { x: window.innerWidth / 2, y: window.innerHeight / 3 }}
+          placement="bottom-start"
+          gap={12}
+          className="flex w-80 flex-col gap-2 rounded-block border border-border-strong bg-float p-3 shadow-float"
+          role="dialog"
+          aria-label={draftQuote ? m("composeNew", { quote: draftQuote }) : m("composeNewNoQuote")}
+        >
           {draftQuote && <Quote as="p">{draftQuote}</Quote>}
           <Composer
             label={m("composeNewNoQuote")}
@@ -114,7 +121,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
             onCancel={host.cancelDraft}
             onSubmit={(text) => host.store.add(host.draft!, text, host.me).then(() => host.cancelDraft())}
           />
-        </section>
+        </FloatingPanel>
       )}
       {body()}
     </Drawer>

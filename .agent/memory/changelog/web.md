@@ -87,3 +87,4 @@
 2026-12-15 | Header back button removed (history back misbehaved on some pages); screens keep their own in-page back/breadcrumbs | user asked
 2026-12-15 | Board minimap bottom left (click/drag moves the view); centerOn on the controller | user asked
 2026-12-15 | Context menus follow one order (ask, edit, order+lock, link+export, delete last); the board menu was reordered | user asked
+2026-12-15 | New comment box floats where the person clicked or selected (FloatingPanel at draftAt) instead of the drawer | user asked
