@@ -23,19 +23,33 @@ const line = (d: string, stroke: string, w = 3) => `<path d="${d}" fill="none" s
 /** The wifi arcs, centred on (160,132). */
 const WIFI = ["M149.7 119.7A16 16 0 0 1 170.3 119.7", "M140.7 109A30 30 0 0 1 179.3 109", "M131.7 98.3A44 44 0 0 1 188.3 98.3"]
 
+/** The grid of an agenda: `cols` x `rows` day cells, the one at `hot` in the accent. */
+const DAYS = (x: number, y: number, cols: number, rows: number, hot: number): string =>
+  Array.from({ length: cols * rows }, (_, i) => rc(x + (i % cols) * 38, y + Math.floor(i / cols) * 33, 28, 23, 7, i === hot ? K.ac : K.s2)).join("")
+/** A checklist row: a box (ticked in the accent when `done`) and a line of text. */
+const CHECK = (x: number, y: number, done: boolean, w: number): string =>
+  (done ? rc(x, y, 24, 24, 8, K.ac) + line(`M${x + 6} ${y + 12}l5 5 8-9`, K.on, 2.6) : rc(x, y, 24, 24, 8, K.s1, K.t2)) + bar(x + 40, y + 8, w, done ? K.t2 : K.t1)
+/** A slider: a track, its filled part and a knob. */
+const SLIDER = (y: number, fill: number, accent: boolean): string => bar(88, y, 144, K.s3, 10) + bar(88, y, fill, accent ? K.ac : K.t2, 10) + cc(88 + fill, y + 5, 12, accent ? K.ac : K.t1)
+
 const SCENE_ART: Record<EmptyScene, string> = {
-  chat: card(60, 40, 180, 70) + bar(80, 62, 120, K.t1) + bar(80, 80, 76, K.t1) + rc(150, 126, 110, 44, 22, K.ac),
-  agents: card(70, 38, 120, 128, K.s2) + card(130, 62, 120, 128) + cc(190, 106, 18, K.ac) + bar(158, 140, 64, K.t1) + bar(158, 158, 40, K.t1),
-  memory: card(86, 44, 120, 140, K.s2) + card(114, 30, 120, 140) + `<path d="M196 30v36l10-7 10 7V30z" fill="${K.ac}"/>` + bar(132, 92, 84, K.t1) + bar(132, 112, 60, K.t1) + bar(132, 132, 72, K.t1),
-  agenda: card(80, 34, 160, 150) + `<path d="M80 52a18 18 0 0 1 18-18h124a18 18 0 0 1 18 18v22H80z" fill="${K.s3}"/>` + cc(160, 126, 24, K.ac),
-  tasks: card(70, 36, 180, 148) + rc(94, 66, 24, 24, 8, K.ac) + line("M100 78l5 5 8-9", K.on, 2.6) + bar(134, 72, 90, K.t1) + cc(106, 130, 11, K.s3) + bar(134, 126, 70, K.t1),
-  inbox: card(72, 56, 176, 120) + line("M72 80l88 46 88-46", K.t1, 3) + cc(240, 52, 14, K.ac),
-  projects: `<path d="M64 76a12 12 0 0 1 12-12h50l14 16h104a12 12 0 0 1 12 12v78a12 12 0 0 1-12 12H76a12 12 0 0 1-12-12z" fill="${K.s2}" stroke="${K.ln}"/>` + rc(64, 96, 192, 94, 14, K.s1, K.ln) + bar(88, 122, 80, K.t1) + rc(88, 146, 44, 20, 10, K.ac),
-  usage: card(70, 36, 180, 148) + rc(100, 118, 28, 40, 8, K.s3) + rc(146, 94, 28, 64, 8, K.s3) + rc(192, 66, 28, 92, 8, K.ac),
+  chat: rc(52, 38, 160, 66, 24, K.s1, K.ln) + bar(74, 60, 112, K.t1) + bar(74, 78, 70, K.t1) + rc(108, 118, 160, 60, 24, K.ac) + bar(130, 138, 108, K.on, 8) + bar(130, 156, 64, K.on, 8),
+  agents:
+    [0, 1, 2].map((n) => {
+      const x = 90 + n * 70
+      const mid = n === 1
+      return cc(x, 92, 34, mid ? K.s1 : K.s2) + `<circle cx="${x}" cy="92" r="34" fill="none" stroke="${K.ln}" stroke-width="1.5"/>` + `<circle cx="${x}" cy="92" r="13" fill="none" stroke="${mid ? K.ac : K.t2}" stroke-width="6"/>` + bar(x - 22, 148, 44, mid ? K.t2 : K.t1, 8) + bar(x - 14, 166, 28, K.t1, 8)
+    }).join(""),
+  memory: card(100, 28, 128, 144, K.s2) + card(78, 46, 128, 144, K.s1) + `<path d="M178 46v38l10-7 10 7V46z" fill="${K.ac}"/>` + bar(98, 100, 84, K.t1) + bar(98, 120, 62, K.t1) + bar(98, 140, 74, K.t1) + bar(98, 160, 50, K.t1),
+  agenda: card(66, 40, 188, 148) + `<path d="M66 58a18 18 0 0 1 18-18h152a18 18 0 0 1 18 18v24H66z" fill="${K.s3}"/>` + rc(104, 26, 12, 26, 6, K.t2) + rc(204, 26, 12, 26, 6, K.t2) + DAYS(86, 96, 4, 3, 5),
+  tasks: card(62, 34, 196, 152) + CHECK(86, 58, true, 90) + CHECK(86, 100, false, 76) + CHECK(86, 142, false, 100),
+  inbox: rc(96, 44, 128, 78, 10, K.s2) + bar(114, 62, 70, K.t2, 8) + bar(114, 80, 92, K.t1, 8) + card(58, 84, 204, 100) + line("M58 100l102 52 102-52", K.t1, 3) + cc(252, 84, 16, K.ac),
+  projects: `<path d="M60 70a12 12 0 0 1 12-12h52l14 16h110a12 12 0 0 1 12 12v84a12 12 0 0 1-12 12H72a12 12 0 0 1-12-12z" fill="${K.s2}" stroke="${K.ln}"/>` + rc(92, 56, 64, 70, 8, K.s1, K.ln) + rc(112, 48, 64, 70, 8, K.s3) + rc(60, 98, 200, 92, 16, K.s1, K.ln) + bar(84, 126, 84, K.t1) + rc(84, 150, 46, 20, 10, K.ac),
+  usage: card(60, 32, 200, 156) + line("M84 76h152M84 108h152M84 140h152", K.ln, 1.5) + rc(94, 118, 28, 40, 8, K.s3) + rc(138, 92, 28, 66, 8, K.s3) + rc(182, 58, 28, 100, 8, K.ac) + bar(84, 166, 152, K.s2, 4),
   offline: cc(160, 110, 74, K.s2) + cc(160, 132, 5, K.t2) + WIFI.map((d) => line(d, K.t2, 6)).join("") + line("M122 72L198 148", K.s2, 14) + line("M122 72L198 148", K.ac, 5),
   browser: card(60, 36, 200, 148) + `<path d="M60 54a18 18 0 0 1 18-18h164a18 18 0 0 1 18 18v20H60z" fill="${K.s3}"/>` + rc(84, 46, 100, 18, 9, K.s1) + rc(84, 98, 152, 62, 12, K.s2) + rc(100, 114, 56, 30, 8, K.ac),
   terminal: card(60, 36, 200, 148, K.term) + line("M92 86l16 14-16 14", K.ac, 4) + bar(124, 96, 80, K.t1) + bar(92, 134, 56, K.t1),
-  settings: card(60, 36, 200, 148) + bar(90, 80, 140, K.s3, 10) + bar(90, 80, 84, K.ac, 10) + cc(174, 85, 11, K.t2) + bar(90, 130, 140, K.s3, 10) + cc(112, 135, 11, K.t2),
+  settings: card(60, 34, 200, 152) + SLIDER(70, 96, false) + SLIDER(106, 48, true) + SLIDER(142, 120, false),
   artifacts:
     card(46, 66, 96, 112, K.s2) + bar(62, 88, 44, K.t2, 10) + bar(62, 106, 64) + bar(62, 122, 50) + bar(62, 138, 58) +
     card(178, 66, 96, 112, K.s2) + rc(192, 88, 20, 62, 7, K.s3) + rc(218, 88, 20, 40, 7, K.s3) + rc(244, 88, 18, 76, 7, K.s3) +
