@@ -3,7 +3,7 @@
 // chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
 import { formatAge, formatTime, t } from "@zorel/i18n"
-import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
+import { AgentFace, Button, Card, Hive, Select, Spinner, cx } from "@zorel/ui"
 import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -162,7 +162,8 @@ export default function Home() {
 
   const greeting = prefsGreeting(new Date())
   return (
-    <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
+    <div className="relative isolate flex min-h-full flex-col items-center px-6 py-10 data-[first]:pt-24" data-first={feed.kind === "start" || undefined}>
+      <Hive calm className="absolute inset-0 -z-10" />
       <TopBar title={t("nav.homeScreen")} />
       <div className={cx(COL, "flex flex-col")}>
         <header className="mb-4 flex flex-col gap-2">

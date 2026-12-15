@@ -1,5 +1,5 @@
-import { cx } from "@zorel/ui"
-import { type PointerEvent, useEffect, useRef } from "react"
+import { useEffect, useRef } from "react"
+import { cx } from "../cx.ts"
 import { type Cell, centre, dab, FADE_MS, outline, pitch, RAMP, rowStep, shade, sweep, wave } from "./hive-rules"
 
 type Lit = Cell & { path: Path2D; r: number; v: number; t: number }
@@ -27,7 +27,7 @@ function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
 }
 
 /** The dim honeycomb, fading out toward the middle where the form sits. Painted once per size. */
-function paintBase(width: number, height: number, ratio: number, s: number, palette: Palette): HTMLCanvasElement {
+function paintBase(width: number, height: number, ratio: number, s: number, palette: Palette, calm: boolean): HTMLCanvasElement {
   const base = document.createElement("canvas")
   base.width = width * ratio
   base.height = height * ratio
@@ -39,29 +39,28 @@ function paintBase(width: number, height: number, ratio: number, s: number, pale
   for (let row = 0; row < height / rowStep(s) + 2; row++) {
     for (let col = 0; col < width / s + 2; col++) {
       trace(c, centre(s, col, row), s)
-      c.fill()
+      if (!calm) c.fill()
       c.stroke()
     }
   }
-  const fade = c.createRadialGradient(width / 2, height * 0.46, 0, width / 2, height * 0.46, Math.min(width, height) * 0.33)
-  fade.addColorStop(0, palette.bg)
-  fade.addColorStop(1, palette.clear)
-  c.fillStyle = fade
-  c.fillRect(0, 0, width, height)
+  if (!calm) {
+    const fade = c.createRadialGradient(width / 2, height * 0.46, 0, width / 2, height * 0.46, Math.min(width, height) * 0.33)
+    fade.addColorStop(0, palette.bg)
+    fade.addColorStop(1, palette.clear)
+    c.fillStyle = fade
+    c.fillRect(0, 0, width, height)
+  }
   return base
 }
-
-type Api = { move: (x: number, y: number) => void; leave: () => void; press: (x: number, y: number) => void }
 
 /**
  * The backdrop of the sign-in screens: a honeycomb. On load a stroke of light sweeps across; after that the cells
  * under the pointer light up on a ramp from deep navy to pale cyan and fade out slowly behind it, some only as outlines;
  * a press sends a ring across the panel. Idle, nothing is drawn but the still base.
  */
-export function Hive({ className }: { className?: string }) {
+export function Hive({ calm = false, className }: { calm?: boolean; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const api = useRef<Api>({ move: () => {}, leave: () => {}, press: () => {} })
 
   useEffect(() => {
     const el = canvas.current
@@ -80,7 +79,7 @@ export function Hive({ className }: { className?: string }) {
     let height = 0
     let ratio = 1
     let queued = 0
-    let demo = true
+    let demo = !calm
     let last: Cell | null = null
     let tip: Cell | null = null
     let start = performance.now()
@@ -144,7 +143,7 @@ export function Hive({ className }: { className?: string }) {
         }
         const { step, alpha } = shade(v)
         const fill = palette.ramp[step]!
-        c.globalAlpha = alpha
+        c.globalAlpha = calm ? alpha * 0.4 : alpha
         if (a.r < 0.29 && v < 0.83) {
           c.strokeStyle = fill
           c.stroke(a.path)
@@ -168,7 +167,7 @@ export function Hive({ className }: { className?: string }) {
       s = pitch(width)
       el.width = width * ratio
       el.height = height * ratio
-      base = paintBase(width, height, ratio, s, palette)
+      base = paintBase(width, height, ratio, s, palette, calm)
       grid = Array.from({ length: Math.floor(height / rowStep(s)) + 2 }, (_, row) =>
         Array.from({ length: Math.floor(width / s) + 2 }, (_, col) => {
           const cell = centre(s, col, row)
@@ -184,50 +183,48 @@ export function Hive({ className }: { className?: string }) {
       start = performance.now()
       wake()
     }
-    api.current = {
-      move: (x, y) => {
-        demo = false
-        tip = { x, y }
-        drag(x, y, performance.now())
-        wake()
-      },
-      leave: () => {
-        last = tip = null
-        wake()
-      },
-      press: (x, y) => {
-        if (reduce.matches) return
-        rings = [...rings, { x, y, t: performance.now() }].slice(-3)
-        wake()
-      }
+    // The page's own pointer, not the canvas's: the backdrop sits under the content and must not take its clicks.
+    const local = (e: PointerEvent) => {
+      const rect = frame.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      return { x, y, inside: x >= 0 && y >= 0 && x <= rect.width && y <= rect.height }
     }
+    const leave = () => {
+      last = tip = null
+      wake()
+    }
+    const onMove = (e: PointerEvent) => {
+      const p = local(e)
+      if (!p.inside) return leave()
+      demo = false
+      tip = p
+      drag(p.x, p.y, performance.now())
+      wake()
+    }
+    const onDown = (e: PointerEvent) => {
+      const p = local(e)
+      if (!p.inside || reduce.matches) return
+      rings = [...rings, { x: p.x, y: p.y, t: performance.now() }].slice(-3)
+      wake()
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerdown", onDown)
+    document.documentElement.addEventListener("pointerleave", leave)
     const watch = new ResizeObserver(size)
     watch.observe(frame)
     size()
     return () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerdown", onDown)
+      document.documentElement.removeEventListener("pointerleave", leave)
       watch.disconnect()
       cancelAnimationFrame(queued)
     }
-  }, [])
-
-  const at = (e: PointerEvent) => {
-    const rect = box.current!.getBoundingClientRect()
-    return [e.clientX - rect.left, e.clientY - rect.top] as const
-  }
+  }, [calm])
 
   return (
-    <div
-      ref={box}
-      onPointerMove={(e) => api.current.move(...at(e))}
-      onPointerDown={(e) => {
-        api.current.move(...at(e))
-        api.current.press(...at(e))
-      }}
-      onPointerLeave={() => api.current.leave()}
-      onPointerCancel={() => api.current.leave()}
-      className={cx("overflow-hidden", className)}
-      aria-hidden
-    >
+    <div ref={box} className={cx("pointer-events-none overflow-hidden", className)} aria-hidden>
       <canvas ref={canvas} className="size-full" />
     </div>
   )

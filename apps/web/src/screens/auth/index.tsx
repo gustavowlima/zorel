@@ -3,11 +3,10 @@
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
-import { Button, buttonStyles, Card, cx, Field } from "@zorel/ui"
+import { Button, buttonStyles, Card, cx, Field, Hive } from "@zorel/ui"
 import { BrandMark } from "../../shell/brand-mark"
 import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, type FieldSpec, FORMS, type Kind, MIN_PASSWORD } from "./forms"
-import { Hive } from "./hive"
 
 interface Problem {
   field?: string
