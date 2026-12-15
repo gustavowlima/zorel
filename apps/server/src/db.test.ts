@@ -697,13 +697,13 @@ test("steps: tool and args are stored when the step starts, secrets masked, and 
       const c = yield* r.createChat({ projectId: null, agentIds: [], model: "x/y" })
       const turn = yield* r.enqueueTurn({ chatId: c.id, agentId: null, model: "x/y", clientId: null, depth: 0 })
       const s = yield* r.addStep({ turnId: turn.id, kind: "tool", title: "Call", detail: "", tool: "srv_call", files: [], status: "running", args: JSON.stringify({ q: "x", note: "the password is hunter2hunter2" }) })
-      const row = yield* r.stepRow(s.id)
+      const row = (yield* r.stepRowsOf(turn.id)).find((x) => x.id === s.id)
       expect([row?.status, row?.tool]).toEqual(["running", "srv_call"])
       expect(row?.args).toContain('"q":"x"')
       expect(row?.args).not.toContain("hunter2")
       expect("args" in (yield* r.stepsOf([turn.id]))[0]!).toBe(false)
       const bare = yield* r.addStep({ turnId: turn.id, kind: "read", title: "Read", tool: "read", files: [], status: "running" })
-      expect((yield* r.stepRow(bare.id))?.args).toBe("") // a step with no params
+      expect((yield* r.stepRowsOf(turn.id)).find((x) => x.id === bare.id)?.args).toBe("") // a step with no params
     })
   ))
 

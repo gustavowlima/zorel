@@ -19,19 +19,17 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
       yield* db.insert(steps).values({ ...step, args: masked, files: JSON.stringify(step.files), changes: JSON.stringify(step.changes) })
       return step
     }).pipe(Effect.orDie),
-  // The stored row as is (the call's masked `args` included): tests and the crash resume.
   // A turn's rows as saved, oldest first (the crash resume reads their kind, status, tool, args and output).
   stepRowsOf: (turnId: string) => Effect.orDie(db.select().from(steps).where(eq(steps.turnId, turnId)).orderBy(asc(steps.startedAt))),
-  stepRow: (id: string) => Effect.orDie(db.select().from(steps).where(eq(steps.id, id)).pipe(Effect.map((r) => r[0]))),
   finishStep: (step: WorkStep, end: { status: WorkStep["status"]; output?: string; changes?: ReadonlyArray<FileChange> }) =>
     Effect.gen(function* () {
       const done: WorkStep = { ...step, status: end.status, output: end.output ?? step.output, changes: end.changes ?? step.changes, durationMs: end.status === "waiting" ? null : now() - step.startedAt }
       yield* db.update(steps).set({ status: done.status, output: done.output, changes: JSON.stringify(done.changes), durationMs: done.durationMs }).where(eq(steps.id, step.id))
       return done
     }).pipe(Effect.orDie),
-  // Boot recovery of a resumed turn: rows still open (running/waiting) end as `error` with the given output.
-  closeOpenSteps: (turnId: string, output: string) =>
-    Effect.orDie(db.update(steps).set({ status: "error", output }).where(and(eq(steps.turnId, turnId), inArray(steps.status, ["running", "waiting"]))).pipe(Effect.asVoid)),
+  // Boot recovery of a resumed turn: rows still open (running/waiting) are dropped; the resumed turn redoes those reads.
+  dropOpenSteps: (turnId: string) =>
+    Effect.orDie(db.delete(steps).where(and(eq(steps.turnId, turnId), inArray(steps.status, ["running", "waiting"]))).pipe(Effect.asVoid)),
   // Commands the agents ran in a chat (terminal panel), oldest first.
   runsOf: (chatId: string, limit = 200) =>
     Effect.orDie(
