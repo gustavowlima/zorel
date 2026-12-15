@@ -111,7 +111,6 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const source = useCallback((trigger: Trigger) => sources?.(trigger) ?? [], [sources])
 
   // The box grows with its text up to 8 lines (the cap is in the CSS).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the effect only needs to re-measure when the text changes; it reads the text through the element.
   useLayoutEffect(() => {
     const el = area.current
     if (!el) return
@@ -126,7 +125,6 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     if (autoFocus) area.current?.focus()
   }, [autoFocus])
   useEffect(() => () => filesRef.current.forEach(release), [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `onTextChange` is an unstable callback prop; only a new text must notify.
   useEffect(() => { onTextChange?.(text) }, [text])
 
   const write = (next: string, cursor: number = next.length) => {

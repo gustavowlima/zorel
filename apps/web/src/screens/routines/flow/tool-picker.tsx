@@ -56,7 +56,6 @@ export function ToolPicker({ ed, n, need, apply }: { ed: FlowEditorState; n: Nod
   const servers = ed.servers.filter((s) => s.enabled && (s.projectId === null || ed.homes.includes(s.projectId)))
   const catalog = server ? ed.catalogs[server] : undefined
   const { loadCatalog } = ed
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ed.agentRow?.id is a deliberate trigger: another agent reads the catalog again
   useEffect(() => { if (server) loadCatalog(server) }, [server, loadCatalog, ed.agentRow?.id])
 
   // A connector just chosen, its tool not yet: the likeliest one is picked as soon as its tools are read.

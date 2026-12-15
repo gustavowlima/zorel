@@ -460,7 +460,6 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
   }, [reveal, ready, onRevealed])
   // The viewer table decides how a file shows; the text kinds keep this panel's own editor (open, edit, save).
   const editable = EDITABLE.has(kindOfFile(path).kind)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `onOpenInApp` is an unstable callback prop; the source is rebuilt only when the file or its version changes.
   const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local])
   const editor = ready ? (
     <textarea ref={area} className={cx("min-h-0 w-full flex-1 resize-none overflow-auto border-0 bg-code p-3 text-small leading-[1.5] whitespace-pre text-fg outline-none [tab-size:2]", MONO)} aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />

@@ -157,7 +157,6 @@ export function DocEditor(props: EditorProps) {
   editorRef.current = editor
   // The fields follow the artifact: new facts (a save moved updatedAt) redraw them; "today" is re-read every minute and on focus.
   const facts = props.facts
-  // biome-ignore lint/correctness/useExhaustiveDependencies: depends on the four fact fields, not the `facts` object, which is new on every render.
   useEffect(() => setFacts(fields.current, facts ?? {}), [facts?.creator, facts?.lastEditor, facts?.createdAt, facts?.updatedAt])
   useEffect(() => {
     const refresh = () => setFacts(fields.current, propsRef.current.facts ?? {})
@@ -192,7 +191,6 @@ export function DocEditor(props: EditorProps) {
     } else if (ref.block && editor) revealHeading(editor, ref.block)
   }
   // After a page switch the editor is new: go to the block the link named, and re-check the links against the pages that exist.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `pages.pages` is a trigger, not read inside: the links are re-checked when the set of pages changes.
   useEffect(() => {
     if (!editor) return
     editor.view.dispatch(editor.state.tr.setMeta(RECHECK, true))
@@ -205,7 +203,6 @@ export function DocEditor(props: EditorProps) {
   // Arrival from a deep link (`?page=&block=&section=`): open the page, then scroll once per distinct focus.
   const arrived = useRef("")
   const focusKey = JSON.stringify(props.focus ?? null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `focusKey` is the serialised `props.focus`, so the effect runs once per distinct focus, not on every new object.
   useEffect(() => {
     const to = props.focus ? arrivalOf(props.focus) : null
     if (!editor || !to || arrived.current === focusKey || pages.pages.length === 0) return

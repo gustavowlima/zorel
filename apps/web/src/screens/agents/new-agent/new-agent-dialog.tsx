@@ -67,11 +67,9 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
     timers.current.forEach(clearTimeout)
     timers.current = []
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: cleanup on unmount only; `clearTimers` is recreated each render but only touches the ref.
   useEffect(() => clearTimers, [])
 
   // The model a blank form starts on, once the models are read (unless the person picked one).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the model list arrives (`fallbackModel`); re-running on every model edit would fight the person's pick.
   useEffect(() => {
     if (fallbackModel !== "" && form.fields.model === "") setForm((f) => ({ ...f, fields: { ...f.fields, model: fallbackModel } }))
   }, [fallbackModel])

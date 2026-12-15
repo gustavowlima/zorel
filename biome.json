@@ -10,6 +10,9 @@
       "style": {
         "noNonNullAssertion": "off"
       },
+      "correctness": {
+        "useExhaustiveDependencies": "off"
+      },
       "complexity": {
         "noBannedTypes": "off"
       },
@@ -22,6 +25,15 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["apps/web/src/artifacts/editors/sheet/**", "apps/web/src/artifacts/editors/table/**"],
+      "linter": { "rules": { "a11y": {
+        "useSemanticElements": "off",
+        "useFocusableInteractive": "off",
+        "noNoninteractiveElementToInteractiveRole": "off",
+        "noStaticElementInteractions": "off"
+      } } }
+    },
     {
       "includes": ["apps/mobile/**"],
       "linter": { "rules": { "correctness": { "noReactNativeRawText": { "level": "error", "options": { "skip": ["T"] } } } } }

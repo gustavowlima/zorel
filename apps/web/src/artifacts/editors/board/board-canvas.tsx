@@ -95,7 +95,6 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   useEffect(() => { if (host.current) host.current.style.cursor = TOOLS[ui.tool].cursor }, [ui.tool])
   // The options bar opens when a tool with options is picked and closes when the person starts working on the board (a press on it).
   useEffect(() => { setOptionsOpen(!!TOOL_CONTROLS[ui.tool]) }, [ui.tool])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `controller` is the trigger, not read inside: the host listener is re-bound once a new controller takes over the host.
   useEffect(() => {
     const el = host.current
     if (!el) return

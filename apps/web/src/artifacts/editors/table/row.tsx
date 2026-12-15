@@ -41,8 +41,6 @@ function CellView({ record, field, model, grid, remote, uid, comments }: { recor
   const Editor = kind.Editor
   const thread = comments?.marks.cells.get(cellKey(record.id, field.id))?.ids
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout
     <div
       role="gridcell"
       id={cellId(uid, record.id, field.id)}
@@ -91,8 +89,6 @@ function CommentMark({ ids, comments, label, cell }: { ids: readonly string[]; c
 export function Row({ record, index, model, grid, remote, uid, template, comments, onMenu }: RowProps) {
   const working = remote.rows.get(record.id)
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant
-    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout
     <div
       role="row"
       aria-rowindex={index + 2}
@@ -104,8 +100,6 @@ export function Row({ record, index, model, grid, remote, uid, template, comment
         onMenu({ x: e.clientX, y: e.clientY }, record.id, (e.target as HTMLElement).closest<HTMLElement>("[data-field]")?.dataset.field)
       }}
     >
-      {/* biome-ignore lint/a11y/useFocusableInteractive: grid parts are not tab stops; the grid element keeps focus and points at the active cell with aria-activedescendant */}
-      {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout */}
       <div role="rowheader" className={cx(GUTTER, "bg-canvas")}>
         <span className="group-hover/row:invisible">{index + 1}</span>
         {comments?.marks.rows.get(record.id) && <CommentMark ids={comments.marks.rows.get(record.id)!.ids} comments={comments} label={m("commentOpen")} />}

@@ -113,7 +113,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     setMarked(id)
     setReveal({ key: id, nonce: ++nonce.current })
   }, [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new target or a chat becoming ready re-runs the jump; `mark` is stable and message edits must not re-scroll.
   useEffect(() => {
     if (target && chat.messages.some((x) => x.id === target)) mark(target)
   }, [target, chat.ready])
@@ -124,7 +123,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   }, [marked])
 
   // The reading places of chats that no longer exist leave this computer's storage once the chats are known.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pruning needs to run only when the list of chats first loads, not on every chat change.
   useEffect(() => {
     if (!embedded && data.loaded) pruneReadings(new Set(data.chats.map((c) => c.id)))
   }, [embedded, data.loaded])
@@ -161,7 +159,6 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     })
   }, [onDecideFailed])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `report` is a stable logger helper built from the chat id; the actions object is rebuilt only when the chat changes.
   const actions: ChatActions = useMemo(
     () => ({
       retry: (messageId) => void engine.chats.retry(chatId, messageId).catch(report("retry")),

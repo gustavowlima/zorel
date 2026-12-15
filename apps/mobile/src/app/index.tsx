@@ -57,7 +57,6 @@ function HomeView() {
     }, [reload, pending.refresh, tasks.reload])
   )
   // What came in today (the routines' brief); the badge stays out when it can't be read.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the link comes back
   useEffect(() => {
     if (device) getToday(device).then((today) => setReady(today.found.length), () => setReady(undefined))
   }, [device, live])

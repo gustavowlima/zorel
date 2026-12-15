@@ -125,12 +125,10 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     const excerpt = model.copyText(tab, { ...rect, r2: Math.min(rect.r2, rect.r1 + EXCERPT_ROWS - 1) }).slice(0, EXCERPT_CHARS)
     return { artifactId: artifact.id, kind: "sheet", version: artifact.currentVersion, label: range, target: `${tab.name}!${range}`, excerpt }
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reports the selection context only when the model, tab or selected range moves; contextNow and onSelection are recreated each render
   useEffect(() => onSelection(contextNow()), [model, activeTab, rect.r1, rect.c1, rect.r2, rect.c2])
 
   const fail = useCallback((text: string) => setError(text), [])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the Sheet API is rebuilt when state or the workbook revision changes; the helpers it closes over are recreated each render and would defeat the memo
   return useMemo<Sheet | null>(() => {
     if (!model || !tab) return null
     const dims = () => ({ rows: tab.rows.length, cols: tab.cols.length })

@@ -36,7 +36,6 @@ export function PageEditor({ markdown, label, editable, onChange }: PageEditorPr
     onUpdate: ({ editor: current }) => onChange?.(markdownOf(current))
   })
   // once, when the editor exists: the text a save sends if nothing is typed
-  // biome-ignore lint/correctness/useExhaustiveDependencies: must run once per editor; onChange changes every render
   useEffect(() => {
     if (editor) onChange?.(markdownOf(editor))
   }, [editor])

@@ -136,7 +136,6 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     setCards(false)
   }
   const lastOpen = useRef(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new `open` request (guarded by `seq`); `send` changing must not reopen the url.
   useEffect(() => {
     if (!open || open.seq === lastOpen.current) return
     lastOpen.current = open.seq
@@ -144,7 +143,6 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     setCards(false)
   }, [open])
   const lastFocus = useRef(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new `focus` request (guarded by `seq`); a tab list change alone must not move focus.
   useEffect(() => {
     if (!focus || focus.seq === lastFocus.current) return
     lastFocus.current = focus.seq
@@ -152,7 +150,6 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
     else setWant(focus.owner)
   }, [focus])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `openOwner` is recreated each render and only reads `tabs`, which is listed.
   useEffect(() => {
     if (want && tabs.some((tab) => tab.owner === want)) {
       openOwner(want)

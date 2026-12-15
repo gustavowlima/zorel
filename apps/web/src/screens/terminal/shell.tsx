@@ -39,7 +39,6 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
   const callbacks = useRef({ onAttached, onEnded, onKill })
   callbacks.current = { onAttached, onEnded, onKill }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a pane's shell is chosen once, when it is made; `chatId` and `attach` changing must not reconnect it.
   useEffect(() => {
     const node = host.current
     if (!node) return

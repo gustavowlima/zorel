@@ -21,7 +21,6 @@ function FilterBody({ sheet, c }: { sheet: Sheet; c: number }) {
   const [query, setQuery] = useState("")
   const filter = view.view.filters[colId] ?? EMPTY_FILTER
   const sort = view.view.sort?.col === colId ? view.view.sort.order : null
-  // biome-ignore lint/correctness/useExhaustiveDependencies: model is mutable; revision is the signal that the cells changed, so the reader must be rebuilt
   const read = useMemo(() => readerOf(model.engine, tab), [model, tab, model.revision])
   const kind = useMemo(() => columnKind(tab, colId, read, keep), [tab, colId, read, keep])
   const values = useMemo(() => distinctValues(tab, colId, read, locale(), keep), [tab, colId, read, keep])
@@ -34,7 +33,6 @@ function FilterBody({ sheet, c }: { sheet: Sheet; c: number }) {
   const name = colName(c)
   const sortBy = (order: "asc" | "desc") => () => view.setSort(sort === order ? null : { col: colId, order })
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a display:contents wrapper that only stops events from bubbling out of the portal to the grid; it is not a control
     <div className="contents" onKeyDown={contain} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onCopy={(e) => e.stopPropagation()} onCut={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
       <MenuList label={m("filterColumn", { name })} role="group">
         <MenuSearch label={m("filterSearch", { name })} autoFocus value={query} onChange={setQuery} />

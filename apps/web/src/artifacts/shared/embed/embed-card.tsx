@@ -44,7 +44,6 @@ const problemOf = (card: EmbedCardViewProps) => (card.state === "not_found" && c
 /** The preview image through the platform (the page cannot hold the engine's secret), as an object URL; the card keeps its box meanwhile. */
 function usePreviewUrl(url: string | undefined, etag: string | undefined): string | undefined {
   const [made, setMade] = useState<string>()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `etag` is not read inside; a new etag means a changed preview, so it is downloaded again.
   useEffect(() => {
     if (!url) return
     let live = true

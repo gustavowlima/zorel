@@ -42,7 +42,6 @@ function Screen() {
   const [branch, setBranch] = useState<string | null>(null)
   const [segment, setSegment] = useState<WorkTab>(tab === "files" || tab === "git" ? tab : "changes")
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when someone changed the list
   useEffect(() => {
     if (!device || !chat) return
     if (!chat.projectId) return setProject(null)

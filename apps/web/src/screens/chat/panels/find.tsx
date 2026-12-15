@@ -42,7 +42,6 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
   const latest = useRef(0)
   const field = useRef<HTMLInputElement>(null)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `focusSignal` is only a trigger: a new value focuses the field.
   useEffect(() => field.current?.focus(), [focusSignal])
   useEffect(() => {
     const token = ++latest.current

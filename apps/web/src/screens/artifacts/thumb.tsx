@@ -22,7 +22,6 @@ function useSeen() {
 export function Thumb({ artifact, width, fallback }: { artifact: Pick<ArtifactMeta, "id" | "kind" | "hasThumb" | "currentVersion">; width: 96 | 480; fallback?: ReactNode }) {
   const { ref, seen } = useSeen()
   const [url, setUrl] = useState<string | undefined>()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `artifact.currentVersion` is not read; a new version must refetch the thumbnail.
   useEffect(() => {
     if (!seen || !artifact.hasThumb) return
     let made: string | undefined

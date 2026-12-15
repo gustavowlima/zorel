@@ -45,7 +45,6 @@ export default function Inbox() {
 
   // Approvals come and go with chat statuses: the shell reads them again, and so do the requests that expired.
   const first = useRef(true)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the shell's approvals change; the reload functions are stable and must not be triggers.
   useEffect(() => {
     if (first.current) {
       first.current = false

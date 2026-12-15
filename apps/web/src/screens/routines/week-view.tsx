@@ -19,7 +19,7 @@ import { landing, lanes, moveCron, weekCounts } from "./week"
 
 const HOUR_PX = 44
 /** The seven day columns and the 23 hour marks between the 24 hours of a day. */
-const DAYS = [0, 1, 2, 3, 4, 5, 6]
+const DAYS = Array.from({ length: 7 }, (_, i) => i)
 const HOUR_MARKS = Array.from({ length: 23 }, (_, i) => i)
 const BLOCK_PX = 38
 const DRAG_PX = 4
@@ -101,7 +101,6 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const { state, reload } = useResource(() => engine.routines.week(from, from + 7 * DAY_MS), ["routines"])
   const first = useRef(true)
   // The loader reads the week shown now: read again when another week is picked.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: from is a deliberate trigger: the loader reads the week through its own closure
   useEffect(() => { if (first.current) first.current = false; else reload() }, [from, reload])
   const week = state.kind === "ready" ? state.data : undefined
   const blocks = useMemo(() => (week ? blocksOf(week, around.routines, from) : []), [week, around.routines, from])

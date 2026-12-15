@@ -69,7 +69,6 @@ export default function Conversation() {
   const firstSent = useRef(false)
 
   // The chat's title and agents, and its history (the snapshot carries only what's after the summary).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when someone changed the list
   useEffect(() => {
     if (!device || !id) return
     listChats(device).then((all) => {

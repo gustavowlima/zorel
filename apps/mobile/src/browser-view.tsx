@@ -87,7 +87,6 @@ export function BrowserView({ chat, top }: { chat: Chat; top: React.ReactNode })
   }, [])
 
   // The socket: open in front, closed in the background (a return watches: control asks the lock again).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `generation` reopens on purpose (a retry, back to watching)
   useEffect(() => {
     if (!device || !front) return
     let gone = false

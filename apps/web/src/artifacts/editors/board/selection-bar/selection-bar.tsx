@@ -31,7 +31,6 @@ export interface SelectionBarProps { anchor: Rect; stage: { w: number; h: number
 function Bar({ anchor, stage, label, children }: SelectionBarProps) {
   const card = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `children` is not read inside; the card is measured again whenever its contents change.
   useLayoutEffect(() => {
     const el = card.current
     if (!el) return

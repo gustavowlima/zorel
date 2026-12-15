@@ -32,11 +32,9 @@ export function useContextUsage(chatId: string, turns: string): { usage: Context
   const reload = useCallback(() => {
     engine.chats.context(chatId).then(setUsage, (error: unknown) => console.error("context", error))
   }, [chatId])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the usage clears when the chat changes; the effect reads nothing from it.
   useEffect(() => {
     setUsage(undefined)
   }, [chatId])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `turns` is only a trigger: a new turn asks for a fresh read.
   useEffect(reload, [reload, turns])
   return { usage, reload }
 }

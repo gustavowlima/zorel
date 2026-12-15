@@ -80,7 +80,6 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
   }, [])
 
   // Open: a saved routine's flow, or a new routine's first steps (a kept draft comes back).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the draft is read once per opening and later edits are the editor's own; the booleans only fire when the lists fill
   useEffect(() => {
     let live = true
     setGraph(null); setSaved(null); setFailure(null); setLoadFailed(null); setTests({}); setAdding(null); setOpen(null); setRestored(false)
@@ -248,7 +247,6 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
     )
   }, [agentRow?.id])
   // Another agent sees other tools.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: agentRow?.id is a deliberate trigger that clears the catalogs
   useEffect(() => setCatalogs({}), [agentRow?.id])
 
   const setArgsJson = useCallback((json: boolean) => update({ ...kept, argsJson: json }), [kept, update])

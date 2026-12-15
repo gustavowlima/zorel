@@ -62,7 +62,6 @@ function Virtual<T>({ items, getKey, estimate, render, list, className, rowClass
     const box = host.current && "getContentNode" in host.current ? host.current.getContentNode?.()?.parentElement : null
     if (box) setScroller(scrollParent(box))
   })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` index scrolls; `items.length` changing must not.
   useEffect(() => {
     if (reveal !== undefined && reveal >= 0 && reveal < items.length) void listRef.current?.scrollIndexIntoView({ index: reveal, animated: false })
   }, [reveal])

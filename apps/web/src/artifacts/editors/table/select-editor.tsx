@@ -21,12 +21,10 @@ export function SelectEditor({ field, value, seed, options, onCommit, onCancel }
   const rows = pickRows(list, query)
   const current = list.find((o) => o.id === value)
   const first = useRef(true)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: query is the trigger (a new search resets the highlight); the body does not read it
   useEffect(() => {
     if (first.current) first.current = false
     else setActive(0)
   }, [query])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: anchor and editing are the triggers (the panel or the option form just appeared); the body only focuses the input ref
   useEffect(() => {
     input.current?.focus({ preventScroll: true })
   }, [anchor, editing])
@@ -69,8 +67,6 @@ export function SelectEditor({ field, value, seed, options, onCommit, onCancel }
                 <MenuList label={field.name} role="listbox">
                   {rows.map((row, i) =>
                     row.kind === "option" ? (
-                      // biome-ignore lint/a11y/useFocusableInteractive: listbox pattern; the search input keeps focus and arrows move the highlighted row, so options are not tab stops
-                      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: an <li> of the shared MenuList acts as a listbox option; a native <option> cannot hold the edit button
                       <li key={row.option.id} role="option" aria-selected={row.option.id === value} className={PICK_ROW} data-active={i === active || undefined} onPointerMove={() => setActive(i)}>
                         <button type="button" className={PICK_MAIN} onClick={() => choose(i)}>
                           <Tag option={row.option} />
@@ -80,8 +76,6 @@ export function SelectEditor({ field, value, seed, options, onCommit, onCancel }
                         </button>
                       </li>
                     ) : (
-                      // biome-ignore lint/a11y/useFocusableInteractive: listbox pattern; the search input keeps focus and arrows move the highlighted row, so options are not tab stops
-                      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: an <li> of the shared MenuList acts as a listbox option; a native <option> cannot hold the edit button
                       <li key="create" role="option" aria-selected={false} className={PICK_ROW} data-active={i === active || undefined} onPointerMove={() => setActive(i)}>
                         <button type="button" className={cx(PICK_MAIN, "text-fg-secondary")} onClick={() => choose(i)}>
                           <Plus size={14} aria-hidden />

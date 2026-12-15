@@ -164,12 +164,9 @@ export function useResolvedRef(ref: ArtifactRef, store: RefStore = defaultRefSto
   const key = refKey(ref)
   const current = useRef(ref)
   current.current = ref
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the callback reads the latest ref from `current`; `key` and `ref.mode` are the triggers that make useSyncExternalStore resubscribe.
   const subscribe = useCallback((notify: () => void) => store.subscribe(current.current, notify), [store, key, ref.mode])
   const snapshot = useSyncExternalStore(subscribe, () => store.peek(current.current))
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reads the latest ref from `current`; `key` makes the action follow the reference it was made for.
   const retry = useCallback(() => store.retry(current.current), [store, key])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: same as `retry`.
   const refresh = useCallback(() => store.refresh(current.current), [store, key])
   return useMemo(() => ({ ...snapshot, retry, refresh }), [snapshot, retry, refresh])
 }

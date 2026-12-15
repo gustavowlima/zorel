@@ -43,7 +43,6 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
   const key = anchor instanceof Element ? anchor : "left" in anchor ? `${anchor.left},${anchor.top},${anchor.width},${anchor.height}` : `${anchor.x},${anchor.y}`
 
   // Placed from its real size before the first paint: never shown clipped or touching an edge.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the anchor's identity (an element, or its coordinates), so a new anchor object with the same place does not re-place the panel
   useLayoutEffect(() => {
     const el = panel.current
     if (!el) return

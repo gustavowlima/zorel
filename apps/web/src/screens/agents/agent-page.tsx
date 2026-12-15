@@ -74,7 +74,6 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   useEffect(() => { if (!draft && saved) setDraft(saved) }, [draft, saved])
   // A save, a restore or another device changed what is saved: a draft that had no edits follows it.
   const lastSaved = useRef(saved)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when `saved` changes; `draft` is read as of that moment, and re-running on every edit would overwrite it.
   useEffect(() => {
     const before = lastSaved.current
     lastSaved.current = saved
