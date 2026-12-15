@@ -17,7 +17,8 @@ const ctx = {
   agent: { id: "ag1" },
   row: { id: "run1" },
   step: async (title: string) => (calls.push(`step:${title}`), { id: "s" }),
-  finish: async (_s: unknown, status: string) => void calls.push(`finish:${status}`),
+  finish: async (s: unknown, status: string) => (calls.push(`finish:${status}`), s),
+  keep: (s: { args: string }) => void calls.push(`keep:${s.args}`),
   onWrite: () => void calls.push("write")
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -44,7 +45,7 @@ describe("zorel_table_*", () => {
     const w = await call("zorel_table_add", { artifact: "a1", records: [{ cells: { Title: "Write spec", Status: "done", Date: "2026-12-07" } }, { cells: { Title: "Build", Status: "In progress" } }] })
     expect(w.error).toBe(false)
     expect(w.text).toContain("added 2 records")
-    expect(calls).toEqual(["step:Add table records", "write", "finish:ok"])
+    expect(calls).toEqual(["step:Add table records", "write", "finish:ok", `keep:{"artifact":"a1"}`])
     const r = await read()
     expect(r.text).toContain("| Write spec | Done | 2026-12-07")
     expect(r.text).toContain("| Build | In progress |")

@@ -15,7 +15,8 @@ const ctx = {
   get ports() { return wired.current },
   agent: { id: "a1" },
   step: async (title: string) => ({ title }),
-  finish: async (_s: unknown, status: string) => calls.push(status),
+  finish: async (s: unknown, status: string) => (calls.push(status), s),
+  keep: () => {},
   onWrite: () => calls.push("write")
 } as unknown as TurnToolCtx
 const text = async (name: string, args: Record<string, unknown>) => {

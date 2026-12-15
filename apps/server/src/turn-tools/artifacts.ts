@@ -6,7 +6,7 @@ import type { AccessLevel, ArtifactKind, ArtifactMeta, ArtifactShare, EditableKi
 import { Effect } from "effect"
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 export interface ArtifactsPort {
   list(ctx: TurnToolCtx, filter: { readonly q?: string; readonly kind?: ArtifactKind }): Effect.Effect<ReadonlyArray<ArtifactMeta>>
@@ -118,7 +118,7 @@ const create = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkn
     const s = yield* startStep(ctx, "Create artifact", "zorel_artifact_create", title)
     yield* markWrite(ctx)
     const made = yield* port.create(ctx, { kind: kind as EditableKind, title }).pipe(Effect.tapError((refused) => endStep(ctx, s, "error", refused.message)))
-    yield* endStep(ctx, s, "ok", made.title)
+    yield* endArtifactStep(ctx, s, made.id, made.title)
     return textResult(`Created ${made.kind} "${made.title}" with id ${made.id}. Fill it with its edit tool.`)
   })
 

@@ -1,0 +1,57 @@
+// The artifacts an agent made or changed in a reply, as the cards of the Artifacts screen; one opens in a dialog over the
+// chat. The reply's steps carry each artifact's id (apps/server turn-tools/tool-effects.ts endArtifactStep); what the card shows is
+// read from the engine, so it follows later edits, and one in the trash or no longer shared with the person draws nothing.
+import { formatAge } from "@zorel/i18n"
+import { AgentFace, ArtifactCard, PersonAvatar } from "@zorel/ui"
+import { shownOf } from "../../../artifacts/shared/shown-title"
+import { m } from "../../../artifacts/shell/messages"
+import { useWho } from "../../../artifacts/shell/use-who"
+import { engine } from "../../../engine"
+import { useResource } from "../../../state/resource"
+import { KIND_ICON } from "../../artifacts/kind-icons"
+import { Preview } from "../../artifacts/previews"
+import { useChatCtx } from "../chat-context"
+import { artifactsOf } from "../model/artifacts"
+import type { Message } from "../types"
+
+const SIZE = "w-64 max-w-full"
+
+function OneCard({ id, find }: { id: string; find: ReturnType<typeof useWho>["find"] }) {
+  const ctx = useChatCtx()
+  const { state } = useResource(() => engine.artifacts.get(id), ["artifacts"])
+  if (state.kind === "loading") return <div className="h-56.5 w-64 max-w-full rounded-card border border-border bg-surface" aria-hidden />
+  if (state.kind === "failed" || state.data.trashedAt !== null) return null
+  const a = state.data
+  const who = find(a.ownerType, a.ownerId)
+  return (
+    <ArtifactCard
+      className={SIZE}
+      id={a.id}
+      title={shownOf(a)}
+      kind={m(`kind.${a.kind}` as "kind.document")}
+      kindIcon={KIND_ICON[a.kind]}
+      kindId={a.kind}
+      avatar={a.ownerType === "agent" ? <AgentFace name={who.name} color={who.color} size={18} /> : <PersonAvatar name={who.name} color={who.color} size={18} />}
+      owner={who.name}
+      place={ctx.record?.title ?? ""}
+      time={formatAge(a.updatedAt)}
+      preview={<Preview artifact={a} />}
+      onOpen={() => ctx.actions.openArtifact(a.id)}
+    />
+  )
+}
+
+function Cards({ ids }: { ids: readonly string[] }) {
+  const { find } = useWho()
+  return (
+    <div className="flex flex-wrap gap-3">
+      {ids.map((id) => <OneCard key={id} id={id} find={find} />)}
+    </div>
+  )
+}
+
+export function ArtifactCards({ message }: { message: Message }) {
+  const { beside } = useChatCtx()
+  const ids = artifactsOf(message.steps).filter((id) => id !== beside)
+  return ids.length > 0 ? <Cards ids={ids} /> : null
+}

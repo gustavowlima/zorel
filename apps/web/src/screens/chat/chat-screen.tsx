@@ -5,7 +5,7 @@ import type { SelectionContext } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { AgentFace, Button, IconButton, cx } from "@zorel/ui"
 import { PanelRight, Search, Close } from "@zorel/icons"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { ApprovalCard, type QuestionDraft } from "../inbox/approval-card"
@@ -41,6 +41,9 @@ const none: never[] = []
 const NOTE = "m-0 px-6 py-3 text-fg-muted"
 /** The state line of a task panel, by state (a dictionary: Tailwind needs whole class names). */
 const TASK_STATE_TONE: Record<string, string> = { needs: "text-warning", blocked: "text-danger", yours: "text-accent-text", working: "text-accent-text", waiting: "text-fg-muted", queued: "text-fg-dim", done: "text-success" }
+// The editors are big and only needed once an artifact is opened: their own chunk.
+const ArtifactDialog = lazy(() => import("../../artifacts/shell/artifact-dialog").then((mod) => ({ default: mod.ArtifactDialog })))
+
 const MARK_MS = 2400
 const COPIED_MS = 1200
 
@@ -75,6 +78,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const [crew, setCrew] = useState<string>()
   const [rewinding, setRewinding] = useState<{ id: string; at: number }>()
   const [undoing, setUndoing] = useState<string>()
+  const [artifactOpen, setArtifactOpen] = useState<string>()
   // A decision that arrived after its request ended (decided elsewhere, or expired): the engine says so, the tray says it is gone.
   const [gone, setGone] = useState(false)
   const [finding, setFinding] = useState(false)
@@ -128,7 +132,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   }, [embedded, data.loaded])
 
   // Mod+F finds in this chat (not in the one embedded in another screen, where the browser's find stays).
-  useShortcut("chatFind", () => setFinding(true), { enabled: !embedded })
+  useShortcut("chatFind", () => setFinding(true), { enabled: !embedded && !artifactOpen })
 
   // ---- intents ----
   const toggle = useCallback((key: string) => setOpen((now) => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next }), [])
@@ -178,6 +182,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
       draft: (id, draft) => setDrafts((now) => ({ ...now, [id]: draft })),
       viewChanges: (turn) => setPanel({ open: true, request: { seq: ++seq.current, kind: "turn", turn } }),
       openBrowser: (owner) => setPanel({ open: true, request: { seq: ++seq.current, kind: "browser", owner, full: true } }),
+      openArtifact: setArtifactOpen,
       forgetMemory: (id) => void engine.chats.forgetMemory(id).catch(report("forget")),
       continueChain: (note, text) => {
         setSending((now) => ({ ...now, [note]: "sending" }))
@@ -210,7 +215,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     me: panelsData.kind === "ready" ? panelsData.data.me : undefined,
     people: panelsData.kind === "ready" ? panelsData.data.people : none,
     projects: panelsData.kind === "ready" ? panelsData.data.projects : none,
-    busy, deciding, open, copied, marked, sending, undoErrors, drafts, actions
+    busy, beside: artifact?.artifactId, deciding, open, copied, marked, sending, undoErrors, drafts, actions
   }
   const env: MarkdownEnv = useMemo(
     () => ({
@@ -337,6 +342,11 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
             />
           ) : null}
         </div>
+        {artifactOpen ? (
+          <Suspense fallback={null}>
+            <ArtifactDialog key={artifactOpen} id={artifactOpen} onClose={() => setArtifactOpen(undefined)} />
+          </Suspense>
+        ) : null}
         {trace ? <TraceOverlay turnId={trace} onClose={() => setTrace(undefined)} /> : null}
         {rewinding ? (
           <RewindDialog

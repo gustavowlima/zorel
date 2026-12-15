@@ -23,6 +23,7 @@ const ctx = {
   agent: undefined,
   step: async () => ({}),
   finish: async () => ({}),
+  keep: () => {},
   onWrite: () => void log.push("write")
 } as unknown as TurnToolCtx
 const call = (name: string, args: Record<string, unknown>) => docs.handle(ctx, name, args)

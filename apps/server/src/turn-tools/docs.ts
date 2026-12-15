@@ -9,7 +9,7 @@ import { docRefs } from "../artifacts/kinds/doc.ts"
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 import { checkEmbeds, embedWords } from "./embeds.ts"
-import { runTool, ToolRefusal, type ToolEffect, endStep, markWrite, startStep } from "./tool-effects.ts"
+import { runTool, ToolRefusal, type ToolEffect, endArtifactStep, endStep, markWrite, startStep } from "./tool-effects.ts"
 
 export interface OpenedDoc { readonly doc: Y.Doc; readonly version: number }
 export interface DocsPort {
@@ -92,7 +92,7 @@ const edit = (port: DocsPort, ctx: TurnToolCtx, args: Record<string, unknown>): 
         yield* endStep(ctx, s, "error", applied.failure.message)
         return yield* new ToolRefusal({ message: `${applied.failure.message}${applied.failure.outline ? `\nCurrent outline:\n${applied.failure.outline}` : ""}` })
       }
-      yield* endStep(ctx, s, "ok", applied.success.summary)
+      yield* endArtifactStep(ctx, s, id, applied.success.summary)
       return textResult(`Done: ${applied.success.summary}.`)
     }).pipe(Effect.ensuring(port.presence(ctx, id, null)))
   })
