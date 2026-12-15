@@ -255,7 +255,11 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
     for (const id of dropSessions(a, personId, except)) live.end({ sessionId: id }, ENDED.expired)
   }
 
-  const LoginPage = HttpRouter.add("GET", "/login", (req) => Effect.succeed(html(req, "login")))
+  // A server with no owner yet has nobody to sign in: its sign-in page sends to the sign-up, where the first owner's code goes.
+  const noOwner = () => (a.db.query("SELECT COUNT(*) AS n FROM auth_members WHERE role LIKE '%owner%'").get() as { n: number }).n === 0
+  const LoginPage = HttpRouter.add("GET", "/login", (req) =>
+    Effect.succeed(noOwner() ? HttpServerResponse.empty({ status: 303, headers: { location: "/join", "cache-control": "no-store" } }) : html(req, "login"))
+  )
   const JoinPage = HttpRouter.add("GET", "/join", (req) => Effect.succeed(html(req, "join", undefined, 200, undefined, new URL(req.url, "http://x").searchParams.get("code")?.slice(0, 32) ?? "")))
   const ResetPage = HttpRouter.add("GET", "/reset", (req) => Effect.succeed(html(req, "reset")))
 
