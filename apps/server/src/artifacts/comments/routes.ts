@@ -17,6 +17,7 @@ const badRequest = () => HttpServerResponse.jsonUnsafe({ error: "bad_request", m
 // The body is left to comment-core (`checkBody`) so a too long or empty comment says `body_invalid`, not just "bad request".
 const NewThread = Schema.Struct({ anchor: Anchor, body: Schema.Unknown })
 const Reply = Schema.Struct({ body: Schema.Unknown })
+const Move = Schema.Struct({ anchor: Anchor })
 const Orphan = Schema.Struct({ orphaned: Schema.Boolean })
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) => {
   const read = Schema.decodeUnknownOption(schema)
@@ -55,6 +56,7 @@ export const commentRoutes = (comments: CommentServiceShape) => {
     add("DELETE", `${T}/:t/comments/:c`, (who, { id, t, c }) => Effect.map(comments.remove(who, id, t, c), (thread) => ok({ thread }))),
     add("POST", `${T}/:t/resolve`, (who, { id, t }) => Effect.map(comments.setStatus(who, id, t, "resolved"), ok)),
     add("POST", `${T}/:t/reopen`, (who, { id, t }) => Effect.map(comments.setStatus(who, id, t, "open"), ok)),
+    add("PUT", `${T}/:t/anchor`, (who, { id, t }) => withBody(Move, (b) => Effect.map(comments.move(who, id, t, b.anchor), ok))),
     add("PUT", `${T}/:t/orphan`, (who, { id, t }) => withBody(Orphan, (b) => Effect.map(comments.setOrphaned(who, id, t, b.orphaned), ok))),
     HttpRouter.add("GET", INBOX_PATH, Effect.gen(function* () {
       return ok({ entries: yield* Effect.flatMap(personOf, (who) => comments.inbox(who)) })

@@ -186,3 +186,59 @@ test("the selection's anchor is for one element only", () => {
   c.select(["el1"])
   expect(c.selectionAnchor()).toEqual({ kind: "board", v: 1, element: "el1", point: { x: 100, y: 100 }, quote: "Plan" })
 })
+
+const drag = (c: BoardController, from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const s = TOOLS[c.tool].down(c, from, { shiftKey: false, screen: from })!
+  s.move(to, to)
+  return s
+}
+
+test("dragging a pin follows the pointer, and on release moves the thread: a point on empty canvas, the same element when dropped on it", () => {
+  const onMovePin = vi.fn()
+  const onOpenPin = vi.fn()
+  const c = open({ canComment: true, onMovePin, onOpenPin })
+  c.sync()
+  c.setComments([thread("t2", { point: { x: 380, y: 60 } })], false, null)
+  const at = centre(c, "t2")
+  const to = { x: at.x + 40, y: at.y + 30 }
+  const s = drag(c, at, to)
+  expect(centre(c, "t2")).toEqual(to) // drawn at the pointer while dragging
+  s.up(to, to)
+  expect(onMovePin).toHaveBeenCalledWith("t2", { kind: "board", v: 1, point: { x: 420, y: 90 } })
+  expect(onOpenPin).not.toHaveBeenCalled()
+  // dropped on another element: still a plain point (the thread had no element)
+  c.setComments([thread("t3", { element: "el1", point: { x: 150, y: 140 } })], false, null)
+  const from = centre(c, "t3")
+  const on = { x: 200, y: 150 } // inside el1
+  const t = drag(c, from, on)
+  t.up(on, on)
+  expect(onMovePin).toHaveBeenLastCalledWith("t3", expect.objectContaining({ element: "el1", quote: "Plan" }))
+  // dropped off the element: the target is let go
+  c.setComments([thread("t3", { element: "el1", point: { x: 150, y: 140 } })], false, null)
+  const off = { x: 380, y: 300 }
+  drag(c, centre(c, "t3"), off).up(off, off)
+  const last = onMovePin.mock.calls.at(-1)![1] as { element?: string; point?: unknown }
+  expect(last.element).toBeUndefined()
+  expect(last.point).toBeDefined()
+})
+
+test("a press that barely moves still opens the thread; Esc puts the pin back; a pin that may not be moved only opens", () => {
+  const onMovePin = vi.fn()
+  const onOpenPin = vi.fn()
+  const c = open({ canComment: true, onMovePin, onOpenPin, canMovePin: (id) => id === "mine" })
+  c.sync()
+  c.setComments([thread("mine", { point: { x: 380, y: 60 } }), thread("theirs", { point: { x: 300, y: 40 } })], false, null)
+  const at = centre(c, "mine")
+  const small = { x: at.x + 1, y: at.y + 1 }
+  drag(c, at, small).up(small, small)
+  expect(onOpenPin).toHaveBeenCalledWith("mine")
+  expect(onMovePin).not.toHaveBeenCalled()
+  const away = { x: at.x + 80, y: at.y }
+  drag(c, at, away).cancel?.()
+  expect(centre(c, "mine")).toEqual(at)
+  const other = centre(c, "theirs")
+  const far = { x: other.x + 90, y: other.y }
+  drag(c, other, far).up(far, far)
+  expect(onMovePin).not.toHaveBeenCalled()
+  expect(onOpenPin).toHaveBeenLastCalledWith("theirs")
+})

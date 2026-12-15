@@ -107,5 +107,16 @@ export const anchorFor = (target: Pick<BoardElement, "id" | "type" | "text"> | n
   return { kind: "board", v: 1, [target.type === "frame" ? "frame" : "element"]: target.id, point, ...(quote ? { quote } : {}) }
 }
 
+/** The sharp corner of a pin whose bubble is centred on `centre`: the inverse of the place `pinsOf` gives a pin standing alone. */
+export const tipFromCentre = (centre: Point, zoom: number): Point => ({ x: centre.x - PIN_R / zoom, y: centre.y + PIN_R / zoom })
+
+/**
+ * The anchor of a pin dropped with its corner at `tip`: it keeps its element when it is released over that same element (the point
+ * then says where on it), else it is a plain point on the canvas. A frame's pin always sits at its title tab, so it cannot be dropped
+ * anywhere on the frame: that one becomes a point too.
+ */
+export const droppedAnchor = (old: BoardAnchor, over: Pick<BoardElement, "id" | "type" | "text"> | null, tip: Point): BoardAnchor =>
+  anchorFor(over && over.type !== "frame" && over.id === old.element ? over : null, tip)
+
 /** A short text of what an element holds, for the quote an anchor keeps (shown when the target is gone). */
 export const quoteOfElement = (el: Pick<BoardElement, "type" | "text">): string => el.text.replace(/\s+/g, " ").trim().slice(0, 80)

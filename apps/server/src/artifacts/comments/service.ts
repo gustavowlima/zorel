@@ -3,7 +3,7 @@
 // adds, edit resolves any); a principal with none gets the same `not_found` as an artifact that is not there, so nothing leaks.
 import { type Anchor, type Author, type Comment, type CommentError, type InboxEntry, MAX_THREADS, type MentionRef, type Thread, type ThreadStatus } from "@zorel/contracts/comments"
 import type { ThreadsChanged } from "@zorel/contracts/events"
-import { anchorKey, checkBody, mentionsOf, nextStatus, plainBody } from "@zorel/comment-core"
+import { anchorKey, checkBody, mentionsOf, nextStatus, plainBody, validateAnchor } from "@zorel/comment-core"
 import { Context, Data, Effect, Layer, PubSub } from "effect"
 import { changes } from "../../changes.ts"
 import { Store } from "../../db.ts"
@@ -28,6 +28,8 @@ export interface CommentServiceShape {
   /** The thread after, or null when that was its last comment and the thread went with it. */
   remove(who: Principal, artifact: string, thread: string, comment: string): Effect.Effect<Thread | null, CommentRefused>
   setStatus(who: Principal, artifact: string, thread: string, status: ThreadStatus): Effect.Effect<Thread, CommentRefused>
+  /** Drags a board pin to a new place: the author or an editor; board threads only. */
+  move(who: Principal, artifact: string, thread: string, anchor: Anchor): Effect.Effect<Thread, CommentRefused>
   /** The editor found the target gone (or back): an editor's call, the server cannot see the live content. */
   setOrphaned(who: Principal, artifact: string, thread: string, orphaned: boolean): Effect.Effect<Thread, CommentRefused>
   inbox(who: Principal): Effect.Effect<InboxEntry[]>
@@ -188,6 +190,20 @@ export const makeCommentService = (store: Store["Service"], reader: Context.Serv
           yield* store.setThreadState(thread, next === "resolved" ? { status: next, resolvedByType: who.type, resolvedById: who.id, resolvedAt: at } : { status: next, resolvedByType: null, resolvedById: null, resolvedAt: null }, at)
           yield* publish(artifact, thread, t.rev + 1)
         }
+        return yield* viewOf(thread)
+      }),
+
+    move: (who, artifact, thread, next) =>
+      Effect.gen(function* () {
+        const { level, row } = yield* reach(who, artifact, "comment")
+        const t = yield* threadOf(artifact, thread)
+        if (!atLeast(level, "edit") && !(t.authorType === who.type && t.authorId === who.id)) return yield* refuse("forbidden", "Only an editor, or whoever started the thread, can move it.")
+        if ((JSON.parse(t.anchor) as Anchor).kind !== "board" || next.kind !== "board" || row.kind !== "board") return yield* refuse("anchor_unsupported", "Only a pin on a board can be moved.")
+        const anchor = validateAnchor("board", next)
+        if (!anchor.ok) return yield* refuse(anchor.code, anchor.message)
+        yield* limited(who)
+        yield* store.setThreadState(thread, { anchor: JSON.stringify(anchor.anchor), anchorKey: anchorKey(anchor.anchor) }, Date.now())
+        yield* publish(artifact, thread, t.rev + 1)
         return yield* viewOf(thread)
       }),
 

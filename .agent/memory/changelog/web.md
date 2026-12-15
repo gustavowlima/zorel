@@ -108,3 +108,4 @@
 2026-12-15 | Board closed out: dock tools on the shared 30px scale (was 40px), search button in the dock, Comment tool icon distinct from Ask, minimap aria-hidden, empty-board hint | user: dock too big, close pixel perfect
 2026-12-15 | Board comment pin lands where the person clicked or right-clicked (element anchors draw at the point), menu Comment passes the click point; comment cards compact (24px author row, 26px actions, tighter gaps); dock menus on shared 30px | user
 2026-12-15 | Comments: number (#N) on each thread, no element chip on board comments, body flush left, a press on the card takes the content to the comment | user
+2026-12-15 | Find bar in the artifact header: field with its own border, prev/next, and an options menu (match case, replace, close) instead of Aa and X | user

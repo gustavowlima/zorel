@@ -1,8 +1,8 @@
 // The find bar of an editor: a field, the counter, previous and next, match case and, when the person may edit, replace.
 // It only draws and reports; the editor owns the query and does the matching (match.ts) and the highlighting. Enter and
 // Shift+Enter step, Escape closes. The search button for a dock is `FindButton`.
-import { Button, cx, IconButton, SearchField, ToolButton } from "@zorel/ui"
-import { ChevronDown, ChevronUp, Close, Search } from "@zorel/icons"
+import { Button, cx, IconButton, Menu, SearchField, ToolButton } from "@zorel/ui"
+import { ChevronDown, ChevronUp, Close, More, Search } from "@zorel/icons"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
 import { onFindRequest } from "./find-bus"
@@ -46,9 +46,10 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
   return (
     <search className={cx("animate-float-in motion-reduce:animate-none flex flex-none flex-col gap-1", inHeader ? "relative w-[min(--spacing(95),40vw)]" : "w-[min(--spacing(105),calc(100%_-_--spacing(8)))] rounded-menu border border-border-strong bg-float p-1 shadow-float")} aria-label={m("find")}>
       <div className={ROW}>
-        {replace && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
+        {/* In the header the replace toggle lives in the options menu; elsewhere it is the chevron at the left. */}
+        {replace && !inHeader && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
         <SearchField
-          className={SEARCH}
+          className={inHeader ? "min-w-0 flex-1" : SEARCH}
           inputRef={input}
           size="sm"
           fill
@@ -59,10 +60,29 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
           onKeyDown={onKeyDown}
           trailing={<span className="flex-none text-small whitespace-nowrap text-fg-muted tabular-nums" aria-live="polite">{counter}</span>}
         />
-        <ToolButton text="Aa" label={m("matchCase")} pressed={matchCase} onPress={() => onMatchCase(!matchCase)} />
-        <IconButton icon={ChevronUp} label={m("prev")} onPress={() => onStep(-1)} isDisabled={total === 0} />
-        <IconButton icon={ChevronDown} label={m("next")} onPress={() => onStep(1)} isDisabled={total === 0} />
-        <IconButton icon={Close} label={m("close")} onPress={onClose} />
+        {inHeader ? (
+          <>
+            <IconButton icon={ChevronUp} label={m("prev")} onPress={() => onStep(-1)} isDisabled={total === 0} />
+            <IconButton icon={ChevronDown} label={m("next")} onPress={() => onStep(1)} isDisabled={total === 0} />
+            <Menu
+              trigger={<IconButton icon={More} label={m("options")} />}
+              lead="check"
+              items={[
+                { id: "case", label: m("matchCase"), checked: matchCase },
+                ...(replace ? [{ id: "replace", label: m("replaceToggle"), checked: replacing }] : []),
+                { id: "close", label: m("close") }
+              ]}
+              onAction={(id) => (id === "case" ? onMatchCase(!matchCase) : id === "replace" ? setReplacing(!replacing) : onClose())}
+            />
+          </>
+        ) : (
+          <>
+            <ToolButton text="Aa" label={m("matchCase")} pressed={matchCase} onPress={() => onMatchCase(!matchCase)} />
+            <IconButton icon={ChevronUp} label={m("prev")} onPress={() => onStep(-1)} isDisabled={total === 0} />
+            <IconButton icon={ChevronDown} label={m("next")} onPress={() => onStep(1)} isDisabled={total === 0} />
+            <IconButton icon={Close} label={m("close")} onPress={onClose} />
+          </>
+        )}
       </div>
       {replace && replacing && (
         <div className={cx(ROW, inHeader && "absolute top-full right-0 z-30 mt-1 w-full rounded-menu border border-border-strong bg-float p-1 shadow-float")}>
