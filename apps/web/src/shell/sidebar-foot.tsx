@@ -180,10 +180,12 @@ function UsageButton({ onSeeAll }: { onSeeAll: () => void }) {
             </section>
           ))
         )}
-        <Button variant="ghost" size="sm" className="w-full justify-between border-t border-border" onPress={onSeeAll}>
-          {t("nav.usageOpen")}
-          <ChevronRight size={16} aria-hidden />
-        </Button>
+        <div className="border-t border-border pt-2">
+          <Button variant="ghost" size="sm" className="w-full justify-between" onPress={onSeeAll}>
+            {t("nav.usageOpen")}
+            <ChevronRight size={16} aria-hidden />
+          </Button>
+        </div>
       </Popover>
       {risk !== "ok" && <RiskDot tone={risk} role="img" aria-label={risk === "critical" ? m("limitCritical") : m("limitWarning")} />}
     </span>
