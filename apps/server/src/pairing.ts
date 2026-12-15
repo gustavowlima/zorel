@@ -51,6 +51,12 @@ export function peekCode(db: Database, typed: string): (For & { email?: string |
   return row ? { ...forOf(row), email: row.email ?? undefined } : undefined
 }
 
+/** Why a typed code opens nothing, so the person is told what to do: already used, run out, or not one we know. */
+export function codeFailure(db: Database, typed: string): "code_used" | "code_expired" | "code_invalid" {
+  const row = db.query("SELECT used, expires_at FROM pairing_codes WHERE hash = ?").get(codeHash(typed)) as { used: number; expires_at: number } | null
+  return !row ? "code_invalid" : row.used ? "code_used" : row.expires_at <= Date.now() ? "code_expired" : "code_invalid"
+}
+
 /** Uses a code (whatever happens next, it works once): what it was for, and the device's name when one was given. */
 export function useCode(db: Database, typed: string): (For & { name?: string | undefined; email?: string | undefined }) | undefined {
   const row = db

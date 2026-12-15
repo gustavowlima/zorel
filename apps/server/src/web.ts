@@ -15,7 +15,7 @@ import { MAX_PASSWORD, MIN_PASSWORD, passwordProblem, throttle } from "./passwor
 import { type CopyKey, type Locale, localeOf, type MessageKey, t } from "./web-copy.ts"
 import { claimLimit, peerOf } from "./devices.ts"
 import { ENDED, type LiveSessions } from "./live-sessions.ts"
-import { clip, peekCode, useCode } from "./pairing.ts"
+import { clip, codeFailure, peekCode, useCode } from "./pairing.ts"
 import type { ServerMode } from "./server-mode.ts"
 
 export const CSRF_HEADER = "x-zorel-csrf" // the page sets it on every call that changes something; a form on another site can't
@@ -130,6 +130,24 @@ form.again .err{animation:tell .25s ease-out}
 nav{display:flex;justify-content:center;flex-wrap:wrap;column-gap:6px;margin-top:-6px;font-size:13px}
 a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:rgba(235,235,245,.7);text-decoration:none;border-radius:999px}
 a:hover{color:#fff}
+
+/* Invitation signup has four fields and two hints. Keep the heading compact. */
+main.join{width:min(28rem,100%);min-width:0}
+.join form{grid-template-columns:minmax(0,1fr);padding:26px clamp(18px,5vw,32px) 10px;border-radius:22px}
+.join h1{display:flex;align-items:center;gap:10px;text-align:left;font-size:clamp(21px,6vw,26px);line-height:1.2;letter-spacing:-.025em}
+.join .mark{flex:none;width:36px;height:36px;margin:0 0 0 -4px}
+.join .lead,.join .err{text-align:left;text-wrap:pretty}
+.join .lead{margin:-6px 0 6px;color:#b5b6c1}
+.join .f{grid-template-columns:minmax(0,1fr)}
+.join .pw{min-width:0}
+.join label{color:#e4e4ec}
+.join input{min-width:0;padding-left:13px;border-radius:11px;background:#1b1b1f}
+.join small{color:#a6a7b4;line-height:18px;text-wrap:pretty}
+.join code{white-space:nowrap}
+.join .go{border-radius:12px;height:46px}
+.join a{color:#a6caff}
+.join a:hover{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:400px){.join form{padding-top:20px;gap:12px}}
 @media(prefers-reduced-motion:reduce){input,button{transition:none}form,form>*,form .err,.bg,.bg .spin{animation:none!important}.bg svg{transition:none}}`
 // An empty required field stops the submit here (no request, no failed try counted against the address): the message
 // names the field, the field is marked and focused. A password gets Show/Hide and, where a minimum applies, a running
@@ -161,8 +179,8 @@ const PAGES: Record<Kind, { fields: Field[]; links: Array<[string, CopyKey]> }> 
   reset: { fields: [{ name: "code", label: "f.resetCode", hint: "h.resetCode", required: true, max: 32 }, { ...EMAIL, hint: "h.emailOptional", required: false }, NEW_PASSWORD], links: [["/login", "reset.login"]] }
 }
 // The field an error is about: it alone gets the focus and the red border.
-const FIELD_OF: Partial<Record<MessageKey, string>> = { bad_login: "password", code_invalid: "code", wrong_address: "email", bad_email: "email", email_unusable: "email", name_needed: "person", too_short: "password", too_long: "password", too_common: "password", too_simple: "password", has_email: "password" }
-const page = (locale: Locale, kind: Kind, error?: MessageKey, keep: Record<string, string> = {}) => {
+const FIELD_OF: Partial<Record<MessageKey, string>> = { bad_login: "password", code_invalid: "code", code_used: "code", code_expired: "code", wrong_address: "email", bad_email: "email", email_unusable: "email", name_needed: "person", too_short: "password", too_long: "password", too_common: "password", too_simple: "password", has_email: "password" }
+const page = (locale: Locale, kind: Kind, error?: MessageKey, keep: Record<string, string> = {}, prefill = "") => {
   const p = PAGES[kind]
   const vars = { min: MIN_PASSWORD, max: MAX_PASSWORD }
   const say = (key: CopyKey) => Bun.escapeHTML(t(locale, key, vars))
@@ -171,12 +189,14 @@ const page = (locale: Locale, kind: Kind, error?: MessageKey, keep: Record<strin
     const id = `f-${f.name}`
     const secret = f.type === "password"
     const bad = error !== undefined && FIELD_OF[error] === f.name
-    const input = `<input id="${id}" name="${f.name}" type="${f.type ?? "text"}"${f.auto ? ` autocomplete="${f.auto}"` : ' autocomplete="off"'}${f.required ? " required" : ""} maxlength="${f.max}"${f.hint ? ` aria-describedby="${id}-h"` : ""}${bad ? ' autofocus aria-invalid="true"' : ""}${secret ? ` minlength="${kind === "login" ? 1 : MIN_PASSWORD}"` : ` value="${Bun.escapeHTML(f.name === "code" ? "" : (keep[f.name] ?? ""))}"`} spellcheck="false">`
+    const input = `<input id="${id}" name="${f.name}" type="${f.type ?? "text"}"${f.auto ? ` autocomplete="${f.auto}"` : ' autocomplete="off"'}${f.required ? " required" : ""} maxlength="${f.max}"${f.hint ? ` aria-describedby="${id}-h"` : ""}${bad ? ' autofocus aria-invalid="true"' : ""}${secret ? ` minlength="${kind === "login" ? 1 : MIN_PASSWORD}"` : ` value="${Bun.escapeHTML(f.name === "code" ? prefill : (keep[f.name] ?? ""))}"`} spellcheck="false">`
     const box = secret ? `<div class="pw">${input}<button type="button" hidden data-toggle data-show="${say("ui.show")}" data-hide="${say("ui.hide")}" aria-pressed="false">${say("ui.show")}</button></div>` : input
     const count = secret ? ` data-count data-short="${say("ui.short")}" data-ok="${say("ui.ok")}"` : ""
     return `<div class="f"><label for="${id}">${say(f.label)}</label>${box}${f.hint ? `<small id="${id}-h"${count}>${hintOf(f.hint)}</small>` : ""}</div>`
   }
-  return `<!doctype html><html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${say(`${kind}.title`)} · Zorel</title><style>${PAGE_CSS}</style><body>${BG}<main><form method="post" action="/${kind}" novalidate data-empty="${say("ui.empty")}"${error ? ' class="again"' : ""}>${MARK}<h1>${say(`${kind}.title`)}</h1><p class="lead">${say(`${kind}.lead`)}</p><p class="err" role="alert">${error ? say(`m.${error}`) : ""}</p>${p.fields.map(field).join("")}<button class="go" type="submit">${say(`${kind}.button`)}</button><nav>${p.links.map(([h, k]) => `<a href="${h}">${say(k)}</a>`).join("")}</nav></form></main><script>${PAGE_SCRIPT}</script></body></html>`
+  const title = say(`${kind}.title`)
+  const heading = kind === "join" ? `<h1>${MARK}${title}</h1>` : `${MARK}<h1>${title}</h1>`
+  return `<!doctype html><html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Zorel</title><style>${PAGE_CSS}</style><body>${BG}<main${kind === "join" ? ' class="join"' : ""}><form method="post" action="/${kind}" novalidate data-empty="${say("ui.empty")}"${error ? ' class="again"' : ""}>${heading}<p class="lead">${say(`${kind}.lead`)}</p><p class="err" role="alert">${error ? say(`m.${error}`) : ""}</p>${p.fields.map(field).join("")}<button class="go" type="submit">${say(`${kind}.button`)}</button><nav>${p.links.map(([h, k]) => `<a href="${h}">${say(k)}</a>`).join("")}</nav></form></main><script>${PAGE_SCRIPT}</script></body></html>`
 }
 
 const BG = `<div class="bg" aria-hidden="true"><div class="glow"></div><svg class="l1" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" fill="none" stroke="rgba(255,255,255,.05)"><circle cx="600" cy="360" r="180"/><circle cx="600" cy="360" r="300"/><circle cx="600" cy="360" r="430"/><circle cx="600" cy="360" r="580"/></svg><svg class="l2" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" fill="none" stroke-linecap="round"><g class="spin"><path d="M340 210A300 300 0 0 1 750 100" stroke="rgba(10,132,255,.32)" stroke-width="2.5"/><path d="M444 450A180 180 0 0 1 538 191" stroke="rgba(255,255,255,.12)" stroke-width="2.5"/><path d="M1023 435A430 430 0 0 1 747 764" stroke="rgba(255,255,255,.1)" stroke-width="2.5"/><path d="M55 162A580 580 0 0 1 499 -211" stroke="rgba(10,132,255,.2)" stroke-width="2.5"/></g></svg><svg class="l3" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" fill="rgba(255,255,255,.28)"><g class="spin"><circle cx="340" cy="210" r="4" fill="rgba(10,132,255,.7)"/><circle cx="750" cy="100" r="3"/><circle cx="444" cy="450" r="3"/><circle cx="538" cy="191" r="4"/><circle cx="1023" cy="435" r="3"/><circle cx="747" cy="764" r="4" fill="rgba(10,132,255,.55)"/><circle cx="55" cy="162" r="3"/><circle cx="780" cy="360" r="2.5"/><circle cx="170" cy="360" r="2.5"/><circle cx="600" cy="60" r="2.5"/></g></svg></div>`
@@ -198,8 +218,8 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
   const byPeer = throttle(20)
   const byPerson = throttle(5) // wrong "current password" on a signed-in person's own changes
   const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff", ...extra } })
-  const html = (req: HttpServerRequest.HttpServerRequest, kind: Kind, error?: MessageKey, status = 200, keep?: Record<string, string>) =>
-    HttpServerResponse.text(page(localeOf(req.headers["accept-language"]), kind, error, keep), {
+  const html = (req: HttpServerRequest.HttpServerRequest, kind: Kind, error?: MessageKey, status = 200, keep?: Record<string, string>, prefill?: string) =>
+    HttpServerResponse.text(page(localeOf(req.headers["accept-language"]), kind, error, keep, prefill), {
       status,
       contentType: "text/html; charset=utf-8",
       headers: { "content-security-policy": PAGE_CSP, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-frame-options": "DENY" }
@@ -236,7 +256,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
   }
 
   const LoginPage = HttpRouter.add("GET", "/login", (req) => Effect.succeed(html(req, "login")))
-  const JoinPage = HttpRouter.add("GET", "/join", (req) => Effect.succeed(html(req, "join")))
+  const JoinPage = HttpRouter.add("GET", "/join", (req) => Effect.succeed(html(req, "join", undefined, 200, undefined, new URL(req.url, "http://x").searchParams.get("code")?.slice(0, 32) ?? "")))
   const ResetPage = HttpRouter.add("GET", "/reset", (req) => Effect.succeed(html(req, "reset")))
 
   // E-mail and password. A wrong password and an unknown e-mail answer and take the same; failures and locks are
@@ -284,7 +304,7 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         const refuse = (key: MessageKey, status = 400) => html(req, "join", key, status, keep)
         if (byPeer.locked(pk)) return refuse("locked", 429)
         const peeked = code ? peekCode(a.db, code) : undefined
-        if (!code || !peeked?.role) return (byPeer.fail(pk), refuse("code_invalid", 401))
+        if (!code || !peeked?.role) return (byPeer.fail(pk), refuse(code ? codeFailure(a.db, code) : "code_invalid", 401))
         if (!name) return refuse("name_needed")
         if (!email) return refuse("bad_email")
         if (peeked.email && peeked.email !== email) return refuse("wrong_address") // not spent
