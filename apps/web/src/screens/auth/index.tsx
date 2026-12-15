@@ -2,6 +2,7 @@
 // the app's router and without a session (served by the engine's page fallback at /login, /join and /reset).
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
+import { Link } from "react-aria-components"
 import { Button, buttonStyles, cx, Field } from "@zorel/ui"
 import { BrandMark } from "../../shell/brand-mark"
 import { send } from "./api"
@@ -99,9 +100,9 @@ export function AuthScreen({ kind }: { kind: Kind }) {
             )}
             <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
               {form.links.map((l) => (
-                <a key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : buttonStyles({ variant: "link" })}>
+                <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : buttonStyles({ variant: "link" })}>
                   {t(l.text)}
-                </a>
+                </Link>
               ))}
             </nav>
           </div>
