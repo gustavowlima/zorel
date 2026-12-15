@@ -266,6 +266,7 @@ export function ArtifactsHome() {
       return (
         <EmptyState
           scene="artifacts"
+          className="my-auto"
           title={title}
           hint={hint}
           action={first && <div className="flex items-center gap-2">{newMenuNode("secondary")}<Button variant="ghost" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button></div>}
