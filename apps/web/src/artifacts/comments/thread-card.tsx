@@ -43,6 +43,9 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Comment | null>(null)
   const [replying, setReplying] = useState(false)
+  const [failed, setFailed] = useState(false)
+  /** A change to the thread; when it fails the card says so (it never fails silently). */
+  const attempt = (run: Promise<unknown>) => run.then(() => setFailed(false), () => setFailed(true))
   const ui = anchorUi(thread.anchor.kind)
   const orphan = host.isOrphan(thread)
   const quote = ui?.quote(thread.anchor, host.editor())
@@ -53,9 +56,10 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
   const active = host.active === thread.id
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the click only marks the card active; the buttons inside are the keyboard path.
     <article
       id={`cm-thread-${thread.id}`}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the card is the unit a keyboard user moves between; Enter or focus marks it active.
+      tabIndex={0}
       className="group/thread flex flex-col gap-2 rounded-block border border-border bg-field p-3 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"
       data-status={thread.status}
       data-active={active || undefined}
@@ -63,7 +67,10 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
       data-pending={pending || undefined}
       aria-label={quote ? `${ui?.label() ?? ""} ${quote}` : ui?.label()}
       onClick={() => host.setActive(thread.id)}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) host.setActive(thread.id) }}
+      onFocus={(e) => { if (e.target === e.currentTarget) host.setActive(thread.id) }}
     >
+      {thread.status === "resolved" && <span className="sr-only">{m("resolvedBy")}</span>}
       {orphan ? (
         <div className="flex flex-col gap-1.5">
           <span className="self-start rounded-tag bg-warning-soft px-2 text-label leading-label text-warning">{m("orphaned")}</span>
@@ -88,6 +95,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
             <div className="flex min-h-(--control-h-sm) items-center gap-2">
               <Author comment={comment} host={host} find={find} />
               <time className="flex-none text-label text-fg-dim" dateTime={new Date(comment.createdAt).toISOString()}>{formatAge(comment.createdAt)}</time>
+              {host.snapshot.pending.has(comment.id) && <span className="flex-none text-label text-fg-dim">{m("sending")}</span>}
               {comment.editedAt !== undefined && <span className="flex-none text-label text-fg-dim">{m("edited")}</span>}
               {isMine(comment) && host.canComment && editing !== comment.id && (
                 <span className="ml-auto opacity-0 transition-opacity duration-(--dur-fast) ease-out group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
@@ -121,16 +129,17 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
       <div className="flex items-center gap-1 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
         {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
         <span className="flex-1" />
-        {ui && (orphan
+        {ui && (!quote || orphan) && (orphan
           ? <span title={m("goToGone")}><IconButton icon={Locate} label={m("goToGone")} isDisabled /></span> // disabled: the target is gone, the title says why
           : <Tooltip text={m("goTo")}><IconButton icon={Locate} label={m("goTo")} onPress={() => host.goTo(thread)} /></Tooltip>)}
         {mayResolve && (
-          <Button variant="ghost" size="sm" onPress={() => void (thread.status === "open" ? host.store.resolve(thread.id) : host.store.reopen(thread.id)).catch(() => undefined)}>
+          <Button variant="ghost" size="sm" onPress={() => void attempt(thread.status === "open" ? host.store.resolve(thread.id) : host.store.reopen(thread.id))}>
             {thread.status === "open" ? <Check size={16} aria-hidden /> : <RotateLeft size={16} aria-hidden />}
             {thread.status === "open" ? m("resolve") : m("reopen")}
           </Button>
         )}
       </div>
+      {failed && <p className="m-0 text-label leading-label text-danger" role="alert">{m("failedAction")}</p>}
       {replying && (
         <Composer
           placeholder={m("replyPlaceholder")}
@@ -154,7 +163,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
         onConfirm={() => {
           const target = deleting
           setDeleting(null)
-          if (target) void host.store.remove(thread.id, target.id).catch(() => undefined)
+          if (target) void attempt(host.store.remove(thread.id, target.id))
         }}
       />
     </article>

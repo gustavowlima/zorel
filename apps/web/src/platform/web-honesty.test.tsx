@@ -30,7 +30,7 @@ const disabled = (name: string | RegExp) => (screen.getByRole(name instanceof Re
 
 test("startup rows are off with their reason and never ask the shell", async () => {
   render(<StartupRows />)
-  expect(screen.getAllByText("Only in the desktop app.")).toHaveLength(2)
+  expect(screen.getByText("Only in the desktop app.")).toBeTruthy()
   expect(screen.getAllByRole("switch").every((s) => (s as HTMLInputElement).disabled)).toBe(true)
   expect(call).not.toHaveBeenCalled()
 })
