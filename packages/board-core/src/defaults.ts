@@ -49,7 +49,7 @@ export const STROKE_WIDTH: Readonly<Record<ElementType, Record<StrokeWidth, numb
 }
 
 /** Font size tokens in px (`auto` shrinks to fit, so it has no entry). */
-export const FONT_PX = { s: 14, m: 18, l: 28, xl: 44 } as const
+export const FONT_PX = { s: 13, m: 16, l: 26, xl: 40 } as const
 /** Bounds of an exact text size (`fontPx`) and the presets the size control offers. */
 export const FONT_PX_MIN = 8
 export const FONT_PX_MAX = 200
