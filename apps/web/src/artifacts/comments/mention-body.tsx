@@ -1,7 +1,10 @@
 // A comment's body with its mention tokens (`@[person:ID]`) drawn as chips. The token carries the id; the chip shows the name
 // the lookup gives, so a renamed person reads right and a person this computer cannot name reads as "Person".
 import { MENTION_TOKEN } from "@zorel/comment-core"
+import { artifactBytesPath } from "@zorel/client"
 import type { Who } from "../shell/use-who"
+import { AttachedPicture } from "./attached-picture"
+import { IMAGE_LINE } from "./image-token"
 
 export type Segment = { readonly text: string } | { readonly mention: { readonly kind: "person" | "agent"; readonly id: string } }
 
@@ -19,6 +22,18 @@ export function segments(body: string): Segment[] {
 }
 
 export function MentionBody({ body, find }: { body: string; find: (kind: "person" | "agent", id: string) => Who }) {
+  // The pictures ride as trailing `!img:` lines; the rest is the text.
+  const lines = body.split("\n")
+  const pictures = lines.flatMap((line) => IMAGE_LINE.exec(line)?.[1] ?? [])
+  if (pictures.length > 0) {
+    const text = lines.filter((line) => !IMAGE_LINE.test(line)).join("\n").trim()
+    return (
+      <div className="flex flex-col gap-2">
+        {text && <MentionBody body={text} find={find} />}
+        {pictures.map((id) => <AttachedPicture key={id} id={id} />)}
+      </div>
+    )
+  }
   return (
     <p className="m-0 pl-8 text-body leading-body wrap-anywhere whitespace-pre-wrap">
       {segments(body).map((part, i) =>

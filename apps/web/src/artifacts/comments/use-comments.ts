@@ -81,9 +81,18 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
   const [draftAt, setDraftAt] = useState<{ x: number; y: number } | null>(null)
   const lastPress = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
-    const note = (e: PointerEvent) => { lastPress.current = { x: e.clientX, y: e.clientY } }
+    // Where the person last pressed or right-clicked on the content: a press inside a menu (the "Comment" row) does not count, so the
+    // box opens where the menu was asked for.
+    const note = (e: PointerEvent | MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest("[role=menu],[role=menuitem],[role=dialog]")) return
+      lastPress.current = { x: e.clientX, y: e.clientY }
+    }
     window.addEventListener("pointerdown", note, true)
-    return () => window.removeEventListener("pointerdown", note, true)
+    window.addEventListener("contextmenu", note, true)
+    return () => {
+      window.removeEventListener("pointerdown", note, true)
+      window.removeEventListener("contextmenu", note, true)
+    }
   }, [])
   const [frozen, setFrozen] = useState(false)
   const [moved, setMoved] = useState(0)
