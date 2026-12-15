@@ -59,6 +59,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
   const [form, setForm] = useState<{ fields: Fields; sources: Sources }>({ fields: blankFields(""), sources: emptySources() })
   const [request, setRequest] = useState("")
   const [filled, setFilled] = useState<ReadonlySet<FieldKey>>(new Set())
+  // The fields are still easing in one after the other: the form stays quiet and Create stays off until the last one lands.
+  const [filling, setFilling] = useState(false)
   const [addToPlace, setAddToPlace] = useState(place !== null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -81,14 +83,16 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
     const gap = reducedMotion() ? 0 : FILL_GAP
     clearTimers()
     setFilled(new Set())
+    setFilling(keys.length > 0)
     keys.forEach((key, i) => {
       timers.current.push(setTimeout(() => {
         setForm((state) => applyOne(state, key, reply))
         setFilled((now) => new Set(now).add(key))
+        if (i === keys.length - 1) setFilling(false)
       }, i * gap))
     })
   })
-  const drafting = draft.phase === "drafting"
+  const drafting = draft.phase === "drafting" || filling
 
   const edit = <K extends FieldKey>(key: K, value: Fields[K]) => setForm((s) => ({ fields: { ...s.fields, [key]: value }, sources: { ...s.sources, [key]: "mine" } }))
   const fill = () => {
@@ -97,7 +101,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
     setFilled(new Set())
     draft.run({ request: text, model: form.fields.model || fallbackModel, projectId: place?.kind === "project" ? place.id : null, locked: lockedOf(form.fields, form.sources) })
   }
-  const stop = () => (clearTimers(), draft.stop())
+  const stop = () => (clearTimers(), setFilling(false), draft.stop())
 
   const openTemplate = (view: TemplateView) => {
     setForm({ fields: fieldsOfTemplate(view.tpl, fallbackModel, (key) => t(key as "newAgent.title")), sources: emptySources() })
@@ -205,7 +209,7 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                           {drafting ? (
                             <Button size="sm" variant="secondary" onPress={stop}>{t("newAgent.stop")}</Button>
                           ) : (
-                            <Button size="sm" variant="secondary" isDisabled={request.trim() === ""} onPress={fill}>{draft.drafted ? t("newAgent.redo") : t("newAgent.fill")}</Button>
+                            <Button size="sm" variant={draft.drafted || ready ? "secondary" : "primary"} isDisabled={request.trim() === ""} onPress={fill}>{draft.drafted ? t("newAgent.redo") : t("newAgent.fill")}</Button>
                           )}
                         </div>
                       </Panel>
@@ -221,6 +225,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
                 )}
                 <AgentForm
                   fields={form.fields}
+                  folded={step.kind === "scratch"}
+                  busy={drafting}
                   {...(step.kind === "scratch" ? { sources: form.sources } : {})}
                   onEdit={edit}
                   pending={(key) => drafting && form.sources[key] !== "mine"}
@@ -238,7 +244,8 @@ export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place
             <Foot>
               <Button variant="ghost" onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
               <Foot.Spacer />
-              <Button variant="primary" isDisabled={!ready} onPress={() => void create()}>
+              {!ready && !creating && !drafting && <span id="na-needs" className="text-small text-fg-dim">{t("newAgent.createNeeds")}</span>}
+              <Button variant="primary" isDisabled={!ready} aria-describedby={ready ? undefined : "na-needs"} onPress={() => void create()}>
                 {creating ? t("newAgent.creating") : name ? t("newAgent.createNamed", { name }) : t("newAgent.create")}
               </Button>
             </Foot>

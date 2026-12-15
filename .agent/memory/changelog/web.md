@@ -117,3 +117,4 @@
 2026-12-15 | Docs: pasting or dropping a picture uploads it as an artifact the document owns and inserts it at the caret/drop point (paste-image.ts) | user
 2026-12-15 | Doc pictures can be resized by dragging a corner handle (width kept in the node)
 2026-12-15 | New agent modal: stays mounted so its exit plays, no Back in the header (no title shift), step fade, search + Import + primary 'Do zero' on one row, category chips on their own scrollable row, neutral template faces, 2 tags + N, no Cancel/footer on browse | user critique
+2026-12-15 | New agent Do zero step: fields keep quiet and Create stays off until the last drafted field lands, reason shown beside the disabled Create, model/access/uses fold under Advanced, neutral untitled identity, Fill is the one solid button until the form is valid, group labels and aria-busy | user critique

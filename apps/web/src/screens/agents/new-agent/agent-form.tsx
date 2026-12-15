@@ -2,9 +2,9 @@
 // (folded), model and reasoning, access (never full here), what it will use, and where it works (spec 041). Each field may
 // say where its value came from: "From the draft" or "Yours" (Do zero only).
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, Collapse, Select, StepSlider, Switch } from "@zorel/ui"
+import { AgentFace, Button, Collapse, cx, Select, StepSlider, Switch } from "@zorel/ui"
 import { ChevronDown } from "@zorel/icons"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useId, useState } from "react"
 import { ModelPicker } from "../../chat/model-picker"
 import { EFFORTS, takesEffort } from "../../chat/model-picker/rules"
 import type { Effort } from "../types.ts"
@@ -35,6 +35,10 @@ export interface AgentFormProps {
   connectors: readonly Connector[]
   onConnect: () => void
   place: { name: string } | null
+  /** Do zero: model, access and uses fold under "Advanced" (a template shows them all). */
+  folded?: boolean
+  /** A draft is running or its fields are still landing. */
+  busy?: boolean
   addToPlace: boolean
   onAddToPlace: (on: boolean) => void
 }
@@ -42,6 +46,8 @@ export interface AgentFormProps {
 export function AgentForm(props: AgentFormProps) {
   const { fields, sources, onEdit, pending, filled } = props
   const [open, setOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const usesId = useId()
   /** One field's frame: the source label on the right of its label, the quiet and ease-in states. */
   const slot = (key: FieldKey, body: ReactNode, wide = true) => {
     const source = sources?.[key]
@@ -67,30 +73,8 @@ export function AgentForm(props: AgentFormProps) {
   const lines = fields.instructions === "" ? 0 : fields.instructions.split("\n").length
   const choice = { model: fields.model, accountId: null, effort: fields.effort, pinned: true }
   const name = fields.name.trim()
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <AgentFace name={name || "?"} size={44} />
-        <div>
-          <strong className="text-title leading-title">{name || t("newAgent.create")}</strong>
-          <p className="mt-0.5 mb-0 text-body-sm text-fg-secondary">{props.subtitle}</p>
-        </div>
-      </div>
-      {text("name", t("newAgent.form.name"))}
-      {text("title", t("newAgent.form.title"))}
-      {text("description", t("newAgent.form.description"), true)}
-      {slot(
-        "instructions",
-        <Panel>
-          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <span>{t("newAgent.form.instructions")}</span>
-            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{t("newAgent.form.lines", { count: lines })}<ChevronDown size={16} aria-hidden data-open={open || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast) ease-out motion-reduce:transition-none" /></span>
-          </button>
-          <Collapse open={open}>
-            <textarea className="zr-input zr-textarea mx-3 mb-3 w-[calc(100%-var(--spacing)*6)] resize-none! font-[family-name:inherit]" aria-label={t("newAgent.form.instructions")} rows={9} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
-          </Collapse>
-        </Panel>
-      )}
+  const advanced = (
+    <>
       <div className="flex items-start gap-4 max-[720px]:flex-col">
         {slot(
           "model",
@@ -135,8 +119,8 @@ export function AgentForm(props: AgentFormProps) {
         </div>
       )}
       <FormField>
-        <span className="zr-field-label">{t("newAgent.form.uses")}</span>
-        <Panel className="flex flex-col">
+        <span id={usesId} className="zr-field-label">{t("newAgent.form.uses")}</span>
+        <Panel role="group" aria-labelledby={usesId} className="flex flex-col">
           <UseRow data-filled={filled("web") || undefined}>
             <Switch isSelected={fields.web} onChange={(on) => onEdit("web", on)}>{t("newAgent.form.web")}</Switch>
           </UseRow>
@@ -158,6 +142,43 @@ export function AgentForm(props: AgentFormProps) {
           ))}
         </Panel>
       </FormField>
+    </>
+  )
+  return (
+    <div className="flex flex-col gap-4" aria-busy={props.busy || undefined}>
+      <div className="flex items-center gap-3">
+        <AgentFace name={name || "?"} size={44} {...(name ? {} : { color: "var(--color-text-dim)" })} />
+        <div>
+          <strong className={cx("text-title leading-title", !name && "text-fg-dim")}>{name || t("newAgent.untitled")}</strong>
+          <p className="mt-0.5 mb-0 text-body-sm text-fg-secondary">{props.subtitle}</p>
+        </div>
+      </div>
+      {text("name", t("newAgent.form.name"))}
+      {text("title", t("newAgent.form.title"))}
+      {text("description", t("newAgent.form.description"), true)}
+      {slot(
+        "instructions",
+        <Panel>
+          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <span>{t("newAgent.form.instructions")}</span>
+            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{t("newAgent.form.lines", { count: lines })}<ChevronDown size={16} aria-hidden data-open={open || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast) ease-out motion-reduce:transition-none" /></span>
+          </button>
+          <Collapse open={open}>
+            <textarea className="zr-input zr-textarea mx-3 mb-3 w-[calc(100%-var(--spacing)*6)] resize-none! font-[family-name:inherit]" aria-label={t("newAgent.form.instructions")} rows={9} value={fields.instructions} onChange={(e) => onEdit("instructions", e.target.value)} />
+          </Collapse>
+        </Panel>
+      )}
+      {props.folded ? (
+        <Panel>
+          <button type="button" className="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent px-4 py-3 font-[family-name:inherit] text-fg" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
+            <span>{t("newAgent.form.advanced")}</span>
+            <span className="inline-flex items-center gap-1.5 text-small text-fg-dim">{fields.model} · {t(fields.access === "ask" ? "newAgent.form.accessAsk" : "newAgent.form.accessWorkspace")}<ChevronDown size={16} aria-hidden data-open={advancedOpen || undefined} className="data-[open]:rotate-180 transition-transform duration-(--dur-fast)" /></span>
+          </button>
+          <Collapse open={advancedOpen}>
+            <div className={cx("flex flex-col gap-4 px-4 pb-4", WIDE)}>{advanced}</div>
+          </Collapse>
+        </Panel>
+      ) : advanced}
       <FormField>
         <span className="zr-field-label">{t("newAgent.where.title")}</span>
         {props.place ? (
