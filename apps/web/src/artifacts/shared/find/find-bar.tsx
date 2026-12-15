@@ -1,10 +1,11 @@
 // The find bar of an editor: a field, the counter, previous and next, match case and, when the person may edit, replace.
 // It only draws and reports; the editor owns the query and does the matching (match.ts) and the highlighting. Enter and
 // Shift+Enter step, Escape closes. The search button for a dock is `FindButton`.
-import { Button, IconButton, SearchField, ToolButton } from "@zorel/ui"
+import { Button, cx, IconButton, SearchField, ToolButton } from "@zorel/ui"
 import { ChevronDown, ChevronUp, Close, Search } from "@zorel/icons"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
+import { useFindInHeader } from "./find-slot"
 import { Dock } from "../dock"
 import { m } from "./messages"
 import "./find.css"
@@ -29,6 +30,8 @@ export interface FindBarProps {
 }
 
 export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onStep, onClose, replace }: FindBarProps) {
+  // In the artifact's header the bar is flat and one row; its replace row drops down as a card below it.
+  const inHeader = useFindInHeader()
   const [replacing, setReplacing] = useState(false)
   const [text, setText] = useState("")
   const input = useRef<HTMLInputElement>(null)
@@ -40,7 +43,7 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
   }
   const counter = query === "" ? "" : total === 0 ? m("none") : m("count", { at: at + 1, total })
   return (
-    <search className="flex w-[min(--spacing(105),calc(100%_-_--spacing(8)))] flex-none flex-col gap-1 rounded-menu border border-border-strong bg-float p-1 shadow-float" aria-label={m("find")}>
+    <search className={cx("flex flex-none flex-col gap-1", inHeader ? "relative w-[min(--spacing(95),40vw)]" : "w-[min(--spacing(105),calc(100%_-_--spacing(8)))] rounded-menu border border-border-strong bg-float p-1 shadow-float")} aria-label={m("find")}>
       <div className={ROW}>
         {replace && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
         <SearchField
@@ -61,7 +64,7 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
         <IconButton icon={Close} label={m("close")} onPress={onClose} />
       </div>
       {replace && replacing && (
-        <div className={ROW}>
+        <div className={cx(ROW, inHeader && "absolute top-full right-0 z-30 mt-1 w-full rounded-menu border border-border-strong bg-float p-1 shadow-float")}>
           <SearchField className={SEARCH} label={m("replaceLabel")} placeholder={m("replacePlaceholder")} size="sm" fill value={text} onChange={setText} onKeyDown={onKeyDown} />
           <Button size="sm" className={ACTION} isDisabled={total === 0} onPress={() => replace.onOne(text)}>{m("replaceOne")}</Button>
           <Button size="sm" className={ACTION} isDisabled={total === 0} onPress={() => replace.onAll(text)}>{m("replaceAll")}</Button>

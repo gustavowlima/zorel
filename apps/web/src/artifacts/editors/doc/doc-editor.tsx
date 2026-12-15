@@ -45,6 +45,7 @@ import { usePages } from "./pages/use-pages"
 import { BlockHandles } from "./blocks"
 import { DocDock } from "./dock"
 import { DocFind, findState, replaceCurrent, replaceEvery, setFind, stepFind } from "./find"
+import { FindPlace } from "../../shared/find/find-slot"
 import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
 import { type Panel, PanelForms, safeHref } from "./panels"
 import type { EditorProps } from "../../shell/types"
@@ -259,7 +260,7 @@ export function DocEditor(props: EditorProps) {
     <div ref={setRoot} className="mem-editor doc-editor" data-artifact={artifact.id} data-wide={wide || undefined}>
       <div className="relative flex min-w-0 flex-1 flex-col overflow-auto" ref={setScroller}>
         {finding && (
-          <div className="find-slot">
+          <FindPlace>
             <FindBar
               query={findQuery}
               onQuery={(q) => (setFindQuery(q), setFind(editor, q, matchCase))}
@@ -271,7 +272,7 @@ export function DocEditor(props: EditorProps) {
               onClose={closeFind}
               replace={editable ? { onOne: (text) => replaceCurrent(editor, text), onAll: (text) => replaceEvery(editor, text) } : undefined}
             />
-          </div>
+          </FindPlace>
         )}
         {editable && panel && panel !== "embed" && panel !== "link" && (
           <div className="doc-panel flex border-b border-border px-(--page-pad) py-2">

@@ -20,6 +20,7 @@ import { agentAvatarMenu } from "./menus"
 import { m } from "./messages"
 import type { ArtifactFacts, EditorFocus } from "./types"
 import { ShareDialog } from "./share-dialog"
+import { FindSlotContext } from "../shared/find/find-slot"
 import { ShellHeader } from "./shell-header"
 import { useWho } from "./use-who"
 import { viewerName } from "./use-source"
@@ -49,6 +50,8 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   const versions = useResource(() => engine.artifacts.versions(artifact.id), ["artifacts"])
   const share = useResource(() => engine.artifacts.share(artifact.id), ["artifacts"])
   const [history, setHistory] = useState(false)
+  /** The header's place for an editor's find bar. */
+  const [findSlot, setFindSlot] = useState<HTMLElement | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const [sharing, setSharing] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -101,8 +104,10 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
   // `ash` is the hook of artifact-shell.css (the side panels overlay in `panel` mode).
 
   return (
+    <FindSlotContext.Provider value={findSlot}>
     <section className="ash group/ash flex h-full min-h-0 min-w-0 flex-col" data-mode={mode} aria-label={artifact.title}>
       <ShellHeader
+        findRef={setFindSlot}
         artifact={artifact}
         mode={mode}
         participants={participants}
@@ -153,6 +158,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         />
       )}
     </section>
+    </FindSlotContext.Provider>
   )
 }
 
