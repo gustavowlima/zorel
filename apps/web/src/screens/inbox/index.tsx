@@ -80,7 +80,7 @@ export default function Inbox() {
 
   const empty = waiting.length + yours.length === 0 && past.length === 0
   return (
-    <Page className="gap-3" aria-label={t("notifications.title")}>
+    <Page className="min-h-full gap-3" aria-label={t("notifications.title")}>
       <TopBar title={t("notifications.title")}>
         <Segmented
           label={t("notifications.title")}
@@ -97,7 +97,7 @@ export default function Inbox() {
       {problem && <Note tone="danger">{problem}</Note>}
       {!shell.loaded && !shell.failed && <Skeleton rows={4} label={t("common.loading")} />}
       {shell.loaded && empty && (
-        <EmptyState scene="inbox" title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
+        <EmptyState className="my-auto" scene="inbox" title={t("inbox.empty")} hint={t("inbox.emptyDesc")} />
       )}
       {waiting.length + yours.length > 0 && (
         <>

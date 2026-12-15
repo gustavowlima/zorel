@@ -3,7 +3,8 @@
 // the top bar; the toolbar has two filters (working now, waiting on you). A row opens the agent's page; on hover Watch takes you to the chat
 // it works in, and ⋯ archives, restores, exports or deletes it (never the last one: every chat needs an agent).
 import { t } from "@zorel/i18n"
-import { EmptyState, Page, SearchField, Segmented, cx } from "@zorel/ui"
+import { Button, EmptyState, FilterChip, Page, SearchField, Segmented } from "@zorel/ui"
+import { Plus } from "@zorel/icons"
 import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -20,9 +21,6 @@ import { Confirm, ErrorText, Lead, refusal } from "./ui.tsx"
 import { Loaded } from "../../components/loaded"
 import { TopBar } from "../../shell/top-bar"
 
-/** A filter on the table: a pill that is pressed while on. */
-const FILTER = cx("inline-flex h-(--control-h) flex-none cursor-default items-center gap-2 rounded-control border border-border bg-transparent px-3.5 text-body-sm whitespace-nowrap text-fg-secondary", "transition-colors duration-(--dur-fast) ease-out hover:border-border-strong aria-pressed:border-select-line aria-pressed:bg-select aria-pressed:text-fg")
-
 type Tab = "agents" | "teams" | "archived"
 type Filter = "working" | "waiting"
 
@@ -37,6 +35,8 @@ export function AgentsList() {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter | null>(null)
   const [deleting, setDeleting] = useState<Agent | null>(null)
+  const isTeams = params.get("tab") === "teams"
+  const [newTeam, setNewTeam] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const models = catalog.state.kind === "ready" ? catalog.state.data.models : []
 
@@ -53,8 +53,10 @@ export function AgentsList() {
   return (
     <Page className="@container gap-2.5!">
       <TopBar title={t("agents.title")}>
-        {params.get("tab") !== "teams" && <SearchField size="sm" label={t("agents.search")} value={query} onChange={setQuery} />}
-        <NewAgentMenu project={null} style="primary" />
+        {!isTeams && <SearchField label={t("agents.search")} value={query} onChange={setQuery} />}
+        {isTeams ? (
+          <Button variant="primary" onPress={() => setNewTeam(true)}><Plus size={16} aria-hidden />{t("teams.new")}</Button>
+        ) : <NewAgentMenu project={null} style="primary" />}
       </TopBar>
       {error && <ErrorText role="alert">{error}</ErrorText>}
       <Loaded resource={agents.state} reload={agents.reload}>
@@ -74,6 +76,7 @@ export function AgentsList() {
           const state = (a: Agent) => statusOf(a, statuses)?.state
           const passes = (a: Agent) => matchesQuery(a, q) && (filter === null || state(a) === (filter === "working" ? "running" : "waiting"))
           const count = (f: Filter) => team.filter((a) => state(a) === (f === "working" ? "running" : "waiting")).length
+          const filters = (["working", "waiting"] as const).map((id) => ({ id, total: count(id) })).filter(({ id, total }) => total > 0 || filter === id)
           const only = team.length === 1
           const chatList = chats.state.kind === "ready" ? chats.state.data : []
           const channels = chatList.filter((c) => c.parentId === null && c.projectId === null)
@@ -106,25 +109,23 @@ export function AgentsList() {
                     ...(archived.length > 0 ? [{ id: "archived", label: t("agents.archived"), count: archived.length }] : [])
                   ]}
                 />
-                {tab === "agents" && (
-                  <div className="ml-auto flex items-center gap-2">
-                    {(["working", "waiting"] as const).map((f) => (
-                      <button key={f} type="button" className={FILTER} aria-pressed={filter === f} onClick={() => setFilter(filter === f ? null : f)}>
-                        {f === "working" ? t("agents.workingNow") : t("agents.waitingYou")}
-                        <span className="text-label text-fg-dim tabular-nums">{count(f)}</span>
-                      </button>
+                {tab === "agents" && filters.length > 0 && (
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
+                    {filters.map(({ id, total }) => (
+                      <FilterChip key={id} label={id === "working" ? t("agents.workingNow") : t("agents.waitingYou")}
+                        count={total} selected={filter === id} onPress={() => setFilter(filter === id ? null : id)} />
                     ))}
                   </div>
                 )}
               </div>
               {tab === "agents" && (
                 team.length === 0 ? (
-                  <div id="agents-empty"><EmptyState scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} action={<NewAgentMenu project={null} style="primary" />} /></div>
+                  <div id="agents-empty"><EmptyState scene="agents" title={t("agents.empty")} hint={t("agents.emptyHint")} /></div>
                 ) : listed.length === 0 ? (
                   <Lead>{filter ? t(filter === "working" ? "agents.noWork" : "agents.noWaiting") : t("agents.noMatch")}</Lead>
                 ) : table(listed.map(row))
               )}
-              {tab === "teams" && <TeamsSection teams={teamList} agents={all} projects={projectList} onChanged={teams.reload} />}
+              {tab === "teams" && <TeamsSection teams={teamList} agents={all} projects={projectList} onChanged={teams.reload} newTeam={newTeam} onNewTeamClose={() => setNewTeam(false)} />}
               {tab === "archived" && (
                 <>
                   <Lead>{t("agents.archivedHint")}</Lead>

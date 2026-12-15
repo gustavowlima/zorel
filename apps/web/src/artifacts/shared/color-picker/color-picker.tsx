@@ -252,8 +252,8 @@ function Custom({ always }: { always?: boolean }) {
   if (!c.customOpen && !always) return null
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <input ref={native} type="color" className="size-8 cursor-pointer rounded-inset border-0 bg-transparent p-0" aria-label={c.labels.custom} value={parseTyped(text) ?? current} onChange={(e) => setText(e.target.value)} />
-      <input className="h-8 w-24 rounded-inset border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-accent data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text}
+      <input ref={native} type="color" className="size-(--control-h-sm) cursor-pointer rounded-item border-0 bg-transparent p-0" aria-label={c.labels.custom} value={parseTyped(text) ?? current} onChange={(e) => setText(e.target.value)} />
+      <input className="h-(--control-h-sm) w-24 rounded-item border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-accent data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text}
         // biome-ignore lint/a11y/noAutofocus: the hex field appears when the person opens Custom, so typing starts there.
         autoFocus
         onChange={(e) => { setText(e.target.value); setBad(false) }}

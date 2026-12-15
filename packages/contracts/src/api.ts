@@ -4,7 +4,7 @@ import { ArtifactFoldersGroup } from "./artifact-folders.ts"
 import { ArtifactsGroup } from "./artifacts.ts"
 import { FlowGraph, TriggerConfig } from "./flow.ts"
 import { AccountPatch, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
-import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
+import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ImproveInstructionsInput, ImproveInstructionsOutput, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
 import { LIMITS } from "./limits.ts"
 import { FindQuery, FindResult, FolderListing, GitBranch, GitCommitFile, GitDraft, GitFailed, GitStatus, GitText, PreviewFailed, PreviewRequest, Trace, TurnDiff, UndoConflict, WorkspaceBundle, WorkspaceBundleSummary, WorkspaceFile, WorkspaceInvalid } from "./workspace.ts"
 
@@ -147,6 +147,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.delete("removeTeam", "/api/teams/:id", { params: idParam }))
       .add(HttpApiEndpoint.delete("remove", "/api/agents/:id", { params: idParam, error: [LastAgent, HttpApiError.Forbidden] }))
       // Spec 042: a stateless draft of new agents from the person's words (nothing is saved; see DraftAgentInput).
+      .add(HttpApiEndpoint.post("improveInstructions", "/api/agents/improve-instructions", { payload: ImproveInstructionsInput, success: ImproveInstructionsOutput, error: DraftFailed }))
       .add(HttpApiEndpoint.post("draft", "/api/agents/draft", { payload: DraftAgentInput, success: DraftAgentOutput, error: [HttpApiError.NotFound, DraftFailed] }))
       // A chat with Zorel's Installer (spec 017): Zorel on another computer over SSH, each command approved.
       .add(HttpApiEndpoint.post("installer", "/api/installer", { payload: Schema.Struct({ model: ModelId }), success: Chat }))

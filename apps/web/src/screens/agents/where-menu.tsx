@@ -66,7 +66,7 @@ export function WhereMenu({ agent, places, channels, projects, onFailed }: {
     <Menu
       trigger={
         <AriaButton className={WHERE} aria-label={`${t("agents.whereLabel", { name: agent.name })}: ${placesText(places)}`}>
-          <span className="truncate">{placesText(places)}</span>
+          <span className="line-clamp-2 text-left leading-body wrap-anywhere">{placesText(places)}</span>
           <ChevronDown size={16} className="flex-none text-fg-muted" aria-hidden />
         </AriaButton>
       }

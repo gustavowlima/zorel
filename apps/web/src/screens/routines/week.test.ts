@@ -29,7 +29,9 @@ describe("week rules", () => {
     expect(landing(2, 540, 1.4, 25)).toEqual([3, 570])
     expect(landing(0, 540, 0, 7.5)).toEqual([0, 555])
     expect(landing(6, 0, 3, 0)).toEqual([6, 0])
-    expect(landing(0, 1380, 0, 400)).toEqual([0, 1380])
+    expect(landing(0, 1380, 0, 45)).toEqual([0, 1425])
+    expect(landing(0, 1380, 0, 400)).toEqual([0, 1439])
+    expect(landing(0, 1439, 1, 0)).toEqual([1, 1439])
     expect(landing(1, 60, -4, -400)).toEqual([0, 0])
   })
 
@@ -59,8 +61,14 @@ describe("week rules", () => {
     expect(oncePassed("2026-12-31", "23:59", new Date(2026, 11, 31, 15, 30).getTime())).toBe(false)
   })
 
-  test("blocks that overlap cascade into the first free lane", () => {
-    expect(lanes([[0, 60], [30, 90], [60, 120], [200, 260]])).toEqual([0, 1, 0, 0])
+  test("overlap groups share their widest lane count and reuse lanes when a block ends", () => {
+    expect(lanes([[60, 120], [0, 60], [30, 90], [30, 50], [120, 180]])).toEqual([
+      { lane: 0, laneCount: 3 },
+      { lane: 0, laneCount: 3 },
+      { lane: 1, laneCount: 3 },
+      { lane: 2, laneCount: 3 },
+      { lane: 0, laneCount: 1 }
+    ])
     expect(lanes([])).toEqual([])
   })
 })

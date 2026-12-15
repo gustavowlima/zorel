@@ -16,6 +16,7 @@ export interface Fields {
   access: Access
   web: boolean
   browser: boolean
+  grants?: Record<string, "none" | "read" | "write">
 }
 export type Sources = Record<FieldKey, Source>
 
@@ -37,7 +38,9 @@ export const fieldsOfDraft = (d: DraftedAgent): Fields => ({
   effort: d.effort,
   access: d.access === "ask" ? "ask" : "workspace",
   web: d.permissions.web,
-  browser: d.permissions.browser
+  browser: d.permissions.browser,
+  // A suggestion may narrow access. Writing to a connector requires an explicit choice in the editor.
+  grants: Object.fromEntries(Object.entries(d.permissions.grants).map(([id, level]) => [id, level === "none" ? "none" : "read"]))
 })
 
 /** The fields a reply may change: every one the person has not made theirs, and that differs. */
@@ -89,7 +92,7 @@ export function createPayload(f: Fields, extra: { knowledge?: "read" | "write"; 
     model: f.model,
     effort: f.effort,
     access: f.access,
-    permissions: { web: f.web, browser: f.browser, grants: {}, always: [] },
+    permissions: { web: f.web, browser: f.browser, grants: f.grants ?? {}, always: [] },
     ...(extra.knowledge ? { knowledge: extra.knowledge } : {}),
     ...(extra.memory ? { memory: extra.memory } : {})
   }
@@ -99,6 +102,7 @@ export function createPayload(f: Fields, extra: { knowledge?: "read" | "write"; 
 
 export interface TemplateView {
   tpl: AgentTemplate
+  color: string
   role: string
   line: string
   tags: string[]

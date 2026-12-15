@@ -3,8 +3,8 @@
 // card by card in order (roving tabindex), ↑ from the first card goes back to the search, Enter opens.
 import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateCategory } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, EmptyState, SearchField, Segmented } from "@zorel/ui"
-import { Download, Plus } from "@zorel/icons"
+import { Button, EmptyState, HUES, IconButton, SearchField, Segmented, Select } from "@zorel/ui"
+import { Download } from "@zorel/icons"
 import { type KeyboardEvent, useMemo, useRef, useState } from "react"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
 import { Body, Group } from "./parts.tsx"
@@ -15,8 +15,10 @@ const connectorName = (id: string) => CATALOG.find((c) => c.id === id)?.name ?? 
 
 /** Every template with its role, line and tags in the person's language. */
 export function templateViews(): TemplateView[] {
-  return AGENT_TEMPLATES.map((tpl) => ({
+  // Assign before filtering so search and categories never recolour a template.
+  return AGENT_TEMPLATES.map((tpl, index) => ({
     tpl,
+    color: HUES[index % HUES.length]!,
     role: t(tpl.role as MessageKey),
     line: t(tpl.line as MessageKey),
     tags: [
@@ -60,26 +62,34 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
     if (step < 0 && active === 0) return search.current?.focus()
     focusAt(active + step)
   }
+  const chooseCategory = (id: string) => {
+    onCategory(id as TemplateCategory | "all")
+    setActive(0)
+    if (grid.current) grid.current.scrollTop = 0
+  }
   const chips = [{ id: "all", label: t("newAgent.all") }, ...TEMPLATE_CATEGORIES.map((c) => ({ id: c, label: t(`templates.cat.${c}`) }))]
   let index = -1 // the card's place in keyboard order
   return (
     <>
-      <div className="flex flex-col gap-3 border-b border-border px-6 pb-4">
-        <div className="flex items-center gap-2 max-[720px]:flex-wrap">
+      <div className="flex flex-col gap-3 border-b border-border px-6 pb-4 max-[600px]:px-4">
+        <div className="flex items-center gap-2">
           <SearchField
             label={t("newAgent.search")}
             value={query}
-            onChange={(q) => (onQuery(q), setActive(0))}
+            onChange={(q) => { onQuery(q); setActive(0); if (grid.current) grid.current.scrollTop = 0 }}
             inputRef={search}
             autoFocus
-            className="min-w-40 flex-1 max-[720px]:basis-full"
+            className="min-w-0 flex-1"
             onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), focusAt(0))}
           />
-          <Button variant="ghost" onPress={onImport}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
-          <Button variant="primary" onPress={() => onScratch(query.trim())} data-testid="scratch"><Plus size={16} aria-hidden />{t("newAgent.scratch.title")}</Button>
+          <IconButton className="min-[520px]:hidden" size="md" icon={Download} label={t("newAgent.import")} onPress={onImport} />
+          <Button className="max-[520px]:hidden" variant="ghost" onPress={onImport}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
         </div>
-        <div className="-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [&_.zr-segmented]:flex-none">
-          <Segmented label={t("newAgent.categories")} value={category} onChange={(id) => (onCategory(id as TemplateCategory | "all"), setActive(0))} options={chips} />
+        <div className="max-[800px]:hidden [&_.zr-segmented]:w-full [&_.zr-segment]:flex-1 [&_.zr-segment]:justify-center">
+          <Segmented label={t("newAgent.categories")} value={category} onChange={chooseCategory} options={chips} />
+        </div>
+        <div className="min-[800px]:hidden [&_.zr-select-trigger]:w-full">
+          <Select label={t("newAgent.categories")} value={category} onChange={chooseCategory} options={chips} />
         </div>
       </div>
       <Body ref={grid} onKeyDown={onGridKey}>
@@ -94,7 +104,7 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
         ) : (
           groups.map((group) => (
             <Group key={group.category ?? "flat"} count={group.items.length} label={group.category ? t(`templates.cat.${group.category}`) : t("newAgent.title")} {...(group.category ? { title: t(`templates.cat.${group.category}`) } : {})}>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(calc(var(--spacing)*65),1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(var(--spacing)*65)),1fr))] gap-3">
                 {group.items.map((view) => {
                   const at = ++index
                   return <TemplateCard key={view.tpl.id} view={view} query={query} active={active === at} onOpen={() => onTemplate(view)} />

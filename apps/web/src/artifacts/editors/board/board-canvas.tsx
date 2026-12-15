@@ -38,6 +38,7 @@ const initial: UiState = { tool: "select", selection: [], canUndo: false, canRed
 export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onMenu, chatOpen, onAsk, target }: { target?: string | undefined; artifact: ArtifactMeta; room: LiveRoom; readOnly: boolean; notice?: string; onSelection: (ctx: SelectionContext | null) => void; onMenu: EditorProps["onMenu"]; chatOpen: boolean; onAsk: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const [controller, setController] = useState<BoardController | null>(null)
+  const [showMap, setShowMap] = useState(true)
   const [ui, setUi] = useState<UiState>(initial)
   const [problem, setProblem] = useState<"imageRefused" | "imageFailed" | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -163,8 +164,8 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && <BoardToolbar onFind={() => setFind((f) => ({ ...f, open: true }))} onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}
-        {controller && ui.count === 0 && !readOnly && <p className="pointer-events-none absolute inset-x-0 top-[40%] m-0 px-6 text-center text-small text-fg-dim">{m("emptyHint")}</p>}
-        {controller && <BoardZoom ui={ui} controller={controller} />}
+        {controller && ui.count === 0 && !readOnly && <p className="pointer-events-none absolute inset-x-0 top-[40%] m-0 px-6 text-center text-small text-fg-secondary">{m("emptyHint")}</p>}
+        {controller && <BoardZoom showMap={showMap} onToggleMap={() => setShowMap((shown) => !shown)} ui={ui} controller={controller} />}
         {find.open && (
           <FindPlace>
             <FindBar
@@ -179,7 +180,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
             />
           </FindPlace>
         )}
-        {controller && <BoardMinimap ui={ui} controller={controller} />}
+        {controller && showMap && <BoardMinimap ui={ui} controller={controller} />}
         {hoverPin && hovered && <PinPreview thread={hovered} number={1 + (comments?.snapshot.all.filter((t) => t.createdAt < hovered.createdAt).length ?? 0)} at={hoverPin.at} find={who.find} />}
         <input ref={picker} type="file" accept="image/*" multiple hidden aria-label={m("insertImage")} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (controller && files.length) void controller.addImages(files, pickAt.current ?? undefined) }} />
         {controller && embedPicking && <EmbedPicker isOpen exclude={artifact.id} onClose={() => setEmbedPicking(false)} onPick={(ref) => { setEmbedPicking(false); controller.addEmbed(ref, embedAt.current ?? undefined) }} />}

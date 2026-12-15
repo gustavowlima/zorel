@@ -7,7 +7,7 @@ import { engine } from "../../../engine"
 
 export type DraftPhase = "idle" | "drafting" | "error"
 
-export function useDraft(onReply: (agent: DraftedAgent) => void) {
+export function useDraft(onReply: (agents: readonly DraftedAgent[]) => void) {
   const [phase, setPhase] = useState<DraftPhase>("idle")
   const [previous, setPrevious] = useState<DraftedAgent[]>([])
   const call = useRef(0)
@@ -30,7 +30,7 @@ export function useDraft(onReply: (agent: DraftedAgent) => void) {
           if (!first) return setPhase("error")
           setPrevious([...agents])
           setPhase("idle")
-          onReply(first)
+          onReply(agents)
         },
         (error: unknown) => {
           if (mine !== call.current) return
@@ -43,5 +43,6 @@ export function useDraft(onReply: (agent: DraftedAgent) => void) {
     call.current++
     setPhase("idle")
   }
-  return { phase, drafted: previous.length > 0, run, stop }
+  const reset = () => { stop(); setPrevious([]) }
+  return { phase, reset, drafted: previous.length > 0, run, stop }
 }

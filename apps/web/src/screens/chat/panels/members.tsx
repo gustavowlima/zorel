@@ -4,7 +4,7 @@
 // here yet, up to 8 in all; what didn't fit is said). The chat-core header renders <MemberPicker>.
 import { engine } from "../../../engine"
 import { t } from "@zorel/i18n"
-import { AgentFace, Button, IconButton, SearchField, cx } from "@zorel/ui"
+import { AgentFace, Button, IconButton, Pill, SearchField, cx } from "@zorel/ui"
 import { Plus, People, Close } from "@zorel/icons"
 import { useState } from "react"
 import { Dialog, DialogTrigger, Popover, Button as AriaButton } from "react-aria-components"
@@ -86,7 +86,7 @@ export function MemberPicker({ chatId, ctx, onSession, onChanged }: MemberPicker
                     </span>
                   </AriaButton>
                   {i === 0 ? (
-                    <span className="zr-pill zr-pill-accent">{t("team.lead")}</span>
+                    <Pill tone="accent">{t("team.lead")}</Pill>
                   ) : (
                     // The lead's model drives the chat, so it follows the new lead.
                     <Button size="sm" variant="ghost" onPress={() => void apply(withLead(chat.agentIds, a.id), { model: a.model })}>

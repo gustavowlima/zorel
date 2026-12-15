@@ -22,6 +22,7 @@ beforeEach(() => {
   engine.routines.waitingChats.mockResolvedValue([])
   engine.routines.time.mockResolvedValue({ timeZone: "UTC", quietHours: null, dayStartMinutes: 540, dayStartSet: null, learned: 0 })
   engine.routines.week.mockResolvedValue({ runs: [], planned: [] })
+  engine.routines.history.mockResolvedValue([])
   engine.routines.update.mockResolvedValue({})
   engine.routines.run.mockResolvedValue({})
   engine.agents.list.mockResolvedValue([{ id: "a1", name: "Duda", color: null, archivedAt: null, projectId: null }])
@@ -44,6 +45,26 @@ describe("routines home", () => {
     engine.routines.week.mockResolvedValue({ runs: [], planned: [{ routineId: "r1", at: at.getTime() }] })
     open()
     expect(await screen.findByRole("button", { name: /Morning brief: Next/ })).toBeTruthy()
+  })
+
+  test("a late overlapping card can be dragged into the final quarter hour and opened separately", async () => {
+    const at = new Date(); at.setHours(23, 15, 0, 0)
+    engine.routines.list.mockResolvedValue([routine({ name: "Night brief", cron: "15 23 * * *" }), routine({ id: "r2", name: "Night report" })])
+    engine.routines.week.mockResolvedValue({ runs: [], planned: ["r1", "r2"].map((routineId) => ({ routineId, at: at.getTime() })) })
+    open()
+    const brief = await screen.findByRole("button", { name: /Night brief: Next · 23:15/ })
+    const report = screen.getByRole("button", { name: /Night report: Next · 23:15/ })
+    expect(brief.style.right).toBe(report.style.left)
+
+    fireEvent.pointerDown(brief, { pointerId: 1, button: 0, clientY: 10 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientY: 32 })
+    fireEvent.pointerUp(window, { pointerId: 1, clientY: 32 })
+    fireEvent.click(brief, { detail: 1 })
+    await waitFor(() => expect(engine.routines.update).toHaveBeenCalledWith("r1", { cron: "45 23 * * *" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+
+    fireEvent.click(report)
+    expect(await screen.findByRole("dialog", { name: "Night report" })).toBeTruthy()
   })
 
   test("the agenda lists a routine under its day; pausing it patches the routine and offers Undo", async () => {

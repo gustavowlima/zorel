@@ -50,7 +50,7 @@ export function Chip({ className, ...props }: ComponentProps<"button">) {
       type="button"
       {...props}
       className={cx(
-        "h-(--control-h-sm) rounded-control border border-border-strong bg-field px-3 text-fg-secondary [font:inherit] aria-pressed:border-accent-line aria-pressed:bg-accent-faint aria-pressed:text-fg",
+        "h-(--control-h-sm) rounded-full border border-border-strong bg-field px-3 text-fg-secondary [font:inherit] aria-pressed:border-accent-line aria-pressed:bg-accent-faint aria-pressed:text-fg",
         className
       )}
     />

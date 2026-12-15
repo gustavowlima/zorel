@@ -33,7 +33,7 @@ import { Secrets } from "./secrets.ts"
 import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
-import { DRAFT_INTRO } from "./agent-draft.ts"
+import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft.ts"
 import { serverReady } from "./server-ready.ts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
@@ -108,7 +108,7 @@ const FakeEngines = Layer.succeed(Engines, {
       )
     const last = t.messages.at(-1)!.text
     if (last.startsWith("A routine watches for events")) return Stream.make<EngineEvent[]>({ type: "text", delta: triageNext }, { type: "done", usage: { inputTokens: 40, outputTokens: 5 } })
-    if (last.startsWith(DRAFT_INTRO)) return Stream.make<EngineEvent[]>({ type: "text", delta: draftNext.shift() ?? "no json" }, { type: "done", usage: { inputTokens: 5, outputTokens: 5 } })
+    if (last.startsWith(DRAFT_INTRO) || last.startsWith(IMPROVE_INTRO)) return Stream.make<EngineEvent[]>({ type: "text", delta: draftNext.shift() ?? "no json" }, { type: "done", usage: { inputTokens: 5, outputTokens: 5 } })
     if (routeNext && last.startsWith("You route a message")) return Stream.make<EngineEvent[]>({ type: "text", delta: routeNext }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
     const me = /## You are (.+)\n/.exec(t.system)?.[1]
     const call = /^tool:(\S+)(?:\s+(\{[\s\S]*\}))?/m.exec(last) // any line: a routine's prompt comes after its title
@@ -1595,6 +1595,14 @@ test("spec 042: no built-in Zorel agent; deleting, editing and restoring any age
   expect((await api((c) => c.agents.restore({ params: { id: a.id, n: 1 } }))).instructions).toBe("x")
   await api((c) => c.agents.remove({ params: { id: a.id } }))
   expect((await rawFetch(`${base}/api/agents/builder`, { method: "POST", headers: { [SESSION_HEADER]: SESSION, "content-type": "application/json" }, body: "{}" })).status).toBe(404)
+})
+
+test("instruction improvement only returns the revised text and rejects unusable output", async () => {
+  const payload = { model: "claude-cli/sonnet", instructions: "Revise o texto." }
+  draftNext = ['{"instructions":" Revise o texto e indique as correções. ","name":"Other"}']
+  expect(await api((c) => c.agents.improveInstructions({ payload }))).toEqual({ instructions: "Revise o texto e indique as correções." })
+  draftNext = ['{"instructions":" "}']
+  await expect(api((c) => c.agents.improveInstructions({ payload }))).rejects.toMatchObject({ _tag: "DraftFailed" })
 })
 
 test("spec 042: the agent draft is stateless, checked like the tool, keeps locked fields and refuses bad input", async () => {

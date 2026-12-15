@@ -267,7 +267,7 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
             {editing && <CellEditor at={{ r: Math.max(0, map.of(sel.focus.r)), c: sel.focus.c }} cols={columns} editing={editing} onChange={sheet.setDraft} onKey={(e) => editKeyDown(e, sheet, () => grid.current?.focus({ preventScroll: true }))} grab={(el) => el.focus({ preventScroll: true })} />}
           </div>
           {!readOnly && (
-            <button type="button" data-sheet-hook="more" className="absolute h-(--control-h-sm) cursor-default rounded-item bg-control px-3 text-small text-fg-secondary hover:bg-(--color-bg-control-hover)" style={{ left: HEAD_W, top: HEAD_H + count * ROW_H + 12 }} onClick={sheet.growRows}>
+            <button type="button" data-sheet-hook="more" className="absolute h-(--control-h-sm) cursor-default rounded-control bg-control px-3 text-small text-fg-secondary hover:bg-(--color-bg-control-hover)" style={{ left: HEAD_W, top: HEAD_H + count * ROW_H + 12 }} onClick={sheet.growRows}>
               {m("addRows")}
             </button>
           )}

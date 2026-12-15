@@ -61,7 +61,7 @@ export function SortableList<T>({ label, items, getKey, children, gripLabel, onR
         <GridListItem
           id={id}
           textValue={gripLabel(item, index)}
-          className="zr-sort-item flex items-center gap-2 rounded-row p-1 outline-none data-[dragging]:opacity-50 data-[drop-target]:ring-2 data-[drop-target]:ring-accent"
+          className="zr-sort-item flex items-center gap-2 rounded-item p-1 outline-none data-[dragging]:opacity-50 data-[drop-target]:ring-2 data-[drop-target]:ring-accent"
         >
           <Button slot="drag" aria-label={gripLabel(item, index)} className={cx(buttonStyles({ variant: "ghost", size: "sm" }), "zr-icon-button zr-grip size-(--control-h-sm) cursor-grab p-0")}><Grip size={16} aria-hidden /></Button>
           <span className="zr-sort-num w-5 text-right text-small text-fg-muted" aria-hidden>{index + 1}</span>

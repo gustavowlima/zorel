@@ -16,13 +16,13 @@ export function TemplateCard({ view, query, active, onOpen, buttonRef }: { view:
   return (
     <button ref={buttonRef} type="button" className={pickStyles("card")} tabIndex={active ? 0 : -1} data-nav onClick={onOpen} data-testid={`template-${view.tpl.id}`}>
       <span className="flex min-w-0 items-center gap-2.5">
-        <AgentFace name={view.tpl.name} color="var(--color-text-muted)" size={32} />
+        <AgentFace name={view.tpl.name} color={view.color} size={32} />
         <span className="flex min-w-0 flex-col">
           <span className="font-semibold text-balance"><Marked text={view.role} query={query} /></span>
           <span className="text-small text-fg-dim"><Marked text={view.tpl.name} query={query} /></span>
         </span>
       </span>
-      <span className="line-clamp-2 text-body-sm leading-small text-fg-secondary text-pretty"><Marked text={view.line} query={query} /></span>
+      <span className="line-clamp-3 text-body-sm leading-small text-fg-secondary text-pretty"><Marked text={view.line} query={query} /></span>
       {view.tags.length > 0 && (
         <span className="mt-auto flex flex-wrap gap-1.5">
           {view.tags.slice(0, 2).map((tag) => <span key={tag} className="inline-flex h-5 items-center rounded-tag bg-control px-2 text-small-sm text-fg-secondary">{tag}</span>)}

@@ -31,7 +31,7 @@ export function ErrorText(props: ComponentProps<"p">) {
 
 /** An opaque card holding rows. */
 export function Rows({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cx("flex flex-col rounded-card border border-border bg-surface p-2", className)} />
+  return <div {...props} className={cx("flex flex-col rounded-block border border-border bg-surface p-2", className)} />
 }
 
 /** A failed load: the message and its retry, on a card. */
@@ -39,7 +39,7 @@ export function Failed({ children }: { children: ReactNode }) {
   return <div role="alert" className="flex items-center gap-4 rounded-card border border-border bg-surface p-4 text-fg-muted">{children}</div>
 }
 
-const ROW = "flex w-full items-center gap-3 rounded-menu border-0 bg-transparent px-3 py-2.5 text-left font-[inherit] text-inherit"
+const ROW = "flex w-full items-center gap-3 rounded-item border-0 bg-transparent px-3 py-2.5 text-left font-[inherit] text-inherit"
 
 /** A row inside Rows; a button when it opens something (hover shows it), a plain div otherwise. */
 export function Row({ as = "div", className, ...props }: { as?: "div" | "button"; type?: "button" } & ComponentProps<"div">) {

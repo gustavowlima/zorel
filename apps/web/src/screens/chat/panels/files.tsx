@@ -407,11 +407,11 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
               <span className="min-w-0 truncate">{baseName(path)}</span>
             </TabLabel>
             {dirty(path) ? (
-              <button type="button" className="mx-0.5 inline-flex size-6 items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
+              <button type="button" className="mx-0.5 inline-flex size-(--control-h-xs) items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
                 <span aria-hidden className="size-2 rounded-full bg-fg-secondary" />
               </button>
             ) : (
-              <IconButton className="size-6" icon={Close} label={t("explorer.closeFile", { name: baseName(path) })} onPress={() => askClose(path)} />
+              <IconButton className="size-(--control-h-xs)" icon={Close} label={t("explorer.closeFile", { name: baseName(path) })} onPress={() => askClose(path)} />
             )}
           </TabChip>
         ))}

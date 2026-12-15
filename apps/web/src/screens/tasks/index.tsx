@@ -313,7 +313,7 @@ function TasksBoard(p: BoardProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3.5 pt-5.5 pl-(--page-pad)">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3.5 pt-5.5 pl-(--page-pad)">
       {filtersBar}
       {p.updateFailed && (
         <p className="m-0 text-small text-danger" role="alert">

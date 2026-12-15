@@ -12,7 +12,7 @@ import { namedIn } from "./visibility.ts"
 // Team-wide by design: lists the handlers filter per person (main.ts `seen`), creating one's own things, and the
 // team's shared crew and connectors (members use them, admins change them).
 const SHARED = [
-  "GET /api/projects", "POST /api/projects", "GET /api/chats", "POST /api/chats", "GET /api/agents", "POST /api/agents", "POST /api/agents/draft",
+  "GET /api/projects", "POST /api/projects", "GET /api/chats", "POST /api/chats", "GET /api/agents", "POST /api/agents", "POST /api/agents/draft", "POST /api/agents/improve-instructions",
   "GET /api/teams", "POST /api/teams", "PATCH /api/teams/:id", "DELETE /api/teams/:id", "GET /api/models", "GET /api/search",
   "GET /api/memories", "POST /api/memories", "GET /api/memories/map", "POST /api/memories/map/links", "POST /api/memories/map/links/remove",
   "GET /api/pages", "POST /api/pages", "GET /api/routines", "POST /api/routines", "POST /api/routines/test-trigger", "GET /api/routine-runs",

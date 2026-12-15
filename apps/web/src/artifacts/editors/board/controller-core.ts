@@ -332,7 +332,7 @@ export class BoardCore {
     if (!anchor.point) return false
     const z = this.viewport.zoom
     this.fitted = true
-    this.setViewport({ zoom: z, panX: this.size.w / 2 - anchor.point.x * z, panY: (this.size.h + TOOL_ROW) / 2 - anchor.point.y * z })
+    this.setViewport({ zoom: z, panX: this.size.w / 2 - anchor.point.x * z, panY: (this.size.h - TOOL_ROW) / 2 - anchor.point.y * z })
     return true
   }
   /** Where a thread sits in reading order (top to bottom, then left to right), for "sort by position"; undefined when its target is gone. */

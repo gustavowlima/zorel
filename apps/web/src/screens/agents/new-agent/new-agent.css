@@ -1,2 +1,23 @@
 /* The ease-in of a field a draft fills (utilities cannot declare @keyframes); referenced by FormField and UseRow in parts.tsx. */
 @keyframes na-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Keep identity and instructions in the reading column, with capabilities alongside. */
+@media (min-width: 801px) {
+  .na-editor { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .na-settings { border-inline-start: 1px solid var(--color-border); padding-inline-start: calc(6 * var(--spacing)); }
+}
+.na-editor .zr-field, .na-editor .zr-input, .na-editor .zr-select-trigger { min-width: 0; }
+.na-editor :is(.zr-input, .zr-select-trigger, .zr-model-trigger) {
+  padding-inline: calc(3 * var(--spacing));
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+.na-editor .zr-model-trigger > svg:last-child { margin-inline-start: auto; flex: none; color: var(--color-text-muted); }
+.na-editor .zr-switch { width: 100%; flex-direction: row-reverse; justify-content: space-between; overflow-wrap: anywhere; }
+.na-editor .na-choice:has(:checked) { background: var(--color-bg-field); border-color: var(--color-accent-line); }
+.na-editor .na-choice:has(:focus-visible) { box-shadow: 0 0 0 1px var(--color-accent); }
+.na-editor .na-choice input { margin-inline: 0; margin-bottom: 0; accent-color: var(--color-accent); }
+
+.na-candidate[data-picked] { background: var(--color-bg-field); border-color: var(--color-accent-line); }
+.na-candidate input { accent-color: var(--color-accent); }
+.na-candidate:has(input:focus-visible) { box-shadow: 0 0 0 1px var(--color-accent); }

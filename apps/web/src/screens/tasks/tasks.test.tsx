@@ -137,7 +137,7 @@ const dataTransfer = () => {
   const data: Record<string, string> = {}
   return { setData: (k: string, v: string) => {
       data[k] = v
-    }, getData: (k: string) => data[k] ?? "", effectAllowed: "" }
+    }, getData: (k: string) => data[k] ?? "", setDragImage: vi.fn(), effectAllowed: "" }
 }
 const board = async () => {
   localStorage.setItem("zorel.tasksView", "board")
@@ -151,14 +151,16 @@ test("a card dragged to Done closes it, and a closed one dragged to a live colum
   const done = await board()
   const card = screen.getByTestId("task-card-t1")
   const dt = dataTransfer()
-  fireEvent.dragStart(card, { dataTransfer: dt })
+  expect(screen.getByRole("status").textContent).toContain("Open statuses update automatically")
+  expect(card.hasAttribute("draggable")).toBe(false)
+  fireEvent.dragStart(within(card).getByTitle("Drag to Done to close the task."), { dataTransfer: dt })
   expect(screen.getByTestId("tasks-col-queued").dataset.drop).toBe("dim")
   expect(done.dataset.drop).toBe("takes")
   fireEvent.drop(done, { dataTransfer: dt })
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("t1", "done"))
 
   const dt2 = dataTransfer()
-  fireEvent.dragStart(screen.getByTestId("task-card-d"), { dataTransfer: dt2 })
+  fireEvent.dragStart(within(screen.getByTestId("task-card-d")).getByTitle("Drag to any open column to reopen the task."), { dataTransfer: dt2 })
   fireEvent.drop(screen.getByTestId("tasks-col-queued"), { dataTransfer: dt2 })
   await waitFor(() => expect(e.close).toHaveBeenCalledWith("d", null))
 })
@@ -167,7 +169,7 @@ test("an open card dropped on another live column springs back and says why", as
   e.open.mockResolvedValue([task({ id: "t1" })])
   await board()
   const dt = dataTransfer()
-  fireEvent.dragStart(screen.getByTestId("task-card-t1"), { dataTransfer: dt })
+  fireEvent.dragStart(within(screen.getByTestId("task-card-t1")).getByTitle("Drag to Done to close the task."), { dataTransfer: dt })
   fireEvent.drop(screen.getByTestId("tasks-col-working"), { dataTransfer: dt })
   expect((await screen.findByRole("status")).textContent).toContain("Columns follow what the agent is doing")
   expect(e.close).not.toHaveBeenCalled()

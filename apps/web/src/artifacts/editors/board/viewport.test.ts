@@ -26,8 +26,8 @@ test("the visible rectangle follows pan and zoom", () => {
   expect(visibleRect({ zoom: 2, panX: -100, panY: 0 }, 400, 200)).toEqual({ x: 50, y: 0, w: 200, h: 100 })
 })
 
-test("fit leaves room at the top for the floating tool row", () => {
+test("fit leaves room at the bottom for the floating tool row", () => {
   const v = fit({ x: 0, y: 0, w: 400, h: 1000 }, 1000, 600, 64, 56)
-  expect(toScreen(v, { x: 0, y: 0 }).y).toBeGreaterThanOrEqual(56 + 64 - 0.001)
-  expect(toScreen(v, { x: 0, y: 1000 }).y).toBeLessThanOrEqual(600 - 64 + 0.001)
+  expect(toScreen(v, { x: 0, y: 0 }).y).toBeGreaterThanOrEqual(64 - 0.001)
+  expect(toScreen(v, { x: 0, y: 1000 }).y).toBeLessThanOrEqual(600 - 56 - 64 + 0.001)
 })

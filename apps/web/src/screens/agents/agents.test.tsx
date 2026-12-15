@@ -31,6 +31,7 @@ vi.mock("../../engine", () => ({
       statuses: () => () => {},
       update: async (...args: unknown[]) => { calls.push(["update", ...args]); return agents[0] },
       create: async (...args: unknown[]) => { calls.push(["create", ...args]); return { id: "new1" } },
+      createTeam: async (...args: unknown[]) => { calls.push(["createTeam", ...args]); return { id: "team1" } },
       remove: async (...args: unknown[]) => { calls.push(["remove", ...args]) },
       runs: async () => [],
       versions: async () => [],
@@ -58,9 +59,10 @@ test("the list says where each agent works (spec 041) and keeps the archived one
   expect(await screen.findByText("1 channel")).toBeTruthy() // Gus, in Launch
   expect(screen.getByText("1 project")).toBeTruthy() // Pia, in Atlas's crew
   expect(screen.getByText("Nowhere yet")).toBeTruthy() // Nia: added nowhere
+  expect(screen.queryByRole("button", { name: /Working now|Waiting for you/i })).toBeNull()
   expect(screen.queryByText("Global")).toBeNull()
   expect(screen.queryByText("Old")).toBeNull()
-  fireEvent.click(screen.getByRole("tab", { name: /Archived/ }))
+  fireEvent.click(await screen.findByRole("tab", { name: /Archived/ }))
   expect(await screen.findByText("Old")).toBeTruthy()
 })
 
@@ -154,9 +156,21 @@ test("no Zorel row (spec 042): the list counts the teammates only", async () => 
   expect(screen.queryByText("Zorel")).toBeNull()
 })
 
-test("the empty list offers New agent, which opens the modal in place", async () => {
+test("the empty list keeps New agent in the page header without repeating it in the empty state", async () => {
   agents = []
   at("/agents", <AgentsList />)
   await screen.findByText("No agents yet")
-  expect(document.querySelector("#agents-empty button")?.textContent).toBe("New agent")
+  expect(screen.getByRole("button", { name: "New agent" })).toBeTruthy()
+  expect(document.querySelector("#agents-empty button")).toBeNull()
+})
+
+test("the Teams tab has one primary New team action and no duplicate empty hint", async () => {
+  agents = [agent("Gus")]
+  at("/agents?tab=teams", <AgentsList />)
+  expect(await screen.findByText("No teams yet")).toBeTruthy()
+  expect(screen.queryByText("Groups of agents. Add a whole team to a chat, or call it with @ and the one who fits answers.")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "New team" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
+  expect(screen.getByLabelText("Name")).toBeTruthy()
+  expect(screen.getByText("Members")).toBeTruthy()
 })

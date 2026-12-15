@@ -120,16 +120,24 @@
   --nav-h: 36px;
   --nav-h-tall: 56px;
   --row-h: 60px;
-  --radius-control: 999px;
-  --radius-control-sm: 999px;
+  /* Buttons, fields and tab groups share the same outer curve. */
+  --radius-tag: 6px;
+  --radius-menu: 14px;
+  --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
+  --radius-item: 10px;
+  --radius-bubble: 16px; /* your own message in a chat */
+  --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
   --radius-block: 18px;
-  --radius-row: 24px;
-  --radius-seg: 999px;
   --radius-card: 20px;
-  --inset-card: 8px;
   --radius-sheet: 22px;
   --radius-dialog: 24px;
-  --radius-menu: 14px;
+  --radius-panel: 24px;
+  --radius-row: 24px;
+  --radius-control: var(--radius-item);
+  --radius-control-sm: var(--radius-control);
+  --segment-inset: 3px;
+  --radius-seg: calc(var(--radius-control) - var(--segment-inset));
+  --inset-card: 8px;
   --page-pad: 24px; /* the side space of every screen's content */
   --chat-w: 980px; /* the conversation's column: wider than Home's, so replies, code and tables breathe */
   --page-w: 760px; /* the reading column: Home (the conversation uses --chat-w). Pages fill the panel (Page in @zorel/ui) */
@@ -139,18 +147,12 @@
   /* A spring (response 0.34 s, damping 0.8) sampled as linear(): a small settle past 1 instead of a flat stop. */
   --ease-spring: linear(0, 0.157 6.5%, 0.48 15%, 0.752 24%, 0.923 33%, 1.012 42%, 1.04 50%, 1.036 58%, 1.017 70%, 1.003 82%, 1);
   --dur-spring: 340ms;
-  --radius-inset: calc(var(--radius-menu) - 6px); /* a row that fills a popover's 6px padding: concentric with its corner (outer radius minus the gap) */
-  --radius-item: 10px; /* an item inside a menu or list: the menu's radius minus its padding */
-  --radius-panel: 24px;
-  --radius-bubble: 16px; /* your own message in a chat */
-  --radius-tile: 16px; /* a small card in a column: a board's task card, a folded column */
   --menu-max-h: 280px;
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.25); /* a floating card: popover, menu, dialog, tooltip */
   --shadow-paper: 0 6px 16px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3); /* a sheet of paper on a stage (artifact previews) */
   --shadow-knob: 0 1px 3px rgb(0 0 0 / 0.4); /* a switch or stepper knob */
   --color-shimmer: rgba(255, 255, 255, 0.045); /* the moving highlight of a skeleton */
   --color-mix-light: white; /* what the accent text tone mixes toward (accent.ts): light on dark, ink on light */
-  --radius-tag: 6px;
   /* One colour per artifact kind: identity only (never an action; actions stay on the accent). Each is a series/status tone with
      4.5:1 or better against the dark surfaces; the kind's icon and word always travel with it, so colour is never the only cue.
      html reads as a document and a diagram as a board (data-kind aliases in components.css). */

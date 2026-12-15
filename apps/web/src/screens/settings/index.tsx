@@ -23,7 +23,6 @@ import { sectionsB } from "./sections-b/index.ts"
 import { shell } from "./shell.ts"
 import Storage from "./storage.tsx"
 import Suggestions from "./suggestions.tsx"
-import "./settings.css"
 
 /** A nav row: quiet until hovered, washed with a hairline when it is the open section. */
 const NAV_LINK = "flex h-(--nav-h) items-center gap-2.5 rounded-row px-3 text-body font-medium text-fg-secondary no-underline transition-[background-color,color] duration-(--dur-fast) ease-out hover:bg-hover hover:text-fg"
@@ -165,7 +164,7 @@ export default function Settings() {
         ))}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto" ref={body}>
-        <div className="zr-settings-col px-(--page-pad) py-6">
+        <div className="px-(--page-pad) py-6">
           {searching ? (
             <Results found={found} query={query.trim()} lit={lit} sections={sections} onLit={setLit} onOpen={open} />
           ) : (

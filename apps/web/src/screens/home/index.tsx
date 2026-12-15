@@ -175,17 +175,17 @@ export default function Home() {
   const bothEmpty = shell.loaded && shell.tasks.length === 0 && recent.state.kind === "ready" && latestArtifacts.length === 0
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
   return (
-    <div className="flex flex-col items-center px-6 py-10 data-[first]:pt-[18vh]" data-first={feed.kind === "start" || undefined}>
+    <div className="@container flex flex-col items-center px-6 py-10 data-[first]:pt-[clamp(2rem,12vh,8rem)]" data-first={feed.kind === "start" || undefined}>
       <TopBar title={t("nav.homeScreen")} />
       <div className={cx(COL, "flex flex-col")}>
         <header className="mb-4 flex flex-col gap-2">
           {project === null && (
-            <div className="flex items-center gap-3.5 text-body-xs text-fg-muted">
-              <span className="min-w-0 flex-1">{greeting}</span>
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-body-xs text-fg-muted">
+              <span className="grow">{greeting}</span>
               {shell.loaded && <Summary needs={needs.length} working={working.length} next={nextRun?.nextRunAt ?? undefined} />}
             </div>
           )}
-          <h2 className="m-0 text-display leading-display font-bold tracking-tight">{t("home.title")}</h2>
+          <h2 className="m-0 text-headline leading-headline @[640px]:text-display @[640px]:leading-display font-bold tracking-tight">{t("home.title")}</h2>
           {project === null && <Team agents={shell.agents} />}
         </header>
         <div className="flex flex-col gap-3 [&_.zr-field-label]:sr-only">
@@ -211,7 +211,7 @@ export default function Home() {
           {busy && <Spinner label={t("common.loading")} />}
         </div>
       </div>
-      <div className={cx(COL, "grid grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 max-[640px]:grid-cols-1 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
+      <div className={cx(COL, "grid grid-cols-1 @[640px]:grid-cols-2 gap-x-3.5 gap-y-5.5 mt-6.5 data-[start]:mt-4.5 *:min-w-0")} data-start={feed.kind === "start" || undefined}>
         {blocks.map((id) => {
           const shown = feed.kind === "sections" ? feed.sections.find(([section]) => section === id)?.[1] : undefined
           const pair = feed.kind === "sections" && feed.sections.some(([s]) => s === "working") && feed.sections.some(([s]) => s === "brief")
@@ -335,11 +335,11 @@ function Team({ agents }: { agents: readonly Agent[] }) {
   const shown = agents.slice(0, 4)
   const rest = agents.length - shown.length
   return (
-    <button type="button" className="flex w-fit cursor-default items-center gap-2.5 border-0 bg-transparent p-0 text-left font-[inherit] text-small text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg motion-reduce:transition-none" onClick={() => navigate(paths.agents)}>
+    <button type="button" className="flex w-fit max-w-full cursor-default items-center gap-2.5 border-0 bg-transparent p-0 text-left font-[inherit] text-small text-fg-muted transition-colors duration-(--dur-fast) hover:text-fg motion-reduce:transition-none" onClick={() => navigate(paths.agents)}>
       <span className="flex -space-x-1.5">
         {shown.map((a, i) => <AgentFace key={a.id} name={a.name} color={a.color} position={i} size={24} />)}
       </span>
-      <span>{t("home.team", { names: shown.map((a) => a.name).join(", ") + (rest > 0 ? ` +${rest}` : "") })}</span>
+      <span className="truncate">{t("home.team", { names: shown.map((a) => a.name).join(", ") + (rest > 0 ? ` +${rest}` : "") })}</span>
     </button>
   )
 }

@@ -24,6 +24,8 @@ export interface FloatingPanelProps extends Omit<HTMLAttributes<HTMLDivElement>,
   anchor: FloatingAnchor
   /** Where it opens; it flips to the other side and shifts to stay inside the window. */
   placement?: Placement
+  /** A context menu may shift across its anchor to use the entire viewport. */
+  fitViewport?: boolean
   /** Gap to the anchor, px. */
   gap?: number
   style?: CSSProperties
@@ -39,7 +41,7 @@ export interface FloatingPanelProps extends Omit<HTMLAttributes<HTMLDivElement>,
 }
 
 /** The one floating card: in a portal on the body, placed with flip and shift, closed by outside press and Escape. */
-export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, style, onDismiss, restoreFocus = false, bare = false, closeOnBlur = true, children, className, ...rest }: FloatingPanelProps) {
+export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, fitViewport = false, style, onDismiss, restoreFocus = false, bare = false, closeOnBlur = true, children, className, ...rest }: FloatingPanelProps) {
   const panel = useRef<HTMLDivElement>(null)
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
@@ -52,13 +54,21 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
     if (!el) return
     const reference = { getBoundingClientRect: () => rectOf(anchor), ...(anchor instanceof Element ? { contextElement: anchor } : {}) }
     const place = () =>
-      void computePosition(reference, el, { strategy: "fixed", placement, middleware: [offsetBy(gap), flip({ padding: EDGE }), shift({ padding: EDGE }), size({ padding: EDGE, apply: ({ availableHeight }) => { el.style.maxHeight = `${Math.max(availableHeight, MIN_FIT)}px` } })] }).then(({ x, y }) => {
+      void computePosition(reference, el, {
+        strategy: "fixed", placement,
+        middleware: [
+          offsetBy(gap), flip({ padding: EDGE }), shift({ padding: EDGE, crossAxis: fitViewport }),
+          !fitViewport && size({ padding: EDGE, apply: ({ availableHeight }) => {
+            el.style.maxHeight = `${Math.min(window.innerHeight - EDGE * 2, Math.max(availableHeight, MIN_FIT))}px`
+          } })
+        ]
+      }).then(({ x, y }) => {
         el.style.left = `${x}px`
-        el.style.top = `${y}px`
+        el.style.top = `${Math.max(EDGE, Math.min(y, window.innerHeight - el.offsetHeight - EDGE))}px`
         el.style.opacity = ""
       })
     return autoUpdate(reference as Element, el, place)
-  }, [key, placement, gap])
+  }, [key, placement, gap, fitViewport])
 
   useEffect(() => {
     if (!restoreFocus) return
@@ -84,7 +94,7 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
   }, [watching])
 
   return createPortal(
-    <div ref={panel} className={cx(bare ? "" : popoverStyles, "zr-floating fixed z-200 flex animate-float-in transition-opacity duration-(--dur-fast) ease-out motion-reduce:animate-none", bare ? "" : "min-w-50 flex-col overflow-x-hidden overflow-y-auto", className)} style={{ opacity: 0, maxHeight: `calc(100vh - ${EDGE * 2}px)`, ...style }} {...rest}>
+    <div ref={panel} className={cx(bare ? "" : popoverStyles, "zr-floating fixed z-200 flex animate-float-in transition-opacity duration-(--dur-fast) ease-out motion-reduce:animate-none", bare ? "" : "min-w-[min(12.5rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col overflow-x-hidden overflow-y-auto overscroll-contain", className)} style={{ opacity: 0, maxHeight: `calc(100dvh - ${EDGE * 2}px)`, ...style }} {...rest}>
       {children}
     </div>,
     document.body

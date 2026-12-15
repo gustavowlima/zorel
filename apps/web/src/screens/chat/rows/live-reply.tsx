@@ -111,7 +111,7 @@ export function LiveReply({ turnId }: { turnId: string }) {
           {waiting ? <span className="inline-flex w-4 justify-center"><Clock size={16} className="text-warning" aria-hidden /></span> : null}
           <span className={LABEL[waiting ? "waiting" : idle ? "idle" : "working"]}>{label}</span>
           {elapsed ? <span className="text-fg-dim tabular-nums">· {elapsed}</span> : null}
-          <IconButton icon={Rectangle} label={t("composer.stop")} className="ml-0.5 size-6 min-w-0 text-fg-muted data-[hovered]:bg-control data-[hovered]:text-fg [&_svg]:size-3 [&_svg]:fill-current" onPress={() => ctx.actions.stop(stopTurn)} />
+          <IconButton icon={Rectangle} label={t("composer.stop")} className="ml-0.5 size-(--control-h-xs) min-w-0 text-fg-muted data-[hovered]:bg-control data-[hovered]:text-fg [&_svg]:size-3 [&_svg]:fill-current" onPress={() => ctx.actions.stop(stopTurn)} />
         </div>
       ) : null}
     </>

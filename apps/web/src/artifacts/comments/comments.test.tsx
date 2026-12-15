@@ -136,7 +136,10 @@ describe("the panel", () => {
     cleanup()
     mount(a, "comment")
     await screen.findByRole("article")
-    expect(screen.getByRole("button", { name: "Reply" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }))
+    expect(screen.getByRole("combobox", { name: "Reply" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull()
   })
 

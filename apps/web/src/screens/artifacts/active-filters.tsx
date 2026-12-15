@@ -10,9 +10,9 @@ export function ActiveFilters({ ids, labelOf, onClear }: { ids: readonly FilterI
   return (
     <ul className="m-0 flex list-none flex-wrap items-center gap-2 p-0" aria-label={m("activeFilters")}>
       {ids.map((id) => (
-        <li key={id} className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-control-sm border border-accent-line bg-accent-soft pr-0.5 pl-3 text-small text-accent-text">
+        <li key={id} className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-full border border-accent-line bg-accent-soft pr-0.5 pl-3 text-small text-accent-text">
           <span className="truncate">{labelOf(id)}</span>
-          <button type="button" className="inline-flex size-6 cursor-default items-center justify-center rounded-control-sm border-0 bg-transparent p-0 text-accent-text outline-none hover:bg-hover" aria-label={m("removeFilter", { name: String(labelOf(id)) })} onClick={() => onClear(id)}>
+          <button type="button" className="inline-flex size-(--control-h-xs) cursor-default items-center justify-center rounded-control-sm border-0 bg-transparent p-0 text-accent-text outline-none hover:bg-hover" aria-label={m("removeFilter", { name: String(labelOf(id)) })} onClick={() => onClear(id)}>
             <Close size={14} aria-hidden />
           </button>
         </li>

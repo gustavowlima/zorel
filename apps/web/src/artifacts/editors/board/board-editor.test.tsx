@@ -8,6 +8,12 @@ import { countChanges } from "./diff"
 import BoardModule from "./index"
 import { readBoard, writeBoard } from "./scene-sync"
 
+// The editor resolves agent names through a live resource even in an empty room.
+vi.mock("../../../engine", async (load) => {
+  const { engine } = await load<typeof import("../../../engine")>()
+  return { engine: { ...engine, changes: () => () => {} } }
+})
+
 // jsdom has no ResizeObserver and no canvas: the board needs the first and draws on the second only in a real browser.
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement["getContext"]
@@ -112,6 +118,11 @@ test("a board with elements shows the minimap in the corner; an empty one does n
   writeBoard(full!.doc, emptyBoard(), start.board, "seed")
   const view = render(<Editor artifact={artifactOf("board")} room={full!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
   await vi.waitFor(() => expect(view.container.querySelector(".brd-minimap")).toBeTruthy())
+  const toggle = screen.getByRole("button", { name: /Minimap/ })
+  fireEvent.click(toggle)
+  expect(view.container.querySelector(".brd-minimap")).toBeNull()
+  fireEvent.click(toggle)
+  expect(view.container.querySelector(".brd-minimap")).toBeTruthy()
 })
 
 test("Mod+F in the board opens the find bar, which counts the elements whose text matches", async () => {

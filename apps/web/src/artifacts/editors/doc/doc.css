@@ -50,7 +50,7 @@ span.zr-field { display: inline-block; padding: 0 6px; border-radius: var(--radi
 
 /* Collapsible sections: a chevron in the left gutter, the summary as a bold line, the body hidden while closed (this person's choice). */
 .zr-details { position: relative; margin: 8px 0; padding-left: 28px; }
-.zr-details-toggle { position: absolute; left: 0; top: 2px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-item); background: none; color: var(--color-text-muted); cursor: default; outline: none; transition: transform var(--dur-fast); transform: rotate(90deg); }
+.zr-details-toggle { position: absolute; left: 0; top: 1px; display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-xs); height: var(--control-h-xs); padding: 0; border: 0; border-radius: var(--radius-item); background: none; color: var(--color-text-muted); cursor: default; outline: none; transition: transform var(--dur-fast); transform: rotate(90deg); }
 .zr-details-toggle:hover { background: var(--color-bg-hover); }
 .zr-details[data-folded] .zr-details-toggle { transform: none; }
 .zr-details-summary { font-weight: 600; }

@@ -35,6 +35,7 @@ const header = (comments?: { open: boolean; count: number; onToggle: () => void 
 test("the Comments button carries the open count in its name, shows pressed and toggles the panel", () => {
   const toggle = vi.fn()
   header({ open: true, count: 3, onToggle: toggle })
+  expect(screen.getByRole("button", { name: "Find in this artifact" })).toBeTruthy()
   const button = screen.getByRole("button", { name: "Comments, 3 open" })
   expect(button.getAttribute("aria-pressed")).toBe("true")
   fireEvent.click(button)

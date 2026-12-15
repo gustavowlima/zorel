@@ -65,7 +65,7 @@ const summaryLine = (steps: ReadonlyArray<SummaryInput>) => {
 
 function Head({ id, open, onToggle, lead, children }: { id: string; open: boolean; onToggle: () => void; lead?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <button type="button" className={cx(BARE, "inline-flex min-h-7 max-w-full -ml-1.5 items-center gap-2 self-start rounded-control pr-2.5 pl-1.5 text-body-xs leading-small text-fg-muted transition-[background-color,color] duration-(--dur-fast) hover:bg-hover hover:text-fg-secondary motion-reduce:transition-none")} aria-expanded={open} aria-controls={id} onClick={onToggle}>
+    <button type="button" className={cx(BARE, "inline-flex min-h-(--control-h-xs) max-w-full -ml-1.5 items-center gap-2 self-start rounded-control pr-2.5 pl-1.5 text-body-xs leading-small text-fg-muted transition-[background-color,color] duration-(--dur-fast) hover:bg-hover hover:text-fg-secondary motion-reduce:transition-none")} aria-expanded={open} aria-controls={id} onClick={onToggle}>
       <ChevronRight size={16} className="flex-none transition-transform duration-(--dur-fast) data-[open=true]:rotate-90" data-open={open} aria-hidden />
       {lead}
       {children}

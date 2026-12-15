@@ -19,7 +19,7 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
 
 const searchStyles = cva(
   [
-    "zr-search inline-flex cursor-text items-center gap-2 rounded-control border border-border bg-field pr-1.5 pl-4 text-fg-muted",
+    "zr-search inline-flex cursor-text items-center gap-2 rounded-item border border-border bg-field pr-1.5 pl-3 text-fg-muted",
     "transition-[background-color,border-color] duration-(--dur-fast) ease-out",
     "hover:not-focus-within:border-border-strong hover:not-focus-within:bg-transparent focus-within:border-accent-line focus-within:bg-transparent"
   ],
