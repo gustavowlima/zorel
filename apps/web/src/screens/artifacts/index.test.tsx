@@ -75,15 +75,21 @@ test("a list that cannot be read says so and tries again", async () => {
   expect(await screen.findByRole("button", { name: /Doc 1/ })).toBeTruthy()
 })
 
-test("a type chip filters the list and shows when nothing matches", async () => {
+test("a type from the filter menu filters the list and shows when nothing matches", async () => {
   e.list.mockResolvedValue([art("1"), art("2", { kind: "sheet", title: "Budget" })])
   show()
   await screen.findByRole("button", { name: /Doc 1/ })
-  fireEvent.click(screen.getByRole("button", { name: /^Sheet/ }))
+  const pick = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /Filter/ }))
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name }))
+  }
+  pick("Sheet")
   expect(screen.queryByRole("button", { name: /Doc 1/ })).toBeNull()
   expect(screen.getByRole("button", { name: /Budget/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: /^Board/ }))
+  pick("Board")
   expect(await screen.findByText("Nothing matches")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+  expect(await screen.findByRole("button", { name: /Doc 1/ })).toBeTruthy()
 })
 
 test("the menu key on a card opens its menu, Escape closes it, Move to trash trashes", async () => {
@@ -173,7 +179,8 @@ test("coming back from an artifact finds the filters as they were and focus on i
   e.list.mockResolvedValue([art("1"), art("2", { kind: "sheet", title: "Budget" })])
   e.get.mockResolvedValue(art("2", { kind: "sheet", title: "Budget" }))
   const view = show()
-  fireEvent.click(await screen.findByRole("button", { name: /^Sheet/ }))
+  fireEvent.click(await screen.findByRole("button", { name: /Filter/ }))
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Sheet" }))
   fireEvent.click(await screen.findByRole("button", { name: /Budget/ }))
   await screen.findByRole("heading", { name: "Budget" })
   view.unmount()
@@ -397,11 +404,10 @@ test("Share in the folder menu opens the folder's own sharing", async () => {
   expect(shareFolder).toHaveBeenCalledWith("f1")
 })
 
-test("an empty library hides the toolbar and the type chips and offers New and Upload inside the empty state", async () => {
+test("an empty library keeps the header and offers Upload inside the empty state", async () => {
   show()
   await screen.findByText("Nothing here yet")
-  expect(screen.queryByRole("group", { name: /types/i })).toBeNull()
-  expect(screen.queryByRole("button", { name: "Search" })).toBeNull()
-  expect(screen.getAllByRole("button", { name: /^New/ })).toHaveLength(1)
+  expect(screen.getByRole("button", { name: /Filter/ })).toBeTruthy()
+  expect(screen.getByRole("button", { name: /^New/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Upload a file" })).toBeTruthy()
 })
