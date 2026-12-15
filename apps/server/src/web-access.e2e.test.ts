@@ -175,13 +175,14 @@ test("static: no path leaves the folder (dots, encodings, NUL, backslash, hidden
 })
 
 test("join: no open registration; an invitation, a name, an address and a strong password; one use; bound to an address", async () => {
-  for (const kind of ["login", "join", "reset"]) {
+  const bare = await fetch(`${base}/login`, { redirect: "manual" })
+  expect([bare.status, bare.headers.get("location")]).toEqual([303, "/join"]) // no owner yet: nobody to sign in, so the sign-up
+  for (const kind of ["join", "reset"]) {
     const page = await fetch(`${base}/${kind}`)
     expect(page.status).toBe(200)
     expect(page.headers.get("content-security-policy")).toContain("default-src 'none'")
     expect(page.headers.get("cache-control")).toBe("no-store")
   }
-  expect(await (await fetch(`${base}/login`)).text()).toContain('action="/login"')
   expect((await fetch(`${base}/api/auth/sign-up/email`, { method: "POST", headers: { ...ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ name: "E", email: "e@x.test", password: PW }) })).status).toBe(401) // Better Auth's routes aren't mounted
   expect((await post("/join", { code: "AAAA-AAAA-AAAA", person: "Eve", email: "eve@x.test", password: PW })).status).toBe(401) // nothing to redeem
   expect(await fetch(`${base}/api/server`).then((r) => r.json())).toMatchObject({ needsOwner: true })
