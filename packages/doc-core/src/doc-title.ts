@@ -5,6 +5,7 @@ export const TITLE_MAX = 80
 
 const clean = (line: string) =>
   line
+    .replace(/&#32;/g, " ") // how the writer keeps a space at the edge of a line
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<\/?[a-z][^>]*>/gi, "") // inline tags the document writes (underline, colour spans) are not words
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
