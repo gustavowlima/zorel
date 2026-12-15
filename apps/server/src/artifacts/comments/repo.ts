@@ -90,7 +90,7 @@ export const commentsRepo = ({ db, first }: Core) => {
           })
         )
       ),
-    setThreadState: (id: string, set: Partial<Pick<ThreadRow, "status" | "resolvedByType" | "resolvedById" | "resolvedAt" | "orphanedAt">>, at: number) =>
+    setThreadState: (id: string, set: Partial<Pick<ThreadRow, "status" | "resolvedByType" | "resolvedById" | "resolvedAt" | "orphanedAt" | "anchor" | "anchorKey">>, at: number) =>
       Effect.orDie(db.update(artifactThreads).set({ ...set, ...touch(at) }).where(eq(artifactThreads.id, id)).pipe(Effect.asVoid)),
     // The people and agents who wrote in a thread (to tell them of a reply).
     commentAuthorsOf: (threadId: string) =>

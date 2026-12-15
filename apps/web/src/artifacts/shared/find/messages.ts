@@ -4,6 +4,7 @@ import { defineMessages } from "../../../state/messages"
 export const m = defineMessages({
   en: {
     find: "Find",
+    options: "Find options",
     label: "Find in this artifact",
     placeholder: "Find",
     count: "{at} of {total}",
@@ -21,6 +22,7 @@ export const m = defineMessages({
   },
   "pt-BR": {
     find: "Buscar",
+    options: "Opções da busca",
     label: "Buscar neste artefato",
     placeholder: "Buscar",
     count: "{at} de {total}",

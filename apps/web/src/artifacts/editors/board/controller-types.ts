@@ -38,6 +38,10 @@ export interface Options {
   canComment?: boolean
   /** The person chose where a new comment goes (the comment tool, or "Comment" on a selection): the UI opens its composer on this anchor. */
   onPlacePin?(anchor: BoardAnchor): void
+  /** A pin was dragged to a new place: the UI moves its thread to this anchor. */
+  onMovePin?(threadId: string, anchor: BoardAnchor): void
+  /** Who may move which pin (the author, or an editor); without it every pin can be moved when `onMovePin` is there. */
+  canMovePin?(threadId: string): boolean
   /** A pin was clicked: the UI opens that thread. */
   onOpenPin?(threadId: string): void
   /** The threads whose element or frame is gone from the board, each time that set changes (the comments host tells the engine). */

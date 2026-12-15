@@ -33,6 +33,10 @@ export interface CommentsHost {
   /** The thread highlighted in the content and in the panel. */
   readonly active: string | null
   setActive(id: string | null): void
+  /** Drag a pin: the thread moves to this anchor (a board only). Shown at once, taken back if the engine refuses. */
+  movePin(id: string, anchor: Anchor): void
+  /** May this person move the thread: its author (who may comment) or an editor. */
+  canMove(id: string): boolean
   /** An editor's marker was clicked: open the panel on that thread. */
   openThread(id: string): void
   /** A new comment being written on this anchor (taken from the selection when it started). */
@@ -172,6 +176,11 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
       active,
       setActive,
       openThread: (thread) => (setActive(thread), setPanelOpen(true)),
+      movePin: (thread, anchor) => void handle.move(thread, anchor).catch(() => {}), // the store already took the pin back
+      canMove: (thread) => {
+        const t = snapshot.all.find((x) => x.id === thread)
+        return canComment && !!t && (access === "edit" || (t.author.kind === author.kind && t.author.id === author.id))
+      },
       draft,
       draftAt,
       startDraft,

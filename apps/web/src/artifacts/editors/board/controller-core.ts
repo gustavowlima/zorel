@@ -43,6 +43,8 @@ export class BoardCore {
   /** Where each thread's target was last seen on the board, for the pin of a target that is gone. */
   protected seenTips = new Map<string, Point>()
   protected activePin: string | null = null
+  /** A pin being dragged: it is drawn with its corner at `tip` instead of at its anchor. Kept after the drop until the threads update. */
+  protected pinDrag: { id: string; tip: Point } | null = null
   protected pending: BoardAnchor | null = null
   protected gone: ReadonlySet<string> = new Set()
   protected threads: readonly Thread[] = []
@@ -269,12 +271,17 @@ export class BoardCore {
     this.threads = threads
     this.pins = pinThreads(threads, showResolved, active)
     this.activePin = active
+    this.pinDrag = null // the threads now say where the pin is
     this.reportOrphans()
     this.overlay()
   }
 
   /** The pins with the orphaned ones moved to where they were last seen (dim, dashed). */
-  protected pinsKept(): PinThread[] { return this.pins.length ? keepOrphans(this.pins, this.shapesOf(), this.viewport.zoom, this.seenTips) : this.pins }
+  protected pinsKept(): PinThread[] {
+    const kept = this.pins.length ? keepOrphans(this.pins, this.shapesOf(), this.viewport.zoom, this.seenTips) : this.pins
+    const drag = this.pinDrag
+    return drag ? kept.map((t) => (t.id === drag.id ? { ...t, anchor: { kind: "board", v: 1, point: drag.tip } as BoardAnchor } : t)) : kept
+  }
 
   /** Marks the place a new comment is being written (a pin in the active style), or clears it. */
   setPending(anchor: BoardAnchor | null): void { if (anchor !== this.pending) { this.pending = anchor; this.overlay() } }
@@ -295,6 +302,14 @@ export class BoardCore {
     return pinAt(pinsOf(this.pinsKept(), this.shapesOf(), z, visibleRect(this.viewport, this.size.w, this.size.h), this.activePin), p, z)
   }
   openPin(id: string): void { this.o.onOpenPin?.(id) }
+  /** The pin of `id` may be dragged to a new place (the host says who may move which thread). */
+  canMovePin(id: string): boolean { return !!this.o.onMovePin && (this.o.canMovePin?.(id) ?? true) }
+  /** The anchor the thread has now (a drag keeps its element when dropped on it). */
+  pinAnchor(id: string): BoardAnchor | null { return this.pins.find((t) => t.id === id)?.anchor ?? null }
+  /** Draws the pin of `id` with its corner at `tip` (a drag in progress), or back at its anchor with null. */
+  dragPin(id: string, tip: Point | null): void { this.pinDrag = tip ? { id, tip } : null; this.overlay() }
+  /** The drag ended on `anchor`: the host moves the thread. The pin stays where it was dropped until the threads update. */
+  movePin(id: string, anchor: BoardAnchor): void { this.o.onMovePin?.(id, anchor) }
 
   /** A comment on `target` (an element or frame) or, with none, on the empty canvas at `p`: the UI opens its composer. */
   commentOn(target: BoardElement | null, p: Point): void {

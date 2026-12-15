@@ -75,6 +75,8 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
       canComment,
       onPlacePin: (anchor) => host$.current?.startDraft(anchor),
       onOpenPin: (id) => host$.current?.openThread(id),
+      onMovePin: (id, anchor) => host$.current?.movePin(id, anchor),
+      canMovePin: (id) => host$.current?.canMove(id) ?? false,
       onOrphans: (gone) => host$.current?.orphans(gone),
       artifactId: latest.current.artifact.id,
       itemLink: (id) => `${location.origin}${location.pathname}#/artifacts/${latest.current.artifact.id}?item=${id}`,

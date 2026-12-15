@@ -230,6 +230,25 @@ test("orphan: an editor marks a thread whose target is gone; a commenter cannot;
   expect((await run(w.comments.setOrphaned(ana, a, t.id, false))).orphaned).toBe(false)
 })
 
+test("move: the author or an editor drags a board pin; a viewer or another commenter cannot; only board to board; the anchor is validated", async () => {
+  const a = await make()
+  const t = await run(w.comments.startThread(caio, a, { anchor: el(), body: "pin" }))
+  const to: Anchor = { kind: "board", v: 1, point: { x: 7, y: 8 } }
+  const moved = await run(w.comments.move(caio, a, t.id, to)) // the author
+  expect(moved).toMatchObject({ anchor: to, rev: t.rev + 1 })
+  expect(moved.lastAt).toBeGreaterThanOrEqual(t.lastAt)
+  expect((await run(w.comments.move(ana, a, t.id, el("e2")))).anchor).toMatchObject({ element: "e2" }) // an editor
+  expect(await code(w.comments.move(dia, a, t.id, to))).toBe("view_only")
+  expect(await code(w.comments.move(eve, a, t.id, to))).toBe("not_found")
+  expect(await code(w.comments.move(ana, a, t.id, range()))).toBe("anchor_unsupported") // not a board anchor
+  expect(await code(w.comments.move(ana, a, t.id, { kind: "board", v: 1 } as Anchor))).toBe("anchor_invalid")
+  expect((await run(w.comments.list(ana, a)))[0]!.anchor).toMatchObject({ element: "e2" })
+  // a commenter who did not start the thread cannot move it
+  const other = person("fim")
+  await svcRun(w.svc.writer.setShare(ana, a, { workspace: "none", agents: "none", rows: [{ subject: "person", id: "caio", level: "comment" }, { subject: "person", id: "fim", level: "comment" }] }))
+  expect(await code(w.comments.move(other, a, t.id, to))).toBe("forbidden")
+})
+
 test("a trashed artifact takes no new comments but keeps the old ones; deleting it deletes them; restoring leaves them", async () => {
   const a = await make()
   const t = await run(w.comments.startThread(caio, a, { anchor: el(), body: "keep me" }))

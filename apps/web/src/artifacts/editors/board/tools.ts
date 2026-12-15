@@ -5,6 +5,7 @@ import { connectorOf, dragEnd, endAt, endsApart, startGrab } from "./connector-d
 import type { BoardController, Tool } from "./controller"
 import { boxOf, defaultBox, moveElements, newElement, rectOf, reparent, resizeElement, strokeOf } from "./edit-ops"
 import { handleAt, resize } from "./handles"
+import { droppedAnchor, type Pin, tipFromCentre } from "./pins"
 import { draggedHandle, snapMoved, snapResized } from "./snap-session"
 
 /** `p` is the pointer in board coordinates, `screen` in host pixels (panning works in those). */
@@ -19,12 +20,29 @@ const marquee = (c: BoardController, p: Point, keep: ReadonlySet<string>): Sessi
   up() { c.setMarquee(null) }
 })
 
-/** A press on a pin: a click opens its thread (a pin never moves). */
-const pinPress = (c: BoardController, id: string): Session => ({ move() {}, up() { c.openPin(id) } })
+/** A press on a pin: a click opens its thread; a drag of more than PIN_DRAG screen pixels moves the pin (the author's or an editor's). */
+const PIN_DRAG = 4
+const pinPress = (c: BoardController, pin: Pin, p: Point): Session => {
+  const old = c.pinAnchor(pin.id)
+  if (!old || !c.canMovePin(pin.id)) return { move() {}, up() { c.openPin(pin.id) } }
+  let tip: Point | null = null // set once the press has moved far enough to be a drag
+  return {
+    move(q) {
+      if (!tip && Math.hypot(q.x - p.x, q.y - p.y) * c.viewport.zoom < PIN_DRAG) return
+      tip = tipFromCentre({ x: pin.at.x + q.x - p.x, y: pin.at.y + q.y - p.y }, c.viewport.zoom)
+      c.dragPin(pin.id, tip)
+    },
+    up(q) {
+      if (!tip) return c.openPin(pin.id)
+      c.movePin(pin.id, droppedAnchor(old, commentTarget(c, q), { x: tip.x, y: tip.y }))
+    },
+    cancel() { c.dragPin(pin.id, null) }
+  }
+}
 
 const select: ToolDef["down"] = (c, p, ev) => {
   const onPin = c.pinAt(p) // pins sit above everything, the "+" dots and handles included
-  if (onPin) return pinPress(c, onPin.id)
+  if (onPin) return pinPress(c, onPin, p)
   const handle = c.grabAt(p) // a "+" dot or a connector's handle: it wins over the body and the items below
   if (handle) return startGrab(c, handle, p)
   const one = c.resizeBox() // the one selected element that can be resized (not a connector or a pencil stroke)
@@ -110,7 +128,7 @@ export const commentTarget = (c: BoardController, p: Point) => { const id = c.hi
 /** The comment tool: a click on a pin opens it, a click on an element or frame comments on it, a click on empty canvas drops a pin there. Works for people who may only comment. */
 const comment: ToolDef["down"] = (c, p) => {
   const onPin = c.pinAt(p)
-  if (onPin) return pinPress(c, onPin.id)
+  if (onPin) return pinPress(c, onPin, p)
   if (!c.canComment) return null
   let dragged = false
   return {
