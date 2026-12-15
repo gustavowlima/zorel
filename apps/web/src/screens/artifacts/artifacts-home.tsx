@@ -143,7 +143,7 @@ export function ArtifactsHome() {
 
   // A library with nothing in it and nothing asked for: the toolbar and the type chips would only list zeros, so they wait.
   const untouched = q.trim() === "" && chip === null && owner === "all" && !owned && !trashed
-  const bare = state.kind === "ready" && untouched && entriesOf(state.data, folderEntries).length === 0
+  const bare = state.kind === "ready" && untouched && !current && entriesOf(state.data, folderEntries).length === 0
   const newMenuNode = (variant: "primary" | "secondary") => (
     <Menu trigger={<Button variant={variant} size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" items={dropdownItems(newMenu(), menuIcon).map((item) => ({ ...item, kindId: NEW_KIND[item.id] }))} onAction={newAction} />
   )
