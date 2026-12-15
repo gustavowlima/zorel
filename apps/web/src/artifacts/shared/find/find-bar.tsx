@@ -43,7 +43,7 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
   }
   const counter = query === "" ? "" : total === 0 ? m("none") : m("count", { at: at + 1, total })
   return (
-    <search className={cx("flex flex-none flex-col gap-1", inHeader ? "relative w-[min(--spacing(95),40vw)]" : "w-[min(--spacing(105),calc(100%_-_--spacing(8)))] rounded-menu border border-border-strong bg-float p-1 shadow-float")} aria-label={m("find")}>
+    <search className={cx("animate-float-in motion-reduce:animate-none flex flex-none flex-col gap-1", inHeader ? "relative w-[min(--spacing(95),40vw)]" : "w-[min(--spacing(105),calc(100%_-_--spacing(8)))] rounded-menu border border-border-strong bg-float p-1 shadow-float")} aria-label={m("find")}>
       <div className={ROW}>
         {replace && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
         <SearchField

@@ -15,6 +15,7 @@
   --animate-appear: zr-appear 1ms linear 150ms forwards;
   --animate-sweep: zr-sweep 1.5s ease-in-out infinite;
   --animate-float-in: zr-float-in var(--dur-fast) var(--ease-out);
+  --animate-drawer-in: zr-drawer-in var(--dur) var(--ease-out) both;
   --animate-rail-in: zr-rail-in var(--dur-fast) var(--ease-out);
 }
 /* Settings > Appearance > motion off sets html[data-motion="off"]: `motion-off:` styles an element under it. */
@@ -27,6 +28,7 @@
 @keyframes zr-pop { from { opacity: 0; transform: scale(0.97); } }
 @keyframes zr-rise { from { opacity: 0; transform: scale(0.96); } }
 @keyframes zr-float-in { from { translate: 0 6px; } }
+@keyframes zr-drawer-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
 @keyframes zr-set-flash { from { background: var(--color-accent-faint); } to { background: transparent; } }
 
