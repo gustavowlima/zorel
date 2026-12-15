@@ -11,12 +11,12 @@ interface Prefs {
   expandedProjects: string[]
   places: string[]
   personName: string
-  /** Home: the blocks' order, the hidden ones and the person's own one-tap starts. */
-  home: { order: string[]; hidden: string[]; shortcuts: { id: string; label: string; text: string }[]; /** The project and the agent a new chat starts with ('' = none). */ project: string; agent: string }
+  /** Home: the blocks' order and the hidden ones, and where a new chat starts. */
+  home: { order: string[]; hidden: string[]; /** The project and the agent a new chat starts with ('' = none). */ project: string; agent: string }
 }
 
 const KEY = "zorel.prefs"
-const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], personName: "", home: { order: [], hidden: [], shortcuts: [], project: "", agent: "" } }
+const DEFAULTS: Prefs = { sidebarFolded: false, collapsedSections: [], expandedProjects: [], places: [], personName: "", home: { order: [], hidden: [], project: "", agent: "" } }
 
 const read = (): Prefs => {
   const saved = readJson<Partial<Prefs>>(KEY, {})
