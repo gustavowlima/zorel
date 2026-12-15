@@ -15,7 +15,7 @@
 // `compactBelow` (the slot's width, not the window's) the tools show their icons only. The parent must be positioned (the dock
 // sits at its bottom, over the content); `mode="sticky"` is for a scroller.
 import { ToolButton, ToolSeparator, Toolbar } from "@zorel/ui"
-import { More, type ZIcon } from "@zorel/icons"
+import { ChevronLeft, ChevronRight, More, type ZIcon } from "@zorel/icons"
 import { Children, Fragment, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { DockMenu, type DockMenuProps } from "./dock-menu"
 import { buttonRow, foldable, menuRows, split, type FoldGroup } from "./dock-overflow"
@@ -131,11 +131,29 @@ export function Dock({ label, compactBelow = 640, mode = "absolute", place = "ce
   )
 }
 
-/** The dock's solid card: its parts with a separator between them. Pressing it must not steal the editor's focus (the selection stays), except in a text field. */
+/** The dock's solid card: its parts with a separator between them. Pressing it must not steal the editor's focus (the selection stays), except in a text field.
+ * When every foldable group is already in the "…" and the bar is still wider than the card, it scrolls sideways, with an arrow at each end that has more behind it. */
 export function DockCard({ label, compact = false, className, children }: { label: string; compact?: boolean; className?: string; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState({ left: false, right: false })
+  useLayoutEffect(() => {
+    const bar = card.current?.querySelector<HTMLElement>(".zr-toolbar")
+    if (!bar) return
+    const look = () => {
+      const next = { left: bar.scrollLeft > 1, right: bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 }
+      setMore((was) => (was.left === next.left && was.right === next.right ? was : next))
+    }
+    look()
+    bar.addEventListener("scroll", look, { passive: true })
+    const watch = new ResizeObserver(look)
+    watch.observe(bar)
+    return () => { bar.removeEventListener("scroll", look); watch.disconnect() }
+  })
+  const slide = (dir: -1 | 1) => card.current?.querySelector<HTMLElement>(".zr-toolbar")?.scrollBy({ left: dir * 160, behavior: "smooth" })
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the handler only keeps focus in the editor (preventDefault); the toolbar inside is the interactive part.
-    <div className={className ? `fdock ${className}` : "fdock"} data-compact={compact ? "" : undefined} onMouseDown={(event) => event.target instanceof HTMLElement && !event.target.closest("input") && event.preventDefault()}>
+    <div ref={card} className={className ? `fdock ${className}` : "fdock"} data-compact={compact ? "" : undefined} onMouseDown={(event) => event.target instanceof HTMLElement && !event.target.closest("input") && event.preventDefault()}>
+      {more.left && <button type="button" className="zr-tool fdock-arrow" tabIndex={-1} aria-hidden onClick={() => slide(-1)}><ChevronLeft size={16} /></button>}
       <Toolbar label={label}>
         {Children.toArray(children).map((part, i) => (
           <Fragment key={isValidElement(part) ? (part.key ?? i) : i}>
@@ -144,6 +162,7 @@ export function DockCard({ label, compact = false, className, children }: { labe
           </Fragment>
         ))}
       </Toolbar>
+      {more.right && <button type="button" className="zr-tool fdock-arrow" tabIndex={-1} aria-hidden onClick={() => slide(1)}><ChevronRight size={16} /></button>}
     </div>
   )
 }
