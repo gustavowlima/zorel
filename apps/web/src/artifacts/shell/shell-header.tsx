@@ -37,6 +37,9 @@ interface Props {
   onMenu: (id: string) => void
 }
 
+/** A hairline between the header's groups: search, people and panels, more. */
+const Divider = () => <span className="h-4 w-px flex-none bg-border-strong" aria-hidden />
+
 /** The kinds whose editor has a find bar. */
 const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
 
@@ -72,6 +75,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
           </button>
         )}
       </span>
+      {SEARCHABLE.has(artifact.kind) && <Divider />}
       {participants.length > 0 && (
         <button
           type="button"
@@ -91,6 +95,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
         </Button>
       )}
       {canShare && <Button size="sm" variant="ghost" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
+      <Divider />
       <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>
