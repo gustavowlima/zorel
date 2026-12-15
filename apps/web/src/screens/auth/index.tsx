@@ -30,11 +30,11 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   const needsLink = kind === "join" && !values.code // a sign-up opens from its invitation link
 
   // A server still waiting for its first owner has nobody to sign in: /login would bounce back, so no link points there.
-  const [waiting, setWaiting] = useState(false)
+  const [waiting, setWaiting] = useState<boolean>() // unknown until the server answers: no link flashes in and out
   useEffect(() => {
     firstRun().then(setWaiting)
   }, [])
-  const links = form.links.filter((l) => !(waiting && l.href === "/login"))
+  const links = waiting === undefined ? [] : form.links.filter((l) => !(waiting && l.href === "/login"))
 
   // The field an error is about takes the focus, so the fix is where the cursor is.
   useEffect(() => {
