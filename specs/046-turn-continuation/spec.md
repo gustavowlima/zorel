@@ -28,7 +28,7 @@ agent to continue once, instead of failing the turn or throwing the written work
 ## Rules
 
 - Qualifies only when: the attempt failed with a reason in O2, the turn produced output (text or steps) in this
-  attempt, the engine has a live native session (`engines.hasSession`) that can take a follow-up, and the turn has
+  attempt, the engine has a native session (`engines.hasSession`: only claude-cli and codex-cli) that is still alive (`rt.sessions.get(key)?.session.alive()`) and that `engineStream` will not close or recreate (`stable` unchanged, not `stale`), and the turn has
   not used its continuation yet.
 - Does not qualify when: the user stopped the turn, the failure came from the stall or runaway guard, the turn is a
   failover candidate that has not acted (existing failover wins, as today), or the engine is sessionless (it cannot
@@ -58,11 +58,25 @@ agent to continue once, instead of failing the turn or throwing the written work
    an edit continues once; a second drop ends `failed` with the error; `limit` and a stall never continue; a
    sessionless engine behaves as today; a user Stop never continues.
 
-## Phase 0 (spike before code)
+## Phase 0 result (2026-12-15, code reading only; nothing run against a real CLI)
 
-Check, per engine, that the session is still usable after a dropped connection: Claude SDK (`session.alive()` after a
-network error), Codex app-server (`thread` after `stream disconnected`), ACP. If an engine's session dies on a drop,
-it is excluded and listed here. NOT verified yet.
+| Engine | Verdict | Evidence |
+|---|---|---|
+| Claude SDK | Can continue (likely, NOT verified live) | A network error arrives as an error `result`; the process and session stay alive (`alive()` = `!ended`, `claude-sdk.ts:611`). `network`/`timeout` come from `classifyMessage` (`engines.ts:386`). No test covers `alive()` after an error. |
+| Codex | Can continue (likely, NOT verified live) | "stream disconnected" becomes `turn/completed` with a non-completed status, mapped to `network` (`codex.ts:157-161`); the process lives and the thread is reused (`codex.test.ts:44-56`). The fake app-server never emits `codexErrorInfo`, so this path has no test. |
+| ACP and API engines | Excluded | No native session (`hasSession` false, `engines.ts:584,703`); ACP failures are only `unavailable`/`auth`, never `network`/`timeout`. |
+
+Still to verify before relying on it: that a real Claude or Codex session accepts a follow-up after a dropped
+connection; whether Claude carries `errorCode` on a network drop (then `classifyMessage` does not run and no reason
+is set); that `rt.sessions` is reachable from `run-turn.ts` through the typed `RuntimeCore`.
+
+Code changes this implies: `engineStream` (`sessions.ts:65`) takes a prompt override, because `fresh` is every message
+after `seen` and `seen` only advances at save (`run-turn.ts:62`); `attempt` skips the `acc.memoryIds` assignment and
+the retry/failover resets (`timing.reset()`, text and steps) on a continuation; `actedAny` adds the continuation's
+`acted`. A new session from a closed one would start at `seen: 0` with the checkpoint, so the continuation must
+check `alive()` first and not go through `engineStream`'s recreate path. The new code goes after the retry loop
+(`run-turn.ts:286-295`), before `const error`. Tests: the fake Codex app-server needs a case with
+`error.codexErrorInfo`; the spec's `runtime.test.ts` is to be located (not found by the spike).
 
 ## Out of scope
 
