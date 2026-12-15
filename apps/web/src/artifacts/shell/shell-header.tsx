@@ -94,7 +94,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
           {comments.count > 0 && <span className="ml-1.5 min-w-4.5 rounded-control bg-accent-soft px-1.5 text-center text-label leading-label text-accent-text" aria-hidden>{comments.count}</span>}
         </Button>
       )}
-      {canShare && <Button size="sm" variant="ghost" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
+      {canShare && <Button size="sm" variant="ghost" className="max-[760px]:hidden" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
       <Divider />
       <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}

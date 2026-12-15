@@ -11,3 +11,8 @@
 .fdock-menu[aria-expanded="true"] { background: var(--color-bg-hover); }
 /* Narrow editor or side panel: tools keep their icons; a dropdown keeps its value text, and so does a button marked `keepText` (a zoom value). */
 .fdock[data-compact] .zr-tool:not(.fdock-menu):not(.fdock-keep) > span { display: none; }
+
+/* Narrow: a tool's text never wraps (the dock folds or scrolls instead of growing taller), a dropdown's value is cut with an ellipsis, and the quiet counter gives way. */
+.fdock .zr-tool { white-space: nowrap; }
+.fdock .zr-button { white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+.fdock[data-compact] [data-part="word-count"] { display: none; }
