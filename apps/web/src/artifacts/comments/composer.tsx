@@ -2,7 +2,7 @@
 // Esc to cancel. The text is sent as soon as it is written (the store shows it at once); a refusal gives it back with the reason.
 // A mention the engine refuses (`mention_no_access`) is named, with a way to share the artifact with them.
 import { commentError, MAX_BODY } from "@zorel/client"
-import { ArrowUp, Close, ImagePlus, Mention } from "@zorel/icons"
+import { ArrowUp, Close, ImagePlus } from "@zorel/icons"
 import { AgentFace, Button, cx, IconButton, PersonAvatar } from "@zorel/ui"
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { IS_MAC } from "../../platform/is-mac"
@@ -66,16 +66,6 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
     area.current.setSelectionRange(pendingCaret.current, pendingCaret.current)
     pendingCaret.current = null
   })
-
-  /** Puts text at the caret and keeps typing there (the @ button opens the people list this way). */
-  const addAtCaret = (insert: string) => {
-    const at = area.current?.selectionStart ?? text.length
-    setText(text.slice(0, at) + insert + text.slice(at))
-    setCaret(at + insert.length)
-    setClosed(false)
-    pendingCaret.current = at + insert.length
-    area.current?.focus()
-  }
 
   const choose = (target: MentionTarget) => {
     if (!query) return
@@ -201,7 +191,6 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
             </ul>
           )}
           <div className={grown ? "flex items-center gap-1 border-t border-border px-2.5 py-1.5" : "contents"}>
-            {grown && <IconButton icon={Mention} label={m("mentions")} onPress={() => addAtCaret("@")} />}
             {grown && onAttach && (
               <>
                 <IconButton icon={ImagePlus} label={m("attach")} isDisabled={attaching} onPress={() => files.current?.click()} />

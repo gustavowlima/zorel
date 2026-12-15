@@ -1,3 +1,6 @@
 /* The editors' slot for the find bar (doc and sheet editors place `.find-slot` themselves): the top-right corner of the scrolling area, taking no height. */
 .find-slot { position: sticky; top: 12px; z-index: 30; flex: none; height: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding-right: 16px; pointer-events: none; }
 .find-slot > * { pointer-events: auto; }
+
+/* In the artifact's header the search field (the button) gives way to the find bar once it is open. */
+.find-header-slot:has(> search) > [data-find-field] { display: none; }
