@@ -73,7 +73,8 @@ export function useTable(room: LiveRoom | null, readOnly: boolean): TableModel |
     return () => manager.destroy()
   }, [doc])
 
-  const table = useMemo(() => (viewsOf(doc).length ? readTable(doc) : null), [doc, rev]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rev is the signal that the doc changed; the doc object itself is stable
+  const table = useMemo(() => (viewsOf(doc).length ? readTable(doc) : null), [doc, rev])
   const locked = readOnly || !table || hasUnknownType(table.fields)
 
   const actions = useMemo<TableActions>(() => {

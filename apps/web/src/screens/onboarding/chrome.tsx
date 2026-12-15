@@ -17,6 +17,7 @@ export function Island({ at, ready = false }: { at: number; ready?: boolean }) {
     <div className="absolute top-4.5 left-1/2 z-5 flex h-9 w-60 -translate-x-1/2 items-center justify-between rounded-full bg-frame pr-3.5 pl-4 ring-1 ring-border shadow-float" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length + 1} aria-valuenow={at + 1} aria-label={t("firstRun.progress", { n: at + 1, total: STEPS.length + 1 })}>
       <span className={cx("text-small font-semibold", ready && "text-success")}>{title}</span>
       <span className="flex items-center gap-1.5" aria-hidden>
+        {/* biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of progress capsules, drawn aria-hidden and never reordered. */}
         {Array.from({ length: STEPS.length + 1 }, (_, i) => <i key={i} className={cx("h-1.5 w-1.5 rounded-full bg-border-strong transition-[width,background-color] duration-400 ease-out", DOT[i === at ? "now" : i < at ? "done" : "todo"])} />)}
       </span>
     </div>

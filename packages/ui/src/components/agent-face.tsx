@@ -23,12 +23,10 @@ export function AgentFace({ name, color, position = 0, size = 28, label, working
   return (
     <span
       className={cx("zr-face", working && "zr-face-working", className)}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       style={{ width: size, height: size, "--hue": hueColor(color, position) } as React.CSSProperties}
     >
-      <svg viewBox="0 0 100 100" width={size} height={size}>
+      <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden>
         <polygon className="zr-face-back" points={points(back)} strokeWidth={corner * 2} strokeLinejoin="round" />
         {radii.map((r, k) =>
           (rings[k]?.edges ?? []).map((on, j) => {
@@ -37,6 +35,7 @@ export function AgentFace({ name, color, position = 0, size = 28, label, working
             const [x2, y2] = vertex((j + 1) % 6, r)
             return (
               <line
+                // biome-ignore lint/suspicious/noArrayIndexKey: the rings and their edges are a fixed geometry that never reorders
                 key={`${k}-${j}`}
                 className={cx("zr-face-edge", "zr-face-t" + (rings[k]?.tone ?? 0))}
                 data-off={on ? undefined : ""}

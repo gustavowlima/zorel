@@ -24,7 +24,7 @@ const recorder = () => {
     fill: () => { out.push({ d, width: -1, dash: "" }) },
     stroke: () => { out.push({ d, width: st.lineWidth as number, dash: dash.map(n).join(" ") }) }
   }
-  const ctx = new Proxy(st, { get: (t, k: string) => (k in t ? t[k] : (api[k] ?? (() => {}))), set: (t, k: string, v) => ((t[k] = v), true) }) as unknown as CanvasRenderingContext2D
+  const ctx = new Proxy(st, { get: (t, k: string) => (k in t ? t[k] : (api[k] ?? (() => {}))), set: (t, k: string, v) => { t[k] = v; return true } }) as unknown as CanvasRenderingContext2D
   return { ctx, out }
 }
 

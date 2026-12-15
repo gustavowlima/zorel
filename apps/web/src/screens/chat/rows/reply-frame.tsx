@@ -44,6 +44,7 @@ export function ReplyFrame({ who, time, state = "idle", column, tail }: { who: W
 /** A centred line in the timeline (handoffs, failover moves, an agent's own copy): hairlines either side. */
 export function Separator({ text }: { text: string }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: the separator carries a text label, which an hr cannot hold.
     <div className="flex items-center gap-3 text-fg-muted" role="separator" aria-label={text}>
       <span className="h-px flex-1 bg-border" />
       <p className="m-0 max-w-144 text-center">{text}</p>

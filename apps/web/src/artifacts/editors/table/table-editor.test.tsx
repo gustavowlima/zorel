@@ -224,6 +224,12 @@ describe("table diff", () => {
   })
 })
 
+let host: CommentsHost
+function CommentsProbe() {
+  host = useCommentsHost()!
+  return null
+}
+
 describe("table comments", () => {
   const threadOf = (id: string, anchor: object, over: object = {}) => ({ id, artifact: "t1", anchor: { kind: "table", v: 1, ...anchor }, author: { kind: "person", id: "p1" }, status: "open", orphaned: false, createdAt: 1, lastAt: 1, rev: 1, count: 1, comments: [], ...over }) as never
   const mountWith = (room: LiveRoom, threads: unknown[], access = "edit") => {
@@ -235,8 +241,6 @@ describe("table comments", () => {
       </CommentsProvider>
     )
   }
-  let host: CommentsHost
-  function CommentsProbe() { host = useCommentsHost()!; return null }
 
   test("a marker per commented record and cell; a click opens the thread; resolved ones draw none", async () => {
     const rooms = testRooms(1)

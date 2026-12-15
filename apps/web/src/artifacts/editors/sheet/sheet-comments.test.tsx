@@ -34,7 +34,10 @@ const thread = (id: string, anchor: Thread["anchor"], status: Thread["status"] =
 })
 
 let seen: ReturnType<typeof useCommentsHost> = null
-const Probe = () => ((seen = useCommentsHost()), null)
+const Probe = () => {
+  seen = useCommentsHost()
+  return null
+}
 
 function mount(access: "edit" | "comment", build: (room: LiveRoom) => Thread[]) {
   const [room] = testRooms(1)

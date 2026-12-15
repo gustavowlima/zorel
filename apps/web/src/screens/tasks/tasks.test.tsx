@@ -20,7 +20,10 @@ vi.mock("../../engine", () => ({
     tasks: {
       open: e.open, closed: e.closed, chats: e.chats, projects: e.projects, routines: e.routines, approvals: e.approvals, suggestions: e.suggestions,
       close: e.close, create: e.create, start: e.start, startSuggestion: e.startSuggestion, hideSuggestion: e.hideSuggestion,
-      statuses: (cb: (s: ChatStatus) => void) => ((e.push.current = cb), () => {})
+      statuses: (cb: (s: ChatStatus) => void) => {
+        e.push.current = cb
+        return () => {}
+      }
     }
   }
 }))
@@ -132,7 +135,9 @@ test("Scheduled lists the enabled routines, soonest first", async () => {
 
 const dataTransfer = () => {
   const data: Record<string, string> = {}
-  return { setData: (k: string, v: string) => void (data[k] = v), getData: (k: string) => data[k] ?? "", effectAllowed: "" }
+  return { setData: (k: string, v: string) => {
+      data[k] = v
+    }, getData: (k: string) => data[k] ?? "", effectAllowed: "" }
 }
 const board = async () => {
   localStorage.setItem("zorel.tasksView", "board")

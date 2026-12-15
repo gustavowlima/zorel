@@ -1,7 +1,7 @@
 // The card an embedded reference is drawn as, in every state (specs/044-artifacts/embedded-references.md section 6).
 // `EmbedCard` resolves its reference itself; `EmbedCardView` takes a state already resolved (the board canvas and the doc own
 // their batching); `EmbedCard.Root` + parts let a host compose its own layout. Tokens only; loading is the shared centred spinner.
-import { type ArtifactKind, type ArtifactRef, type ResolvedRef } from "@zorel/client"
+import type { ArtifactKind, ArtifactRef, ResolvedRef } from "@zorel/client"
 import { CenterSpinner, IconButton, cx } from "@zorel/ui"
 import { CloudOff, ExternalLink, FileIcon, FileX, Globe, Link, Lock, Refresh, RotateRight, Trash, Unlink, type ZIcon } from "@zorel/icons"
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react"
@@ -44,6 +44,7 @@ const problemOf = (card: EmbedCardViewProps) => (card.state === "not_found" && c
 /** The preview image through the platform (the page cannot hold the engine's secret), as an object URL; the card keeps its box meanwhile. */
 function usePreviewUrl(url: string | undefined, etag: string | undefined): string | undefined {
   const [made, setMade] = useState<string>()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `etag` is not read inside; a new etag means a changed preview, so it is downloaded again.
   useEffect(() => {
     if (!url) return
     let live = true
@@ -53,7 +54,8 @@ function usePreviewUrl(url: string | undefined, etag: string | undefined): strin
       .then((raw) => {
         const bytes = new Uint8Array(raw)
         const type = bytes[0] === 0x52 ? "image/webp" : "image/svg+xml" // RIFF = WebP, else the engine's SVG
-        if (live) setMade((object = URL.createObjectURL(new Blob([bytes], { type }))))
+        object = URL.createObjectURL(new Blob([bytes], { type }))
+        if (live) setMade(object)
       })
       .catch(() => undefined) // the kind icon stays: a preview is a nicety
     return () => {
@@ -72,6 +74,7 @@ function Root({ children, ...card }: EmbedCardViewProps & { children: ReactNode 
   const name = card.state === "ok" && card.resolved?.title ? m("group", { title: card.resolved.title }) : m("groupPlain")
   return (
     <Ctx.Provider value={card}>
+      {/* biome-ignore lint/a11y/useSemanticElements: a card wrapper; a fieldset's border, padding and min-width would change the layout. */}
       <div role="group" aria-label={name} aria-busy={card.state === "loading"} className="group/emb flex w-full flex-col gap-2 rounded-card border border-border bg-surface p-(--inset-card)" data-state={card.state} data-size={card.size ?? "md"}>
         {children}
       </div>
@@ -127,7 +130,11 @@ function Actions() {
     const timer = setTimeout(() => setCopied(false), 1600)
     return () => clearTimeout(timer)
   }, [copied])
-  const open = card.onOpen ?? (() => void (window.location.hash = `#${routeOfRef(card.reference)}`))
+  const open =
+    card.onOpen ??
+    (() => {
+      window.location.hash = `#${routeOfRef(card.reference)}`
+    })
   const copy = () => void navigator.clipboard?.writeText(linkOfRef(card.reference)).then(() => setCopied(true), () => undefined)
   const ok = card.state === "ok"
   return (

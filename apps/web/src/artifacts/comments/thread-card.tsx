@@ -1,6 +1,6 @@
 // One thread: who said what and when (replies under the first comment), the text it is about, resolve or reopen, "go to" and a
 // reply box. Edit and delete belong to the comment's own author only; resolve to an editor, or to the thread's author.
-import { type Comment, type Thread } from "@zorel/client"
+import type { Comment, Thread } from "@zorel/client"
 import { formatAge } from "@zorel/i18n"
 import { AgentFace, Button, ConfirmDialog, IconButton, Menu, PersonAvatar, Tooltip } from "@zorel/ui"
 import { t } from "@zorel/i18n"
@@ -53,6 +53,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
   const active = host.active === thread.id
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the click only marks the card active; the buttons inside are the keyboard path.
     <article
       id={`cm-thread-${thread.id}`}
       className="group/thread flex flex-col gap-2 rounded-block border border-border bg-field p-3 transition-[border-color,background-color] duration-(--dur-fast) ease-out data-[active]:border-accent-line data-[active]:bg-accent-faint motion-reduce:transition-none"

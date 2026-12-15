@@ -51,7 +51,7 @@ const FIELDS: readonly Field[] = [
   { key: "fc", read: color },
   { key: "bd", read: edges },
   { key: "f", read: (raw) => { const f = oneOf(FORMATS)(raw); return f === "general" ? undefined : f } },
-  { key: "d", read: (raw) => { const n = Number(raw); return !!raw && Number.isInteger(n) && n >= 0 && n <= MAX_DECIMALS ? n : undefined } }
+  { key: "d", read: (raw) => { const n = Number(raw); return raw && Number.isInteger(n) && n >= 0 && n <= MAX_DECIMALS ? n : undefined } }
 ] as Field[]
 
 const cache = new Map<string, Style>()

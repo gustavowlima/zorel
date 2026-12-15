@@ -47,7 +47,8 @@ export function ensureIds(tree: PMNode, seed: string): PMNode {
     if (!holdsId(node)) return node
     const current = typeof node.attrs?.id === "string" && isBlockId(node.attrs.id) ? node.attrs.id : null
     if (current && !seen.has(current)) return (seen.add(current), node)
-    const n = (count[node.type] = (count[node.type] ?? 0) + 1)
+    const n = (count[node.type] ?? 0) + 1
+    count[node.type] = n
     let id = hashId(`${seed}:${node.type}:${n}:${node.type === "heading" ? plain(node) : ""}`)
     for (let salt = 1; seen.has(id); salt++) id = hashId(`${id}:${salt}`)
     seen.add(id)

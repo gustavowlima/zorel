@@ -107,6 +107,7 @@ export function ReplyRow({ index }: { index: number }) {
   const groups = pieces.filter((p) => p.kind === "steps").length
   let first = true
   const column = pieces.map((piece, n) => {
+    // biome-ignore lint/suspicious/noArrayIndexKey: pieces come from one message in a fixed order and have no id.
     if (piece.kind === "text") return <Markdown key={`${message.id}-t${n}`} text={piece.text} bubble />
     // The steps stay where they were while it worked: open for a reply with a turn (its chip below opens the full trace), folded for an older one.
     // A question the agent asked is its own card, with the answer; the rest of the run stays one fold.
@@ -159,6 +160,7 @@ export function ReplyRow({ index }: { index: number }) {
   return (
     <div className="group/row flex flex-col gap-4">
       {message.switches.map((sw, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: switches are an append-only list with no id.
         <Separator key={n} text={switchText(sw, ctx.accounts, ctx.models)} />
       ))}
       <ReplyFrame who={continued ? undefined : { name: agentName(ctx.agents, message.agentId), agentId: message.agentId, color: tone.color, position: tone.position, model }} time={time} column={body} tail={tail} />

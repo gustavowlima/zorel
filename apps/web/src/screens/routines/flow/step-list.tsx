@@ -55,7 +55,7 @@ export function StepList({ ed, g }: { ed: FlowEditorState; g: Graph }) {
         const name = title(n)
         return (
           <li key={n.id} className="relative" style={{ marginInlineStart: INDENT_PX * item.depth }}>
-            {item.branch && <span className="mb-1 inline-block rounded-control bg-control px-2 text-label text-fg-secondary" aria-label={tk(`flows.branch.${item.branch}`)}>{tk(`flows.branch.${item.branch}`)}</span>}
+            {item.branch && <span className="mb-1 inline-block rounded-control bg-control px-2 text-label text-fg-secondary">{tk(`flows.branch.${item.branch}`)}</span>}
             <Surface className={cx("overflow-hidden", flagged && "border-warning")}>
               <div className="flex items-center gap-3 px-4 py-3">
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-start text-inherit [font:inherit]" aria-expanded={open} onClick={() => ed.setOpen(open ? null : n.id)}>

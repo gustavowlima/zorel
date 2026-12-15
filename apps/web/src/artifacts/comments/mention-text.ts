@@ -21,13 +21,13 @@ export function toDisplay(body: string, find: (kind: "person" | "agent", id: str
   return { text, picked }
 }
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /** The typed text as a stored body: every picked `@Name` (a whole word) becomes its token. Longer names first, so "Ana Maria" wins over "Ana". */
 export function toBody(text: string, picked: readonly Picked[]): string {
   return [...picked]
     .sort((a, b) => b.name.length - a.name.length)
-    .reduce((out, p) => out.replace(new RegExp(`@${escape(p.name)}(?![\\p{L}\\p{N}_])`, "gu"), () => `@[${p.kind}:${p.id}]`), text)
+    .reduce((out, p) => out.replace(new RegExp(`@${escapeRegex(p.name)}(?![\\p{L}\\p{N}_])`, "gu"), () => `@[${p.kind}:${p.id}]`), text)
 }
 
 /** The `@query` the caret is in (it starts the text or follows a space), or null. */

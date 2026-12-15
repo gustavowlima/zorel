@@ -6,7 +6,7 @@ import { Button, ConfirmDialog } from "@zorel/ui"
 import { Branch } from "@zorel/icons"
 import { useState } from "react"
 import { engine } from "../../engine"
-import { type Copy } from "./model/copies"
+import type { Copy } from "./model/copies"
 import { RowCard } from "./rows/parts"
 
 function CopyRow({ chatId, copy }: { chatId: string; copy: Copy }) {

@@ -1,7 +1,7 @@
 // Card previews are computed when a version is written, so artifacts saved before a format change keep the old one. This
 // recomputes them once per EXCERPT_FORMAT (bump it when `excerptOf` changes what it gives), in the background at start.
 // It writes the excerpt column only: no new version and no updatedAt, so the list keeps its order.
-import { type EditableKind } from "@zorel/contracts/artifacts"
+import type { EditableKind } from "@zorel/contracts/artifacts"
 import { Effect, PubSub } from "effect"
 import * as Y from "yjs"
 import type { Repository } from "../db.ts"

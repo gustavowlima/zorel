@@ -72,6 +72,7 @@ export function FactsView({ tab, onTab, query }: { tab: string; onTab: (tab: str
     <Page className="mem-page">
       <div className="mem-head">
         <div className="mem-tabs-row">
+          {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
           <Segmented role="tabs"
             label={t("memory.title")}
             options={[

@@ -25,6 +25,7 @@ export function Splitter({ label, value, min, max, edge, step = 32, onChange, on
   // The panel's left edge grows the box when dragged left; the tree's right edge when dragged right.
   const sign = edge === "left" ? -1 : 1
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a focusable, keyboard-operable window splitter is the separator role's interactive form; an hr is not focusable or valued
     <div
       role="separator"
       aria-orientation="vertical"

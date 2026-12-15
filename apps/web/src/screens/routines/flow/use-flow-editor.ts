@@ -80,6 +80,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
   }, [])
 
   // Open: a saved routine's flow, or a new routine's first steps (a kept draft comes back).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the draft is read once per opening and later edits are the editor's own; the booleans only fire when the lists fill
   useEffect(() => {
     let live = true
     setGraph(null); setSaved(null); setFailure(null); setLoadFailed(null); setTests({}); setAdding(null); setOpen(null); setRestored(false)
@@ -116,8 +117,6 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
       (e: Error) => live && setLoadFailed(e.message)
     )
     return () => { live = false }
-    // The draft is read once per opening: later edits are the editor's own.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, reloadTick, fixedAgent, slot?.day, slot?.minutes, agents.length > 0, routines.length > 0])
 
   const agentRow = useMemo(() => agents.find((a) => a.id === (isNew ? agent : routines.find((r) => r.id === id)?.agentId)), [agents, agent, isNew, routines, id])
@@ -249,6 +248,7 @@ export function useFlowEditor({ id, agent: fixedAgent, slot, routines, agents }:
     )
   }, [agentRow?.id])
   // Another agent sees other tools.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: agentRow?.id is a deliberate trigger that clears the catalogs
   useEffect(() => setCatalogs({}), [agentRow?.id])
 
   const setArgsJson = useCallback((json: boolean) => update({ ...kept, argsJson: json }), [kept, update])

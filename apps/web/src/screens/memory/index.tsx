@@ -39,6 +39,7 @@ export default function Memory() {
     <MemoryContext.Provider value={data}>
       <TopBar title={t("memory.title")}>
         {current === "facts" && <MemorySearch value={query} onChange={setQuery} />}
+        {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"
           label={t("memory.view")}
           options={VIEWS.map((view) => ({ id: view.id, label: t(view.label) }))}

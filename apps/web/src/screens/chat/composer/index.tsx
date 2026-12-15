@@ -104,6 +104,7 @@ function ChatComposer(props: ComposerProps) {
   }
 
   // A model picked here shows at once; the chat's own values take over when they change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picked model resets only when the chat's own values change; the effect reads nothing from them.
   useEffect(() => setPicked(null), [chat.model, chat.modelPinned, chat.accountId, chat.effort])
   const value: ModelChoice = picked ?? { model: chat.model, accountId: chat.accountId, effort: chat.effort, pinned: chat.modelPinned }
   const changeModel = (choice: ModelChoice) => {
@@ -165,6 +166,7 @@ function ChatComposer(props: ComposerProps) {
   }
 
   // The chat is free: the next queued message goes, one at a time. Failed, it stays at the queue's front.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the drain runs when the queue or busy state changes; `send` and `save` are re-created each render and read refs.
   useEffect(() => {
     if (busy) hold.current = false
     if (busy || draining.current || hold.current || queue.length === 0) return
@@ -223,6 +225,7 @@ function ChatComposer(props: ComposerProps) {
   // What the menus offer here.
   const engineCommands = commands.state.kind === "ready" ? commands.state.data : []
   const modelList = models.state.kind === "ready" ? models.state.data : []
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `compact` is re-created each render and only called from menu actions, so the lists must not rebuild on it.
   const sources = useCallback(
     (trigger: Trigger): MenuOption[] => {
       if (trigger === "mention") {
@@ -248,6 +251,7 @@ function ChatComposer(props: ComposerProps) {
   )
 
   // The + menu adds: summarize, in a project a new chat in it, with a folder what changed and the commands run.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `compact` is re-created each render and only called on click, so the menu must not rebuild on it.
   const more = useMemo((): MenuOption[] => {
     const out: MenuOption[] = [{ id: "summarize", label: t("composer.command.compact"), mark: { kind: "icon", icon: "minimize" }, run: () => void compact() }]
     if (chat.projectId) out.push({ id: "new-chat", label: t("composer.command.newChat"), mark: { kind: "icon", icon: "new-chat" }, run: () => onCommand?.("new") })

@@ -31,7 +31,7 @@ const enter = () => fireEvent.keyDown(box(), { key: "Enter" })
 
 beforeEach(() => {
   localStorage.clear()
-  Object.values(engineMock.composer).forEach((f) => f.mockClear())
+  for (const f of Object.values(engineMock.composer)) f.mockClear()
 })
 afterEach(cleanup)
 

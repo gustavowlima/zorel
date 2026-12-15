@@ -1,6 +1,6 @@
 // The lazy index (spec 044 Model): an attachment or a chat file gets its row the first time it is shown, never by
 // scanning the disk. The index only points; the bytes stay with their owner.
-import { type ArtifactKind } from "@zorel/contracts/artifacts"
+import type { ArtifactKind } from "@zorel/contracts/artifacts"
 import { type ContentKind, kindOfFile } from "@zorel/contracts/content-kind"
 import { Effect } from "effect"
 import { basename } from "node:path"

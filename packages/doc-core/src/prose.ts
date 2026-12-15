@@ -89,7 +89,8 @@ function blockNode(block: Block, rich: boolean): PMNode {
       return { type: "dataTable", attrs: { ref: block.ref } }
     case "table":
       if (rich) return { type: "table", attrs: { source: block.source, align: JSON.stringify(block.align ?? []) }, content: [rowNode("tableHeader", block.header), ...block.rows.map((row) => rowNode("tableCell", row))] }
-    // falls through: a plain document keeps a table as its source
+      // a plain document keeps a table as its source
+      return { type: "rawBlock", attrs: { data: JSON.stringify(block) } }
     case "raw":
       return { type: "rawBlock", attrs: { data: JSON.stringify(block) } }
   }

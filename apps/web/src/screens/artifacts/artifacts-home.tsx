@@ -173,6 +173,7 @@ export function ArtifactsHome() {
         upload(files)
       }} />
       <div className="flex h-full min-h-0 min-w-0 flex-1">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a file drop target and a context-menu area; it is not a control (the toolbar and cards inside are). */}
         <div
           ref={main}
           className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto px-(--page-pad) py-4 data-[dropping]:outline-1 data-[dropping]:-outline-offset-4 data-[dropping]:outline-dashed data-[dropping]:outline-accent"
@@ -185,6 +186,7 @@ export function ArtifactsHome() {
         >
           <div className="flex min-w-0 flex-none items-center gap-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-1">
             <ScrollRow labels={{ back: m("scrollBack"), forward: m("scrollForward") }}>
+              {/* biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filter chips. */}
               <div className="flex flex-none flex-nowrap items-center gap-2" role="group" aria-label={m("types")}>
                 <FilterChip label={m("all")} selected={chip === null && !trashed && !owned} onPress={() => { setChip(null); setTrashed(false); setOwned(false) }} />
                 {CHIPS.map((each) => (

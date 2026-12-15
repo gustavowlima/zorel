@@ -1,4 +1,4 @@
-import { type Attachment, type Memory } from "@zorel/contracts"
+import type { Attachment, Memory } from "@zorel/contracts"
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm"
 import { LOCAL_ACTOR } from "../access.ts"
 import { Effect } from "effect"

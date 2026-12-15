@@ -190,7 +190,7 @@ function SignInSteps({ start, onCode }: { start: LoginStart; onCode: (code: stri
               <Button variant="primary" size="sm" isDisabled={code.trim() === ""} onPress={() => onCode(code.trim())}>{t("accounts.connect")}</Button>
             </div>
           ))}
-      {start.url === null && start.output && <pre className={cx("m-0 rounded-block bg-code p-3 text-small whitespace-pre-wrap", MONO)} aria-label="sign-in">{start.output}</pre>}
+      {start.url === null && start.output && <pre className={cx("m-0 rounded-block bg-code p-3 text-small whitespace-pre-wrap", MONO)}>{start.output}</pre>}
     </div>
   )
 }

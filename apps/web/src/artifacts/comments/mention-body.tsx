@@ -23,8 +23,10 @@ export function MentionBody({ body, find }: { body: string; find: (kind: "person
     <p className="m-0 pl-8 text-body leading-body wrap-anywhere whitespace-pre-wrap">
       {segments(body).map((part, i) =>
         "text" in part ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts are a positional split of one string, with no id of their own.
           <span key={i}>{part.text}</span>
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts are a positional split of one string, with no id of their own.
           <span key={i} className="rounded-tag bg-accent-soft px-1 text-accent-text" data-kind={part.mention.kind}>@{find(part.mention.kind, part.mention.id).name}</span>
         )
       )}

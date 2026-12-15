@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { copyBoard, pasteBoard } from "./clipboard.ts"
-import { type Board, type BoardElement } from "./types.ts"
+import type { Board, BoardElement } from "./types.ts"
 import { ids } from "./test-helpers.ts"
 
 const el = (id: string, o: Partial<BoardElement> = {}): BoardElement => ({ id, type: "note", x: 0, y: 0, w: 100, h: 100, rotation: 0, frameId: null, style: { color: "yellow" }, text: id, ...o })

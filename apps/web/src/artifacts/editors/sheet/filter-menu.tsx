@@ -1,7 +1,7 @@
 // The column filter (a popover anchored to the column header): search, sort, conditions, suggestions and the values to show.
 // Every change applies at once to the person's view (use-sheet-view.ts); nothing here writes to the workbook.
 import { Filter, SortAsc, SortDesc } from "@zorel/icons"
-import { columnKind, distinctValues, duplicateRows, EMPTY_FILTER, isActiveFilter, readerOf, type ColumnFilter } from "@zorel/sheet-core"
+import { columnKind, distinctValues, duplicateRows, EMPTY_FILTER, isActiveFilter, readerOf, type ColumnFilter as ColumnFilterValue } from "@zorel/sheet-core"
 import { locale } from "@zorel/i18n"
 import { Button, IconButton, MenuFooter, MenuList, MenuRow, MenuSearch, MenuSection, MenuSeparator, Popover, cx } from "@zorel/ui"
 import { useMemo, useState, type KeyboardEvent } from "react"
@@ -21,18 +21,20 @@ function FilterBody({ sheet, c }: { sheet: Sheet; c: number }) {
   const [query, setQuery] = useState("")
   const filter = view.view.filters[colId] ?? EMPTY_FILTER
   const sort = view.view.sort?.col === colId ? view.view.sort.order : null
-  const read = useMemo(() => readerOf(model.engine, tab), [model, tab, model.revision]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: model is mutable; revision is the signal that the cells changed, so the reader must be rebuilt
+  const read = useMemo(() => readerOf(model.engine, tab), [model, tab, model.revision])
   const kind = useMemo(() => columnKind(tab, colId, read, keep), [tab, colId, read, keep])
   const values = useMemo(() => distinctValues(tab, colId, read, locale(), keep), [tab, colId, read, keep])
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q ? values.filter((d) => d.label.toLowerCase().includes(q)) : values
   }, [values, query])
-  const set = (patch: Partial<ColumnFilter>) => view.setFilter(colId, { ...filter, ...patch })
+  const set = (patch: Partial<ColumnFilterValue>) => view.setFilter(colId, { ...filter, ...patch })
   const duplicates = duplicateRows(values)
   const name = colName(c)
   const sortBy = (order: "asc" | "desc") => () => view.setSort(sort === order ? null : { col: colId, order })
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a display:contents wrapper that only stops events from bubbling out of the portal to the grid; it is not a control
     <div className="contents" onKeyDown={contain} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onCopy={(e) => e.stopPropagation()} onCut={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
       <MenuList label={m("filterColumn", { name })} role="group">
         <MenuSearch label={m("filterSearch", { name })} autoFocus value={query} onChange={setQuery} />

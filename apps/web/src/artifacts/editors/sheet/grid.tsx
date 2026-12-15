@@ -44,6 +44,7 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
   const count = map.count
   const [filterCol, setFilterCol] = useState<number | null>(null)
   const [widthDraft, setWidthDraft] = useState<{ c: number; w: number } | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tab is mutable; revision is the signal that widths or columns changed under the same object
   const columns = useMemo(() => columnsOf(tab.cols, tab.widths, widthDraft), [tab, tab.cols, tab.widths, widthDraft, model.revision])
   // The panes that stay in view: at most every row / column but one, so something always scrolls.
   const fr = Math.min(tab.freeze?.rows ?? 0, Math.max(0, count - 1))
@@ -95,7 +96,9 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
 
   useEffect(() => {
     api.current = { reveal, focus: () => grid.current?.focus({ preventScroll: true }) }
-    return () => void (api.current = null)
+    return () => {
+      api.current = null
+    }
   }, [api, reveal])
 
   // The grid has focus unless a cell is being typed into; when typing ends it gets focus back.
@@ -234,6 +237,7 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
   const layered = marksByPane(placed, fr, fc, rowSpan, colSpan)
   const rowsToDraw = Array.from({ length: rowSpan.end - rowSpan.start }, (_, i) => rowSpan.start + i)
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on a windowed, absolutely positioned div; a native <table> cannot be virtualized this way
     <div
       ref={grid}
       className="relative min-h-0 flex-1 border-t border-border outline-none"
@@ -250,6 +254,7 @@ export function Grid({ sheet, remote, onMenu, marks, onMark, api, finds }: GridP
       onCut={(e) => clipboardEvent(e, sheet)}
       onPaste={(e) => clipboardEvent(e, sheet)}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer drag-select and resize surface; the keyboard is handled by the focusable grid element above */}
       <div ref={scroller} data-part="scroller" className="absolute inset-0 overflow-auto overscroll-contain" onScroll={onScroll} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onContextMenu={onContextMenu} onDoubleClick={onDoubleClick}>
         <div className="relative" style={{ width: HEAD_W + columns.total, height: HEAD_H + count * ROW_H + (readOnly ? 0 : FOOTER + DOCK_ROOM) }}>
           <ColumnHeaders span={colSpan} rect={rect} cols={columns} frozen={fc} resizable={!readOnly} onResize={startResize} onReset={(c) => sheet.setWidth(c, null)} filter={(c) => <ColumnFilter sheet={sheet} c={c} open={filterCol === c} onOpenChange={(open) => setFilterCol(open ? c : null)} />} />

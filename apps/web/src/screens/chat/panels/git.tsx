@@ -236,6 +236,7 @@ export function GitTab({ chatId, state: s, failed, chat, onChanged, newBranch, o
       <Section title={t("git.ship")}>
         <ol className="m-0 list-none p-0">
           {steps.map((each, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: steps are a fixed positional list with no id.
             <Milestone key={i} phase={each.phase} title={each.title} hint={each.hint} last={i === steps.length - 1}>
               {each.body}
             </Milestone>

@@ -50,11 +50,12 @@ function Loaded({ model, artifact, room, publish, onMenu }: LoadedProps) {
   usePublishSelection(room, grid.sel)
 
   // What "Pedir ao agente" sends: the selected record as text, the field as the label.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: publishes when the selected record or field changes; the model and artifact are read fresh and must not republish on every edit
   useEffect(() => {
     const record = grid.sel && model.table.records.find((r) => r.id === grid.sel!.record)
     const field = grid.sel && model.fields.find((f) => f.id === grid.sel!.field)
     publish(record && field ? { artifactId: artifact.id, kind: "table", version: artifact.currentVersion, label: field.name, target: record.id, excerpt: model.fields.map((f) => `${f.name}: ${draftOf(f, record.cells[f.id])}`).join("; ").slice(0, 4000) } : null)
-  }, [grid.sel?.record, grid.sel?.field]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grid.sel?.record, grid.sel?.field])
 
   const newRecord = () => {
     const id = model.actions.addRecord()

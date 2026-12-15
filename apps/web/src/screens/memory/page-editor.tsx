@@ -35,10 +35,10 @@ export function PageEditor({ markdown, label, editable, onChange }: PageEditorPr
     },
     onUpdate: ({ editor: current }) => onChange?.(markdownOf(current))
   })
+  // once, when the editor exists: the text a save sends if nothing is typed
+  // biome-ignore lint/correctness/useExhaustiveDependencies: must run once per editor; onChange changes every render
   useEffect(() => {
     if (editor) onChange?.(markdownOf(editor))
-    // once, when the editor exists: the text a save sends if nothing is typed
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])
   useEffect(() => {
     editor?.setEditable(editable)
@@ -95,6 +95,7 @@ function Toolbar({ editor }: { editor: Editor }) {
             apply()
           }}
         >
+          {/* biome-ignore lint/a11y/noAutofocus: the link form opens from an explicit toolbar action, so focus follows the user's intent */}
           <input className="zr-input" aria-label={m("linkUrl")} value={url} autoFocus onChange={(event) => setUrl(event.target.value)} />
           <Button type="submit" size="sm" variant="primary">
             {t("pages.linkApply")}

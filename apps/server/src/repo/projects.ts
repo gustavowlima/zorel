@@ -1,4 +1,4 @@
-import { type Project } from "@zorel/contracts"
+import type { Project } from "@zorel/contracts"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { entities, pages, chats, memories, projects } from "../schema.ts"

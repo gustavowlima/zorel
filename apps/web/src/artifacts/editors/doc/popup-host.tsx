@@ -1,6 +1,6 @@
 // A React root on the body for a popup that a ProseMirror plugin opens (the "/" menu, the "@" link picker): the plugin lives
 // outside the editor's React tree, so each popup draws itself in a root of its own. `show(null)` removes it.
-import { type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 
 export function createPopupHost(): { show: (node: ReactNode | null) => void } {

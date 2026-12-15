@@ -59,6 +59,7 @@ export function linesOf(markdown: string): Line[] {
     })
 }
 
+// biome-ignore-start lint/suspicious/noArrayIndexKey: lines and runs are positional snippets with no ids, never reordered, and drawn aria-hidden.
 function DocPreview({ text }: { text: string }) {
   return (
     <span className="art-doc" aria-hidden>
@@ -72,6 +73,8 @@ function DocPreview({ text }: { text: string }) {
     </span>
   )
 }
+
+// biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start
 
 /** The excerpt's rows (JSON) as a grid of cell values; anything else is no preview. */
 export function rowsOfExcerpt(text: string): string[][] {
@@ -90,6 +93,7 @@ const MIN_COLS = 6
 const NUMBER = /^[-+]?[$€£R%\s]*\d[\d.,\s]*%?$/
 const letter = (i: number) => String.fromCharCode(65 + (i % 26))
 
+// biome-ignore-start lint/suspicious/noArrayIndexKey: rows and cells are positional snippets with no ids, never reordered, and drawn aria-hidden.
 function SheetPreview({ text }: { text: string }) {
   const rows = rowsOfExcerpt(text) // none is an empty sheet: the same grid, with no values
   const cols = Math.max(MIN_COLS, ...rows.map((row) => row.length))
@@ -112,6 +116,8 @@ function SheetPreview({ text }: { text: string }) {
   )
 }
 
+// biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start
+
 /** The table excerpt: its real field names and first records (see the server's tableExcerpt); anything else is no preview. */
 type TableCell = string | boolean | [string, string]
 interface TableExcerpt { cols: Array<{ n: string; k: string }>; rows: TableCell[][] }
@@ -131,6 +137,7 @@ const CELL_OF: Record<string, (cell: TableCell) => ReactNode> = {
   select: (cell) => (Array.isArray(cell) ? <span className="art-tag" data-color={cell[1]}>{cell[0]}</span> : cell)
 }
 
+// biome-ignore-start lint/suspicious/noArrayIndexKey: rows and cells are positional snippets with no ids, never reordered, and drawn aria-hidden.
 function TablePreview({ text }: { text: string }) {
   const table = tableOfExcerpt(text)
   if (!table) return null
@@ -154,6 +161,8 @@ function TablePreview({ text }: { text: string }) {
 function BoardPreview({ text }: { text: string }) {
   return <img className="art-board" alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(text)}`} />
 }
+
+// biome-ignore-end lint/suspicious/noArrayIndexKey: see the matching start
 
 // A board with nothing drawn is the SVG's background rect alone: that is a white square on the dark theme, so it is no preview.
 const EMPTY_BOARD = /^<svg[^>]*>\s*<rect[^>]*\/>\s*<\/svg>$/

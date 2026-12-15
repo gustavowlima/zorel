@@ -12,7 +12,7 @@ const draw = (el: BoardElement): Text[] => {
   const out: Text[] = []
   const ctx = new Proxy(st, {
     get: (t, k: string) => (k === "fillText" ? (text: string, x: number, y: number) => out.push({ text, x, y, alpha: t.globalAlpha as number }) : k in t ? t[k] : () => {}),
-    set: (t, k: string, v) => ((t[k] = v), true)
+    set: (t, k: string, v) => { t[k] = v; return true }
   }) as unknown as CanvasRenderingContext2D
   const board = { background: "default" as const, elements: [el] }
   const index = new SpatialIndex(board)

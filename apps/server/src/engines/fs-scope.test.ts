@@ -52,7 +52,9 @@ test("a project that holds the home (~, /Users) keeps Zorel's data and the crede
 
 test("a folder comes before what lies inside it, so applying the rules in order lets the narrowest win", () => {
   const rules = box(home).rules
-  rules.forEach((r, i) => rules.slice(i + 1).forEach((later) => expect(within(later.path, r.path) && later.path !== r.path).toBe(false)))
+  for (const [i, r] of rules.entries()) {
+    for (const later of rules.slice(i + 1)) expect(within(later.path, r.path) && later.path !== r.path).toBe(false)
+  }
   expect(new Set(rules.map((r) => r.path)).size).toBe(rules.length) // one rule per path
 })
 

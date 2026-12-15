@@ -95,6 +95,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   useEffect(() => { if (host.current) host.current.style.cursor = TOOLS[ui.tool].cursor }, [ui.tool])
   // The options bar opens when a tool with options is picked and closes when the person starts working on the board (a press on it).
   useEffect(() => { setOptionsOpen(!!TOOL_CONTROLS[ui.tool]) }, [ui.tool])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `controller` is the trigger, not read inside: the host listener is re-bound once a new controller takes over the host.
   useEffect(() => {
     const el = host.current
     if (!el) return
@@ -108,7 +109,14 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
       {readOnly && <Banner>{notice ?? m("viewOnly")}</Banner>}
       {problem && <Banner tone="warning" action={m("dismiss")} onAction={() => setProblem(null)}>{m(problem)}</Banner>}
       <div className="brd-stage @container relative min-h-0 flex-1 overflow-hidden">
-        <div ref={host} className="brd-host absolute inset-0 touch-none bg-canvas outline-none select-none" tabIndex={0} role="application" aria-label={m("canvas")} />
+        <div
+          ref={host}
+          className="brd-host absolute inset-0 touch-none bg-canvas outline-none select-none"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the canvas is a role="application" surface that owns its own keyboard handling, so it must take focus.
+          tabIndex={0}
+          role="application"
+          aria-label={m("canvas")}
+        />
         {controller && <BoardToolbar onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}

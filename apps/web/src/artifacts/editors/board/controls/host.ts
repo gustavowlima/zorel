@@ -39,12 +39,12 @@ const PROP_READ: Readonly<Record<string, (el: BoardElement) => unknown>> = {
 /** Prop -> its default for a tool's options. */
 const PROP_DEFAULT: Readonly<Record<string, unknown>> = { shape: "rect", noteSize: "card", locked: "none", ...ARROW_DEFAULTS }
 
-export const valueOf = (el: BoardElement, field: string): unknown => (PROP_READ[field] ? PROP_READ[field]!(el) : (resolveStyle(el) as unknown as Record<string, unknown>)[field])
+export const readValue = (el: BoardElement, field: string): unknown => (PROP_READ[field] ? PROP_READ[field]!(el) : (resolveStyle(el) as unknown as Record<string, unknown>)[field])
 
 /** The value every element shares, or MIXED. */
 export const commonValue = (els: readonly BoardElement[], field: string): unknown => {
-  const first = els[0] && valueOf(els[0], field)
-  return els.every((e) => valueOf(e, field) === first) ? first : MIXED
+  const first = els[0] && readValue(els[0], field)
+  return els.every((e) => readValue(e, field) === first) ? first : MIXED
 }
 
 export const defaultOf = (type: ElementType, field: string): unknown => (PROP_KEYS.includes(field as never) ? PROP_DEFAULT[field] : (STYLE_DEFAULTS[type] as unknown as Record<string, unknown>)[field])

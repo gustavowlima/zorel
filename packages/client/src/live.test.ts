@@ -12,7 +12,10 @@ const fake = () => {
       open: (path: string, emit: (e: LiveEvent) => void) => {
         const s = { path, emit, sent: [] as Uint8Array[], closed: false }
         opened.push(s)
-        return { send: (b: Uint8Array) => void s.sent.push(b), close: () => void (s.closed = true) }
+        return { send: (b: Uint8Array) => void s.sent.push(b), close: () => {
+            s.closed = true
+          }
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ export function Toolbar({ label, children, scrollLabels, className }: { label: s
   const rove = (to?: HTMLElement) => {
     const all = tools()
     const stop = to ?? all.find((tool) => tool.tabIndex === 0) ?? all[0]
-    all.forEach((tool) => (tool.tabIndex = tool === stop ? 0 : -1))
+    for (const tool of all) tool.tabIndex = tool === stop ? 0 : -1
   }
   useEffect(() => rove())
   const move = (event: React.KeyboardEvent) => {
@@ -65,5 +65,8 @@ export function ToolButton({ icon: Icon, label, text, shortcut, pressed, disable
 }
 
 export function ToolSeparator({ className }: { className?: string }) {
-  return <span role="separator" aria-orientation="vertical" className={cx("zr-tool-sep mx-1 h-4.5 w-px bg-border", className)} />
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a vertical hairline between tools; an hr is a horizontal rule with its own border and margins
+    <span role="separator" aria-orientation="vertical" className={cx("zr-tool-sep mx-1 h-4.5 w-px bg-border", className)} />
+  )
 }

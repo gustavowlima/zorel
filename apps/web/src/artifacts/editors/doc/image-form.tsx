@@ -36,7 +36,10 @@ export function ImageForm({ editor, onDone }: { editor: Editor; onDone: () => vo
         else setError(m("imageUnsafe"))
       }}
     >
-      <input className="zr-input" data-size="sm" aria-label={m("imageUrl")} value={url} autoFocus onChange={(event) => (setUrl(event.target.value), setError(null))} />
+      <input className="zr-input" data-size="sm" aria-label={m("imageUrl")} value={url}
+        // biome-ignore lint/a11y/noAutofocus: the form opens from the user's own action and its first field takes the typing.
+        autoFocus
+        onChange={(event) => (setUrl(event.target.value), setError(null))} />
       <Button type="submit" size="sm" variant="primary">
         {m("imageInsert")}
       </Button>
@@ -61,7 +64,10 @@ export function AltForm({ editor, onDone }: { editor: Editor; onDone: () => void
         onDone()
       }}
     >
-      <input className="zr-input" data-size="sm" aria-label={m("imageAlt")} value={alt} autoFocus onChange={(event) => setAlt(event.target.value)} />
+      <input className="zr-input" data-size="sm" aria-label={m("imageAlt")} value={alt}
+        // biome-ignore lint/a11y/noAutofocus: the form opens from the user's own action and its first field takes the typing.
+        autoFocus
+        onChange={(event) => setAlt(event.target.value)} />
       <Button type="submit" size="sm" variant="primary">
         {m("linkApply")}
       </Button>

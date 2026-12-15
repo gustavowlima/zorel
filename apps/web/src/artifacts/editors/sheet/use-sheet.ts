@@ -125,10 +125,12 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     const excerpt = model.copyText(tab, { ...rect, r2: Math.min(rect.r2, rect.r1 + EXCERPT_ROWS - 1) }).slice(0, EXCERPT_CHARS)
     return { artifactId: artifact.id, kind: "sheet", version: artifact.currentVersion, label: range, target: `${tab.name}!${range}`, excerpt }
   }
-  useEffect(() => onSelection(contextNow()), [model, activeTab, rect.r1, rect.c1, rect.r2, rect.c2]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reports the selection context only when the model, tab or selected range moves; contextNow and onSelection are recreated each render
+  useEffect(() => onSelection(contextNow()), [model, activeTab, rect.r1, rect.c1, rect.r2, rect.c2])
 
   const fail = useCallback((text: string) => setError(text), [])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the Sheet API is rebuilt when state or the workbook revision changes; the helpers it closes over are recreated each render and would defeat the memo
   return useMemo<Sheet | null>(() => {
     if (!model || !tab) return null
     const dims = () => ({ rows: tab.rows.length, cols: tab.cols.length })
@@ -136,7 +138,9 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
     /** An edit over a rectangle touches only the rows the view shows: one write per run, one undo step. */
     const over = (rect: Rect, f: (part: Rect) => void) => {
       if (!shown.changed) return f(rect)
-      model.doc.transact(() => shown.runs(rect.r1, rect.r2).forEach(([r1, r2]) => f({ ...rect, r1, r2 })), LOCAL)
+      model.doc.transact(() => {
+        for (const [r1, r2] of shown.runs(rect.r1, rect.r2)) f({ ...rect, r1, r2 })
+      }, LOCAL)
     }
     const busy = () => setError(m("viewBusy"))
     const commit: Sheet["commit"] = (move) => {
@@ -231,7 +235,9 @@ export function useSheet(room: LiveRoom | null, readOnly: boolean, artifact: Art
         const problem = missing > 0 ? model.structure([{ op: "insert_rows", tab: tab.name, at: tab.rows.length + 1, count: missing }]) : null
         if (problem) return setError(problem)
         const grown = model.tab(tab.id) ?? tab
-        model.doc.transact(() => places.forEach((p) => model.setText(grown, p.at.r, p.at.c, formulaText(id, p.range, locale()))), LOCAL)
+        model.doc.transact(() => {
+          for (const p of places) model.setText(grown, p.at.r, p.at.c, formulaText(id, p.range, locale()))
+        }, LOCAL)
         setSelected(single(places[0]!.at))
       }),
       resetWidths: guard(() => model.resetWidths(tab)),

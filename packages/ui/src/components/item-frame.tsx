@@ -59,7 +59,7 @@ export function CardFrame({ stage, stageClass, title, meta, badge, avatar, owner
       <span className="zr-art-foot flex w-full min-w-0 items-center gap-1.5 px-1 pb-0.5 text-label text-fg-dim" title={footTitle}>
         <span className="zr-art-meta flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap [&>svg]:flex-none">{meta}</span>
         {badge}
-        <span className="zr-art-owner inline-flex shrink-0" aria-label={owner}>{avatar}</span>
+        <span className="zr-art-owner inline-flex shrink-0" role="img" aria-label={owner}>{avatar}</span>
       </span>
     </button>
   )

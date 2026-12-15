@@ -26,6 +26,7 @@ export default function SheetViewer({ source }: ViewerProps) {
   const tab = tabs[Math.min(at, tabs.length - 1)]
   if (!tab) return <Unsupported source={source} title={m("emptySheet")} />
   const cols = Math.max(1, ...tab.rows.map((r) => r.length))
+  const labels = Array.from({ length: cols }, (_, c) => colLabel(c))
   const template = { gridTemplateColumns: `48px repeat(${cols}, minmax(96px, 240px))` }
   const cut = [
     tab.truncatedRows ? m("truncated", { rows: SHEET_LIMITS.rows }) : "",
@@ -46,11 +47,13 @@ export default function SheetViewer({ source }: ViewerProps) {
       {tab.rows.length === 0 ? (
         <Unsupported source={source} title={m("emptySheet")} />
       ) : (
+        // biome-ignore-start lint/a11y/useSemanticElements: a windowed grid of divs: a `table` cannot be virtualised, so the ARIA grid roles carry the structure.
+        // biome-ignore-start lint/a11y/useFocusableInteractive: rows and cells are read-only; the grid itself takes focus (tabIndex 0) and the keyboard scrolls it.
         <div className="min-h-0 flex-1 overflow-auto text-small" role="grid" aria-label={m("grid", { name: tab.name })} aria-rowcount={tab.rows.length + 1} aria-colcount={cols + 1} tabIndex={0}>
           <div className={cx(ROW, "sticky top-0 z-1")} role="row" style={template}>
             <span role="columnheader" />
-            {Array.from({ length: cols }, (_, c) => (
-              <span key={c} role="columnheader">{colLabel(c)}</span>
+            {labels.map((label) => (
+              <span key={label} role="columnheader">{label}</span>
             ))}
           </div>
           <VirtualRows
@@ -62,13 +65,15 @@ export default function SheetViewer({ source }: ViewerProps) {
             render={(row, i) => (
               <div className={ROW} role="row" style={template}>
                 <span role="rowheader">{i + 1}</span>
-                {Array.from({ length: cols }, (_, c) => (
-                  <span key={c} role="gridcell">{row[c] ?? ""}</span>
+                {labels.map((label, c) => (
+                  <span key={label} role="gridcell">{row[c] ?? ""}</span>
                 ))}
               </div>
             )}
           />
         </div>
+        // biome-ignore-end lint/a11y/useFocusableInteractive: see the matching start
+        // biome-ignore-end lint/a11y/useSemanticElements: see the matching start
       )}
       {cut.length > 0 && <p className="m-0 flex-none border-t border-border px-3 py-1.5 text-small text-fg-muted" role="status">{cut.join(" · ")}</p>}
     </div>

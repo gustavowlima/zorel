@@ -62,10 +62,10 @@ function Virtual<T>({ items, getKey, estimate, render, list, className, rowClass
     const box = host.current && "getContentNode" in host.current ? host.current.getContentNode?.()?.parentElement : null
     if (box) setScroller(scrollParent(box))
   })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` index scrolls; `items.length` changing must not.
   useEffect(() => {
     if (reveal !== undefined && reveal >= 0 && reveal < items.length) void listRef.current?.scrollIndexIntoView({ index: reveal, animated: false })
-    // Only a new index scrolls.
-  }, [reveal]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reveal])
   const itemRole = rowRole ?? (list ? "listitem" : undefined)
   // Only the rows mounted are in the page: a screen reader is told how many there are and which one this is.
   const ranked = !!itemRole && itemRole !== "none"
@@ -86,6 +86,7 @@ function Virtual<T>({ items, getKey, estimate, render, list, className, rowClass
       {...follow}
       extraData={render}
       renderItem={({ item, index }) => (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is dynamic; the size and position are set only when `ranked` is true, i.e. when the role is a real item role.
         <div
           role={itemRole}
           className={rowClassName}

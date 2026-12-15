@@ -33,7 +33,8 @@ const ERROR = "m-0 flex flex-wrap items-center gap-1 text-small text-danger"
 const MAC = IS_MAC
 
 export function Composer({ initial = "", placeholder, submitLabel, label, targets, find, onSubmit, onCancel, onShare, autoFocus }: Props) {
-  const start = useMemo(() => toDisplay(initial, find), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the draft is seeded from `initial` once; later edits are the user's, not the prop's.
+  const start = useMemo(() => toDisplay(initial, find), [])
   const [text, setText] = useState(start.text)
   const [picked, setPicked] = useState<Picked[]>(start.picked)
   const [caret, setCaret] = useState(0)
@@ -119,6 +120,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         aria-label={label}
         placeholder={placeholder ?? m("placeholder")}
         value={text}
+        // biome-ignore lint/a11y/noAutofocus: the box opens from the user's own action (reply, edit), so focus belongs in it.
         autoFocus={autoFocus}
         rows={2}
         role="combobox"
@@ -136,12 +138,15 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
         onKeyDown={onKeyDown}
       />
       {open && (
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: ARIA combobox popup; focus stays in the textarea and aria-activedescendant points at the option.
         <ul id={list} role="listbox" aria-label={m("mentions")} className="absolute inset-x-0 top-full z-3 m-0 mt-1 max-h-(--menu-max-h) list-none overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float">
           {options.length === 0 && <li className="p-2 text-label text-fg-dim">{m("mentionsEmpty")}</li>}
           {options.map((target, i) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: option of the combobox popup; focus stays in the textarea (aria-activedescendant), so the option is not tabbable.
             <li
               key={`${target.kind}:${target.id}`}
               id={`${list}-${i}`}
+              // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: option of the combobox popup, see the listbox above.
               role="option"
               aria-selected={i === active}
               className="flex min-h-(--menu-row-h) cursor-default items-center gap-2 rounded-inset px-2 py-1 text-body aria-selected:bg-control"

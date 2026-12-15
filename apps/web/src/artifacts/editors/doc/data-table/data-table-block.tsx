@@ -2,7 +2,7 @@
 // table's name (renames in place), "Open as page" and a "..." menu, then the table editor of the artifact in its own live
 // room, with a fixed maximum height (the grid scrolls inside, virtualised). A source that is denied, gone or in the trash is
 // the shared embed card of its own state. Loading is the shared centred spinner in a box of the same size: nothing jumps.
-import { type ArtifactMeta, type ArtifactRef } from "@zorel/client"
+import type { ArtifactMeta, ArtifactRef } from "@zorel/client"
 import { Button, CenterSpinner, ConfirmDialog, IconButton, Menu, type MenuEntry } from "@zorel/ui"
 import { ExternalLink, Link, Copy, More, Table, Trash, Unlink } from "@zorel/icons"
 import { useEffect, useState } from "react"
@@ -86,7 +86,9 @@ export default function DataTableBlock({ reference, docId, editable, onUnlink, o
   const readOnly = !canEdit || !writable
   const agentWorking = !!room && [...room.awareness.states()].some(([client, p]) => client !== room.doc.clientID && p.kind === "agent" && p.working)
   void tick
-  const open = () => void (window.location.hash = `#${routeOfRef({ artifact: id, mode: "live" })}`)
+  const open = () => {
+    window.location.hash = `#${routeOfRef({ artifact: id, mode: "live" })}`
+  }
   const fail = (e: unknown) => setProblem(m("actionFailed", { reason: e instanceof Error ? e.message : String(e) }))
   const entries: MenuEntry[] = [
     { id: "open", label: m("openPage"), icon: ExternalLink },

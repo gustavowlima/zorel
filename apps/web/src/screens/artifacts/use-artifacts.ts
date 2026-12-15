@@ -27,6 +27,7 @@ export function useArtifacts(q: string, trashed: boolean, owned = false, folder?
   const first = useRef(true)
   const { reload } = resource
   // The loader reads the new words; the last list stays on screen while it runs.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the filters are not read; a change in any of them must reset the extra pages and reload.
   useEffect(() => {
     setMore([])
     if (first.current) first.current = false

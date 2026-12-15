@@ -30,6 +30,7 @@ export function MapView({ tab, onTab }: { tab: string; onTab: (tab: string) => v
   return (
     <div className="mem-map-page">
       <div className="mem-map-head">
+        {/* biome-ignore lint/a11y/useValidAriaRole: "role" is the Segmented component prop that picks the tabs layout, not a DOM ARIA role */}
         <Segmented role="tabs"
           label={t("memory.title")}
           options={keys.map((key) => ({ id: key, label: key === "all" ? t("memory.all") : ownerName(key, owners), count: kept(facts, key) }))}
@@ -94,9 +95,12 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
 
   // Moving while warm or pulled; still otherwise. A new read or a filter warms it again.
   const dataKey = `${ids.join(",")}|${[...hidden].join(",")}`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey is a deliberate trigger that warms the simulation again
   useEffect(() => {
     warm.current = WARM
   }, [dataKey])
+  // pairs and shown follow the data and the filters, so dataKey covers them
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restarting the loop on every render would reset the frame; dataKey tracks pairs and shown
   useEffect(() => {
     let frame = 0
     const tick = () => {
@@ -120,8 +124,6 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-    // pairs and shown follow the data and the filters
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataKey])
 
   const degree = (i: number) => pairs.filter(([a, b]) => a === i || b === i).length
@@ -185,6 +187,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
   return (
     <div className="mem-map-body">
       <div className="mem-map-ground">
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own border and legend layout to a row of toggle buttons */}
         <div className="mem-kinds" role="group" aria-label={t("memory.map")}>
           {KINDS.map((kind) => (
             <button
@@ -199,6 +202,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
             </button>
           ))}
         </div>
+        {/* biome-ignore lint/a11y/useSemanticElements: an SVG cannot be a fieldset; role=group names the whole map */}
         <svg
           ref={svg}
           className="mem-svg"
@@ -215,14 +219,14 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#mem-dots)" />
-          {data.links.map((link, i) => {
+          {data.links.map((link) => {
             const a = index.get(link.a)
             const b = index.get(link.b)
             if (a === undefined || b === undefined || !shown[a] || !shown[b]) return null
             const lit = near?.has(a) && near.has(b)
             const bridge = link.bridge === true
             return (
-              <g key={`${link.a}-${link.b}-${i}`}>
+              <g key={`${link.a}-${link.b}-${link.rel}`}>
                 <line className={cx("mem-link-line", bridge && "mem-bridge")} x1={at[a]!.x} y1={at[a]!.y} x2={at[b]!.x} y2={at[b]!.y} strokeDasharray={bridge ? "5 4" : undefined} opacity={lit ? 0.6 : near ? 0.06 : bridge ? 0.45 : 0.18} />
                 {lit && link.rel !== "" && view.k > 0.8 && (
                   <text className="mem-rel" x={(at[a]!.x + at[b]!.x) / 2} y={(at[a]!.y + at[b]!.y) / 2 - 8} textAnchor="middle">
@@ -238,6 +242,7 @@ function MapCanvas({ data, all, scope, reload }: { data: MapData; all: readonly 
             const dim = near !== null && !near.has(i)
             const rr = radius(i)
             return (
+              // biome-ignore lint/a11y/useSemanticElements: an SVG <g> cannot be a <button>; keyboard and focus are handled here
               <g
                 key={p.id}
                 role="button"

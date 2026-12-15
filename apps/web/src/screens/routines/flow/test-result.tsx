@@ -23,6 +23,7 @@ export function TestResult({ result }: { result: Tested | undefined }) {
     <Stack role="status">
       {result.times.length > 0 && <ul className="m-0 list-none p-0">{result.times.map((at) => <li key={at}>{formatTime(at, now)}</li>)}</ul>}
       {result.items.map((item, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: result items have no id and previews can repeat
         <p key={i} className="m-0"><strong>{tk(`flows.verdict.${item.verdict}`)}</strong> {item.preview}</p>
       ))}
       {result.items.length === 0 && result.times.length === 0 && <p className="text-fg-muted">{result.note ?? t("flows.panel.nothingFound")}</p>}

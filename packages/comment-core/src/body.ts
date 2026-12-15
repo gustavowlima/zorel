@@ -18,15 +18,20 @@ export const mentionsOf = (body: string): MentionRef[] => {
 }
 
 // A control character (other than newline and tab) has no place in a comment: it would hide text from the person reading it.
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
+const hasControl = (text: string) => {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if (c <= 0x08 || c === 0x0b || c === 0x0c || (c >= 0x0e && c <= 0x1f) || c === 0x7f) return true
+  }
+  return false
+}
 
 export const checkBody = (raw: unknown): BodyCheck => {
   if (typeof raw !== "string") return { ok: false, code: "body_invalid", message: "The comment must be text." }
   const body = raw.trim()
   if (!body) return { ok: false, code: "body_invalid", message: "The comment is empty." }
   if (body.length > MAX_BODY) return { ok: false, code: "body_invalid", message: `The comment is longer than ${MAX_BODY} characters.` }
-  if (CONTROL.test(body)) return { ok: false, code: "body_invalid", message: "The comment has characters that cannot be shown." }
+  if (hasControl(body)) return { ok: false, code: "body_invalid", message: "The comment has characters that cannot be shown." }
   const mentions = mentionsOf(body)
   if (mentions.length > MAX_MENTIONS) return { ok: false, code: "body_invalid", message: `At most ${MAX_MENTIONS} people or agents can be mentioned in one comment.` }
   return { ok: true, body, mentions }

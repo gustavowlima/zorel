@@ -1,4 +1,4 @@
-import { type Attachment, type FileChange, type Message, type Switch } from "@zorel/contracts"
+import type { Attachment, FileChange, Message, Switch } from "@zorel/contracts"
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { attachments, messages } from "../schema.ts"

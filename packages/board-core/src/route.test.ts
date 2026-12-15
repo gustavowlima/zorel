@@ -150,7 +150,11 @@ describe("rounded corners", () => {
 
 describe("randomised layouts (property)", () => {
   // Small deterministic LCG: the same layouts every run.
-  const rand = ((s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32))(7)
+  let seed = 7
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 2 ** 32
+  }
   test("1000 random disjoint pairs: orthogonal, valid and stable", () => {
     let done = 0
     while (done < 1000) {

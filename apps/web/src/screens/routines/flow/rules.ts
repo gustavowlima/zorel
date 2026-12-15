@@ -148,7 +148,8 @@ function schemaPaths(s: unknown, prefix: string, depth: number, out: string[]): 
   if (depth >= PATH_DEPTH || out.length >= PATHS_MAX || !isObject(s)) return
   if (s.type === "array" && s.items !== undefined) {
     out.push(`${prefix}0`)
-    return schemaPaths(s.items, `${prefix}0.`, depth + 1, out)
+    schemaPaths(s.items, `${prefix}0.`, depth + 1, out)
+    return
   }
   if (isObject(s.properties)) {
     for (const [k, p] of Object.entries(s.properties)) {

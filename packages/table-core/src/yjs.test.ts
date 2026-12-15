@@ -17,7 +17,9 @@ describe("table in yjs", () => {
   test("a write sets only what changed (one cell = one key)", () => {
     const doc = docOf(applyOps(sample(), [{ op: "addRecord", id: "r1", cells: { Title: "a" } }], { now: 1 }).table)
     const log: string[] = []
-    doc.getMap("records").observeDeep((evs) => evs.forEach((e) => log.push(...[...e.keys.keys()].map(String))))
+    doc.getMap("records").observeDeep((evs) => {
+      for (const e of evs) log.push(...[...e.keys.keys()].map(String))
+    })
     edit(doc, { op: "setCell", record: "r1", field: "Date", value: "2026-05-05" })
     expect(log).toEqual([`c:${ids(sample()).date}`])
   })

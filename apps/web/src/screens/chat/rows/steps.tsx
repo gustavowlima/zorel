@@ -158,6 +158,7 @@ export function Activity({ groupKey, steps, took, openByDefault = false }: { gro
       <Collapse open={open}>
         <ul id={`${groupKey}-steps`} className={STEPS}>
           {shown.map((step, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: stored steps are an ordered list with no id; the key already includes the group.
             <StoredStep key={n} stepKey={`${groupKey}-${n}`} step={step} />
           ))}
         </ul>

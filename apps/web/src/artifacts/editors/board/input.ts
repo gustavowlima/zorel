@@ -171,17 +171,17 @@ export function attachInput(host: HTMLElement, c: BoardController, o: InputOptio
   const keyUp = (e: KeyboardEvent) => { if (e.key === " ") spaceDown = false }
 
   // Esc leaves a creation tool even when the focus is not on the board (a tool button keeps it elsewhere).
-  const escape = (e: KeyboardEvent) => {
+  const onEscape = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented || c.tool === "select" || typing(e)) return
     c.setTool("select")
   }
   const handlers = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", up], ["pointerleave", leave], ["dblclick", dbl], ["contextmenu", menu], ["keydown", key], ["keyup", keyUp], ["copy", onCopy], ["cut", onCut], ["paste", paste]] as const
   for (const [name, fn] of handlers) host.addEventListener(name, fn as EventListener)
   host.addEventListener("wheel", wheel, { passive: false })
-  document.addEventListener("keydown", escape)
+  document.addEventListener("keydown", onEscape)
   return () => {
     cancelAnimationFrame(raf)
-    document.removeEventListener("keydown", escape)
+    document.removeEventListener("keydown", onEscape)
     for (const [name, fn] of handlers) host.removeEventListener(name, fn as EventListener)
     host.removeEventListener("wheel", wheel)
   }

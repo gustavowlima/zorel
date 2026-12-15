@@ -31,6 +31,7 @@ export interface SelectionBarProps { anchor: Rect; stage: { w: number; h: number
 function Bar({ anchor, stage, label, children }: SelectionBarProps) {
   const card = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `children` is not read inside; the card is measured again whenever its contents change.
   useLayoutEffect(() => {
     const el = card.current
     if (!el) return
@@ -42,11 +43,13 @@ function Bar({ anchor, stage, label, children }: SelectionBarProps) {
   }, [children])
   const at: Placed = placeBar(anchor, size, stage)
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the handler only keeps focus on the board (preventDefault); the toolbar inside is the interactive part.
     <div ref={card} className={cx("fdock brd-selbar", BAR)} data-side={at.side} data-ready={size.w > 0 && at.visible ? "" : undefined} style={{ transform: `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)` }}
       // Pressing the card must not take focus from the board (the selection stays), except in a text field.
       onMouseDown={(event) => event.target instanceof HTMLElement && !event.target.closest("input") && event.preventDefault()}>
       <Toolbar label={label}>
         {Children.toArray(children).map((part, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the toolbar groups are a positional list with no id of their own.
           <Fragment key={i}>
             {i > 0 && <ToolSeparator />}
             {part}

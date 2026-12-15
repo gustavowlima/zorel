@@ -4,7 +4,7 @@ import * as Y from "yjs"
 import type { LiveRoom } from "../../shell/types"
 import { BoardController } from "./controller"
 import { attachInput } from "./input"
-import { type Overlay, type Renderer } from "./renderer"
+import type { Overlay, Renderer } from "./renderer"
 import { readBoard, writeBoard } from "./scene-sync"
 
 test("one mouse-wheel notch with Ctrl zooms a step, not 2.7x; a small pinch delta stays small", () => {

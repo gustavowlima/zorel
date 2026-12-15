@@ -9,12 +9,14 @@ export const person = (id: string, hue = 200): Presence => ({ kind: "person", id
 export function testRooms(count = 2): LiveRoom[] {
   const presences = new Map<number, Presence>()
   const listeners = new Set<() => void>()
-  const changed = () => listeners.forEach((listener) => listener())
+  const changed = () => {
+    for (const listener of listeners) listener()
+  }
   const docs = Array.from({ length: count }, () => new Y.Doc())
   docs.forEach((doc, at) => {
     doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin === "relay") return
-      docs.forEach((other, to) => to !== at && Y.applyUpdate(other, update, "relay"))
+      for (const [to, other] of docs.entries()) if (to !== at) Y.applyUpdate(other, update, "relay")
     })
   })
   return docs.map((doc, at) => {

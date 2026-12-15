@@ -12,7 +12,7 @@ import { visibleRect } from "./viewport"
 const ctx = (): CanvasRenderingContext2D => {
   const noop = () => {}
   const state: Record<string, unknown> = { measureText: (t: string) => ({ width: t.length * 7 }) }
-  return new Proxy(state, { get: (t, k: string) => (k in t ? t[k] : noop), set: (t, k: string, v) => ((t[k] = v), true) }) as unknown as CanvasRenderingContext2D
+  return new Proxy(state, { get: (t, k: string) => (k in t ? t[k] : noop), set: (t, k: string, v) => { t[k] = v; return true } }) as unknown as CanvasRenderingContext2D
 }
 
 const synthetic = (n: number): Board => {
@@ -88,7 +88,7 @@ test("an image draws its bitmap when loaded, a placeholder while loading, and a 
   const calls: string[] = []
   const rec = new Proxy({ measureText: (t: string) => ({ width: t.length * 7 }) } as Record<string, unknown>, {
     get: (t, k: string) => (k in t ? t[k] : (...a: unknown[]) => void calls.push(`${k}${k === "fillText" ? `:${a[0]}` : ""}`)),
-    set: (t, k: string, v) => ((t[k] = v), true)
+    set: (t, k: string, v) => { t[k] = v; return true }
   }) as unknown as CanvasRenderingContext2D
   const board: Board = { background: "default", elements: [{ id: "i", type: "image", x: 0, y: 0, w: 200, h: 100, rotation: 0, frameId: null, style: { color: "default" }, text: "", artifactId: "art" }] }
   const draw = (images: Parameters<typeof drawScene>[7]) => { calls.length = 0; drawScene(rec, board, ["i"], { zoom: 1, panX: 0, panY: 0 }, { w: 400, h: 300 }, 1, palette, images) }

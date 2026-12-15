@@ -13,6 +13,7 @@ export function EmptyState({ scene, title, hint, action, compact = false, classN
   return (
     <div className={cx("zr-empty flex flex-col items-center gap-1.5 text-center [&>.zr-button]:mt-2.5", compact ? "zr-empty-compact px-4 py-3" : "px-4 py-8", className)}>
       <span className="zr-empty-art relative mb-2 block [&>svg]:absolute [&>svg]:inset-0 [&>svg]:size-full [&>svg]:overflow-visible" aria-hidden style={{ width: SCENE_BOX.w * k, height: SCENE_BOX.h * k }}>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: sceneMarkup is the package's own static scene art, never user input */}
         <svg viewBox={`${SCENE_BOX.x} ${SCENE_BOX.y} ${SCENE_BOX.w} ${SCENE_BOX.h}`} dangerouslySetInnerHTML={{ __html: sceneMarkup(scene) }} />
       </span>
       <h3 className="zr-empty-title m-0 text-body font-semibold">{title}</h3>

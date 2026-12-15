@@ -75,9 +75,10 @@ function CustomColor({ start, labels, onUse }: { start: string | undefined; labe
           <div className={cx("zr-colorpick-note text-small text-fg-muted", invalid && "text-danger")}>{note}</div>
         </div>
       </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a legend and its own box model to a plain swatch strip */}
       <div role="group" aria-label={labels.hue} className="zr-colorpick-strip flex h-5 overflow-hidden rounded-seg [&>button]:flex-1 [&>button]:cursor-default [&>button]:border-0 [&>button]:p-0 [&>button]:outline-none">
-        {strip(STRIP).map((slice, i) => (
-          <button key={i} type="button" aria-label={toHex(slice)} style={{ background: toHex(slice) }} onClick={() => setTyped(toHex(fit(slice)))} />
+        {strip(STRIP).map((slice) => (
+          <button key={toHex(slice)} type="button" aria-label={toHex(slice)} style={{ background: toHex(slice) }} onClick={() => setTyped(toHex(fit(slice)))} />
         ))}
       </div>
       <div className="zr-colorpick-row flex items-center gap-2">

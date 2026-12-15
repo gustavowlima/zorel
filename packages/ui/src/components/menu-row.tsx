@@ -1,5 +1,5 @@
 import { Check, type ZIcon } from "@zorel/icons"
-import { type ReactNode, type Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import { MenuLead } from "./menu-lead.tsx"
 import { cx } from "../cx.ts"
 import { menuItemStyles } from "./looks.ts"
@@ -36,6 +36,7 @@ export interface MenuRowProps {
 export function MenuRow({ label, description, icon, lead = "icon", shortcut, trailing, checked, active, tone = "default", labelFont, disabled, role = "menuitem", rowRef, onHover, onPress, className }: MenuRowProps) {
   return (
     <li role="none">
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-selected is only set when the role prop is "option" */}
       <button
         ref={rowRef}
         type="button"

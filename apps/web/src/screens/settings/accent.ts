@@ -44,7 +44,7 @@ const TOKENS = ["--color-accent", "--color-accent-hover", "--color-accent-text",
 export function applyAccent(colour: string, root: HTMLElement = document.documentElement) {
   const checked = checkAccent(colour)
   if (!checked.ok || checked.hex === "") {
-    TOKENS.forEach((name) => root.style.removeProperty(name))
+    for (const name of TOKENS) root.style.removeProperty(name)
     return
   }
   const c = checked.hex

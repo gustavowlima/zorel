@@ -1,4 +1,4 @@
-import { type Access, type AgentWorktree, type Effort } from "@zorel/contracts"
+import type { Access, AgentWorktree, Effort } from "@zorel/contracts"
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { chats, devices, messages, tasks } from "../schema.ts"

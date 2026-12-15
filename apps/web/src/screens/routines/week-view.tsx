@@ -18,6 +18,9 @@ import "../motion.css"
 import { landing, lanes, moveCron, weekCounts } from "./week"
 
 const HOUR_PX = 44
+/** The seven day columns and the 23 hour marks between the 24 hours of a day. */
+const DAYS = [0, 1, 2, 3, 4, 5, 6]
+const HOUR_MARKS = Array.from({ length: 23 }, (_, i) => i)
 const BLOCK_PX = 38
 const DRAG_PX = 4
 /** The week sliding in from the side it moved to (`--slide`). */
@@ -98,6 +101,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
   const { state, reload } = useResource(() => engine.routines.week(from, from + 7 * DAY_MS), ["routines"])
   const first = useRef(true)
   // The loader reads the week shown now: read again when another week is picked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: from is a deliberate trigger: the loader reads the week through its own closure
   useEffect(() => { if (first.current) first.current = false; else reload() }, [from, reload])
   const week = state.kind === "ready" ? state.data : undefined
   const blocks = useMemo(() => (week ? blocksOf(week, around.routines, from) : []), [week, around.routines, from])
@@ -167,7 +171,7 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         <div className="flex min-h-11 flex-none overflow-y-scroll border-b border-border">
           <div className="w-13 flex-none" />
           <div key={`head-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
-            {Array.from({ length: 7 }, (_, d) => {
+            {DAYS.map((d) => {
               const at = from + d * DAY_MS
               return (
                 <div key={d} className="flex flex-1 items-center justify-center gap-2 border-s border-border text-fg-muted" aria-current={d === today ? "date" : undefined}>
@@ -180,16 +184,16 @@ export function WeekView({ around, onSheet, patch, error }: { around: Around; on
         <div className="min-h-0 flex-1 overflow-y-scroll" ref={scroller}>
           <div className="flex" style={{ height: 24 * HOUR_PX }}>
             <div className="relative w-13 flex-none" aria-hidden>
-              {Array.from({ length: 23 }, (_, i) => <span key={i} className="absolute right-2 text-label text-fg-dim" style={{ top: HOUR_PX * (i + 1) - 7 }}>{hm((i + 1) * 60)}</span>)}
+              {HOUR_MARKS.map((i) => <span key={i} className="absolute right-2 text-label text-fg-dim" style={{ top: HOUR_PX * (i + 1) - 7 }}>{hm((i + 1) * 60)}</span>)}
             </div>
             <div key={`cols-${offset}`} className={SLIDE} style={{ ["--slide" as string]: `${slide * 32}px` }}>
-              {Array.from({ length: 7 }, (_, d) => {
+              {DAYS.map((d) => {
                 const weekday = (d + 1) % 7
                 const mine = blocks.filter((b) => b.day === d)
                 return (
                   <div key={d} ref={d === 0 ? col : undefined} className="relative min-w-0 flex-1 border-s border-border">
-                    {Array.from({ length: 23 }, (_, i) => <i key={i} className="absolute inset-x-0 h-0 border-t border-border" style={{ top: HOUR_PX * (i + 1) }} />)}
-                    {shades.map(([a, b], i) => <i key={i} className="absolute inset-x-0 bg-control opacity-50" style={{ top: HOUR_PX * (a! / 60), height: HOUR_PX * ((b! - a!) / 60) }} />)}
+                    {HOUR_MARKS.map((i) => <i key={i} className="absolute inset-x-0 h-0 border-t border-border" style={{ top: HOUR_PX * (i + 1) }} />)}
+                    {shades.map(([a, b]) => <i key={`${a}-${b}`} className="absolute inset-x-0 bg-control opacity-50" style={{ top: HOUR_PX * (a! / 60), height: HOUR_PX * ((b! - a!) / 60) }} />)}
                     <i className="absolute inset-x-0 h-0 border-t border-dashed border-fg-dim" style={{ top: HOUR_PX * (around.dayStart / 60) }} />
                     {/* An empty half hour, pressed, starts a new routine there: a pointer shortcut; the header's New routine is the keyboard's way. */}
                     <div

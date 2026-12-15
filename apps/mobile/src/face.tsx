@@ -83,8 +83,10 @@ export function Face({ name, tone, size, state = "idle" }: { name: string; tone:
           const line = { x1, y1, x2, y2, stroke: tones.rings[rings[k]?.tone ?? 0] ?? hue, strokeWidth: width, strokeLinecap: "round" as const }
           // A regular hexagon's side is its radius: the dash is one edge long.
           return working ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the rings and their edges are a fixed geometry that never reorders
             <AnimatedLine key={`${k}-${j}`} {...line} strokeDasharray={[r, r]} strokeDashoffset={clock.interpolate(offsetRange((k * 0.35 + j * 0.07) / (PERIOD / 1000), r))} />
           ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the rings and their edges are a fixed geometry that never reorders
             <Line key={`${k}-${j}`} {...line} />
           )
         })

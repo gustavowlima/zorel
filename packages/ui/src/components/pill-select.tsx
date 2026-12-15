@@ -62,9 +62,9 @@ export function PillSelect({ label, options, value, onChange, lead, size = "pill
       </Button>
       <Popover className={popoverStyles}>
         <ListBox className={menuStyles}>
-          {groups.map((group, at) =>
+          {groups.map((group) =>
             group.name === undefined ? (
-              <Collection key={`g${at}`}>{group.items.map((o) => <Item key={o.id} option={o} />)}</Collection>
+              <Collection key="ungrouped">{group.items.map((o) => <Item key={o.id} option={o} />)}</Collection>
             ) : (
               <ListBoxSection key={group.name}>
                 <Header className="zr-pill-group px-3 pt-2 pb-1 text-label leading-label font-semibold text-fg-muted">{group.name}</Header>

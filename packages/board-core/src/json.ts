@@ -72,7 +72,7 @@ export const parseBoard = (input: string | unknown): Parsed => {
   let raw: Record<string, unknown>
   try { raw = (typeof input === "string" ? JSON.parse(input) : input) as Record<string, unknown> } catch { return fail("not valid JSON") }
   if (!raw || raw.format !== FORMAT) fail("not a zorel-board file")
-  let version = raw.version
+  const version = raw.version
   if (typeof version !== "number" || !Number.isInteger(version) || version < 1) fail("bad version")
   const readOnly = (version as number) > CURRENT_VERSION
   for (let v = version as number; v < CURRENT_VERSION; v++) {

@@ -72,7 +72,7 @@ export function tokenize(src: string, locale: Locale): Token[] {
       continue
     }
     if (c === "#") {
-      const m = /#[\p{L}\p{N}\/!?]+/uy
+      const m = /#[\p{L}\p{N}/!?]+/uy
       const text = sticky(m)
       const code = text ? errorFromText(text) : undefined
       if (!code) fail("unknown error")

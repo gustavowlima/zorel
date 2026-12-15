@@ -98,6 +98,7 @@ export function AgentsList() {
           return (
             <>
               <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
+                {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
                 <Segmented role="tabs" label={t("agents.tabsLabel")} value={tab} onChange={pick}
                   options={[
                     { id: "agents", label: t("agents.title"), count: team.length },

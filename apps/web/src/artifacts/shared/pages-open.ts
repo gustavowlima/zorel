@@ -9,7 +9,7 @@ const listeners = new Set<() => void>()
 const get = () => read(PAGES_OPEN_KEY) === "1"
 export const togglePagesOpen = (): void => {
   write(PAGES_OPEN_KEY, get() ? "0" : "1")
-  listeners.forEach((listener) => listener())
+  for (const listener of listeners) listener()
 }
 export const usePagesOpen = (): boolean =>
   useSyncExternalStore((listener) => (listeners.add(listener), () => void listeners.delete(listener)), get, () => false)

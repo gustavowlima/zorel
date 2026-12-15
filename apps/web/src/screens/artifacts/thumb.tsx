@@ -22,13 +22,18 @@ function useSeen() {
 export function Thumb({ artifact, width, fallback }: { artifact: Pick<ArtifactMeta, "id" | "kind" | "hasThumb" | "currentVersion">; width: 96 | 480; fallback?: ReactNode }) {
   const { ref, seen } = useSeen()
   const [url, setUrl] = useState<string | undefined>()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `artifact.currentVersion` is not read; a new version must refetch the thumbnail.
   useEffect(() => {
     if (!seen || !artifact.hasThumb) return
     let made: string | undefined
     let live = true
     platform
       .call<ArrayBuffer | number[]>("engine_download", { path: artifactThumbPath(artifact.id, width) })
-      .then((raw) => live && (made = URL.createObjectURL(new Blob([new Uint8Array(raw)], { type: "image/webp" }))) && setUrl(made))
+      .then((raw) => {
+        if (!live) return
+        made = URL.createObjectURL(new Blob([new Uint8Array(raw)], { type: "image/webp" }))
+        setUrl(made)
+      })
       .catch(() => undefined) // the icon stays: a thumbnail is a nicety
     return () => {
       live = false

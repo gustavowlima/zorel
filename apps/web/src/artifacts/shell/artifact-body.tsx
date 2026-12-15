@@ -50,9 +50,10 @@ function EditorBody({ artifact, onSelection, onAsk, chatOpen, facts, focus, kind
 function ViewerBody({ artifact, viewing, versions, facts }: Props) {
   // An old version of a document shows its fields as they were then: updated when it was saved, by its author.
   const shown = versions.find((v) => v.n === viewing)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: depends on the individual facts and `shown?.createdAt`, not the `facts` and `shown` objects, which are new on every render.
   const fill = useMemo(
     () => (artifact.kind === "document" ? (text: string) => fillFields(text, { ...facts, ...(shown && { updatedAt: shown.createdAt }) }) : undefined),
-    [artifact.kind, facts?.creator, facts?.createdAt, facts?.updatedAt, facts?.lastEditor, shown?.createdAt] // eslint-disable-line react-hooks/exhaustive-deps
+    [artifact.kind, facts?.creator, facts?.createdAt, facts?.updatedAt, facts?.lastEditor, shown?.createdAt]
   )
   const source = useSource(artifact, viewing ?? artifact.currentVersion, fill)
   return <ContentView source={source} />

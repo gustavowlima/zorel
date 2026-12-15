@@ -20,7 +20,10 @@ const targets = (): LinkTarget[] => [{ key: "p:1", kind: "page", text: "Plan", h
 const url = () => screen.getByPlaceholderText("Paste a link or type / for a title") as HTMLInputElement
 
 beforeEach(() => setLocale("en"))
-afterEach(() => { cleanup(); made.splice(0).forEach((e) => e.destroy()) })
+afterEach(() => {
+  cleanup()
+  for (const e of made.splice(0)) e.destroy()
+})
 
 test("shows the selected text, saves it as a link with the typed address", () => {
   const editor = setup()

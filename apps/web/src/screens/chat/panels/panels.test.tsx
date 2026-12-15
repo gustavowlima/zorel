@@ -29,7 +29,9 @@ import type { GitState } from "./types"
 
 afterEach(cleanup)
 beforeEach(() => {
-  Object.values(panels).forEach((fn) => typeof fn === "function" && "mockReset" in fn && (fn as ReturnType<typeof vi.fn>).mockReset())
+  for (const fn of Object.values(panels)) {
+    if (typeof fn === "function" && "mockReset" in fn) (fn as ReturnType<typeof vi.fn>).mockReset()
+  }
 })
 
 const git = (over: Partial<GitState> = {}): GitState => ({ repo: true, branch: "feat/x", base: "main", upstream: null, ahead: 0, behind: 0, files: [{ path: "a.ts", status: "modified" }], remote: true, gh: true, pr: null, commits: [], conflicts: [], ...over })

@@ -47,7 +47,10 @@ interface FailoverEditorProps {
 }
 
 let counter = 0
-const keyed = (target: Target): Row => ({ key: `backup-${(counter += 1)}`, target })
+const keyed = (target: Target): Row => {
+  counter += 1
+  return { key: `backup-${counter}`, target }
+}
 
 export function FailoverEditor({ targets, onChange, models, accounts, primary, accepted, onAccept, fallsBack, onOpenDefaults, onSetUp }: FailoverEditorProps) {
   // Rows keep a key that outlives their place; the keys follow the list the host holds.

@@ -13,9 +13,9 @@ export interface FindOptions {
 /** More matches than this are not drawn or counted: a one-letter search in a long document stays cheap. */
 export const MAX_MATCHES = 2000
 
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-const patternOf = (query: string, { matchCase }: FindOptions): RegExp => new RegExp(escape(query), matchCase ? "gu" : "giu")
+const patternOf = (query: string, { matchCase }: FindOptions): RegExp => new RegExp(escapeRegex(query), matchCase ? "gu" : "giu")
 
 /** The places `query` occurs in `text` (offsets), left to right, without overlap. An empty query finds nothing. */
 export function findAll(text: string, query: string, options: FindOptions, limit = MAX_MATCHES): Range[] {

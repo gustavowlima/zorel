@@ -81,7 +81,7 @@ export function ArtifactList({ items, folderFacts, mode, selectedId, whoOf, plac
 
   if (mode === "grid") {
     return (
-      <div className={GROUPS} aria-label={m("listLabel")} role="region" {...area}>
+      <section className={GROUPS} aria-label={m("listLabel")} {...area}>
         {(grouped ? groupByDate(items.map((entry) => ({ entry, updatedAt: entryTime(entry) }))).map((g) => ({ key: g.key, items: g.items.map((x) => x.entry) })) : [{ key: null, items }]).map((group) => (
           <section key={group.key ?? "flat"} className="flex flex-col gap-2.5" aria-label={group.key ? m(GROUP[group.key]) : m("listLabel")}>
             {group.key && heading(group.key, group.items.length)}
@@ -90,7 +90,7 @@ export function ArtifactList({ items, folderFacts, mode, selectedId, whoOf, plac
             </div>
           </section>
         ))}
-      </div>
+      </section>
     )
   }
   const render = (row: Row) => (row.type === "heading" ? heading(row.key, row.count) : draw(ROW, row.entry))

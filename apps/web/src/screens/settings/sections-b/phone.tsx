@@ -72,6 +72,7 @@ export default function Phone() {
 
   const devices = useResource(() => (ready ? engine.settingsB.devices(local) : new Promise<never>(() => {})), [])
   const reload = devices.reload
+  // biome-ignore lint/correctness/useExhaustiveDependencies: local is a deliberate trigger: the device list is read again when the mode flips
   useEffect(() => {
     if (ready) reload()
   }, [ready, local, reload])
@@ -258,6 +259,7 @@ function PairingCard({ answer, now, typing, onType, onNew }: { answer: PairingAn
         <FieldBlock className="min-w-50 flex-1 gap-5">
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {steps.map((text, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of three numbered steps
               <li key={i} className="flex items-center gap-3 text-body text-fg-secondary"><span className="inline-flex size-5.5 flex-none items-center justify-center rounded-full bg-control text-small font-semibold text-fg">{i + 1}</span>{text}</li>
             ))}
           </ol>

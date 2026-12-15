@@ -15,6 +15,7 @@ export function HelloStep({ name, onName, invite, onInvite, onUseInvite, onEnter
       <Hero><span className="relative inline-flex size-21 text-fg" aria-hidden><i className={RIPPLE} /><i className={RIPPLE} style={{ animationDelay: "2s" }} /><BrandMark className="size-21" /></span></Hero>
       <Head title={t("firstRun.helloTitle")} lede={t("firstRun.helloLede")} />
       <div className="mt-9 flex w-full max-w-130 flex-col items-center gap-3">
+        {/* biome-ignore lint/a11y/noAutofocus: the first step of onboarding has one field; focusing it on arrival is the point of the screen. */}
         <input className={cx(ONB_FIELD, "text-center")} aria-label={t("firstRun.namePlaceholder")} placeholder={t("firstRun.namePlaceholder")} value={name} onChange={(e) => onName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter() } }} autoFocus />
         <Button variant="ghost" size="sm" className="h-(--control-h-xs) px-2.5" aria-expanded={inviteOpen} onPress={() => setInviteOpen((open) => !open)}>{t("firstRun.haveInvite")}</Button>
         {inviteOpen && (

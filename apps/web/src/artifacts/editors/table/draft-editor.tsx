@@ -19,13 +19,15 @@ export function DraftEditor({ field, value, seed, control, type = "text", inputM
   const el = useRef<HTMLTextAreaElement & HTMLInputElement>(null)
   const done = useRef(false)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus and caret placement happen once on mount; later prop changes must not steal focus
   useLayoutEffect(() => {
     const node = el.current
     if (!node) return
     node.focus({ preventScroll: true })
     if (control === "textarea" || type === "text") node.setSelectionRange(node.value.length, node.value.length)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
   // The textarea is as tall as its text, so the row grows with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: draft is the trigger that re-measures the textarea height; the body reads the DOM node, not the state
   useLayoutEffect(() => {
     const node = el.current
     if (control !== "textarea" || !node) return

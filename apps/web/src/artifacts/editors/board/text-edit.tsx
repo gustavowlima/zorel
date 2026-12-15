@@ -31,6 +31,7 @@ const tabStyle = (text: string, zoom: number, font: string) => { const k = Math.
 export function TextEdit({ editing, zoom, onDone }: { editing: Editing; zoom: number; onDone: (text: string) => void }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const done = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `editing.id` is the trigger, not read inside: focus and select once for each edited item.
   useEffect(() => { field.current?.focus(); field.current?.select() }, [editing.id])
   const finish = (text: string) => { if (done.current) return; done.current = true; onDone(text) }
   const { box } = editing

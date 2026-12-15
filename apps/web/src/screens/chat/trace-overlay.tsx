@@ -67,11 +67,12 @@ function useTrace(turnId: string, ping: string): { load: Load; retry: () => void
       alive.current = false
     }
   }, [read])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `read` is stable per turn; only a change of `ping` asks for another read.
   useEffect(() => {
     if (fetching.current) stale.current = true
     else if (alive.current && ping !== "") read()
     // `read` is stable per turn; only a change of `ping` asks for another read.
-  }, [ping]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ping])
 
   return { load, retry: () => (setLoad({ kind: "loading" }), read()) }
 }
@@ -282,6 +283,7 @@ function Detail({ row, turn, title }: { row: TraceRow; turn: TraceTurn; title: s
           </div>
         ))}
       </dl>
+      {/* biome-ignore lint/suspicious/noArrayIndexKey: code blocks are an ordered list of strings that can repeat. */}
       {code.map((c, i) => <pre key={i} className="m-0 rounded-block bg-code px-2.5 py-1.5 font-[ui-monospace,SF_Mono,Menlo,Consolas,monospace] text-small leading-small wrap-anywhere whitespace-pre-wrap text-fg-secondary">{c}</pre>)}
       <section className="flex flex-col gap-1 border-t border-border pt-2.5 whitespace-pre-line"><h4 className={cx("m-0", MUTED_SMALL)}>{t("chat.trace.why")}</h4><p className="m-0">{why}</p></section>
       {switches.length > 0 ? <section className="flex flex-col gap-1 border-t border-border pt-2.5 whitespace-pre-line"><h4 className={cx("m-0", MUTED_SMALL)}>{t("chat.trace.switch")}</h4><p className="m-0">{switches.join("\n")}</p></section> : null}

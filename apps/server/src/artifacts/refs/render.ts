@@ -61,7 +61,7 @@ const boardRender: Renderer = ({ bytes, target, kind, title, w }) => {
 
 const docRender: Renderer = ({ bytes, target, kind, title, w }) => {
   if (bytes === null) return target ? undefined : cardSvg(kind, title, w)
-  let blocks
+  let blocks: ReturnType<typeof docTargetBlocks>
   try {
     blocks = docTargetBlocks(decodeDoc(new TextDecoder().decode(bytes)), target)
   } catch {

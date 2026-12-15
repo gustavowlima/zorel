@@ -48,15 +48,18 @@ const syncList = <T extends { id: string }>(arr: Y.Array<Y.Map<unknown>>, want: 
   const idAt = (m: Y.Map<unknown>) => String(m.get("id"))
   for (let i = arr.length - 1; i >= 0; i--) if (!wanted.has(idAt(arr.get(i)))) arr.delete(i, 1)
   const ids = arr.toArray().map(idAt)
-  want.forEach((item, i) => {
-    if (ids[i] === item.id) return syncKeys(arr.get(i), entries(item))
+  for (const [i, item] of want.entries()) {
+    if (ids[i] === item.id) {
+      syncKeys(arr.get(i), entries(item))
+      continue
+    }
     const j = ids.indexOf(item.id, i + 1)
     if (j >= 0) { arr.delete(j, 1); ids.splice(j, 1) }
     const m = new Y.Map<unknown>()
     for (const [k, v] of Object.entries(entries(item))) m.set(k, v)
     arr.insert(i, [m])
     ids.splice(i, 0, item.id)
-  })
+  }
 }
 
 const fieldEntries = (f: Table["fields"][number]): Record<string, unknown> => ({

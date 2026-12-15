@@ -60,6 +60,7 @@ export function KeySection({ provider, keyName, state, data }: { provider: Provi
             {editing && (
               <div className="flex flex-col gap-2 py-3">
                 <label className="zr-field-label" htmlFor={`key-${keyName}`}>{t("providers.pasteKey", { name })}</label>
+                {/* biome-ignore lint/a11y/noAutofocus: the field only mounts after the user chose to paste a key, so focus follows that intent */}
                 <input id={`key-${keyName}`} autoFocus className="zr-input" type="password" autoComplete="off" spellCheck={false} placeholder={t("keys.paste")} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && value.trim() && void save(value.trim())} />
                 <div className="flex flex-none items-center gap-2">
                   <Button variant="ghost" size="sm" onPress={() => { setEditing(false); setValue("") }}>{t("common.cancel")}</Button>

@@ -50,6 +50,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
         <div className={cx(CAPTION, "font-medium")}>{m("ready")}</div>
         <div className="mt-2 grid grid-cols-3 gap-2 max-[560px]:grid-cols-2" role="radiogroup" aria-label={m("ready")}>
           {TEMPLATES.map((tpl) => (
+            // biome-ignore lint/a11y/useSemanticElements: a custom radio card (a button with its own layout inside a radiogroup); a native radio input cannot hold this content.
             <button
               key={tpl.key}
               type="button"
@@ -76,6 +77,7 @@ export function AskStep({ value, onChange, template, onEnter, onOnlyZorel }: { v
             </label>
             <div className="flex gap-1" role="radiogroup" aria-label={m("color")}>
               {HUES.slice(0, 8).map((h, i) => (
+                // biome-ignore lint/a11y/useSemanticElements: a custom radio swatch (a button holding the face preview); a native radio input cannot hold it.
                 <button key={h} type="button" role="radio" aria-checked={hue === i} aria-label={m("colorOf", { n: i + 1 })} className="grid size-8 cursor-default place-items-center rounded-full border-0 bg-transparent p-0 aria-checked:inset-ring-2 aria-checked:inset-ring-accent" onClick={() => set({ hue: i })}>
                   <AgentFace name={name} color={h} size={22} />
                 </button>

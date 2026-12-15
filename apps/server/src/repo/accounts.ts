@@ -1,4 +1,4 @@
-import { type AccountUsage } from "@zorel/contracts"
+import type { AccountUsage } from "@zorel/contracts"
 import { and, asc, eq } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, chats, providerAccounts } from "../schema.ts"

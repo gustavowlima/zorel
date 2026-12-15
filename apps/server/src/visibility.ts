@@ -107,7 +107,7 @@ export const mayReach = (v: Viewer, path: string, query: URLSearchParams) =>
 // A memory, page or agent: by its scope. A person's own facts ("user") are theirs alone; a project's, the project's
 // people; an agent's, everyone's (agents belong to the workspace, spec 041).
 const reachesRef = (v: Viewer, r: Ref, project: (id: string) => boolean) =>
-  Effect.gen(function* () {
+  Effect.sync(() => {
     if (r.projectId) return project(r.projectId)
     if (r.scope === "user") return r.owner === undefined || r.owner === v.id
     if (r.scope?.startsWith("project:")) return project(r.scope.slice(8))

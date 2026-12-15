@@ -43,6 +43,7 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
   const key = anchor instanceof Element ? anchor : "left" in anchor ? `${anchor.left},${anchor.top},${anchor.width},${anchor.height}` : `${anchor.x},${anchor.y}`
 
   // Placed from its real size before the first paint: never shown clipped or touching an edge.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the anchor's identity (an element, or its coordinates), so a new anchor object with the same place does not re-place the panel
   useLayoutEffect(() => {
     const el = panel.current
     if (!el) return
@@ -54,7 +55,7 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
         el.style.opacity = ""
       })
     return autoUpdate(reference as Element, el, place)
-  }, [key, placement, gap]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, placement, gap])
 
   useEffect(() => {
     if (!restoreFocus) return
@@ -67,14 +68,14 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
   useEffect(() => {
     if (!watching) return
     const away = (event: Event) => !panel.current?.contains(event.target as Node) && dismiss.current?.()
-    const escape = (event: KeyboardEvent) => event.key === "Escape" && dismiss.current?.()
+    const onEscape = (event: KeyboardEvent) => event.key === "Escape" && dismiss.current?.()
     const close = () => dismiss.current?.()
     window.addEventListener("pointerdown", away)
-    window.addEventListener("keydown", escape)
+    window.addEventListener("keydown", onEscape)
     window.addEventListener("blur", close)
     return () => {
       window.removeEventListener("pointerdown", away)
-      window.removeEventListener("keydown", escape)
+      window.removeEventListener("keydown", onEscape)
       window.removeEventListener("blur", close)
     }
   }, [watching])

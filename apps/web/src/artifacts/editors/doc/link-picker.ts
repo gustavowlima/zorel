@@ -68,12 +68,26 @@ export const LinkPicker = Extension.create<PickerOptions>({
         render: () => {
           let props: SuggestionProps<LinkTarget> | null = null
           let at = 0
-          const view = makeView((index) => ((at = index), show()))
+          const view = makeView((index) => {
+            at = index
+            show()
+          })
           const show = () => view.update(props, at)
           return {
-            onStart: (next) => ((props = next), (at = 0), show()),
-            onUpdate: (next) => ((props = next), (at = Math.min(at, Math.max(0, next.items.length - 1))), show()),
-            onExit: () => ((props = null), view.update(null, 0)),
+            onStart: (next) => {
+              props = next
+              at = 0
+              show()
+            },
+            onUpdate: (next) => {
+              props = next
+              at = Math.min(at, Math.max(0, next.items.length - 1))
+              show()
+            },
+            onExit: () => {
+              props = null
+              view.update(null, 0)
+            },
             onKeyDown: ({ event }) => {
               if (!props) return false
               if (event.key === "Enter") {

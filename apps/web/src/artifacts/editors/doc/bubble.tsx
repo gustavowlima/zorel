@@ -53,6 +53,7 @@ export function SelectionBubble({ editor, facts, wide, onWide, onPanel, onAsk, c
       options={{ placement: "top", offset: 8, flip: true, shift: { padding: 8 } }}
       shouldShow={({ editor: current, state: pm }) => current.isEditable && !pm.selection.empty && !("node" in pm.selection) && (current.isFocused || inPopover())}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the handler only keeps focus in the editor (preventDefault); the toolbar inside is the interactive part. */}
       <div className="zr-popover doc-bubble" onMouseDown={(event) => event.target instanceof HTMLElement && !event.target.closest("input") && event.preventDefault()}>
         <Toolbar label={m("bubble")}>
           <AskAgentButton label={m("askAgent")} open={chatOpen} onAsk={onAsk} />

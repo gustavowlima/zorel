@@ -39,7 +39,10 @@ export const insertDetails = (editor: Editor): void => {
 /** The top-level block at the caret becomes a collapsible section: a text block gives its text as the summary, any other block goes in the body. */
 export const wrapInDetails = (editor: Editor): void => {
   const { $from } = editor.state.selection
-  if ($from.depth < 1) return insertDetails(editor)
+  if ($from.depth < 1) {
+    insertDetails(editor)
+    return
+  }
   const start = $from.before(1)
   const node = $from.node(1)
   const summary = node.isTextblock ? [{ type: "detailsSummary", content: node.content.toJSON() ?? [] }, PARAGRAPH] : [{ type: "detailsSummary" }, node.toJSON()]

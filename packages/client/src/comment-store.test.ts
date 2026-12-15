@@ -41,7 +41,13 @@ const make = (initial: Thread[] = []) => {
   }
   let push: ((c: ThreadsChanged) => void) | undefined
   let stops = 0
-  const store = createCommentStore(api, (on) => ((push = on), () => (stops++, (push = undefined))), { coalesceMs: 5, retryMs: 20 })
+  const store = createCommentStore(api, (on) => {
+      push = on
+      return () => {
+        stops++
+        push = undefined
+      }
+    }, { coalesceMs: 5, retryMs: 20 })
   return { store, state, calls, emit: (c: ThreadsChanged) => push?.(c), stops: () => stops, subscribed: () => push !== undefined }
 }
 const tick = (ms = 25) => Bun.sleep(ms)
@@ -52,7 +58,7 @@ test("opens with a read, exposes open first and the status filter as a view over
   expect(h.getSnapshot().state).toBe("loading")
   const off = h.subscribe(() => {})
   await tick()
-  let s = h.getSnapshot()
+  const s = h.getSnapshot()
   expect([s.state, s.all.length, s.counts]).toEqual(["ready", 2, { open: 1, resolved: 1 }])
   expect(s.threads.map((t) => t.id)).toEqual(["b"]) // the default filter is open
   h.setFilter("all")

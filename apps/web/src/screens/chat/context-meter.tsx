@@ -32,9 +32,11 @@ export function useContextUsage(chatId: string, turns: string): { usage: Context
   const reload = useCallback(() => {
     engine.chats.context(chatId).then(setUsage, (error: unknown) => console.error("context", error))
   }, [chatId])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the usage clears when the chat changes; the effect reads nothing from it.
   useEffect(() => {
     setUsage(undefined)
   }, [chatId])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `turns` is only a trigger: a new turn asks for a fresh read.
   useEffect(reload, [reload, turns])
   return { usage, reload }
 }
@@ -53,7 +55,7 @@ function Ring({ ratio, percent, warn }: { ratio: number; percent: number | undef
   const c = 2 * Math.PI * r
   return (
     <span className={cx("relative inline-grid size-6.5 place-items-center", warn ? "text-warning" : "text-fg-muted")} data-testid="context-ring" data-warn={warn} aria-hidden>
-      <svg width="26" height="26" viewBox="0 0 26 26" className="absolute inset-0">
+      <svg width="26" height="26" viewBox="0 0 26 26" className="absolute inset-0" aria-hidden>
         <circle cx="13" cy="13" r={r} fill="none" stroke="var(--color-control-active)" strokeWidth="2" />
         <circle cx="13" cy="13" r={r} fill="none" stroke={warn ? "var(--color-warning)" : "var(--color-text-muted)"} strokeWidth="2" strokeLinecap="round" strokeDasharray={`${c * ratio} ${c}`} transform="rotate(-90 13 13)" />
       </svg>

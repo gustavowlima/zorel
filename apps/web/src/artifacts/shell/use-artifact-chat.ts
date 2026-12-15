@@ -12,6 +12,7 @@ export function useArtifactChat(artifact: ArtifactMeta) {
   const agents = useResource(() => engine.chats.agents(), ["agents"]).state
   const [chosen, setChosen] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `artifact.id` is the trigger, not read inside: a different artifact forgets the pick.
   useEffect(() => setChosen(null), [artifact.id])
 
   const known = chats.kind === "ready" ? chats.data : []
@@ -21,6 +22,7 @@ export function useArtifactChat(artifact: ArtifactMeta) {
 
   const pick = (id: string) => {
     setChosen(id)
+    // biome-ignore lint/correctness/useHookAtTopLevel: `useChat` is an engine API call that records the chat for the artifact, not a React hook.
     void engine.artifacts.useChat(artifact.id, id).catch(() => undefined) // remembered for next time; the panel works without it
   }
   /** A chat with the agent of the chat the artifact came from (else the first live agent); null when none could be made. */

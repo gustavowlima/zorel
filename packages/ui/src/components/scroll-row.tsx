@@ -50,6 +50,7 @@ export function ScrollRow({ children, labels, className }: ScrollRowProps) {
           <ChevronLeft size={14} aria-hidden />
         </button>
       )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: onScroll and onFocus only observe (measure, keep the focused child in view); the interactive things are the children */}
       <div ref={scroller} className={cx("zr-scrollrow-scroller min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", FADE[more.back ? (more.forward ? "both" : "back") : more.forward ? "forward" : "none"])} onScroll={measure} onFocus={(e) => e.target.scrollIntoView?.({ block: "nearest", inline: "nearest" })}>
         <div ref={inner} className="zr-scrollrow-inner flex w-max min-w-full items-center">{children}</div>
       </div>

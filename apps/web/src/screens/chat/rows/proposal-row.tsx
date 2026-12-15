@@ -36,6 +36,7 @@ function Proposal({ drafts, by }: { drafts: ReadonlyArray<ProposedAgent>; by: st
         {drafts.map((draft, i) => {
           const facts = factsOf(draft, edits[i], ctx.models)
           return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: drafts are positional: edits and the avatar position are indexed by i.
             <li key={i} className="flex items-start gap-3.5 border-t border-border py-3.5 pr-4 pl-5">
               <AgentFace name={draft.name} position={ctx.agents.length + i} size={36} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -110,7 +110,9 @@ const raw = async (request: string) => {
     port,
     socket: {
       open: (c) => void c.write(request),
-      data: (_, d) => void (text += d.toString()),
+      data: (_, d) => {
+        text += d.toString()
+      },
       close: () => done.resolve(),
       error: () => done.resolve()
     }

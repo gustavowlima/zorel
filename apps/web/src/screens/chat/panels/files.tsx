@@ -309,6 +309,8 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
             const isOpen = row.folder && (searching || openFolders.has(row.path))
             const pick = selected.includes(row.path)
             return (
+              // biome-ignore lint/a11y/useFocusableInteractive: the tree container owns focus and the keyboard cursor; rows only show it with data-cursor.
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the tree container handles the keys (arrows, Enter) for the cursor row.
               <div
                 role="treeitem"
                 aria-level={row.depth + 1}
@@ -350,6 +352,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
   const sidebar = full ? (
     <div className="relative flex min-h-0 flex-none flex-col border-r border-border" style={{ width: treeWidth }}>
       <div className="px-3 pt-2">
+        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is the Segmented component's own variant prop, not an ARIA role. */}
         <Segmented role="tabs" label={t("explorer.label")} value={side} onChange={(id) => (setSide(id as "files" | "find"), id === "find" && setFindSignal((n) => n + 1))}
           options={[{ id: "files", label: t("workspace.files") }, { id: "find", label: t("explorer.find") }]} />
       </div>
@@ -393,7 +396,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
           />
         )}
         {!full && (
-          <button role="tab" aria-selected={shown === null} className={cx(TAB_CHIP, "bg-transparent")} onClick={() => setShown(null)}>
+          <button type="button" role="tab" aria-selected={shown === null} className={cx(TAB_CHIP, "bg-transparent")} onClick={() => setShown(null)}>
             {t("workspace.files")}
           </button>
         )}
@@ -404,7 +407,7 @@ export function FilesTab({ chatId, projectId, folder, local, version, turns, onA
               <span className="min-w-0 truncate">{baseName(path)}</span>
             </TabLabel>
             {dirty(path) ? (
-              <button className="mx-0.5 inline-flex size-6 items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
+              <button type="button" className="mx-0.5 inline-flex size-6 items-center justify-center bg-transparent" aria-label={t("explorer.closeFile", { name: baseName(path) })} title={t("explorer.unsaved")} onClick={() => askClose(path)}>
                 <span aria-hidden className="size-2 rounded-full bg-fg-secondary" />
               </button>
             ) : (
@@ -457,7 +460,8 @@ function FileView({ chatId, version, path, doc, saving, dirty, local, changed, r
   }, [reveal, ready, onRevealed])
   // The viewer table decides how a file shows; the text kinds keep this panel's own editor (open, edit, save).
   const editable = EDITABLE.has(kindOfFile(path).kind)
-  const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `onOpenInApp` is an unstable callback prop; the source is rebuilt only when the file or its version changes.
+  const source = useMemo(() => chatFileSource(chatId, path, version, local ? onOpenInApp : undefined), [chatId, path, version, local])
   const editor = ready ? (
     <textarea ref={area} className={cx("min-h-0 w-full flex-1 resize-none overflow-auto border-0 bg-code p-3 text-small leading-[1.5] whitespace-pre text-fg outline-none [tab-size:2]", MONO)} aria-label={path} spellCheck={false} value={ready.text} onChange={(e) => onText(e.target.value)} />
   ) : null

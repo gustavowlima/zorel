@@ -17,9 +17,7 @@ export function PersonAvatar({ name, color, position = 0, size = 28, label, clas
   return (
     <span
       className={cx("zr-person inline-flex flex-none items-center justify-center rounded-full bg-(color:--hue) font-semibold leading-none text-canvas", className)}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4), "--hue": hueColor(color, position) } as React.CSSProperties}
     >
       {initialsOf(name)}
@@ -34,14 +32,16 @@ export function AvatarStack({ people, max = 4, size = 28, label, className }: { 
   const shown = people.slice(0, max)
   const rest = people.length - shown.length
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a legend and its own box model to an inline avatar stack
     <span className={cx("zr-stack inline-flex items-center", className)} role="group" aria-label={label}>
       {shown.map((p, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: two participants can share a kind and a name, so the place is part of the identity
         <span key={`${p.kind}-${p.name}-${i}`} className="zr-stack-item inline-flex rounded-full ring-2 ring-surface not-first:-ml-2" title={p.name}>
           {p.kind === "agent" ? <AgentFace name={p.name} color={p.color} position={i} size={size} working={p.working} label={p.name} /> : <PersonAvatar name={p.name} color={p.color} position={i} size={size} label={p.name} />}
         </span>
       ))}
       {rest > 0 && (
-        <span className="zr-stack-item zr-stack-more inline-flex items-center justify-center rounded-full bg-control text-label text-fg-secondary ring-2 ring-surface not-first:-ml-2" style={{ width: size, height: size }} aria-label={`+${rest}`}>
+        <span className="zr-stack-item zr-stack-more inline-flex items-center justify-center rounded-full bg-control text-label text-fg-secondary ring-2 ring-surface not-first:-ml-2" style={{ width: size, height: size }} role="img" aria-label={`+${rest}`}>
           +{rest}
         </span>
       )}

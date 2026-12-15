@@ -15,7 +15,8 @@ type Props = ViewerProps & { size?: number | undefined }
 function Body({ entry, ...props }: ViewerProps & { entry: ViewerEntry }) {
   const [attempt, setAttempt] = useState(0)
   // A new lazy per attempt: React keeps a failed lazy as failed for good.
-  const View = useMemo(() => ("view" in entry ? entry.view : lazy(entry.load)), [entry, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is not read inside; it only forces a new lazy after a failed load.
+  const View = useMemo(() => ("view" in entry ? entry.view : lazy(entry.load)), [entry, attempt])
   return (
     <ViewerBoundary key={attempt} onRetry={() => setAttempt(attempt + 1)}>
       <Suspense fallback={<CenterSpinner label={t("common.loading")} />}>

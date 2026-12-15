@@ -16,9 +16,11 @@ export function fromSnapshot(snap: SheetSnapshot, o: { idGen?: IdGen } = {}): Wo
     const width = t.rows.reduce((w, r) => Math.max(w, r.length), 1)
     if (rows > LIMITS.rows || width > LIMITS.cols) throw new SheetError("the sheet is larger than the limits")
     const tab = makeTab(t.name, Math.max(rows, 100), Math.max(width, 26), o.idGen ?? randomId, wb.tabOrder)
-    t.rows.forEach((row, r) => row.forEach((v, c) => {
-      if (v !== null) tab.cells[cellKey(tab.rows[r]!, tab.cols[c]!)] = { v }
-    }))
+    for (const [r, row] of t.rows.entries()) {
+      for (const [c, v] of row.entries()) {
+        if (v !== null) tab.cells[cellKey(tab.rows[r]!, tab.cols[c]!)] = { v }
+      }
+    }
     for (const [at, id] of Object.entries(t.styles ?? {})) {
       const [r, c] = at.split(",").map(Number) as [number, number]
       const rowId = tab.rows[r], colId = tab.cols[c], s = styleId(parseStyle(id)) // an id is re-read: only a valid style is kept

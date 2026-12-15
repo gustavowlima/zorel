@@ -21,5 +21,9 @@ const EMPTY: ListMemory = { q: "", chip: null, owner: "all", trashed: false, scr
 let kept: ListMemory = EMPTY
 
 export const recall = (): ListMemory => kept
-export const remember = (patch: Partial<ListMemory>) => void (kept = { ...kept, ...patch })
-export const forget = () => void (kept = EMPTY)
+export const remember = (patch: Partial<ListMemory>) => {
+  kept = { ...kept, ...patch }
+}
+export const forget = () => {
+  kept = EMPTY
+}

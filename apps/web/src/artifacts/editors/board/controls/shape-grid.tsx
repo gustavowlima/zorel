@@ -24,8 +24,13 @@ export function ShapeGrid({ current, onPick }: { current?: ShapeKind; onPick(kin
     <>
       <label className="mb-2 flex h-(--control-h) items-center gap-2 rounded-item border border-border-strong px-2.5 text-fg-muted focus-within:border-accent">
         <Search size={16} aria-hidden />
-        <input className="min-w-0 flex-1 bg-transparent text-fg outline-none [font-family:inherit]" autoFocus value={query} placeholder={m("searchShape")} aria-label={m("searchShape")} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && kinds[0]) onPick(kinds[0]) }} />
+        <input
+          className="min-w-0 flex-1 bg-transparent text-fg outline-none [font-family:inherit]"
+          // biome-ignore lint/a11y/noAutofocus: the picker opens from the user's own action and its search box is the first thing to use.
+          autoFocus
+          value={query} placeholder={m("searchShape")} aria-label={m("searchShape")} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && kinds[0]) onPick(kinds[0]) }} />
       </label>
+      {/* biome-ignore lint/a11y/useSemanticElements: a styled scrolling grid; a fieldset's default border, padding and min-width would change the layout. */}
       <div className="brd-shapes-grid grid max-h-60 grid-cols-5 gap-0.5 overflow-y-auto" role="group" aria-label={m("shapes")}>
         {kinds.map((k) => <ToolButton key={k} label={labelOf(k)} icon={shapeIcon(k)} pressed={current === k} onPress={() => onPick(k)} />)}
       </div>

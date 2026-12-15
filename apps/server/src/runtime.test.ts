@@ -107,7 +107,9 @@ test("a turn's end is one write: a failing finishTurn leaves no reply and no mod
     expect((yield* store.messages(chat.id)).map((m) => m.role)).toEqual(["user"])
     expect(yield* store.modelCallsOf([turnId])).toEqual([])
     expect(c.events.some((e) => e._tag === "turn-completed")).toBe(false) // nothing said about a write that didn't land
-  }), (s) => ({ finishTurn: () => Effect.andThen(Effect.sync(() => void (failed = true)), Effect.die("disk full")) }))
+  }), (s) => ({ finishTurn: () => Effect.andThen(Effect.sync(() => {
+    failed = true
+  }), Effect.die("disk full")) }))
 })
 
 test("queueing a message's recipients is one write: a failing enqueue leaves no turn queued and the chain as it was", () => {

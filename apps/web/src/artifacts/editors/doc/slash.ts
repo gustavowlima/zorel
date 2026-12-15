@@ -122,12 +122,26 @@ export const SlashCommand = Extension.create<SlashOptions>({
         render: () => {
           let props: SuggestionProps<SlashItem> | null = null
           let at = 0
-          const view = makeView((index) => ((at = index), show()))
+          const view = makeView((index) => {
+            at = index
+            show()
+          })
           const show = () => view.update(props && props.items.length > 0 ? props : null, at)
           return {
-            onStart: (next) => ((props = next), (at = 0), show()),
-            onUpdate: (next) => ((props = next), (at = Math.min(at, Math.max(0, next.items.length - 1))), show()),
-            onExit: () => ((props = null), view.update(null, 0)),
+            onStart: (next) => {
+              props = next
+              at = 0
+              show()
+            },
+            onUpdate: (next) => {
+              props = next
+              at = Math.min(at, Math.max(0, next.items.length - 1))
+              show()
+            },
+            onExit: () => {
+              props = null
+              view.update(null, 0)
+            },
             onKeyDown: ({ event }) => {
               if (!props || props.items.length === 0) return false
               if (event.key === "Enter") {

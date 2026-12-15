@@ -19,6 +19,7 @@ export function InlineInput({ value, label, maxLength, invalid, onCommit, onCanc
   return (
     <input
       {...rest}
+      // biome-ignore lint/a11y/noAutofocus: the field replaces a label the person just chose to rename, so it must take focus at once
       autoFocus
       spellCheck={false}
       defaultValue={value}

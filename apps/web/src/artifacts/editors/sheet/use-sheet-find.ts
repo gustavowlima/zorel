@@ -28,12 +28,13 @@ export function useSheetFind(sheet: Sheet, grid: RefObject<GridApi | null>) {
   }, [open, hits, here, sheet.tab.id])
 
   // The current match is selected; one in another tab switches the tab first (the effect runs again once it has).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the person moves to another match or the tab switch lands; sheet and here are read fresh and must not reselect on every edit
   useEffect(() => {
     if (!moved || !here) return
     if (here.tab !== sheet.tab.id) sheet.selectTab(here.tab)
     sheet.select(single({ r: here.r, c: here.c }))
     if (here.tab === sheet.tab.id) grid.current?.reveal({ r: here.r, c: here.c })
-  }, [moved, sheet.tab.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [moved, sheet.tab.id])
 
   const replaceIn = (hit: CellHit, text: string): boolean => {
     const tab = model.wb.tabs[hit.tab]
@@ -63,7 +64,9 @@ export function useSheetFind(sheet: Sheet, grid: RefObject<GridApi | null>) {
     },
     replaceEvery: (text: string) => {
       if (sheet.readOnly) return
-      model.doc.transact(() => void hits.forEach((hit) => replaceIn(hit, text)), LOCAL)
+      model.doc.transact(() => {
+        for (const hit of hits) replaceIn(hit, text)
+      }, LOCAL)
     }
   }
 }

@@ -352,7 +352,7 @@ export function validate(g: Graph): Problem | null {
     if (open.has(id)) return id
     const seen = ancestors.get(id) ?? new Set<string>()
     ancestors.set(id, seen)
-    before.forEach((a) => seen.add(a))
+    for (const a of before) seen.add(a)
     open.add(id)
     for (const e of out.get(id) ?? []) {
       const loop = walk(e.to, new Set([...seen, id]))

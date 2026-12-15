@@ -1,5 +1,5 @@
 import { Search } from "@zorel/icons"
-import { type InputHTMLAttributes, type ReactNode, type Ref } from "react"
+import type { InputHTMLAttributes, ReactNode, Ref } from "react"
 import type { ControlSize } from "./control-size.ts"
 import { cva } from "class-variance-authority"
 import { cx } from "../cx.ts"

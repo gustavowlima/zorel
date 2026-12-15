@@ -34,6 +34,8 @@ export function MenuCheckboxItem({ label, state, trailing, role = "checkbox", ac
     onPress()
   }
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the role is the `role` prop (checkbox or option), which the linter cannot resolve
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-checked only goes with the checkbox role and aria-selected with option; the role is a prop
     <div
       id={id}
       role={role}

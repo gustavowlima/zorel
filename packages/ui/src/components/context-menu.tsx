@@ -42,6 +42,7 @@ export function ContextMenu({ at, placement = "bottom-start", entries, iconOf, l
       <MenuList label={label} listRef={list} onKeyDown={navigate}>
         {entries.map((entry, i) =>
           entry.type === "separator" ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: separators have no id; their place in the entries is their identity
             <MenuSeparator key={`sep-${i}`} />
           ) : entry.type === "section" ? (
             <MenuSection key={`sec-${entry.label}`}>{entry.label}</MenuSection>

@@ -13,7 +13,9 @@ let stop: (() => void) | undefined
 /** Every change the engine tells (the same shared stream): the list, and for an artifact its `id` and `version`. Returns the stop function. */
 export function subscribe(listener: (item: ListChanged) => void) {
   listeners.add(listener)
-  stop ??= engine.changes((item) => listeners.forEach((each) => each(item)))
+  stop ??= engine.changes((item) => {
+    for (const each of listeners) each(item)
+  })
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
