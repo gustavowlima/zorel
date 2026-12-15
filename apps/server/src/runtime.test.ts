@@ -17,7 +17,6 @@ import { Engines, type EngineEvent } from "./engines.ts"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
-import { clock } from "./runtime/failover.ts"
 import { CONTINUE_PROMPT, STEP_RESULT_CHARS } from "./runtime/policy.ts"
 import { Secrets } from "./secrets.ts"
 import { ASK_TOOL } from "./team.ts"
@@ -840,9 +839,9 @@ test("failover: errors another model would repeat, or a turn without alternative
 
 test("failover: a subscription limit holds the account until its reset, then the primary comes back by itself", () => {
   const calls: string[] = []
-  const real = clock.now
+  const real = Date.now
   let now = Date.now() // a frozen clock: no real wall-clock window decides whether the limit is still on
-  clock.now = () => now
+  Date.now = () => now
   const until = now + 400
   return runWith(":memory:", scripted({ "claude-cli/sonnet": [{ message: "usage limit reached", failure: { reason: "limit", until } }] }, calls), Effect.gen(function* () {
     const store = yield* Store
@@ -862,7 +861,7 @@ test("failover: a subscription limit holds the account until its reset, then the
     yield* sendAndWait(chat.id, "three") // reset passed: back on the primary
     expect(calls.at(-1)).toBe("claude-cli/sonnet")
   })).finally(() => {
-    clock.now = real
+    Date.now = real
   })
 })
 

@@ -54,7 +54,6 @@ const RETRYABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout", "ra
 export const worthRetrying = (reason: FailureReason): boolean => RETRYABLE.has(reason)
 // A reply the connection cut off after it wrote or acted is finished by asking the same session to go on, once (spec 046).
 // Only a network drop or a timeout qualifies: the other failures are not cured by asking again.
-export const CONTINUE = { max: 1 }
 const CONTINUABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout"])
 export const worthContinuing = (reason: FailureReason): boolean => CONTINUABLE.has(reason)
 // Crash resume (spec 047 item 1): a turn that was running when the server died goes back to the queue at most RESUME_MAX times.
@@ -67,13 +66,9 @@ type SavedStep = { readonly kind: string; readonly status: string; readonly tool
 export const resumable = (resumes: number, saved: ReadonlyArray<Pick<SavedStep, "kind" | "status">>): boolean =>
   resumes < RESUME_MAX && !saved.some((s) => SIDE_EFFECT_KINDS.has(s.kind) && OPEN_STATUSES.has(s.status))
 const RESUME_STEPS_MAX = 40
-// A read left `running` by the crash is closed as `error` with this output (no new status value): the resumed turn redoes
-// it, so it is neither "finished" for the resume prompt nor for the steps kept on the reply.
-export const RESUME_REDONE = "Interrupted by a restart; redone by the resumed turn."
-export const finishedSteps = <T extends Pick<SavedStep, "status" | "output">>(saved: ReadonlyArray<T>): Array<T & { status: Exclude<T["status"], "running" | "waiting"> }> => saved.filter((s) => !OPEN_STATUSES.has(s.status) && s.output !== RESUME_REDONE) as Array<T & { status: Exclude<T["status"], "running" | "waiting"> }>
 /** The message a resumed turn ends with: the server restarted, what already ran (with results) and what was already written. */
 export const resumePrompt = (saved: ReadonlyArray<SavedStep>, partialText: string): string => {
-  const done = finishedSteps(saved).slice(-RESUME_STEPS_MAX)
+  const done = saved.slice(-RESUME_STEPS_MAX)
   const lines = done.map((s) => `- ${s.tool ?? s.kind}: ${s.args || s.title} -> ${s.status}${s.output ? `: ${s.output.slice(0, 500)}` : ""}`)
   return [
     "The server restarted while you were answering the request above. Continue exactly where you stopped. Do not repeat finished work, and do not redo tool calls whose results you already have.",
@@ -129,12 +124,13 @@ const GUARD_RULES: ReadonlyArray<(s: GuardState, step: GuardStep) => string | un
 ]
 
 export function runawayGuard() {
-  const s: GuardState = { calls: [], sameCall: 0, errors: 0, sameError: 0, lastError: "" }
+  const fresh = (): GuardState => ({ calls: [], sameCall: 0, errors: 0, sameError: 0, lastError: "" })
+  const s = fresh()
   return (step: GuardStep): string | undefined => {
     // A successful edit (not a refused or failed one) changes the file, and its output is always the same "updated successfully": repeating it
     // is progress, not a loop (four edits to one file in a row stopped a real turn). It also resets every count.
     if (step.kind === "edit" && step.status === "ok") {
-      Object.assign(s, { calls: [], sameCall: 0, errors: 0, sameError: 0, lastError: "" })
+      Object.assign(s, fresh())
       return undefined
     }
     // The detail (the command) is part of the identity: two different commands can share one summary.

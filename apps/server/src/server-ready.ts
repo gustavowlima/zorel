@@ -26,13 +26,7 @@ export async function serverReady(base: string, { paths, headers, migrated, fail
     }
   }
   // Two passes 100 ms apart: a route family that registers late shows up in the second one.
-  let passes = 0
-  while (passes < 2) {
-    if (await check()) {
-      if (++passes < 2) await Bun.sleep(100)
-      continue
-    }
-    passes = 0
+  while (!((await check()) && (await Bun.sleep(100), await check()))) {
     const why = failed?.()
     if (why) throw new Error(why)
     if (Date.now() > until) throw new Error(`the test server was not ready in ${timeoutMs} ms (${paths.join(", ")})`)
