@@ -34,7 +34,7 @@ export const artifactBytesPath = (id: string, v?: number) => `${base(id)}/bytes$
 /** A WebP thumbnail of an image artifact: 96, 480 or 960 wide. */
 export const artifactThumbPath = (id: string, width: 96 | 480 | 960 = 480) => `${base(id)}/thumb?w=${width}`
 /** Where a file is sent (POST, the body is the file; `x-file-name` carries its URI-encoded name). */
-export const artifactUploadPath = (to: { chat?: string; project?: string; title?: string; folder?: string } = {}) => `/api/artifacts/upload${queryString(to as ArtifactQuery)}`
+export const artifactUploadPath = (to: { chat?: string; project?: string; title?: string; folder?: string; parent?: string } = {}) => `/api/artifacts/upload${queryString(to as ArtifactQuery)}`
 
 export type DateGroupKey = "today" | "week" | "month" | "older"
 const DAY = 86_400_000

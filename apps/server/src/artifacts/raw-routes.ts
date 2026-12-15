@@ -38,9 +38,9 @@ export const artifactUpload = (writer: ArtifactWriterShape) =>
     const name = decodeURIComponent(req.headers[ATTACHMENT_NAME_HEADER] ?? "file").replace(/[/\\]/g, "_").slice(0, 200) || "file"
     const contentType = (req.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.trim().slice(0, 100)
     const q = (k: string) => url.searchParams.get(k) || undefined
-    const [title, chatId, projectId, folderId] = [q("title"), q("chat"), q("project"), q("folder")]
+    const [title, chatId, projectId, folderId, parentId] = [q("title"), q("chat"), q("project"), q("folder"), q("parent")]
     const done = yield* Effect.flatMap(personOf, (who) =>
-      writer.upload(who, { name, contentType, body, ...(declared !== undefined && { declaredSize: declared }), ...(title && { title }), ...(chatId && { chatId }), ...(projectId && { projectId }), ...(folderId && { folderId }) })
+      writer.upload(who, { name, contentType, body, ...(declared !== undefined && { declaredSize: declared }), ...(title && { title }), ...(chatId && { chatId }), ...(projectId && { projectId }), ...(folderId && { folderId }), ...(parentId && { parentId }) })
     ).pipe(Effect.match({ onSuccess: (meta) => HttpServerResponse.jsonUnsafe(meta, { status: 201 }), onFailure: failed }))
     return done
   }).pipe(Effect.orDie)

@@ -181,7 +181,7 @@ export class BoardController extends BoardCore {
   /** Puts each picture on the board: a box with the picture's own proportions while it uploads, then the picture. */
   async addImages(files: Iterable<File>, at: Point = this.dropPoint()): Promise<void> {
     if (!this.canEdit) return
-    const upload = this.o.upload ?? uploadImage
+    const upload = this.o.upload ?? ((file: File) => uploadImage(file, this.o.artifactId))
     let point = at
     for (const file of files) {
       if (!isImageFile(file)) { this.o.onNotice?.("imageRefused"); continue }
