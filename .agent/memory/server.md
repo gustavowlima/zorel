@@ -179,6 +179,8 @@ updated: 2026-12-07
 - chat-folder file ops (fs-ops.ts, 2026-12-06, spec 043 F1): `inside()` = lexical check AND real-path check via fs-scope `real`/`within` (dangling links refused, home SECRET_PATHS refused); rename/move/delete/restore/create use `entry()` (the link itself; its parent by real path) and `present()` (lstat, sees dangling links); readText/writeText open the real path once with O_NOFOLLOW|O_NONBLOCK, fstat regular file, use the fd; createFile uses flag "wx". Residual race on intermediate folders documented. Tests: fs-ops.symlink.test.ts
 - Path ids (2026-12-07): `http/path-id.ts` `pathId(req, at)` reads an id from `canonicalPath(req.url)` (the path the guard checked); team-routes.ts and devices.ts use it instead of `new URL(...).pathname.split`. A path that cannot be read gives "" (no row has it).
 
+- route-variants.e2e.test.ts reads the registered routes through `route-recorder.ts` (patches the router's `_on`; import it FIRST in the test file). The server registers routes lazily after the listener answers, so the test calls `settledRoutes()`; restoring the patch in `beforeAll` gives 0 routes.
+
 ## avoid
 - lexical-only containment checks for chat-folder paths (a symlink inside points out): go through fs-ops `inside`/`entry`
 - an agent callable everywhere or a built-in teammate (spec 042): there is no Zorel agent; creating agents is the stateless draft route or any agent's approval-carded tool
