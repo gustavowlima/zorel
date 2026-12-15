@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AuthScreen } from "."
 import { send } from "./api"
 import { FORMS, KINDS, kindOfPath } from "./forms"
-import { LATTICE_CELLS, nearby, REACH, SCATTER, tint, W, Z_CELLS } from "./hive-rules"
+import { centre, pitch, power, RAMP, shade, zCells } from "./hive-rules"
 
 const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -88,21 +88,22 @@ test("paths open their screen; every form has a title, a button and a way to the
   for (const k of KINDS) expect(FORMS[k].links.length).toBeGreaterThan(0)
 })
 
-test("the Z is the logo's seven cells, each on the lattice, top and bottom rows alike", () => {
-  expect(Z_CELLS).toHaveLength(7)
-  expect(Z_CELLS.slice(0, 3).map((c) => c.x)).toEqual(Z_CELLS.slice(4).map((c) => c.x))
-  expect(Z_CELLS[3]!.x).toBeCloseTo((Z_CELLS[1]!.x + Z_CELLS[2]!.x) / 2)
-  for (const c of [...Z_CELLS, ...SCATTER]) expect(Number.isInteger(Math.round((c.x * 2) / W))).toBe(true)
+test("the Z is the logo's seven cells: three on top, the diagonal between, three below, all on the grid", () => {
+  const s = 14
+  const z = zCells(s, 10, 20)
+  expect(z).toHaveLength(7)
+  expect(z.slice(0, 3).map((c) => c.x)).toEqual(z.slice(4).map((c) => c.x))
+  expect(z[3]!.x).toBeCloseTo((z[1]!.x + z[2]!.x) / 2)
+  expect(z[0]).toMatchObject(centre(s, 10, 20))
 })
 
-test("the pointer tints each cell by its own distance, one ramp from dark to light, nothing past the reach", () => {
-  const alpha = (s: string) => Number(s.split(",")[3]!.replace(")", ""))
-  expect(tint(REACH)).toBe("rgba(10,132,255,0.000)")
-  expect(tint(0)).toBe("rgba(122,169,255,1.000)")
-  const steps = [0, 0.25, 0.5, 0.75, 1].map((f) => alpha(tint(REACH * f)))
-  expect(steps).toEqual([...steps].sort((x, y) => y - x))
-  const near = nearby(LATTICE_CELLS[500]!.x, LATTICE_CELLS[500]!.y)
-  expect(near).toContain(500)
-  expect(near.length).toBeLessThan(LATTICE_CELLS.length / 4)
-  expect(nearby(-9999, -9999).every((i) => i >= 0 && i < LATTICE_CELLS.length)).toBe(true)
+test("the pointer lights cells by distance on one ramp, dark at the edge and pale under it, nothing past the radius", () => {
+  expect(power(5.1, 5.1)).toBe(0)
+  expect(power(0, 5.1)).toBe(1)
+  const steps = [0, 1, 2, 3, 4, 5].map((d) => power(d, 5.1))
+  expect(steps).toEqual([...steps].sort((a, b) => b - a))
+  expect(shade(1).fill).toBe(RAMP[RAMP.length - 1])
+  expect(shade(0.05).fill).toBe(RAMP[0])
+  expect(pitch(400)).toBe(11)
+  expect(pitch(9999)).toBe(18)
 })
