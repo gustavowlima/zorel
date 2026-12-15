@@ -2,8 +2,7 @@
 // shortcuts (the registry is shortcuts.ts): Mod+K the palette, Mod+B the sidebar, Mod+N a new chat, Mod+, Settings.
 // TODO(multi-engine): Mod+1..9 switch place (workspace or server) once the Rust shell lists them (places.tsx).
 import { t } from "@zorel/i18n"
-import { IconButton, Skeleton } from "@zorel/ui"
-import { ChevronLeft } from "@zorel/icons"
+import { Skeleton } from "@zorel/ui"
 import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 import { ScreenBoundary } from "../components/screen-boundary"
@@ -50,8 +49,6 @@ export function Frame() {
     if ("go" in target) navigate(target.go)
     else updatePrefs((p) => ({ sidebarFolded: !p.sidebarFolded }))
   }
-  // The history's position: react-router keeps `idx` in the history state.
-  const canBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 && location.key !== "default"
 
   return (
     <ShellProvider>
@@ -60,7 +57,6 @@ export function Frame() {
         <div className="flex min-w-0 flex-1 flex-col bg-frame pr-3 pb-3">
           {/* macOS overlay title bar: folded, the window controls (~70px) overhang the 56px rail, so the strip starts after them. */}
           <div className="flex h-(--topbar-h) flex-none items-center gap-1.5 px-2.5 [:root[data-titlebar=overlay]_&]:data-[folded]:pl-7.5" data-folded={folded || undefined} data-tauri-drag-region>
-            <IconButton icon={ChevronLeft} label={t("nav.back")} isDisabled={!canBack} onPress={() => navigate(-1)} />
             <div ref={setSlot} className="flex min-w-0 flex-1 self-stretch" data-tauri-drag-region />
           </div>
           {/* The screen: an inset rounded panel on the black frame. Settings scrolls its own column, so the panel must not add a second scrollbar. */}

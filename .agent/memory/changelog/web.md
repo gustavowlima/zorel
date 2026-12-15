@@ -84,3 +84,4 @@
 2026-12-15 | Artifacts: type filter moved into the Filter menu (chip row gone), Trash is a toolbar toggle, header never changes when empty, no-results offers Clear filters | user: filters made it look empty; header must stay put
 2026-12-15 | Artifacts empty scene: document, sheet and board side by side with the agent's blue mark (made by agents) | user asked for a more personal, harmonious drawing
 2026-12-15 | Board default text sizes a bit smaller: M 18->16 (S 13, L 26, XL 40), note auto start 16 | user asked
+2026-12-15 | Header back button removed (history back misbehaved on some pages); screens keep their own in-page back/breadcrumbs | user asked
