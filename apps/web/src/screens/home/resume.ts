@@ -17,3 +17,8 @@ export function askFirst(agents: readonly Agent[], chats: readonly Chat[], limit
   const lastOf = (agent: Agent) => Math.max(0, ...chats.filter((c) => c.agentIds?.includes(agent.id)).map((c) => c.lastAt ?? c.createdAt))
   return [...agents].sort((a, b) => lastOf(b) - lastOf(a)).slice(0, limit)
 }
+
+/** The next meeting that has not started and begins within two days: what an agenda suggestion is made for. */
+export function upcomingMeeting<M extends { kind: string; start: number }>(items: readonly M[], now: number): M | undefined {
+  return items.filter((i) => i.kind === "meeting" && i.start > now && i.start - now <= 2 * 86_400_000).sort((a, c) => a.start - c.start)[0]
+}

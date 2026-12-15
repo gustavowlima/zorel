@@ -2,9 +2,9 @@
 // and the brief since the last one, or "Start here" when there is nothing. With `?project=<id>` it is that project's new
 // chat: its crew answers and the feed is the project's; `?agent=<id>` starts with that agent (its project, it answers).
 // The box is the chat slice's `MessageBox`; the chat is made on send, then the files go up, then the message.
-import { formatAge, formatTime, t } from "@zorel/i18n"
+import { formatAge, formatTime, locale, t } from "@zorel/i18n"
 import { AgentFace, Button, Card, Select, Spinner, cx } from "@zorel/ui"
-import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Mail, Search } from "@zorel/icons"
+import { ChevronRight, ErrorIcon, Clock, DocumentIcon, Calendar, Mail, Search } from "@zorel/icons"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
@@ -26,7 +26,7 @@ import { callable } from "../../shell/crew"
 import { shownOf } from "../../artifacts/shared/shown-title"
 import { CustomizeHome } from "./customize"
 import { type Block, visible } from "./layout"
-import { askFirst, resumable } from "./resume"
+import { askFirst, resumable, upcomingMeeting } from "./resume"
 import { usePrefs } from "../../shell/prefs"
 import { crewOf, joining, membersOf, nobody, placeOf, singleOf } from "./scope"
 import "./home.css"
@@ -181,7 +181,9 @@ export default function Home() {
 
   const greeting = prefsGreeting(new Date())
   const [customizing, setCustomizing] = useState(false)
-  const ideas = ideasFor(shell.agents, shell.chats)
+  const agenda = useResource(() => engine.agenda.list(Date.now(), Date.now() + 2 * 86_400_000))
+  const meeting = agenda.state.kind === "ready" ? upcomingMeeting(agenda.state.data.items, Date.now()) : undefined
+  const ideas = ideasFor(shell.agents, shell.chats, meeting)
   // With nothing else to show the start block stays, whatever was hidden: an empty Home is no Home.
   const blocks = feed.kind === "start" ? (["tasks", "artifacts", "resume", "start"] as Block[]) : visible(home.order, home.hidden)
   const again = project === null ? resumable(shell.chats, shell.statuses) : []
@@ -502,10 +504,12 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
 }
 
 /** The one-tap starts: the first agents of the team to ask by name, then the general ideas. */
-function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"]): Idea[] {
+function ideasFor(agents: readonly Agent[], chats: ReturnType<typeof useShell>["chats"], meeting?: { title: string; start: number }): Idea[] {
   const asks = askFirst(agents, chats).map((a) => ({ id: `ask-${a.id}`, label: t("home.start.askAgent", { name: a.name }), icon: <AgentFace name={a.name} color={a.color} position={0} size={16} />, text: `@${a.name} ` }))
   const general = IDEAS.map(({ key, icon: Icon }) => ({ id: key, label: t(key), icon: <Icon size={16} aria-hidden />, text: t(key) }))
-  return [...asks, ...general]
+  const when = meeting ? `${new Intl.DateTimeFormat(locale(), { weekday: "long", hour: "numeric", minute: "2-digit" }).format(meeting.start)}` : ""
+  const agenda = meeting ? [{ id: "meeting", label: t("home.start.agenda", { title: meeting.title }), icon: <Calendar size={16} aria-hidden />, text: t("home.start.agendaText", { title: meeting.title, when }) }] : []
+  return [...agenda, ...asks, ...general]
 }
 
 function StartHere({ ideas, onIdea, wide }: { ideas: readonly Idea[]; onIdea: (text: string) => void; wide?: boolean }) {
