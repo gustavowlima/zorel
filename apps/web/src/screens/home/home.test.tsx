@@ -15,6 +15,7 @@ vi.mock("../chat/composer/upload", () => ({ uploadFile }))
 
 import { agent, approval, chat, project, shellData, status } from "../../shell/test-support"
 import { ShellContext, type ShellData } from "../../shell/store"
+import { updatePrefs } from "../../shell/prefs"
 import Home from "./index"
 
 setLocale("en")
@@ -174,4 +175,11 @@ test("customize: a shortcut the person adds shows on Home and fills the box", as
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   fireEvent.click(await screen.findByRole("button", { name: "Standup" }))
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Write my standup"))
+})
+
+test("customize: the usual project opens once on a bare Home, and 'No project' then stays", async () => {
+  updatePrefs((p) => ({ home: { ...p.home, project: "p1" } }))
+  show({ projects: [{ ...project("p1", "Atlas"), agentIds: [] }] })
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/?project=p1"))
+  updatePrefs((p) => ({ home: { ...p.home, project: "" } }))
 })
