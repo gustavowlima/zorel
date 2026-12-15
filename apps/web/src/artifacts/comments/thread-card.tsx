@@ -17,6 +17,8 @@ import type { CommentsHost } from "./use-comments"
 
 interface Props {
   thread: Thread
+  /** The thread's number in this artifact (by when it was started): `#2`. */
+  number?: number | undefined
   host: CommentsHost
   find: (kind: "person" | "agent", id: string) => Who
   targets: readonly MentionTarget[]
@@ -39,7 +41,7 @@ function Author({ comment, host, find }: { comment: Comment; host: CommentsHost;
   )
 }
 
-export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
+export function ThreadCard({ thread, number, host, find, targets, onShare }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Comment | null>(null)
   const [replying, setReplying] = useState(false)
@@ -66,7 +68,11 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
       data-orphan={orphan || undefined}
       data-pending={pending || undefined}
       aria-label={quote ? `${ui?.label() ?? ""} ${quote}` : ui?.label()}
-      onClick={() => host.setActive(thread.id)}
+      onClick={(e) => {
+        host.setActive(thread.id)
+        // A press on the card itself (not on a control inside it) takes the content to where the comment is.
+        if (!orphan && ui && !(e.target as HTMLElement).closest("button,a,input,textarea,[role=menu]")) host.goTo(thread)
+      }}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) host.setActive(thread.id) }}
       onFocus={(e) => { if (e.target === e.currentTarget) host.setActive(thread.id) }}
     >
@@ -77,7 +83,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
           {quote && <Quote tone="warning" className="self-start">{m("orphanedQuote", { quote })}</Quote>}
         </div>
       ) : (
-        quote && (
+        quote && thread.anchor.kind !== "board" && (
           <Quote as="button" type="button" className="self-start" onClick={() => host.goTo(thread)} aria-label={m("goTo")}>
             {quote}
           </Quote>
@@ -93,6 +99,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
         {thread.comments.map((comment) => (
           <li key={comment.id} className="group/comment flex flex-col gap-1 data-[pending]:opacity-60" data-pending={host.snapshot.pending.has(comment.id) || undefined}>
             <div className="flex min-h-6 items-center gap-2">
+              {number !== undefined && comment.id === thread.comments[0]?.id && <span className="flex-none text-label text-fg-dim tabular-nums">#{number}</span>}
               <Author comment={comment} host={host} find={find} />
               <time className="flex-none text-label text-fg-dim" dateTime={new Date(comment.createdAt).toISOString()}>{formatAge(comment.createdAt)}</time>
               {host.snapshot.pending.has(comment.id) && <span className="flex-none text-label text-fg-dim">{m("sending")}</span>}
@@ -121,7 +128,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
                 onSubmit={(body) => host.store.edit(thread.id, comment.id, body).then(() => setEditing(null))}
               />
             ) : (
-              <div className="pl-8"><MentionBody body={comment.body} find={find} /></div>
+              <MentionBody body={comment.body} find={find} />
             )}
           </li>
         ))}

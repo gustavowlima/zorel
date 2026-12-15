@@ -178,7 +178,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
           </FindPlace>
         )}
         {controller && <BoardMinimap ui={ui} controller={controller} />}
-        {hoverPin && hovered && <PinPreview thread={hovered} at={hoverPin.at} find={who.find} />}
+        {hoverPin && hovered && <PinPreview thread={hovered} number={1 + (comments?.snapshot.all.filter((t) => t.createdAt < hovered.createdAt).length ?? 0)} at={hoverPin.at} find={who.find} />}
         <input ref={picker} type="file" accept="image/*" multiple hidden aria-label={m("insertImage")} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (controller && files.length) void controller.addImages(files, pickAt.current ?? undefined) }} />
         {controller && embedPicking && <EmbedPicker isOpen exclude={artifact.id} onClose={() => setEmbedPicking(false)} onPick={(ref) => { setEmbedPicking(false); controller.addEmbed(ref, embedAt.current ?? undefined) }} />}
         {controller && drop && (

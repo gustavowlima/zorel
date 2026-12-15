@@ -6,7 +6,7 @@ import { AgentFace, FloatingPanel, PersonAvatar } from "@zorel/ui"
 import { MentionBody } from "../../comments/mention-body"
 import type { Who } from "../../shell/use-who"
 
-export function PinPreview({ thread, at, find }: { thread: Thread; at: { x: number; y: number }; find: (kind: "person" | "agent", id: string) => Who }) {
+export function PinPreview({ thread, number, at, find }: { thread: Thread; number?: number | undefined; at: { x: number; y: number }; find: (kind: "person" | "agent", id: string) => Who }) {
   const first = thread.comments[0]
   if (!first) return null
   const who = find(first.author.kind, first.author.id)
@@ -21,6 +21,7 @@ export function PinPreview({ thread, at, find }: { thread: Thread; at: { x: numb
       role="tooltip"
     >
       <div className="flex items-center gap-2">
+        {number !== undefined && <span className="flex-none text-label text-fg-dim tabular-nums">#{number}</span>}
         {first.author.kind === "agent" ? <AgentFace name={who.name} color={who.color} size={24} /> : <PersonAvatar name={who.name} color={who.color} size={24} />}
         <span className="min-w-0 truncate text-small font-semibold">{who.name}</span>
         <time className="flex-none text-label text-fg-dim" dateTime={new Date(first.createdAt).toISOString()}>{formatAge(first.createdAt)}</time>
