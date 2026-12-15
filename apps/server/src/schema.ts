@@ -333,6 +333,7 @@ export const turns = sqliteTable(
     firstTokenAt: integer("first_token_at"), // latency to first text (per-turn metrics)
     error: text(), // code (ErrorCode) or the engine message
     partialText: text("partial_text").notNull().default(""), // text so far: a kill -9 doesn't lose what already arrived
+    resumes: integer().notNull().default(0), // spec 047: times a crash put this turn back in the queue (capped by RESUME_MAX)
     messageId: text("message_id"),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),

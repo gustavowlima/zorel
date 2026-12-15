@@ -17,7 +17,7 @@ import { Engines, type EngineEvent } from "./engines.ts"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
-import { STEP_RESULT_CHARS } from "./runtime/policy.ts"
+import { CONTINUE_PROMPT, STEP_RESULT_CHARS } from "./runtime/policy.ts"
 import { Secrets } from "./secrets.ts"
 import { ASK_TOOL } from "./team.ts"
 import { Tools } from "./tools.ts"
@@ -203,6 +203,11 @@ test("kill -9 mid-turn: on the next boot the turn becomes interrupted with the p
         const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
         const t = yield* store.enqueueTurn({ chatId: chat.id, agentId: null, model: "x/y", clientId: "client-789", depth: 0 })
         yield* store.startTurn(t.id)
+        // Two earlier restarts already resumed it (spec 047): the third crash leaves it interrupted, as before.
+        yield* store.requeueTurn(t.id)
+        yield* store.startTurn(t.id)
+        yield* store.requeueTurn(t.id)
+        yield* store.startTurn(t.id)
         yield* store.savePartial(t.id, "halfway")
         return chat.id
       })
@@ -217,6 +222,91 @@ test("kill -9 mid-turn: on the next boot the turn becomes interrupted with the p
     const msgs = yield* store.messages(chatId)
     expect(msgs.at(-1)).toMatchObject({ role: "assistant", text: "halfway" })
   }))
+})
+
+// Spec 047 item 1: boot recovery resumes a turn only when nothing uncertain was cut mid-flight.
+type Crash = { steps?: ReadonlyArray<{ kind: "read" | "edit" | "run" | "tool" | "search" | "delegate"; status: "running" | "ok" | "error"; args?: string; output?: string }>; resumes?: number }
+const crashedTurn = async (path: string, c: Crash) =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const store = yield* Store
+        const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "x/y" })
+        yield* store.addMessage({ chatId: chat.id, role: "user", agentId: null, text: "refactor the parser", model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
+        const t = yield* store.enqueueTurn({ chatId: chat.id, agentId: null, model: "x/y", clientId: "client-crash", depth: 0 })
+        for (let i = 0; i <= (c.resumes ?? 0); i++) {
+          yield* store.startTurn(t.id)
+          if (i < (c.resumes ?? 0)) yield* store.requeueTurn(t.id)
+        }
+        yield* store.savePartial(t.id, "halfway")
+        for (const s of c.steps ?? []) {
+          const row = yield* store.addStep({ turnId: t.id, kind: s.kind, title: `${s.kind} step`, tool: s.kind, args: s.args ?? s.kind, files: [], status: "running" })
+          if (s.status !== "running") yield* store.finishStep(row, { status: s.status, output: s.output ?? "" })
+        }
+        return { chatId: chat.id, turnId: t.id }
+      })
+    ).pipe(Effect.provide(Store.layer(path)))
+  )
+const recorder = () => {
+  const seen: string[][] = []
+  const engine = Layer.succeed(Engines, {
+    run: (t) => {
+      seen.push(t.messages.map((m) => m.text))
+      return Stream.make<EngineEvent[]>({ type: "text", delta: " and done" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+    }
+  })
+  return { seen, engine }
+}
+const bootAfterCrash = async (c: Crash, before?: (store: Repository) => Effect.Effect<void>) => {
+  const dir = join(tmpdir(), `zorel-rt-${crypto.randomUUID()}`)
+  mkdirSync(dir)
+  const path = join(dir, "zorel.db")
+  const { chatId, turnId } = await crashedTurn(path, c)
+  if (before) await Effect.runPromise(Effect.scoped(Effect.gen(function* () { yield* before(yield* Store) })).pipe(Effect.provide(Store.layer(path))))
+  const { seen, engine } = recorder()
+  return await runWith(path, engine, Effect.gen(function* () {
+    const store = yield* Store
+    yield* Effect.sleep("300 millis") // the resumed turn runs through the worker
+    return { seen, row: (yield* store.turnRow(turnId))!, messages: yield* store.messages(chatId) }
+  }))
+}
+
+test("crash resume: text and finished steps resume, the engine is told what ran and the request is not re-sent", async () => {
+  const r = await bootAfterCrash({ steps: [{ kind: "read", status: "ok", args: "src/parser.ts", output: "file body" }, { kind: "edit", status: "ok", args: "src/parser.ts", output: "edited" }, { kind: "read", status: "running", args: "src/lexer.ts" }] })
+  expect(r.row).toMatchObject({ state: "completed", resumes: 1 })
+  const reply = r.messages.at(-1)!
+  expect(reply.text).toBe("halfway and done")
+  expect(reply.steps.map((s) => s.tool).filter((t) => t !== "reply")).toEqual(["read", "edit"]) // finished ones stay with the reply; the cut read is not listed
+  const prompt = r.seen[0]!
+  expect(prompt.filter((m) => m.includes("refactor the parser"))).toHaveLength(1) // history only
+  const last = prompt.at(-1)!
+  expect(last).toContain("The server restarted")
+  expect(last).toContain("- read: src/parser.ts -> ok: file body")
+  expect(last).toContain("- edit: src/parser.ts -> ok: edited")
+  expect(last).not.toContain("lexer")
+  expect(last).not.toContain("refactor the parser")
+  expect(last).toContain("halfway")
+  expect(last).not.toBe(CONTINUE_PROMPT)
+})
+
+for (const kind of ["edit", "run", "tool", "delegate"] as const)
+  test(`crash resume: a ${kind} step cut mid-flight stays interrupted and nothing runs again`, async () => {
+    const r = await bootAfterCrash({ steps: [{ kind, status: "running" }] })
+    expect(r.row).toMatchObject({ state: "interrupted", error: "server_restarted", resumes: 0 })
+    expect(r.seen).toEqual([])
+    expect(r.messages.at(-1)).toMatchObject({ role: "assistant", text: "halfway" })
+  })
+
+test("crash resume: a turn resumed twice already stays interrupted on the third crash", async () => {
+  const r = await bootAfterCrash({ resumes: 2 })
+  expect(r.row).toMatchObject({ state: "interrupted", resumes: 2 })
+  expect(r.seen).toEqual([])
+})
+
+test("crash resume: a paused boot leaves the turn queued and starts nothing", async () => {
+  const r = await bootAfterCrash({}, (store) => store.setPreference("paused", "1"))
+  expect(r.row).toMatchObject({ state: "queued", resumes: 1 })
+  expect(r.seen).toEqual([])
 })
 
 // Fake native-session engine: records how many sessions opened and what each turn received.

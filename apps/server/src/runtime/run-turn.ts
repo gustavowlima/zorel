@@ -9,7 +9,7 @@ import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "..
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
 import type { RuntimeCore } from "./core.ts"
-import { CONTINUE, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
+import { CONTINUE, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
@@ -65,6 +65,17 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         })
       const started = yield* store.startTurn(row.id)
       yield* rt.publish(chatId, ev("turn-started", { turn: store.toTurn(started) }))
+      // Put back in the queue by a restart (spec 047): the reply keeps what was saved, and the engine is told to go on
+      // from it (a fresh session, the original request is history).
+      let resume: string | undefined
+      if (row.resumes > 0) {
+        const saved = yield* store.stepRowsOf(row.id)
+        resume = resumePrompt(saved, row.partialText)
+        acc.text = row.partialText
+        for (const s of saved) if (s.status !== "running" && s.status !== "waiting") acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
+        yield* rt.publish(chatId, ev("resumed", { turnId: row.id }))
+        yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
+      }
       // Over its month's tokens (UTC month): the agent doesn't start; the reply says so (raise it on its page).
       if (agent?.monthlyTokens) {
         const month = new Date()
@@ -171,7 +182,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
           const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, permissionsOf(agent).hosts ?? [], (set) => {
             markSeen = set
-          }, continuation)
+          }, continuation, resume)
           let callStart = Date.now()
           let callFirst: number | null = null
           yield* stream.pipe(

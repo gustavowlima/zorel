@@ -62,8 +62,10 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
 
     // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
     const approvers = new Map<string, Approver>()
-    const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void, continuation?: string) =>
+    const engineStream = (row: TurnRow, turnIn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void, continuation?: string, resume?: string) =>
       Effect.gen(function* () {
+        // A turn resumed after a restart (spec 047) ends with what it was told to do next, never with the request as a new message.
+        const turn: EngineTurn = resume === undefined ? turnIn : { ...turnIn, messages: [...turnIn.messages, { role: "user", text: resume, at: Date.now() }] }
         const key = sessionKey(row)
         const provider = splitModel(row.model).provider
         // Tool names are part of the stable context: a session lists tools once, so a new set means a new session.
