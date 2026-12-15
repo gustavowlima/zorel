@@ -225,7 +225,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
       )}
       {tooLong && <p role="alert" className={ERROR}>{m("tooLong", { n: MAX_BODY })}</p>}
       {!pill && <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-label text-fg-dim">{m("hint", { chord: keys("Mod+Enter", MAC) })}</span>
+        <span className="mr-auto whitespace-nowrap text-label text-fg-dim">{m("hint", { chord: keys("Mod+Enter", MAC) })}</span>
         {onCancel && <Button variant="ghost" size="sm" onPress={onCancel}>{m("cancel")}</Button>}
         <Button variant="primary" size="sm" isDisabled={!text.trim() || tooLong} onPress={() => void send()}>{submitLabel}</Button>
       </div>}

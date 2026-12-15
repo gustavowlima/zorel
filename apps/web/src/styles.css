@@ -14,6 +14,9 @@
   button, input, select, textarea { font: inherit; color: inherit; background-color: transparent; border-radius: 0; margin: 0; }
   button { padding: 0; }
 }
+/* And its heading reset: a heading takes the size around it until a utility says otherwise, never the browser's 1.5em. Written
+   documents (.mem-prose) keep the browser's scale. */
+@layer base { :is(h1, h2, h3, h4, h5, h6):not(.mem-prose *) { font-size: inherit; line-height: inherit; font-weight: 600; } }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
