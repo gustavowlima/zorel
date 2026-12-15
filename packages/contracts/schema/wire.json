@@ -16005,6 +16005,16 @@
           "minimum": 0,
           "maximum": 8
         },
+        "maxAutomaticPerHour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sessionMaxContext": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 400000
+        },
         "failover": {
           "type": "array",
           "items": {

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { BudgetPeriod } from "./budget.ts"
 import { FlowGraph, RoutineSchedule, Text } from "./flow.ts"
 import { Access, AgentColor, AgentPermissions, Cron, Effort, FailoverList, Id, KnowledgeAccess, MemoryMode, ModelId, Name, RoutineDelivery, RoutineTell, RoutineWatch, Short, Switch, TOKEN_LIMIT, TimeProfileInput, ToolMode, WorkStep } from "./entities.ts"
-import { AgentDescription, AgentTitle } from "./inputs.ts"
+import { AgentDescription, AgentTitle, SESSION_MAX_CONTEXT_RANGE } from "./inputs.ts"
 
 // ---------- workspace (ARCHITECTURE §9.1) ----------
 
@@ -197,6 +197,9 @@ export const BundleSettings = Schema.Struct({
   memoryModel: Schema.Union([ModelId, Schema.Literal("")]),
   maxRunning: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 32 })),
   maxPerChat: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 })),
+  // Optional: bundles made before these limits existed leave the target's own values alone.
+  maxAutomaticPerHour: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  sessionMaxContext: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: SESSION_MAX_CONTEXT_RANGE.min, maximum: SESSION_MAX_CONTEXT_RANGE.max }))),
   failover: FailoverList, // global reserves; unknown accounts dropped on import
   timeProfile: TimeProfileInput
 }).annotate({ identifier: "BundleSettings" })

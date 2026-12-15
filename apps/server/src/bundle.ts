@@ -6,7 +6,7 @@
 import { type Agent, type AgentPermissions, BUNDLE_ITEMS, type BundleItem, type BundleRoutine, type BundleSkip, type FailoverTarget, type FlowGraph, isTeammate, type McpServer, type RoutineWatch, type WorkspaceBundle, type WorkspaceBundleSummary, validateFlow } from "@zorel/contracts"
 import { Effect } from "effect"
 import { handleFromName, type Repository } from "./db.ts"
-import { FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning } from "./runtime.ts"
+import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY } from "./runtime.ts"
 import { createRoutineFor } from "./schedule.ts"
 import { profileOf, saveProfile } from "./time-profile.ts"
 
@@ -83,6 +83,8 @@ export const exportBundle = (store: Repository, items: ReadonlyArray<BundleItem>
             memoryModel: (yield* store.preference(MEMORY_MODEL)) ?? "",
             maxRunning: Math.min(32, parseMaxRunning(yield* store.preference(MAX_RUNNING_KEY))),
             maxPerChat: Math.min(8, parseMaxPerChat(yield* store.preference(MAX_PER_CHAT_KEY))),
+            maxAutomaticPerHour: parseMaxAutomatic(yield* store.preference(MAX_AUTOMATIC_KEY)),
+            sessionMaxContext: yield* parseSessionMaxContext(yield* store.preference(SESSION_MAX_CONTEXT_KEY)),
             failover: parseFailover(yield* store.preference(FAILOVER_KEY)),
             timeProfile: { timeZone: time.zone, quietHours: time.quiet, dayStartSet: time.dayStart.set }
           }
@@ -209,6 +211,8 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
         yield* store.setPreference(MEMORY_MODEL, s.memoryModel)
         yield* store.setPreference(MAX_RUNNING_KEY, String(s.maxRunning))
         yield* store.setPreference(MAX_PER_CHAT_KEY, String(s.maxPerChat))
+        if (s.maxAutomaticPerHour !== undefined) yield* store.setPreference(MAX_AUTOMATIC_KEY, String(s.maxAutomaticPerHour))
+        if (s.sessionMaxContext !== undefined) yield* store.setPreference(SESSION_MAX_CONTEXT_KEY, String(s.sessionMaxContext))
         yield* store.setPreference(FAILOVER_KEY, JSON.stringify(failover(s.failover)))
         if (!(yield* saveProfile(store, s.timeProfile))) skipped.push({ kind: "settings", name: "timeProfile", reason: "invalid" })
         summary.settings = true
