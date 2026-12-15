@@ -7,7 +7,11 @@ import { send } from "./api"
 import { FORMS, KINDS, kindOfPath } from "./forms"
 import { dab, FADE_MS, pitch, RAMP, shade, sweep, wave } from "./hive-rules"
 
-const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
+// The page also asks the server whether it waits for its first owner (an owner exists here); only the posts are counted.
+const STATE = "/auth/state"
+const answer = (status: number, body: unknown) =>
+  vi.fn(async (url: string) => (url === STATE ? new Response(JSON.stringify({ firstRun: false })) : new Response(JSON.stringify(body), { status })))
+const posts = (f: ReturnType<typeof answer>) => f.mock.calls.filter(([url]) => url !== STATE)
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 beforeEach(() => {
@@ -24,7 +28,7 @@ test("an empty submit sends nothing and names the field", async () => {
   render(<AuthScreen kind="login" />)
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
   expect(await screen.findByText("E-mail is required.")).toBeTruthy()
-  expect(post).not.toHaveBeenCalled()
+  expect(posts(post)).toHaveLength(0)
 })
 
 test("a refusal lands on the field it is about, and nothing is cleared", async () => {
@@ -57,8 +61,8 @@ test("an invitation link is the code: no field for it, and it goes with the form
   type("E-mail", "bia@x.test")
   type("Password", "a-long-enough-password")
   fireEvent.click(screen.getByRole("button", { name: "Create my account" }))
-  await waitFor(() => expect(post).toHaveBeenCalled())
-  const body = JSON.parse((post.mock.calls[0] as unknown as [string, { body: string }])[1].body) as Record<string, string>
+  await waitFor(() => expect(posts(post)).toHaveLength(1))
+  const body = JSON.parse((posts(post)[0] as unknown as [string, { body: string }])[1].body) as Record<string, string>
   expect(body.code).toBe("ABCD-1234")
 })
 
@@ -101,4 +105,19 @@ test("a touch lights cells by distance on one ramp, the edge roughened per cell,
   expect(FADE_MS).toBeGreaterThan(0)
   expect(pitch(400)).toBe(11)
   expect(pitch(9999)).toBe(18)
+})
+
+test("a server waiting for its first owner shows no link to sign in", async () => {
+  vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ firstRun: true }))))
+  render(<AuthScreen kind="join" />)
+  expect(screen.getByRole("link")).toBeTruthy() // until the server answers, the link shows
+  await waitFor(() => expect(screen.queryByRole("link")).toBeNull())
+})
+
+test("with an owner, the sign-up links to sign in", async () => {
+  vi.stubGlobal("location", { ...window.location, search: "?code=ABCD-1234", assign: vi.fn() })
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ firstRun: false }))))
+  render(<AuthScreen kind="join" />)
+  expect((await screen.findByRole("link")).getAttribute("href")).toBe("/login")
 })

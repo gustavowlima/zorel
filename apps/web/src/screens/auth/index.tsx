@@ -5,7 +5,7 @@ import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
 import { Button, buttonStyles, cx, Field } from "@zorel/ui"
 import { BrandMark } from "../../shell/brand-mark"
-import { send } from "./api"
+import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, type FieldSpec, FORMS, type Kind, MIN_PASSWORD } from "./forms"
 import { Hive } from "./hive"
 
@@ -28,6 +28,13 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   const [busy, setBusy] = useState(false)
   const [shown, setShown] = useState(false) // the password in the clear
   const needsLink = kind === "join" && !values.code // a sign-up opens from its invitation link
+
+  // A server still waiting for its first owner has nobody to sign in: /login would bounce back, so no link points there.
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    firstRun().then(setWaiting)
+  }, [])
+  const links = form.links.filter((l) => !(waiting && l.href === "/login"))
 
   // The field an error is about takes the focus, so the fix is where the cursor is.
   useEffect(() => {
@@ -56,7 +63,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     <div className="relative min-h-screen bg-frame text-fg">
       <Hive className="absolute inset-0" />
       <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
-        <form noValidate onSubmit={submit} className="pointer-events-auto flex w-full max-w-sm flex-col gap-8 rounded-card border border-border bg-canvas p-8">
+        <form noValidate onSubmit={submit} className="pointer-events-auto flex w-full max-w-sm flex-col gap-8 rounded-card border border-border bg-canvas/60 p-8 backdrop-blur-xl">
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
@@ -99,7 +106,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
               </Button>
             )}
             <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
-              {form.links.map((l) => (
+              {links.map((l) => (
                 <Link key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : buttonStyles({ variant: "link" })}>
                   {t(l.text)}
                 </Link>

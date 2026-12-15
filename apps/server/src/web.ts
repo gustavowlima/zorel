@@ -327,11 +327,14 @@ export function webRoutes(mode: ServerMode, a: ZorelAuth, live: LiveSessions) {
         return HttpServerResponse.uint8Array(new Uint8Array(await asset.arrayBuffer()), { contentType: asset.type, headers: { ...headers, "cache-control": index ? "no-cache" : cacheOf(path) } })
       })
     )
+  // Whether this server still waits for its first owner: the sign-up page hides its "sign in" link then, as /login would
+  // only bounce back. It says nothing the /login redirect does not already show.
+  const FirstRun = HttpRouter.add("GET", "/auth/state", () => Effect.succeed(json({ firstRun: noOwner() })))
   const App = HttpRouter.add("GET", "/*", serveApp)
   // The first-run rule: a server with no owner sends /login to the sign-up; otherwise the app answers it.
   const LoginPage = HttpRouter.add("GET", "/login", (req) =>
     noOwner() ? Effect.succeed(HttpServerResponse.empty({ status: 303, headers: { location: "/join", "cache-control": "no-store" } })) : serveApp(req)
   )
 
-  return Layer.mergeAll(LoginPage, Login, Join, Reset, Whoami, Logout, change("password"), change("email"), App)
+  return Layer.mergeAll(FirstRun, LoginPage, Login, Join, Reset, Whoami, Logout, change("password"), change("email"), App)
 }
