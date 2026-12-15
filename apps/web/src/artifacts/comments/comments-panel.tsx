@@ -105,22 +105,27 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
         <FloatingPanel
           anchor={host.draftAt ?? { x: window.innerWidth / 2, y: window.innerHeight / 3 }}
           placement="bottom-start"
-          gap={12}
-          className="flex w-80 flex-col gap-2 rounded-block border border-border-strong bg-float p-3 shadow-float"
+          gap={-14}
+          className="flex w-96 max-w-[90vw] items-start gap-2"
           role="dialog"
           aria-label={draftQuote ? m("composeNew", { quote: draftQuote }) : m("composeNewNoQuote")}
         >
-          {draftQuote && <Quote as="p">{draftQuote}</Quote>}
-          <Composer
-            label={m("composeNewNoQuote")}
-            submitLabel={m("send")}
-            targets={targets}
-            find={find}
-            autoFocus
-            onShare={onShare}
-            onCancel={host.cancelDraft}
-            onSubmit={(text) => host.store.add(host.draft!, text, host.me).then(() => host.cancelDraft())}
-          />
+          {/* The pin: the comment's marker, where the box was opened. */}
+          <span className="mt-1 size-8 flex-none rounded-t-full rounded-br-full bg-accent shadow-float" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <Composer
+              pill
+              label={m("composeNewNoQuote")}
+              placeholder={m("pillPlaceholder")}
+              submitLabel={m("send")}
+              targets={targets}
+              find={find}
+              autoFocus
+              onShare={onShare}
+              onCancel={host.cancelDraft}
+              onSubmit={(text) => host.store.add(host.draft!, text, host.me).then(() => host.cancelDraft())}
+            />
+          </div>
         </FloatingPanel>
       )}
       {body()}
