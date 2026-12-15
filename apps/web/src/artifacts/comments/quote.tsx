@@ -2,7 +2,7 @@
 import { cx } from "@zorel/ui"
 import type { ComponentProps, ElementType } from "react"
 
-const TONES = { accent: "border-l-accent-line", warning: "border-l-warning" } as const
+const TONES = { accent: "inset-ring-1 inset-ring-border", warning: "inset-ring-1 inset-ring-warning" } as const
 
 export function Quote({ as: Tag = "blockquote", tone = "accent", className, ...props }: { as?: ElementType; tone?: keyof typeof TONES } & ComponentProps<"button">) {
   // A button reacts to the pointer; the other two are plain text.
@@ -11,7 +11,7 @@ export function Quote({ as: Tag = "blockquote", tone = "accent", className, ...p
     <Tag
       {...props}
       className={cx(
-        "m-0 line-clamp-2 block max-w-full cursor-default overflow-hidden rounded-tag border-0 border-l-2 bg-hover px-2 py-1 text-left font-[family-name:inherit] text-small leading-small text-fg-muted",
+        "m-0 line-clamp-2 block max-w-full cursor-default overflow-hidden rounded-tag border-0 bg-hover px-2 py-1 text-left font-[family-name:inherit] text-small leading-small text-fg-muted",
         TONES[tone],
         press,
         className
