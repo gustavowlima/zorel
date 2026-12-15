@@ -69,7 +69,7 @@ import { COMMANDS, type CommandId } from "../editors/doc/commands"
 
 const ROWS: Readonly<Record<string, ZIcon>> = {
   // the list and the shell
-  open: ExternalLink, side: PanelRight, expand: Maximize, share: Share, download: Download, trash: Trash, restore: Undo, delete: Trash, history: HistoryIcon, copy: Copy,
+  open: ExternalLink, side: PanelRight, share: Share, download: Download, trash: Trash, restore: Undo, delete: Trash, history: HistoryIcon, copy: Copy,
   "as-sheet": Table, "new:table": KIND_ICON.table, "new:document": KIND_ICON.document, "new:sheet": KIND_ICON.sheet, "new:board": KIND_ICON.board, upload: Upload, agent: Person, "new:folder": Folder, move: ArrowRight,
   // all editors
   chat: CommentIcon, ask: CommentIcon, "ask-agent": CommentIcon, cut: Scissors, paste: Paste, clear: Eraser, edit: Pencil, duplicate: Copy, new: Plus,
