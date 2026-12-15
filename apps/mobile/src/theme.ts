@@ -37,6 +37,10 @@ export const color = {
   eye: "#0b0c10"
 } as const
 
+// The identity colour of each artifact kind: the same values as the web's --kind-* tokens (packages/ui tokens.css). Identity only,
+// never an action; the kind's word always sits beside it.
+export const kindColor = { document: "#3987e5", sheet: "#30d158", board: "#9085e9", table: "#199e70", image: "#d95926", pdf: "#ff453a", file: "#8a8b97", html: "#3987e5", diagram: "#9085e9" } as const
+
 // The agents' hues, on faces only and always raw (never mixed with grey).
 export const hue = { teal: "#14b8a6", lavender: "#9d6bf5", rose: "#f0479a", olive: "#aab82c" } as const
 export const agentHues = [hue.teal, hue.lavender, hue.rose, hue.olive] as const

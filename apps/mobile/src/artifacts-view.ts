@@ -19,5 +19,5 @@ export function artifactGroups(items: ReadonlyArray<ArtifactMeta>, now = Date.no
 /** How each kind opens on the phone. */
 export type Viewer = "markdown" | "sheet" | "board" | "image" | "computer"
 export const VIEWER_OF: Readonly<Record<ArtifactKind, Viewer>> = {
-  document: "markdown", sheet: "sheet", board: "board", image: "image", pdf: "computer", html: "computer", diagram: "computer", file: "computer"
+  document: "markdown", sheet: "sheet", board: "board", table: "computer", image: "image", pdf: "computer", html: "computer", diagram: "computer", file: "computer"
 }

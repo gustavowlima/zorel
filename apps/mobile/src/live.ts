@@ -96,7 +96,8 @@ export function connect(d: Device, token: string, onLink: (state: LinkState) => 
         }
       ),
     statuses: (onStatus) => follow((c) => c.subscribeStatus(), onStatus),
-    changes: (onChange) => follow((c) => c.changes(), onChange),
+    // The phone reads lists; the comment-thread changes (ThreadsChanged) share the stream and are not for it.
+    changes: (onChange) => follow((c) => c.changes().pipe(Stream.filter((item): item is ListChanged => item.list !== "threads")), onChange),
     close: () => {
       Effect.runFork(Fiber.interrupt(main))
     }

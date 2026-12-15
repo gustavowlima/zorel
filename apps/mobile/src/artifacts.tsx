@@ -9,17 +9,27 @@ import { artifactPicture, artifactText, listArtifacts } from "./artifacts-api.ts
 import { m } from "./artifacts-messages.ts"
 import { artifactGroups, VIEWER_OF, type Viewer } from "./artifacts-view.ts"
 import { PlaceGate } from "./chats.tsx"
-import { Chevron, FolderGlyph } from "./icons.tsx"
+import { Chevron } from "./icons.tsx"
 import { useLink } from "./link.tsx"
 import { Markdown } from "./markdown.tsx"
 import { BackTop, PlaceTop } from "./nav.tsx"
 import { PlaceScreen, PlaceScroll } from "./place-scroll.tsx"
 import { rowTime } from "./rows.ts"
-import { color, margin, radius, space } from "./theme.ts"
-import { Empty, Notice, SkeletonRows } from "./ui-feedback.tsx"
+import { color, kindColor, margin, radius, space } from "./theme.ts"
+import { CenterSpinner, Empty, Notice } from "./ui-feedback.tsx"
 import { Card, Row, Section } from "./ui-lists.tsx"
 import { T } from "./ui-text.tsx"
 import { useLoad } from "./use-load.ts"
+
+/** The leading mark of a row: a small page in the kind's identity colour (the kind's word is in the row's sub, so colour is never the only cue). */
+function KindTile({ kind }: { kind: ArtifactMeta["kind"] }) {
+  const tint = kindColor[kind]
+  return (
+    <View style={[styles.tile, { backgroundColor: `${tint}29` }]}>
+      <View style={[styles.page, { borderColor: tint }]} />
+    </View>
+  )
+}
 
 const GROUP_TITLE = { today: "today", week: "week", older: "older" } as const
 
@@ -38,7 +48,7 @@ function ArtifactsList() {
     <PlaceScreen>
       <PlaceTop title={m("title")} />
       {list.data === undefined && !list.failed ? (
-        <SkeletonRows count={4} label={m("loading")} />
+        <CenterSpinner label={m("loading")} />
       ) : list.data === undefined ? (
         <Notice tone="danger" text={m("failed")} action={{ label: m("retry"), onPress: list.reload }} />
       ) : groups.length === 0 ? (
@@ -55,7 +65,7 @@ function ArtifactsList() {
                     title={a.title}
                     sub={`${m(`kind.${a.kind}`)} · ${rowTime(a.updatedAt)}`}
                     label={`${a.title}, ${m(`kind.${a.kind}`)}`}
-                    lead={<FolderGlyph size={18} color={color.secondary} />}
+                    lead={<KindTile kind={a.kind} />}
                     trailing={<Chevron direction="right" size={14} color={color.dim} />}
                     onPress={() => router.push({ pathname: "/artifact/[id]", params: { id: a.id } })}
                   />
@@ -84,7 +94,7 @@ function ArtifactDetail() {
     <PlaceScreen>
       <BackTop place={m("back")} title={meta.data?.title ?? ""} sub={meta.data ? `${m(`kind.${meta.data.kind}`)} · ${m("viewOnly")}` : undefined} />
       {meta.data === undefined && !meta.failed ? (
-        <SkeletonRows count={3} label={m("loading")} />
+        <CenterSpinner label={m("loading")} />
       ) : meta.data ? (
         <Body meta={meta.data} />
       ) : (
@@ -112,7 +122,7 @@ function Body({ meta }: { meta: ArtifactMeta }) {
   )
   if (!device) return null
   if (content.failed && !content.data) return <Notice tone="danger" text={m("unreadable")} action={{ label: m("retry"), onPress: content.reload }} />
-  if (!content.data) return <SkeletonRows count={3} label={m("loading")} />
+  if (!content.data) return <CenterSpinner label={m("loading")} />
   const data = content.data as { text?: string; picture?: string }
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -159,6 +169,8 @@ function BoardBody({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  tile: { width: 28, height: 28, borderRadius: radius.control, alignItems: "center", justifyContent: "center" },
+  page: { width: 12, height: 15, borderWidth: 1.5, borderRadius: 2.5 },
   group: { gap: space.s },
   body: { paddingHorizontal: margin.list, paddingBottom: space.xxl * 2, gap: space.m },
   image: { width: "100%", aspectRatio: 1, borderRadius: radius.menuItem },

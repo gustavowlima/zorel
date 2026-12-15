@@ -1,6 +1,6 @@
 name: desktop
 
-# The React app (apps/web, also the Tauri UI), its Tauri shell (apps/desktop), packages/client and packages/ui. Runs only when one of them or a generated source changes; ci.yml ignores them.
+# The React app (apps/web, also the Tauri UI), its Tauri shell (apps/desktop), packages/client, packages/ui and packages/icons. Runs only when one of them or a generated source changes; ci.yml ignores them.
 on:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - packages/ui/**
       - packages/contracts/**
       - packages/i18n/**
+      - packages/icons/**
       - crates/**
       - Cargo.toml
       - Cargo.lock

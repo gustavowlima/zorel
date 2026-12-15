@@ -121,14 +121,17 @@ fn plain_name(name: &str) -> String {
     if clean.is_empty() { "attachment".into() } else { clean }
 }
 
-/// Types the system would run rather than show: never opened from here.
-fn runs_code(name: &str) -> bool {
-    const RISKY: [&str; 22] = [
-        "app", "bat", "cmd", "com", "command", "dmg", "exe", "jar", "js", "jse", "lnk", "msi", "pkg", "ps1", "reg",
-        "scr", "sh", "vbs", "wsf", "appimage", "desktop", "pif",
+/// Only these types are opened from here: pictures, sound, video, documents and plain data the system's viewer shows and
+/// never runs. Anything else (a script, a shortcut, a web page, a macro document, no extension) is refused: a list of
+/// what runs would always miss one (.terminal, .hta, .webloc, .html were not on it).
+fn is_passive(name: &str) -> bool {
+    const PASSIVE: [&str; 36] = [
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "avif", "pdf", "txt", "md", "csv", "tsv", "json",
+        "rtf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "mp3", "m4a", "wav", "flac", "ogg", "aac", "mp4", "mov", "m4v",
+        "webm", "mkv", "log", "ico",
     ];
     name.rsplit_once('.')
-        .is_some_and(|(_, ext)| RISKY.iter().any(|r| r.eq_ignore_ascii_case(ext)))
+        .is_some_and(|(_, ext)| PASSIVE.iter().any(|p| p.eq_ignore_ascii_case(ext)))
 }
 
 /// Saves a copy of an attachment in the temporary folder and opens it with the app the system picks for it.
@@ -142,7 +145,7 @@ pub async fn open_attachment(
     use tauri_plugin_opener::OpenerExt;
     let id = chat_id(&id)?.to_string();
     let name = plain_name(&name);
-    if runs_code(&name) {
+    if !is_passive(&name) {
         return Err("this kind of file is not opened from here".into());
     }
     let http = engine.http()?;
@@ -288,7 +291,7 @@ pub fn engine_socket_close(id: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain_name, runs_code, upload_target};
+    use super::{is_passive, plain_name, upload_target};
 
     #[test]
     fn a_file_name_is_only_a_name() {
@@ -300,12 +303,12 @@ mod tests {
     }
 
     #[test]
-    fn what_the_system_would_run_is_not_opened() {
-        for name in ["setup.EXE", "run.sh", "x.command", "Thing.app", "a.ps1"] {
-            assert!(runs_code(name), "{name}");
+    fn only_passive_types_are_opened() {
+        for name in ["photo.PNG", "notes.txt", "report.pdf", "sheet.xlsx", "clip.mp4"] {
+            assert!(is_passive(name), "{name}");
         }
-        for name in ["photo.png", "notes.txt", "report.pdf", "noext"] {
-            assert!(!runs_code(name), "{name}");
+        for name in ["setup.EXE", "run.sh", "x.command", "Thing.app", "a.ps1", "x.terminal", "x.hta", "x.webloc", "page.html", "pic.svg", "macro.docm", "noext", "photo.png.exe"] {
+            assert!(!is_passive(name), "{name}");
         }
     }
 
