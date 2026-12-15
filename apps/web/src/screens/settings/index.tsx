@@ -2,7 +2,7 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Brain, Gauge, Key, ListCheck, Plug, Puzzle, Shield, Sliders, Smartphone, Sun, People, Package, Close } from "@zorel/icons"
+import { Bell, Brain, Gauge, Key, ListCheck, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package, Close } from "@zorel/icons"
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router"
 import { IconButton, SearchField, cx } from "@zorel/ui"
@@ -16,6 +16,7 @@ import Appearance from "./appearance.tsx"
 import Audit from "./audit.tsx"
 import General from "./general.tsx"
 import { Hint, SetStack, logFailure } from "./parts.tsx"
+import { NotifyGroup } from "./notify.tsx"
 import Providers from "./providers.tsx"
 import { SECTION_ORDER, count, find, snippet, step, type Found, type Range, type SectionId } from "./search.ts"
 import { sectionsB } from "./sections-b/index.ts"
@@ -38,7 +39,7 @@ interface SectionEntry {
 }
 
 const ICONS: Record<string, SectionEntry["Icon"]> = {
-  general: Sliders, team: People, phone: Smartphone, providers: Key, connectors: Plug, suggestions: ListCheck,
+  general: Sliders, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, suggestions: ListCheck,
   skills: Puzzle, processes: Gauge, storage: Package, audit: Shield, appearance: Sun
 }
 
@@ -46,6 +47,7 @@ const ICONS: Record<string, SectionEntry["Icon"]> = {
 export function sectionList(): SectionEntry[] {
   const a: SectionEntry[] = [
     { id: "general", name: t("settings.general.title"), Icon: ICONS.general!, Component: General },
+    { id: "notifications", name: t("settings.notifications"), Icon: ICONS.notifications!, Component: Notifications },
     { id: "providers", name: t("settings.providers"), Icon: ICONS.providers!, Component: Providers },
     { id: "suggestions", name: t("settings.suggestions"), Icon: ICONS.suggestions!, Component: Suggestions },
     { id: "storage", name: t("settings.storage"), Icon: ICONS.storage!, Component: Storage },
@@ -60,6 +62,9 @@ export function sectionList(): SectionEntry[] {
   const rank = (id: string) => ((SECTION_ORDER as readonly string[]).indexOf(id) + 1 || 99)
   return all.sort((x, y) => rank(x.id) - rank(y.id))
 }
+
+/** Notices and the chime: their own section, no longer a group lost in General. */
+const Notifications = () => <SetStack><NotifyGroup /></SetStack>
 
 const HINT_LEAD = 24
 

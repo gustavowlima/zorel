@@ -39,14 +39,15 @@ export function StartupRows() {
     <>
       <SettingRow
         title={t("settings.general.startup.login")}
-        hint={canLogin ? t("appearance.openAtLoginHint") : platformText("desktopOnly")}
+        hint={canLogin ? t("appearance.openAtLoginHint") : undefined}
         control={<Switch aria-label={t("settings.general.startup.login")} isSelected={login ?? false} isDisabled={!canLogin || login === null} onChange={toggleLogin}>{""}</Switch>}
       />
       <SettingRow
         title={t("settings.general.startup.awake")}
-        hint={canAwake ? t("settings.general.startup.awakeHint") : platformText("desktopOnly")}
+        hint={canAwake ? t("settings.general.startup.awakeHint") : undefined}
         control={<Switch aria-label={t("settings.general.startup.awake")} isSelected={canAwake && awake} isDisabled={!canAwake} onChange={toggleAwake}>{""}</Switch>}
       />
+      {!canLogin && !canAwake && <p className="m-0 px-1 pb-3 text-small text-fg-muted">{platformText("desktopOnly")}</p>}
     </>
   )
 }

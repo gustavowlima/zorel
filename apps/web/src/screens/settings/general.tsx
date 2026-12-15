@@ -9,7 +9,6 @@ import { useState } from "react"
 import { BackupsGroup } from "./sections-b/index.ts"
 import { AboutGroup } from "./about.tsx"
 import { MemoryGroup } from "./memory.tsx"
-import { NotifyGroup } from "./notify.tsx"
 import { StartupRows } from "./startup.tsx"
 import { YourDay, ZoneRow } from "./your-day.tsx"
 import { Failed, Loading } from "../../components/loaded"
@@ -71,7 +70,6 @@ export default function General() {
       <SettingsGroup title={t("settings.general.startup.group")}>
         <StartupRows />
       </SettingsGroup>
-      <NotifyGroup />
       <SettingsGroup title={t("agentsLimit.title")}>
         <SettingRow
           title={t("agentsLimit.atOnce")}
