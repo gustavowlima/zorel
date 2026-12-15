@@ -193,3 +193,12 @@ test("suggestions follow what happens: a waiting approval and the last artifact,
   expect(await screen.findByRole("button", { name: "Improve Q4 plan" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Summarize a document" })).toBeNull()
 })
+
+test("with no tasks and no artifacts one card asks for the first task; the team shows as faces", async () => {
+  show()
+  expect(await screen.findByText("Nothing in motion yet")).toBeTruthy()
+  expect(screen.queryByText("Open tasks")).toBeNull()
+  expect(screen.getByText(/Your team: Ana/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Ask the first task" }))
+  expect(document.activeElement?.tagName).toBe("TEXTAREA")
+})
