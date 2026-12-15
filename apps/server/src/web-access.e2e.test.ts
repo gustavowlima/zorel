@@ -67,6 +67,15 @@ beforeAll(async () => {
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
   for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/server`).catch(() => null)); i++) await Bun.sleep(20)
   if (failed) throw new Error(failed)
+  // The listener answers before the store has applied its migrations: wait for the last table the tests read.
+  for (let i = 0; i < 500 && !failed; i++) {
+    try {
+      a.db.query("SELECT 1 FROM approvals LIMIT 1").get()
+      break
+    } catch {
+      await Bun.sleep(20)
+    }
+  }
 }, 20_000)
 afterAll(() => stop())
 

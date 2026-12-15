@@ -28,7 +28,7 @@ const remoteCall = async ({ rt, chat, row, agent, step, finish, onWrite }: TurnT
     if (!key) return textResult(`${target.host} didn't answer on port ${target.port}.`, true)
     const s = await step(`Trust ${target.host}`, name, key.fingerprint)
     const card = `${where} answered with this key:\n\n${key.fingerprint}\n\nOn that computer, \`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\` shows its own. Trust it only if they match.`
-    if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "network", tool: name, summary: `Trust ${target.host}?`, args: card, cwd: null, about: { what: "host", host: target.host } })))) {
+    if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "network", tool: name, summary: `Trust ${target.host}?`, args: card, cwd: null, params: { where, fingerprint: key.fingerprint }, about: { what: "host", host: target.host } })))) {
       await finish(s, "refused")
       return textResult("The user didn't trust that host's key. Don't connect to it again unless they ask.", true)
     }
@@ -37,7 +37,7 @@ const remoteCall = async ({ rt, chat, row, agent, step, finish, onWrite }: TurnT
     await finish(s, "ok")
   }
   const s = await step(`On ${target.host}: ${command.replace(/\s+/g, " ").slice(0, 80)}`, name, where)
-  if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "command", tool: name, summary: `Run on ${where}`, args: command, cwd: null, about: { what: "host", host: target.host } })))) {
+  if (!allowed(await run(askApproval(chat, row, agent, s, { kind: "command", tool: name, summary: `Run on ${where}`, args: command, cwd: null, params: { where, command }, about: { what: "host", host: target.host } })))) {
     await finish(s, "refused")
     return textResult("The user declined this command. Don't run it again without asking.", true)
   }

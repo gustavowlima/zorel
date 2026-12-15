@@ -34,7 +34,7 @@ const taskCall = async ({ rt, chat, row, agent, step, finish }: TurnToolCtx, arg
   // The caller's own task runs at its level this turn (an outside turn's task asks, as that turn would): no card.
   const theirs = effectiveAccess(target)
   if (!self && narrower(theirs, mine) !== theirs) {
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, about: { what: "task", target: target.name } }))
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: TASK_TOOL.name, summary: `${nameOf(agent)} wants ${target.name} (more access than ${nameOf(agent)}) to work on a task`, args: task, cwd: null, params: { target: target.id, task }, about: { what: "task", target: target.name } }))
     if (outcome === "denied" || outcome === "expired") {
       await finish(s, "refused")
       return textResult("The user declined. Do what you can yourself, or ask them.", true)

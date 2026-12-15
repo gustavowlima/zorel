@@ -445,7 +445,7 @@ Today's memories and skills migrate to pages: memory → `fact`, skill → `how-
 
 **The approval card**, the same for native and MCP tools:
 - Shows the agent, the tool, the arguments (with secrets masked) and the folder.
-- **Bound to the exact call:** a hash of the tool plus the canonical arguments. An approval does not apply to another call.
+- **Bound to the exact call (spec 047, 2026-12-15):** `approvals.action_hash` = SHA-256 of the tool plus the raw params (canonical JSON: keys sorted at every depth, no whitespace; `runtime/action-hash.ts`). The raw params never reach the row, only the hash. Each tool handler and native hook passes `params` with the request; once the person decides, the runtime hashes them again and a yes for a different action becomes a denial ("The action changed after you approved it", audit `approval.denied` with reason `action-changed`). `decide` takes an optional `actionHash`: a different one (a stale card) is refused and changes nothing. Questions and cards from before carry no hash. "Always allow" stays bound to the rule key (the hash only binds the call being approved).
 - Possible answers:
   - **Approve once.**
   - **Always allow** this tool, for this agent. This records a visible and revocable rule (done on 2026-11-04 for MCP tools and the browser: the card only shows the button when the approval carries `alwaysKey`; the engine's native tools still approve once).

@@ -63,6 +63,7 @@ export const toApproval = (r: typeof approvals.$inferSelect): Approval => ({
 // What a new card carries besides the contract's fields: the plain words, stored together.
 export type NewApproval = Omit<Approval, "id" | "createdAt" | "title" | "consequence" | "actionLabel" | "preview" | "outcome" | "decidedAt"> & {
   readonly words?: ApprovalWords | undefined
+  readonly actionHash?: string | null | undefined
   readonly preview?: string | undefined
 }
 export type TurnRow = typeof turns.$inferSelect

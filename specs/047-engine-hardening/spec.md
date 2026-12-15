@@ -1,6 +1,6 @@
 # 047 Engine hardening (repetition detector, approval bound to the action, crash resume)
 
-Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) implemented 2026-12-15; phases 2 to 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
+Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) and phase 2 (action hash, server) implemented 2026-12-15; phases 3 to 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
 Owner asked for this spec after a review of how turns stop, ask and recover
 today. Ideas only come from a review of other products' public designs; nothing of their code, copy or visuals is
 taken. Implementation order: item 3, then 2, then 1 (smallest and most independent first). Spec 046 (turn
@@ -163,13 +163,37 @@ Item 3 needs no migration. If phases ship separately, split into one migration p
 ## Plan (ordered; each phase sized for one agent)
 
 1. **Repetition detector (item 3). DONE 2026-12-15** (`SAME_STEP_MAX` dropped: unreachable behind the 3x rule). Pure change in `policy.ts`, tests, ARCHITECTURE §5. Gate: tests above pass.
-2. **Action hash (item 2), server.** `action-hash.ts` with canonical JSON tests, migration column, `addApproval`,
+2. **Action hash (item 2), server. DONE 2026-12-15** (see "Phase 2 notes" below).
+   Original scope: `action-hash.ts` with canonical JSON tests, migration column, `addApproval`,
    check in each tool handler, audit. Gate: server tests; every call site in the list above covered.
 3. **Action hash, wire and web.** Optional `actionHash` on decide, `wire.json`, card sends it, error line for a
    changed action. Gate: contracts and web tests.
 4. **Step persistence (item 1, groundwork).** `tool` and `args` stored on `steps`, `resumes` column. Gate: db tests.
 5. **Crash resume (item 1).** `recover` decision, resume prompt, `continuing` event reuse, tests. Starts after spec
    046 is merged.
+
+## Phase 2 notes (2026-12-15)
+
+Built: `runtime/action-hash.ts` (canonical JSON + sha256 via `node:crypto`), `approvals.action_hash` (migration
+`20261215120114_action_hash`), `params` on `NativeApproval`/`RunStepApproval` (set by `approvalFor` and by every
+`turn-tools/*` caller plus the routine connector step in `flows.ts`), `bound()` in `runtime/approvals.ts` (rehash after the
+decision; mismatch = denial "The action changed after you approved it" + audit `approval.denied` reason `action-changed`),
+`decide(..., actionHash?)` refuses a stale card with no state change. Tests: `runtime/approvals.test.ts` (same params,
+changed, nested, added, key reorder, canonical form, stale hash, always by rule key, question null hash, expired).
+Verified: the above tests, `bun run typecheck`.
+NOT verified / deviations:
+- The recheck rehashes the same params object the handler holds (a mutation between card and decision shows; a handler
+  that rebuilds different params afterwards would not be seen). Handlers that run what they asked with are covered by
+  construction; no handler was changed to recompute independently.
+- Native engines: Claude SDK passes `input` (same object it then returns as `updatedInput`), Codex passes the command string
+  or `{files, reason}` it read from the request, ACP passes `call.rawInput`. Whether the CLI runs exactly those params
+  after the hook returns is NOT verified (no real session was run). Codex file-change params are paths from `item/started`,
+  not the patch content.
+- Routines (`flows.ts`): the connector step's `requestApproval` carries `params: args` and is rechecked in
+  `requestApproval`; the "Ask me" step is a question (no hash). Resume of an approved routine step after a restart builds a
+  new card, not covered.
+- On a mismatch the DB row stays `approved` (it was the person's decision); the event published says denied by rule.
+- Phase 3 pieces not done: contracts `actionHash` on the decide route, `wire.json`, web card. `decide` already accepts it.
 
 ## Not verified (code reading only; nothing was run)
 

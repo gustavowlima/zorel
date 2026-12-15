@@ -8,6 +8,7 @@ import type { TurnRow } from "../db.ts"
 import { APPROVAL_MS, type NativeApproval } from "../engines/session.ts"
 import { permissionsOf, withAlways } from "../permissions.ts"
 import type { RuntimeCore } from "./core.ts"
+import { ACTION_CHANGED, actionHash } from "./action-hash.ts"
 import { type Decision, ev, QUESTION_LABEL } from "./policy.ts"
 import type { RunStepApproval } from "./types.ts"
 
@@ -21,14 +22,24 @@ export const makeApprovals = (rt: RuntimeCore) => {
   const askApproval = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null = null) =>
     Effect.map(waitFor(chat, row, agent, s, req, alwaysKey), (r) => r.outcome)
   // The card itself (an approval, or a question when `waits` is "answer"): its id and how it ended.
+  // Spec 047: a yes applies only to the action it was drawn from. `params` is read again once the person decided (the
+  // handler's own object: a change made meanwhile shows); on a mismatch the yes becomes a denial with a visible reason.
+  const bound = (id: string, chatId: string, agentId: string | null, tool: string, params: unknown, hash: string | null, d: Decision) =>
+    hash === null || (d.outcome !== "approved" && d.outcome !== "always") || actionHash(tool, params) === hash
+      ? Effect.succeed(d)
+      : audit.record(Actions.approvalDenied, { target: { id, name: tool }, after: { tool, chatId, agentId }, reason: "action-changed" }).pipe(
+          Effect.andThen(rt.publish(chatId, ev("approval-resolved", { approvalId: id, outcome: "denied", reason: ACTION_CHANGED, by: "rule" }))),
+          Effect.as<Decision>({ outcome: "denied", reason: ACTION_CHANGED, overrides: [] })
+        )
   const waitFor = (chat: Chat, row: TurnRow, agent: Agent | undefined, s: WorkStep | undefined, req: NativeApproval, alwaysKey: string | null, waits: "ok" | "answer" = "ok") =>
     Effect.gen(function* () {
       const now = Date.now()
+      const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params)
       const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: chat.id, turnId: row.id, stepId: s?.id ?? null, agentId: agent?.id ?? null, kind: req.kind, tool: req.tool,
         summary, args, cwd: req.cwd, alwaysKey: agent ? alwaysKey : null, proposal: req.proposal ?? null, expiresAt: now + APPROVAL_MS,
-        words, preview
+        words, preview, actionHash: hash
       })
       const d = yield* Deferred.make<Decision>()
       waiting.set(approval.id, d)
@@ -41,7 +52,7 @@ export const makeApprovals = (rt: RuntimeCore) => {
       )
       waiting.delete(approval.id)
       yield* rt.backToWork(chat.id, agent?.id ?? null, `${nameOf(agent)} is working`)
-      return decision
+      return yield* bound(approval.id, chat.id, agent?.id ?? null, req.tool, req.params, hash, decision)
     })
 
   const expire = (chatId: string, id: string) =>
@@ -52,9 +63,10 @@ export const makeApprovals = (rt: RuntimeCore) => {
       Effect.tap((d) => { const w = waiting.get(id); return w ? Deferred.succeed(w, d) : Effect.void })
     )
 
-  const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>) =>
+  // actionHash: the one the card was drawn from; a different one (a stale card) is refused and changes nothing.
+  const decide = (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) =>
     Effect.gen(function* () {
-      const a = yield* store.resolveApproval(approvalId, outcome, reason ?? null, "user")
+      const a = yield* store.resolveApproval(approvalId, outcome, reason ?? null, "user", actionHash)
       if (!a) return yield* new ApprovalNotFound({ approvalId })
       yield* audit.record(outcome === "denied" ? Actions.approvalDenied : Actions.approvalApproved, {
         target: { id: a.id, name: a.summary },
@@ -74,22 +86,24 @@ export const makeApprovals = (rt: RuntimeCore) => {
   const requestApproval = (req: RunStepApproval) =>
     Effect.gen(function* () {
       const wait = req.expiresMs ?? APPROVAL_MS
+      const hash = req.kind === "question" || req.params === undefined ? null : actionHash(req.tool, req.params)
       const { words, preview, summary, args } = yield* Effect.promise(() => describe(req)) // summary and args masked
       const approval = yield* store.addApproval({
         chatId: req.chatId, turnId: null, runStepId: req.runStepId, stepId: null, agentId: req.agentId, kind: req.kind, tool: req.tool,
         summary, args, cwd: null, alwaysKey: req.agentId ? req.alwaysKey : null, expiresAt: Date.now() + wait,
-        words, preview
+        words, preview, actionHash: hash
       })
       const d = yield* Deferred.make<Decision>()
       waiting.set(approval.id, d)
       yield* rt.announce(approval)
       if (req.notify) yield* req.notify(approval).pipe(Effect.catchCause((c) => Effect.logWarning("approval notice failed", String(c))))
       // The person's words with the decision ("Edit the text first" on an Ask me) come with it.
-      const { outcome, reason } = yield* Deferred.await(d).pipe(
+      const decided = yield* Deferred.await(d).pipe(
         Effect.timeoutOption(Duration.millis(wait)),
         Effect.flatMap((o) => (o._tag === "Some" ? Effect.succeed(o.value) : expire(req.chatId, approval.id))),
         Effect.ensuring(Effect.sync(() => waiting.delete(approval.id)))
       )
+      const { outcome, reason } = yield* bound(approval.id, req.chatId, req.agentId, req.tool, req.params, hash, decided)
       return { outcome, reason }
     })
 

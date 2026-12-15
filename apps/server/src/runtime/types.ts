@@ -38,7 +38,7 @@ export interface RuntimeService {
   readonly setPaused: (paused: boolean) => Effect.Effect<void>
   readonly setMaxRunning: (max: number) => Effect.Effect<void>
   readonly setMaxPerChat: (max: number) => Effect.Effect<void>
-  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>) => Effect.Effect<void, ApprovalNotFound>
+  readonly decide: (approvalId: string, outcome: Exclude<ApprovalOutcome, "expired">, reason?: string, overrides?: ReadonlyArray<AgentOverride>, actionHash?: string) => Effect.Effect<void, ApprovalNotFound>
   // Spec 013: a routine flow's step waits for the person (a write, an "Ask me"), with no turn behind it. The card goes
   // to the routine's chat and Needs you like any other; "Always allow" saves the rule on the agent.
   readonly requestApproval: (req: RunStepApproval) => Effect.Effect<{ readonly outcome: ApprovalOutcome; readonly reason: string | null }>
@@ -68,6 +68,7 @@ export interface RunStepApproval {
   readonly tool: string
   readonly summary: string
   readonly args: string // the card's text, masked
+  readonly params?: unknown // the raw params the step will run (spec 047), hashed into the card
   readonly alwaysKey: string | null
   readonly expiresMs?: number | undefined
   readonly about?: ApprovalAbout | undefined // the connector a step calls, for the card's plain words

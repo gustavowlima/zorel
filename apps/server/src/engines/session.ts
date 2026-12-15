@@ -24,6 +24,8 @@ export interface NativeApproval {
   readonly summary: string
   readonly args: string
   readonly cwd: string | null
+  // The raw params that will run (spec 047): hashed with the tool into the card, rechecked once it is approved. Never stored.
+  readonly params?: unknown
   readonly proposal?: ProposalOf | null | undefined // a proposal to create or change agents, as data
   // What the runtime knows beyond the tool's name (a connector, a host), for the card's plain words. Engines leave it out.
   readonly about?: ApprovalAbout | undefined

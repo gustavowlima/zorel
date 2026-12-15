@@ -30,7 +30,7 @@ const desktopCall = async ({ rt, chat, row, agent, apps, askFirst, keep, step, f
   const { run, desktop, askApproval, nameOf } = rt
   const s = await step(`${name.replace("desktop_", "")} ${typeof args.app === "string" ? args.app : ""}`.trim(), name)
   const ask = async (summary: string) => {
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null, about: { what: "zorel", tool: "desktop" } }))
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: name, summary: `${nameOf(agent)} wants to ${summary}`, args: JSON.stringify(args, null, 2).slice(0, 4000), cwd: null, params: args, about: { what: "zorel", tool: "desktop" } }))
     return outcome === "approved" || outcome === "always"
   }
   if (CHANGING_DESKTOP_TOOLS.has(name)) onWrite()

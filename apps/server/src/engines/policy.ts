@@ -109,5 +109,6 @@ export const approvalFor = (kind: NativeApproval["kind"], tool: string, summary:
   tool,
   summary,
   args: typeof args === "string" ? args : clipped(JSON.stringify(args, null, 2)),
-  cwd
+  cwd,
+  params: args
 })

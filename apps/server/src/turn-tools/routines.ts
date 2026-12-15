@@ -18,7 +18,7 @@ const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite, perso
     )
   const ask = async (title: string, fields: Record<string, unknown>, action: "create" | "remove") => {
     const s = await step(title, ROUTINES_TOOL.name)
-    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
+    const outcome = await run(askApproval(chat, row, agent, s, { kind: "tool", tool: ROUTINES_TOOL.name, summary: title, args: proposalText(fields), cwd: null, params: fields, about: { what: "routine", action } })) // prompt ≤ 8000: fits the card
     const ok = outcome === "approved" || outcome === "always"
     await finish(s, ok ? "ok" : "refused")
     return ok

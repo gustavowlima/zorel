@@ -77,7 +77,7 @@ const teamCall = async ({ rt, chat, row, agent, keep, step, finish, onWrite }: T
   const card = cardText(proposal.text)
   if (!card) return textResult(TOO_LARGE, true)
   const s = await step(proposal.title, name, proposal.names)
-  const { outcome, reason: change, overrides } = await run(waitFor(chat, row, agent, s, { kind: "tool", tool: name, summary: proposal.title, args: card, cwd: null, proposal: proposal.of, about: { what: "zorel", tool: "agents" } }, null))
+  const { outcome, reason: change, overrides } = await run(waitFor(chat, row, agent, s, { kind: "tool", tool: name, summary: proposal.title, args: card, cwd: null, params: { of: proposal.of, text: proposal.text }, proposal: proposal.of, about: { what: "zorel", tool: "agents" } }, null))
   if (outcome === "denied" || outcome === "expired") {
     keep({ tool: name, args: "", status: "refused", result: "" })
     await finish(s, "refused")
