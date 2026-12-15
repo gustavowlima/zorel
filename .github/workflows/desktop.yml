@@ -12,6 +12,11 @@ on:
       - packages/contracts/**
       - packages/i18n/**
       - packages/icons/**
+      - packages/board-core/**
+      - packages/comment-core/**
+      - packages/doc-core/**
+      - packages/sheet-core/**
+      - packages/table-core/**
       - crates/**
       - Cargo.toml
       - Cargo.lock
