@@ -92,3 +92,4 @@
 2026-12-15 | Every context menu now follows ask/comment | edit | organize | share/export | delete last, a divider between blocks (sheet, doc, table, artifact list, folder, header); comment box textarea no longer resizes freely (auto-grows to a cap) | user asked
 2026-12-15 | New comment: a pin plus a one-line rounded field with a round send button at the clicked place (Enter sends, Shift+Enter breaks the line) | user reference image
 2026-12-15 | Board element menu trimmed: no Bring forward/Send backward steps, no Unlock all (still in the background menu and the shortcuts) | user: unnecessary options
+2026-12-15 | Type pass: menu and context-menu rows 14->13px (row height 32->30); Artifacts cards/headers already on the scale (14 title, 13 meta, 12 caption) | user: some sizes too big

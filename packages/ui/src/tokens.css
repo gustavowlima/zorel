@@ -111,7 +111,7 @@
   --control-h-lg: 44px;
   --topbar-h: 52px; /* the frame's top bar: Back, Forward, the title and the screen's actions */
   --field-h: var(--control-h); /* a field is as tall as a button, so a field and its button share a baseline */
-  --menu-row-h: 32px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
+  --menu-row-h: 30px; /* a menu or listbox row; its 8px side padding and 2px gap sit inside the popover's 6px padding */
   --dialog-pad-y: 20px;
   --dialog-pad-x: 24px;
   --dialog-w-sm: 420px;

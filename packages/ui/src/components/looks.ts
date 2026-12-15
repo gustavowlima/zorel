@@ -15,7 +15,7 @@ export const menuScrollStyles = "overflow-y-auto [scrollbar-color:var(--color-bo
 /** A row of a menu or listbox. `data-focused` / `data-hovered` / `data-selected` / `data-checked` drive it; the current choice has the subtle selected fill. */
 export const menuItemStyles = cva(
   [
-    "zr-menu-item flex min-h-(--menu-row-h) cursor-default select-none items-center gap-2 rounded-inset px-2 py-1 text-body text-fg outline-none",
+    "zr-menu-item flex min-h-(--menu-row-h) cursor-default select-none items-center gap-2 rounded-inset px-2 py-1 text-small text-fg outline-none",
     "transition-colors duration-(--dur-fast)",
     "data-[focused]:bg-control data-[hovered]:not-data-[selected]:not-data-[checked]:bg-control",
     "data-[selected]:bg-select data-[checked]:bg-select data-[selected]:data-[focused]:bg-control data-[checked]:data-[focused]:bg-control",
