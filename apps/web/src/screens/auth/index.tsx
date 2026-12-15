@@ -52,14 +52,12 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   }
 
   return (
-    <div className="grid min-h-screen bg-canvas text-fg lg:grid-cols-[1.15fr_1fr]">
-      <div className="relative hidden border-r border-border bg-frame lg:block">
-        <Hive className="absolute inset-0" />
-      </div>
-      <main className="flex items-center justify-center p-6">
-        <form noValidate onSubmit={submit} className="flex w-full max-w-sm flex-col gap-8">
-          <header className="flex flex-col gap-3">
-            <BrandMark className="mb-3 size-11 lg:hidden" />
+    <div className="relative min-h-screen bg-frame text-fg">
+      <Hive className="absolute inset-0" />
+      <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
+        <form noValidate onSubmit={submit} className="pointer-events-auto flex w-full max-w-sm flex-col gap-8 rounded-card border border-border bg-canvas p-8">
+          <header className="flex flex-col items-center gap-3 text-center">
+            <BrandMark className="mb-3 size-14" />
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
             <p className="m-0 text-body text-pretty text-fg-muted">{needsLink ? t("auth.join.needLink") : t(form.lead)}</p>
           </header>
@@ -99,7 +97,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                 {busy ? t("auth.ui.working") : t(form.button)}
               </Button>
             )}
-            <nav className={cx("flex flex-wrap gap-x-4 gap-y-1", needsLink && "flex-col")}>
+            <nav className={cx("flex flex-wrap justify-center gap-x-4 gap-y-1", needsLink && "flex-col")}>
               {form.links.map((l) => (
                 <a key={l.href} href={l.href} className={needsLink ? buttonStyles({ variant: "secondary", size: "lg" }) : buttonStyles({ variant: "link" })}>
                   {t(l.text)}

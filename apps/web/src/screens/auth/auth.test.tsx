@@ -1,11 +1,11 @@
 // The sign-in screens: an empty submit stops with a named message, a refusal lands on its own field, an invitation link
-// fills the code in, and the lattice puts the Z where the logo has it.
+// fills the code in, and the backdrop's lighting is pure geometry.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AuthScreen } from "."
 import { send } from "./api"
 import { FORMS, KINDS, kindOfPath } from "./forms"
-import { centre, dab, FADE_MS, pitch, RAMP, shade, sweep, wave, zCells } from "./hive-rules"
+import { dab, FADE_MS, pitch, RAMP, shade, sweep, wave } from "./hive-rules"
 
 const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -86,15 +86,6 @@ test("paths open their screen; every form has a title, a button and a way to the
   expect(KINDS.map((k) => kindOfPath(`/${k}`))).toEqual([...KINDS])
   expect(kindOfPath("/")).toBeUndefined()
   for (const k of KINDS) expect(FORMS[k].links.length).toBeGreaterThan(0)
-})
-
-test("the Z is the logo's seven cells: three on top, the diagonal between, three below, all on the grid", () => {
-  const s = 14
-  const z = zCells(s, 10, 20)
-  expect(z).toHaveLength(7)
-  expect(z.slice(0, 3).map((c) => c.x)).toEqual(z.slice(4).map((c) => c.x))
-  expect(z[3]!.x).toBeCloseTo((z[1]!.x + z[2]!.x) / 2)
-  expect(z[0]).toMatchObject(centre(s, 10, 20))
 })
 
 test("a touch lights cells by distance on one ramp, the edge roughened per cell, a ring lights where it passes", () => {

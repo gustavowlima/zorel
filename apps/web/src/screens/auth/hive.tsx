@@ -1,6 +1,6 @@
 import { cx } from "@zorel/ui"
 import { type PointerEvent, useEffect, useRef } from "react"
-import { type Cell, centre, dab, FADE_MS, outline, pitch, rowStep, shade, sweep, wave, Z_TONES, zCells } from "./hive-rules"
+import { type Cell, centre, dab, FADE_MS, outline, pitch, rowStep, shade, sweep, wave } from "./hive-rules"
 
 type Lit = Cell & { path: Path2D; r: number; v: number; t: number }
 type Ring = Cell & { t: number }
@@ -17,7 +17,7 @@ function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
   c.closePath()
 }
 
-/** The dim honeycomb, with the Z lit on a coarser lattice and the grid fading out around it. Painted once per size. */
+/** The dim honeycomb, fading out toward the middle where the form sits. Painted once per size. */
 function paintBase(width: number, height: number, ratio: number, s: number): HTMLCanvasElement {
   const base = document.createElement("canvas")
   base.width = width * ratio
@@ -39,21 +39,13 @@ function paintBase(width: number, height: number, ratio: number, s: number): HTM
   fade.addColorStop(1, "#01020500")
   c.fillStyle = fade
   c.fillRect(0, 0, width, height)
-  const big = s * 2.6
-  const col = Math.round(width / 2 / big) - 1
-  const row = Math.round((height * 0.46) / rowStep(big)) - 1
-  for (const cell of zCells(big, col, row)) {
-    trace(c, cell, big)
-    c.fillStyle = Z_TONES[cell.tone]
-    c.fill()
-  }
   return base
 }
 
 type Api = { move: (x: number, y: number) => void; leave: () => void; press: (x: number, y: number) => void }
 
 /**
- * The backdrop of the sign-in screens: the logo's honeycomb. On load a stroke of light sweeps across; after that the cells
+ * The backdrop of the sign-in screens: a honeycomb. On load a stroke of light sweeps across; after that the cells
  * under the pointer light up on a ramp from deep navy to pale cyan and fade out slowly behind it, some only as outlines;
  * a press sends a ring across the panel. Idle, nothing is drawn but the still base.
  */

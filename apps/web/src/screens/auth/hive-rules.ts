@@ -3,9 +3,6 @@
 
 export type Cell = { x: number; y: number }
 
-/** Light-blue, white and accent: the three tones of the logo's Z. */
-export const Z_TONES = { top: "#83baff", mid: "#ffffff", bottom: "#008aff" } as const
-
 /** The ramp a lit cell steps through, darkest (far from the pointer) to lightest (under it). */
 export const RAMP = ["#082481", "#053fc4", "#0064f9", "#0096ff", "#4bbaff", "#bdeaff"] as const
 
@@ -39,10 +36,3 @@ export const sweep = (f: number, w: number, h: number): Cell => ({
   x: w * (0.025 + 0.715 * f),
   y: h * (0.28 + 0.5 / (1 + Math.exp((f - 0.33) * 15)) + 0.08 * Math.sin(f * 6 + 0.9))
 })
-
-/** The Z, seven cells from the grid cell (col, row): three on top, one on the diagonal, three below. */
-export function zCells(s: number, col: number, row: number): Array<Cell & { tone: keyof typeof Z_TONES }> {
-  const top = [0, 1, 2].map((k) => ({ ...centre(s, col + k, row), tone: "top" as const }))
-  const bottom = [0, 1, 2].map((k) => ({ ...centre(s, col + k, row + 2), tone: "bottom" as const }))
-  return [...top, { ...centre(s, col + 2, row + 1), tone: "mid" as const }, ...bottom]
-}
