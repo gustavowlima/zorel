@@ -1,6 +1,7 @@
 // Security audit 2026-12-07 (findings 1-2): the guard must decide on the path the router will run. Every route that is
 // registered (the typed API and the raw ones, read from the router itself) is asked again as its case, `//`, %-encoded,
 // trailing-slash and `;` variants, signed out, in server mode. Each must answer exactly as the canonical path does.
+import { settledRoutes } from "./route-recorder.ts"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -8,7 +9,6 @@ import { join } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
 import { Cause, Effect, Fiber, Layer, Stream } from "effect"
 import { HttpRouter } from "effect/http"
-import * as FindMyWay from "effect/http/FindMyWay"
 import { Accounts } from "./accounts.ts"
 import { Audit } from "./audit.ts"
 import { makeAuth, migrateAuth } from "./auth.ts"
@@ -34,20 +34,8 @@ const mode = serverModeFrom({ ZOREL_SERVER: "1", ZOREL_PUBLIC_URL: base, ZOREL_L
 const dir = mkdtempSync(join(tmpdir(), "zorel-variants-"))
 const dbPath = join(dir, "zorel.db")
 let stop = () => Promise.resolve()
-const registered: Array<[string, string]> = []
 
 beforeAll(async () => {
-  // Record what the router is given (test only): the prototype of the router the server builds.
-  const proto = Object.getPrototypeOf(FindMyWay.make()) as Record<string, (...args: unknown[]) => unknown>
-  const [on, all] = [proto.on!, proto.all!]
-  proto.on = function (this: unknown, method: unknown, path: unknown, ...rest: unknown[]) {
-    registered.push([String(method), String(path)])
-    return on.call(this, method, path, ...rest)
-  }
-  proto.all = function (this: unknown, path: unknown, ...rest: unknown[]) {
-    for (const m of ["GET", "POST", "PUT", "PATCH", "DELETE"]) registered.push([m, String(path)])
-    return all.call(this, path, ...rest)
-  }
   const a = makeAuth({ dbPath, secret: "t".repeat(43), mode })
   const identity = await serverIdentity(undefined, async () => {})
   await migrateAuth(a)
@@ -61,14 +49,12 @@ beforeAll(async () => {
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
   for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/server`).catch(() => null)); i++) await Bun.sleep(20)
-  proto.on = on
-  proto.all = all
   if (failed) throw new Error(failed)
 }, 20_000)
 afterAll(() => stop())
 
 const ask = async (method: string, path: string) =>
-  (await fetch(`${base}${path}`, { method, redirect: "manual", headers: { origin: base }, ...(method === "GET" ? {} : { body: "{}" }) })).status
+  (await fetch(`${base}${path}`, { method, redirect: "manual", headers: { origin: base }, ...(["POST", "PUT", "PATCH", "DELETE"].includes(method) ? { body: "{}" } : {}) })).status
 
 const variants = (path: string) => [
   path.toUpperCase(),
@@ -81,6 +67,7 @@ const variants = (path: string) => [
 ]
 
 test("every registered /api and /rpc route answers its path variants exactly as the canonical path (signed out)", async () => {
+  const registered = await settledRoutes()
   const sample = (p: string) => p.replace(/\/\*$/, "").replace(/:[A-Za-z]+\??/g, "x1")
   const routes = [...new Set(registered.map(([m, p]) => `${m} ${sample(p)}`))].filter((r) => /^[A-Z]+ (\/api\/|\/rpc)/.test(r))
   expect(routes.length).toBeGreaterThan(100) // typed API and raw routes alike
