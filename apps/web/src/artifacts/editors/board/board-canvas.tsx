@@ -158,9 +158,10 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
           role="application"
           aria-label={m("canvas")}
         />
-        {controller && <BoardToolbar onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
+        {controller && <BoardToolbar onFind={() => setFind((f) => ({ ...f, open: true }))} onTool={(tool: Tool) => { if (ui.editing) (document.activeElement as HTMLElement | null)?.blur() /* the dock keeps focus in the field: end the edit first */; controller.setTool(tool); setOptionsOpen(!!TOOL_CONTROLS[tool]) }} chatOpen={chatOpen} onAsk={onAsk} ui={ui} controller={controller} readOnly={readOnly} onInsertImage={() => { pickAt.current = null; picker.current?.click() }} onInsertEmbed={() => { embedAt.current = null; setEmbedPicking(true) }} />}
         {controller && optionsOpen && <ToolOptionsFor controller={controller} ui={ui} />}
         {controller && <SelectionControls controller={controller} ui={ui} />}
+        {controller && ui.count === 0 && !readOnly && <p className="pointer-events-none absolute inset-x-0 top-[40%] m-0 px-6 text-center text-small text-fg-dim">{m("emptyHint")}</p>}
         {controller && <BoardZoom ui={ui} controller={controller} />}
         {find.open && (
           <FindPlace>

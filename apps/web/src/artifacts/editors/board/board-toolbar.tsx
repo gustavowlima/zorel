@@ -7,7 +7,7 @@ import {
   Connector,
   Maximize,
   ImagePlus,
-  CommentIcon,
+  CommentPlus,
   Cursor,
   Pencil,
   Embed,
@@ -20,6 +20,7 @@ import {
   type ZIcon
 } from "@zorel/icons"
 import { AskAgentButton } from "../../shared/ask-agent-button"
+import { FindButton } from "../../shared/find/find-bar"
 import { Dock } from "../../shared/dock"
 import type { BoardController, Tool, UiState } from "./controller"
 import { m } from "./messages"
@@ -27,12 +28,12 @@ import { m } from "./messages"
 // Tool -> icon, in the order shown.
 // The shapes are ONE entry ("shape"); its options bar picks the kind.
 const TOOLS: ReadonlyArray<readonly [Tool, ZIcon]> = [
-  ["select", Cursor], ["hand", Move], ["note", Note], ["text", TextIcon], ["shape", Shapes], ["frame", Frame], ["arrow", Connector], ["freehand", Pencil], ["comment", CommentIcon]
+  ["select", Cursor], ["hand", Move], ["note", Note], ["text", TextIcon], ["shape", Shapes], ["frame", Frame], ["arrow", Connector], ["freehand", Pencil], ["comment", CommentPlus]
 ]
 /** Tools that are the shapes entry (R, O, D pick a kind in it). */
 const SHAPE_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["shape", "rect", "ellipse", "diamond"])
 
-export function BoardToolbar({ ui, controller, readOnly, onInsertImage, onInsertEmbed, chatOpen, onAsk, onTool }: { onTool: (tool: Tool) => void; chatOpen: boolean; onAsk: () => void; ui: UiState; controller: BoardController; readOnly: boolean; onInsertImage: () => void; onInsertEmbed: () => void }) {
+export function BoardToolbar({ ui, controller, readOnly, onInsertImage, onInsertEmbed, chatOpen, onAsk, onTool, onFind }: { onFind: () => void; onTool: (tool: Tool) => void; chatOpen: boolean; onAsk: () => void; ui: UiState; controller: BoardController; readOnly: boolean; onInsertImage: () => void; onInsertEmbed: () => void }) {
   return (
     <Dock label={m("toolbar")}>
       <Dock.Group id="tools">
@@ -47,6 +48,9 @@ export function BoardToolbar({ ui, controller, readOnly, onInsertImage, onInsert
       <Dock.Group id="history" foldRank={1}>
         <Dock.Button id="undo" icon={Undo} label={m("undo")} disabled={!ui.canUndo || readOnly} onPress={() => controller.undo()} />
         <Dock.Button id="redo" icon={Redo} label={m("redo")} disabled={!ui.canRedo || readOnly} onPress={() => controller.redo()} />
+      </Dock.Group>
+      <Dock.Group id="find" foldRank={3}>
+        <FindButton onPress={onFind} />
       </Dock.Group>
       <Dock.Overflow label={m("more")} />
       <Dock.Trailing>
