@@ -48,7 +48,7 @@ test("a waiting request is a card; the newest leads and carries the solid Approv
   const approves = await screen.findAllByRole("button", { name: "Approve" })
   expect(approves.map((b) => b.getAttribute("data-variant") === "primary")).toEqual([true, false])
   fireEvent.click(approves[0]!)
-  expect(engine.approvals.decide).toHaveBeenCalledWith("new", "approved", undefined)
+  expect(engine.approvals.decide).toHaveBeenCalledWith("new", "approved", undefined, undefined)
 })
 
 test("a decision the engine refuses is said", async () => {

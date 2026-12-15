@@ -248,6 +248,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const nonce = typeof body.nonce === "string" ? body.nonce : ""
       const signature = typeof body.signature === "string" ? body.signature : ""
       const reason = typeof body.reason === "string" ? body.reason : undefined
+      const actionHash = typeof body.actionHash === "string" ? body.actionHash : undefined // not signed: it only refuses a stale card (spec 047)
       if (!me || !d || d.state !== "active" || d.person_id !== me.id || !outcome) return reply({ error: "not_allowed" }, 403)
       if ((body.reason !== undefined && reason === undefined) || (reason?.length ?? 0) > MAX_REASON) return reply({ error: "bad_reason" }, 400)
       const text =
@@ -260,7 +261,7 @@ export function deviceRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
       const chat = open && (yield* store.chatAccess(open.chatId))
       if (!chat || !(yield* viewerScope(me)).chat(chat)) return reply({ error: "not_found" }, 404)
       const runtime = yield* Runtime
-      const done = yield* runtime.decide(approvalId, outcome, reason).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
+      const done = yield* runtime.decide(approvalId, outcome, reason, undefined, actionHash).pipe(Effect.as(true), Effect.catchTag("ApprovalNotFound", () => Effect.succeed(false)))
       if (done) auditRaw(a.db, { action: "device.approved", actorId: me.id, target: { type: "approval", id: approvalId, name: `${d.name}: ${outcome}` } })
       return done ? reply({ ok: true }) : reply({ error: "not_found" }, 404)
     })

@@ -153,11 +153,12 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
     if (sent.current.has(id)) return
     sent.current.add(id)
     setGone(false)
-    engine.chats.decide(id, outcome, reason ? { reason } : {}).catch((error: unknown) => {
+    const actionHash = chat.approvals.find((a) => a.id === id)?.actionHash ?? undefined // the card's own: a stale one is refused
+    engine.chats.decide(id, outcome, { ...(reason && { reason }), ...(actionHash && { actionHash }) }).catch((error: unknown) => {
       sent.current.delete(id)
       onDecideFailed(error)
     })
-  }, [onDecideFailed])
+  }, [onDecideFailed, chat.approvals])
 
   const actions: ChatActions = useMemo(
     () => ({

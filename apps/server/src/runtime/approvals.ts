@@ -27,7 +27,8 @@ export const makeApprovals = (rt: RuntimeCore) => {
   const bound = (id: string, chatId: string, agentId: string | null, tool: string, params: unknown, hash: string | null, d: Decision) =>
     hash === null || (d.outcome !== "approved" && d.outcome !== "always") || actionHash(tool, params) === hash
       ? Effect.succeed(d)
-      : audit.record(Actions.approvalDenied, { target: { id, name: tool }, after: { tool, chatId, agentId }, reason: "action-changed" }).pipe(
+      : store.denyApproved(id, ACTION_CHANGED).pipe(
+          Effect.andThen(audit.record(Actions.approvalDenied, { target: { id, name: tool }, after: { tool, chatId, agentId }, reason: "action-changed" })),
           Effect.andThen(rt.publish(chatId, ev("approval-resolved", { approvalId: id, outcome: "denied", reason: ACTION_CHANGED, by: "rule" }))),
           Effect.as<Decision>({ outcome: "denied", reason: ACTION_CHANGED, overrides: [] })
         )

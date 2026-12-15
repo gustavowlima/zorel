@@ -44,6 +44,8 @@ for (const [name, mutate, expected, why] of CASES)
       yield* approvals.decide(card!.id, "approved")
       const d = yield* Fiber.join(fiber)
       expect([d.outcome, d.reason]).toEqual([expected, why])
+      const row = yield* store.approvalRow(card!.id)
+      expect([row?.outcome, row?.reason, row?.decidedBy]).toEqual([expected, why, expected === "denied" ? "rule" : "user"]) // the stored row agrees with the decision
     })))
 
 test("approval hash: canonical form (key order, nesting, arrays, unicode, undefined)", () => {
@@ -63,6 +65,7 @@ test("approval hash: a decide carrying another hash changes nothing; the card's 
     const fiber = yield* Effect.forkChild(approvals.waitFor(chat, turn, agent, undefined, { kind: "tool", tool: "t", summary: "s", args: "a", cwd: null, params }, null))
     while ((yield* store.openApprovals(chat.id)).length === 0) yield* Effect.sleep("5 millis")
     const [card] = yield* store.openApprovals(chat.id)
+    expect(card!.actionHash).toBe(actionHash("t", params)) // the card carries its hash to the clients
     const stale = yield* Effect.exit(approvals.decide(card!.id, "approved", undefined, undefined, actionHash("t", { command: "rm" })))
     expect(Exit.isFailure(stale) && JSON.stringify(stale.cause)).toContain(ApprovalNotFound.name ?? "ApprovalNotFound")
     expect((yield* store.openApprovals(chat.id)).length).toBe(1) // still open

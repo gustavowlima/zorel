@@ -64,7 +64,7 @@ export const chatsApi = (client: Client) => ({
   /** One reply (`turnId`) or everything in the chat. */
   interrupt: (chatId: string, turnId?: string) => client.rpc("interrupt", { chatId, ...(turnId ? { turnId } : {}) }, Schema.Unknown),
   retry: (chatId: string, messageId: string) => client.rpc("retry", { chatId, messageId }, Schema.Unknown),
-  decide: (approvalId: string, outcome: "approved" | "always" | "denied", options: { reason?: string; overrides?: AgentOverrides } = {}) =>
+  decide: (approvalId: string, outcome: "approved" | "always" | "denied", options: { reason?: string; overrides?: AgentOverrides; actionHash?: string } = {}) =>
     client.rpc("decide", { approvalId, outcome, ...options }, Schema.Unknown),
   patch: (chatId: string, changes: ChatChanges) => client.patch(`/api/chats/${chatId}`, changes, Chat),
   /** Back to a message: it and what follows leave the chat; the text returns for the box. A refusal may name files. */

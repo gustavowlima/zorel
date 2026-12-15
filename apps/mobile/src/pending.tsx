@@ -120,7 +120,7 @@ export function PendingProvider({ children }: { children: ReactNode }) {
       const d = deviceRef.current
       if (!d) throw new Error("zorel: no device")
       const s = await session(d)
-      const result = await decideApproval(d, s, a.id, outcome, fetchFor(d) as unknown as Fetch, Base64Url.encode(getRandomBytes(18)))
+      const result = await decideApproval(d, s, a.id, outcome, fetchFor(d) as unknown as Fetch, Base64Url.encode(getRandomBytes(18)), undefined, undefined, a.actionHash)
       setOpen((all) => all.filter((x) => x.id !== a.id))
       if (result === "done") setReceipts((all) => [{ approval: a, outcome, at: Date.now() }, ...all])
       loadRequests()

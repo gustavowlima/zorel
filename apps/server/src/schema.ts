@@ -362,6 +362,7 @@ export const steps = sqliteTable(
     title: text().notNull(),
     detail: text().notNull().default(""), // the command, path or URL behind the title; "" on steps saved before it existed
     tool: text(),
+    args: text().notNull().default(""), // spec 047: the call's params as text, secrets masked and clipped; written when the step starts
     files: text().notNull().default("[]"), // JSON of string[]
     status: text({ enum: ["running", "waiting", "ok", "error", "refused"] }).notNull(),
     startedAt: integer("started_at").notNull(),

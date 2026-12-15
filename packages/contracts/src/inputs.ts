@@ -104,4 +104,4 @@ export const MAX_RUNNING_DEFAULT = 4
 export const Preferences = Schema.Struct({ failoverTermsAcceptedAt: Schema.NullOr(Schema.Number), failover: FailoverList, paused: Schema.Boolean, nativeSkills: Schema.Boolean, maxRunning: Schema.Number, maxPerChat: Schema.Number, memoryModel: Schema.String, timeProfile: TimeProfile }).annotate({ identifier: "Preferences" })
 
 // Turns (send, events, interrupt, approve): see events.ts (RPC over WebSocket at /rpc).
-export const ApprovalDecision = Schema.Struct({ approve: Schema.Boolean })
+export const ApprovalDecision = Schema.Struct({ approve: Schema.Boolean, actionHash: Schema.optional(Schema.String) }) // actionHash: the card's own (spec 047)

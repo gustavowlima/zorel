@@ -91,6 +91,7 @@ export const Approval = Schema.Struct({
   title: Schema.optional(Phrase), // what the agent wants to do, after "{agent} wants to": "use Instagram: publish post"
   consequence: Schema.optional(Phrase), // what happens if the person approves, after "If you approve:"
   actionLabel: Schema.optional(Phrase), // the approve button's verb ("Publish"); absent: the screen's "Approve"
+  actionHash: Schema.optional(Schema.NullOr(Schema.String)), // spec 047: SHA-256 of the action this card approves; send it back with the decision (a stale card is refused)
   preview: Schema.optional(Schema.String), // exactly what will be done or sent, secrets masked (≤ 2000 characters)
   // Only in `expiredApprovals`: the request ended unanswered at `decidedAt` and nothing was done.
   outcome: Schema.optional(Schema.Literal("expired")),
@@ -232,7 +233,7 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("retry", { payload: { chatId: Id, messageId: Id }, error: ChatNotFound }),
   // overrides: on an agent proposal (zorel_create_agent), what the person set before approving, one per proposed agent
   // in the proposal's order; applied as the agents are created.
-  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))), overrides: Schema.optional(Schema.Array(AgentOverride).check(Schema.isMaxLength(8))) }, error: ApprovalNotFound }),
+  Rpc.make("decide", { payload: { approvalId: Id, outcome: Schema.Literals(["approved", "always", "denied"]), reason: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))), overrides: Schema.optional(Schema.Array(AgentOverride).check(Schema.isMaxLength(8))), actionHash: Schema.optional(Schema.String) }, error: ApprovalNotFound }),
   Rpc.make("subscribeChat", { payload: { chatId: Id }, success: ChatEvent, error: ChatNotFound, stream: true }),
   Rpc.make("subscribeStatus", { success: ChatStatus, stream: true }), // all chats: sidebar and "Needs you"
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications

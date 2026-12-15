@@ -52,11 +52,12 @@ export const toTurn = (r: typeof turns.$inferSelect): Turn => ({
   usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens, cachedTokens: r.cachedTokens }
 })
 // A step's line is absent when unknown (the contract's optional field), not null.
-export const toStep = ({ line, ...r }: typeof steps.$inferSelect): WorkStep => ({ ...r, files: JSON.parse(r.files), changes: JSON.parse(r.changes), ...(line !== null && { line }) })
+export const toStep = ({ line, args: _args, ...r }: typeof steps.$inferSelect): WorkStep => ({ ...r, files: JSON.parse(r.files), changes: JSON.parse(r.changes), ...(line !== null && { line }) })
 export const toApproval = (r: typeof approvals.$inferSelect): Approval => ({
   id: r.id, chatId: r.chatId, turnId: r.turnId, runStepId: r.runStepId, stepId: r.stepId, agentId: r.agentId, kind: r.kind, tool: r.tool,
   summary: r.summary, args: r.args, cwd: r.cwd, alwaysKey: r.alwaysKey, proposal: r.proposal ?? null, createdAt: r.createdAt, expiresAt: r.expiresAt,
   ...(r.words && { title: r.words.title, ...(r.words.consequence && { consequence: r.words.consequence }), ...(r.words.actionLabel && { actionLabel: r.words.actionLabel }) }),
+  ...(r.actionHash !== null && { actionHash: r.actionHash }),
   ...(r.preview !== null && { preview: r.preview }),
   ...(r.outcome === "expired" && r.decidedAt !== null && { outcome: "expired" as const, decidedAt: r.decidedAt })
 })

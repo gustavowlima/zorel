@@ -21,8 +21,8 @@ export const approvalsApi = (client: Client) => ({
   /** The requests that ended unanswered in the last day (RPC `expiredApprovals`). */
   expired: () => client.rpc("expiredApprovals", undefined, Schema.Array(Approval)),
   /** Decides one request; `reason` is a question's answer or an "Ask me" step's edited text. */
-  decide: (approvalId: string, outcome: DecideOutcome, reason?: string) =>
-    client.rpc("decide", { approvalId, outcome, ...(reason !== undefined && { reason }) }, Schema.Unknown).then(() => undefined),
+  decide: (approvalId: string, outcome: DecideOutcome, reason?: string, actionHash?: string | null) =>
+    client.rpc("decide", { approvalId, outcome, ...(reason !== undefined && { reason }), ...(actionHash && { actionHash }) }, Schema.Unknown).then(() => undefined),
   /** Tasks not closed yet: those the agent reported done are "Your turn". */
   openTasks: () => client.get("/api/tasks?open=1", Schema.Array(Task)),
   /** Marks a task done (the person reviewed what the agent reported). */
