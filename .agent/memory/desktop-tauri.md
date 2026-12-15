@@ -1,7 +1,7 @@
 # desktop-tauri
 keywords: tauri, react, desktop-tauri, spec 036, migration, packages/client, packages/ui, tokens.css, engine_request, engine_stream, FlowCanvas, react flow, xyflow, transport, platform, ipc, hash router, apps/desktop, apps/web, build:web, ZOREL_WEB_DIR, desktop:check, cleanup, gpui removed
 status: active
-updated: 2026-11-30
+updated: 2026-12-07
 
 ## current
 
@@ -41,3 +41,7 @@ updated: 2026-11-30
 - A project's Overview groups its chats by what they need (`groupChats` in `screens/projects/rules.ts`: needs you, working, earlier); the header says how many wait. The page has a Memory tab (facts with scope `project:<id>`) and a 30-day usage block (`usageOf`, from `engine.usage.days()`).
 - The first run's "Start" opens Home with `?agent=<id>&draft=<the person's wish>`: Home puts it in the box unsent and drops the param. The scan step says when no AI is connected (continuing is allowed).
 - Not done: pausing a project (needs an engine field and scheduler/runtime checks), importing an agent from the first run, a 4-step first run.
+
+## security hardening (2026-12-07)
+- `tauri.conf.json` has a real CSP (`csp` and `devCsp`): the page talks to the engine only through `invoke` (ipc: / http://ipc.localhost), so `connect-src` names only those (dev adds the vite server and its ws); scripts self only, styles allow inline (React style attributes), images/media self + data + blob + asset, no frames/objects. If a feature needs a new origin, add it there on purpose.
+- `open_attachment` (engine_bridge.rs) uses an ALLOWLIST of passive types (`is_passive`: pictures, sound, video, pdf, text/data, docx/xlsx/pptx/odf), never a denylist of what runs.

@@ -195,6 +195,43 @@ Rules:
 - The dialog saves with Salvar and discards with Cancelar (changes shown in place until then), as the existing
   settings dialogs do.
 
+## Folders (owner request 2026-12-07, built the same day)
+
+Artefatos files things in folders. Decisions (the owner changed the first draft, "folders carry no access", the same day):
+
+- **Tree.** Nested folders, depth 1 to 8, one parent per folder and one folder per artifact (`artifacts.folder_id`; null is the root).
+  Names are 1 to 80 characters, trimmed, unique among siblings ignoring case; the server validates (`folder.name_taken`,
+  `folder.depth_exceeded`, `folder.cycle`). An inline table follows its document and has no folder of its own.
+- **Access (folders have their own).** A folder has the same sharing model as an artifact: a level for the workspace, one for
+  agents and a row per person or agent (levels none/view/comment/edit; tables `artifact_folders`, `artifact_folder_shares`).
+  **Default: only its creator** ("Apenas eu"); admins keep the admin rule on folders (they see and manage every folder). The
+  creator or an admin renames, moves, shares and deletes it.
+- **Inheritance.** What is inside a folder inherits the folder's access **in addition to** its own rows: effective level = the
+  highest of the artifact's own level, the folder's and every ancestor's (`levels.ts`, the one place; `ArtifactService` stays the
+  single gate). The creator of a folder inherits into what is filed in it; the admin rule of folders is not inherited into
+  artifacts. An agent gets a folder's level only where it already reaches the artifact (its chat, project, or it made it), like
+  an artifact's rows. The artifact's share dialog lists the inherited rows read-only ("herdado de <pasta>").
+- **Seeing a folder.** A person sees a folder they reach, and every folder holding something they can read, with its ancestors.
+  One seen only through something inside it is **restricted** (`access: "none"`): its name shows with a lock in the breadcrumb and
+  the grid, it lists only what they may read, and they cannot share it or file anything in it. Filing in (create, upload, move,
+  new subfolder) needs **edit** on the folder.
+- **Widening.** Moving an artifact (or a folder, which re-resolves its subtree) under a folder shared with people or agents who
+  cannot read it today **widens** access. The engine answers `folder.widens` with who gains; the screen lists them and asks; a
+  person repeats the call with `confirm`; it is audited (`artifact.folder_widened`). An agent never widens (no way to confirm).
+  Creating inside a folder is not a move: the new item is meant for that folder's people. Deleting a folder widens nothing (its
+  children already inherited the parent's access through it).
+- **Delete.** A folder's direct artifacts and subfolders move to its parent (a subfolder whose name is taken there becomes
+  "Name (2)"); nothing is trashed or lost; the screen confirms. Audited (`artifact.folder_deleted`), as are sharing changes
+  (`artifact.folder_share_changed`).
+- **Screen.** (Owner 2026-12-07, revised) A folder is a TYPE ("Pasta") in the same listing as artifacts: one grid or list, folders and files mixed and ordered together by the active sort (date groups hold both); a "Pasta" chip (with its count) sits in the type row and "Todos" includes folders. A folder card is the artifact card (one shared `CardFrame`: same size, radius, border, stage height, title and foot rows): a quiet neutral plate with one centred folder glyph (a lock when restricted); meta = folder icon, "Pasta", modified time, creator avatar, a people glyph when shared. The list row is the artifact row (one shared `RowFrame`: same height and columns), its leading slot only the plain kind icon (folder icon for folders), no thumbnail tile; the count ("N itens") sits in the place column. No folder previews or mosaics (decided against). Folders list by the current place while browsing; `artifacts?folder=<id>` with a breadcrumb "Artefatos / A / B"; new artifacts and uploads
+  go into the current folder; "Pasta" in the Novo menu and the empty-area menu; the new-folder dialog has "Quem pode abrir"
+  ("Apenas eu" or "Pessoas específicas…", which opens the share rows); folder menu Abrir, Renomear, Mover para…, Compartilhar,
+  Excluir; "Mover para…" on artifacts too (a radio tree; rows the person cannot file in are disabled) and dragging a card or row
+  onto a folder. A search or a type/owner filter spans every folder and returns folders by name; the trash and the document-tables filter hide folders. The folder list response carries `count` (direct children the caller can read, one query path, none for a restricted folder) and `shared`.
+- **List.** `GET /api/artifacts?folder=<id|root>`; absent lists every folder (so the phone and agent tools keep working; the
+  screen always sends one while browsing). Folder routes: `/api/artifact-folders` (list, create, name, parent, share, delete);
+  `PUT /api/artifacts/:id/folder`. Left out: an agent tool for folders, dragging folders, dragging onto breadcrumb crumbs.
+
 ## Screen "Artefatos"
 
 - Header: title, subtitle "Tudo o que você e os agentes criaram ou enviaram.", buttons Lixeira, **Novo** (menu),
@@ -264,13 +301,14 @@ page) saved by an agent keeps an `untrusted` flag and is shown to models inside 
 | D4 | Message attachments use the same `BlobStore`; chat-folder files and their trash stay on disk. | One switch, one migration. |
 | D5 | **Slides are out for now** (owner, 2026-12-06): no `slide` kind, no tools, no viewer. If they come back, the recommended shape is Markdown with `---` page breaks plus a sidecar, with .pptx export only (PptxGenJS, MIT). | Revisit in a later spec. |
 | D6 | The screen lists everything the person can see; "Novo" outside a chat starts private to its creator; inside a chat it follows that chat. | Owner confirmed. |
-| D7 | **Board** (Quadro), FigJam-like, light and fast: an owned small canvas engine (Canvas 2D, retained scene, Yjs-native), built in its own spec after 045's collaboration core. Excalidraw (MIT) stays the fallback if the owned engine proves too costly. Not in 044. | An off-the-shelf editor is heavy, has its own hand-drawn look and state model, and fights our tokens; the owned model is also what agents can read and write cheaply. See Appendix A. |
+| D7 | **Board** (Quadro), a collaborative whiteboard, light and fast: an owned small canvas engine (Canvas 2D, retained scene, Yjs-native), built in its own spec after 045's collaboration core. An off-the-shelf open-source whiteboard editor (MIT) stays the fallback if the owned engine proves too costly. Not in 044. | An off-the-shelf editor is heavy, has its own hand-drawn look and state model, and fights our tokens; the owned model is also what agents can read and write cheaply. See Appendix A. |
 | D8 | **Sheet editing** (045): one workbook per artifact (all tabs in one live document); rows and columns are ordered id arrays, cells a map keyed `rowId:colId`, formulas stored canonical with id references, values computed by our own engine on client and server. See plan.md section 9 (replaces the earlier `row:col` numeric keys). | Numeric keys break on concurrent row inserts and force formula rewrites. |
 | D9 | Live editing: Tiptap Collaboration + CollaborationCaret over Yjs (all MIT, checked on GitHub) with our own WebSocket room on the Bun server; no hosted provider. | Local-first; agent presence is awareness state. |
 | D10 | No continuous disk/S3 mirroring; migration is one-way per version and reversible. | A different feature with conflict handling. |
 | D11 | Configuring S3 is admin only. | Owner decided. |
 | D12 | Image thumbnails with `Bun.Image` (`maxPixels` set explicitly to 64 MP, not the ~268 MP default; widths 96/480/960; 2 concurrent decodes; WebP). | Documented option in Bun; caps memory. |
 | D13 | S3 backend uploads use the Bun S3 writer (multipart, 5 MiB parts, retry 3, bounded queue); single objects up to 5 GiB. | Taken from Bun's own limits. |
+| D14 | Sheet filters and the menu's sort are a per-person, per-tab VIEW (2026-12-07): rows are hidden or reordered on screen only, row numbers keep their original numbers, nothing is written to the shared doc, the server and agents never see it; kept in `localStorage` per artifact and tab; "Limpar" resets it. The destructive sort stays in the menus as "Ordenar os dados". | Owner decision: a filter must not change what teammates and agents see. |
 
 ## Open questions (none block phases 1 to 3)
 
@@ -280,16 +318,16 @@ page) saved by an agent keeps an `untrusted` flag and is shown to models inside 
 
 ## Verified and not verified (2026-12-06)
 
-Verified: licenses on GitHub (Excalidraw, PptxGenJS, Marpit, Yjs, y-prosemirror, Tiptap: MIT; RustFS and SeaweedFS:
+Verified: licenses on GitHub (the fallback whiteboard editor, PptxGenJS, Marpit, Yjs, y-prosemirror, Tiptap: MIT; RustFS and SeaweedFS:
 Apache-2.0); `Bun.Image` exists in the local Bun 1.4.4 (the Docker image pins the same version); Bun docs: `Bun.Image`
 `maxPixels`, S3 writer multipart limits (5 MiB parts, 5 GiB single object), `file.slice().stream()` and sendfile.
 Not verified: `Bun.Image` on the Linux and Windows builds; whether `HttpServerResponse.file` is zero-copy and honours
-`Range`; `rename` semantics on Windows; Bun S3 presigned URLs and behaviour against RustFS or SeaweedFS; Excalidraw
+`Range`; `rename` semantics on Windows; Bun S3 presigned URLs and behaviour against RustFS or SeaweedFS; the fallback editor's
 bundle weight and WebKitGTK behaviour; Yjs per-cell sheet performance; nothing in this spec is built.
 
 ## Appendix A. Board architecture (sketch for its own spec; nothing built, nothing measured)
 
-Goal: a FigJam-like whiteboard (stickies, text, shapes, connectors, freehand, frames, images, pan/zoom, live cursors,
+Goal: a collaborative whiteboard (stickies, text, shapes, connectors, freehand, frames, images, pan/zoom, live cursors,
 agent presence) that opens fast and stays smooth. Targets (goals to verify, not measurements): lazy chunk under
 ~100 KB gzip without images; smooth pan/zoom with thousands of elements; no React in the render loop.
 
@@ -324,7 +362,7 @@ bytes. Undo is per author (`Y.UndoManager` with a tracked origin), so an agent's
   layer is enough, it costs no dependency, and it behaves the same in WKWebView, WebView2 and WebKitGTK (GPU APIs
   are not guaranteed everywhere; unverified).
 - Confirmed by the owner (2026-12-06): our own Canvas 2D engine with `rbush` (R-tree) as the spatial index for hit
-  testing, culling and marquee selection. Excalidraw stays the fallback.
+  testing, culling and marquee selection. The off-the-shelf editor stays the fallback.
 - Why not DOM/SVG: cost grows with nodes and mutations (a reference whiteboard SDK hides off-screen shapes with
   `display: none`); fine for hundreds, worse as counts and edits grow.
 - GPU path (what the design-tool leaders do: a C++ tile engine on WebGL, now with a WebGPU backend) pays off at tens of
@@ -355,7 +393,7 @@ shows as a named, coloured cursor and a highlight on the elements it is changing
   Export: PNG and SVG. Read by agents as the compact outline, never the raw JSON.
 - Migrations: pure functions `vN -> vN+1` with fixtures; an unknown newer version opens read-only with a notice.
 - Interop (later, optional): import and export of JSON Canvas (MIT, nodes text/file/link/group and edges) covers a
-  subset (no pen, shapes or notes), so it is an exchange option, not our format. `.excalidraw` import is a later idea.
+  subset (no pen, shapes or notes), so it is an exchange option, not our format. importing other whiteboards' files is a later idea.
 
 **Agent presence comes first (owner, 2026-12-06)**: the first slice of the board is presence, not the full editor.
 - Awareness state per participant: `{ kind: person | agent, id, name, color, cursor?, selection[], working?: { ids[],
@@ -429,4 +467,25 @@ Left out at first: rotation of groups, comments, voting, templates, stamps, snap
 
 **Risks**: an owned engine is a large body of work (earlier research put the reference's canvas at thousands of
 lines); text editing and connector routing are the usual time sinks; touch and trackpad gestures differ across
-WebViews. If the first spike is not clearly lighter than Excalidraw's measured weight, fall back to Excalidraw.
+WebViews. If the first spike is not clearly lighter than the off-the-shelf editor's measured weight, fall back to it.
+
+**Manual elbow routes (owner request 2026-12-07, built)**: a selected elbow connector shows a soft accent halo along its path, a white
+round handle with an accent ring at each end, and an accent pill (light ring, long side along the segment) on the middle of every
+segment at least 28 screen px long (hit area 24 px across, cursors `ew-resize` / `ns-resize`). Dragging a pill moves that segment
+across its direction; neighbours stretch and stay orthogonal; a segment touching an end keeps the anchor and gets a jog (a new bend,
+at most 20 world units from the anchor), so a glued end still leaves along its side.
+- Stored: optional `via` on the arrow, a flat `[x0, y0, ...]` of the interior corners of the path (world units, rounded to 0.01, 1 to 16
+  corners, even length). Absent = automatic route (which keeps avoiding the glued boxes). Same bytes in `zorel-board` JSON and as one
+  Yjs key `via` (replaced whole). Version stays 1: an optional field, so every v1 file opens and re-saves unchanged; if a later version
+  needs a different shape, the step goes in `MIGRATIONS` (json.ts). Read drops invalid values.
+- Rendering: `routeArrow` follows `via` for `route: "elbow"` only (`RouteResult.manual`); a pair of corners that is no longer aligned
+  (a shape moved) gets one corner so the path stays orthogonal. Rounded corners as before.
+- Cleared by: dragging an end handle (re-attach), double click on a pill, the menu row "Redefinir rota" (trait `routed`), and an agent
+  `bend` op. One drag = one undo step; Esc cancels; people see a drag live through the draft write like any other.
+- Pure core in `packages/board-core/src/segments.ts`: `segmentHandles`, `moveSegment`, `tidy` (drops zero-length and collinear
+  points), `viaOf`, `viaPoints`, `throughVia`.
+- Labels already existed (`text` + `labelAt`, double click edits): with no `labelAt` an elbow's label now sits on the middle of its
+  longest segment; a stored `labelAt` still wins. There is no UI to drag a label along the line.
+- Left out: the manual route does not follow a moved shape (the stored corners stay, only the ends move); the Z middle segment is no
+  longer stored as `bend` by the pill (`bend` still drives the automatic Z and curved knobs); no obstacle avoidance for a manual route;
+  not exposed to agent ops; a visual browser check was not run.

@@ -6,3 +6,4 @@
 2026-11-30 | site install section links to the GitHub release (dmg, NSIS exe, deb, AppImage; unsigned, how to open) instead of install.sh | install.sh and the Windows setup exe no longer exist
 2026-11-30 | project page: grouped chats, memory tab, usage; first run draft | inspiration from Claude Projects doc
 2026-12-06 | VirtualRows now LegendList; windowed rows are wrapped in `[data-index]` elements, hairline CSS adapted | owner asked for LegendList explicitly
+2026-12-07 | real CSP in tauri.conf.json; open_attachment allowlist of passive types | security audit 2026-12-07 lows (csp null, incomplete denylist)

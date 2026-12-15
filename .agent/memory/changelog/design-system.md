@@ -73,3 +73,13 @@
 2026-12-06 | EmptyState scenes: colours from tokens (`--color-illus-*` in tokens.css + the app's own, `--zs-*` removed), no ids/filters (flat shadow, split wifi arcs), markup cached per scene, test added | strict review: literals in components.css, blurred filter repainted every frame, cut-out colour wrong on cards, no test
 2026-12-06 | focus rings removed app-wide: global `:focus-visible { outline: none; }`, ~60 component ring rules and the `--color-focus` token deleted, DESIGN.md Focus section rewritten | owner decision after seeing a ring on the chat-jump button; keyboard focus is no longer visible (accepted)
 2026-12-06 | Dialog: className + header render prop | New agent modal needs a fixed-size two-step layout
+2026-12-06 | control md 40->36 (field-h = control-h), sm 36->30; menu rows 32px with check, dialog title 15px, Dialog size sm/md/lg | owner asked to standardise selects, menus and dialogs (Share dialog looked oversized)
+2026-12-07 | option tag recipe + `--tbl-c-*` palette tokens in the table editor | data tables need coloured select tags
+2026-12-07 | artifacts load with a centred CenterSpinner, no content skeleton | owner rule: artifact content shows a circular progress while loading
+2026-12-07 | pointer to the new icon set (icons.md); lucide stays until migration | icon study chosen, set drawn in packages/icons
+2026-12-07 | EmptyState scenes redrawn clean (<=2 surfaces + one accent), hexagon glow and scene animations removed | owner rejected the busy illustrations and the hexagon background
+2026-12-07 | per-kind identity colour tokens (--kind-*), artifact card stage/paper redesign, FilterChip/Menu kindId | owner: one colour per kind system-wide; card previews faithful and calm
+2026-12-07 | Top-bar breadcrumb is the shared composable Crumbs (shell/crumbs.tsx: Crumbs.Link, Crumbs.Current); agent and project pages use it and their actions moved into the bar; artifact header lost the kind icon | one header pattern on every screen, user feedback
+2026-12-07 | className is composed with cx (packages/ui/src/cx.ts), never template literals; 103 sites converted | user rule, one class-joining format
+2026-12-07 | folder cards draw FolderArt on a steel-blue kind tint (--kind-folder) | folders were indistinguishable from empty cards
+2026-12-07 | added MenuSearch, MenuFooter, MenuCheckboxItem, MenuRow trailing, MenuList group role, Popover body enum, menuScrollStyles | sheet filter popover bypassed the menu kit

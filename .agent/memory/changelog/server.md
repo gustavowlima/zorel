@@ -219,3 +219,5 @@
 2026-12-06 | spec 042 written: remove the Zorel agent, Create agent as platform feature, team tools gated by permissions.team | owner decision
 2026-12-06 | spec 042 phase 1: Zorel agent removed (startup dropZorel HACK), POST /api/agents/draft stateless with locked fields, agent templates in contracts, tool-created agents join the channel too | owner: create agent is a platform feature, not an agent; any agent may still propose agents through the approval card
 2026-12-06 | spec 043 phase 0 F1: fs-ops containment by real path, link-itself ops, fd-based read/write with O_NOFOLLOW, SECRET_PATHS refused | symlink inside a chat folder could read/write outside files
+2026-12-07 | canonical path for every guard decision; Actor defaults to no principal; /api/terminals admin-only; public link limiter on peerOf + per-link wrong-password count; server browser destination filter; live room caps | security audit 2026-12-07 findings 1-5 and live-room low
+2026-12-07 | team-routes and devices read ids with pathId (canonicalPath) | same path the guard and router use; split on the raw URL could differ
