@@ -17,6 +17,7 @@ export const emptyAreaMenu = newMenu
 export const listItemMenu = (a: ArtifactMeta): MenuEntry[] => [
   item("open", m("open")),
   item("side", m("openSide")),
+  SEPARATOR,
   item("share", m("share"), { disabled: !editable(a) }),
   item("download", m("download")),
   item("move", m("moveTo"), { disabled: !editable(a) }),
@@ -27,6 +28,7 @@ export const listItemMenu = (a: ArtifactMeta): MenuEntry[] => [
 /** A folder's menu: open, rename, move, share, delete (all but open are for its creator or an admin). Destructive last. */
 export const folderMenu = (f: ArtifactFolder): MenuEntry[] => [
   item("open", m("open")),
+  SEPARATOR,
   item("rename", m("rename"), { disabled: !f.canManage }),
   item("move", m("moveTo"), { disabled: !f.canManage }),
   item("share", m("share"), { disabled: !f.canManage }),
@@ -43,6 +45,7 @@ export const opensAsSheet = (a: ArtifactMeta) => a.kind === "file" && ["csv", "s
 export const headerMenu = (a: ArtifactMeta): MenuEntry[] => [
   item("history", m("history")),
   ...(a.kind === "document" ? [item("pages", m("pages"))] : []),
+  SEPARATOR,
   item("share", m("share"), { disabled: !editable(a) }),
   item("copy", m("makeCopy"), { disabled: !editable(a) }),
   ...(opensAsSheet(a) ? [item("as-sheet", m("openAsSheet"))] : []),

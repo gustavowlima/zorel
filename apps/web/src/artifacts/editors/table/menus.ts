@@ -23,6 +23,7 @@ export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = {
     item("sort-clear", m("sortClear"), { disabled: readOnly }),
     SEPARATOR,
     item("hide", m("hideField"), { disabled: readOnly }),
+    SEPARATOR,
     item("field-delete", m("deleteField"), { danger: true, disabled: readOnly })
   ],
   record: ({ readOnly, target }) => [...commentItems(target), SEPARATOR, item("duplicate", m("recordDuplicate"), { disabled: readOnly }), SEPARATOR, item("record-delete", m("recordDelete"), { danger: true, disabled: readOnly })]

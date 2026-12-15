@@ -115,7 +115,7 @@ export function Composer({ initial = "", placeholder, submitLabel, label, target
       <div className="relative">
       <textarea
         ref={area}
-        className="block min-h-16 w-full rounded-tag border border-border bg-field px-3 py-2 text-body text-fg outline-none [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none"
+        className="block field-sizing-content max-h-48 min-h-16 w-full resize-none overflow-y-auto rounded-tag border border-border bg-field px-3 py-2 text-body text-fg outline-none [font:inherit] transition-[background-color,border-color] duration-(--dur-fast) ease-out hover:border-border-strong hover:bg-transparent focus:border-accent-line focus:bg-transparent motion-reduce:transition-none"
         aria-label={label}
         placeholder={placeholder ?? m("placeholder")}
         value={text}

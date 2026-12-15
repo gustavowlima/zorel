@@ -44,7 +44,7 @@ const BLOCKS = (): MenuEntry[] => [
 export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = {
   selection: ({ readOnly }) => (readOnly ? ask() : [...ask(), SEPARATOR, ...FORMAT(), SEPARATOR, item("editLink", m("link"))]),
   block: ({ readOnly }) => (readOnly ? ask() : [...ask(), SEPARATOR, ...BLOCKS()]),
-  image: ({ readOnly }) => (readOnly ? ask() : [...ask(), SEPARATOR, item("imageAlt", m("imageEdit")), item("imageRemove", m("imageRemove"), { danger: true })]),
+  image: ({ readOnly }) => (readOnly ? ask() : [...ask(), SEPARATOR, item("imageAlt", m("imageEdit")), SEPARATOR, item("imageRemove", m("imageRemove"), { danger: true })]),
   table: ({ readOnly }) => (readOnly ? ask() : [...ask(), SEPARATOR, ...TABLE()]),
-  link: ({ readOnly }) => [item("openLink", m("linkOpen")), ...(readOnly ? [] : [item("editLink", m("linkEdit")), item("removeLink", m("linkRemove"), { danger: true })])]
+  link: ({ readOnly }) => [item("openLink", m("linkOpen")), ...(readOnly ? [] : [item("editLink", m("linkEdit")), SEPARATOR, item("removeLink", m("linkRemove"), { danger: true })])]
 }
