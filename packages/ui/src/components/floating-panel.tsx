@@ -31,11 +31,13 @@ export interface FloatingPanelProps extends Omit<HTMLAttributes<HTMLDivElement>,
   onDismiss?: () => void
   /** Give focus back to where it was when the panel opened, once it closes. */
   restoreFocus?: boolean
+  /** No card around the content (no border, fill, padding or column): the content is its own surface, like a comment's pin and field. */
+  bare?: boolean
   children: ReactNode
 }
 
 /** The one floating card: in a portal on the body, placed with flip and shift, closed by outside press and Escape. */
-export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, style, onDismiss, restoreFocus = false, children, className, ...rest }: FloatingPanelProps) {
+export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, style, onDismiss, restoreFocus = false, bare = false, children, className, ...rest }: FloatingPanelProps) {
   const panel = useRef<HTMLDivElement>(null)
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
@@ -80,7 +82,7 @@ export function FloatingPanel({ anchor, placement = "bottom-start", gap = 0, sty
   }, [watching])
 
   return createPortal(
-    <div ref={panel} className={cx(popoverStyles, "zr-floating fixed z-200 flex min-w-50 animate-float-in flex-col overflow-x-hidden overflow-y-auto transition-opacity duration-(--dur-fast) ease-out motion-reduce:animate-none", className)} style={{ opacity: 0, maxHeight: `calc(100vh - ${EDGE * 2}px)`, ...style }} {...rest}>
+    <div ref={panel} className={cx(bare ? "" : popoverStyles, "zr-floating fixed z-200 flex animate-float-in transition-opacity duration-(--dur-fast) ease-out motion-reduce:animate-none", bare ? "" : "min-w-50 flex-col overflow-x-hidden overflow-y-auto", className)} style={{ opacity: 0, maxHeight: `calc(100vh - ${EDGE * 2}px)`, ...style }} {...rest}>
       {children}
     </div>,
     document.body
