@@ -396,3 +396,12 @@ test("Share in the folder menu opens the folder's own sharing", async () => {
   expect(await within(dialog).findByText("inherited from Top")).toBeTruthy()
   expect(shareFolder).toHaveBeenCalledWith("f1")
 })
+
+test("an empty library hides the toolbar and the type chips and offers New and Upload inside the empty state", async () => {
+  show()
+  await screen.findByText("Nothing here yet")
+  expect(screen.queryByRole("group", { name: /types/i })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Search" })).toBeNull()
+  expect(screen.getAllByRole("button", { name: /^New/ })).toHaveLength(1)
+  expect(screen.getByRole("button", { name: "Upload a file" })).toBeTruthy()
+})
