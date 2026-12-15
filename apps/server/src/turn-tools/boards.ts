@@ -10,7 +10,7 @@ import { boardAdapter, docVersion, readBoard } from "../artifacts/kinds/board.ts
 import { str, textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 import { checkEmbeds, embedWords } from "./embeds.ts"
-import { endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 /** An open board: its doc and a way to show the agent working. The hold ends with the scope `open` was given. */
 export interface OpenBoard {
@@ -186,7 +186,7 @@ export const boardCall = (ctx: TurnToolCtx, name: string, args: Args): ToolEffec
         yield* endStep(ctx, s, "error", done.failure.message)
         return yield* new ToolRefusal({ message: `${done.failure.message}\n${done.failure.outline ?? ""}`.trim() })
       }
-      yield* endStep(ctx, s, "ok", done.success.summary)
+      yield* endArtifactStep(ctx, s, str(args.board, 100), done.success.summary)
       return textResult(`Done: ${done.success.summary}. The board is at version ${done.success.version}.`)
     })
   )

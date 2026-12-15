@@ -26,6 +26,8 @@ export interface ChatActions {
   viewChanges: (turnId: string) => void
   /** An agent's browser in the side panel, to take over. */
   openBrowser: (owner: string) => void
+  /** An artifact an agent made or changed, in a dialog over the chat. */
+  openArtifact: (id: string) => void
   forgetMemory: (id: string) => void
   /** Continue on a stop card: the words go at once, not queued. */
   continueChain: (note: number, text: string) => void
@@ -59,6 +61,8 @@ export interface ChatCtxValue {
   projects: ReadonlyArray<ProjectRow>
   /** Whether a turn is queued or running. */
   busy: boolean
+  /** The artifact this chat sits beside (its own panel): already on screen, so its replies draw no card of it. */
+  beside: string | undefined
   /** The decision on the open agent proposal is on its way. */
   deciding: boolean
   open: ReadonlySet<string>

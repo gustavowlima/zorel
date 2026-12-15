@@ -194,6 +194,33 @@ test("a copy waits while its owner's turn runs, and a refusal's words stay on th
   expect(await screen.findByText("CONFLICT in a.txt")).toBeTruthy()
 })
 
+// ---------- artifacts an agent made ----------
+
+const artifactMeta = { id: "d1", kind: "document", title: "Launch plan", excerpt: "# Launch plan\n\nShip it", ownerType: "agent", ownerId: "a1", chatId: "c1", projectId: null, source: "own", currentVersion: 2, trashedAt: null, hasThumb: false, access: "edit", createdAt: 1, updatedAt: 1 }
+const wrote = (tool: string, id: string, over = {}) => ({ tool, args: JSON.stringify({ artifact: id }), status: "ok", result: "", title: tool, ...over })
+
+test("a reply shows one card per artifact it wrote, which opens over the chat and closes with Escape", async () => {
+  ctl.answers["/api/artifacts/d1"] = artifactMeta
+  await open()
+  await push(snapshot([message("m1", { role: "assistant", agentId: "a1", text: "Done", steps: [wrote("zorel_artifact_create", "d1"), wrote("zorel_doc_edit", "d1"), wrote("zorel_doc_edit", "d2", { status: "error" })] })]))
+  const card = await waitFor(() => { const el = document.querySelector<HTMLElement>("[data-artifact]"); expect(el).toBeTruthy(); return el! })
+  expect(document.querySelectorAll("[data-artifact]")).toHaveLength(1)
+  expect(card.textContent).toContain("Launch plan")
+  fireEvent.click(card)
+  const dialog = await screen.findByRole("dialog", {}, { timeout: 10_000 })
+  fireEvent.keyDown(dialog, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+}, 20_000)
+
+test("an artifact in the trash draws no card", async () => {
+  ctl.answers["/api/artifacts/d1"] = { ...artifactMeta, trashedAt: 5 }
+  await open()
+  await push(snapshot([message("m1", { role: "assistant", agentId: "a1", text: "Done", steps: [wrote("zorel_artifact_create", "d1")] })]))
+  await screen.findByText("Done")
+  await waitFor(() => expect(ctl.requests.some(([, p]) => p === "/api/artifacts/d1")).toBe(true))
+  expect(document.querySelector("[data-artifact]")).toBeNull()
+})
+
 // ---------- attachments ----------
 
 test("a picture in your bubble opens the viewer, whose Open original hands the file to the system; other files open at once", async () => {

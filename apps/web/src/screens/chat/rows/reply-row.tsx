@@ -10,6 +10,7 @@ import { Markdown } from "../markdown"
 import { agentName, modelName, providerLabel, splitModel, switchText } from "../model/labels"
 import { continues, cutAtQuestions, ending, isPass, report, workOf } from "../model/rules"
 import type { Message, Step } from "../types"
+import { ArtifactCards } from "./artifact-cards"
 import { AskedCard } from "./asked-card"
 import { LINK, ROW_ACTIONS, RowCard } from "./parts"
 import { BrowserCard } from "./browser-card"
@@ -130,6 +131,7 @@ export function ReplyRow({ index }: { index: number }) {
       {ctx.chat.receipts.filter((r) => r.approval.turnId === message.turnId && r.approval.kind !== "question").map((r) => <ReceiptLine key={r.approval.id} receipt={r} />)}
       {found ? <TaskCard report={found} /> : null}
       <TurnChanges message={message} />
+      <ArtifactCards message={message} />
       <BrowserCard message={message} />
       <Ending message={message} last={last} />
     </>

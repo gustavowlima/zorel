@@ -10,7 +10,7 @@ import type * as Y from "yjs"
 import { KIND_ADAPTERS, type Author } from "../artifacts/kinds/index.ts"
 import { str, textResult, type ToolDef } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
-import { endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
+import { endArtifactStep, endStep, markWrite, runTool, startStep, type ToolEffect, ToolRefusal } from "./tool-effects.ts"
 
 /** What the host gives a tool: the live document and a way to show where the agent is working. */
 export interface TableRoom {
@@ -165,7 +165,7 @@ const write = (name: string): ((ctx: TurnToolCtx, args: Record<string, unknown>)
           yield* endStep(ctx, s, "error", done.failure.message)
           return yield* new ToolRefusal({ message: `Nothing was written: ${done.failure.message}${done.failure.outline ? `\n${done.failure.outline}` : ""}` })
         }
-        yield* endStep(ctx, s, "ok", done.success.summary)
+        yield* endArtifactStep(ctx, s, id, done.success.summary)
         return textResult(`${done.success.summary}.\nversion: ${done.success.version}`)
       })
     )

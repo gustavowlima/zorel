@@ -16,7 +16,8 @@ const ctx = {
   agent: { id: "ag1" },
   row: { id: "run1" },
   step: async (title: string) => (calls.push(`step:${title}`), { id: "s" }),
-  finish: async (_s: unknown, status: string) => void calls.push(`finish:${status}`),
+  finish: async (s: unknown, status: string) => (calls.push(`finish:${status}`), s),
+  keep: (s: { args: string }) => void calls.push(`keep:${s.args}`),
   onWrite: () => void calls.push("write")
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -42,7 +43,7 @@ describe("zorel_sheet_*", () => {
     const w = await call("zorel_sheet_write", { artifact: "a1", version: v, tab: "Sheet1", ops: [{ op: "set", range: "A1:A3", value: 2 }, { op: "set", range: "B1", value: "=SUM(A1:A3)" }] })
     expect(w.error).toBe(false)
     expect(flags[0]).toBe("writing:'Sheet1'!A1:A3")
-    expect(calls).toEqual(["step:Edit sheet", "write", "finish:ok"])
+    expect(calls).toEqual(["step:Edit sheet", "write", "finish:ok", `keep:{"artifact":"a1"}`])
     const r = await call("zorel_sheet_read", { artifact: "a1", range: "A1:B3", formulas: true })
     expect(r.text).toContain("1 | 2 | 6 {=SUM(A1:A3)}")
   })
