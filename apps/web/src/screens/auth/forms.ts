@@ -25,7 +25,7 @@ const NEW_PASSWORD: FieldSpec = { name: "password", label: "auth.field.password"
 
 interface Form {
   title: MessageKey
-  lead: MessageKey
+  lead?: MessageKey
   button: MessageKey
   fields: FieldSpec[]
   /** The links below the button: where they go and what they say. */
@@ -54,7 +54,6 @@ export const FORMS: Record<Kind, Form> = {
   },
   reset: {
     title: "auth.reset.title",
-    lead: "auth.reset.lead",
     button: "auth.reset.button",
     fields: [
       { name: "code", label: "auth.field.resetCode", auto: "off", required: true, max: 32 },

@@ -34,6 +34,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   useEffect(() => {
     firstRun().then(setWaiting)
   }, [])
+  const text = needsLink ? t("auth.join.needLink") : form.lead && t(form.lead)
   const links = waiting === undefined ? [] : form.links.filter((l) => !(waiting && l.href === "/login"))
 
   // The field an error is about takes the focus, so the fix is where the cursor is.
@@ -68,7 +69,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
-            <p className="m-0 text-body text-pretty text-fg-muted">{needsLink ? t("auth.join.needLink") : t(form.lead)}</p>
+            {text && <p className="m-0 text-body text-pretty text-fg-muted">{text}</p>}
           </header>
           {problem && !form.fields.some((f) => f.name === problem.field) && <p role="alert" className="m-0 text-body text-danger">{problem.text}</p>}
           {!needsLink && (
