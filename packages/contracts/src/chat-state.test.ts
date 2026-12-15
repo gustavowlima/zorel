@@ -72,6 +72,14 @@ test("stopped and failed replies keep what was written; a failover drops it; idl
   expect(reduceChat(busy, { _tag: "status", status: status("idle") }, now).pending).toBe(0)
 })
 
+test("continuing and resumed: one quiet note per event, tied to a running turn, none for an unknown turn", () => {
+  const started = fold([snapshot(), { _tag: "turn-started", turn: turn("t1") }])
+  const once = reduceChat(reduceChat(started, { _tag: "continuing", turnId: "t1" }, now), { _tag: "resumed", turnId: "t1" }, now)
+  expect(once.notes.map((n) => [n.kind, "turnId" in n && n.turnId])).toEqual([["continuing", "t1"], ["resumed", "t1"]])
+  expect(reduceChat(started, { _tag: "continuing", turnId: "nope" }, now).notes).toEqual([])
+  expect(reduceChat(started, { _tag: "resumed", turnId: "nope" }, now).notes).toEqual([])
+})
+
 // A copy (spec 016) is hidden while its agent's turn runs: the status says who is at work.
 test("workingAgents: the agents at work now, from the status", () => {
   const at = (over: Partial<ChatStatus>): ChatStatus => ({ ...status("running"), ...over })

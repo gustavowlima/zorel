@@ -31,6 +31,8 @@ export type Note =
   | { readonly at: number; readonly kind: "remembered"; readonly memories: ReadonlyArray<{ readonly id: string; readonly scope: string; readonly text: string }> }
   // A failover move in the running turn; once the reply is saved, the message carries it instead.
   | { readonly at: number; readonly kind: "failover"; readonly turnId: string; readonly switch: Switch }
+  // The turn goes on after a dropped connection (spec 046) or a server restart (spec 047); session only, like handoffs.
+  | { readonly at: number; readonly kind: "continuing" | "resumed"; readonly turnId: string }
   // An agent moved to a worktree of its own (spec 016): another agent was editing the folder.
   | { readonly at: number; readonly kind: "worktree"; readonly agentId: string; readonly branch: string }
 export interface Receipt {
@@ -124,6 +126,10 @@ export function reduceChat(s: ChatState, e: ChatEvent, now: () => number = Date.
     case "failover":
       // The turn starts over on the next route: drop what the failed one wrote.
       return { ...onLive(s, e.turnId, (l) => ({ ...l, model: e.switch.toModel, text: "", steps: [] })), notes: [...s.notes, { at: now(), kind: "failover", turnId: e.turnId, switch: e.switch }] }
+    case "continuing":
+    case "resumed":
+      // A turn that is not running here (unknown or already over) gets no line.
+      return s.lives.some((l) => l.turnId === e.turnId) ? { ...s, notes: [...s.notes, { at: now(), kind: e._tag, turnId: e.turnId }] } : s
     case "worktree":
       return { ...s, notes: [...s.notes, { at: now(), kind: "worktree", agentId: e.agentId, branch: e.worktree.branch }] }
     case "turn-completed":

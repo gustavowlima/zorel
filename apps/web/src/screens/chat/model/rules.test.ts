@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { ASK_TOOL_NAME } from "@zorel/client"
 import type { Message, Step, WorkStep } from "../types"
-import { chip, continueText, continues, endingOf, askedOf, cutAtQuestions, findMessages, isAskTool, isPass, lastWords, report, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf, extraArgs, ending } from "./rules"
+import { t } from "@zorel/i18n"
+import { chip, noteText, continueText, continues, endingOf, askedOf, cutAtQuestions, findMessages, isAskTool, isPass, lastWords, report, revealStep, round, turnMarks, wantedRows, waitsOnCard, handoffsOf, commandOf, extraArgs, ending } from "./rules"
 import { handleOf, mentions, toJoin, modelName } from "./labels"
 
 const msg = (id: string, agent: string, turn: string, roundOf: string | null, at: number, ms: number, steps: string[], text = "ok"): Message =>
@@ -190,5 +191,13 @@ describe("waitsOnCard", () => {
     expect(waitsOnCard(state(0, ["t1", "t2"], ["t1"]))).toBe(false)
     expect(waitsOnCard(state(1, ["t1"], ["t1"]))).toBe(false)
     expect(waitsOnCard(state(0, [], []))).toBe(false)
+  })
+})
+
+describe("noteText: the lines for a dropped connection and a restart", () => {
+  const names = { agents: [], accounts: [], models: [] }
+  it("says the agent continues, in the app's words", () => {
+    expect(noteText({ at: 1, kind: "continuing", turnId: "t1" }, names)).toBe(t("failover.continues"))
+    expect(noteText({ at: 1, kind: "resumed", turnId: "t1" }, names)).toBe(t("failover.resumed"))
   })
 })

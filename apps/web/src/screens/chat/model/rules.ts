@@ -263,6 +263,8 @@ export const noteText = (note: Note, names: Names): string =>
     failover: () => switchText((note as Extract<Note, { kind: "failover" }>).switch, names.accounts, names.models),
     worktree: () => t("chat.ownCopy", { agent: agentName(names.agents, (note as Extract<Note, { kind: "worktree" }>).agentId), branch: (note as Extract<Note, { kind: "worktree" }>).branch }),
     handoff: () => handoffText(note as Handoff, names),
+    continuing: () => t("failover.continues"),
+    resumed: () => t("failover.resumed"),
     remembered: () => ""
   })[note.kind]()
 
