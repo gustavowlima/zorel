@@ -26,7 +26,11 @@ test("the table: every kind a file can have is either a viewer or an explicit ga
 
 test("a picture shows with its file name as alt; the object URL is released on unmount", async () => {
   const { unmount } = render(<ContentView source={source("logo.png")} />)
-  expect((await screen.findByAltText("logo.png")).getAttribute("src")).toBe("blob:x")
+  const img = await screen.findByAltText("logo.png")
+  expect(img.getAttribute("src")).toBe("blob:x")
+  // Fitted whole inside the host, with a small corner (never the pill radius that masked it).
+  expect(img.className).toContain("object-contain")
+  expect(img.className).not.toContain("rounded-control")
   unmount()
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x")
 })

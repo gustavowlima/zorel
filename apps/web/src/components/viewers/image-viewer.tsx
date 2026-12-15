@@ -10,8 +10,9 @@ export function ImageViewer({ source }: ViewerProps) {
   if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
   if (state.kind === "failed") return <Failed onRetry={reload} />
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-      <img src={state.data} alt={source.name} className="max-h-full max-w-full rounded-control-sm object-contain" />
+    // The box is the whole host area; the picture is fitted inside it (never cropped), with a small corner, not a pill.
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
+      <img src={state.data} alt={source.name} className="max-h-full max-w-full rounded-tag object-contain" />
     </div>
   )
 }

@@ -122,7 +122,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         </Banner>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 group-data-[mode=panel]/ash:relative">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
         </div>
         {comments?.panelOpen && (
