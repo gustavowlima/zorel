@@ -89,3 +89,4 @@
 2026-12-15 | Context menus follow one order (ask, edit, order+lock, link+export, delete last); the board menu was reordered | user asked
 2026-12-15 | New comment box floats where the person clicked or selected (FloatingPanel at draftAt) instead of the drawer | user asked
 2026-12-15 | Pictures placed on a board are owned by it (parentId, upload ?parent=): out of the library, follow the board's trash/delete; older pasted pictures stay as artifacts | user: items inside artifacts must not create separate artifacts
+2026-12-15 | Every context menu now follows ask/comment | edit | organize | share/export | delete last, a divider between blocks (sheet, doc, table, artifact list, folder, header); comment box textarea no longer resizes freely (auto-grows to a cap) | user asked

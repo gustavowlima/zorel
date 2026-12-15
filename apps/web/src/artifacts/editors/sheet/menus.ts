@@ -30,12 +30,14 @@ export const menus: Readonly<Record<string, (ctx: MenuCtx) => MenuEntry[]>> = {
   column: ({ readOnly }) => [
     ...ask(), SEPARATOR, ...clipboard(readOnly), SEPARATOR, ...sorting(readOnly), SEPARATOR, ...panes(readOnly), SEPARATOR,
     item("col-left", m("colLeft"), { disabled: readOnly }), item("col-right", m("colRight"), { disabled: readOnly }), item("clear", m("clear"), { disabled: readOnly }),
+    SEPARATOR,
     item("col-delete", m("colDelete"), { danger: true, disabled: readOnly })
   ],
   row: ({ readOnly }) => [
     ...ask(), SEPARATOR, ...clipboard(readOnly), SEPARATOR, ...panes(readOnly), SEPARATOR,
     item("row-above", m("rowAbove"), { disabled: readOnly }), item("row-below", m("rowBelow"), { disabled: readOnly }), item("clear", m("clear"), { disabled: readOnly }),
+    SEPARATOR,
     item("row-delete", m("rowDelete"), { danger: true, disabled: readOnly })
   ],
-  tab: ({ readOnly }) => [item("tab-rename", m("tabRename"), { disabled: readOnly }), item("tab-add", m("tabAdd"), { disabled: readOnly }), item("tab-delete", m("tabDelete"), { danger: true, disabled: readOnly })]
+  tab: ({ readOnly }) => [item("tab-rename", m("tabRename"), { disabled: readOnly }), item("tab-add", m("tabAdd"), { disabled: readOnly }), SEPARATOR, item("tab-delete", m("tabDelete"), { danger: true, disabled: readOnly })]
 }
