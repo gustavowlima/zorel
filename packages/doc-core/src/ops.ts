@@ -15,6 +15,53 @@ const sectionOf = (tree: PMNode, id: string) => {
 
 const withBlocks = (tree: PMNode, blocks: PMNode[]): PMNode => ({ ...tree, content: blocks.length ? blocks : [{ type: "paragraph" }] })
 
+type Mark = NonNullable<PMNode["marks"]>[number]
+/** The inserted nodes keep the look of the text they replace (a word changed inside a bold line stays bold). */
+const wearing = (nodes: PMNode[], marks: readonly Mark[] = []): PMNode[] =>
+  nodes.map((node) => ({ ...node, marks: [...marks.filter((mark) => !node.marks?.some((own) => own.type === mark.type)), ...(node.marks ?? [])] })).map(({ marks: all, ...node }) => (all.length ? { ...node, marks: all } : node))
+
+/**
+ * One line of Markdown as inline nodes. Wrapped in two marks that the parser leaves alone, so spaces at the ends stay and
+ * "1. a" or "# a" is text, not a list or a heading.
+ */
+function inlineOf(line: string): PMNode[] {
+  const nodes = (blocksFromMarkdown(`.${line}.`)[0]?.content ?? []).map((node) => ({ ...node }))
+  const first = nodes[0]
+  const last = nodes[nodes.length - 1]
+  if (!first?.text?.startsWith(".") || !last?.text?.endsWith(".")) return [{ type: "text", text: line }]
+  first.text = first.text.slice(1)
+  last.text = last.text!.slice(0, -1)
+  return nodes.filter((node) => node.text !== "")
+}
+
+const isCode = (block: PMNode, node: PMNode) => block.type === "codeBlock" || !!node.marks?.some((mark) => mark.type === "code")
+
+/**
+ * `block` with the `find` inside its child `index` replaced by Markdown: one line goes in the line; several become the
+ * rest of this block and new blocks after it. Code keeps the text as it was given.
+ */
+function replaceIn(block: PMNode, index: number, find: string, replace: string): PMNode[] {
+  const content = block.content!
+  const node = content[index]!
+  if (isCode(block, node)) return [{ ...block, content: content.map((each) => (each === node ? { ...node, text: node.text!.replace(find, () => replace) } : each)).filter((each) => each.text !== "") }]
+  const at = node.text!.indexOf(find)
+  const piece = (text: string): PMNode[] => (text ? [{ ...node, text }] : [])
+  const before = [...content.slice(0, index), ...piece(node.text!.slice(0, at))]
+  const after = [...piece(node.text!.slice(at + find.length)), ...content.slice(index + 1)]
+  const host = (inline: PMNode[]): PMNode => ({ ...block, content: inline })
+  if (!replace.includes("\n")) return [host([...before, ...wearing(inlineOf(replace), node.marks), ...after])]
+  const blocks = blocksFromMarkdown(replace)
+  const head = blocks[0]?.type === "paragraph" ? wearing(blocks.shift()!.content ?? [], node.marks) : []
+  const tail = blocks[blocks.length - 1]
+  if (!tail) return [host([...before, ...head, ...after])]
+  if (after.length) {
+    if (tail.type === "paragraph") blocks[blocks.length - 1] = { ...tail, content: [...(tail.content ?? []), ...after] }
+    else blocks.push({ type: "paragraph", content: after.map((each, n) => (n === 0 && each.text ? { ...each, text: each.text.trimStart() } : each)).filter((each) => each.text !== "") })
+  }
+  const start = [...before, ...head]
+  return start.length ? [host(start), ...blocks] : blocks
+}
+
 /** Replaces `find` in one text node of the scope; it must appear exactly once, so an edit never lands in the wrong place. */
 function replaceText(blocks: PMNode[], find: string, replace: string): PMNode[] {
   let hits = 0
@@ -24,11 +71,12 @@ function replaceText(blocks: PMNode[], find: string, replace: string): PMNode[] 
   }
   blocks.forEach(count)
   if (hits !== 1) throw new Error(hits === 0 ? `Text not found: "${find}". Read the document again.` : `Text appears ${hits} times; give more of the sentence or a section.`)
-  const swap = (node: PMNode): PMNode => {
-    if (node.text !== undefined) return node.text.includes(find) ? { ...node, text: node.text.replace(find, () => replace) } : node
-    return node.content ? { ...node, content: node.content.map(swap) } : node
+  const swap = (node: PMNode): PMNode[] => {
+    const index = node.content?.findIndex((child) => child.text?.includes(find)) ?? -1
+    if (index >= 0) return replaceIn(node, index, find, replace)
+    return [node.content ? { ...node, content: node.content.flatMap(swap) } : node]
   }
-  return blocks.map(swap)
+  return blocks.flatMap(swap)
 }
 
 /** A block after the section `after` (default: the end of the page, replacing a lone empty paragraph). */

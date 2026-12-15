@@ -36,6 +36,21 @@ test("replace_text needs exactly one match in scope", () => {
   expect(run({ op: "replace_text", find: "beta", replace: "x", section: "s3" })).toContain("delta x")
   expect(run({ op: "replace_text", find: "nope", replace: "x" })).toContain("not found")
 })
+test("replace_text reads its replacement as Markdown: marks in the line, new blocks after it, text as given in code", () => {
+  const on = (source: string, find: string, replace: string) => {
+    const r = applyOps(toTree(parse(source)), [{ op: "replace_text", find, replace }])
+    return r.ok ? text(r.doc) : r.error
+  }
+  expect(on("one two three", "two", "**2**")).toBe("one **2** three\n")
+  expect(on("one two three", "two ", "_2_ ")).toBe("one *2* three\n")
+  expect(on("made by Ana.\n\n# Next", "made by Ana.", "made by Ana.\n\n**Date:** today")).toBe("made by Ana.\n\n**Date:** today\n\n# Next\n")
+  expect(on("start middle end", "middle", "a\n\n- b")).toBe("start a\n\n- b\n\nend\n")
+  expect(on("- one\n- two", "one", "1\n\nmore")).toContain("- 1\n\n  more")
+  expect(on("**bold word**", "word", "text")).toBe("**bold text**\n")
+  expect(on("```\na = b\n```", "b", "**c**\nd")).toContain("a = **c**\nd")
+  expect(on("see item", "item", "1. x")).toContain("see 1. x")
+  expect(on("one two", " two", "")).toBe("one\n")
+})
 test("append adds blocks at the end and fills an empty document", () => {
   expect(run({ op: "append", markdown: "# Three" })).toEndWith("delta beta\n\n# Three\n")
   const r = applyOps(toTree(parse("")), [{ op: "append", markdown: "hello" }])
