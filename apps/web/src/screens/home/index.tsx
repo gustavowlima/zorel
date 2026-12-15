@@ -53,7 +53,9 @@ export default function Home() {
   const agentParam = params.get("agent")
   const asked = params.get("project")
   const project = shell.projects.find((p) => p.id === asked) ? asked : null
-  const [chosen, setChosen] = useState<string | null>(agentParam)
+  const { home } = usePrefs()
+  const preferred = shell.agents.some((a) => a.id === home.agent) ? home.agent : null
+  const [chosen, setChosen] = useState<string | null>(agentParam ?? preferred)
   const [picked, setPicked] = useState<ModelChoice | null>(null)
   const [busy, setBusy] = useState(false)
   const box = useRef<MessageBoxHandle>(null)
@@ -70,10 +72,18 @@ export default function Home() {
 
   // Another place or another asked agent: a fresh scope.
   useEffect(() => {
-    setChosen(agentParam)
+    setChosen(agentParam ?? preferred)
     setPicked(null)
     draftChat.current = undefined
-  }, [project, agentParam])
+  }, [project, agentParam, preferred])
+
+  // The person's usual project opens once, when Home is reached bare; choosing "No project" afterwards stays.
+  const startedIn = useRef(false)
+  useEffect(() => {
+    if (startedIn.current || !shell.loaded) return
+    startedIn.current = true
+    if (params.size === 0 && shell.projects.some((p) => p.id === home.project)) setParams({ project: home.project }, { replace: true })
+  }, [shell.loaded, shell.projects, home.project, params, setParams])
 
   // The person is here: now, and on each focus.
   useEffect(() => {
@@ -167,7 +177,6 @@ export default function Home() {
   }
 
   const greeting = prefsGreeting(new Date())
-  const { home } = usePrefs()
   const [customizing, setCustomizing] = useState(false)
   const ideas = ideasFor(shell.agents, shell.chats, home.shortcuts)
   // With nothing else to show the start block stays, whatever was hidden: an empty Home is no Home.

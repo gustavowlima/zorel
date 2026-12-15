@@ -71,3 +71,4 @@
 2026-12-15 | Hive removed from Home (calm variant deleted) | the user did not like the background there
 2026-12-15 | Home gains Resume row, per-agent idea chips, next-routine in the summary | make the screen useful from what already exists; customization deferred
 2026-12-15 | Home customizable: block order/visibility and own shortcuts in prefs.home | user asked for a personal Home
+2026-12-15 | Customize gains default project and agent for new chats | user asked; default model left out
