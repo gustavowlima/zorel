@@ -6,6 +6,7 @@ import Collaboration from "@tiptap/extension-collaboration"
 import CollaborationCaret from "@tiptap/extension-collaboration-caret"
 import { TextSelection } from "@tiptap/pm/state"
 import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react"
+import { insertPictures, pictureFiles } from "./paste-image"
 import { clipboardTextParser, clipboardTextSerializer, createExtensions, fieldOf, headingsOfPage, type PMNode, readPages, type Ref, targetExists } from "@zorel/doc-core"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useCommentsHost } from "../../comments/use-comments"
@@ -146,6 +147,21 @@ export function DocEditor(props: EditorProps) {
         clipboardTextParser,
         clipboardTextSerializer,
         // Escape over a selection closes the floating bar: the caret goes to the selection's end, focus stays in the text.
+        // A picture on the clipboard or dropped in: it becomes an image owned by this document.
+        handlePaste: (view, event) => {
+          const pictures = pictureFiles(event.clipboardData)
+          if (pictures.length === 0 || !propsRef.current.artifact) return false
+          event.preventDefault()
+          void insertPictures(view, pictures, propsRef.current.artifact.id)
+          return true
+        },
+        handleDrop: (view, event) => {
+          const pictures = pictureFiles(event.dataTransfer)
+          if (pictures.length === 0 || !propsRef.current.artifact) return false
+          event.preventDefault()
+          void insertPictures(view, pictures, propsRef.current.artifact.id, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
+          return true
+        },
         handleKeyDown: (view, event) => {
           if (event.key !== "Escape" || view.state.selection.empty) return false
           view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.selection.to)))
