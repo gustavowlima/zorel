@@ -8,6 +8,7 @@ import type { EditorProps, LiveRoom } from "../../shell/types"
 import { BoardToolbar, BoardZoom } from "./board-toolbar"
 import { BoardMinimap } from "./minimap"
 import { PinPreview } from "./pin-preview"
+import { FindPlace } from "../../shared/find/find-slot"
 import { FindBar, useFindShortcut } from "../../shared/find/find-bar"
 import { findAll, stepIndex } from "../../shared/find/match"
 import { useWho } from "../../shell/use-who"
@@ -162,7 +163,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && <SelectionControls controller={controller} ui={ui} />}
         {controller && <BoardZoom ui={ui} controller={controller} />}
         {find.open && (
-          <div className="find-slot">
+          <FindPlace>
             <FindBar
               query={find.query}
               onQuery={(query) => change({ query, at: 0 })}
@@ -173,7 +174,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
               onStep={(by) => { const at = stepIndex(find.at, found.length, by); setFind((f) => ({ ...f, at })); reveal(at) }}
               onClose={() => { setFind((f) => ({ ...f, open: false })); host.current?.focus() }}
             />
-          </div>
+          </FindPlace>
         )}
         {controller && <BoardMinimap ui={ui} controller={controller} />}
         {hoverPin && hovered && <PinPreview thread={hovered} at={hoverPin.at} find={who.find} />}

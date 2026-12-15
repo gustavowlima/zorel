@@ -8,6 +8,7 @@ import { useAskAgent } from "../../shared/use-ask-agent"
 import type { EditorProps } from "../../shell/types"
 import { ACTIONS } from "./actions"
 import { SheetDock } from "./dock/sheet-dock"
+import { FindPlace } from "../../shared/find/find-slot"
 import { FindBar, FindOnlyDock, useFindShortcut } from "../../shared/find/find-bar"
 import { FormulaBar } from "./formula-bar"
 import { useSheetFind } from "./use-sheet-find"
@@ -62,9 +63,9 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
       {sheet.error && <ErrorStrip onDismiss={sheet.clearError}>{sheet.error}</ErrorStrip>}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {find.open && (
-          <div className="find-slot">
+          <FindPlace>
             <FindBar query={find.query} onQuery={find.setQuery} matchCase={find.matchCase} onMatchCase={find.setMatchCase} total={find.total} at={find.at} onStep={find.step} onClose={find.close} replace={readOnly ? undefined : { onOne: find.replaceOne, onAll: find.replaceEvery }} />
-          </div>
+          </FindPlace>
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
         {readOnly ? <FindOnlyDock onPress={find.show} /> : <SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} />}

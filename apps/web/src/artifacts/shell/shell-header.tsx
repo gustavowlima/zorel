@@ -13,6 +13,8 @@ import { m as cm } from "../comments/messages"
 import { m } from "./messages"
 
 interface Props {
+  /** Receives the element the editor's find bar is drawn in (before the actions). */
+  findRef?: (el: HTMLElement | null) => void
   artifact: ArtifactMeta
   mode: "page" | "panel"
   participants: readonly Participant[]
@@ -31,7 +33,7 @@ interface Props {
   onMenu: (id: string) => void
 }
 
-export function ShellHeader({ artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
+export function ShellHeader({ findRef, artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const canShare = artifact.access === "edit"
   const pagesOpen = usePagesOpen()
   // A document's pages sidebar (on the right of the editor) is toggled from the header's right side.
@@ -48,6 +50,7 @@ export function ShellHeader({ artifact, mode, participants, onExpand, onClose, o
   )
   const actions = (
     <>
+      <span ref={findRef} className="flex items-center empty:hidden" />
       {participants.length > 0 && (
         <button
           type="button"
