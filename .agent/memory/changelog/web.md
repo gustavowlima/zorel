@@ -88,3 +88,4 @@
 2026-12-15 | Board minimap bottom left (click/drag moves the view); centerOn on the controller | user asked
 2026-12-15 | Context menus follow one order (ask, edit, order+lock, link+export, delete last); the board menu was reordered | user asked
 2026-12-15 | New comment box floats where the person clicked or selected (FloatingPanel at draftAt) instead of the drawer | user asked
+2026-12-15 | Pictures placed on a board are owned by it (parentId, upload ?parent=): out of the library, follow the board's trash/delete; older pasted pictures stay as artifacts | user: items inside artifacts must not create separate artifacts

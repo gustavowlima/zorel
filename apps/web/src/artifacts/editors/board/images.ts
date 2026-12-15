@@ -76,12 +76,12 @@ export const fitSize = (w: number, h: number, max = 480): { w: number; h: number
   return { w: Math.round(w * k), h: Math.round(h * k) }
 }
 
-/** Uploads `file` as an image artifact (like any artifact upload: the shell sends it) and reads its own size. */
-export async function uploadImage(file: File): Promise<{ id: string; w: number; h: number }> {
+/** Uploads `file` as an image artifact owned by the board (when given: kept out of the library) and reads its own size. */
+export async function uploadImage(file: File, boardId?: string): Promise<{ id: string; w: number; h: number }> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const [meta, size] = await Promise.all([
     platform.call<ArtifactMeta>("engine_upload", bytes, {
-      headers: { "x-upload-path": artifactUploadPath({ title: file.name }), "x-file-name": encodeURIComponent(file.name || "image"), "x-file-type": file.type }
+      headers: { "x-upload-path": artifactUploadPath({ title: file.name, ...(boardId && { parent: boardId }) }), "x-file-name": encodeURIComponent(file.name || "image"), "x-file-type": file.type }
     }),
     createImageBitmap(file).then((b) => { const s = { w: b.width, h: b.height }; b.close?.(); return s }, () => ({ w: 0, h: 0 }))
   ])

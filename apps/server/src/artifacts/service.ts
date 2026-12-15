@@ -73,6 +73,8 @@ export interface Upload {
   readonly chatId?: string
   readonly projectId?: string
   readonly folderId?: string
+  /** The board that owns this picture: it is kept out of the library and follows the board (trash, delete, access). */
+  readonly parentId?: string
 }
 
 export interface ArtifactWriterShape {

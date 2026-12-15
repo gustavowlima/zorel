@@ -208,9 +208,11 @@ export const buildArtifactService = (d: Deps) => {
       })
     )
 
+  /** The kinds that own artifacts: a document's inline tables, a board's pictures. */
+  const OWNERS: ReadonlySet<string> = new Set(["document", "board"])
   // A document's inline tables follow it into the trash and back, and go when it is deleted for good.
   const patchChildren = (row: ArtifactRow, set: { trashedAt: number | null }) =>
-    row.kind === "document" ? Effect.flatMap(d.store.artifactChildren(row.id), (kids) => Effect.forEach(kids, (k) => d.store.patchArtifact(k.id, set), { discard: true })) : Effect.void
+    OWNERS.has(row.kind) ? Effect.flatMap(d.store.artifactChildren(row.id), (kids) => Effect.forEach(kids, (k) => d.store.patchArtifact(k.id, set), { discard: true })) : Effect.void
 
   const writer: ArtifactWriterShape = {
     create: (who, input) =>
@@ -287,7 +289,7 @@ export const buildArtifactService = (d: Deps) => {
       Effect.gen(function* () {
         const { row } = yield* edit(who, id)
         if (row.source === "own") for (const v of yield* d.store.artifactVersions(id)) yield* Effect.ignore(d.blobs.of(v.storage).delete(v.blobKey)) // an orphan object only wastes disk
-        if (row.kind === "document") for (const kid of yield* d.store.artifactChildren(id)) yield* Effect.ignore(writer.remove(who, kid.id))
+        if (OWNERS.has(row.kind)) for (const kid of yield* d.store.artifactChildren(id)) yield* Effect.ignore(writer.remove(who, kid.id))
         yield* d.store.deleteArtifact(id)
         yield* changed(id, row.currentVersion)
       }),
@@ -295,7 +297,11 @@ export const buildArtifactService = (d: Deps) => {
       Effect.gen(function* () {
         yield* placeable(who, input.chatId, input.projectId, input.folderId)
         const name = input.name.trim().slice(0, 200) || "file"
-        const row = newRow(who, { kind: artifactKindOf(name, input.contentType), title: (input.title?.trim() || name).slice(0, 200), chatId: input.chatId, projectId: input.projectId, folderId: input.folderId })
+        // A picture placed on a board belongs to it (hidden from the library, follows the board); only a board the caller edits can own one.
+        const parent = input.parentId === undefined ? undefined : (yield* edit(who, input.parentId)).row
+        if (parent && (parent.kind !== "board" || parent.trashedAt !== null)) return yield* gone
+        const base = { kind: artifactKindOf(name, input.contentType), title: (input.title?.trim() || name).slice(0, 200) }
+        const row = newRow(who, parent ? { ...base, parentId: parent.id, chatId: parent.chatId ?? undefined, projectId: parent.projectId ?? undefined } : { ...base, chatId: input.chatId, projectId: input.projectId, folderId: input.folderId })
         yield* d.store.insertArtifact(row)
         // No row without its object: a refused or failed upload takes the row back.
         yield* addVersion(row, { bytes: noBytes, body: input.body, contentType: input.contentType, author: authorOf(who), ...(input.declaredSize !== undefined && { declaredSize: input.declaredSize }) }).pipe(
