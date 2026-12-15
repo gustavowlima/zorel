@@ -7,6 +7,8 @@ import type { Point } from "@zorel/board-core"
 import type { EditorProps, LiveRoom } from "../../shell/types"
 import { BoardToolbar, BoardZoom } from "./board-toolbar"
 import { BoardMinimap } from "./minimap"
+import { PinPreview } from "./pin-preview"
+import { useWho } from "../../shell/use-who"
 import { CanvasRenderer } from "./canvas-renderer"
 import { useCommentsHost } from "../../comments/use-comments"
 import { registerLiveBoard } from "../../shared/live-boards"
@@ -48,6 +50,9 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
   const host$ = useRef(comments)
   host$.current = comments
   const canComment = !!comments?.canComment && comments.canAnchor
+  const who = useWho()
+  // The pin under the pointer, with the pointer's place on the screen: its thread is previewed beside it.
+  const [hoverPin, setHoverPin] = useState<{ id: string; at: { x: number; y: number } } | null>(null)
 
   useEffect(() => {
     const el = host.current
@@ -82,6 +87,23 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
     host$.current?.register(boardHandle(c, () => el.focus()))
     return () => { host$.current?.register(null); unregister(); resized.disconnect(); detach(); c.destroy(); renderer.destroy(); setController(null); latest.current.onSelection(null) }
   }, [room, readOnly, canComment])
+
+  useEffect(() => {
+    const el = host.current
+    if (!el || !controller) return
+    const move = (e: PointerEvent) => {
+      if (e.buttons) return setHoverPin(null)
+      const r = el.getBoundingClientRect()
+      const pin = controller.pinAt(controller.world({ x: e.clientX - r.left, y: e.clientY - r.top }))
+      setHoverPin((was) => (pin ? (was?.id === pin.id ? was : { id: pin.id, at: { x: e.clientX, y: e.clientY } }) : was ? null : was))
+    }
+    const clear = () => setHoverPin(null)
+    el.addEventListener("pointermove", move)
+    el.addEventListener("pointerleave", clear)
+    el.addEventListener("pointerdown", clear)
+    return () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerleave", clear); el.removeEventListener("pointerdown", clear) }
+  }, [controller])
+  const hovered = hoverPin ? comments?.snapshot.all.find((t) => t.id === hoverPin.id) : undefined
 
   // The pins follow the panel: the threads (the filter decides whether resolved ones show), the open thread, and the comment being written.
   const snapshot = comments?.snapshot
@@ -122,6 +144,7 @@ export function BoardCanvas({ artifact, room, readOnly, notice, onSelection, onM
         {controller && <SelectionControls controller={controller} ui={ui} />}
         {controller && <BoardZoom ui={ui} controller={controller} />}
         {controller && <BoardMinimap ui={ui} controller={controller} />}
+        {hoverPin && hovered && <PinPreview thread={hovered} at={hoverPin.at} find={who.find} />}
         <input ref={picker} type="file" accept="image/*" multiple hidden aria-label={m("insertImage")} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (controller && files.length) void controller.addImages(files, pickAt.current ?? undefined) }} />
         {controller && embedPicking && <EmbedPicker isOpen exclude={artifact.id} onClose={() => setEmbedPicking(false)} onPick={(ref) => { setEmbedPicking(false); controller.addEmbed(ref, embedAt.current ?? undefined) }} />}
         {controller && drop && (
