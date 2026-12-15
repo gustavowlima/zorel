@@ -9,7 +9,7 @@ import { DETAIL_ZOOM } from "./viewport"
 /** Text per element type: the size an `auto` text starts at (and shrinks from until it fits), the padding and whether it hangs from the top of the box. */
 interface TextSpec { max: number; min: number; pad: number; top: boolean }
 const TEXT_SPEC: Readonly<Record<BoardElement["type"], TextSpec>> = {
-  note: { max: 18, min: 11, pad: 14, top: true },
+  note: { max: 16, min: 11, pad: 14, top: true },
   text: { max: 16, min: 16, pad: 6, top: true },
   rect: { max: 15, min: 11, pad: 10, top: false },
   ellipse: { max: 15, min: 11, pad: 6, top: false },

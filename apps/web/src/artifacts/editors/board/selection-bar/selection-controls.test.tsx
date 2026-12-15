@@ -44,7 +44,7 @@ test("the size control shows the size, takes a typed number (clamped) and preset
 
 test("a size token shows its px, auto shows Auto; free text has no Auto row", () => {
   const { unmount } = render(<SelectionControls controller={fake([el("note", { style: { color: "yellow", fontSize: "l" } })])} ui={ui()} />)
-  expect(screen.getByRole("button", { name: /text size|tamanho do texto/i }).textContent).toContain("28")
+  expect(screen.getByRole("button", { name: /text size|tamanho do texto/i }).textContent).toContain("26")
   unmount()
   render(<SelectionControls controller={fake([el("text")])} ui={ui()} />)
   fireEvent.click(screen.getByRole("button", { name: /text size|tamanho do texto/i }))
