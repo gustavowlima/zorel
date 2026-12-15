@@ -25,6 +25,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
   const form = FORMS[kind]
   const [values, setValues] = useState(() => initial(kind))
   const [problem, setProblem] = useState<Problem>()
+  const [refused, setRefused] = useState(0) // counts refusals, so a repeated one shakes its field again
   const [busy, setBusy] = useState(false)
   const [shown, setShown] = useState(false) // the password in the clear
   const needsLink = kind === "join" && !values.code // a sign-up opens from its invitation link
@@ -42,16 +43,21 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     if (problem?.field) document.getElementById(`auth-${problem.field}`)?.focus()
   }, [problem])
 
+  const refuse = (p: Problem) => {
+    setProblem(p)
+    setRefused((n) => n + 1)
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     const empty = form.fields.find((f) => f.required && !values[f.name]?.trim())
-    if (empty) return setProblem({ field: empty.name, text: t("auth.ui.empty", { field: t(empty.label) }) })
+    if (empty) return refuse({ field: empty.name, text: t("auth.ui.empty", { field: t(empty.label) }) })
     setBusy(true)
     setProblem(undefined)
     const result = await send(kind, values)
     if (result.ok) return location.assign(kind === "reset" ? "/login" : "/")
     setBusy(false)
-    setProblem({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
+    refuse({ field: FIELD_OF[result.error], text: t(ERROR_TEXT[result.error], { min: MIN_PASSWORD, max: 128 }) })
   }
 
   const hintOf = (f: FieldSpec) => {
@@ -89,6 +95,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                       onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
                       description={problem?.field === f.name ? undefined : hintOf(f)}
                       error={problem?.field === f.name ? problem.text : undefined}
+                      shake={problem?.field === f.name ? refused : undefined}
                       inputClassName={secret ? "pr-20" : undefined}
                     />
                     {secret && (
