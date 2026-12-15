@@ -2,7 +2,7 @@
 // and a card opens its artifact in its own route; "Abrir ao lado" (menu, or Cmd/Ctrl-click) opens the side panel instead, whose
 // expand takes it to the route. The data is `useArtifacts`.
 import { locale, t } from "@zorel/i18n"
-import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, FilterChip, Menu, SearchField, ScrollRow, Segmented, Banner, IconButton } from "@zorel/ui"
+import { Button, CenterSpinner, ConfirmDialog, ContextMenu, EmptyState, Menu, SearchField, Segmented, Banner, IconButton } from "@zorel/ui"
 import { Filter, Grid2x2, List, Lock, Plus, Share, SortAsc, Trash } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -28,10 +28,9 @@ import { useFolders } from "./use-folders"
 import { recall, remember } from "./list-memory"
 import { usePlaces } from "./use-places"
 import { m } from "./messages"
-import { CHIPS, OWNERS, SORTS, chipCounts, entriesOf, filterEntries, sortEntries, type Chip, type OwnerFilter, type Sort } from "./rules"
+import { CHIPS, OWNERS, SORTS, entriesOf, filterEntries, sortEntries, type Chip, type OwnerFilter, type Sort } from "./rules"
 import { uploadArtifact } from "./upload"
 import { useArtifacts, useDebounced } from "./use-artifacts"
-import { CHIP_ICON } from "./kind-icons"
 
 // A tool that is on (a sort or filter in effect, the trash view): the accent tint.
 const ACTIVE_TOOL = "data-[active]:bg-accent-soft data-[active]:text-accent"
@@ -141,43 +140,37 @@ export function ArtifactsHome() {
     onMenu: (f, x, y) => showMenu({ x, y, label: shell("menuFolder"), entries: folderMenu(f), on: (id) => folderActions[id]?.(f) })
   })
 
-  // A library with nothing in it and nothing asked for: the toolbar and the type chips would only list zeros, so they wait.
-  const untouched = q.trim() === "" && chip === null && owner === "all" && !owned && !trashed
-  const bare = state.kind === "ready" && untouched && !current && entriesOf(state.data, folderEntries).length === 0
-  const newMenuNode = (variant: "primary" | "secondary") => (
-    <Menu trigger={<Button variant={variant} size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" items={dropdownItems(newMenu(), menuIcon).map((item) => ({ ...item, kindId: NEW_KIND[item.id] }))} onAction={newAction} />
-  )
-
   return (
     <>
       <TopBar title={t("nav.artifacts")} crumbs={path && <Crumbs>{crumbsOf(path)}</Crumbs>}>
-        {!bare && (
-          <>
-            <SearchField label={m("searchLabel")} value={q} onChange={setQ} size="sm" />
-            <Menu
-              trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
-              items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
-              lead="check"
-              onAction={(id) => setSort(id as Sort)}
-            />
-            <Menu
-              trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={owner !== "all" || owned || undefined} />}
-              items={[...OWNERS.map((id) => ({ id: `owner:${id}`, label: m(OWNER_LABEL[id]), checked: owner === id })), { id: "owned", label: m("ownedTables"), checked: owned }]}
-              lead="check"
-              onAction={(id) => (id === "owned" ? setOwned(!owned) : setOwner(id.slice("owner:".length) as OwnerFilter))}
-            />
-            <Segmented
-              label={m("view")}
-              value={mode}
-              onChange={(id) => { setMode(id as ViewMode); write(VIEW_KEY, id) }}
-              iconOnly
-              options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
-            />
-          </>
-        )}
-        {bare && <IconButton iconSize={20} icon={Trash} label={m("trash")} onPress={() => setTrashed(true)} />}
+        <SearchField label={m("searchLabel")} value={q} onChange={setQ} size="sm" />
+        <Menu
+          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={SortAsc} label={`${m("sort")}: ${m(SORT_LABEL[sort])}`} data-active={sort !== "updated" || undefined} />}
+          items={SORTS.map((id) => ({ id, label: m(SORT_LABEL[id]), checked: sort === id }))}
+          lead="check"
+          onAction={(id) => setSort(id as Sort)}
+        />
+        <Menu
+          trigger={<IconButton iconSize={20} className={ACTIVE_TOOL} icon={Filter} label={m("filters")} data-active={chip !== null || owner !== "all" || owned || undefined} />}
+          items={[
+            { id: "type:all", label: m("all"), checked: chip === null },
+            ...CHIPS.map((each) => ({ id: `type:${each}`, label: CHIP_LABEL[each](), checked: chip === each })),
+            ...OWNERS.map((id) => ({ id: `owner:${id}`, label: m(OWNER_LABEL[id]), checked: owner === id })),
+            { id: "owned", label: m("ownedTables"), checked: owned }
+          ]}
+          lead="check"
+          onAction={(id) => (id === "owned" ? setOwned(!owned) : id.startsWith("type:") ? setChip(id === "type:all" ? null : (id.slice("type:".length) as Chip)) : setOwner(id.slice("owner:".length) as OwnerFilter))}
+        />
+        <Segmented
+          label={m("view")}
+          value={mode}
+          onChange={(id) => { setMode(id as ViewMode); write(VIEW_KEY, id) }}
+          iconOnly
+          options={[{ id: "grid", label: m("viewGrid"), icon: Grid2x2 }, { id: "list", label: m("viewList"), icon: List }]}
+        />
+        <IconButton iconSize={20} className={ACTIVE_TOOL} icon={Trash} label={m("trash")} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)} />
         {current?.canManage && <IconButton iconSize={20} icon={Share} label={shell("share")} onPress={() => ask({ kind: "share", folder: current })} />}
-        {!bare && newMenuNode("primary")}
+        <Menu trigger={<Button variant="primary" size="sm"><Plus size={16} aria-hidden />{m("new")}</Button>} lead="icon" items={dropdownItems(newMenu(), menuIcon).map((item) => ({ ...item, kindId: NEW_KIND[item.id] }))} onAction={newAction} />
       </TopBar>
       <input ref={picker} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(event) => {
         const files = [...(event.target.files ?? [])]
@@ -196,22 +189,6 @@ export function ArtifactsHome() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={(e) => { if (hasFiles(e.nativeEvent)) { e.preventDefault(); setDragging(false); upload([...e.dataTransfer.files]) } }}
         >
-          {!bare && (
-            <div className="flex min-w-0 flex-none items-center gap-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-1">
-              <ScrollRow labels={{ back: m("scrollBack"), forward: m("scrollForward") }}>
-                {/* biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filter chips. */}
-                <div className="flex flex-none flex-nowrap items-center gap-2" role="group" aria-label={m("types")}>
-                  <FilterChip label={m("all")} selected={chip === null && !trashed && !owned} onPress={() => { setChip(null); setTrashed(false); setOwned(false) }} />
-                  {CHIPS.map((each) => (
-                    <FilterChip key={each} icon={CHIP_ICON[each]} label={CHIP_LABEL[each]()} count={state.kind === "ready" ? chipCounts(entriesOf(state.data, folderEntries), owner)[each] || undefined : undefined} selected={chip === each} onPress={() => setChip(chip === each ? null : each)} />
-                  ))}
-                </div>
-              </ScrollRow>
-              <div className="flex flex-none items-center gap-1 border-l border-border pl-3">
-                <Button variant="ghost" size="sm" className={ACTIVE_TOOL} aria-pressed={trashed} data-active={trashed || undefined} onPress={() => setTrashed(!trashed)}><Trash size={16} aria-hidden />{m("trash")}</Button>
-              </div>
-            </div>
-          )}
           {problem && <Banner tone="warning" action={t("common.close")} onAction={() => setProblem(undefined)}>{problem}</Banner>}
           {missing && <EmptyState scene="artifacts" title={m("folderMissing")} hint={m("folderMissingHint")} action={<Button variant="secondary" size="sm" onPress={() => openFolder(null)}>{m("backToRoot")}</Button>} />}
           {!missing && folders.state.kind === "failed" && <Failed onRetry={folders.reload} detail={folders.state.message} />}
@@ -269,7 +246,7 @@ export function ArtifactsHome() {
           className="my-auto"
           title={title}
           hint={hint}
-          action={first && <div className="flex items-center gap-2">{newMenuNode("secondary")}<Button variant="ghost" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button></div>}
+          action={searching ? <Button variant="secondary" size="sm" onPress={() => { setQ(""); setChip(null); setOwner("all"); setOwned(false) }}>{m("clearFilters")}</Button> : first && <Button variant="secondary" size="sm" onPress={() => picker.current?.click()}>{m("upload")}</Button>}
         />
       )
     }
