@@ -96,3 +96,4 @@
 2026-12-07 | board elbow connectors: pill on every segment stores a manual route `via` (optional, JSON v1 + Yjs); label defaults to the longest segment; pill no longer writes `bend` | owner request (flowchart connector editing)
 2026-12-07 | folders are a type in the one mixed listing, same CardFrame/RowFrame as artifacts, list rows show plain kind icon only, folder list gains count+shared, no previews | owner feedback: same size, same structure, no previews
 2026-12-07 | sheet column filter rebuilt from kit menu parts (no FilterRow); embed picker rows lose the focus ring | owner: filter popover outside the UI kit standard
+2026-12-15 | timing assertions moved to *.perf.test.ts files in a separate on-demand lane (`bun run test:perf`); default bun/vitest lanes exclude them | wall-clock ceilings failed the full gates under load; default runs must be deterministic

@@ -178,15 +178,7 @@ describe("randomised layouts (property)", () => {
   })
 })
 
-describe("performance and cache", () => {
-  test("500 connectors route well under a frame budget", () => {
-    const els = [box("s", A), box("t", { x: 400, y: 300, w: 100, h: 60 })]
-    const shapes = byId({ background: "default", elements: els })
-    const arr = arrow({ shape: "s", side: "auto" }, { shape: "t", side: "auto" })
-    const t0 = performance.now()
-    for (let i = 0; i < 500; i++) routeArrow(arr, shapes)
-    expect(performance.now() - t0).toBeLessThan(40)
-  })
+describe("cache", () => {
   test("the cache returns the same route until an input changes", () => {
     const els = [box("s", A), box("t", { x: 400, y: 300, w: 100, h: 60 })]
     const arr = arrow({ shape: "s", side: "auto" }, { shape: "t", side: "auto" })
