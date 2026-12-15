@@ -3,7 +3,8 @@
 // thread points is the kind's `ANCHOR_UI` entry.
 import type { ArtifactShare, Thread } from "@zorel/client"
 import { filterThreads, orderThreads, type ThreadOrder } from "@zorel/comment-core"
-import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, Segmented } from "@zorel/ui"
+import { SortAsc } from "@zorel/icons"
+import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, IconButton, Menu, Segmented } from "@zorel/ui"
 import { useEffect, useMemo, useState } from "react"
 import type { Who } from "../shell/use-who"
 import { anchorUi } from "./anchor-ui"
@@ -93,12 +94,14 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
           ]}
         />
         {ui && (
-          <Segmented
-            label={m("order")}
-            value={order === "position" ? "position" : "recent"}
-            onChange={(id) => setOrder(id as ThreadOrder)}
-            options={[{ id: "recent", label: m("orderTime") }, { id: "position", label: m("orderPosition") }]}
-          />
+          <span className="ml-auto">
+            <Menu
+              trigger={<IconButton icon={SortAsc} label={`${m("order")}: ${order === "position" ? m("orderPosition") : m("orderTime")}`} />}
+              items={[{ id: "recent", label: m("orderTime"), checked: order !== "position" }, { id: "position", label: m("orderPosition"), checked: order === "position" }]}
+              lead="check"
+              onAction={(id) => setOrder(id as ThreadOrder)}
+            />
+          </span>
         )}
       </div>
       {host.draft && host.canComment && (
