@@ -23,6 +23,7 @@ import { Runtime } from "../../runtime.ts"
 import { Secrets } from "../../secrets.ts"
 import { Tools } from "../../tools.ts"
 import { Workspace } from "../../workspace.ts"
+import { serverReady } from "../../server-ready.ts"
 
 const port = await freePort()
 const base = `http://localhost:${port}`
@@ -38,8 +39,7 @@ beforeAll(async () => {
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
-  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/artifacts`, { headers: { [SESSION_HEADER]: SESSION } }).catch(() => null)); i++) await Bun.sleep(20)
-  if (failed) throw new Error(failed)
+  await serverReady(base, { paths: ["/api/artifacts", "POST /api/artifacts/upload"], headers: { [SESSION_HEADER]: SESSION }, failed: () => failed })
 }, 20_000)
 afterAll(async () => {
   await stop()

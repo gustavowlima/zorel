@@ -34,6 +34,7 @@ import { Tools } from "./tools.ts"
 import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
 import { DRAFT_INTRO } from "./agent-draft.ts"
+import { serverReady } from "./server-ready.ts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -158,9 +159,8 @@ beforeAll(async () => {
       })
     )))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => void mcp.stop(true))
-  // waits for the server (up to 15 s: a cold CI runner is slow)
-  for (let i = 0; i < 750 && !failed && !(await fetch(`${base}/api/models`).catch(() => null)); i++) await Bun.sleep(20)
-  if (failed) throw new Error(`the test server didn't start:\n${failed}`)
+  // waits for the server (up to 15 s: a cold CI runner is slow) and for its routes, not only the listener
+  await serverReady(base, { paths: ["/api/models"], failed: () => (failed ? `the test server didn't start:\n${failed}` : "") })
   // Every chat needs an agent (spec 015): the tests that don't care who answers use this global one.
   PLAIN = (await api((c) => c.agents.create({ payload: { name: "Tester", instructions: "", model: "claude-cli/sonnet" } }))).id
 }, 20_000)

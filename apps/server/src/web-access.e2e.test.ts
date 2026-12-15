@@ -26,6 +26,7 @@ import { serverModeFrom } from "./server-mode.ts"
 import { serverRoutes } from "./server-routes.ts"
 import { Tools } from "./tools.ts"
 import { Workspace } from "./workspace.ts"
+import { serverReady } from "./server-ready.ts"
 
 setDefaultTimeout(60_000) // each sign-in is a real scrypt hash
 const free = () => {
@@ -65,17 +66,8 @@ beforeAll(async () => {
   let failed = ""
   const fiber = Effect.runFork(Layer.launch(server).pipe(Effect.tapCause((c) => Effect.sync(() => (failed = Cause.pretty(c))))))
   stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined)
-  for (let i = 0; i < 500 && !failed && !(await fetch(`${base}/api/server`).catch(() => null)); i++) await Bun.sleep(20)
-  if (failed) throw new Error(failed)
-  // The listener answers before the store has applied its migrations: wait for the last table the tests read.
-  for (let i = 0; i < 500 && !failed; i++) {
-    try {
-      a.db.query("SELECT 1 FROM approvals LIMIT 1").get()
-      break
-    } catch {
-      await Bun.sleep(20)
-    }
-  }
+  // Routes register after the listener answers and the store migrates after that: wait for both (server-ready.ts). `approvals` is the last table the tests read.
+  await serverReady(base, { paths: ["/api/server"], migrated: () => a.db.query("SELECT 1 FROM approvals LIMIT 1").get(), failed: () => failed })
 }, 20_000)
 afterAll(() => stop())
 

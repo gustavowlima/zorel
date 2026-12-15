@@ -48,10 +48,15 @@ test("the creator and an admin make links; someone who only sees the artifact is
 })
 
 test("only the hash is kept, so a link made now opens, and expiry, revocation and the global switch close it", async () => {
-  const made = await run(links.create(ana, id, { expiresAt: Date.now() + 80 }))
+  const made = await run(links.create(ana, id, { expiresAt: Date.now() + 60_000 }))
   expect((await run(links.open(made.token, undefined))).opened.size).toBe(2)
-  await Bun.sleep(100)
-  expect((await Effect.runPromise(Effect.flip(links.open(made.token, undefined)))).why).toBe("gone")
+  const real = Date.now
+  Date.now = () => real() + 120_000 // the clock moves past the expiry; no real wait, so a loaded machine can't open it too late
+  try {
+    expect((await Effect.runPromise(Effect.flip(links.open(made.token, undefined)))).why).toBe("gone")
+  } finally {
+    Date.now = real
+  }
 
   const fresh = await run(links.create(ana, id, {}))
   on = false
