@@ -160,7 +160,7 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
           </Presence>
         )}
         <Presence show={history}>{history && <VersionDrawer artifact={artifact} versions={list} selected={viewing} whoOf={who.find} onSelect={setViewing} onClose={closeHistory} onDone={() => setViewing(null)} />}</Presence>
-        {chat && chatPanel({ artifact, selection, close: () => setChat(false), clearSelection: () => setSelection(null) })}
+        <Presence show={chat}>{chat && chatPanel({ artifact, selection, close: () => setChat(false), clearSelection: () => setSelection(null) })}</Presence>
       </div>
       {sharing && <ShareDialog artifact={artifact} onClose={() => setSharing(false)} />}
       {exporting && <ExportDialog artifact={artifact} onClose={() => setExporting(false)} />}
