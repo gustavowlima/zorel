@@ -116,3 +116,14 @@ test("links-enabled is readable by any signed-in person and follows the admin sw
   expect(await (await api("/api/artifacts/links-enabled")).json()).toEqual({ enabled: false })
   expect((await fetch(`${base}/api/artifacts/links-enabled`)).status).toBeGreaterThanOrEqual(400) // no session
 })
+
+test("wrong passwords are counted per link: past the limit even the right one waits (finding 4)", async () => {
+  await api("/api/artifact-storage/public-links", json("PUT", { enabled: true }))
+  const id = await upload("locked")
+  const { token } = (await (await api(`/api/artifacts/${id}/links`, json("POST", { password: "hunter22" }))).json()) as { token: string }
+  const url = `${base}/api/public/artifacts/${token}`
+  const guess = (password: string) => fetch(url, { headers: { "x-zorel-link-password": password } }).then((r) => r.status)
+  for (let i = 0; i < 10; i++) expect(await guess(`wrong-${i}`)).toBe(401)
+  expect(await guess("hunter22")).toBe(429)
+  expect(await guess("wrong-again")).toBe(429)
+})

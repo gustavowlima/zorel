@@ -207,9 +207,15 @@ export const Notice = Schema.Struct({
 export type Notice = typeof Notice.Type
 
 // A list someone changed (any person, any device): clients read that list again. Only its name travels; the list
-// itself comes filtered by what the reader may see.
-export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts"]) }).annotate({ identifier: "ListChanged" })
+// itself comes filtered by what the reader may see. An artifact change also names the artifact `id` and its `version` (never
+// content): embeds of it resolve again, and that call does the access check.
+export const ListChanged = Schema.Struct({ list: Schema.Literals(["projects", "chats", "agents", "teams", "routines", "memories", "tasks", "artifacts"]), id: Schema.optional(Schema.String), version: Schema.optional(Schema.Number) }).annotate({ identifier: "ListChanged" })
 export type ListChanged = typeof ListChanged.Type
+
+// A comment thread of an artifact changed (specs/044-artifacts/comments.md): no content, only where and how new. Clients of
+// that artifact read the thread again; the read does the access check. Travels on the same `changes` stream.
+export const ThreadsChanged = Schema.Struct({ list: Schema.Literal("threads"), artifact: Schema.String, thread: Schema.String, version: Schema.Number }).annotate({ identifier: "ThreadsChanged" })
+export type ThreadsChanged = typeof ThreadsChanged.Type
 
 export const ZorelRpc = RpcGroup.make(
   Rpc.make("send", { payload: SendPayload, success: Schema.Struct({ turnId: Id }), error: Schema.Union([ChatNotFound, ChatNeedsAgent]) }),
@@ -229,7 +235,7 @@ export const ZorelRpc = RpcGroup.make(
   Rpc.make("subscribeChat", { payload: { chatId: Id }, success: ChatEvent, error: ChatNotFound, stream: true }),
   Rpc.make("subscribeStatus", { success: ChatStatus, stream: true }), // all chats: sidebar and "Needs you"
   Rpc.make("notices", { success: Notice, stream: true }), // what routines tell the person (spec 012): desktop notifications
-  Rpc.make("changes", { success: ListChanged, stream: true }), // lists changed by anyone: read them again
+  Rpc.make("changes", { success: Schema.Union([ListChanged, ThreadsChanged]), stream: true }), // lists (and comment threads) changed by anyone: read them again
   Rpc.make("approvals", { success: Schema.Array(Approval) }), // open approvals of every chat ("Needs you")
   Rpc.make("expiredApprovals", { success: Schema.Array(Approval) }) // the ones that ended unanswered in the last 24 h
 )

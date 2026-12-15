@@ -12,14 +12,18 @@ export interface ArtifactQuery {
   owner?: string
   chat?: string
   project?: string
+  /** A folder id, or "root" for the root only; leave out to list every folder (a search does). */
+  folder?: string
   trashed?: boolean
+  /** Also the artifacts owned by a document (inline data tables); hidden by default. */
+  owned?: boolean
   before?: number
   limit?: number
 }
 
 const queryString = (q: ArtifactQuery) => {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(q)) if (value !== undefined && value !== "") params.set(key, key === "trashed" ? (value ? "1" : "0") : String(value))
+  for (const [key, value] of Object.entries(q)) if (value !== undefined && value !== "") params.set(key, key === "trashed" || key === "owned" ? (value ? "1" : "0") : String(value))
   const text = params.toString()
   return text ? `?${text}` : ""
 }
@@ -30,7 +34,7 @@ export const artifactBytesPath = (id: string, v?: number) => `${base(id)}/bytes$
 /** A WebP thumbnail of an image artifact: 96, 480 or 960 wide. */
 export const artifactThumbPath = (id: string, width: 96 | 480 | 960 = 480) => `${base(id)}/thumb?w=${width}`
 /** Where a file is sent (POST, the body is the file; `x-file-name` carries its URI-encoded name). */
-export const artifactUploadPath = (to: { chat?: string; project?: string; title?: string } = {}) => `/api/artifacts/upload${queryString(to as ArtifactQuery)}`
+export const artifactUploadPath = (to: { chat?: string; project?: string; title?: string; folder?: string } = {}) => `/api/artifacts/upload${queryString(to as ArtifactQuery)}`
 
 export type DateGroupKey = "today" | "week" | "month" | "older"
 const DAY = 86_400_000
@@ -47,12 +51,16 @@ export const artifactsApi = (client: Client) => ({
   list: (query: ArtifactQuery = {}) => client.get(`/api/artifacts${queryString(query)}`, Schema.Array(ArtifactMeta)),
   get: (id: string) => client.get(base(id), ArtifactMeta),
   create: (input: typeof NewArtifact.Type) => client.post("/api/artifacts", input, ArtifactMeta),
+  /** Files an artifact in a folder (`null`: the root). Needs edit on it and on the folder; rejects `folder.not_found`, and `folder.widens` (with `gains`) until `confirm` is true. */
+  move: (id: string, folderId: string | null, confirm = false) => client.put(`${base(id)}/folder`, { folderId, ...(confirm && { confirm }) }, ArtifactMeta),
   /** A csv or xlsx artifact parsed by the engine into rows of text, capped (rejects when it is not a sheet). `v`: an older version. */
   sheet: (id: string, v?: number) => client.get(`${base(id)}/sheet${v === undefined ? "" : `?v=${v}`}`, SheetPreview),
   /** A new live sheet made from a csv or xlsx artifact; the file stays as it is. */
   openAsSheet: (id: string) => client.post(`${base(id)}/as-sheet`, {}, ArtifactMeta),
   trash: (id: string) => client.post(`${base(id)}/trash`, {}, ArtifactMeta),
   restore: (id: string) => client.post(`${base(id)}/untrash`, {}, ArtifactMeta),
+  /** Renames an artifact Zorel owns (1 to 200 characters, trimmed by the caller). */
+  rename: (id: string, title: string) => client.put(`${base(id)}/title`, { title }, ArtifactMeta),
   remove: (id: string) => client.remove(base(id)),
   versions: (id: string) => client.get(`${base(id)}/versions`, Schema.Array(ArtifactVersion)),
   version: (id: string, n: number) => client.get(`${base(id)}/versions/${n}`, ArtifactVersion),

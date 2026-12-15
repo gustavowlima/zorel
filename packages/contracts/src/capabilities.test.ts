@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { capabilityOf, isSelfSigned, phoneCheck, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities.ts"
+import { adminCheck, canonicalPath, capabilityOf, decodeSegment, isSelfSigned, phoneCheck, ruleOf, SIGNED_CAPABILITIES, signedRequestText } from "./capabilities.ts"
 import { Api } from "./index.ts"
 
 type Endpoint = { readonly method: string; readonly path: string }
@@ -95,4 +95,24 @@ describe("capabilities", () => {
     expect(phoneCheck("POST", "/api/artifactsx")).toBeUndefined()
     expect(phoneCheck("POST", "/api/chats")).toBeUndefined()
   })
+})
+
+// Security audit 2026-12-07 (findings 1-2): one canonical path for every access decision.
+test("canonicalPath reads a target the way the router does", () => {
+  for (const t of ["/api/chats", "//api/chats", "/api//chats", "/%61pi/chats", "/api/chats/", "/api/chats;x=1", "/api/chats?a=1", "/api/chats#f", "http://h/api/chats"])
+    expect([t, canonicalPath(t)]).toEqual([t, "/api/chats"])
+  expect(canonicalPath("/API/Chats")).toBe("/API/Chats") // case kept (ids); lists match any case
+  expect(canonicalPath("/api/chats/%41bc")).toBe("/api/chats/Abc")
+  expect(decodeSegment(canonicalPath("/api/chats/a%2Fb")!.split("/")[3]!)).toBe("a/b") // a reserved escape adds no segment
+  expect(canonicalPath("/api/chats/a%2Fb")!.split("/")).toHaveLength(4)
+  expect(canonicalPath("/")).toBe("/")
+})
+test("canonicalPath refuses what it can't read the same way", () => {
+  for (const t of ["api/chats", "/api/%zz", "/api/%00", "/api/../server", "/api/%2e%2e/server", "/api/./x", ""]) expect([t, canonicalPath(t)]).toEqual([t, undefined])
+})
+test("lists match any case and the terminals are admins'", () => {
+  expect(adminCheck("GET", "/API/Workspace/Export", { role: "member" })).toBe("admins_only")
+  expect(adminCheck("GET", "/api/terminals", { role: "member" })).toBe("admins_only")
+  expect(adminCheck("GET", "/api/terminals", { role: "admin" })).toBeUndefined()
+  expect(ruleOf("GET", "/API/TERMINALS")).toBeDefined()
 })

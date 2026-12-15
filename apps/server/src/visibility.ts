@@ -3,6 +3,7 @@
 // admins every project. Locally the one owner ("local") sees everything: chats are theirs, projects open.
 import { Effect } from "effect"
 import { type Ref, type RefKind, Store } from "./db.ts"
+import { decodeSegment } from "@zorel/contracts/capabilities"
 import { LOCAL_ACTOR } from "./access.ts"
 
 export interface Viewer {
@@ -63,16 +64,19 @@ export const viewerScope = (v: Viewer) =>
 // What a request names (a chat or a project, in its path or its query), so the guard checks it before any handler runs.
 // Routes named by another kind of id: the guard looks up what it belongs to (Store.refOf).
 const REF_KINDS: ReadonlyArray<RefKind> = ["turns", "approvals", "routines", "memories", "pages", "agents", "tasks"]
+// `path` is the canonical one (capabilities.ts canonicalPath): ids keep their case, the words around them match any case,
+// as the router does.
 export function namedIn(path: string, query: URLSearchParams): { chat?: string; project?: string; attachment?: string; ref?: { kind: RefKind; id: string } } {
-  const ref = /^\/api\/([a-z]+)\/([^/]+)/.exec(path)
-  if (ref && REF_KINDS.includes(ref[1] as RefKind) && !RESERVED.has(ref[2]!)) return { ref: { kind: ref[1] as RefKind, id: ref[2]! } }
-  const chat = /^\/api\/chats\/([^/]+)/.exec(path)?.[1]
-  if (chat && chat !== "order") return { chat }
-  const project = /^\/api\/projects\/([^/]+)/.exec(path)?.[1]
-  if (project && project !== "order") return { project, ...(query.get("chatId") && { chat: query.get("chatId")! }) }
-  const attachment = /^\/api\/attachments\/([^/]+)/.exec(path)?.[1]
-  if (attachment) return { attachment }
-  if (path === "/api/browser" || path === "/api/browser/picture" || path === "/api/terminals") return query.get("chat") ? { chat: query.get("chat")! } : {}
+  const ref = /^\/api\/([a-z]+)\/([^/]+)/i.exec(path)
+  const kind = ref?.[1]?.toLowerCase() as RefKind | undefined
+  if (ref && kind && REF_KINDS.includes(kind) && !RESERVED.has(ref[2]!.toLowerCase())) return { ref: { kind, id: decodeSegment(ref[2]!) } }
+  const chat = /^\/api\/chats\/([^/]+)/i.exec(path)?.[1]
+  if (chat && chat.toLowerCase() !== "order") return { chat: decodeSegment(chat) }
+  const project = /^\/api\/projects\/([^/]+)/i.exec(path)?.[1]
+  if (project && project.toLowerCase() !== "order") return { project: decodeSegment(project), ...(query.get("chatId") && { chat: query.get("chatId")! }) }
+  const attachment = /^\/api\/attachments\/([^/]+)/i.exec(path)?.[1]
+  if (attachment) return { attachment: decodeSegment(attachment) }
+  if (["/api/browser", "/api/browser/picture", "/api/terminals"].includes(path.toLowerCase())) return query.get("chat") ? { chat: query.get("chat")! } : {}
   return {}
 }
 

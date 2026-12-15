@@ -25,30 +25,30 @@ export const focusNote = (c: SelectionContext): string =>
 export const ARTIFACT_TOOLS = [
   {
     name: "zorel_artifact_list",
-    description: "List the artifacts you can reach (documents, sheets, boards, files), newest first: id, kind, title, access. Optional q (words in the title) and kind.",
+    description: "List the artifacts you can reach (documents, sheets, boards, tables, files), newest first: id, kind, title, access. Optional q (words in the title) and kind.",
     inputSchema: { properties: { q: { type: "string" }, kind: { type: "string" } } },
     writes: false
   },
   {
     name: "zorel_artifact_read",
-    description: "Read an artifact: its kind, title, version and an outline of its content (capped). Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read) for detail.",
+    description: "Read an artifact: its kind, title, version and an outline of its content (capped). Use the kind's own tool (zorel_doc_read, zorel_sheet_read, zorel_board_read, zorel_table_read) for detail.",
     inputSchema: { properties: { artifact: { type: "string" } }, required: ["artifact"] },
     writes: false
   },
   {
     name: "zorel_artifact_create",
-    description: "Create an empty document, sheet or board in this chat, then fill it with that kind's edit tool. Returns its id.",
-    inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board"] }, title: { type: "string" } }, required: ["kind", "title"] },
+    description: "Create an empty document, sheet, board or table in this chat, then fill it with that kind's edit tool. Returns its id.",
+    inputSchema: { properties: { kind: { type: "string", enum: ["document", "sheet", "board", "table"] }, title: { type: "string" } }, required: ["kind", "title"] },
     writes: true
   },
   {
     name: "zorel_artifact_share",
-    description: "Change who can open an artifact. workspace and agents: none | view | edit (everyone on the team; every agent). add: [{subject: person|agent, id, level: view|edit}]. remove: [{subject, id}]. Giving more access asks the person to approve; taking access away does not. Without any of these, returns the current sharing.",
+    description: "Change who can open an artifact. workspace and agents: none | view | comment | edit (comment: may read and comment, not change) (everyone on the team; every agent). add: [{subject: person|agent, id, level: view|comment|edit}]. remove: [{subject, id}]. Giving more access asks the person to approve; taking access away does not. Without any of these, returns the current sharing.",
     inputSchema: {
       properties: {
         artifact: { type: "string" },
-        workspace: { type: "string", enum: ["none", "view", "edit"] },
-        agents: { type: "string", enum: ["none", "view", "edit"] },
+        workspace: { type: "string", enum: ["none", "view", "comment", "edit"] },
+        agents: { type: "string", enum: ["none", "view", "comment", "edit"] },
         add: { type: "array", items: { type: "object" } },
         remove: { type: "array", items: { type: "object" } }
       },
@@ -59,13 +59,13 @@ export const ARTIFACT_TOOLS = [
 ] as const
 
 // ---- sharing: the change, and whether it widens ----
-const RANK: Readonly<Record<AccessLevel | "none", number>> = { none: 0, view: 1, edit: 2 }
-const LEVELS = new Set(["none", "view", "edit"])
+const RANK: Readonly<Record<AccessLevel | "none", number>> = { none: 0, view: 1, comment: 2, edit: 3 }
+const LEVELS = new Set(["none", "view", "comment", "edit"])
 const levelOf = (v: unknown, fallback: AccessLevel): AccessLevel => (typeof v === "string" && LEVELS.has(v) ? (v as AccessLevel) : fallback)
 type Row = ArtifactShare["rows"][number]
 const rowOf = (v: unknown): Row | undefined => {
   const r = v as { subject?: unknown; id?: unknown; level?: unknown } | null
-  return r && (r.subject === "person" || r.subject === "agent") && typeof r.id === "string" && r.id && (r.level === "view" || r.level === "edit") ? { subject: r.subject, id: r.id, level: r.level } : undefined
+  return r && (r.subject === "person" || r.subject === "agent") && typeof r.id === "string" && r.id && (r.level === "view" || r.level === "comment" || r.level === "edit") ? { subject: r.subject, id: r.id, level: r.level } : undefined
 }
 const keyOf = (r: { subject: string; id: string }) => `${r.subject}:${r.id}`
 
@@ -95,7 +95,7 @@ const said = (s: ArtifactShare) =>
 const line = (m: ArtifactMeta) => `${m.id} | ${m.kind} | ${m.title} | ${m.access}${m.trashedAt ? " | in trash" : ""}`
 
 // ---- handlers ----
-const KINDS = new Set(["document", "sheet", "board"])
+const KINDS = new Set(["document", "sheet", "board", "table"])
 
 const list = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unknown>): ToolEffect =>
   Effect.gen(function* () {
@@ -114,7 +114,7 @@ const create = (port: ArtifactsPort, ctx: TurnToolCtx, args: Record<string, unkn
   Effect.gen(function* () {
     const kind = str(args.kind, 20)
     const title = str(args.title, 200)
-    if (!KINDS.has(kind) || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet or board, and title is required." })
+    if (!KINDS.has(kind) || !title) return yield* new ToolRefusal({ message: "kind must be document, sheet, board or table, and title is required." })
     const s = yield* startStep(ctx, "Create artifact", "zorel_artifact_create", title)
     yield* markWrite(ctx)
     const made = yield* port.create(ctx, { kind: kind as EditableKind, title }).pipe(Effect.tapError((refused) => endStep(ctx, s, "error", refused.message)))

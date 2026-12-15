@@ -27,6 +27,7 @@ import { ARTIFACT_TOOLS, artifacts, focusNote } from "./artifacts.ts"
 import { ask } from "./ask.ts"
 import { browser } from "./browser.ts"
 import { BOARD_TOOLS, boards } from "./boards.ts"
+import { COMMENT_TOOLS, comments } from "./comments.ts"
 import { computer, desktopApps } from "./computer.ts"
 import { connectors as connectorTools, readResults, routeCall } from "./connectors.ts"
 import type { McpRoute, TurnToolCtx, TurnToolHandler, TurnToolModule } from "./context.ts"
@@ -37,10 +38,11 @@ import { preview } from "./preview.ts"
 import { remote } from "./remote.ts"
 import { routines } from "./routines.ts"
 import { SHEET_TOOLS, sheets } from "./sheets.ts"
+import { TABLE_TOOLS, tables } from "./tables.ts"
 import { tasks } from "./tasks.ts"
 import { team } from "./team.ts"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, connectorTools, readResults, artifacts, docs, sheets, boards]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -122,11 +124,11 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     const useless = await run(idleTools(rt, chat, agent, mem))
     for (const t of [...TEAM_TOOLS, TASK_TOOL, TASK_BOARD_TOOL, ASK_TOOL, MEMORY_TOOL, REMEMBER_TOOL, ROUTINES_TOOL, PREVIEW_TOOL, ...KNOWLEDGE_TOOLS, ...SKILL_TOOLS, ...(agent ? [REQUEST_ACCESS_TOOL] : []), ...(agent?.builtin === "installer" ? REMOTE_TOOLS : []), ...(row.depth > 0 ? [PASS_TOOL] : [])])
       if (!useless.has(t.name)) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
-    // Artifacts (spec 044): read and edit documents, sheets and boards live, with the agent shown as present.
+    // Artifacts (spec 044): read and edit documents, sheets, boards and tables live, with the agent shown as present.
     // What the person has open beside the chat (the Conversa panel) is said once, on the general artifact tools.
     const focus = row.artifactContext ?? undefined // kept on the turn: a failover attempt or a retry has it too
     for (const t of ARTIFACT_TOOLS) defs.push({ name: t.name, description: focus ? `${t.description} ${focusNote(focus)}` : t.description, inputSchema: t.inputSchema })
-    for (const t of [...DOC_TOOLS, ...SHEET_TOOLS, ...BOARD_TOOLS]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    for (const t of [...DOC_TOOLS, ...SHEET_TOOLS, ...BOARD_TOOLS, ...TABLE_TOOLS, ...COMMENT_TOOLS]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     defs.splice(0, defs.length, ...defs.filter((d) => allows(d.name)))
     if (!defs.length) {
       fixed?.update(NO_TOOLS)

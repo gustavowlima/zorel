@@ -43,6 +43,8 @@ export type {
 } from "@zorel/contracts"
 export type { Approval, ApprovalOutcome, ChainStop, ChatEvent, ChatStatus } from "@zorel/contracts/events"
 export type { ChatState, LiveTurn, Note, Receipt, Thinking } from "@zorel/contracts/chat-state"
+export type { AccessGain, ArtifactFolder } from "@zorel/contracts/artifact-folders"
+export type { InheritedAccess } from "@zorel/contracts/share"
 /** Spec 044: artifacts, as types only (the screens and editors under apps/web/src/artifacts take them from here). */
 export type {
   AccessLevel,

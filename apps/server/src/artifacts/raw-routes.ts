@@ -16,7 +16,7 @@ const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/web
 
 // The typed artifact errors as a status (the tag is what a client reads; never an internal).
 const STATUS: Readonly<Record<string, number>> = {
-  "artifact.view_only": 403, "artifact.sharing_forbidden": 403, "artifact.access_invalid": 400, "artifact.not_found": 404, "artifact.too_large": 413
+  "artifact.view_only": 403, "artifact.sharing_forbidden": 403, "artifact.access_invalid": 400, "artifact.not_found": 404, "artifact.too_large": 413, "folder.not_found": 404
 }
 const failed = (e: { readonly _tag: string; readonly max?: number }) => HttpServerResponse.jsonUnsafe({ error: e._tag, ...(e.max !== undefined && { max: e.max }) }, { status: STATUS[e._tag] ?? 400 })
 const idOnly = Schema.Struct({ id: Schema.String })
@@ -38,9 +38,9 @@ export const artifactUpload = (writer: ArtifactWriterShape) =>
     const name = decodeURIComponent(req.headers[ATTACHMENT_NAME_HEADER] ?? "file").replace(/[/\\]/g, "_").slice(0, 200) || "file"
     const contentType = (req.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.trim().slice(0, 100)
     const q = (k: string) => url.searchParams.get(k) || undefined
-    const [title, chatId, projectId] = [q("title"), q("chat"), q("project")]
+    const [title, chatId, projectId, folderId] = [q("title"), q("chat"), q("project"), q("folder")]
     const done = yield* Effect.flatMap(personOf, (who) =>
-      writer.upload(who, { name, contentType, body, ...(declared !== undefined && { declaredSize: declared }), ...(title && { title }), ...(chatId && { chatId }), ...(projectId && { projectId }) })
+      writer.upload(who, { name, contentType, body, ...(declared !== undefined && { declaredSize: declared }), ...(title && { title }), ...(chatId && { chatId }), ...(projectId && { projectId }), ...(folderId && { folderId }) })
     ).pipe(Effect.match({ onSuccess: (meta) => HttpServerResponse.jsonUnsafe(meta, { status: 201 }), onFailure: failed }))
     return done
   }).pipe(Effect.orDie)

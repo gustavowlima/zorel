@@ -6,6 +6,7 @@ import { TeamRename } from "@zorel/contracts/routes"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { auditRaw, normalizeEmail, personOf, renameTeam, type Role, roleOf, type SignedIn, teamName, type ZorelAuth } from "./auth.ts"
+import { pathId } from "./http/path-id.ts"
 import { ENDED, LiveSessions } from "./live-sessions.ts"
 import { codeHash, issueCode, pairingOffer } from "./pairing.ts"
 
@@ -82,7 +83,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     Effect.gen(function* () {
       const me = yield* who(req, true)
       if ("error" in me) return reply({ error: me.code }, me.error)
-      const id = new URL(req.url, "http://x").pathname.split("/").at(-1)!
+      const id = pathId(req, -1)
       a.db.query("DELETE FROM pairing_codes WHERE hash = ? AND role IS NOT NULL").run(id)
       log(me, "team.invite_cancelled", { type: "invitation", id, name: id })
       return reply({ ok: true })
@@ -94,7 +95,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     Effect.gen(function* () {
       const me = yield* who(req, true)
       if ("error" in me) return reply({ error: me.code }, me.error)
-      const userId = new URL(req.url, "http://x").pathname.split("/").at(-2)!
+      const userId = pathId(req, -2)
       const role = roleOf(a, userId)
       if (!role) return reply({ error: "not_found" }, 404)
       if (role === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
@@ -108,7 +109,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     Effect.gen(function* () {
       const me = yield* who(req, true)
       if ("error" in me) return reply({ error: me.code }, me.error)
-      const userId = new URL(req.url, "http://x").pathname.split("/").at(-1)!
+      const userId = pathId(req, -1)
       const role = (yield* bodyOf(req)).role as Role
       const current = roleOf(a, userId)
       if (!current || !ROLES.has(role)) return reply({ error: "invalid" }, 400)
@@ -126,7 +127,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
     Effect.gen(function* () {
       const me = yield* who(req, true)
       if ("error" in me) return reply({ error: me.code }, me.error)
-      const userId = new URL(req.url, "http://x").pathname.split("/").at(-1)!
+      const userId = pathId(req, -1)
       const current = roleOf(a, userId)
       if (!current) return reply({ error: "not_found" }, 404)
       if (current === "owner" && me.role !== "owner") return reply({ error: "owners_only" }, 403)
@@ -142,7 +143,7 @@ export function teamRoutes(a: ZorelAuth, onRemoved: (userId: string) => Promise<
   )
 
   // Who's in a project (admins manage it): members see its chats, files and agents; owners and admins see every project.
-  const projectOf = (req: HttpServerRequest.HttpServerRequest) => new URL(req.url, "http://x").pathname.split("/")[4]!
+  const projectOf = (req: HttpServerRequest.HttpServerRequest) => pathId(req, 4)
   const ProjectMembers = HttpRouter.add("GET", "/api/team/projects/:id/members", (req) =>
     Effect.gen(function* () {
       const me = yield* who(req, false)

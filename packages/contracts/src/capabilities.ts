@@ -60,9 +60,26 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["PUT", "/api/artifacts/:id/chats/:chatId", "work"],
   ["POST", "/api/artifacts/:id/trash", "work"],
   ["POST", "/api/artifacts/:id/untrash", "work"],
+  ["PUT", "/api/artifacts/:id/title", "work"],
+  // Folders (spec 044): filing and naming are the person's own work; sharing or deleting a folder is global, like an artifact's.
+  ["PUT", "/api/artifacts/:id/folder", "work"],
+  ["POST", "/api/artifact-folders", "work"],
+  ["PUT", "/api/artifact-folders/:id/name", "work"],
+  ["PUT", "/api/artifact-folders/:id/parent", "work"],
+  ["PUT", "/api/artifact-folders/:id/share", "global"],
+  ["DELETE", "/api/artifact-folders/:id", "global"],
   ["POST", "/api/artifacts/:id/versions/:n/restore", "work"],
   ["PUT", "/api/artifacts/:id/versions/:n/name", "work"],
   ["POST", "/api/artifacts/:id/versions/:n/copy", "work"],
+  // Comments (specs/044-artifacts/comments.md): writing in a thread is the person's own work; the service checks the artifact's level.
+  ["POST", "/api/artifacts/:id/threads", "work"],
+  ["POST", "/api/artifacts/:id/threads/:t/comments", "work"],
+  ["PATCH", "/api/artifacts/:id/threads/:t/comments/:c", "work"],
+  ["DELETE", "/api/artifacts/:id/threads/:t/comments/:c", "work"],
+  ["POST", "/api/artifacts/:id/threads/:t/resolve", "work"],
+  ["POST", "/api/artifacts/:id/threads/:t/reopen", "work"],
+  ["PUT", "/api/artifacts/:id/threads/:t/orphan", "work"],
+  ["POST", "/api/comments/inbox/read", "work"],
   ["DELETE", "/api/artifacts/:id", "global"],
   ["PUT", "/api/artifacts/:id/share", "global"],
   ["POST", "/api/chats/:id/consolidate", "work"],
@@ -184,9 +201,42 @@ export const SELF_SIGNED_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ["POST", "/api/devices/:id/pair"]
 ]
 
-const compiled = (path: string) => new RegExp(`^${path.replace(/:[A-Za-z]+/g, "([^/]+)")}$`)
+const compiled = (path: string) => new RegExp(`^${path.replace(/:[A-Za-z]+/g, "([^/]+)")}$`, "i") // "i": the router matches paths case-insensitively
 const RULES = CAPABILITY_ROUTES.map(([method, path, capability]) => ({ method, path, re: compiled(path), capability }))
 const SELF = SELF_SIGNED_ROUTES.map(([method, path]) => ({ method, re: compiled(path) }))
+
+// The ONE path every access decision is made on (guard, open paths, admin list, capability rules, what a request names).
+// It mirrors what the router does with the raw request target before it picks a handler (FindMyWay: strips an absolute
+// form, cuts `?` `;` `#`, decodeURI, collapses `//`, trims one trailing `/`), so what the guard checks is what runs.
+// Case is kept (ids are case-sensitive); every list below matches case-insensitively, as the router does. Reserved
+// escapes (%2F, %3A, ...) stay as text so they can't add a segment. A target that can't be read the way the router reads
+// it (bad escape, control character, `.` or `..` segment, no leading slash) is undefined: refuse it, never guess.
+export function canonicalPath(target: string): string | undefined {
+  let path = target
+  if (path.charCodeAt(0) !== 47) path = path.replace(/^https?:\/\/.*?\//, "/")
+  if (path.charCodeAt(0) !== 47) return undefined
+  const cut = path.search(/[?;#]/)
+  if (cut !== -1) path = path.slice(0, cut)
+  try {
+    path = decodeURI(path.replace(/%25/g, "%2525")) // %25 stays "%25" text, never decoded twice
+  } catch {
+    return undefined
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(path)) return undefined
+  path = path.replace(/\/{2,}/g, "/")
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1)
+  return path.split("/").some((s) => s === "." || s === "..") ? undefined : path
+}
+
+// A path segment taken as an id, read the way the router reads a parameter (the reserved escapes it left as text).
+export const decodeSegment = (segment: string) => {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
 
 // The rule for a request, if one is listed.
 export function ruleOf(method: string, path: string): { readonly path: string; readonly params: ReadonlyArray<string>; readonly capability: Rule[2] } | undefined {
@@ -225,9 +275,12 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli"]
+const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals"]
 const ADMIN_WRITE = ["/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
-const under = (path: string, prefixes: ReadonlyArray<string>) => prefixes.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`))
+export const under = (path: string, prefixes: ReadonlyArray<string>) => {
+  const lower = path.toLowerCase()
+  return prefixes.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`))
+}
 // A member may still list a connector's options for a routine step they build (read-only).
 const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)
 export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
@@ -238,7 +291,7 @@ export function adminCheck(method: string, path: string, p: { role: string }): "
 
 // The phone reads artifacts and never changes them (spec 044, W11): every write under these prefixes (trash, restore,
 // versions, share, delete, upload, as-sheet, chats, public links, storage) is refused for a phone session, signed or not.
-const PHONE_READ_ONLY = ["/api/artifacts", "/api/artifact-links", "/api/artifact-storage"]
+const PHONE_READ_ONLY = ["/api/artifacts", "/api/artifact-folders", "/api/artifact-links", "/api/artifact-storage"]
 // The live socket is a GET upgrade that can write, so it is refused for any method.
 export const phoneCheck = (method: string, path: string): "read_only_on_phone" | undefined =>
   (!SAFE_METHODS.has(method) && under(path, PHONE_READ_ONLY)) || under(path, ["/api/live"]) ? "read_only_on_phone" : undefined

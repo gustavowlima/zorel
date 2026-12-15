@@ -47,6 +47,14 @@ describe("document tools", () => {
     expect(text(r)).toContain("s1 # Plan")
     expect(log).toEqual([])
   })
+  test("markdown with a hex text colour or highlight becomes marks (canonical hex); another colour value stays literal text", async () => {
+    wired.current = { docs: port(3) }
+    const r = await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "append", markdown: '<span style="color:#F80;background-color:#ffe680">warm</span> <span style="color:red">named</span>' }] })
+    expect(r.isError).toBe(false)
+    const snapshot = new TextDecoder().decode(KIND_ADAPTERS.document.toSnapshot(doc).bytes)
+    expect(snapshot).toContain('<span style="color:#ff8800;background-color:#ffe680">warm</span>')
+    expect(snapshot).toContain("color:red") // not a mark: kept as the source text it was
+  })
   test("an edit shows presence first, applies, and clears presence", async () => {
     wired.current = { docs: port(3) }
     const r = await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "replace_text", find: "Old text.", replace: "New text.", section: "s1" }] })
@@ -58,5 +66,43 @@ describe("document tools", () => {
     wired.current = { docs: port(3, true) }
     expect(text(await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "append", markdown: "z" }] }))).toContain("only read")
     expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "nope" }] })).isError).toBe(true)
+  })
+  test("pages: add one, read the list and the page's outline, edit it, refuse an unknown page", async () => {
+    wired.current = { docs: port(3) }
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "add_page", title: "Notes", markdown: "# Side\n\ntext" }] })).isError).toBe(false)
+    const listing = text(await call("zorel_doc_read", { artifact: "x" }))
+    expect(listing).toContain("Pages:")
+    const id = /^ {2}(\w+) "Notes"/m.exec(listing)![1]!
+    expect(text(await call("zorel_doc_read", { artifact: "x", page: id }))).toContain("s1 # Side")
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "append", markdown: "more", page: id }] })).isError).toBe(false)
+    expect(text(await call("zorel_doc_read", { artifact: "x", page: id, section: "s1" }))).toContain("more")
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "append", markdown: "z", page: "nope" }] })).isError).toBe(true)
+  })
+  test("embed: resolved as the person; denied or missing is an error, ok lands as a block and shows in the outline", async () => {
+    const state = { current: "denied" as "denied" | "ok" }
+    const refs = { resolve: (_c: TurnToolCtx, rs: ReadonlyArray<{ artifact: string }>) => Effect.succeed(rs.map((ref) => ({ ref, state: state.current, ...(state.current === "ok" ? { title: "Budget", kind: "sheet" } : {}) }))) }
+    wired.current = { docs: port(3), refs: refs as never }
+    const op = { op: "embed", ref: { artifact: "other", mode: "card" }, after: "s1" }
+    const denied = await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [op] })
+    expect(denied.isError).toBe(true)
+    expect(text(denied)).toContain("may not open")
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ ...op, ref: { artifact: "x", mode: "card" } }] })).isError).toBe(true)
+    state.current = "ok"
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [op] })).isError).toBe(false)
+    const noMode = { op: "embed", ref: { artifact: "other" }, after: "s1" } // no mode: it follows its source
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [noMode] })).isError).toBe(false)
+    expect(text(await call("zorel_doc_read", { artifact: "x" }))).toContain("embed -> Budget (sheet) [ok]")
+    wired.current = { docs: port(3) }
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [op] })).isError).toBe(true)
+  })
+  test("a data table block: inserted for a table the person may open, listed with its id and title, removed by id", async () => {
+    const refs = { resolve: (_c: TurnToolCtx, rs: ReadonlyArray<{ artifact: string }>) => Effect.succeed(rs.map((ref) => ({ ref, state: "ok", title: "Clients", kind: "table" }))) }
+    wired.current = { docs: port(3), refs: refs as never }
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "data_table", table: "t9", after: "s1" }] })).isError).toBe(false)
+    expect(text(await call("zorel_doc_read", { artifact: "x" }))).toContain("data table -> Clients (table) [ok] id t9")
+    expect(new TextDecoder().decode(KIND_ADAPTERS.document.toSnapshot(doc).bytes)).toContain('\\"as\\":\\"table\\"')
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "remove_data_table", table: "t9" }] })).isError).toBe(false)
+    expect(text(await call("zorel_doc_read", { artifact: "x" }))).not.toContain("data table ->")
+    expect((await call("zorel_doc_edit", { artifact: "x", version: 3, ops: [{ op: "remove_data_table", table: "t9" }] })).isError).toBe(true) // none left
   })
 })

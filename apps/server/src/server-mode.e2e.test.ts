@@ -121,6 +121,9 @@ test("team (M2): invite by code once, a member is refused admin routes, the last
   expect((await post("/api/keys/OPENAI_API_KEY", { value: "x" }, ana, "PUT")).status).toBe(403)
   expect((await post("/api/team/invitations", { role: "member" }, ana)).status).toBe(403)
   expect((await fetch(`${base}/api/workspace/bundle`, { headers: ana })).status).toBe(403) // spec 023: a copy is admins' to read
+  // Security audit 2026-12-07 (findings 2, 3): the same routes by another spelling of the path, and a member's shell.
+  for (const path of ["/api//workspace/export", "/api/%77orkspace/export", "/API/workspace/export", "/api/workspace/export/", "//api/workspace/export", "/api/audit;x", "/api/terminals", "/API/Terminals", "/api/terminals/"])
+    expect([path, (await fetch(`${base}${path}`, { headers: ana })).status]).toEqual([path, 403])
   const team = (await (await fetch(`${base}/api/team`, { headers: ana })).json()) as { me: { role: string }; members: Array<{ userId: string; name: string }>; invitations: unknown[] }
   expect(team.me.role).toBe("member")
   expect(team.members).toHaveLength(2)

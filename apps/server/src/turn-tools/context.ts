@@ -8,9 +8,11 @@ import type { RuntimeCore } from "../runtime/core.ts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type { ConnectorView, ToolDef } from "../tools.ts"
 import type { ArtifactsPort } from "./artifacts.ts"
-import type { BoardAccess } from "./boards.ts"
+import type { BoardAccess, RefsPort } from "./boards.ts"
+import type { CommentsPort } from "./comments.ts"
 import type { DocsPort } from "./docs.ts"
 import type { SheetHost } from "./sheets.ts"
+import type { TableHost } from "./tables.ts"
 
 export type ToolResult = CallToolResult
 export interface McpRoute {
@@ -26,7 +28,11 @@ export interface ToolPorts {
   readonly docs?: DocsPort
   readonly sheets?: SheetHost
   readonly boards?: BoardAccess
+  readonly tables?: TableHost
+  readonly comments?: CommentsPort
   readonly artifacts?: ArtifactsPort
+  /** Resolves references as the person (or agent) acting: the same access check as the web. Absent = embeds unavailable. */
+  readonly refs?: RefsPort
 }
 /** What the live core registers with the runtime: the ports and the end of a turn's holds. */
 export interface ArtifactPorts extends ToolPorts {

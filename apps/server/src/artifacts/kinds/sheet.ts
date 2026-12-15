@@ -1,14 +1,15 @@
 // The sheet KindAdapter (spec 044, plan 3.1): the workbook in a Y.Doc, a saved version as lossless JSON, what an agent reads
 // (compact, capped), and an agent's ops applied through `sheet-core` (all or nothing). Knows nothing of the room or the DB.
 import type { KindOp } from "@zorel/contracts/artifacts"
-import type { SheetPreview } from "@zorel/contracts/files"
+import { SHEET_LIMITS, type SheetPreview } from "@zorel/contracts/files"
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import {
-  a1Of, applyOps, createWorkbook, Engine, findTab, formatOfStyle, formatValue, fromSnapshot, isError, outline, parseA1Range, SheetError, toDisplay,
+  a1Of, applyOps, createWorkbook, Engine, findTab, formatCell, fromSnapshot, isError, outline, parseA1Range, parseStyle, styleId, SheetError, toDisplay,
   toSnapshot, usedRange, type Tab, type Workbook
 } from "@zorel/sheet-core"
 import { Effect } from "effect"
 import type * as Y from "yjs"
+import { validateAnchor } from "@zorel/comment-core"
 import { type Applied, type KindAdapter, OpError, type OutlineQuery } from "./types.ts"
 import { readWorkbook, updateOf, versionOf, writeWorkbook } from "@zorel/sheet-core/yjs"
 
@@ -43,6 +44,26 @@ export function workbookOfSnapshot(bytes: Uint8Array): Workbook | null {
   }
 }
 
+/** A saved version as the viewers' rows (cached values as text, capped like a file read); null when the bytes are not one of ours. */
+export function previewOfSnapshot(bytes: Uint8Array): SheetPreview | null {
+  try {
+    const file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SheetFile>
+    if (file.format !== SHEET_FORMAT || file.version !== 1 || !file.values) return null
+    const shown = (v: SheetSnapshot["tabs"][number]["rows"][number][number]) => (v === null ? "" : String(v))
+    return {
+      tabs: file.values.tabs.slice(0, SHEET_LIMITS.tabs).map((t) => ({
+        name: t.name,
+        rows: t.rows.slice(0, SHEET_LIMITS.rows).map((r) => r.slice(0, SHEET_LIMITS.cols).map(shown)),
+        truncatedRows: t.rows.length > SHEET_LIMITS.rows,
+        truncatedCols: t.rows.some((r) => r.length > SHEET_LIMITS.cols)
+      })),
+      truncatedTabs: file.values.tabs.length > SHEET_LIMITS.tabs
+    }
+  } catch {
+    return null
+  }
+}
+
 /** A csv or xlsx the server already read for viewing (spec 043) as a new workbook. */
 export const importedWorkbook = (preview: SheetPreview): Workbook =>
   fromSnapshot({ tabs: preview.tabs.map((t) => ({ name: t.name || "Sheet", rows: t.rows.map((r) => r.map((c) => (c === "" ? null : numeric(c)))) })) })
@@ -57,7 +78,10 @@ const cell = (wb: Workbook, engine: Engine, tab: Tab, r: number, c: number, form
   const raw = tab.cells[`${rowId}:${colId}`]
   if (!raw) return ""
   const v = raw.f !== undefined ? engine.value(tab.id, rowId, colId) : raw.v ?? null
-  const text = (isError(v) ? v.error : formatValue(v, formatOfStyle(raw.s), "en")).replace(/\s+/g, " ")
+  const shown = (isError(v) ? v.error : formatCell(v, raw.s, "en")).replace(/\s+/g, " ")
+  const { f: _format, d: _decimals, ...rest } = parseStyle(raw.s)
+  const looks = styleId(rest) // the format shows in the text; the rest is told compactly
+  const text = looks ? `${shown} {${looks}}` : shown
   return formulas && raw.f !== undefined ? `${text} {=${toDisplay(raw.f, { wb, tabId: tab.id, locale: "en" })}}` : text
 }
 
@@ -90,7 +114,7 @@ export function renderRange(wb: Workbook, o: ReadOptions): string {
 /** One line per tab: its size, where the data is and what the first row says. */
 export function tabsOutline(wb: Workbook): string {
   return outline(wb, new Engine(wb))
-    .map((t) => `- ${t.name}: ${t.rows} rows x ${t.cols} cols, ${t.cells} cells${t.used ? `, data ${t.used}` : ", empty"}${t.header.some(Boolean) ? `, first row: ${t.header.join(" | ")}` : ""}`)
+    .map((t) => `- ${t.name}: ${t.rows} rows x ${t.cols} cols, ${t.cells} cells${t.styled ? ` (${t.styled} styled)` : ""}${t.used ? `, data ${t.used}` : ", empty"}${t.header.some(Boolean) ? `, first row: ${t.header.join(" | ")}` : ""}`)
     .join("\n")
 }
 
@@ -108,6 +132,7 @@ function run(doc: Y.Doc, ops: ReadonlyArray<KindOp<"sheet">>, who: Parameters<Ki
 
 export const sheetAdapter: KindAdapter<"sheet"> = {
   kind: "sheet",
+  validateAnchor: (anchor) => validateAnchor("sheet", anchor),
   empty: () => updateOf(createWorkbook()),
   toSnapshot: (doc) => ({ bytes: snapshotBytes(readWorkbook(doc)), contentType: "application/json" }),
   outline: outlineOf,

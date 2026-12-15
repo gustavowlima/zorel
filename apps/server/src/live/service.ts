@@ -3,19 +3,26 @@
 // agent tools (W9: `rooms.agent(...)`) both take it from here.
 import type { EditableKind } from "@zorel/contracts/artifacts"
 import { Context, Effect, Layer, Option, Stream } from "effect"
+import * as Y from "yjs"
 import { Store } from "../db.ts"
 import { changes } from "../changes.ts"
+import { bytesOf } from "../artifacts/blob-store/blob-store.ts"
+import { backfillExcerpts } from "../artifacts/excerpt-backfill.ts"
+import { excerptOf } from "../artifacts/excerpt.ts"
 import { KIND_ADAPTERS } from "../artifacts/kinds/index.ts"
+import { CommentService } from "../artifacts/comments/service.ts"
+import { RefResolver } from "../artifacts/refs/service.ts"
 import { ArtifactReader, ArtifactWriter } from "../artifacts/service.ts"
 import { Runtime } from "../runtime.ts"
+import { principalOf } from "./agent-tools.ts"
 import { agentTools } from "./agent-tools.ts"
 import { LiveIo, makeRooms, type Rooms, type RoomsDeps } from "./rooms.ts"
 
 export class LiveRooms extends Context.Service<LiveRooms, Rooms>()("LiveRooms") {}
 
-const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board"])
-/** A saved version after this much quiet (plan Q6). */
-export const IDLE_MS = 30_000
+const EDITABLE: ReadonlySet<string> = new Set<EditableKind>(["document", "sheet", "board", "table"])
+/** A saved version after this much quiet (plan Q6; it was 30 s, now short so embeds of the document follow it closely). */
+export const IDLE_MS = 3_000
 const COMPACT_EVERY = 200
 
 /** What the store, the writer or an adapter failed with becomes the room's one failure; the cause goes to the log only. */
@@ -41,8 +48,22 @@ export const LiveRoomsLive = Layer.effect(
       cut: (id, kind, doc, by, runId) =>
         Effect.gen(function* () {
           const snap = yield* io(Effect.try(() => KIND_ADAPTERS[kind].toSnapshot(doc)))
+          // A new artifact has no version yet: version 1 is "Criado", the empty start, so the first edits are version 2.
+          const row = yield* store.artifact(id)
+          if (row && row.currentVersion === 0) {
+            const start = yield* io(
+              Effect.try(() => {
+                const fresh = new Y.Doc()
+                Y.applyUpdate(fresh, KIND_ADAPTERS[kind].empty())
+                return KIND_ADAPTERS[kind].toSnapshot(fresh)
+              })
+            )
+            const owner = { type: row.ownerType === "agent" ? ("agent" as const) : ("person" as const), id: row.ownerId }
+            yield* io(writer.writeVersion(by, id, { bytes: start.bytes, contentType: start.contentType, author: owner }))
+          }
           const author = { type: by.type === "agent" ? ("agent" as const) : ("person" as const), id: by.id, ...(runId !== undefined && { runId }) }
-          const version = yield* io(writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author }))
+          const excerpt = yield* excerptOf(kind, snap, doc)
+          const version = yield* io(writer.writeVersion(by, id, { bytes: snap.bytes, contentType: snap.contentType, author, excerpt }))
           return version.n
         }),
       identity: (who) => (who.type === "agent" ? store.agent(who.id).pipe(Effect.map((a) => ({ name: a?.name }))) : Effect.succeed({ name: undefined })),
@@ -56,10 +77,19 @@ export const LiveRoomsLive = Layer.effect(
       Stream.runForEach(() => rooms.recheck.pipe(Effect.catch((e) => Effect.logWarning("live: could not re-check the open sockets", e)))),
       Effect.forkScoped
     )
+    // Old previews become the current format once, in the background: a failure is logged per artifact and never stops the start.
+    yield* backfillExcerpts({ store, versionBytes: (id) => reader.openShared(id).pipe(Effect.flatMap((o) => o.body()), Effect.flatMap(bytesOf)) }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("excerpt backfill failed", cause)),
+      Effect.forkScoped
+    )
     // The agent tools (docs, sheets, boards) use these same rooms: one instance for the sockets and the turns.
     // Without a runtime (the rooms alone, in a test) there are no turns to serve.
     const runtime = yield* Effect.serviceOption(Runtime)
-    const unwire = Option.isSome(runtime) ? runtime.value.attachArtifactPorts(agentTools(rooms, { reader, writer })) : () => {}
+    // Embeds resolve with the same RefResolver as the web (when the app provides it), as whoever acts: a denied ref is refused.
+    const resolver = yield* Effect.serviceOption(RefResolver)
+    const refs = Option.isSome(resolver) ? { resolve: (ctx: Parameters<typeof principalOf>[0], list: Parameters<typeof resolver.value.resolve>[1]) => resolver.value.resolve(principalOf(ctx), list) } : undefined
+    const comments = yield* Effect.serviceOption(CommentService) // the agents comment as themselves, through the same service as the web
+    const unwire = Option.isSome(runtime) ? runtime.value.attachArtifactPorts(agentTools(rooms, { reader, writer, ...(refs && { refs }), ...(Option.isSome(comments) && { comments: comments.value }) })) : () => {}
     yield* Effect.addFinalizer(() => Effect.sync(unwire).pipe(Effect.andThen(rooms.flush)))
     return rooms
   })

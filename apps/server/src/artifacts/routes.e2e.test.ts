@@ -98,12 +98,27 @@ test("the group routes: create, get, versions, trash, restore, delete, share", a
   expect((await api(`/api/artifacts/${meta.id}/trash`, { method: "POST" })).status).toBe(200)
   expect(((await (await api("/api/artifacts?trashed=1")).json()) as Array<{ id: string }>).map((m) => m.id)).toContain(meta.id)
   expect((await api(`/api/artifacts/${meta.id}/untrash`, { method: "POST" })).status).toBe(200)
+  const put = (title: string) => api(`/api/artifacts/${meta.id}/title`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ title }) })
+  expect(((await (await put("Novo nome")).json()) as { title: string }).title).toBe("Novo nome")
+  expect((await put("")).status).toBe(400)
+  expect(((await (await api(`/api/artifacts/${meta.id}`)).json()) as { title: string }).title).toBe("Novo nome")
   const share = await api(`/api/artifacts/${meta.id}/share`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspace: "view", agents: "none", rows: [] }) })
   expect(share.status).toBe(200)
   expect(((await (await api(`/api/artifacts/${meta.id}/share`)).json()) as { workspace: string }).workspace).toBe("view")
   expect((await api(`/api/artifacts/${meta.id}`, { method: "DELETE" })).status).toBe(204)
   const gone = await api(`/api/artifacts/${meta.id}`)
   expect([gone.status, ((await gone.json()) as { _tag: string })._tag]).toEqual([404, "artifact.not_found"])
+})
+
+test("a table made with a locale starts with that language's column and view names", async () => {
+  const created = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "table", title: "Tabela", locale: "pt-BR" }) })
+  expect(created.status).toBe(201)
+  const meta = (await created.json()) as { id: string; currentVersion: number }
+  expect(meta.currentVersion).toBe(1)
+  const saved = (await (await api(`/api/artifacts/${meta.id}/bytes`)).json()) as { fields: Array<{ name: string }>; views: Array<{ name: string }> }
+  expect(saved.fields.map((f) => f.name)).toEqual(["Título", "Situação", "Data"])
+  expect(saved.views[0]!.name).toBe("Tabela")
+  expect((await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "table", title: "T", locale: "xx" }) })).status).toBe(400)
 })
 
 test("a csv artifact reads as rows and opens as a new live sheet; other files are refused", async () => {
@@ -119,8 +134,63 @@ test("a csv artifact reads as rows and opens as a new live sheet; other files ar
   expect(saved.format).toBe("zorel-sheet")
   expect(saved.values.tabs[0]!.rows[1]!.slice(0, 2)).toEqual(["bolt", 3])
 
+  // An old version of a live sheet is our JSON: the viewers read it through the same route (its cached values).
+  const old = (await (await api(`/api/artifacts/${sheet.id}/sheet?v=1`)).json()) as { tabs: Array<{ rows: string[][] }> }
+  expect(old.tabs[0]!.rows.slice(0, 2)).toEqual([["name", "qty"], ["bolt", "3"]])
+
   const note = (await (await upload("hello", "note.txt")).json()) as { id: string }
   expect((await api(`/api/artifacts/${note.id}/sheet`)).status).toBe(415)
   expect((await api(`/api/artifacts/${note.id}/as-sheet`, { method: "POST" })).status).toBe(415)
   expect((await api(`/api/artifacts/nothing/sheet`)).status).toBe(404)
+})
+
+test("folders: create, rename, file an artifact, filter the list, typed errors and delete into the parent", async () => {
+  const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  const made = await api("/api/artifact-folders", json("POST", { name: "Contratos", parentId: null }))
+  expect(made.status).toBe(201)
+  const top = (await made.json()) as { id: string; canManage: boolean }
+  expect(top.canManage).toBe(true)
+  const dup = await api("/api/artifact-folders", json("POST", { name: "contratos", parentId: null }))
+  expect([dup.status, ((await dup.json()) as { _tag: string })._tag]).toEqual([409, "folder.name_taken"])
+  expect((await api("/api/artifact-folders", json("POST", { name: "  ", parentId: null }))).status).toBe(400)
+  expect((await api("/api/artifact-folders", json("POST", { name: "x".repeat(81), parentId: null }))).status).toBe(400)
+  const sub = (await (await api("/api/artifact-folders", json("POST", { name: "2026", parentId: top.id }))).json()) as { id: string }
+  const cycle = await api(`/api/artifact-folders/${top.id}/parent`, json("PUT", { parentId: sub.id }))
+  expect([cycle.status, ((await cycle.json()) as { _tag: string })._tag]).toEqual([400, "folder.cycle"])
+  expect(((await (await api(`/api/artifact-folders/${sub.id}/name`, json("PUT", { name: "2027" }))).json()) as { name: string }).name).toBe("2027")
+
+  const doc = (await (await api("/api/artifacts", json("POST", { kind: "document", title: "Minuta", folderId: sub.id }))).json()) as { id: string; folderId?: string }
+  expect(doc.folderId).toBe(sub.id)
+  const inFolder = async (q: string) => ((await (await api(`/api/artifacts?${q}`)).json()) as Array<{ id: string }>).map((a) => a.id)
+  expect(await inFolder(`folder=${sub.id}`)).toEqual([doc.id])
+  expect(await inFolder("folder=root")).not.toContain(doc.id)
+  expect(await inFolder("q=Minuta")).toContain(doc.id)
+  expect((await api("/api/artifacts", json("POST", { kind: "document", title: "x", folderId: "nope" }))).status).toBe(404)
+
+  const moved = (await (await api(`/api/artifacts/${doc.id}/folder`, json("PUT", { folderId: null }))).json()) as { folderId?: string }
+  expect(moved.folderId).toBeUndefined()
+  expect((await api(`/api/artifacts/${doc.id}/folder`, json("PUT", { folderId: "nope" }))).status).toBe(404)
+  await api(`/api/artifacts/${doc.id}/folder`, json("PUT", { folderId: sub.id }))
+  expect((await api(`/api/artifact-folders/${sub.id}`, { method: "DELETE" })).status).toBe(204)
+  expect(((await (await api(`/api/artifacts/${doc.id}`)).json()) as { folderId?: string }).folderId).toBe(top.id) // it went to the deleted folder's parent
+  expect((await api(`/api/artifact-folders/${sub.id}`, { method: "DELETE" })).status).toBe(404)
+  expect(((await (await api("/api/artifact-folders")).json()) as Array<{ id: string }>).map((f) => f.id)).toEqual(expect.arrayContaining([top.id]))
+})
+
+test("folder sharing: create with rows, read and set the share, and a widening move is a 409 until confirmed", async () => {
+  const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  const shared = (await (await api("/api/artifact-folders", json("POST", { name: "Compartilhada", parentId: null, share: { workspace: "view", agents: "none", rows: [] } }))).json()) as { id: string; access: string }
+  expect(shared.access).toBe("edit")
+  const got = (await (await api(`/api/artifact-folders/${shared.id}/share`)).json()) as { workspace: string }
+  expect(got.workspace).toBe("view")
+  const set = await api(`/api/artifact-folders/${shared.id}/share`, json("PUT", { workspace: "none", agents: "none", rows: [] }))
+  expect(((await set.json()) as { workspace: string }).workspace).toBe("none")
+  await api(`/api/artifact-folders/${shared.id}/share`, json("PUT", { workspace: "view", agents: "none", rows: [] }))
+  const doc = (await (await api("/api/artifacts", json("POST", { kind: "document", title: "Reservado" }))).json()) as { id: string }
+  const refused = await api(`/api/artifacts/${doc.id}/folder`, json("PUT", { folderId: shared.id }))
+  const body = (await refused.json()) as { _tag: string; gains: Array<{ subject: string }> }
+  expect([refused.status, body._tag, body.gains.some((g) => g.subject === "workspace")]).toEqual([409, "folder.widens", true])
+  expect((await api(`/api/artifacts/${doc.id}/folder`, json("PUT", { folderId: shared.id, confirm: true }))).status).toBe(200)
+  const meta = (await (await api(`/api/artifacts/${doc.id}/share`)).json()) as { inherited?: Array<{ from: string }> }
+  expect(meta.inherited?.some((g) => g.from === "Compartilhada")).toBe(true)
 })

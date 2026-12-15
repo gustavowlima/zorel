@@ -57,7 +57,10 @@ export interface Joined {
 }
 
 /** The socket close codes the client reads (4401 is the session's own, in the transports). */
-export const CLOSE = { badFrame: 4400, gone: 4404 } as const
+export const CLOSE = { badFrame: 4400, gone: 4404, tooMuch: 4413 } as const
+// What one socket may send (security audit 2026-12-07): a frame's size, how many a second (each write is a saved row), and
+// the awareness ids it may hold. A legit editor stays far under all of them; past one the socket is closed.
+export const LIVE_LIMITS = { writeBytes: 8 * 1024 * 1024, awarenessBytes: 16 * 1024, framesPerSecond: 200, awarenessIds: 8 } as const
 
 /** The agent's hold on a room for one run: presence, the document to change, and the run's two version cuts. */
 export interface AgentSession {
@@ -76,6 +79,8 @@ interface Member {
   readonly who: Principal
   writable: boolean
   readonly clientIds: Set<number>
+  second: number // the one-second window the frames are counted in
+  frames: number
 }
 
 const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
@@ -132,7 +137,7 @@ export class Rooms {
       if (!kind || level === "none") return undefined
       // The identity is known before the first frame goes out: a join that fails for it has told the socket nothing.
       const [room, identity] = yield* Effect.all([this.room(artifactId, kind), this.deps.identity(who)], { concurrency: "unbounded" })
-      const member: Member = { conn, who, writable: level === "edit", clientIds: new Set() }
+      const member: Member = { conn, who, writable: level === "edit", clientIds: new Set(), second: 0, frames: 0 }
       room.members.add(member)
       conn.send(accessFrame(member.writable))
       conn.send(syncStep1(room.doc))
@@ -424,7 +429,16 @@ export class Rooms {
 
   // ---- frames in ----
 
+  private tooMuch(room: Room, member: Member) {
+    room.members.delete(member)
+    member.conn.close(CLOSE.tooMuch)
+    this.fork(this.maybeUnload(room))
+  }
+
   private receive(room: Room, member: Member, name: string | undefined, frame: Uint8Array) {
+    const now = Math.floor(Date.now() / 1000)
+    if (member.second !== now) [member.second, member.frames] = [now, 0]
+    if (++member.frames > LIVE_LIMITS.framesPerSecond || frame.byteLength > LIVE_LIMITS.writeBytes) return this.tooMuch(room, member)
     const msg = parse(frame, room.doc)
     if (msg.t === "bad") {
       room.members.delete(member)
@@ -443,6 +457,7 @@ export class Rooms {
       }
       return
     }
+    if (msg.update.byteLength > LIVE_LIMITS.awarenessBytes) return this.tooMuch(room, member)
     this.takeAwareness(room, member, name, msg.update)
   }
 
@@ -454,11 +469,13 @@ export class Rooms {
       this.fork(this.warn(`live: a bad awareness frame on ${room.id}`, e))
       return member.conn.close(CLOSE.badFrame)
     }
+    if (entries.length > LIVE_LIMITS.awarenessIds) return this.tooMuch(room, member)
     // A client id is claimed once: ids another socket or an agent already shows are not this socket's to change.
     const states = room.awareness.getStates()
     const clean = entries
       .filter((x) => member.clientIds.has(x.clientId) || !states.has(x.clientId))
       .map((x) => ({ ...x, state: this.identified(x.state, member, name) }))
+    if (member.clientIds.size + clean.filter((x) => !member.clientIds.has(x.clientId)).length > LIVE_LIMITS.awarenessIds) return this.tooMuch(room, member)
     for (const x of clean) member.clientIds.add(x.clientId)
     if (clean.length) awarenessProtocol.applyAwarenessUpdate(room.awareness, writeAwareness(clean), member)
   }

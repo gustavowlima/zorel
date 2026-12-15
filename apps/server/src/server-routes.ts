@@ -3,12 +3,12 @@
 import type { ServerInfo } from "@zorel/contracts/routes"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Actor, People } from "./access.ts"
+import { Actor, People, Peer } from "./access.ts"
 import { hasOwner, personOf, roleOf, sessionCookie, teamName, type ZorelAuth } from "./auth.ts"
 import type { ServerMode } from "./server-mode.ts"
 import { teamRoutes } from "./team-routes.ts"
-import { capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
-import { deviceKindOf, deviceRoutes, requestSignatures, type ServerIdentity } from "./devices.ts"
+import { canonicalPath, capabilityOf, phoneCheck, isSelfSigned, ruleOf, SIGNATURE_HEADERS, SIGNED_CAPABILITIES, adminCheck, SAFE_METHODS as SAFE } from "@zorel/contracts/capabilities"
+import { deviceKindOf, deviceRoutes, peerOf, requestSignatures, type ServerIdentity } from "./devices.ts"
 import { FolderRoots } from "./folders.ts"
 import { CLOSE_GRACE_MS, LiveSessions, SocketEnd } from "./live-sessions.ts"
 import { mayReach } from "./visibility.ts"
@@ -17,13 +17,20 @@ import { CSRF_HEADER, webRoutes } from "./web.ts"
 
 // Open without a session: the page saying to use the app, a device's claim and sign-in (checked by the code or its
 // signature), OAuth returns (state-bound), routine webhooks and public artifact links (token-bound) and whether this is a server.
-export const isReturnPath = (path: string) => path === "/api/oauth/callback" || path === GOOGLE_CALLBACK || path.startsWith("/api/hooks/") || path.startsWith("/api/public/")
-export const openPath = (path: string) => (!path.startsWith("/api/") && path !== "/rpc") || path === "/api/server" || signedByDevice(path) || isReturnPath(path)
+// `path` is always the canonical one (capabilities.ts canonicalPath), compared in lower case as the router does.
+export const isReturnPath = (path: string) => {
+  const p = path.toLowerCase()
+  return p === "/api/oauth/callback" || p === GOOGLE_CALLBACK.toLowerCase() || p.startsWith("/api/hooks/") || p.startsWith("/api/public/")
+}
+export const openPath = (path: string) => {
+  const p = path.toLowerCase()
+  return (!p.startsWith("/api/") && p !== "/rpc") || p === "/api/server" || signedByDevice(p) || isReturnPath(p)
+}
 const deny = (status: number, error: string) => HttpServerResponse.jsonUnsafe({ error }, { status })
 
 
 // A device's pairing and sign-in: no cookie and no Origin (a phone app), checked by the code or the device's signature.
-const signedByDevice = (path: string) => path === "/api/devices/claim" || /^\/api\/devices\/[^/]+\/session$/.test(path)
+const signedByDevice = (path: string) => path.toLowerCase() === "/api/devices/claim" || /^\/api\/devices\/[^/]+\/session$/i.test(path)
 
 const isUpgrade = (req: HttpServerRequest.HttpServerRequest) => (req.headers.upgrade ?? "").toLowerCase() === "websocket"
 const jsonOf = (raw: Uint8Array): unknown => {
@@ -41,22 +48,22 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
   const allowed = new Set([origin, ...(mode.allowedOrigins ?? [])]) // spec 037: the public URL, and only the origins the operator named
   // A device's request against the capability matrix: its kind, whether it carried a valid signature, or why it's
   // refused (a bad signature, whatever the route; a phone's unsigned request that must be signed).
-  const deviceCheck = (req: HttpServerRequest.HttpServerRequest, deviceId: string) =>
+  const deviceCheck = (req: HttpServerRequest.HttpServerRequest, deviceId: string, path: string) =>
     Effect.gen(function* () {
       const url = new URL(req.url, "http://x")
       const upgrade = isUpgrade(req)
       const signedHeader = req.headers[SIGNATURE_HEADERS.signature] !== undefined
-      const rule = ruleOf(req.method, url.pathname)
+      const rule = ruleOf(req.method, path)
       // The body counts in the signature, and some rules read it (what a change sets): read once, cached for the handler.
       const withBody = !upgrade && !SAFE.has(req.method) && (signedHeader || typeof rule?.capability === "function")
       const raw = withBody ? new Uint8Array(yield* Effect.orElseSucceed(req.arrayBuffer, () => new ArrayBuffer(0))) : new Uint8Array()
       const check = yield* Effect.promise(() => signatures(deviceId, req.method, url.pathname + url.search, req.headers, raw))
       if (check === "invalid") return { denied: deny(403, "bad_signature") }
       const kind = deviceKindOf(a.db, deviceId)
-      if (kind === "phone" && phoneCheck(req.method, url.pathname)) return { denied: deny(403, "read_only_on_phone") }
-      const capability = capabilityOf(req.method, url.pathname, { body: withBody ? jsonOf(raw) : undefined, deviceId, upgrade })
+      if (kind === "phone" && phoneCheck(req.method, path)) return { denied: deny(403, "read_only_on_phone") }
+      const capability = capabilityOf(req.method, path, { body: withBody ? jsonOf(raw) : undefined, deviceId, upgrade })
       const signed = check === "valid"
-      if (kind === "phone" && SIGNED_CAPABILITIES.has(capability) && !signed && !isSelfSigned(req.method, url.pathname))
+      if (kind === "phone" && SIGNED_CAPABILITIES.has(capability) && !signed && !isSelfSigned(req.method, path))
         return { denied: HttpServerResponse.jsonUnsafe({ error: "signature_required", capability }, { status: 403 }) }
       return { kind, signed }
     })
@@ -67,12 +74,13 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
     (app) =>
       Effect.gen(function* () {
         const req = yield* HttpServerRequest.HttpServerRequest
-        const path = new URL(req.url, "http://x").pathname
+        const path = canonicalPath(req.url) // what the router will run: every check below is on this one path
+        if (path === undefined) return deny(400, "bad_path")
         const unsafe = !SAFE.has(req.method)
         if (req.headers.origin && !allowed.has(req.headers.origin)) return deny(403, "wrong_origin")
         if (unsafe && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return deny(403, "cross_site")
         if (unsafe && !req.headers.origin && !req.headers.authorization && !signedByDevice(path)) return deny(403, "no_origin") // a browser always sends it; devices use a bearer
-        if (openPath(path)) return yield* app
+        if (openPath(path)) return yield* app.pipe(Effect.provideService(Peer, (r) => peerOf(mode, r))) // open routes limit by the real client address
         // A browser's cookie (spec 037; only with a web build) is ambient: the site it comes from must be this one, a change
         // carries the header only our page can set, and a socket says where it opens from (a browser always does).
         // A bearer isn't ambient, so a request that carries one skips this.
@@ -88,14 +96,14 @@ export function serverRoutes(mode: ServerMode, a: ZorelAuth, identity: ServerIde
         const refused = adminCheck(req.method, path, person)
         if (refused) return deny(403, refused)
         // A chat, project or attachment the person can't see answers as if it didn't exist.
-        if (!(yield* mayReach(person, path, new URL(req.url, "http://x").searchParams))) return deny(404, "not_found")
+        if (!(yield* mayReach(person, path, new URLSearchParams(req.url.includes("?") ? req.url.slice(req.url.indexOf("?") + 1) : "")))) return deny(404, "not_found")
         // What a device may do (packages/contracts capabilities.ts): reading and working are free; a phone signs what
         // decides, controls or changes for everyone. Whether it's a device comes from the session, not from the header
         // that carried the token.
-        const device = person.deviceId ? yield* deviceCheck(req, person.deviceId) : undefined
+        const device = person.deviceId ? yield* deviceCheck(req, person.deviceId, path) : undefined
         if (device && "denied" in device) return device.denied
         const actor = { id: person.id, role: person.role, device: person.deviceId !== undefined, deviceKind: device?.kind, signed: device?.signed ?? false }
-        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined }), Effect.provideService(FolderRoots, folderLimit))
+        const served = app.pipe(Effect.provideService(Actor, actor), Effect.provideService(People, { exists: (id: string) => roleOf(a, id) !== undefined, role: (id: string) => roleOf(a, id) }), Effect.provideService(FolderRoots, folderLimit), Effect.provideService(Peer, (r) => peerOf(mode, r)))
         if (!isUpgrade(req) || !person.session) return yield* served
         // A socket lives as long as what let it in (live-sessions.ts): its handler hears why it ends and closes with the
         // code; one that doesn't (the RPC's) is cut a moment later.

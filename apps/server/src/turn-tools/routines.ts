@@ -1,12 +1,13 @@
 // zorel_routines: list freely; create or cancel only on the person's OK (an approval card with the routine).
 import { Effect } from "effect"
+import { Actor } from "../access.ts"
 import { createRoutineFor, nextRun } from "../schedule.ts"
 import { effectiveAccess, findAgent, narrower, proposalText, ROUTINES_TOOL, visibleTo } from "../team.ts"
 import { crewIds } from "../route-helpers.ts"
 import { textResult } from "../tools.ts"
 import type { TurnToolCtx, TurnToolModule } from "./context.ts"
 
-const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite }: TurnToolCtx, args: Record<string, unknown>) => {
+const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite, person }: TurnToolCtx, args: Record<string, unknown>) => {
   const { store, run, askApproval, turnAccess, nameOf } = rt
   const all = visibleTo(await run(store.agents()), [...chat.agentIds, ...(await run(crewIds(store, chat.projectId)))])
   const mine = (await run(store.routines())).filter((r) => all.some((a) => a.id === r.agentId))
@@ -46,7 +47,8 @@ const routinesCall = async ({ rt, chat, row, agent, step, finish, onWrite }: Tur
   const title = `${nameOf(agent)} proposes a routine: ${name}${wider ? ` (run by ${target.name}, with more access than ${nameOf(agent)})` : ""}`
   if (!(await ask(title, fields, "create"))) return textResult("The user declined. Don't propose it again unless they ask.", true)
   onWrite()
-  const r = await run(createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.orDie))
+  // A turn has no request: the routine's chat is the person's whose message started it.
+  const r = await run(createRoutineFor(store, target, { name, prompt, cron, webhook: false }).pipe(Effect.provideService(Actor, { id: person, role: "member" }), Effect.orDie))
   return textResult(`Created the routine ${r.name} (id ${r.id}); it runs in its own chat${r.nextRunAt ? `, first at ${new Date(r.nextRunAt).toISOString()}` : ""}.`)
 }
 

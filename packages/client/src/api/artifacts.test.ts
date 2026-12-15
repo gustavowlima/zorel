@@ -21,10 +21,11 @@ test("version, share and trash calls use the contract's routes", async () => {
   const { engine, sent } = make((m, p) => (p.endsWith("/share") ? { workspace: "none", agents: "none", rows: [] } : p.includes("/versions/") && m === "PUT" ? { n: 2, name: "Final", contentType: "text/plain", size: 1, sha256: "x", authorType: "person", authorId: "ana", runId: null, createdAt: 0 } : meta))
   await engine.artifacts.trash("a1")
   await engine.artifacts.restore("a1")
+  await engine.artifacts.rename("a1", "Novo")
   await engine.artifacts.restoreVersion("a1", 2)
   expect((await engine.artifacts.nameVersion("a1", 2, "Final")).name).toBe("Final")
   await engine.artifacts.setShare("a1", { workspace: "view", agents: "none", rows: [] })
-  expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/artifacts/a1/trash", "POST /api/artifacts/a1/untrash", "POST /api/artifacts/a1/versions/2/restore", "PUT /api/artifacts/a1/versions/2/name", "PUT /api/artifacts/a1/share"])
+  expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(["POST /api/artifacts/a1/trash", "POST /api/artifacts/a1/untrash", "PUT /api/artifacts/a1/title", "POST /api/artifacts/a1/versions/2/restore", "PUT /api/artifacts/a1/versions/2/name", "PUT /api/artifacts/a1/share"])
 })
 
 test("byte paths", () => {

@@ -24,7 +24,7 @@ const owner = (d: Deps, chatId: string) => Effect.map(d.store.chatAccess(chatId)
 const insert = (d: Deps, base: Pick<ArtifactRow, "kind" | "title" | "source" | "ref" | "chatId" | "projectId" | "ownerId">) =>
   Effect.gen(function* () {
     const at = Date.now()
-    const row: ArtifactRow = { id: crypto.randomUUID(), excerpt: "", ownerType: "person", currentVersion: 0, trashedAt: null, thumbKey: null, workspaceLevel: "none", agentsLevel: "none", createdAt: at, updatedAt: at, ...base }
+    const row: ArtifactRow = { id: crypto.randomUUID(), excerpt: "", ownerType: "person", currentVersion: 0, trashedAt: null, parentId: null, folderId: null, thumbKey: null, workspaceLevel: "none", agentsLevel: "none", createdAt: at, updatedAt: at, ...base }
     yield* d.store.insertArtifact(row)
     return row
   })

@@ -79,3 +79,19 @@ test("two sockets of one artifact converge over the real route; an unknown artif
   a.destroy()
   b.destroy()
 })
+
+test("the first edits of a new artifact are version 2: version 1 is the empty start", async () => {
+  const made = await api("/api/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "document", title: "Versões" }) })
+  const { id } = (await made.json()) as { id: string }
+  const a = joinRoom(id, { open: (_p, e) => bridge.open(`/api/live/${id}`, e) })
+  await until(() => a.status() === "open" && a.writable(), "open and writable")
+  a.doc.getText("t").insert(0, "x")
+  await Bun.sleep(100)
+  a.destroy() // the last socket leaving cuts the version
+  let versions: { n: number }[] = []
+  for (let i = 0; i < 100 && versions.length < 2; i++) {
+    await Bun.sleep(30)
+    versions = (await (await api(`/api/artifacts/${id}/versions`)).json()) as { n: number }[]
+  }
+  expect(versions.map((v) => v.n).sort()).toEqual([1, 2])
+})

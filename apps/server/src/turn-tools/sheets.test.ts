@@ -46,6 +46,22 @@ describe("zorel_sheet_*", () => {
     const r = await call("zorel_sheet_read", { artifact: "a1", range: "A1:B3", formulas: true })
     expect(r.text).toContain("1 | 2 | 6 {=SUM(A1:A3)}")
   })
+  test("a format op sets styles from the tool's fields, and a colour outside the palette is refused", async () => {
+    const ok = await call("zorel_sheet_write", { artifact: "a1", version: await version(), tab: "Sheet1", ops: [{ op: "format", range: "A1:B1", bold: true, textColor: "red", borders: "outer", align: "center" }] })
+    expect(ok.error).toBe(false)
+    expect((await call("zorel_sheet_read", { artifact: "a1", range: "A1:B1" })).text).toContain("{b;al=center;tc=red;bd=tbl}")
+    const bad = await call("zorel_sheet_write", { artifact: "a1", version: await version(), ops: [{ op: "format", range: "A1", textColor: "chartreuse" }] })
+    expect(bad.error).toBe(true)
+    expect(bad.text).toContain("unknown_color")
+  })
+  test("a hex text and fill colour are accepted (short form canonicalised) and an invalid hex is refused", async () => {
+    const ok = await call("zorel_sheet_write", { artifact: "a1", version: await version(), tab: "Sheet1", ops: [{ op: "format", range: "A1", textColor: "#FF0000", fillColor: "#0af" }] })
+    expect(ok.error).toBe(false)
+    expect((await call("zorel_sheet_read", { artifact: "a1", range: "A1" })).text).toContain("tc=#ff0000;fc=#00aaff")
+    const bad = await call("zorel_sheet_write", { artifact: "a1", version: await version(), ops: [{ op: "format", range: "A1", fillColor: "#12345" }] })
+    expect(bad.error).toBe(true)
+    expect(bad.text).toContain("unknown_color")
+  })
   test("a stale version writes nothing and returns the current area", async () => {
     const stale = (await version()) - 1
     const w = await call("zorel_sheet_write", { artifact: "a1", version: stale, ops: [{ op: "set", range: "A1", value: 99 }] })
