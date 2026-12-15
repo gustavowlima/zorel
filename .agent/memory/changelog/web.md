@@ -105,3 +105,4 @@
 2026-12-15 | Comment from the context menu opens at the right-click place (presses inside menus are ignored); the extra pin bubble beside the field is gone; attach-picture button (pictures ride as !img: lines, owned by the board/document); footer padding aligned to the text | user
 2026-12-15 | Typographic/spacing pass in the browser: dock text 14/500, zoom card 30px controls with 13px tabular numbers, overlays rise above the dock under 1180px (72px), comment actions row edge to edge and aligned with the avatar | user: be extremely critical
 2026-12-15 | Browser validation pass on the board (context menu trimmed to 15 rows, hover preview, header find) and doc (autofocus on an empty document, dock menu text 14px) | user: be extremely critical
+2026-12-15 | Board closed out: dock tools on the shared 30px scale (was 40px), search button in the dock, Comment tool icon distinct from Ask, minimap aria-hidden, empty-board hint | user: dock too big, close pixel perfect

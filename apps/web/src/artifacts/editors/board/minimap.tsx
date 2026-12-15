@@ -69,8 +69,7 @@ export function BoardMinimap({ controller, ui }: { controller: BoardController; 
   return (
     <canvas
       ref={canvas}
-      aria-label={m("minimap")}
-      role="img"
+      aria-hidden
       style={{ width: W, height: H }}
       className="brd-minimap animate-fade-in motion-reduce:animate-none absolute left-3 z-10 cursor-pointer touch-none rounded-card border border-border bg-surface"
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e) }}

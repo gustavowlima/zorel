@@ -105,12 +105,13 @@ test("a board with elements shows the minimap in the corner; an empty one does n
   const start = applyOps(emptyBoard(), [{ op: "add", type: "note", text: "ideia" }], () => "n1")
   if (!start.ok) throw new Error("ops")
   const empty = render(<Editor artifact={artifactOf("board")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
-  expect(screen.queryByRole("img", { name: /minimap|minimapa/i })).toBeNull()
+  expect(empty.container.querySelector(".brd-minimap")).toBeNull()
+  expect(screen.getByText(/Pressione N|Press N/)).toBeTruthy()
   empty.unmount()
   const [full] = testRooms(1)
   writeBoard(full!.doc, emptyBoard(), start.board, "seed")
-  render(<Editor artifact={artifactOf("board")} room={full!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
-  expect(await screen.findByRole("img", { name: /minimap|minimapa/i })).toBeTruthy()
+  const view = render(<Editor artifact={artifactOf("board")} room={full!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+  await vi.waitFor(() => expect(view.container.querySelector(".brd-minimap")).toBeTruthy())
 })
 
 test("Mod+F in the board opens the find bar, which counts the elements whose text matches", async () => {

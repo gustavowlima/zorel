@@ -9,9 +9,7 @@
 .brd-opts-card .zr-toolbar { align-items: center; }
 @keyframes brd-opts-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* The board's bars are a little larger than the other editors': the canvas is the main surface. */
-.brd-stage .fdock-slot:not([data-place="end"]) .fdock:not(.brd-selbar):not(.brd-opts-card) .zr-tool { min-width: 40px; height: 40px; }
-.brd-stage .fdock-slot:not([data-place="end"]) .fdock:not(.brd-selbar):not(.brd-opts-card) .zr-tool svg { width: 20px; height: 20px; }
+/* The board's tool bar uses the same control size as the other editors' docks (30px, 16px icons): one scale across Artefatos. */
 /* The zoom card stays compact: it is a readout, not a tool bar. */
 .brd-stage .fdock-slot[data-place="end"] .fdock { padding: 2px; }
 .brd-stage .fdock-slot[data-place="end"] .zr-tool { min-width: var(--control-h-sm); height: var(--control-h-sm); padding: 0 8px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
