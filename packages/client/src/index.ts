@@ -29,6 +29,8 @@ export type { ListChanged, ThreadsChanged }
 export { ASK_TOOL_NAME }
 /** Spec 042: the New agent modal's templates (data only; screens never import the contracts). */
 export { AGENT_TEMPLATES, TEMPLATE_CATEGORIES } from "@zorel/contracts"
+/** The token budget's periods and the start of each (the engine's reservations and Usage's pace read the same calendar). */
+export { BUDGET_PERIODS, type BudgetPeriod, periodStart } from "@zorel/contracts/budget"
 
 /** Spec 043: what a file is and the caps of a sheet preview (pure data; screens and viewers never import the contracts). */
 export { MAX_FOLDER_DEPTH } from "./api/artifact-folders.ts"

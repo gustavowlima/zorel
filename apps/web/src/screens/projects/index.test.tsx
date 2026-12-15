@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { EngineError } from "@zorel/client"
 
-const agent = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id, title: "Helper", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
+const agent = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id, title: "Helper", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over })
 const project = (over: Record<string, unknown> = {}) => ({ id: "p1", name: "Atlas", brief: "Ship it", path: "/work/atlas", agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0, ...over })
 const server = (id: string, projectId: string | null) => ({ id, projectId, name: id, command: "npx", args: ["-y", "docs"], url: "", envKeys: [], mode: "approve", auth: "none", enabled: true, createdAt: 0 })
 

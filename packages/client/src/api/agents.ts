@@ -27,7 +27,7 @@ import type { Client } from "../client.ts"
 type AgentChanges = typeof AgentPatch.Type
 /** A new agent: the engine's defaults fill what is left out. `teamIds` joins it to those teams as it is made. */
 type NewAgentInput = { name: string; instructions: string; model: string } & Partial<
-  Omit<AgentChanges, "name" | "instructions" | "model" | "archived" | "monthlyTokens" | "replyTokens">
+  Omit<AgentChanges, "name" | "instructions" | "model" | "archived" | "tokenBudget" | "budgetPeriod" | "replyTokens">
 > & { color?: string | null }
 type TeamInput = { name?: string; agentIds?: string[] }
 

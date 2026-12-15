@@ -25,7 +25,7 @@ import { makeSessions } from "./runtime/sessions.ts"
 import type { RuntimeService } from "./runtime/types.ts"
 import { makeWorker } from "./runtime/worker.ts"
 
-export { backupsOf, FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning, quietly, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime/policy.ts"
+export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, quietly, SESSION_MAX_CONTEXT_KEY, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime/policy.ts"
 export type { FinishedTurn, RunStepApproval, RuntimeService, SendInput } from "./runtime/types.ts"
 
 const makeRuntime = Effect.gen(function* () {

@@ -48,7 +48,7 @@ export const dropZorel = (store: Repository, runtime: { readonly release: (chatI
     yield* Effect.logInfo("removed the old built-in Zorel agent", { agents: gone.length })
   })
 
-export const AGENT_FIELDS = ["name", "title", "description", "instructions", "model", "accountId", "effort", "failover", "access", "permissions", "archivedAt", "monthlyTokens", "replyTokens", "memory", "knowledge", "color"] as const
+export const AGENT_FIELDS = ["name", "title", "description", "instructions", "model", "accountId", "effort", "failover", "access", "permissions", "archivedAt", "tokenBudget", "budgetPeriod", "replyTokens", "memory", "knowledge", "color"] as const
 
 export const Agents = HttpApiBuilder.group(Api, "agents", (h) =>
   Effect.gen(function* () {

@@ -1,5 +1,6 @@
 // One turn: its routes tried in order (failover), each attempt's tools, context and engine stream, and its end saved.
 import type { Access, FileChange, Step, Switch } from "@zorel/contracts"
+import { periodStart } from "@zorel/contracts/budget"
 import { ErrorCode, type WorkStep } from "@zorel/contracts/events"
 import { Deferred, Effect, PubSub, Schedule, Stream } from "effect"
 import { answerSetting } from "../chat-model.ts"
@@ -8,9 +9,9 @@ import type { AccountRow, TurnRow } from "../db.ts"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines.ts"
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
-import { type AgentBudget, estimateOf, isLimited, periodStart, RESERVE_TURNS, release, releaseCount, reserve } from "./budget.ts"
+import { type AgentBudget, estimateOf, isLimited, RESERVE_TURNS, release, releaseCount, reserve } from "./budget.ts"
 import type { RuntimeCore } from "./core.ts"
-import { agentBudgetKey, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseAgentBudget, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
+import { CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
@@ -88,17 +89,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         yield* rt.publish(chatId, ev("resumed", { turnId: row.id }))
         yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
       }
-      // Over its month's tokens (UTC month): the agent doesn't start; the reply says so (raise it on its page).
-      if (agent?.monthlyTokens) {
-        const month = new Date()
-        const since = Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)
-        if ((yield* store.agentTokensSince(agent.id, since)) >= agent.monthlyTokens) {
-          yield* save("failed", ErrorCode.monthlyLimit)
-          return undefined
-        }
-      }
       // Over its token budget for the period (a reservation of this turn's estimate): it doesn't start. Released at the end.
-      const budget = agent ? parseAgentBudget(yield* store.preference(agentBudgetKey(agent.id))) : undefined
+      const budget: AgentBudget | undefined = agent?.tokenBudget ? { tokens: agent.tokenBudget, period: agent.budgetPeriod } : undefined
       if (agent && isLimited(budget) && !(yield* reserveBudget(agent.id, row.id, budget))) {
         yield* save("failed", ErrorCode.budgetLimit)
         return undefined

@@ -26,8 +26,8 @@ export function Section({ title, hint, action, children }: { title: string; hint
 // ---------- by agent ----------
 
 /**
- * One card, a row per agent of the range: its face, name, harness, model and replies; its bar against its monthly token
- * limit with the pace's light tone behind ("On pace, closes the month at 12%", or in amber "hits the limit on 21 Nov"); an
+ * One card, a row per agent of the range: its face, name, harness, model and replies; its bar against its token budget
+ * with the pace's light tone behind ("On pace, closes at 12% of its limit", or in amber "hits the limit on 21 Nov"); an
  * agent without a limit shows its share of the range. A row filters the page to that agent; pressed again, every agent.
  */
 export function ByAgent({ rows, all, metric, now, lookup, chosen, onPick }: { rows: readonly UsageRow[]; all: readonly UsageRow[]; metric: Metric; now: number; lookup: Lookup; chosen: string | null; onPick: (id: string | null) => void }) {

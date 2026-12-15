@@ -1,9 +1,8 @@
 // The runtime's pure parts: stored settings parsed, the runaway guard, the reply's timing and the constants turns run by.
-import { type Agent, type FailoverTarget, type FailureReason, MAX_RUNNING_DEFAULT, type Step } from "@zorel/contracts"
+import { type Agent, type FailoverTarget, type FailureReason, MAX_RUNNING_DEFAULT, SESSION_MAX_CONTEXT_RANGE, type Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat.ts"
-import { type AgentBudget, BUDGET_PERIODS, type BudgetPeriod } from "./budget.ts"
 
 export const MAX_RUNNING_KEY = "maxRunning"
 // The preference as stored ("" or absent: the default); never negative.
@@ -41,28 +40,6 @@ export const parseFailover = (stored: string | undefined | null): FailoverTarget
     return []
   }
 }
-// An agent's token budget, stored as JSON {tokens, period} under agentBudget:<agentId>. Unreadable or the wrong shape:
-// none, logged. Absent is none too (unlimited); tokens 0 is unlimited as well (budget.ts isLimited).
-export const agentBudgetKey = (agentId: string): string => `agentBudget:${agentId}`
-const toBudget = (raw: unknown): AgentBudget | undefined => {
-  const o = raw as { tokens?: unknown; period?: unknown } | null
-  return typeof o?.tokens === "number" && Number.isFinite(o.tokens) && o.tokens >= 0 && (BUDGET_PERIODS as ReadonlyArray<unknown>).includes(o.period)
-    ? { tokens: o.tokens, period: o.period as BudgetPeriod }
-    : undefined
-}
-export const parseAgentBudget = (stored: string | undefined | null): AgentBudget | undefined => {
-  if (!stored) return undefined
-  let raw: unknown
-  try {
-    raw = JSON.parse(stored)
-  } catch (e) {
-    Effect.runSync(Effect.logWarning("the agent's token budget is unreadable; using none", { cause: String(e) }))
-    return undefined
-  }
-  const budget = toBudget(raw)
-  if (!budget) Effect.runSync(Effect.logWarning("the agent's token budget has the wrong shape; using none"))
-  return budget
-}
 // A turn's backups: the agent's own list when it has one, else the default list (empty: no failover).
 export const backupsOf = (agent: Agent | undefined, global: ReadonlyArray<FailoverTarget>): ReadonlyArray<FailoverTarget> =>
   agent && agent.failover.length > 0 ? agent.failover : global
@@ -76,10 +53,10 @@ export const STALL_MS = 10 * 60_000
 export const QUIET_AFTER = Duration.minutes(10) // a chat this long without a turn learns from its latest messages
 export const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
 // Input tokens past which the next turn starts a fresh session from the summary. The default; the preference
-// `sessionMaxContext` (server only, no Settings control: each key has its own route) overrides it, read once per turn.
+// `sessionMaxContext` (Settings › General, Agents; its bounds are SESSION_MAX_CONTEXT_RANGE in the contracts) overrides it,
+// read once per turn.
 export const SESSION_MAX_CONTEXT = 60_000
 export const SESSION_MAX_CONTEXT_KEY = "sessionMaxContext"
-export const SESSION_MAX_CONTEXT_RANGE = { min: 8_000, max: 400_000 }
 // The stored value: absent or empty is the default; a number is clamped to the range (fractions floored); anything
 // else is the default, with a warning, so a typo cannot disable the reset or make every turn start over.
 export const parseSessionMaxContext = (stored: string | undefined | null): Effect.Effect<number> => {

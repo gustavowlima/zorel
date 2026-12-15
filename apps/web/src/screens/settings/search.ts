@@ -99,6 +99,8 @@ const SPOTS: readonly Spot[] = [
   { section: "general", title: "agentsLimit.title" },
   { section: "general", title: "agentsLimit.atOnce", hint: "settings.general.agents.atOnceHint" },
   { section: "general", title: "agentsLimit.perChat", hint: "agentsLimit.perChatHint" },
+  { section: "general", title: "agentsLimit.perHour", hint: "agentsLimit.perHourHint" },
+  { section: "general", title: "agentsLimit.sessionContext", hint: "agentsLimit.sessionContextHint" },
   { section: "general", title: "failover.title", hint: "failover.globalIntro" },
   { section: "general", title: "settings.modelsTitle", hint: "settings.memoryHint" },
   { section: "general", title: "settings.memoryModel", hint: "settings.memoryModelAuto", anchor: "settings.modelsTitle" },

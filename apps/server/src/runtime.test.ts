@@ -17,7 +17,7 @@ import { Engines, type EngineEvent } from "./engines.ts"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
-import { agentBudgetKey, CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy.ts"
+import { CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy.ts"
 import { Secrets } from "./secrets.ts"
 import { ASK_TOOL } from "./team.ts"
 import { Tools } from "./tools.ts"
@@ -2068,28 +2068,14 @@ test("a reply past its agent's token limit stops there; Retry has the agent answ
     expect(all.at(-1)).toMatchObject({ error: null, agentId: a.id, text: "again: long" })
   })))
 
-test("an agent over its month's tokens doesn't start, and says so", () =>
-  runWith(":memory:", Spends, Effect.gen(function* () {
-    const store = yield* Store
-    const runtime = yield* Runtime
-    const a = yield* store.createAgent({ name: "Spender", instructions: "", model: "x/y" })
-    yield* store.updateAgent(a.id, { monthlyTokens: 1000 })
-    const chat = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
-    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "one" }) // spends 1500: over the month's 1000
-    yield* nthReply(chat.id, 1)
-    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "two" })
-    const all = yield* nthReply(chat.id, 2)
-    expect(all.at(-1)).toMatchObject({ error: ErrorCode.monthlyLimit, text: "" })
-  })))
-
-// Token budget per period (preference agentBudget:<agent id>). With no history a turn reserves 2000; a running turn holds
+// Token budget per period (the agent's tokenBudget and budgetPeriod). With no history a turn reserves 2000; a running turn holds
 // its reservation until it ends, and the tokens it used count from the store after that.
 test("a token budget: running turns hold their reservation; one that doesn't fit is refused until a running turn ends", () =>
   runWith(":memory:", Hanging, Effect.gen(function* () {
     const store = yield* Store
     const runtime = yield* Runtime
     const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
-    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 5000, period: "month" }))
+    yield* store.updateAgent(a.id, { tokenBudget: 5000, budgetPeriod: "month" })
     const newChat = () => store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     const running = (chatId: string) => store.activeTurns(chatId).pipe(Effect.map((ts) => ts.some((t) => t.state === "running")))
     const send = (chatId: string) => runtime.send({ chatId, clientId: crypto.randomUUID(), text: "work" })
@@ -2118,7 +2104,7 @@ test("a token budget counts what the turns used: the next turn doesn't fit once 
     const store = yield* Store
     const runtime = yield* Runtime
     const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
-    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 2000, period: "day" }))
+    yield* store.updateAgent(a.id, { tokenBudget: 2000, budgetPeriod: "day" })
     const first = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     const second = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     yield* runtime.send({ chatId: first.id, clientId: crypto.randomUUID(), text: "one" }) // reserves 2000: fits
@@ -2133,7 +2119,7 @@ test("a token budget: a turn that fails releases its reservation", () =>
     const store = yield* Store
     const runtime = yield* Runtime
     const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
-    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 2000, period: "month" }))
+    yield* store.updateAgent(a.id, { tokenBudget: 2000, budgetPeriod: "month" })
     const first = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     const second = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
     yield* runtime.send({ chatId: first.id, clientId: crypto.randomUUID(), text: "one" })

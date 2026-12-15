@@ -46,14 +46,9 @@ function OtherModel({ messageId, failed }: { messageId: string; failed: string |
 
 function Ending({ message, last }: { message: Message; last: boolean }) {
   const ctx = useChatCtx()
-  const end = ending(message.error)
+  const end = ending(message.error, ctx.agents.find((a) => a.id === message.agentId)?.budgetPeriod)
   if (!end) return null
-  const monthly = message.error === "monthly_limit"
-  const action = !last ? null : monthly ? (
-    message.agentId ? (
-      <Button variant="ghost" size="sm" onPress={() => ctx.actions.openAgent(message.agentId!)}>{t("chat.raiseLimit")}</Button>
-    ) : null
-  ) : (
+  const action = !last ? null : (
     <Button size="sm" onPress={() => ctx.actions.retry(message.id)}>
       <Refresh size={16} aria-hidden />
       {message.error === "reply_limit" ? t("chat.continue") : t("chat.retry")}

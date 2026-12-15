@@ -1,6 +1,6 @@
 import type { ProviderAccount } from "@zorel/client"
 import { expect, test } from "vitest"
-import { DAY, flagged, fullest, groupBy, headWindow, knownCost, modelName, monthOf, monthPace, owner, paceOf, ranked, scoped, share, splitModel, startOf, subscriptionsInOrder, windowLabel, windowMinutes, windowParts, windowsOf , type UsageRow } from "./rules"
+import { DAY, flagged, fullest, groupBy, headWindow, knownCost, modelName, monthOf, owner, paceOf, periodPace, periodSpan, ranked, scoped, share, splitModel, startOf, subscriptionsInOrder, windowLabel, windowMinutes, windowParts, windowsOf , type UsageRow } from "./rules"
 
 const account = (kind: "subscription" | "api-key", used: number, limited: number | null = null, over: Partial<ProviderAccount> = {}): ProviderAccount => ({
   createdAt: 1, id: "acc-1", identity: null, installed: true, isDefault: false, kind, label: "Work", limitedUntil: limited, loggedIn: true, loggingIn: false, provider: "claude-cli",
@@ -71,9 +71,16 @@ test("a range keeps the days that end after it starts and one agent's when chose
   expect(scoped(rows, 0, "ana").map((r) => r.day)).toEqual([0, 2 * DAY])
 })
 
-test("the pace carries the month so far to its last day", () => {
+test("a budget period's span starts on the calendar's period and lasts its days (local time)", () => {
+  const noon = new Date(2026, 10, 11, 12).getTime() // a Wednesday
+  expect(periodSpan("day", noon)).toEqual({ start: new Date(2026, 10, 11).getTime(), days: 1 })
+  expect(periodSpan("week", noon)).toEqual({ start: new Date(2026, 10, 9).getTime(), days: 7 }) // from the Monday
+  expect(periodSpan("month", noon)).toEqual({ start: new Date(2026, 10, 1).getTime(), days: 30 })
+})
+
+test("the pace carries the period so far to its last day", () => {
   // 10.5 days, 1.05M tokens: 100k a day, 3M by the 30th; a 50M limit closes at 6%.
-  const calm = monthPace(1_050_000, 50_000_000, NOV_11_NOON)
+  const calm = periodPace(1_050_000, 50_000_000, NOV_11_NOON, monthOf(NOV_11_NOON))
   expect(calm.used).toBeCloseTo(0.021, 9)
   expect(calm.projected).toBeCloseTo(0.06, 9)
   expect(calm.hitsOn).toBeNull()
@@ -81,19 +88,20 @@ test("the pace carries the month so far to its last day", () => {
 
 test("a pace that crosses the limit says the day it is reached", () => {
   // 100k a day against a 2M limit: reached during day 20, so on the 21st it is over.
-  const fast = monthPace(1_050_000, 2_000_000, NOV_11_NOON)
+  const fast = periodPace(1_050_000, 2_000_000, NOV_11_NOON, monthOf(NOV_11_NOON))
   expect(fast.projected).toBeGreaterThan(1)
   expect(fast.hitsOn).toBe(21)
-  const past = monthPace(3_000_000, 2_000_000, NOV_11_NOON)
+  const past = periodPace(3_000_000, 2_000_000, NOV_11_NOON, monthOf(NOV_11_NOON))
   expect(past.hitsOn).toBeNull()
   expect(past.used).toBeGreaterThanOrEqual(1)
 })
 
 test("the first hours of a month count as one day and no limit reads nothing", () => {
   const { start } = monthOf(NOV_11_NOON)
-  expect(monthPace(10_000, 1_000_000, start + 3_600_000).projected).toBeCloseTo(0.3, 9)
-  expect(monthPace(5, 0, NOV_11_NOON).projected).toBe(0)
-  expect(monthPace(0, 100, NOV_11_NOON).hitsOn).toBeNull()
+  const span = monthOf(NOV_11_NOON)
+  expect(periodPace(10_000, 1_000_000, start + 3_600_000, span).projected).toBeCloseTo(0.3, 9)
+  expect(periodPace(5, 0, NOV_11_NOON, span).projected).toBe(0)
+  expect(periodPace(0, 100, NOV_11_NOON, span).hitsOn).toBeNull()
 })
 
 test("a window's length comes from its id", () => {

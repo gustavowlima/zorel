@@ -6,7 +6,7 @@ import type { Agent } from "./types.ts"
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, title: "", description: "", instructions: "Be brief.", model: "claude-cli/sonnet", accountId: null, effort: null,
-  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
+  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month",
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
 
@@ -114,13 +114,13 @@ test("an edit on an agent's page offers Save and Discard, and Save sends only th
 test("a token limit is a free field: it saves what is typed when it loses focus, and refuses a zero", async () => {
   agents = [agent("Gus")]
   at("/agents/Gus?tab=profile", <AgentPage />, "/agents/:agentId")
-  const monthly = await screen.findByLabelText("Monthly usage limit")
-  fireEvent.change(monthly, { target: { value: "5 000x000" } })
-  expect((monthly as HTMLInputElement).value).toBe("5000000")
-  fireEvent.blur(monthly)
-  await waitFor(() => expect(calls.find((c) => c[0] === "update")![2]).toEqual({ monthlyTokens: 5_000_000 }))
-  fireEvent.change(monthly, { target: { value: "0" } })
-  fireEvent.blur(monthly)
+  const budget = await screen.findByLabelText("Token budget")
+  fireEvent.change(budget, { target: { value: "5 000x000" } })
+  expect((budget as HTMLInputElement).value).toBe("5000000")
+  fireEvent.blur(budget)
+  await waitFor(() => expect(calls.find((c) => c[0] === "update")![2]).toEqual({ tokenBudget: 5_000_000 }))
+  fireEvent.change(budget, { target: { value: "0" } })
+  fireEvent.blur(budget)
   expect(await screen.findByText(/above zero/)).toBeTruthy()
 })
 

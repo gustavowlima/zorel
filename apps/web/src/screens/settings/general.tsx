@@ -1,7 +1,7 @@
 // Settings › General (GPUI settings/mod.rs `general`): Language and region, Startup, Notifications, Agents (how many work
 // at once, and in one chat), Backup models (part B's group), Memory, Your day and Updates. The engine's preferences save
 // as they change; the language, the accent and the steps' fold are kept on this computer.
-import { t } from "@zorel/i18n"
+import { formatCompact, t } from "@zorel/i18n"
 import { setLanguagePref, languagePref, type LanguagePref } from "@zorel/i18n"
 import { SetStack } from "./parts.tsx"
 import { Note, Select, SettingRow, SettingsGroup } from "@zorel/ui"
@@ -19,8 +19,13 @@ import { engine } from "../../engine.ts"
 /** Agents at once: no limit (0), then 1 to 12 (the prototype's list). */
 const MAX_RUNNING = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const PER_CHAT = [0, 1, 2, 3, 4, 6, 8]
+/** Automatic turns per agent per hour: no limit (0), then the usual steps (the default is 30). */
+const AUTOMATIC_PER_HOUR = [0, 10, 20, 30, 50, 100]
+/** Input tokens per session, within the server's bounds (the default is 60 000). */
+const SESSION_CONTEXT = [20_000, 40_000, 60_000, 100_000, 150_000, 200_000, 400_000]
 
 const countOptions = (choices: readonly number[]) => choices.map((n) => ({ id: String(n), label: n === 0 ? t("agentsLimit.noLimit") : String(n) }))
+const tokenOptions = (choices: readonly number[]) => choices.map((n) => ({ id: String(n), label: formatCompact(n) }))
 
 /** The interface language: the system's, or one chosen (each in its own words, so it can be found whatever the current one is). */
 export function LanguageSelect({ label }: { label: string }) {
@@ -77,6 +82,16 @@ export default function General() {
           title={t("agentsLimit.perChat")}
           hint={t("agentsLimit.perChatHint")}
           control={<Select size="sm" label={t("agentsLimit.perChat")} value={String(prefs.maxPerChat)} options={countOptions(PER_CHAT)} onChange={(v) => void put(() => engine.settings.setMaxPerChat(Number(v)))} />}
+        />
+        <SettingRow
+          title={t("agentsLimit.perHour")}
+          hint={t("agentsLimit.perHourHint")}
+          control={<Select size="sm" label={t("agentsLimit.perHour")} value={String(prefs.maxAutomaticPerHour)} options={countOptions(AUTOMATIC_PER_HOUR)} onChange={(v) => void put(() => engine.settings.setMaxAutomatic(Number(v)))} />}
+        />
+        <SettingRow
+          title={t("agentsLimit.sessionContext")}
+          hint={t("agentsLimit.sessionContextHint")}
+          control={<Select size="sm" label={t("agentsLimit.sessionContext")} value={String(prefs.sessionMaxContext)} options={tokenOptions(SESSION_CONTEXT)} onChange={(v) => void put(() => engine.settings.setSessionMaxContext(Number(v)))} />}
         />
       </SettingsGroup>
       <BackupsGroup />

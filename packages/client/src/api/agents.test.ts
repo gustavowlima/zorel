@@ -4,7 +4,7 @@ import { agentsApi } from "./agents.ts"
 
 const agent = {
   id: "a1", name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null,
-  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null,
+  failover: [], access: "workspace", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month",
   replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0
 }
 const sent: Array<[string, string, unknown]> = []

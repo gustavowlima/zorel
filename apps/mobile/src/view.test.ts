@@ -17,7 +17,7 @@ const agent = (id: string, name: string, over: Partial<Agent> = {}): Agent => ({
   access: "workspace" as Agent["access"],
   permissions: DEFAULT_PERMISSIONS,
   archivedAt: null,
-  monthlyTokens: null,
+  tokenBudget: null, budgetPeriod: "month",
   replyTokens: null,
   memory: "ask",
   knowledge: "read",

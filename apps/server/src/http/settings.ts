@@ -16,7 +16,7 @@ import { isZorel } from "../desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram.ts"
 import { Accounts } from "../accounts.ts"
 import { Actions, Audit } from "../audit.ts"
-import { FAILOVER_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxPerChat, parseMaxRunning, Runtime } from "../runtime.ts"
+import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime.ts"
 import { permissionsOf } from "../permissions.ts"
 import { profileOf, saveProfile, toContract } from "../time-profile.ts"
 import { Tools } from "../tools.ts"
@@ -37,7 +37,7 @@ export const FAILOVER_TERMS = "failover_terms_accepted_at"
 export const MEMORY_MODEL = "memoryModel" // "" (automatic) or a model id: see Preferences
 
 export const preferencesOf = (store: Repository) =>
-  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY), store.preference(FAILOVER_KEY)]), ([v, p, n, m, mm, time, perChat, failover]) => ({
+  Effect.map(Effect.all([store.preference(FAILOVER_TERMS), store.preference("paused"), store.preference("nativeSkills"), store.preference(MAX_RUNNING_KEY), store.preference(MEMORY_MODEL), profileOf(store), store.preference(MAX_PER_CHAT_KEY), store.preference(FAILOVER_KEY), store.preference(MAX_AUTOMATIC_KEY), store.preference(SESSION_MAX_CONTEXT_KEY).pipe(Effect.flatMap(parseSessionMaxContext))]), ([v, p, n, m, mm, time, perChat, failover, automatic, session]) => ({
     timeProfile: toContract(time),
     failover: parseFailover(failover),
     memoryModel: mm ?? "",
@@ -45,7 +45,9 @@ export const preferencesOf = (store: Repository) =>
     paused: p === "1",
     nativeSkills: n === "1",
     maxRunning: parseMaxRunning(m),
-    maxPerChat: parseMaxPerChat(perChat)
+    maxPerChat: parseMaxPerChat(perChat),
+    maxAutomaticPerHour: parseMaxAutomatic(automatic),
+    sessionMaxContext: session
   }))
 
 // CPU and memory of a set of processes (each counted once).
@@ -212,6 +214,9 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       .handle("memoryModel", ({ payload }) => Effect.andThen(store.setPreference(MEMORY_MODEL, payload.model), preferencesOf(store)))
       .handle("maxRunning", ({ payload }) => Effect.andThen(runtime.setMaxRunning(payload.value), preferencesOf(store)))
       .handle("maxPerChat", ({ payload }) => Effect.andThen(runtime.setMaxPerChat(payload.value), preferencesOf(store)))
+      // The payload schema checks the value (400 outside it); both readers take the stored text at the next run or turn.
+      .handle("maxAutomatic", ({ payload }) => Effect.andThen(store.setPreference(MAX_AUTOMATIC_KEY, String(payload.value)), preferencesOf(store)))
+      .handle("sessionMaxContext", ({ payload }) => Effect.andThen(store.setPreference(SESSION_MAX_CONTEXT_KEY, String(payload.value)), preferencesOf(store)))
       .handle("failover", ({ payload }) => Effect.andThen(store.setPreference(FAILOVER_KEY, JSON.stringify(payload.failover)), preferencesOf(store)))
       .handle("acceptFailoverTerms", () =>
         Effect.andThen(

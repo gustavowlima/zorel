@@ -18,7 +18,6 @@ export const ErrorCode = {
   serverRestarted: "server_restarted", // the server went down midway; the partial was saved
   chatRemoved: "chat_removed",
   replyLimit: "reply_limit", // the reply passed its agent's token limit: it stopped (Continue goes on)
-  monthlyLimit: "monthly_limit", // the agent used its month's tokens: it didn't start
   budgetLimit: "budget_limit" // the agent's token budget for its period has no room for this turn's estimate: it didn't start
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

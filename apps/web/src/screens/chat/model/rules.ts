@@ -1,8 +1,9 @@
 // The chat's own rules (crates/zorel-model trace.rs and steps.rs, screens/chat task.rs, feed.rs and reply.rs): which rows
 // the timeline has, how a reply ended, what the trace chip counts, a teammate's report, a decided request in words.
 // Pure and without React, so each is tested alone.
-import { ASK_TOOL_NAME } from "@zorel/client"
+import { ASK_TOOL_NAME, type BudgetPeriod } from "@zorel/client"
 import { t } from "@zorel/i18n"
+import { PERIOD_WORD } from "../../agents/budget-period.ts"
 import { m } from "../messages"
 import type { Agent, Approval, ChatState, ChatStatus, Memory, Message, Note, ProviderAccount, ModelInfo, Step, WorkStep } from "../types"
 import { agentName, handleOf, joinNames, mentions, switchText } from "./labels"
@@ -121,15 +122,15 @@ export function followUpName(messages: ReadonlyArray<Message>, agents: ReadonlyA
 
 // ---------- a turn's steps (steps.rs) ----------
 
-/** How a turn ended, from its error: stopped, cancelled, restarted, a limit (warning), or a failure (danger). */
-export function ending(error: string | null | undefined): { tone: "warning" | "danger"; text: string } | undefined {
+/** How a turn ended, from its error: stopped, cancelled, restarted, a limit (warning), or a failure (danger). The budget's
+ *  message names the agent's period (the column's default, a month, when the agent is not known). */
+export function ending(error: string | null | undefined, period: BudgetPeriod = "month"): { tone: "warning" | "danger"; text: string } | undefined {
   if (!error) return undefined
   const codes: Record<string, () => string> = {
     cancelled: () => t("chat.cancelled"),
     server_restarted: () => t("chat.serverRestarted"),
     reply_limit: () => t("chat.replyLimit"),
-    monthly_limit: () => t("chat.monthlyLimit"),
-    budget_limit: () => t("chat.budgetLimit")
+    budget_limit: () => t("chat.budgetLimit", { period: t(PERIOD_WORD[period]) })
   }
   const known = codes[error]
   if (known) return { tone: "warning", text: known() }
@@ -286,7 +287,7 @@ export type Ending = "done" | "stopped" | "failed"
 export function endingOf(error: string | null | undefined): Ending {
   if (!error) return "done"
   if (error === "interrupted" || error === "cancelled" || error.startsWith("interrompido")) return "stopped"
-  if (["server_restarted", "reply_limit", "monthly_limit", "budget_limit"].includes(error)) return "done"
+  if (["server_restarted", "reply_limit", "budget_limit"].includes(error)) return "done"
   return "failed"
 }
 

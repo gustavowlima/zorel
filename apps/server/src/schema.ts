@@ -54,7 +54,8 @@ export const agents = sqliteTable("agents", {
   permissions: text({ mode: "json" }).$type<AgentPermissions>().notNull().default({ web: true, browser: true, grants: {}, always: [] }),
   builtin: text({ enum: ["installer"] }), // Zorel's own agents: the Installer (spec 017, hidden). "zorel" was dropped (spec 042)
   archivedAt: integer("archived_at"), // archived: answers no one, out of lists; history kept
-  monthlyTokens: integer("monthly_tokens"), // a month's (UTC) token limit; null: none
+  tokenBudget: integer("token_budget"), // tokens (input + output) per budgetPeriod; null or 0: none
+  budgetPeriod: text("budget_period", { enum: ["day", "week", "month"] }).notNull().default("month"), // the calendar period the budget counts over
   replyTokens: integer("reply_tokens"), // one reply's token limit; null: none
   memory: text({ enum: ["auto", "ask", "read"] }).notNull().default("ask"), // what it does with what it learns
   knowledge: text({ enum: ["write", "read", "none"] }).notNull().default("read"), // its access to the pages (new agents: "write", set by createAgent)

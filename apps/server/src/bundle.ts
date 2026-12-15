@@ -55,7 +55,7 @@ export const exportBundle = (store: Repository, items: ReadonlyArray<BundleItem>
           return {
             name: a.name, title: a.title, description: a.description, instructions: a.instructions, model: a.model, accountId: a.accountId,
             effort: a.effort, failover: a.failover, access: a.access, permissions: { ...permissions, grants, always: [] }, memory: a.memory, knowledge: a.knowledge,
-            monthlyTokens: a.monthlyTokens, replyTokens: a.replyTokens, color: a.color ?? null, teams: teams.filter((t) => t.agentIds.includes(a.id)).map((t) => t.name)
+            tokenBudget: a.tokenBudget, budgetPeriod: a.budgetPeriod, replyTokens: a.replyTokens, color: a.color ?? null, teams: teams.filter((t) => t.agentIds.includes(a.id)).map((t) => t.name)
           }
         })
       : []
@@ -162,7 +162,9 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
           name: freeName(b.name, handles, handleFromName), title: b.title, description: b.description, instructions: b.instructions, model: b.model,
           accountId: account(b.accountId), effort: b.effort, failover: failover(b.failover), access: b.access === "full" ? "ask" : b.access, permissions, memory: b.memory, knowledge: b.knowledge, color: b.color ?? null
         })
-        const limited = b.monthlyTokens !== null || b.replyTokens !== null ? yield* store.updateAgent(a.id, { monthlyTokens: b.monthlyTokens, replyTokens: b.replyTokens }) : a
+        // A bundle from before the budget had a period: its monthlyTokens is the budget over a month.
+        const tokenBudget = b.tokenBudget ?? b.monthlyTokens ?? null
+        const limited = tokenBudget !== null || b.replyTokens !== null ? yield* store.updateAgent(a.id, { tokenBudget, budgetPeriod: b.budgetPeriod ?? "month", replyTokens: b.replyTokens }) : a
         agentByName.set(b.name, limited ?? a)
         summary.agents++
         const teamIds: string[] = []

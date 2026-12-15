@@ -4,7 +4,7 @@ import { activeMembers, crewOf, handleClash, invalidMembers, teamHandle, teamsIn
 
 const agent = (over: Partial<Agent>): Agent => ({
   id: "a1", name: "Tester", title: "", description: "", instructions: "x", model: "claude-cli/sonnet",
-  accountId: null, effort: null, failover: [], access: "workspace", permissions: DEFAULT_PERMISSIONS, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
+  accountId: null, effort: null, failover: [], access: "workspace", permissions: DEFAULT_PERMISSIONS, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0, ...over
 })
 const team = (id: string, name: string, projectId: string | null) => ({ id, name, projectId })
 

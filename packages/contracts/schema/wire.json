@@ -4667,7 +4667,7 @@
             }
           ]
         },
-        "monthlyTokens": {
+        "tokenBudget": {
           "anyOf": [
             {
               "type": "number"
@@ -4683,6 +4683,14 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "budgetPeriod": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month"
           ]
         },
         "replyTokens": {
@@ -4758,7 +4766,8 @@
         "access",
         "permissions",
         "archivedAt",
-        "monthlyTokens",
+        "tokenBudget",
+        "budgetPeriod",
         "replyTokens",
         "memory",
         "knowledge",
@@ -5096,7 +5105,7 @@
             }
           ]
         },
-        "monthlyTokens": {
+        "tokenBudget": {
           "anyOf": [
             {
               "type": "integer",
@@ -5105,6 +5114,21 @@
             },
             {
               "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "budgetPeriod": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
             },
             {
               "type": "null"
@@ -14703,6 +14727,36 @@
             }
           ]
         },
+        "maxAutomaticPerHour": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "sessionMaxContext": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
         "memoryModel": {
           "type": "string"
         },
@@ -14717,6 +14771,8 @@
         "nativeSkills",
         "maxRunning",
         "maxPerChat",
+        "maxAutomaticPerHour",
+        "sessionMaxContext",
         "memoryModel",
         "timeProfile"
       ],
@@ -14932,6 +14988,40 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 8
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": true
+    },
+    "SettingsMaxAutomaticSuccess": {
+      "$ref": "#/$defs/Preferences"
+    },
+    "SettingsMaxAutomaticPayload": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": true
+    },
+    "SettingsSessionMaxContextSuccess": {
+      "$ref": "#/$defs/Preferences"
+    },
+    "SettingsSessionMaxContextPayload": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 400000
         }
       },
       "required": [
@@ -15681,6 +15771,26 @@
             "none"
           ]
         },
+        "tokenBudget": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "budgetPeriod": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month"
+          ]
+        },
         "monthlyTokens": {
           "anyOf": [
             {
@@ -15739,7 +15849,6 @@
         "permissions",
         "memory",
         "knowledge",
-        "monthlyTokens",
         "replyTokens",
         "teams"
       ],

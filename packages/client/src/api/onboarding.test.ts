@@ -34,7 +34,7 @@ test("an install that fails reaches the page with the engine's reason", async ()
 })
 
 test("a sign-in answers with the page to open, and finishing sends the agent, the project and the suggestions answer", async () => {
-  const agent = { id: "a1", projectId: null, name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, monthlyTokens: null, replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 }
+  const agent = { id: "a1", projectId: null, name: "Duda", title: "", description: "", instructions: "", model: "claude-cli/sonnet", accountId: null, effort: null, failover: [], access: "full", permissions: { web: true, browser: true, grants: {}, always: [] }, archivedAt: null, tokenBudget: null, budgetPeriod: "month", replyTokens: null, memory: "ask", knowledge: "read", createdAt: 0 }
   const { engine, sent } = make((method, path) => {
     if (path.endsWith("/login")) return { url: "https://example.test/login" }
     if (path === "/api/projects") return { id: "p1", name: "loja", brief: "", path: "/work/loja", agentIds: [], teamIds: [], sharedBrowser: false, createdAt: 0 }

@@ -55,7 +55,7 @@ export const teamsRepo = ({ db, first, pageLock, removePageFiles, setTeamMembers
         })
       )
     ),
-  // The tokens (input + output) an agent's turns used since a time (its month, for its monthly limit).
+  // The tokens (input + output) an agent's turns used since a time (its budget period's start, see runtime/budget.ts).
   agentTokensSince: (agentId: string, since: number) =>
     Effect.orDie(
       db
