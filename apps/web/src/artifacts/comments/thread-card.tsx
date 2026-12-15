@@ -126,7 +126,7 @@ export function ThreadCard({ thread, host, find, targets, onShare }: Props) {
           </li>
         ))}
       </ul>
-      <div className="-mx-1 flex items-center gap-1 border-t border-border pt-2 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
+      <div className="-mx-3 flex items-center gap-1 border-t border-border pt-2 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
         {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
         <span className="flex-1" />
         {ui && (!quote || orphan) && (orphan
