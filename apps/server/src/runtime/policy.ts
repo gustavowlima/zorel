@@ -67,9 +67,13 @@ type SavedStep = { readonly kind: string; readonly status: string; readonly tool
 export const resumable = (resumes: number, saved: ReadonlyArray<Pick<SavedStep, "kind" | "status">>): boolean =>
   resumes < RESUME_MAX && !saved.some((s) => SIDE_EFFECT_KINDS.has(s.kind) && OPEN_STATUSES.has(s.status))
 const RESUME_STEPS_MAX = 40
+// A read left `running` by the crash is closed as `error` with this output (no new status value): the resumed turn redoes
+// it, so it is neither "finished" for the resume prompt nor for the steps kept on the reply.
+export const RESUME_REDONE = "Interrupted by a restart; redone by the resumed turn."
+export const finishedSteps = <T extends Pick<SavedStep, "status" | "output">>(saved: ReadonlyArray<T>): Array<T & { status: Exclude<T["status"], "running" | "waiting"> }> => saved.filter((s) => !OPEN_STATUSES.has(s.status) && s.output !== RESUME_REDONE) as Array<T & { status: Exclude<T["status"], "running" | "waiting"> }>
 /** The message a resumed turn ends with: the server restarted, what already ran (with results) and what was already written. */
 export const resumePrompt = (saved: ReadonlyArray<SavedStep>, partialText: string): string => {
-  const done = saved.filter((s) => !OPEN_STATUSES.has(s.status)).slice(-RESUME_STEPS_MAX)
+  const done = finishedSteps(saved).slice(-RESUME_STEPS_MAX)
   const lines = done.map((s) => `- ${s.tool ?? s.kind}: ${s.args || s.title} -> ${s.status}${s.output ? `: ${s.output.slice(0, 500)}` : ""}`)
   return [
     "The server restarted while you were answering the request above. Continue exactly where you stopped. Do not repeat finished work, and do not redo tool calls whose results you already have.",

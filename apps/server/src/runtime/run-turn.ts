@@ -9,7 +9,7 @@ import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "..
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
 import type { RuntimeCore } from "./core.ts"
-import { CONTINUE, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
+import { CONTINUE, finishedSteps, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
@@ -72,7 +72,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         const saved = yield* store.stepRowsOf(row.id)
         resume = resumePrompt(saved, row.partialText)
         acc.text = row.partialText
-        for (const s of saved) if (s.status !== "running" && s.status !== "waiting") acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
+        for (const s of finishedSteps(saved)) acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
         yield* rt.publish(chatId, ev("resumed", { turnId: row.id }))
         yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
       }

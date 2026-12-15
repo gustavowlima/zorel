@@ -267,7 +267,7 @@ const bootAfterCrash = async (c: Crash, before?: (store: Repository) => Effect.E
   return await runWith(path, engine, Effect.gen(function* () {
     const store = yield* Store
     yield* Effect.sleep("300 millis") // the resumed turn runs through the worker
-    return { seen, row: (yield* store.turnRow(turnId))!, messages: yield* store.messages(chatId) }
+    return { seen, steps: yield* store.stepRowsOf(turnId), row: (yield* store.turnRow(turnId))!, messages: yield* store.messages(chatId) }
   }))
 }
 
@@ -284,6 +284,7 @@ test("crash resume: text and finished steps resume, the engine is told what ran 
   expect(last).toContain("- read: src/parser.ts -> ok: file body")
   expect(last).toContain("- edit: src/parser.ts -> ok: edited")
   expect(last).not.toContain("lexer")
+  expect(r.steps.some((x) => x.status === "running" || x.status === "waiting")).toBe(false) // the cut read is closed, not left running
   expect(last).not.toContain("refactor the parser")
   expect(last).toContain("halfway")
   expect(last).not.toBe(CONTINUE_PROMPT)

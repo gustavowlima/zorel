@@ -13,7 +13,7 @@ import * as Git from "../git.ts"
 import { reachOf } from "../permissions.ts"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "../router.ts"
 import type { RuntimeCore } from "./core.ts"
-import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, resumable, WAITING_SLOT } from "./policy.ts"
+import { ev, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseMaxPerChat, parseMaxRunning, QUIET_AFTER, quietly, RESUME_REDONE, resumable, WAITING_SLOT } from "./policy.ts"
 
 const PAUSED_KEY = "paused"
 
@@ -263,8 +263,11 @@ export const makeWorker = (rt: RuntimeCore) =>
     // (pause and limits apply). Run once every part is in place (it chains and starts workers).
     const recover = Effect.gen(function* () {
       for (const row of yield* store.turnsIn("running")) {
-        if (resumable(row.resumes, yield* store.stepRowsOf(row.id))) {
+        const saved = yield* store.stepRowsOf(row.id)
+        if (resumable(row.resumes, saved)) {
           yield* store.requeueTurn(row.id)
+          // Read-only steps cut mid-flight are redone by the resumed turn: close the rows so none stays `running`.
+          yield* store.closeOpenSteps(row.id, RESUME_REDONE)
           yield* Effect.logInfo("resuming turn after restart", { turnId: row.id, resumes: row.resumes + 1 })
           continue
         }
