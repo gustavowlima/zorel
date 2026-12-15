@@ -71,7 +71,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
       )
     }
     if (shown.length === 0 && !host.draft) {
-      const hint = emptyHint && !host.canComment ? m("emptyHintReadOnly") : emptyHint ? m(emptyHint) : undefined
+      const hint = emptyHint && !host.canComment ? m("emptyHintReadOnly") : emptyHint ? m(emptyHint === "emptyHint" && host.artifact.kind === "board" ? "emptyHintBoard" : emptyHint) : undefined
       return <div className={STATE}><EmptyState scene="inbox" compact title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
     }
     return (

@@ -45,7 +45,7 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
     <>
       {artifact.access !== "edit" && <span className="rounded-tag bg-control px-1.5 text-label whitespace-nowrap text-fg-muted">{m("viewOnly")}</span>}
       {/* Saved is said here and nowhere else: the editors do not repeat it. */}
-      <span className="text-label whitespace-nowrap text-fg-dim group-data-[mode=panel]/ash:hidden">{artifact.currentVersion > 0 ? m("savedAt", { time: formatAge(artifact.updatedAt) }) : m("saved")}</span>
+      <span className="text-label whitespace-nowrap text-fg-dim max-[640px]:hidden group-data-[mode=panel]/ash:hidden">{artifact.currentVersion > 0 ? m("savedAt", { time: formatAge(artifact.updatedAt) }) : m("saved")}</span>
     </>
   )
   const actions = (
