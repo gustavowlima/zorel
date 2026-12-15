@@ -37,6 +37,8 @@ export interface CommentsHost {
   openThread(id: string): void
   /** A new comment being written on this anchor (taken from the selection when it started). */
   readonly draft: Anchor | null
+  /** Where the draft's box floats: the selection, or the last press (a board click), in viewport pixels. */
+  readonly draftAt: { x: number; y: number } | null
   /** Start a comment on the editor's current selection (or on `anchor`); with nothing to comment on it only opens the panel. */
   startDraft(anchor?: Anchor): void
   cancelDraft(): void
@@ -76,6 +78,13 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
   const [panelOpen, setPanelOpen] = useState(false)
   const [active, setActive] = useState<string | null>(null)
   const [draft, setDraft] = useState<Anchor | null>(null)
+  const [draftAt, setDraftAt] = useState<{ x: number; y: number } | null>(null)
+  const lastPress = useRef<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    const note = (e: PointerEvent) => { lastPress.current = { x: e.clientX, y: e.clientY } }
+    window.addEventListener("pointerdown", note, true)
+    return () => window.removeEventListener("pointerdown", note, true)
+  }, [])
   const [frozen, setFrozen] = useState(false)
   const [moved, setMoved] = useState(0)
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
@@ -94,7 +103,12 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
       setPanelOpen(true)
       if (!canComment) return
       const next = anchor ?? ui?.current(editor.current) ?? null
-      if (next) setDraft(next)
+      if (next) {
+        const sel = window.getSelection()
+        const box = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null
+        setDraftAt(anchor || !box?.width ? lastPress.current : { x: box.left, y: box.bottom })
+        setDraft(next)
+      }
     },
     [canComment, ui]
   )
@@ -151,6 +165,7 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
       setActive,
       openThread: (thread) => (setActive(thread), setPanelOpen(true)),
       draft,
+      draftAt,
       startDraft,
       cancelDraft: () => setDraft(null),
       // Nothing to anchor on while an old version shows.
@@ -168,7 +183,7 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
         return ui?.locate(editor.current, thread) ?? false
       }
     }),
-    [id, kind, access, handle, snapshot, author, canComment, ui, panelOpen, active, draft, startDraft, orphans, gone, frozen, moved]
+    [id, kind, access, handle, snapshot, author, canComment, ui, panelOpen, active, draft, draftAt, startDraft, orphans, gone, frozen, moved]
   )
   return createElement(Context.Provider, { value: host }, children)
 }
