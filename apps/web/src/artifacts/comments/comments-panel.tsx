@@ -77,9 +77,9 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
       return <div className={STATE}><EmptyState scene="inbox" compact title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
     }
     return (
-      <ul className="m-0 flex list-none flex-col divide-y divide-border px-3 py-1 [&>li]:py-1">
+      <ul className="m-0 flex list-none flex-col divide-y divide-border border-b border-border p-0">
         {shown.map((thread) => (
-          <li key={thread.id}><ThreadCard thread={thread} number={numbers.get(thread.id)} host={host} find={find} targets={targets} onShare={onShare} /></li>
+          <li key={thread.id}><ThreadCard thread={thread} number={numbers.get(thread.id)} host={host} find={find} targets={targets} onShare={onShare} unfolded={query.trim() !== ""} /></li>
         ))}
       </ul>
     )

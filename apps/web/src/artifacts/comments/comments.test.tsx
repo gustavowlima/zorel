@@ -83,6 +83,20 @@ describe("the panel", () => {
     expect(await screen.findByText("done")).toBeTruthy()
   })
 
+  test("a long thread folds its older replies until asked, or while a search runs", async () => {
+    const said = ["root", "one", "two", "three", "four"].map((body, i) => comment(`c${i}`, body))
+    mount(api({ list: vi.fn(async () => [thread({ comments: said, count: said.length })]) }))
+    const more = await screen.findByRole("button", { name: "Show 2 earlier replies" })
+    expect(screen.queryByText("one")).toBeNull()
+    expect(screen.getByText("four")).toBeTruthy()
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "one" } })
+    expect(screen.getByText("one")).toBeTruthy()
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } })
+    expect(more.isConnected).toBe(false)
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 earlier replies" }))
+    expect(screen.getByText("two")).toBeTruthy()
+  })
+
   test("resolve then reopen, through the store", async () => {
     const a = api({ list: vi.fn(async () => [thread()]), resolve: vi.fn(async () => thread({ status: "resolved", rev: 2 })), reopen: vi.fn(async () => thread({ rev: 3 })) })
     mount(a)
