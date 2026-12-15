@@ -1,5 +1,5 @@
 // The message box (GPUI `screens/composer.rs`; prototype Inicio/Chat): a raised card with the text (Enter sends, Shift+Enter
-// breaks the line, grows to 8 lines), files to attach (+, up to 10, 20 MB each), the round send button, and under the box
+// breaks the line, grows to 8 lines), files to attach (+, up to 10, 20 MB each), the send button, and under the box
 // a tools slot. It only collects: whoever owns it decides what sending means (create the chat, send, or queue) through
 // `onSubmit`, and can hand the text back when sending failed (`restore`).
 // Two symbols open a list: @ names an agent, a team or a project's file; a / at a line's start runs a command. The + menu
@@ -336,7 +336,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
-          "relative flex flex-col rounded-row border border-border bg-surface p-1.25 pl-2 focus-within:border-accent-line",
+          "relative flex flex-col rounded-block border border-border bg-surface p-2 focus-within:border-accent-line",
           showDrop && "border-accent-line bg-accent-faint"
         )}
         data-testid="composer-box"
@@ -360,9 +360,9 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             ))}
           </ul>
         )}
-        <div className="flex min-h-(--nav-h) items-center gap-1.5">
+        <div className="flex items-end gap-1.5">
         <Menu trigger={<IconButton icon={Plus} label={t("composer.more.label")} className="flex-none" />} items={entries} onAction={onMore} />
-        <div className={cx("grid min-w-0 flex-1 self-center px-1 py-1.5", large ? "text-lead leading-lead" : "text-body leading-body")}>
+        <div className={cx("grid min-w-0 flex-1 px-1 py-1", large ? "text-lead leading-lead" : "text-body leading-body")}>
           <div className={cx(BOX_LAYER, "pointer-events-none text-fg")} aria-hidden>{segments}</div>
           <textarea
             ref={area}
@@ -380,6 +380,9 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
             }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
+            // Leaving the box closes the list, so coming back to a "/" or an "@" left there opens it again (not while a text just
+            // written is on its way to the field: what wrote it opens its own list).
+            onFocus={(event) => cursorTo.current === null && follow(event.target.value, event.target.selectionStart, menu)}
             onBlur={() => {
               setMenu(null)
               forced.current = null
@@ -393,9 +396,9 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
           attach([...(event.target.files ?? [])])
           event.target.value = ""
         }} />
-        {showDrop && <div className="absolute inset-0 flex items-center justify-center rounded-card bg-raised text-body text-fg-secondary">{t("composer.dropHere")}</div>}
+        {showDrop && <div className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-raised text-body text-fg-secondary">{t("composer.dropHere")}</div>}
       </div>
-      {(bar || tools) && <div className="flex flex-wrap items-center gap-2 px-1">{bar}{tools}</div>}
+      {(bar || tools) && <div className="flex flex-wrap items-center gap-2">{bar}{tools}</div>}
       {why && <p className="m-0 px-1 text-fg-muted">{why}</p>}
       {error && <p className="m-0 px-1 text-danger" role="alert">{error}</p>}
     </div>

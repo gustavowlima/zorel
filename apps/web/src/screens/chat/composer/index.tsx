@@ -298,7 +298,7 @@ function ChatComposer(props: ComposerProps) {
         autoFocus
         bar={bar}
         tools={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
             <ModelPicker value={value} onChange={changeModel} automatic above onSetUp={onCommand && ((provider) => onCommand("set-up", provider))} />
             <span className="flex-1" />
             {props.context}
