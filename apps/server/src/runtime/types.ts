@@ -15,14 +15,20 @@ export interface SendInput {
   readonly artifact?: SelectionContext | undefined // the artifact open beside the chat (spec 044), kept for the turn's tools
 }
 
-export type FinishedTurn = { readonly turnId: string; readonly chatId: string; readonly clientId: string | null; readonly state: "completed" | "failed" | "interrupted"; readonly messageId: string; readonly error: string | null; readonly cost: number | null }
+// What a routine run's message marks on its turn (routines.ts): `automatic` counts the turn against the hourly cap; `quiet`
+// ends the turn without a message when its reply is NOTHING_TO_REPORT, and then `promptId` (the run's prompt, the message
+// that started it) is hidden from the chat. Null promptId: not a quiet run.
+export type TurnMark = { readonly automatic: boolean; readonly quiet: boolean; readonly promptId: string | null }
+
+// A turn that ended. messageId is null only for a quiet turn (no reply was saved).
+export type FinishedTurn = { readonly turnId: string; readonly chatId: string; readonly clientId: string | null; readonly state: "completed" | "failed" | "interrupted"; readonly messageId: string | null; readonly error: string | null; readonly cost: number | null; readonly quiet: boolean }
 
 export interface RuntimeService {
   // The live core (live/service.ts) registers the artifact tools' ports here; the returned function takes them back.
   readonly attachArtifactPorts: (ports: ArtifactPorts) => () => void
   // opts.outside (spec 011): the text came from outside (a webhook or a watched connector); its turns run at "ask".
-  // Server-only: no RPC field sets it.
-  readonly send: (input: SendInput, opts?: { readonly outside?: boolean; readonly personId?: string }) => Effect.Effect<{ turnId: string }, ChatNotFound | ChatNeedsAgent>
+  // Server-only: no RPC field sets it. opts.run: a routine run's message (see TurnMark).
+  readonly send: (input: SendInput, opts?: { readonly outside?: boolean; readonly personId?: string; readonly run?: Omit<TurnMark, "promptId"> }) => Effect.Effect<{ turnId: string }, ChatNotFound | ChatNeedsAgent>
   // Corrects the agent mid-turn when the engine supports it (Codex); otherwise queues it like `send`.
   readonly steer: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>) => Effect.Effect<{ readonly joined: boolean }, ChatNotFound>
   readonly interrupt: (chatId: string, turnId?: string) => Effect.Effect<void>

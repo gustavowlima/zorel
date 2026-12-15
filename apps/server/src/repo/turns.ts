@@ -15,7 +15,7 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
   // route: the agent is picked (router.ts) when the turn starts; agentId is the fallback (the lead).
   retargetTurn: (id: string, to: { agentId: string; model: string; accountId: string | null; routeNote: string }) =>
     Effect.orDie(db.update(turns).set({ ...to, route: false, routeTeamId: null }).where(eq(turns.id, id)).returning().pipe(Effect.map((r) => r[0]!))),
-  enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; artifactContext?: SelectionContext | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null; roundOf?: string | null; taskId?: string | null }) =>
+  enqueueTurn: (input: { chatId: string; agentId: string | null; model: string; accountId?: string | null; clientId: string | null; artifactContext?: SelectionContext | null; depth: number; route?: boolean; routeTeamId?: string | null; outside?: boolean; personId?: string | null; roundOf?: string | null; taskId?: string | null; quiet?: boolean; promptId?: string | null; automatic?: boolean }) =>
     Effect.orDie(db.insert(turns).values({ id: crypto.randomUUID(), ...input, state: "queued", createdAt: now() }).returning().pipe(Effect.map((r) => r[0]!))),
   addModelCalls: (rows: ReadonlyArray<Omit<typeof modelCalls.$inferInsert, "id">>) =>
     rows.length ? Effect.orDie(db.insert(modelCalls).values(rows.map((r) => ({ id: crypto.randomUUID(), ...r }))).pipe(Effect.asVoid)) : Effect.void,

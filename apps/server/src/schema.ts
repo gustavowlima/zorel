@@ -202,6 +202,7 @@ export const messages = sqliteTable(
     durationMs: integer("duration_ms"), // how long the turn took (the chat's turn summary)
     roundOf: text("round_of"), // spec 035: the asker's turn when this reply answered in a round of hand-offs
     outside: integer({ mode: "boolean" }).notNull().default(false), // text from outside (webhook, watch): never learned without review
+    hidden: integer({ mode: "boolean" }).notNull().default(false), // a quiet routine run's prompt (turns.prompt_id): kept, not shown or read as chat
     authorPersonId: text("author_person_id"), // spec 030: the person who wrote a user message in a shared channel; null: an agent, or before people existed
     at: integer().notNull()
   },
@@ -328,6 +329,13 @@ export const turns = sqliteTable(
     routeNote: text("route_note"),
     outside: integer({ mode: "boolean" }).notNull().default(false), // started by outside text (webhook, watch) or handed off from it: runs at "ask"
     personId: text("person_id"), // whose message started it (spec 014): their personal memory and browser logins; null: the chat's owner
+    // A routine run's turn: a reply that is exactly NOTHING_TO_REPORT ends it quiet (no message), and then its prompt
+    // (promptId, the message that started it) is hidden from the chat.
+    quiet: integer({ mode: "boolean" }).notNull().default(false),
+    promptId: text("prompt_id"),
+    // Started by an automatic routine run (webhook, watch, schedule, day start, or a flow step of one; not "Run now", not a
+    // person): counted against its agent's hourly cap (routines.ts overAutomaticCap).
+    automatic: integer({ mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull(),
     startedAt: integer("started_at"),
     endedAt: integer("ended_at"),

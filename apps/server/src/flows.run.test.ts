@@ -13,6 +13,7 @@ import { DataDir } from "./chat.ts"
 import { type Repository, type RoutineRow, Store } from "./db.ts"
 import { Engines } from "./engines.ts"
 import { flowTiming, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow, testTrigger } from "./flows.ts"
+import { RoutineFibers } from "./routine-fibers.ts"
 import { resolveStep, runRoutine, tick, watches } from "./routines.ts"
 import { Runtime, type RunStepApproval, type RuntimeService } from "./runtime.ts"
 import { createRoutineFor, freshItems } from "./schedule.ts"
@@ -60,7 +61,7 @@ const StubRuntime = Layer.effect(
         Effect.gen(function* () {
           sent.push({ text: input.text, outside: !!opts?.outside })
           const m = yield* store.addMessage({ chatId: input.chatId, role: "assistant", agentId: null, text: reply, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0 })
-          yield* Effect.forkDetach(Effect.andThen(Effect.sleep("5 millis"), onFlowTurn({ turnId: "t", chatId: input.chatId, clientId: input.clientId, state: "completed", messageId: m.id, error: null, cost: null })))
+          yield* Effect.forkDetach(Effect.andThen(Effect.sleep("5 millis"), onFlowTurn({ turnId: "t", chatId: input.chatId, clientId: input.clientId, state: "completed", messageId: m.id, error: null, cost: null, quiet: false })))
           return { turnId: "t" }
         }),
       requestApproval: (req: RunStepApproval) =>
@@ -76,14 +77,14 @@ const StubRuntime = Layer.effect(
   })
 )
 const layer = Layer.provideMerge(
-  Layer.mergeAll(StubRuntime, Tools.layer, DataDir.layer(mkdtempSync(join(tmpdir(), "zorel-flows-"))), Layer.succeed(Engines, {} as never)),
+  Layer.mergeAll(StubRuntime, Tools.layer, DataDir.layer(mkdtempSync(join(tmpdir(), "zorel-flows-"))), Layer.succeed(Engines, {} as never), RoutineFibers.layer),
   Layer.provideMerge(Secrets.memory(), Store.layer(":memory:"))
 )
 const rt = ManagedRuntime.make(layer)
 const withStore = <A, E, R>(f: (s: Repository) => Effect.Effect<A, E, R>) => Effect.gen(function* () {
   return yield* f(yield* Store)
 })
-const go = <A>(e: Effect.Effect<A, unknown, Store | Runtime | Tools | DataDir | Engines | Secrets>) => rt.runPromise(e)
+const go = <A>(e: Effect.Effect<A, unknown, Store | Runtime | Tools | DataDir | Engines | Secrets | RoutineFibers>) => rt.runPromise(e)
 afterAll(async () => {
   await rt.dispose()
   void mcp.stop(true)

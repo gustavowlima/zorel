@@ -10,6 +10,7 @@ import type { TurnRow } from "../db.ts"
 import { accountOwner } from "../visibility.ts"
 import type { RuntimeCore } from "./core.ts"
 import { ev } from "./policy.ts"
+import type { TurnMark } from "./types.ts"
 
 export const makeQueue = (rt: RuntimeCore) => {
   const { store } = rt
@@ -45,6 +46,7 @@ export const makeQueue = (rt: RuntimeCore) => {
     Effect.gen(function* () {
       const message = yield* store.addMessage({ chatId, role: "user", agentId: null, text, model: null, error: null, steps: [], inputTokens: 0, outputTokens: 0, attachmentIds, outside, authorPersonId })
       yield* rt.publish(chatId, ev("message", { message }))
+      return message.id
     })
   // A message that names no one, right after you spoke to a teammate by name and it answered: it goes on with that
   // teammate (a follow-up), not back to the lead. Your current message is the last one; the one before decides.
@@ -75,18 +77,18 @@ export const makeQueue = (rt: RuntimeCore) => {
       return { lead, targets, route, calls }
     })
   // Queues a turn for each recipient, except `joined`: the agents whose running turns already took the message.
-  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext) =>
+  const enqueueRecipients = (chat: Chat, plan: { lead: Agent | undefined; targets: ReadonlyArray<Agent | undefined>; route: boolean; calls: ReadonlyArray<{ first: Agent; teamId: string }> }, clientId: string | null, joined?: ReadonlyArray<string | null>, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
     Effect.gen(function* () {
       // your message: the chain's budget and stall count start again (outside text doesn't)
       const people = plan.targets.filter((a) => !joined?.includes(a?.id ?? null)).map((a) => ({ who: a, route: plan.route }))
       // Each @team: one turn the router gives to the member who fits (the first one on any failure).
       const calls = plan.calls.map((c) => ({ who: c.first as Agent | undefined, route: true, routeTeamId: c.teamId }))
-      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), depth: 0, outside })), { resetChain: !outside })
+      const queued = yield* queueTurns(chat, [...people, ...calls].map((e, i) => ({ ...e, clientId: i === 0 ? clientId : null, ...(i === 0 && artifactContext && { artifactContext }), ...(i === 0 && mark), depth: 0, outside })), { resetChain: !outside })
       return queued[0]?.id
     })
   // Queues who answers this text: the mentioned members, or the lead.
-  const enqueueFor = (chat: Chat, text: string, clientId: string | null, outside = false, artifactContext?: SelectionContext) =>
-    recipientsOf(chat, text).pipe(Effect.flatMap((plan) => enqueueRecipients(chat, plan, clientId, undefined, outside, artifactContext)), Effect.map((id) => id!))
+  const enqueueFor = (chat: Chat, text: string, clientId: string | null, outside = false, artifactContext?: SelectionContext, mark?: TurnMark) =>
+    recipientsOf(chat, text).pipe(Effect.flatMap((plan) => enqueueRecipients(chat, plan, clientId, undefined, outside, artifactContext, mark)), Effect.map((id) => id!))
   return { speaker, queueTurns, queueTurn, personOfTurn, addUserMessage, recipientsOf, enqueueRecipients, enqueueFor }
 }
 export type Queue = ReturnType<typeof makeQueue>

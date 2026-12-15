@@ -3124,7 +3124,14 @@
               "$ref": "#/$defs/Turn"
             },
             "message": {
-              "$ref": "#/$defs/Message"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Message"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

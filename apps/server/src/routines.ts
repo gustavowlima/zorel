@@ -8,19 +8,21 @@
 // - A watched connector may be checked first by a small model: no agent turn when nothing needs doing.
 // - The agent ends with "Outcome: …" (routine-runs.ts): nothing new stays quiet, something new is told per the
 //   routine's settings (or held for the brief in quiet hours), needs you is told at once.
-// - A reply that is exactly NOTHING_TO_REPORT is a quiet run (policy.ts): its messages leave the chat, nothing is announced.
+// - A reply that is exactly NOTHING_TO_REPORT is a quiet run (policy.ts): no reply is saved, its prompt is hidden from the
+//   chat (the turn's quiet mark, run-turn.ts), nothing is announced.
 // - An agent's automatic runs (webhook, watch, schedule, day start) are capped per rolling hour (policy.ts
 //   MAX_AUTOMATIC_KEY, 30 by default): a run over the cap is recorded as skipped. "Run now" is never capped.
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
-import { Effect, Layer, PubSub, Schedule, type Scope, Stream } from "effect"
+import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
 import { ask, type DataDir } from "./chat.ts"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows.ts"
 import { type RoutineRow, type RunRow, Store } from "./db.ts"
 import { cheapModel, type Engines } from "./engines.ts"
 import { dayStartDue, forRun, inQuiet, localDate, localMinutes, nextScheduled, outcomeOf, REPORT_MAX, shouldTell, todayOf } from "./routine-runs.ts"
+import { RoutineFibers } from "./routine-fibers.ts"
 import { type FinishedTurn, Runtime } from "./runtime.ts"
-import { AUTOMATIC_WINDOW_MS, MAX_AUTOMATIC_KEY, NOTHING_TO_REPORT, parseMaxAutomatic } from "./runtime/policy.ts"
+import { AUTOMATIC_WINDOW_MS, MAX_AUTOMATIC_KEY, parseMaxAutomatic } from "./runtime/policy.ts"
 import { filterItems, freshItems, nextRun, parseTriage, runText, triageText, watchItems } from "./schedule.ts"
 import type { Secrets } from "./secrets.ts"
 import { sayToPaired } from "./telegram.ts"
@@ -37,13 +39,13 @@ const RUN_PREFIX = "routine:"
 // What routines tell the person; the RPC `notices` stream reads it. ponytail: one process, so one module-level hub.
 export const notices = Effect.runSync(PubSub.unbounded<Notice>())
 
-// Flows and deliveries outlive the request that started them, but not the server: they are fibers of the scheduler's scope
-// (set when it starts; a run started before that, as in a test without the scheduler, is detached). A flow cut by a
-// shutdown is picked up again by `recover`.
-let home: Scope.Scope | undefined
-const spawn = <A, E, R>(work: Effect.Effect<A, E, R>) => (home ? Effect.forkIn(work, home) : Effect.forkDetach(work))
+// Flows and deliveries start here as RoutineFibers (routine-fibers.ts): the scheduler's scope.
+const spawn = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    return yield* (yield* RoutineFibers).spawn(work)
+  })
 
-type Env = Store | Runtime | DataDir | Engines | Secrets | Tools
+type Env = Store | Runtime | DataDir | Engines | Secrets | Tools | RoutineFibers
 type Started = "started" | "queued" | "skipped" | "failed" | "missing" | "full"
 const TRIGGERS: Record<string, RunRow["trigger"]> = { now: "now", hook: "webhook", watch: "watch", day: "day_start" }
 const triggerOf = (key: string): RunRow["trigger"] => TRIGGERS[key.split("-")[0]!] ?? "schedule"
@@ -103,7 +105,8 @@ const runChat = (r: RoutineRow, at: number) =>
   })
 
 // The hourly cap on automatic turns (MAX_AUTOMATIC_KEY, 0 = unlimited): true when the routine's agent has used it up in the
-// last hour. Read from the store on every run, so a restart keeps the count.
+// last hour. The count is the automatic turns that agent ran (turns.agent_id, flagged when queued): a teammate's automatic
+// turn counts toward the teammate, not toward this routine's agent. Read from the store on every run, so a restart keeps it.
 const overAutomaticCap = (routine: RoutineRow) =>
   Effect.gen(function* () {
     const store = yield* Store
@@ -142,7 +145,7 @@ const start = (routine: RoutineRow, queued: RunRow) =>
     const zone = (yield* profileOf(store)).zone
     const when = previous ? new Date(previous.createdAt).toLocaleString("en-US", { timeZone: zone, dateStyle: "medium", timeStyle: "short" }) : ""
     const text = addressed(runText(r.name, r.prompt, run.payload ?? undefined, run.label ?? undefined, previous ? { at: when, report: previous.report } : undefined), run, yield* store.agent(r.agentId))
-    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null }).pipe(
+    const sent = yield* runtime.send({ chatId: r.chatId, clientId: `${RUN_PREFIX}${run.id}`, text }, { outside: run.payload != null, run: { automatic: run.trigger !== "now", quiet: true } }).pipe(
       Effect.map((s) => s.turnId),
       Effect.catchCause((c) => Effect.logWarning("routine run failed to start", { routineId: r.id, cause: String(c) }).pipe(Effect.as(undefined)))
     )
@@ -288,19 +291,16 @@ const onFinished = (t: FinishedTurn) =>
     if (!run || run.state === "done") return
     const r = yield* store.routine(run.routineId)
     if (!r) return
-    const failed = t.state !== "completed"
-    const reply = (yield* store.messageText(t.messageId)) ?? ""
-    // Nothing to report: a quiet run. Its reply and the prompt it answers leave the chat (the prompt is the newest user
-    // message at the turn's queueing); the run stays in the history with its outcome, and nothing is announced.
-    if (!failed && reply.trim() === NOTHING_TO_REPORT) {
-      const turn = yield* store.turnRow(t.turnId)
-      const prompt = turn ? yield* store.userMessageAt(t.chatId, turn.createdAt) : undefined
-      yield* store.deleteMessages([t.messageId, ...(prompt ? [prompt] : [])])
+    // Nothing to report: a quiet run. Its turn saved no reply and hid its prompt (run-turn.ts, one write); the run stays in
+    // the history with its outcome, and nothing is announced.
+    if (t.quiet) {
       yield* finish(r, run, { outcome: "quiet", summary: "", report: "", messageId: null, cost: t.cost }) // no summary: the app words "nothing to report"
       return
     }
+    const failed = t.state !== "completed"
+    const reply = t.messageId ? ((yield* store.messageText(t.messageId)) ?? "") : ""
     const read = outcomeOf(reply)
-    if (read.marked) yield* store.setMessageText(t.messageId, read.text)
+    if (read.marked && t.messageId) yield* store.setMessageText(t.messageId, read.text)
     yield* finish(r, run, {
       outcome: failed ? "needs" : read.outcome,
       summary: failed ? (t.state === "interrupted" ? "The run was stopped" : `The run failed: ${t.error ?? "unknown error"}`.slice(0, 200)) : read.summary,
@@ -453,34 +453,33 @@ const recover = Effect.gen(function* () {
     if (turn?.state === "queued" || turn?.state === "running") continue // the runtime picks it up again
     const r = yield* store.routine(run.routineId)
     if (!r) continue
-    if (turn?.state === "completed" && turn.messageId)
-      yield* onFinished({ turnId: turn.id, chatId: turn.chatId, clientId: turn.clientId, state: "completed", messageId: turn.messageId, error: null, cost: null })
+    // A completed turn either saved its reply, or (quiet, no reply) ended as a quiet run.
+    if (turn?.state === "completed" && (turn.messageId || turn.quiet))
+      yield* onFinished({ turnId: turn.id, chatId: turn.chatId, clientId: turn.clientId, state: "completed", messageId: turn.messageId, error: null, cost: null, quiet: turn.messageId === null })
     else yield* finish(r, run, { outcome: "needs", summary: "Stopped by a restart", report: "" })
   }
 })
 
-export const RoutineScheduler = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const runtime = yield* Runtime
-    home = yield* Effect.scope
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        home = undefined
-      })
-    )
-    yield* recover.pipe(Effect.catchCause((c) => Effect.logWarning("routine recovery failed", String(c))))
-    yield* Effect.forkScoped(
-      runtime.finished.pipe(Stream.runForEach((t) => Effect.andThen(onFlowTurn(t), onFinished(t)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run end failed", String(c))))))
-    )
-    // A routine's chat waiting for the person (an approval, a question): its run needs them now.
-    yield* Effect.forkScoped(
-      runtime.subscribeStatus.pipe(
-        Stream.filter((s) => s.state === "waiting"),
-        Stream.runForEach((s) => onWaiting(s.chatId, s.label).pipe(Effect.catchCause((c) => Effect.logWarning("routine wait failed", String(c)))))
+// The scheduler's loops run in the layer's scope, and the layer provides RoutineFibers in that same scope.
+export const RoutineScheduler = Layer.provideMerge(
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const runtime = yield* Runtime
+      yield* recover.pipe(Effect.catchCause((c) => Effect.logWarning("routine recovery failed", String(c))))
+      yield* Effect.forkScoped(
+        runtime.finished.pipe(Stream.runForEach((t) => Effect.andThen(onFlowTurn(t), onFinished(t)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run end failed", String(c))))))
       )
-    )
-    yield* Effect.forkScoped(
-      Effect.all([tick, dayStarts, resumes, watches, prune], { discard: true }).pipe(Effect.catchCause((c) => Effect.logWarning("routine tick failed", String(c))), Effect.repeat(Schedule.spaced(TICK)))
-    )
-  })
+      // A routine's chat waiting for the person (an approval, a question): its run needs them now.
+      yield* Effect.forkScoped(
+        runtime.subscribeStatus.pipe(
+          Stream.filter((s) => s.state === "waiting"),
+          Stream.runForEach((s) => onWaiting(s.chatId, s.label).pipe(Effect.catchCause((c) => Effect.logWarning("routine wait failed", String(c)))))
+        )
+      )
+      yield* Effect.forkScoped(
+        Effect.all([tick, dayStarts, resumes, watches, prune], { discard: true }).pipe(Effect.catchCause((c) => Effect.logWarning("routine tick failed", String(c))), Effect.repeat(Schedule.spaced(TICK)))
+      )
+    })
+  ),
+  RoutineFibers.layer
 )

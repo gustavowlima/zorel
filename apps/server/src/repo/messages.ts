@@ -5,6 +5,10 @@ import { attachments, messages } from "../schema.ts"
 import { now } from "./shared.ts"
 import type { Core } from "./core.ts"
 
+// Hidden messages (a quiet routine run's prompt, see turns.promptId) are left out of every list the chat, the agent's
+// context and the search read; they stay in the table.
+const shown = eq(messages.hidden, false)
+
 export const messagesRepo = ({ db, first, withFiles }: Core) => ({
   // Messages containing the words (newest first). ponytail: LIKE scan; FTS5 like memory_index when chats grow large.
   searchMessages: (q: string, limit = 30) => {
@@ -13,25 +17,22 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
       db
         .select({ id: messages.id, chatId: messages.chatId, text: messages.text, at: messages.at })
         .from(messages)
-        .where(sql`${messages.text} like ${like} escape '\\'`)
+        .where(and(shown, sql`${messages.text} like ${like} escape '\\'`))
         .orderBy(desc(messages.at))
         .limit(limit)
     )
   },
   // "Edit from here": the message at `at` and everything after it go.
   deleteMessagesFrom: (chatId: string, at: number) => Effect.orDie(db.delete(messages).where(and(eq(messages.chatId, chatId), sql`${messages.at} >= ${at}`)).pipe(Effect.asVoid)),
-  // Exact messages by id (a quiet routine run's reply and prompt; nothing else in the chat is touched).
-  deleteMessages: (ids: ReadonlyArray<string>) => (ids.length ? Effect.orDie(db.delete(messages).where(inArray(messages.id, [...ids])).pipe(Effect.asVoid)) : Effect.void),
-  // The newest user message of a chat written at or before `at`: the prompt a turn queued at `at` answers.
-  userMessageAt: (chatId: string, at: number) =>
-    Effect.orDie(db.select({ id: messages.id }).from(messages).where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), lte(messages.at, at))).orderBy(desc(messages.at)).limit(1)).pipe(Effect.map((r) => r[0]?.id)),
-  messages: (chatId: string) => withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(asc(messages.at))),
+  // A quiet routine run's prompt leaves the chat (kept in the table; the run's turn did not reply).
+  hideMessages: (ids: ReadonlyArray<string>) => (ids.length ? Effect.orDie(db.update(messages).set({ hidden: true }).where(inArray(messages.id, [...ids])).pipe(Effect.asVoid)) : Effect.void),
+  messages: (chatId: string) => withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), shown)).orderBy(asc(messages.at))),
   // The chat's last n messages, oldest first.
   recentMessages: (chatId: string, n: number) =>
-    Effect.map(withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
+    Effect.map(withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), shown)).orderBy(desc(messages.at)).limit(n)), (rows) => rows.reverse()),
   message: (id: string) => Effect.map(withFiles(db.select().from(messages).where(eq(messages.id, id)).limit(1)), first),
   messagesAfter: (chatId: string, at: number) =>
-    withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at))).orderBy(asc(messages.at))),
+    withFiles(db.select().from(messages).where(and(eq(messages.chatId, chatId), gt(messages.at, at), shown)).orderBy(asc(messages.at))),
   // The messages in (after, until] that came from outside (a webhook's body, a watched connector's items): never
   // a memory's proof (spec 011).
   outsideIds: (chatId: string, after = 0, until = Number.MAX_SAFE_INTEGER) =>

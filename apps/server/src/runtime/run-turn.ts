@@ -10,7 +10,7 @@ import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
 import type { AgentBudget } from "./budget.ts"
 import type { RuntimeCore } from "./core.ts"
-import { CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
+import { CONTINUE_PROMPT, ev, FAILOVER_KEY, NOTHING_TO_REPORT, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 // The command or target a step shows, as the transcript and the store keep it: an edit names its files, any other step
 // its detail, or its title when it has none.
@@ -76,22 +76,28 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           // An engine that never told its requests apart: one estimated row for the whole turn.
           const rows = calls.length || !started.startedAt ? calls.map((c) => ({ ...c, estimated: false })) : [{ model: route.model, accountId: route.accountId, startedAt: started.startedAt, firstTokenAt: null, endedAt: Date.now(), usage: acc.usage, estimated: true }]
           const trees = treeBefore && treeAfter ? { treeBefore, treeAfter } : undefined
+          // A routine run that has nothing to report (quiet): no reply is saved, and its prompt is hidden from the chat in
+          // the same write. Only a completed turn can be quiet.
+          const quiet = row.quiet && state === "completed" && acc.text.trim() === NOTHING_TO_REPORT
           // The turn's model calls, its reply and its end land together, or none of them does.
           const { message, turn } = yield* store.atomically(
             Effect.gen(function* () {
               yield* store.addModelCalls(rows.map((c, seq) => ({ turnId: row.id, seq, model: c.model, accountId: c.accountId, startedAt: c.startedAt, firstTokenAt: c.firstTokenAt, endedAt: c.endedAt, inputTokens: c.usage.inputTokens, outputTokens: c.usage.outputTokens, cachedTokens: c.usage.cachedTokens ?? 0, cost: pricing.cost(c.model, { cachedTokens: 0, ...c.usage }), estimated: c.estimated })))
-              const message = yield* store.addMessage({
-                chatId, role: "assistant", agentId: agent?.id ?? null, text: acc.text, model: route.model, error, steps: timing.steps(acc.steps, engineLabel(route.model), Date.now()), switches,
-                turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf, memoryIds: acc.memoryIds,
-                durationMs: started.startedAt ? Date.now() - started.startedAt : null
-              })
-              const turn = yield* store.finishTurn(row.id, { state, error, messageId: message.id, usage: acc.usage, cost, route: { ...route, switches }, ...(trees && { trees }) })
+              const message = quiet
+                ? undefined
+                : yield* store.addMessage({
+                    chatId, role: "assistant", agentId: agent?.id ?? null, text: acc.text, model: route.model, error, steps: timing.steps(acc.steps, engineLabel(route.model), Date.now()), switches,
+                    turnId: row.id, changes, accountId: route.accountId, cost, inputTokens: acc.usage.inputTokens, outputTokens: acc.usage.outputTokens, outside: row.outside, roundOf: row.roundOf, memoryIds: acc.memoryIds,
+                    durationMs: started.startedAt ? Date.now() - started.startedAt : null
+                  })
+              if (quiet && row.promptId) yield* store.hideMessages([row.promptId])
+              const turn = yield* store.finishTurn(row.id, { state, error, messageId: message?.id ?? null, usage: acc.usage, cost, route: { ...route, switches }, ...(trees && { trees }) })
               return { message, turn }
             })
           )
-          markSeen(message.at) // the session has everything up to its own reply
-          yield* rt.publish(chatId, ev(TURN_END_EVENT[state], { turn, message }))
-          yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId, clientId: row.clientId, state, messageId: message.id, error, cost })
+          markSeen(message?.at ?? Date.now()) // the session has everything up to its own reply
+          yield* rt.publish(chatId, ev(TURN_END_EVENT[state], { turn, message: message ?? null }))
+          yield* PubSub.publish(rt.finishedHub, { turnId: row.id, chatId, clientId: row.clientId, state, messageId: message?.id ?? null, error, cost, quiet })
         })
       const started = yield* store.startTurn(row.id)
       yield* rt.publish(chatId, ev("turn-started", { turn: store.toTurn(started) }))
