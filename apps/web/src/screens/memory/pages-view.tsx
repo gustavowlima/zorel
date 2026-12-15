@@ -3,7 +3,7 @@
 // the right: read as Markdown, edited in place, pinned (its title then goes into every turn there), and every save a
 // version that can come back. "New page" asks for a title, an owner and the text. Routes: pages, pages/new, pages/:id.
 import { t, formatAge } from "@zorel/i18n"
-import { Button, Dialog, EmptyState, Field, Page as Screen, Select, SearchField } from "@zorel/ui"
+import { Button, Dialog, EmptyState, Field, Page as Screen, Select, SelectField, SearchField } from "@zorel/ui"
 import { Pencil, Pin, PinOff, Plus, Trash } from "@zorel/icons"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router"
@@ -126,18 +126,14 @@ function NewPage({ owners, onCreated, onCancel }: { owners: Owners; onCreated: (
   return (
     <Screen className="mem-column">
       <h1 className="mem-title">{t("pages.new")}</h1>
-      <div className="mem-row mem-row-top">
-        <div className="mem-grow">
-          <Field label={t("pages.titleField")} value={title} onChange={setTitle} />
-        </div>
-        <div className="mem-scope">
-          <Select label={t("knowledge.scope")} value={scope} onChange={setScope} options={options} />
-        </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,--spacing(60))] gap-3 max-[720px]:grid-cols-1">
+        <Field label={t("pages.titleField")} value={title} onChange={setTitle} />
+        <SelectField label={t("knowledge.scope")} value={scope} onChange={setScope} options={options} />
       </div>
       <div>
         <div className="mem-label">{t("pages.body")}</div>
         <PageEditor markdown="" label={t("pages.body")} editable onChange={(text) => (body.current = text)} />
-        <div className="mem-meta">{t("pages.bodyHint")}</div>
+        <div className="mem-meta mt-1.5">{t("pages.bodyHint")}</div>
       </div>
       {failureNote(failed)}
       <div className="mem-row">
@@ -195,7 +191,7 @@ function PageDetail({ page, owners, reload, onGone }: { page: Page; owners: Owne
         <div>
           <div className="mem-label">{t("pages.body")}</div>
           <PageEditor markdown={page.body} label={t("pages.body")} editable onChange={(text) => (body.current = text)} />
-          <div className="mem-meta">{t("pages.bodyHint")}</div>
+          <div className="mem-meta mt-1.5">{t("pages.bodyHint")}</div>
         </div>
         {failureNote(failed)}
         <div className="mem-row">

@@ -1,11 +1,11 @@
 // Where a routine's result goes (apps/desktop routines/flow/delivery.rs), as the last card of its steps: where the runs
 // happen, when you're told, where (a notification, Telegram, a page it keeps up to date), urgent, look first; and up to
 // three connector destinations (a write tool that takes text, its text input taking the result).
-import { Button, Switch, cx } from "@zorel/ui"
+import { Button, Switch, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Send, Trash } from "@zorel/icons"
 import { tk } from "../i18n"
-import { Chip, Fields, Heading, Lines, Pick, Problem, Stack, Surface, Tile } from "../parts"
+import { Chip, Fields, Heading, Lines, Problem, Stack, Surface, Tile } from "../parts"
 import { ArgsForm } from "./args-form"
 import { CHANNELS, MAX_DESTINATIONS, needsPage, RUN_IN, TELLS, type Destination } from "./delivery"
 import { outside, type FlowEditorState } from "./use-flow-editor"
@@ -31,14 +31,14 @@ export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?:
   const addDest = () => ed.setAdding({ id: DEST, kind: "tool", x: 0, y: 0, config: { serverId: "", tool: "", args: {}, textField: "" } })
   const fields = (
       <Fields>
-        <Pick label={t("runIn.title")} hint={tk(`runIn.${d.runIn === "chat" ? "pick" : d.runIn}Hint`)} options={RUN_IN.map((k) => ({ id: k, label: tk(`runIn.${k}`) }))} value={d.runIn} onChange={(v) => ed.changeDelivery((x) => { x.runIn = v as typeof x.runIn })} />
+        <SelectField label={t("runIn.title")} description={tk(`runIn.${d.runIn === "chat" ? "pick" : d.runIn}Hint`)} options={RUN_IN.map((k) => ({ id: k, label: tk(`runIn.${k}`) }))} value={d.runIn} onChange={(v) => ed.changeDelivery((x) => { x.runIn = v as typeof x.runIn })} />
         {d.runIn === "chat" && (chats.length === 0 ? <Hint>{t("runIn.none")}</Hint> : (
           <>
-            <Pick label={t("runIn.pick")} options={chats.map((c) => ({ id: c.id, label: c.title }))} value={d.runChat} placeholder={t("runIn.pickChat")} onChange={(v) => ed.changeDelivery((x) => { x.runChat = v })} />
+            <SelectField label={t("runIn.pick")} options={chats.map((c) => ({ id: c.id, label: c.title }))} value={d.runChat} placeholder={t("runIn.pickChat")} onChange={(v) => ed.changeDelivery((x) => { x.runChat = v })} />
             {!d.runChat && <Problem>{t("runIn.pickMissing")}</Problem>}
           </>
         ))}
-        <Pick label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />
+        <SelectField label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />
         <Stack className="gap-1.5">
           <span className="zr-field-label">{t("routines.where")}</span>
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
@@ -50,7 +50,7 @@ export function DeliveryCard({ ed, bare = false }: { ed: FlowEditorState; bare?:
         </Stack>
         {d.channels.includes("page") && (
           <>
-            <Pick label={t("routines.page")} options={pages.map((p) => ({ id: p.id, label: p.title }))} value={d.page} placeholder={t("routines.pagePick")} onChange={(v) => ed.changeDelivery((x) => { x.page = v })} />
+            <SelectField label={t("routines.page")} options={pages.map((p) => ({ id: p.id, label: p.title }))} value={d.page} placeholder={t("routines.pagePick")} onChange={(v) => ed.changeDelivery((x) => { x.page = v })} />
             {!d.page && <Problem>{t("routines.pagePick")}</Problem>}
           </>
         )}
@@ -127,7 +127,7 @@ function AddDestination({ ed, draft }: { ed: FlowEditorState; draft: Node }) {
       <Heading as="h4" className="mb-0">{t("deliver.add")}</Heading>
       <ToolPicker ed={ed} n={draft} need="post" apply={apply} />
       {tool && (texts.length === 0 ? <Problem>{t("deliver.noText")}</Problem> : (
-        <Pick label={t("deliver.field")} hint={t("deliver.fieldHint")} options={texts.map((f) => ({ id: f, label: f }))} value={chosen || null} placeholder={t("deliver.fieldPick")} onChange={(v) => apply((c) => { c.textField = v })} />
+        <SelectField label={t("deliver.field")} description={t("deliver.fieldHint")} options={texts.map((f) => ({ id: f, label: f }))} value={chosen || null} placeholder={t("deliver.fieldPick")} onChange={(v) => apply((c) => { c.textField = v })} />
       ))}
       {tool && chosen !== "" && (
         <>

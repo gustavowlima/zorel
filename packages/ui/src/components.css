@@ -249,7 +249,7 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mem-pad { padding: 16px; }
 .mem-title { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
-.mem-label { font-size: var(--text-small); font-weight: 600; color: var(--color-text-secondary); margin: 0 0 6px; }
+.mem-label { font-size: var(--text-small); font-weight: 500; color: var(--color-text-secondary); margin: 0 0 6px; }
 .mem-mono, .mem-file { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--text-small); color: var(--color-text-dim); }
 .mem-pages { display: flex; height: 100%; min-height: 0; }
 .mem-pages-list { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 16px 12px; border-right: 1px solid var(--color-border); overflow: auto; }
@@ -261,7 +261,6 @@ html[data-away] *, html[data-away] *::before, html[data-away] *::after { animati
 .mem-pages-main { flex: 1; min-width: 0; overflow: auto; }
 .mem-pages-main > .mem-empty-main { height: 100%; } /* the empty page is centred in the whole pane, not in 320px at the top */
 .mem-column { gap: 20px; }
-.mem-scope { width: 240px; }
 .mem-versions { border-top: 1px solid var(--color-border); padding-top: 20px; }
 .mem-versions h2 { margin: 0 0 8px; font-size: var(--text-small); font-weight: 600; }
 .mem-versions ul { list-style: none; margin: 0; padding: 0; }

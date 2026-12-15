@@ -1,7 +1,7 @@
 // A step's own settings, by kind (apps/desktop routines/flow/fields.rs): a name, then what the kind needs. The trigger
 // says what starts the routine; a tool step picks a connector's tool and fills its inputs; the agent gets what to do; a
 // check, a condition and an "Ask me" decide which way it goes. Test now tries a step alone.
-import { Button, DatePicker, Field, Switch, TimeField } from "@zorel/ui"
+import { Button, DatePicker, Field, Switch, TimeField, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { Trash } from "@zorel/icons"
 import { useState } from "react"
@@ -9,7 +9,7 @@ import type { Routine } from "../data"
 import { weekdayAbbr, weekdayName } from "../dates"
 import { tk } from "../i18n"
 import { oncePassed, weekly, weeklyCron } from "../week"
-import { CODE, Chip, Fields, Pick, Problem, Stack, Surface } from "../parts"
+import { CODE, Chip, Fields, Problem, Stack, Surface } from "../parts"
 import { ArgsForm } from "./args-form"
 import { ON, title } from "./kinds"
 import { earlierValues, refOf, text, type Graph, type Node } from "./model"
@@ -57,7 +57,7 @@ function ToolFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Node }) {
       {text(n, "tool") !== "" && (
         <>
           <ArgsForm ed={ed} id={n.id} serverId={text(n, "serverId")} tool={text(n, "tool")} args={asArgs(n.config.args)} onArgs={(a) => ed.set(n.id, "args", a)} sources={earlierValues(g, n.id)} />
-            <Pick label={t("flows.panel.retries")} hint={t("flows.panel.retriesHint")} options={[0, 1, 2, 3].map((r) => ({ id: String(r), label: t("flows.panel.retryCount", { count: r }) }))} value={retries} onChange={(v) => ed.set(n.id, "retries", Number(v))} />
+            <SelectField label={t("flows.panel.retries")} description={t("flows.panel.retriesHint")} options={[0, 1, 2, 3].map((r) => ({ id: String(r), label: t("flows.panel.retryCount", { count: r }) }))} value={retries} onChange={(v) => ed.set(n.id, "retries", Number(v))} />
           {!ed.isNew && <TestButton label={t("flows.panel.test")} running={ed.tests[n.id]?.kind === "running"} onPress={() => void ed.test(n.id, false)} />}
           <TestResult result={ed.tests[n.id]} />
         </>
@@ -93,10 +93,10 @@ function ConditionFields({ ed, g, n }: { ed: FlowEditorState; g: Graph; n: Node 
   const arg = text(n, "arg")
   return (
     <>
-      <Pick label={t("flows.panel.rule")} options={["hasItems", "isEmpty", "contains", "equals", "ask"].map((r) => ({ id: r, label: tk(`flows.rule.${r}`) }))} value={rule} onChange={(v) => ed.set(n.id, "rule", v)} />
-      <Pick label={t("flows.panel.input")} options={options} value={current === "" && !ask ? null : current} onChange={(v) => ed.set(n.id, "input", v ? { $from: v } : undefined)} />
+      <SelectField label={t("flows.panel.rule")} options={["hasItems", "isEmpty", "contains", "equals", "ask"].map((r) => ({ id: r, label: tk(`flows.rule.${r}`) }))} value={rule} onChange={(v) => ed.set(n.id, "rule", v)} />
+      <SelectField label={t("flows.panel.input")} options={options} value={current === "" && !ask ? null : current} onChange={(v) => ed.set(n.id, "input", v ? { $from: v } : undefined)} />
       {rule !== "hasItems" && rule !== "isEmpty" && <Text label={ask ? t("flows.panel.question") : t("flows.panel.text")} multiline={ask} value={arg} onChange={(v) => ed.set(n.id, "arg", v)} />}
-      {ask && <Pick label={t("flows.panel.default")} options={[{ id: "yes", label: t("flows.branch.yes") }, { id: "no", label: t("flows.branch.no") }]} value={text(n, "defaultBranch") === "no" ? "no" : "yes"} onChange={(v) => ed.set(n.id, "defaultBranch", v)} />}
+      {ask && <SelectField label={t("flows.panel.default")} options={[{ id: "yes", label: t("flows.branch.yes") }, { id: "no", label: t("flows.branch.no") }]} value={text(n, "defaultBranch") === "no" ? "no" : "yes"} onChange={(v) => ed.set(n.id, "defaultBranch", v)} />}
     </>
   )
 }
@@ -105,7 +105,7 @@ function ApprovalFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   return (
     <>
       <Text label={t("flows.panel.ask")} description={t("flows.panel.askHint")} multiline value={text(n, "summary")} onChange={(v) => ed.set(n.id, "summary", v)} />
-      <Pick label={t("flows.panel.expires")} options={[15, 30, 60, 240, 1440].map((m) => ({ id: String(m), label: t("flows.panel.minutes", { count: m }) }))} value={num(n.config.expiresMinutes, "30")} onChange={(v) => ed.set(n.id, "expiresMinutes", Number(v))} />
+      <SelectField label={t("flows.panel.expires")} options={[15, 30, 60, 240, 1440].map((m) => ({ id: String(m), label: t("flows.panel.minutes", { count: m }) }))} value={num(n.config.expiresMinutes, "30")} onChange={(v) => ed.set(n.id, "expiresMinutes", Number(v))} />
     </>
   )
 }
@@ -162,9 +162,9 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
   const testable = ["schedule", "once", "monthly", "watch", "message"].includes(on)
   return (
     <>
-      <Pick
+      <SelectField
         label={t("flows.panel.when")}
-        hint={["manual", "dayStart", "webhook"].includes(on) ? tk(`flows.triggerHint.${on}`) : undefined}
+        description={["manual", "dayStart", "webhook"].includes(on) ? tk(`flows.triggerHint.${on}`) : undefined}
         options={ON.map((o) => ({ id: o, label: tk(`flows.trigger.${o}`) }))}
         value={on}
         // A new start keeps nothing of the old one.
@@ -180,7 +180,7 @@ function TriggerFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
       )}
       {on === "monthly" && (
         <>
-            <Pick label={t("flows.panel.day")} hint={t("flows.panel.dayHint")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
+            <SelectField label={t("flows.panel.day")} description={t("flows.panel.dayHint")} options={Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }))} value={typeof n.config.day === "number" ? String(n.config.day) : null} onChange={(v) => ed.set(n.id, "day", Number(v))} />
           <TimeField label={t("flows.panel.time")} value={text(n, "time")} onChange={(v) => ed.set(n.id, "time", v)} />
         </>
       )}
@@ -240,7 +240,7 @@ function WatchFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
           ))}
           {more.length < MORE_MAX && <div><Button variant="secondary" size="sm" onPress={() => ed.config(n.id, (c) => { c.more = [...more, {}] })}>{t("flows.panel.addChannel")}</Button></div>}
           <Text label={t("flows.panel.filter")} description={t("flows.panel.filterHint")} placeholder={t("flows.panel.filterPlaceholder")} value={text(n, "filter")} onChange={(v) => ed.set(n.id, "filter", v || undefined)} />
-          <Pick label={t("flows.panel.every")} options={[1, 5, 15, 60].map((m) => ({ id: String(m), label: t("flows.every", { count: m }) }))} value={every} onChange={(v) => ed.set(n.id, "every", Number(v))} />
+          <SelectField label={t("flows.panel.every")} options={[1, 5, 15, 60].map((m) => ({ id: String(m), label: t("flows.every", { count: m }) }))} value={every} onChange={(v) => ed.set(n.id, "every", Number(v))} />
           <Switch isSelected={n.config.lookFirst === true} onChange={(on) => ed.set(n.id, "lookFirst", on)}>{t("flows.panel.lookFirst")}</Switch>
         </>
       )}

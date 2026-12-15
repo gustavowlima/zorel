@@ -1,7 +1,7 @@
 // A routine's steps (spec 013) as a page: the steps as a vertical path or as a flow on the canvas, where the result goes,
 // and either Save (a routine that exists) or Create (a new one, with its checklist of what is still missing).
 import { read, write } from "../../../platform/local-store"
-import { Button, Dialog, DialogActions, Field, Page, Segmented, Skeleton, cx } from "@zorel/ui"
+import { Button, Dialog, DialogActions, Field, Page, Segmented, Skeleton, cx, SelectField } from "@zorel/ui"
 import { t } from "@zorel/i18n"
 import { ErrorIcon, Clock, Sliders } from "@zorel/icons"
 import { useState, type ReactNode } from "react"
@@ -18,7 +18,7 @@ import { StepList } from "./step-list"
 import type { Todo } from "./draft"
 import { useFlowEditor, type FlowEditorState } from "./use-flow-editor"
 import { newAgentHref } from "../../agents/new-agent/new-agent-host"
-import { Empty, Fields, Pick, RoutinePage, Surface } from "../parts"
+import { Empty, Fields, RoutinePage, Surface } from "../parts"
 
 /** A notice over the steps: what was restored, or what the engine refused. */
 const NOTICE = "flex flex-none items-center gap-3 border-b border-border px-(--page-pad) py-2 text-small text-fg-secondary"
@@ -56,7 +56,7 @@ function DraftCard({ ed, fixed, bare = false }: { ed: FlowEditorState; fixed: bo
     <Fields>
       <Field label={t("routines.name")} placeholder={t("routines.namePlaceholder")} value={ed.name} onChange={ed.setName} autoFocus />
       {!fixed && (
-        <Pick label={t("routines.agent")} options={agents.map((a) => ({ id: a.id, label: a.name }))} value={ed.agent || null} onChange={ed.setAgent} />
+        <SelectField label={t("routines.agent")} options={agents.map((a) => ({ id: a.id, label: a.name }))} value={ed.agent || null} onChange={ed.setAgent} />
       )}
     </Fields>
   )
