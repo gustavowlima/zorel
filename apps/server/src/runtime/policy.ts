@@ -41,8 +41,10 @@ export const QUIET_AFTER = Duration.minutes(10) // a chat this long without a tu
 export const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
 export const SESSION_MAX_CONTEXT = 60_000 // input tokens; past it, the next turn starts a fresh session from the summary
 export const MEMORY_NOTE_MAX = 2_000 // characters of memory changes carried as a note before the session starts over with them
-const SAME_STEP_MAX = 4 // the same step with the same result this many times in a row: a loop
-const ERRORS_MAX = 6 // this many failed steps in a row: stuck
+const CALL_MAX = 3 // the same call this many times in a row, whatever its output: a loop
+const ERROR_MAX = 3 // the same error signature this many times in a row, even from different calls
+const ERRORS_MAX = 4 // this many failed steps in a row: stuck
+const WINDOW = 8 // steps the A-B-A-B check looks back over
 
 // A passing provider failure (the network dropped, a call timed out, a short rate limit) is tried again on the same route
 // before the turn gives up, but only when no other route is left to move to and nothing was acted on. Not a limit, billing or
@@ -77,27 +79,52 @@ export const quietly =
       })
     )
 
-// Runaway guard of one turn: it watches finished steps and says why to stop, if it should.
-// A step is its kind, title and the start of its output; a different step or a success resets the counts.
+// Runaway guard of one turn: it watches finished steps and says why to stop, if it should. Pure, no model call.
+// A "call" is kind, title and detail; an "error signature" is the start of a failed step's output with digits, hex ids
+// and paths normalised. A successful edit changes the files, so it clears every count (see below).
+type GuardStep = { kind: string; title: string; detail?: string | undefined; status: string; output: string }
+type GuardState = { calls: string[]; sameCall: number; errors: number; sameError: number; lastError: string }
+
+const errorSignature = (output: string): string =>
+  output
+    .slice(0, 200)
+    .replace(/(?:[\w.~-]*[\\/])+[\w.-]*/g, "<path>")
+    .replace(/\b[0-9a-f]{8,}\b/gi, "<id>")
+    .replace(/\d+/g, "<n>")
+    .trim()
+
+// First rule that fires wins; each one names its signal in the stop text.
+const GUARD_RULES: ReadonlyArray<(s: GuardState, step: GuardStep) => string | undefined> = [
+  (s, step) => (s.sameCall >= CALL_MAX ? `Stopped: the agent repeated "${step.title}" ${s.sameCall} times in a row (same call).` : undefined),
+  (s) => (s.sameError >= ERROR_MAX ? `Stopped: the same error came back ${s.sameError} times in a row.` : undefined),
+  (s) => (s.errors >= ERRORS_MAX ? `Stopped: ${s.errors} steps in a row failed.` : undefined),
+  (s) => {
+    const [a, b, c, d] = s.calls.slice(-4)
+    return s.calls.length >= 4 && a === c && b === d && a !== b ? "Stopped: the agent keeps going back and forth between two steps (A-B-A-B)." : undefined
+  },
+]
+
 export function runawayGuard() {
-  let last = ""
-  let same = 0
-  let errors = 0
-  return (step: { kind: string; title: string; detail?: string; status: string; output: string }): string | undefined => {
-    errors = step.status === "error" ? errors + 1 : 0
+  const s: GuardState = { calls: [], sameCall: 0, errors: 0, sameError: 0, lastError: "" }
+  return (step: GuardStep): string | undefined => {
     // A successful edit (not a refused or failed one) changes the file, and its output is always the same "updated successfully": repeating it
-    // is progress, not a loop (four edits to one file in a row stopped a real turn). It also breaks a streak.
+    // is progress, not a loop (four edits to one file in a row stopped a real turn). It also resets every count.
     if (step.kind === "edit" && step.status === "ok") {
-      last = ""
-      same = 0
+      Object.assign(s, { calls: [], sameCall: 0, errors: 0, sameError: 0, lastError: "" })
       return undefined
     }
     // The detail (the command) is part of the identity: two different commands can share one summary.
-    const sig = `${step.kind}\u0000${step.title}\u0000${step.detail ?? ""}\u0000${step.output.slice(0, 500)}`
-    same = sig === last ? same + 1 : 1
-    last = sig
-    if (same >= SAME_STEP_MAX) return `Stopped: the agent ran "${step.title}" ${same} times in a row with the same result.`
-    if (errors >= ERRORS_MAX) return `Stopped: ${errors} steps in a row failed.`
+    const call = `${step.kind}\u0000${step.title}\u0000${step.detail ?? ""}`
+    s.sameCall = call === s.calls.at(-1) ? s.sameCall + 1 : 1
+    s.calls = [...s.calls, call].slice(-WINDOW)
+    s.errors = step.status === "error" ? s.errors + 1 : 0
+    const sig = step.status === "error" || step.status === "refused" ? errorSignature(step.output) : ""
+    s.sameError = sig && sig === s.lastError ? s.sameError + 1 : sig ? 1 : 0
+    s.lastError = sig
+    for (const rule of GUARD_RULES) {
+      const why = rule(s, step)
+      if (why) return why
+    }
     return undefined
   }
 }

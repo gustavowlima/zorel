@@ -1,6 +1,7 @@
 # 047 Engine hardening (repetition detector, approval bound to the action, crash resume)
 
-Status: draft, 2026-12-15. Not implemented. Owner asked for this spec after a review of how turns stop, ask and recover
+Status: draft, 2026-12-15. Phase 1 (item 3, repetition detector) implemented 2026-12-15; phases 2 to 5 not implemented. Owner decisions O2 to O8 confirmed 2026-12-15.
+Owner asked for this spec after a review of how turns stop, ask and recover
 today. Ideas only come from a review of other products' public designs; nothing of their code, copy or visuals is
 taken. Implementation order: item 3, then 2, then 1 (smallest and most independent first). Spec 046 (turn
 continuation) is being built in parallel in `apps/server/src/runtime/*`; this spec reuses its continuation prompt and
@@ -46,13 +47,13 @@ Three holes in the turn runtime are closed without adding a model call anywhere:
 | # | Decision |
 |---|---|
 | O1 | No model call for any detection, hashing or resume decision. All three are pure functions with tests. |
-| O2 | Repetition detector: the new rules stop the turn the way the current ones do (same `Stopped: ...` text, failure reason "runaway"). No warn-first round. (open: confirm; warn-first would cost one extra turn of tokens) |
-| O3 | Repetition detector: reading the same file 3 times is stopped like any call; a successful edit between the calls resets the count. (open: confirm; a legit re-read after an edit is covered, a re-read with no edit is not) |
+| O2 | Repetition detector: the new rules stop the turn the way the current ones do (same `Stopped: ...` text, failure reason "runaway"). No warn-first round. (confirmed 2026-12-15) |
+| O3 | Repetition detector: reading the same file 3 times is stopped like any call; a successful edit between the calls resets the count. (confirmed 2026-12-15) |
 | O4 | Approval hash: a decision applies only when the canonical hash of tool name + params matches. A mismatch is a denial with a visible reason, plus an audit entry. |
-| O5 | "Always allow" keeps binding to the rule key, not to the hash. The hash only binds the one call being approved. (open: confirm; the alternative, binding "always" to a hash, would make it useless for any call with changing params) |
-| O6 | Crash resume: at most 2 resumes per turn, counted in the database so a crash loop cannot run forever. After 2, today's `interrupted` stays. (open: confirm 2) |
-| O7 | Crash resume applies to a turn only when no side-effecting step was cut mid-flight. Which kinds count as side-effecting: `edit`, `run`, `tool` (MCP and Zorel tools), `delegate`; `read` and `search` do not. (open: confirm; a `tool` that is read-only today counts as side-effecting because there is no marker) |
-| O8 | A resumed turn shows one line in the chat ("The agent continues after a restart"), through the `continuing` event 046 adds (`{ turnId }`), so no new event type. (open: confirm i18n wording) |
+| O5 | "Always allow" keeps binding to the rule key, not to the hash. The hash only binds the one call being approved. (confirmed 2026-12-15) |
+| O6 | Crash resume: at most 2 resumes per turn, counted in the database so a crash loop cannot run forever. After 2, today's `interrupted` stays. (confirmed 2026-12-15) |
+| O7 | Crash resume applies to a turn only when no side-effecting step was cut mid-flight. Which kinds count as side-effecting: `edit`, `run`, `tool` (MCP and Zorel tools), `delegate`; `read` and `search` do not. (confirmed 2026-12-15) |
+| O8 | A resumed turn shows one line in the chat ("The agent continues after a restart"), through the `continuing` event 046 adds (`{ turnId }`), so no new event type. (confirmed 2026-12-15) |
 
 ## Rules
 
@@ -71,8 +72,7 @@ Three holes in the turn runtime are closed without adding a model call anywhere:
     (A B A B) with no successful edit inside the window.
 - Existing thresholds that stay: `SAME_STEP_MAX = 4` (same call and same output; it now only fires when the new
   3x rule did not, so it becomes a backstop and is kept), `STALL_MS` = 10 min, `RETRY.max` = 2, the successful-edit
-  exemption. `ERRORS_MAX = 6` is replaced by the 4-in-a-row rule (open: confirm 4; two refused edits and two failed
-  commands are 4 and may be legit work).
+  exemption. `ERRORS_MAX = 6` is replaced by the 4-in-a-row rule (confirmed 2026-12-15).
 - ARCHITECTURE §5 "Turn guards" lists the four new rules and the thresholds that stay.
 
 ### 2. Approval bound to the action
@@ -162,7 +162,7 @@ Item 3 needs no migration. If phases ship separately, split into one migration p
 
 ## Plan (ordered; each phase sized for one agent)
 
-1. **Repetition detector (item 3).** Pure change in `policy.ts`, tests, ARCHITECTURE §5. Gate: tests above pass.
+1. **Repetition detector (item 3). DONE 2026-12-15** (`SAME_STEP_MAX` dropped: unreachable behind the 3x rule). Pure change in `policy.ts`, tests, ARCHITECTURE §5. Gate: tests above pass.
 2. **Action hash (item 2), server.** `action-hash.ts` with canonical JSON tests, migration column, `addApproval`,
    check in each tool handler, audit. Gate: server tests; every call site in the list above covered.
 3. **Action hash, wire and web.** Optional `actionHash` on decide, `wire.json`, card sends it, error line for a

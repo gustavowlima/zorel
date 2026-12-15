@@ -143,8 +143,11 @@ RpcGroup.make(
 - **The turn does not depend on the client.** Closing the tab stops nothing.
 - **Turn guards** (`runawayGuard` in `runtime/policy.ts`):
   - **stuck:** 10 min without any engine event, outside of a pending approval, ends the turn and reopens the session on the next one;
-  - **loop:** the same step (type, title and start of the output) 4 times in a row ends the turn saying which one;
-  - **failures:** 6 steps in a row with an error end the turn.
+  - **same call:** the same call (type, title and detail) 3 times in a row, whatever its output, ends the turn saying which one (rereading one file 3 times with no edit between counts);
+  - **same error:** the same error (first 200 characters of the output with digits, ids and paths normalised) 3 times in a row, even from different calls;
+  - **failures:** 4 steps in a row with an error end the turn;
+  - **A-B-A-B:** the last 4 steps alternate between two distinct calls (window of 8 steps);
+  - a successful `edit` is progress: it is never counted and clears every count. All checks are pure (no model call) and end the turn directly, with no warning round. `STALL_MS` and `RETRY.max` are unchanged.
   
 - **Retry:** when the last route fails in passing (`network`, `timeout` or `rate_limit`) and the turn has not acted, it is tried again on the same route up to `RETRY.max` = 2 times, waiting 1 s then 2 s, each plus up to 50% random jitter. Limit, billing, sign-in and stalled-engine failures are not retried.
 - **Atomic end:** the turn's model calls, its reply and the end of the turn are saved in one transaction; events are published after it commits.

@@ -1066,49 +1066,47 @@ test("timing steps: no Thought when the engine showed no reasoning; no Replied w
   expect(u.steps([], "Codex", 9000)).toEqual([])
 })
 
-test("runaway guard: the same step and result 4 times is a loop; 6 failures in a row is stuck", () => {
+type GStep = { kind: string; title: string; detail?: string | undefined; status: string; output: string }
+const gs = (title: string, status = "ok", output = "", kind = "run", detail?: string): GStep => ({ kind, title, detail, status, output })
+const editOk = gs("Edit a.ts", "ok", "The file a.ts has been updated successfully.", "edit", "a.ts")
+const feed = (steps: readonly GStep[]) => {
   const g = runawayGuard()
-  const step = (title: string, status = "ok", output = "same") => g({ kind: "run", title, status, output })
-  expect(step("ls")).toBeUndefined()
-  expect(step("ls")).toBeUndefined()
-  expect(step("ls", "ok", "different")).toBeUndefined() // a different result resets
-  expect(step("ls", "ok", "different")).toBeUndefined()
-  expect(step("ls", "ok", "different")).toBeUndefined()
-  expect(step("ls", "ok", "different")).toContain("4 times")
-  const h = runawayGuard()
-  for (let i = 0; i < 5; i++) expect(h({ kind: "run", title: `t${i}`, status: "error", output: "" })).toBeUndefined()
-  expect(h({ kind: "run", title: "t5", status: "error", output: "" })).toContain("6 steps")
+  return steps.map((s) => g(s))
+}
+
+// Each signal stops at its threshold (the last result) and not one step earlier; the negative case looks alike but does not repeat.
+test.each([
+  { name: "same call 3x, whatever the output", steps: [gs("ls", "ok", "a"), gs("ls", "ok", "b"), gs("ls", "ok", "c")], stops: "same call" },
+  { name: "same call 3x, a re-read with no edit between", steps: [0, 1, 2].map(() => gs("Read a.ts", "ok", "x", "read", "a.ts")), stops: "same call" },
+  { name: "same error 3x from different calls", steps: [gs("a", "error", "ENOENT: no such file /tmp/x1/a.ts"), gs("b", "refused", "ENOENT: no such file /tmp/x22/b.ts"), gs("c", "error", "ENOENT: no such file /tmp/x3/c.ts")], stops: "same error" },
+  { name: "4 failures in a row", steps: [0, 1, 2, 3].map((i) => gs(`t${i}`, "error", `boom ${"abcdefghij"[i]!.repeat(3)}`)), stops: "4 steps" },
+  { name: "A-B-A-B", steps: [gs("A"), gs("B"), gs("A"), gs("B")], stops: "A-B-A-B" },
+])("runaway guard: $name stops, one step earlier does not", ({ steps, stops }) => {
+  const out = feed(steps)
+  expect(out.slice(0, -1).every((r) => r === undefined)).toBe(true)
+  expect(out.at(-1)).toContain(stops)
 })
 
-test("runaway guard: successful edits of one file are progress, failed ones and repeated commands are not", () => {
-  const edit = (status: string, output = "The file a.ts has been updated successfully.") => ({ kind: "edit", title: "Edit a.ts", detail: "a.ts", status, output })
-  const run = (output = "same") => ({ kind: "run", title: "Check git status", detail: "git status", status: "ok", output })
-  // The same successful edit, many times: the file changes each time, so it never trips.
-  const a = runawayGuard()
-  for (let i = 0; i < 12; i++) expect(a(edit("ok"))).toBeUndefined()
-  // The same failed edit does.
-  const b = runawayGuard()
-  for (let i = 0; i < 3; i++) expect(b(edit("error", "old_string not found"))).toBeUndefined()
-  expect(b(edit("error", "old_string not found"))).toContain("4 times")
-  // The same command with the same output does.
-  const c = runawayGuard()
-  for (let i = 0; i < 3; i++) expect(c(run())).toBeUndefined()
-  expect(c(run())).toContain("4 times")
-  // An edit between identical commands resets the count.
-  const d = runawayGuard()
-  for (let i = 0; i < 3; i++) expect(d(run())).toBeUndefined()
-  expect(d(edit("ok"))).toBeUndefined()
-  for (let i = 0; i < 3; i++) expect(d(run())).toBeUndefined()
-  expect(d(run())).toContain("4 times")
-  // A refused edit is not progress: an agent that keeps asking for what was denied is stopped.
-  const f = runawayGuard()
-  for (let i = 0; i < 3; i++) expect(f(edit("refused", "The user denied this."))).toBeUndefined()
-  expect(f(edit("refused", "The user denied this."))).toContain("4 times")
-  // A successful edit also clears the failure streak.
-  const e = runawayGuard()
-  for (let i = 0; i < 5; i++) expect(e({ kind: "run", title: `t${i}`, status: "error", output: "" })).toBeUndefined()
-  expect(e(edit("ok"))).toBeUndefined()
-  expect(e({ kind: "run", title: "t6", status: "error", output: "" })).toBeUndefined()
+test.each([
+  { name: "same call twice", steps: [gs("ls", "ok", "a"), gs("ls", "ok", "b")] },
+  { name: "same command with another detail", steps: [gs("Run", "ok", "x", "run", "git a"), gs("Run", "ok", "x", "run", "git b"), gs("Run", "ok", "x", "run", "git c")] },
+  { name: "different errors", steps: [gs("a", "error", "no such file"), gs("b", "error", "permission denied"), gs("c", "error", "timed out")] },
+  { name: "same error with a success between", steps: [gs("a", "error", "boom"), gs("b", "ok"), gs("c", "error", "boom"), gs("d", "ok"), gs("e", "error", "boom")] },
+  { name: "3 failures", steps: [gs("a", "error", "x1"), gs("b", "error", "y2"), gs("c", "error", "z3")] },
+  { name: "A-B-A-C", steps: [gs("A"), gs("B"), gs("A"), gs("C")] },
+  { name: "A-A-B-B", steps: [gs("A"), gs("A"), gs("B"), gs("B")] },
+  { name: "A-B-A-B cut by an edit", steps: [gs("A"), gs("B"), gs("A"), editOk, gs("B")] },
+  { name: "same call 3x cut by an edit", steps: [gs("ls"), gs("ls"), editOk, gs("ls"), gs("ls")] },
+  { name: "failures cut by a success", steps: [gs("a", "error", "x1"), gs("b", "error", "y2"), gs("c", "error", "z3"), gs("d"), gs("e", "error", "w4")] },
+  { name: "many successful edits", steps: Array.from({ length: 12 }, () => editOk) },
+])("runaway guard: $name does not stop", ({ steps }) => {
+  expect(feed(steps).every((r) => r === undefined)).toBe(true)
+})
+
+test("runaway guard: a failed or refused edit repeated is not progress", () => {
+  const edit = (status: string) => gs("Edit a.ts", status, "old_string not found", "edit", "a.ts")
+  expect(feed([edit("error"), edit("error"), edit("error")]).at(-1)).toContain("3 times")
+  expect(feed([edit("refused"), edit("refused"), edit("refused")]).at(-1)).toContain("3 times")
 })
 
 // zorel_start_task: the teammate works in its own chat and its answer comes back to the asking chat, where the
