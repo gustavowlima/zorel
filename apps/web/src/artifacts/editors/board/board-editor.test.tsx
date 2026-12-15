@@ -112,3 +112,17 @@ test("a board with elements shows the minimap in the corner; an empty one does n
   render(<Editor artifact={artifactOf("board")} room={full!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
   expect(await screen.findByRole("img", { name: /minimap|minimapa/i })).toBeTruthy()
 })
+
+test("Mod+F in the board opens the find bar, which counts the elements whose text matches", async () => {
+  const [room] = testRooms(1)
+  const start = applyOps(emptyBoard(), [{ op: "add", type: "note", text: "ideia boa" }, { op: "add", type: "note", text: "outra ideia" }, { op: "add", type: "note", text: "nada" }], () => `n${Math.random()}`)
+  if (!start.ok) throw new Error("ops")
+  writeBoard(room!.doc, emptyBoard(), start.board, "seed")
+  const view = render(<Editor artifact={artifactOf("board")} room={room!} readOnly={false} onSelection={vi.fn()} onMenu={vi.fn()} />)
+  const host = view.container.querySelector<HTMLElement>(".brd-host")!
+  host.focus()
+  fireEvent.keyDown(host, { key: "f", ctrlKey: true })
+  const field = await screen.findByRole("searchbox")
+  fireEvent.change(field, { target: { value: "ideia" } })
+  expect(await screen.findByText(/1\s*(\/|de|of)\s*2/)).toBeTruthy()
+})
