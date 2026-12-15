@@ -1,12 +1,21 @@
 import { cx } from "@zorel/ui"
 import { type PointerEvent, useEffect, useRef } from "react"
-import { type Cell, centre, dab, FADE_MS, outline, pitch, rowStep, shade, sweep, wave } from "./hive-rules"
+import { type Cell, centre, dab, FADE_MS, outline, pitch, RAMP, rowStep, shade, sweep, wave } from "./hive-rules"
 
 type Lit = Cell & { path: Path2D; r: number; v: number; t: number }
 type Ring = Cell & { t: number }
 
-const BG = "#010205"
-const GRID_LINE = "#0c1626"
+type Palette = { bg: string; clear: string; line: string; ramp: string[] }
+
+/** A design-token colour as the canvas can paint it: the browser resolves var() and color-mix() on a probe element. */
+function resolve(host: HTMLElement, expr: string): string {
+  const probe = document.createElement("span")
+  probe.style.color = expr
+  host.appendChild(probe)
+  const color = getComputedStyle(probe).color
+  probe.remove()
+  return color
+}
 const INTRO_MS = 1550
 
 function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
@@ -18,15 +27,15 @@ function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
 }
 
 /** The dim honeycomb, fading out toward the middle where the form sits. Painted once per size. */
-function paintBase(width: number, height: number, ratio: number, s: number): HTMLCanvasElement {
+function paintBase(width: number, height: number, ratio: number, s: number, palette: Palette): HTMLCanvasElement {
   const base = document.createElement("canvas")
   base.width = width * ratio
   base.height = height * ratio
   const c = base.getContext("2d")!
   c.scale(ratio, ratio)
   c.lineWidth = 0.65
-  c.fillStyle = BG
-  c.strokeStyle = GRID_LINE
+  c.fillStyle = palette.bg
+  c.strokeStyle = palette.line
   for (let row = 0; row < height / rowStep(s) + 2; row++) {
     for (let col = 0; col < width / s + 2; col++) {
       trace(c, centre(s, col, row), s)
@@ -35,8 +44,8 @@ function paintBase(width: number, height: number, ratio: number, s: number): HTM
     }
   }
   const fade = c.createRadialGradient(width / 2, height * 0.46, 0, width / 2, height * 0.46, Math.min(width, height) * 0.33)
-  fade.addColorStop(0, BG)
-  fade.addColorStop(1, "#01020500")
+  fade.addColorStop(0, palette.bg)
+  fade.addColorStop(1, palette.clear)
   c.fillStyle = fade
   c.fillRect(0, 0, width, height)
   return base
@@ -59,6 +68,8 @@ export function Hive({ className }: { className?: string }) {
     const frame = box.current
     const c = el?.getContext("2d")
     if (!el || !frame || !c) return // no canvas (jsdom): the form works without the backdrop
+    const palette: Palette = { bg: resolve(frame, "var(--color-bg-frame)"),
+      clear: resolve(frame, "color-mix(in srgb, var(--color-bg-frame) 0%, transparent)"), line: resolve(frame, "var(--color-border)"), ramp: RAMP.map((expr) => resolve(frame, expr)) }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)")
     let base: HTMLCanvasElement | null = null
     let grid: Lit[][] = []
@@ -131,7 +142,8 @@ export function Hive({ className }: { className?: string }) {
           active.delete(a)
           continue
         }
-        const { fill, alpha } = shade(v)
+        const { step, alpha } = shade(v)
+        const fill = palette.ramp[step]!
         c.globalAlpha = alpha
         if (a.r < 0.29 && v < 0.83) {
           c.strokeStyle = fill
@@ -156,7 +168,7 @@ export function Hive({ className }: { className?: string }) {
       s = pitch(width)
       el.width = width * ratio
       el.height = height * ratio
-      base = paintBase(width, height, ratio, s)
+      base = paintBase(width, height, ratio, s, palette)
       grid = Array.from({ length: Math.floor(height / rowStep(s)) + 2 }, (_, row) =>
         Array.from({ length: Math.floor(width / s) + 2 }, (_, col) => {
           const cell = centre(s, col, row)

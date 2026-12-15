@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useState } from "react"
 import { t } from "@zorel/i18n"
 import { Link } from "react-aria-components"
-import { Button, buttonStyles, cx, Field } from "@zorel/ui"
+import { Button, buttonStyles, Card, cx, Field } from "@zorel/ui"
 import { BrandMark } from "../../shell/brand-mark"
 import { firstRun, send } from "./api"
 import { ERROR_TEXT, FIELD_OF, type FieldSpec, FORMS, type Kind, MIN_PASSWORD } from "./forms"
@@ -63,7 +63,8 @@ export function AuthScreen({ kind }: { kind: Kind }) {
     <div className="relative min-h-screen bg-frame text-fg">
       <Hive className="absolute inset-0" />
       <main className="pointer-events-none relative grid min-h-screen place-items-center p-6">
-        <form noValidate onSubmit={submit} className="pointer-events-auto flex w-full max-w-sm flex-col gap-8 rounded-card border border-border bg-canvas/60 p-8 backdrop-blur-xl">
+        <Card glass className="pointer-events-auto w-full max-w-sm p-8">
+        <form noValidate onSubmit={submit} className="flex flex-col gap-8">
           <header className="flex flex-col items-center gap-3 text-center">
             <BrandMark className="mb-3 size-14" />
             <h1 className="m-0 text-headline leading-headline font-semibold tracking-tight text-balance text-fg">{t(form.title)}</h1>
@@ -114,6 +115,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
             </nav>
           </div>
         </form>
+        </Card>
       </main>
     </div>
   )
