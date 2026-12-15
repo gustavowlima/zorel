@@ -116,3 +116,4 @@
 2026-12-15 | Narrow editors: dock tools/dropdown never wrap (nowrap, ellipsis), word count hides when compact, Share hides under 760px (it stays in the more menu); Projects empty state: state title + hint with examples, primary New project in the top bar, 'Start from a folder' opens the dialog on folder, short sidebar text | impeccable critique 22/40
 2026-12-15 | Docs: pasting or dropping a picture uploads it as an artifact the document owns and inserts it at the caret/drop point (paste-image.ts) | user
 2026-12-15 | Doc pictures can be resized by dragging a corner handle (width kept in the node)
+2026-12-15 | New agent modal: stays mounted so its exit plays, no Back in the header (no title shift), step fade, search + Import + primary 'Do zero' on one row, category chips on their own scrollable row, neutral template faces, 2 tags + N, no Cancel/footer on browse | user critique
