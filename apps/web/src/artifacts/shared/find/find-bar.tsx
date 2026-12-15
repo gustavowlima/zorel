@@ -5,6 +5,7 @@ import { Button, cx, IconButton, SearchField, ToolButton } from "@zorel/ui"
 import { ChevronDown, ChevronUp, Close, Search } from "@zorel/icons"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { useShortcut, useShortcutLabel } from "../../../shell/shortcuts"
+import { onFindRequest } from "./find-bus"
 import { useFindInHeader } from "./find-slot"
 import { Dock } from "../dock"
 import { m } from "./messages"
@@ -92,4 +93,6 @@ export function FindOnlyDock({ onPress }: { onPress: () => void }) {
 /** Mod+F inside the editor opens the bar and keeps the browser's own find shut; elsewhere in the app the key is left alone. */
 export function useFindShortcut(editor: HTMLElement | null, open: () => void) {
   useShortcut("artifactFind", open, { target: editor, preventDefault: true })
+  // The header's search field asks for the same thing.
+  useEffect(() => onFindRequest(open), [open])
 }

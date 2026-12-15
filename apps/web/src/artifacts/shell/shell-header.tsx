@@ -2,7 +2,7 @@
 import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip } from "@zorel/ui"
-import { More, Close } from "@zorel/icons"
+import { More, Close, Search } from "@zorel/icons"
 import { shownOf } from "../shared/shown-title"
 import { ArtifactTitle } from "./artifact-title"
 import { TopBar, TopBarEnd, TopBarRow } from "../../shell/top-bar"
@@ -11,6 +11,10 @@ import { usePagesOpen } from "../shared/pages-open"
 import { dropdownItems, headerMenu } from "./menus"
 import { m as cm } from "../comments/messages"
 import { m } from "./messages"
+import { requestFind } from "../shared/find/find-bus"
+import "../shared/find/find.css"
+import { m as findLabel } from "../shared/find/messages"
+import { useShortcutLabel } from "../../shell/shortcuts"
 
 interface Props {
   /** Receives the element the editor's find bar is drawn in (before the actions). */
@@ -33,8 +37,12 @@ interface Props {
   onMenu: (id: string) => void
 }
 
+/** The kinds whose editor has a find bar. */
+const SEARCHABLE: ReadonlySet<string> = new Set(["document", "sheet", "board"])
+
 export function ShellHeader({ findRef, artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const canShare = artifact.access === "edit"
+  const keycap = useShortcutLabel()
   const pagesOpen = usePagesOpen()
   // Pages, Chat and Expand live in the "…" (their state is the check); the header keeps people, Comments, Share and Close.
   const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
@@ -50,7 +58,20 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
   )
   const actions = (
     <>
-      <span ref={findRef} className="flex items-center empty:hidden" />
+      <span ref={findRef} className="find-header-slot flex items-center">
+        {SEARCHABLE.has(artifact.kind) && (
+          <button
+            type="button"
+            data-find-field
+            className="flex h-(--control-h-sm) w-44 cursor-default items-center gap-2 rounded-control border border-border bg-field px-3 text-left text-small text-fg-muted outline-none hover:border-border-strong focus-visible:border-accent-line max-[860px]:w-8 max-[860px]:justify-center max-[860px]:px-0"
+            onClick={requestFind}
+          >
+            <Search size={16} aria-hidden className="flex-none" />
+            <span className="min-w-0 flex-1 truncate max-[860px]:hidden">{findLabel("placeholder")}</span>
+            <kbd className="flex-none text-label text-fg-dim [font-family:inherit] max-[860px]:hidden" aria-hidden>{keycap("artifactFind")}</kbd>
+          </button>
+        )}
+      </span>
       {participants.length > 0 && (
         <button
           type="button"
