@@ -224,3 +224,4 @@
 2026-12-15 | route-variants uses route-recorder.ts and waits for the route count to settle | the router fills after beforeAll, the old patch recorded 0 routes
 2026-12-15 | docs/ARCHITECTURE.md §5 and §9.3 describe the parallel per-agent worker, retry, sessions and the real chain limits (3 mentions, stall 3, 30 chained turns, same 3, 2 h) | the doc still said one turn at a time and 3 hand-offs
 2026-12-15 | turn continuation: one follow-up in the same native session after a network/timeout drop that already wrote or acted; `continuing` event | spec 046; the user had to type "continue" by hand
+2026-12-15 | runawayGuard: same call 3x, same error 3x, 4 failures in a row (was 6), A-B-A-B over 8 steps; SAME_STEP_MAX removed | spec 047 item 3; the old 4x same-output rule became unreachable behind the 3x rule
