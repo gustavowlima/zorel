@@ -10,7 +10,7 @@
 //   routine's settings (or held for the brief in quiet hours), needs you is told at once.
 import type { RoutineChannel, RoutineOutcome } from "@zorel/contracts"
 import type { Notice } from "@zorel/contracts/events"
-import { Effect, Layer, PubSub, Schedule, Stream } from "effect"
+import { Effect, Layer, PubSub, Schedule, type Scope, Stream } from "effect"
 import { ask, type DataDir } from "./chat.ts"
 import { addressed, DELIVER_PREFIX, deliverToConnector, type FlowHooks, onFlowTurn, recoverDeliveries, resumeFlow, runFlow } from "./flows.ts"
 import { type RoutineRow, type RunRow, Store } from "./db.ts"
@@ -32,6 +32,12 @@ const RUN_PREFIX = "routine:"
 
 // What routines tell the person; the RPC `notices` stream reads it. ponytail: one process, so one module-level hub.
 export const notices = Effect.runSync(PubSub.unbounded<Notice>())
+
+// Flows and deliveries outlive the request that started them, but not the server: they are fibers of the scheduler's scope
+// (set when it starts; a run started before that, as in a test without the scheduler, is detached). A flow cut by a
+// shutdown is picked up again by `recover`.
+let home: Scope.Scope | undefined
+const spawn = <A, E, R>(work: Effect.Effect<A, E, R>) => (home ? Effect.forkIn(work, home) : Effect.forkDetach(work))
 
 type Env = Store | Runtime | DataDir | Engines | Secrets | Tools
 type Started = "started" | "queued" | "skipped" | "failed" | "missing" | "full"
@@ -107,7 +113,7 @@ const start = (routine: RoutineRow, queued: RunRow) =>
     if (r.version !== null) {
       const pinned = (yield* store.updateRun(run.id, { version: r.version })) ?? run
       yield* store.updateRoutine(r.id, { lastRunAt: at, lastStatus: "started" })
-      yield* Effect.forkDetach(runFlow(r, pinned, hooksOf(r, pinned)))
+      yield* spawn(runFlow(r, pinned, hooksOf(r, pinned)))
       return "started" as Started
     }
     const previous = yield* store.lastReport(r.id)
@@ -176,7 +182,7 @@ export const resolveStep = (runId: string, stepId: string, choice: "again" | "sk
     if (step.nodeId.startsWith(DELIVER_PREFIX)) {
       if (choice === "again") {
         const again = (yield* store.updateRunStep(step.id, { state: "running", attempt: step.attempt + 1, mayHaveWritten: false, error: null })) ?? step
-        yield* Effect.forkDetach(deliverToConnector(r, run, Number(step.nodeId.slice(DELIVER_PREFIX.length)), again))
+        yield* spawn(deliverToConnector(r, run, Number(step.nodeId.slice(DELIVER_PREFIX.length)), again))
       } else yield* store.updateRunStep(step.id, { state: choice === "skip" ? "skipped" : "failed", error: choice === "stop" ? "Not sent: you stopped it" : null, endedAt: Date.now() })
       return true
     }
@@ -188,7 +194,7 @@ export const resolveStep = (runId: string, stepId: string, choice: "again" | "sk
     }
     yield* store.updateRunStep(step.id, choice === "again" ? { state: "running", attempt: step.attempt + 1, mayHaveWritten: false, error: null } : { state: "skipped", endedAt: Date.now() })
     yield* store.updateRun(run.id, { outcome: null })
-    yield* Effect.forkDetach(runFlow(r, run, hooks))
+    yield* spawn(runFlow(r, run, hooks))
     return true
   })
 
@@ -228,7 +234,7 @@ const deliver = (routine: RoutineRow, run: RunRow) =>
     }
     yield* store.updateRun(run.id, { deliveredAt: Date.now(), deliveryNote: notes.join(", ") || null })
     // Connectors (spec 013) on their own: a post may wait for the person's OK, and the run's end doesn't wait for it.
-    for (const [i] of (r.delivery.connectors ?? []).entries()) yield* Effect.forkDetach(deliverToConnector(r, run, i))
+    for (const [i] of (r.delivery.connectors ?? []).entries()) yield* spawn(deliverToConnector(r, run, i))
   })
 
 // ---------- the queue ----------
@@ -407,7 +413,7 @@ const recover = Effect.gen(function* () {
   for (const run of yield* store.routineRunsIn("running")) {
     if (run.version !== null) {
       const r = yield* store.routine(run.routineId)
-      if (r) yield* Effect.forkDetach(resumeFlow(r, run, hooksOf(r, run)))
+      if (r) yield* spawn(resumeFlow(r, run, hooksOf(r, run)))
       continue
     }
     const turn = run.turnId ? yield* store.turnRow(run.turnId) : undefined
@@ -423,6 +429,8 @@ const recover = Effect.gen(function* () {
 export const RoutineScheduler = Layer.effectDiscard(
   Effect.gen(function* () {
     const runtime = yield* Runtime
+    home = yield* Effect.scope
+    yield* Effect.addFinalizer(() => Effect.sync(() => void (home = undefined)))
     yield* recover.pipe(Effect.catchCause((c) => Effect.logWarning("routine recovery failed", String(c))))
     yield* Effect.forkScoped(
       runtime.finished.pipe(Stream.runForEach((t) => Effect.andThen(onFlowTurn(t), onFinished(t)).pipe(Effect.catchCause((c) => Effect.logWarning("routine run end failed", String(c))))))
