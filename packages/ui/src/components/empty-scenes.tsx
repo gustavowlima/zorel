@@ -37,10 +37,11 @@ const SCENE_ART: Record<EmptyScene, string> = {
   terminal: card(60, 36, 200, 148, K.term) + line("M92 86l16 14-16 14", K.ac, 4) + bar(124, 96, 80, K.t1) + bar(92, 134, 56, K.t1),
   settings: card(60, 36, 200, 148) + bar(90, 80, 140, K.s3, 10) + bar(90, 80, 84, K.ac, 10) + cc(174, 85, 11, K.t2) + bar(90, 130, 140, K.s3, 10) + cc(112, 135, 11, K.t2),
   artifacts:
-    card(100, 24, 120, 124, K.s2) +
-    bar(120, 46, 52, K.t2, 10) + bar(120, 64, 80, K.t1) +
-    rc(120, 86, 80, 40, 10, K.s1, K.ln) + line("M147 86v40M174 86v40M120 106h80", K.ln, 1.5) + rc(150, 89, 21, 14, 4, K.ac) +
-    rc(56, 98, 76, 34, 14, K.s3) + rc(56, 112, 208, 78, 18, K.s1, K.ln) + bar(80, 142, 72, K.t1) + bar(80, 160, 44, K.t1)
+    card(46, 66, 96, 112, K.s2) + bar(62, 88, 44, K.t2, 10) + bar(62, 106, 64) + bar(62, 122, 50) + bar(62, 138, 58) +
+    card(178, 66, 96, 112, K.s2) + rc(192, 88, 20, 62, 7, K.s3) + rc(218, 88, 20, 40, 7, K.s3) + rc(244, 88, 18, 76, 7, K.s3) +
+    card(100, 38, 120, 144) + bar(120, 60, 50, K.t2, 10) +
+    rc(120, 82, 80, 58, 10, K.s2, K.ln) + line("M147 82v58M174 82v58M120 111h80", K.ln, 1.5) + bar(120, 154, 62) +
+    cc(216, 40, 20, K.ac) + `<circle cx="216" cy="40" r="7" fill="none" stroke="${K.on}" stroke-width="3"/>`
 }
 
 const markups = new Map<EmptyScene, string>()

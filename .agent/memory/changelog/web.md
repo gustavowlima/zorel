@@ -82,3 +82,4 @@
 2026-12-15 | Connectors modal: no tabs, search reads descriptions, labelled Connect buttons, no footer, fade; Artifacts: empty library hides toolbar/chips, one New + Upload in the empty state | impeccable critiques (modal 25/40, Artifacts 22/40); less clutter
 2026-12-15 | Artifacts empty scene redrawn: a document with a table rising from a folder, centred | user: illustration out of harmony and too basic
 2026-12-15 | Artifacts: type filter moved into the Filter menu (chip row gone), Trash is a toolbar toggle, header never changes when empty, no-results offers Clear filters | user: filters made it look empty; header must stay put
+2026-12-15 | Artifacts empty scene: document, sheet and board side by side with the agent's blue mark (made by agents) | user asked for a more personal, harmonious drawing
