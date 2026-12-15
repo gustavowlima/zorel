@@ -25,6 +25,11 @@ for await (const line of console) {
       out({ id: `rq-${turn}`, method: "item/commandExecution/requestApproval", params: { threadId: "th-1", turnId: id, itemId: "c1", command: text.slice(4), cwd: process.cwd() } })
       continue
     }
+    if (text.includes("drop")) {
+      out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "cut" } })
+      out({ method: "turn/completed", params: { threadId: "th-1", turn: { id, status: "failed", error: { message: "stream disconnected before completion", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } } } } } })
+      continue
+    }
     if (text.includes("hang")) {
       out({ method: "item/agentMessage/delta", params: { threadId: "th-1", turnId: id, itemId: "i1", delta: "partial" } })
       continue

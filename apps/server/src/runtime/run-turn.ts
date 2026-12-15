@@ -9,7 +9,7 @@ import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "..
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
 import type { RuntimeCore } from "./core.ts"
-import { ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthRetrying } from "./policy.ts"
+import { CONTINUE, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
@@ -77,7 +77,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       yield* rt.setStatus(chatId, "running", agent?.id ?? null, `${nameOf(agent)} is working`)
 
       // One attempt on one route: tools, context, engine stream. Returns the failure, if any.
-      const attempt = (model: string, account: AccountRow | undefined) =>
+      const attempt = (model: string, account: AccountRow | undefined, continuation?: string) =>
         Effect.gen(function* () {
           const attemptRow: TurnRow = { ...row, model, accountId: account?.id ?? null }
           const native = engines.hasSession?.(model) ?? false
@@ -167,11 +167,11 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             })
           )
           const turn = yield* prepare(ownedStore(store, yield* rt.personOfTurn(chatId, row)), (yield* store.chat(chatId))!, agent, model, dataDir, opened.tools, cwd)
-          acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
+          if (continuation === undefined) acc.memoryIds = turn.shownMemoryIds ?? [] // the facts this reply carries (the memory scorecard)
           const nativeSkills = (yield* store.preference("nativeSkills")) === "1"
           const stream = yield* rt.engineStream(attemptRow, turn, account, effort, access, permissionsOf(agent).web, nativeSkills, permissionsOf(agent).hosts ?? [], (set) => {
             markSeen = set
-          })
+          }, continuation)
           let callStart = Date.now()
           let callFirst: number | null = null
           yield* stream.pipe(
@@ -283,7 +283,12 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           acc.error = undefined
           let result = yield* attempt(r.model, account)
           // The last route failed in passing and nothing was acted on: wait and try it again, the reply started over each time.
-          for (let n = 0; last && acc.error && result.failure && !result.acted && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
+          // The session can go on where the reply stopped (spec 046): the continuation below, not a restart, handles it.
+          const canContinue = (res: typeof result) => {
+            const key = rt.sessionKey({ ...row, model: r.model, accountId: account?.id ?? null })
+            return !!acc.error && !!res.failure && worthContinuing(res.failure.reason) && (!!acc.text || acc.steps.length > 0) && (last || res.acted) && (engines.hasSession?.(r.model) ?? false) && !!rt.sessions.get(key)?.session.alive()
+          }
+          for (let n = 0; last && acc.error && result.failure && !result.acted && !canContinue(result) && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
             yield* Effect.logInfo("retrying", { model: r.model, reason: result.failure.reason, attempt: n + 1 })
             acc.text = ""
             acc.steps.length = 0
@@ -293,12 +298,21 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             acc.error = undefined
             result = yield* attempt(r.model, account)
           }
+          // The connection dropped after the reply wrote or acted: ask the same session to go on, once. Text, steps and timing stay.
+          let actedNow = result.acted
+          for (let n = 0; n < CONTINUE.max && canContinue(result); n++) {
+            yield* Effect.logInfo("continuing", { model: r.model, reason: result.failure!.reason })
+            yield* rt.publish(chatId, ev("continuing", { turnId: row.id }))
+            acc.error = undefined
+            result = yield* attempt(r.model, account, CONTINUE_PROMPT)
+            actedNow ||= result.acted
+          }
           const error = acc.error as string | undefined // set by the attempt's stream
           if (!error) return
           const f = result.failure
-          actedAny ||= result.acted
+          actedAny ||= actedNow
           tried.push(`${r.model}: ${f?.reason ?? "error"} (${error.split("\n")[0]})`)
-          if (!f || result.acted || last) break
+          if (!f || actedNow || last) break
           // Failed before acting, for a reason another route can avoid: remember it and move on.
           if (f.reason === "limit" && account) yield* accounts.hold(account.id, f.until ?? Date.now() + 60 * 60_000)
           // The default login at its limit is held until the reset, like an account; other failures, SKIP_MS.

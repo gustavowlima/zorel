@@ -56,6 +56,16 @@ test("codex: interrupting asks Codex to stop and the session stays usable; a dea
   expect(s.alive()).toBe(false)
 })
 
+test("codex: a dropped connection ends the turn as a network failure and the same session takes a follow-up", async () => {
+  const s = open()
+  const dropped = await turn(s, "drop")
+  expect(dropped[0]).toEqual({ type: "text", delta: "cut" })
+  expect(dropped.at(-1)).toMatchObject({ type: "error", failure: { reason: "network" } })
+  expect(s.alive()).toBe(true) // the process lives: a continuation can go on in the same thread
+  expect((await turn(s, "continue"))[0]).toEqual({ type: "text", delta: "echo 2" })
+  await Effect.runPromise(s.close)
+})
+
 test("codex: effort goes with the turn (max = xhigh); steering joins the running turn", async () => {
   const s = open()
   const e = await Effect.runPromise(Stream.runCollect(s.turn({ model: "codex-cli/default", prompt: "hi", effort: "max" })))

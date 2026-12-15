@@ -357,6 +357,7 @@ updated: 2026-12-07
 ## turn retry (2026-12-03)
 
 - A turn that fails in passing (`network`, `timeout`, `rate_limit`) on its last route, with nothing acted on, is tried again up to `RETRY.max` (2) times on the same route: wait doubles from `RETRY.baseMs` (1 s) with up to 50% jitter, the partial reply is dropped each time (`runtime/run-turn.ts`, `runtime/policy.ts`). With other routes left, failover moves on at once instead. Limit, billing, auth and stalled engines ("unavailable") are never retried. Tests set `RETRY.baseMs = 0`.
+- Continuation (spec 046, 2026-12-15): a `network`/`timeout` drop after the reply wrote text or steps, on a native-session engine (claude-cli, codex-cli) whose session is still alive, is finished once (`CONTINUE.max` 1) by sending `CONTINUE_PROMPT` to the same session (`engineStream`'s `continuation` argument: never closes or reopens a session, sends no transcript). Text, steps and timing are kept, `acc.memoryIds` is not overwritten, `actedAny` ORs the continuation's `acted`, `continuing {turnId}` is published (i18n `failover.continues`; the web client does not render it yet). It takes precedence over the retry loop (which would drop the text) when it qualifies; a second drop fails with the error. Not verified against a real CLI.
 
 ## memory scorecard (2026-12-04)
 

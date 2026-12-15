@@ -1,6 +1,12 @@
 # 046 Turn continuation (finish a reply the connection cut off)
 
-Status: draft, 2026-12-15. Not implemented. Owner asked for this spec after a review of how turns fail today
+Status: implemented, 2026-12-15. Verified with the fake engines (runtime.test.ts: drop after text, after an edit, second drop,
+limit/auth, sessionless, user Stop; codex.test.ts: `codexErrorInfo` network drop, session stays usable). NOT verified: a real
+Claude or Codex session accepting a follow-up after a dropped connection; whether Claude carries `errorCode` on a drop
+(then no reason is set and nothing continues); the web client does not render `continuing` yet (events are ignored).
+Deviation: when a continuation qualifies, the retry loop is skipped (it would drop the text and resend the prompt).
+
+Owner asked for this spec after a review of how turns fail today
 (`apps/server/src/runtime/run-turn.ts`). Ideas only come from a review of another product's public changes; nothing of
 its code, copy or visuals is taken.
 

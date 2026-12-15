@@ -14,7 +14,7 @@ import { BrowserService } from "./browser.ts"
 import { Busy, consolidate, DataDir, mapEarlierFacts, NotFound } from "./chat.ts"
 import { type Repository, Store } from "./db.ts"
 import { Engines, type EngineEvent } from "./engines.ts"
-import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthRetrying } from "./runtime.ts"
+import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
 import { STEP_RESULT_CHARS } from "./runtime/policy.ts"
@@ -863,6 +863,95 @@ test("retry: a passing failure on the only route is tried again and the reply co
     const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
     yield* sendAndWait(chat.id, "hi")
     expect(other).toEqual(["a/m"])
+  }))
+})
+
+// Spec 046: a native-session engine whose turns follow a script (one entry per turn call); "ok" finishes the reply.
+type Drop = { readonly reason: "network" | "timeout" | "limit" | "auth"; readonly edit?: boolean; readonly text?: string }
+const continuing = (script: Array<Drop | "ok">, prompts: string[], hasSession = true) =>
+  Layer.succeed(Engines, {
+    run: () => Stream.make<EngineEvent[]>({ type: "error", message: "should use the session" }),
+    hasSession: () => hasSession,
+    open: () => ({
+      alive: () => true,
+      close: Effect.void,
+      turn: (input) => {
+        prompts.push(input.prompt)
+        const next = script.shift() ?? "ok"
+        if (next === "ok") return Stream.make<EngineEvent[]>({ type: "text", delta: " rest" }, { type: "done", usage: { inputTokens: 1, outputTokens: 1 } })
+        const step: EngineEvent[] = next.edit ? [{ type: "step", step: { id: "e1", kind: "edit", title: "Edit a.txt", detail: "", files: ["a.txt"], status: "ok", output: "done" } }] : []
+        return Stream.make<EngineEvent[]>({ type: "text", delta: next.text ?? "half" }, ...step, { type: "error", message: "stream disconnected", failure: { reason: next.reason } })
+      }
+    })
+  })
+
+test("continuation (spec 046): a drop after text is finished by the same session, text kept, once", async () => {
+  const prompts: string[] = []
+  await runWith(":memory:", continuing([{ reason: "network" }], prompts), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", modelPinned: true })
+    const events = yield* sendAndWait(chat.id, "hi")
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain("cut off")
+    expect(prompts[1]).not.toContain("hi")
+    expect(events.filter((e) => e._tag === "continuing")).toHaveLength(1)
+    expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ text: "half rest", error: null })
+  }))
+})
+
+test("continuation: a drop after an edit continues once, and a second drop fails with the error", async () => {
+  const prompts: string[] = []
+  await runWith(":memory:", continuing([{ reason: "timeout", edit: true }, "ok"], prompts), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", modelPinned: true })
+    yield* sendAndWait(chat.id, "hi")
+    expect(prompts).toHaveLength(2)
+    const reply = (yield* store.messages(chat.id)).at(-1)!
+    expect(reply).toMatchObject({ text: "half rest", error: null })
+    expect(reply.steps.some((x) => x.tool === "edit")).toBe(true)
+  }))
+  const twice: string[] = []
+  await runWith(":memory:", continuing([{ reason: "network", edit: true }, { reason: "network", text: " more" }, "ok"], twice), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", modelPinned: true })
+    const events = yield* sendAndWait(chat.id, "hi")
+    expect(twice).toHaveLength(2) // one continuation, no more
+    expect(events.some((e) => e._tag === "turn-failed")).toBe(true)
+    expect((yield* store.messages(chat.id)).at(-1)).toMatchObject({ text: "half more", error: "stream disconnected" })
+  }))
+})
+
+test("continuation: a limit or a sign-in problem never continues; nor does a sessionless engine; a user Stop does not either", async () => {
+  for (const reason of ["limit", "auth"] as const) {
+    const prompts: string[] = []
+    await runWith(":memory:", continuing([{ reason, edit: true }], prompts), Effect.gen(function* () {
+      const store = yield* Store
+      const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku", modelPinned: true })
+      yield* sendAndWait(chat.id, "hi")
+      expect(prompts).toHaveLength(1)
+    }))
+  }
+  const calls: string[] = []
+  const down = { message: "fetch failed", failure: { reason: "network" as const } }
+  await runWith(":memory:", scripted({ "a/m": [down, down, down] }, calls), Effect.gen(function* () {
+    const store = yield* Store
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "a/m", modelPinned: true })
+    const events = yield* sendAndWait(chat.id, "hi")
+    expect(calls).toEqual(["a/m", "a/m", "a/m"]) // today's retries, no continuation
+    expect(events.some((e) => e._tag === "continuing")).toBe(false)
+  }))
+  // The stall guard sets reason "unavailable" and the user's Stop interrupts the turn: neither reaches worthContinuing.
+  expect(worthContinuing("unavailable")).toBe(false)
+  await runWith(":memory:", Sessions, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku" })
+    const c = yield* collect(chat.id, (e) => e._tag === "interrupted")
+    yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "slow" })
+    while (!c.events.some((e) => e._tag === "text")) yield* Effect.sleep("10 millis")
+    yield* runtime.interrupt(chat.id)
+    yield* c.done
+    expect(c.events.some((e) => e._tag === "continuing")).toBe(false)
   }))
 })
 
