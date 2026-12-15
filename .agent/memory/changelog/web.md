@@ -94,3 +94,4 @@
 2026-12-15 | Board element menu trimmed: no Bring forward/Send backward steps, no Unlock all (still in the background menu and the shortcuts) | user: unnecessary options
 2026-12-15 | Type pass: menu and context-menu rows 14->13px (row height 32->30); Artifacts cards/headers already on the scale (14 title, 13 meta, 12 caption) | user: some sizes too big
 2026-12-15 | Board: dock scrolls with arrows when it cannot fold more, minimap rides above the bar when narrow; comments: sort is a menu button beside the status filter, the new-comment pill grows into a card with an @ button when typing | impeccable critique of the board + user asks
+2026-12-15 | Comments panel header: search field + filter icon whose dropdown holds the status (open/resolved/with me, with counts) and the order; the search reads comment text and authors | user asked
