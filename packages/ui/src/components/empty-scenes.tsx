@@ -36,7 +36,11 @@ const SCENE_ART: Record<EmptyScene, string> = {
   browser: card(60, 36, 200, 148) + `<path d="M60 54a18 18 0 0 1 18-18h164a18 18 0 0 1 18 18v20H60z" fill="${K.s3}"/>` + rc(84, 46, 100, 18, 9, K.s1) + rc(84, 98, 152, 62, 12, K.s2) + rc(100, 114, 56, 30, 8, K.ac),
   terminal: card(60, 36, 200, 148, K.term) + line("M92 86l16 14-16 14", K.ac, 4) + bar(124, 96, 80, K.t1) + bar(92, 134, 56, K.t1),
   settings: card(60, 36, 200, 148) + bar(90, 80, 140, K.s3, 10) + bar(90, 80, 84, K.ac, 10) + cc(174, 85, 11, K.t2) + bar(90, 130, 140, K.s3, 10) + cc(112, 135, 11, K.t2),
-  artifacts: card(64, 34, 120, 140, K.s2) + card(124, 56, 132, 130) + rc(146, 78, 48, 40, 10, K.ac) + bar(146, 138, 88, K.t1) + bar(146, 156, 56, K.t1)
+  artifacts:
+    card(100, 24, 120, 124, K.s2) +
+    bar(120, 46, 52, K.t2, 10) + bar(120, 64, 80, K.t1) +
+    rc(120, 86, 80, 40, 10, K.s1, K.ln) + line("M147 86v40M174 86v40M120 106h80", K.ln, 1.5) + rc(150, 89, 21, 14, 4, K.ac) +
+    rc(56, 98, 76, 34, 14, K.s3) + rc(56, 112, 208, 78, 18, K.s1, K.ln) + bar(80, 142, 72, K.t1) + bar(80, 160, 44, K.t1)
 }
 
 const markups = new Map<EmptyScene, string>()
