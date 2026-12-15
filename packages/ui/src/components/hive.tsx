@@ -17,10 +17,6 @@ function resolve(host: HTMLElement, expr: string): string {
   return color
 }
 const INTRO_MS = 1550
-// The calm variant is nearly the colour of the page: a hairline grid and, where the pointer passes, a faint lift in the
-// text colour. No accent.
-const CALM_LINE = "color-mix(in srgb, var(--color-text) 3.5%, transparent)"
-const CALM_LIT = "color-mix(in srgb, var(--color-text) 14%, transparent)"
 
 function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
   const [first, ...rest] = outline(cell, s)
@@ -31,7 +27,7 @@ function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
 }
 
 /** The dim honeycomb, fading out toward the middle where the form sits. Painted once per size. */
-function paintBase(width: number, height: number, ratio: number, s: number, palette: Palette, calm: boolean): HTMLCanvasElement {
+function paintBase(width: number, height: number, ratio: number, s: number, palette: Palette): HTMLCanvasElement {
   const base = document.createElement("canvas")
   base.width = width * ratio
   base.height = height * ratio
@@ -43,17 +39,15 @@ function paintBase(width: number, height: number, ratio: number, s: number, pale
   for (let row = 0; row < height / rowStep(s) + 2; row++) {
     for (let col = 0; col < width / s + 2; col++) {
       trace(c, centre(s, col, row), s)
-      if (!calm) c.fill()
+      c.fill()
       c.stroke()
     }
   }
-  if (!calm) {
-    const fade = c.createRadialGradient(width / 2, height * 0.46, 0, width / 2, height * 0.46, Math.min(width, height) * 0.33)
-    fade.addColorStop(0, palette.bg)
-    fade.addColorStop(1, palette.clear)
-    c.fillStyle = fade
-    c.fillRect(0, 0, width, height)
-  }
+  const fade = c.createRadialGradient(width / 2, height * 0.46, 0, width / 2, height * 0.46, Math.min(width, height) * 0.33)
+  fade.addColorStop(0, palette.bg)
+  fade.addColorStop(1, palette.clear)
+  c.fillStyle = fade
+  c.fillRect(0, 0, width, height)
   return base
 }
 
@@ -62,7 +56,7 @@ function paintBase(width: number, height: number, ratio: number, s: number, pale
  * under the pointer light up on a ramp from deep navy to pale cyan and fade out slowly behind it, some only as outlines;
  * a press sends a ring across the panel. Idle, nothing is drawn but the still base.
  */
-export function Hive({ calm = false, className }: { calm?: boolean; className?: string }) {
+export function Hive({ className }: { className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -72,8 +66,8 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
     const c = el?.getContext("2d")
     if (!el || !frame || !c) return // no canvas (jsdom): the form works without the backdrop
     const palette: Palette = { bg: resolve(frame, "var(--color-bg-frame)"),
-      clear: resolve(frame, "color-mix(in srgb, var(--color-bg-frame) 0%, transparent)"), line: resolve(frame, calm ? CALM_LINE : "var(--color-border)"),
-      ramp: (calm ? RAMP.map(() => CALM_LIT) : RAMP).map((expr) => resolve(frame, expr))
+      clear: resolve(frame, "color-mix(in srgb, var(--color-bg-frame) 0%, transparent)"), line: resolve(frame, "var(--color-border)"),
+      ramp: RAMP.map((expr) => resolve(frame, expr))
     }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)")
     let base: HTMLCanvasElement | null = null
@@ -85,7 +79,7 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
     let height = 0
     let ratio = 1
     let queued = 0
-    let demo = !calm
+    let demo = true
     let last: Cell | null = null
     let tip: Cell | null = null
     let start = performance.now()
@@ -149,7 +143,7 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
         }
         const { step, alpha } = shade(v)
         const fill = palette.ramp[step]!
-        c.globalAlpha = calm ? alpha * 0.5 : alpha
+        c.globalAlpha = alpha
         if (a.r < 0.29 && v < 0.83) {
           c.strokeStyle = fill
           c.stroke(a.path)
@@ -173,7 +167,7 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
       s = pitch(width)
       el.width = width * ratio
       el.height = height * ratio
-      base = paintBase(width, height, ratio, s, palette, calm)
+      base = paintBase(width, height, ratio, s, palette)
       grid = Array.from({ length: Math.floor(height / rowStep(s)) + 2 }, (_, row) =>
         Array.from({ length: Math.floor(width / s) + 2 }, (_, col) => {
           const cell = centre(s, col, row)
@@ -227,7 +221,7 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
       watch.disconnect()
       cancelAnimationFrame(queued)
     }
-  }, [calm])
+  }, [])
 
   return (
     <div ref={box} className={cx("pointer-events-none overflow-hidden", className)} aria-hidden>
