@@ -75,7 +75,8 @@ describe("the panel", () => {
     expect(within(card).getByText("You")).toBeTruthy()
     expect(within(card).getByText("Rita")).toBeTruthy()
     // the resolved one is in the other filter
-    fireEvent.click(screen.getByRole("radio", { name: /Resolved/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Filter/ }))
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Resolved/ }))
     expect(await screen.findByText("done")).toBeTruthy()
   })
 
@@ -84,7 +85,8 @@ describe("the panel", () => {
     mount(a)
     fireEvent.click(await screen.findByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(a.resolve).toHaveBeenCalledWith("d1", "t1"))
-    fireEvent.click(await screen.findByRole("radio", { name: /Resolved/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /Filter/ }))
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Resolved/ }))
     fireEvent.click(await screen.findByRole("button", { name: "Reopen" }))
     await waitFor(() => expect(a.reopen).toHaveBeenCalledWith("d1", "t1"))
   })

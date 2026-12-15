@@ -3,8 +3,8 @@
 // thread points is the kind's `ANCHOR_UI` entry.
 import type { ArtifactShare, Thread } from "@zorel/client"
 import { filterThreads, orderThreads, type ThreadOrder } from "@zorel/comment-core"
-import { SortAsc } from "@zorel/icons"
-import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, IconButton, Menu, Segmented } from "@zorel/ui"
+import { Filter } from "@zorel/icons"
+import { Button, CenterSpinner, Drawer, EmptyState, FloatingPanel, IconButton, Menu, SearchField } from "@zorel/ui"
 import { useEffect, useMemo, useState } from "react"
 import type { Who } from "../shell/use-who"
 import { anchorUi } from "./anchor-ui"
@@ -38,6 +38,7 @@ interface Props {
 export function CommentsPanel({ host, find, people, agents, share, ownerType, ownerId, onShare }: Props) {
   const [view, setView] = useState<View>("open")
   const [order, setOrder] = useState<ThreadOrder>("recent")
+  const [query, setQuery] = useState("")
   const { snapshot, store } = host
   const ui = anchorUi(host.artifact.kind)
   const targets = useMemo<MentionTarget[]>(() => mentionTargets({ ownerType, ownerId }, share, people, agents), [ownerType, ownerId, share, people, agents])
@@ -48,15 +49,18 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
   const mine = useMemo(() => filterThreads(snapshot.all, { mine: host.me }), [snapshot.all, host.me])
   const shown = useMemo(() => {
     const base: readonly Thread[] = view === "mine" ? mine : snapshot.threads
-    return orderThreads(base, order, (anchor) => anchorUi(anchor.kind)?.rank(host.editor(), anchor))
-  }, [view, mine, snapshot.threads, order, host])
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const said = (thread: Thread) => thread.comments.map((c) => `${c.body} ${find(c.author.kind, c.author.id).name}`).join(" ").toLowerCase()
+    const found = words.length ? base.filter((thread) => words.every((w) => said(thread).includes(w))) : base
+    return orderThreads(found, order, (anchor) => anchorUi(anchor.kind)?.rank(host.editor(), anchor))
+  }, [view, mine, snapshot.threads, order, host, query, find])
 
   // The thread the content pointed at comes into view.
   useEffect(() => {
     if (host.active) document.getElementById(`cm-thread-${host.active}`)?.scrollIntoView?.({ block: "nearest" })
   }, [host.active])
 
-  const [emptyTitle, emptyHint] = EMPTY[view]
+  const [emptyTitle, emptyHint] = query.trim() ? ((["noMatch", undefined]) as const) : EMPTY[view]
   const body = () => {
     if (snapshot.state === "loading") return <div className={STATE}><CenterSpinner label={m("loading")} /></div>
     if (snapshot.state === "failed") {
@@ -82,27 +86,19 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
   const draftQuote = host.draft ? anchorUi(host.draft.kind)?.quote(host.draft, host.editor()) : undefined
   return (
     <Drawer title={m("panel")} label={m("panel")} closeLabel={m("close")} resizeLabel={m("resize")} onClose={host.closePanel} width={360}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <Segmented
-          label={m("filter")}
-          value={view}
-          onChange={(id) => setView(id as View)}
-          options={[
-            { id: "open", label: m("filterOpen"), count: snapshot.counts.open },
-            { id: "resolved", label: m("filterResolved"), count: snapshot.counts.resolved },
-            { id: "mine", label: m("filterMine"), count: mine.length }
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <SearchField fill size="sm" label={m("searchLabel")} value={query} onChange={setQuery} />
+        <Menu
+          trigger={<IconButton icon={Filter} className="flex-none data-[active]:bg-accent-soft data-[active]:text-accent" label={m("filter")} data-active={view !== "open" || order !== "recent" || undefined} />}
+          items={[
+            { id: "view:open", label: `${m("filterOpen")} · ${snapshot.counts.open}`, checked: view === "open" },
+            { id: "view:resolved", label: `${m("filterResolved")} · ${snapshot.counts.resolved}`, checked: view === "resolved" },
+            { id: "view:mine", label: `${m("filterMine")} · ${mine.length}`, checked: view === "mine" },
+            ...(ui ? [{ id: "order:recent", label: m("orderTime"), checked: order !== "position" }, { id: "order:position", label: m("orderPosition"), checked: order === "position" }] : [])
           ]}
+          lead="check"
+          onAction={(id) => (id.startsWith("view:") ? setView(id.slice(5) as View) : setOrder(id.slice(6) as ThreadOrder))}
         />
-        {ui && (
-          <span className="ml-auto">
-            <Menu
-              trigger={<IconButton icon={SortAsc} label={`${m("order")}: ${order === "position" ? m("orderPosition") : m("orderTime")}`} />}
-              items={[{ id: "recent", label: m("orderTime"), checked: order !== "position" }, { id: "position", label: m("orderPosition"), checked: order === "position" }]}
-              lead="check"
-              onAction={(id) => setOrder(id as ThreadOrder)}
-            />
-          </span>
-        )}
       </div>
       {host.draft && host.canComment && (
         <FloatingPanel
