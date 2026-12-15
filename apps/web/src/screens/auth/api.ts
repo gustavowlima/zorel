@@ -21,3 +21,13 @@ export async function send(kind: Kind, values: Record<string, string>, post: typ
     return { ok: false, error: "network" }
   }
 }
+
+/** Whether the server still waits for its first owner (then there is nobody to sign in as). Unknown counts as no. */
+export async function firstRun(get: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await get("/auth/state", { credentials: "same-origin" })
+    return res.ok && ((await res.json()) as { firstRun?: unknown }).firstRun === true
+  } catch {
+    return false
+  }
+}

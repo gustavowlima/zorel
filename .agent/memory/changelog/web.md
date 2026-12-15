@@ -63,3 +63,4 @@
 2026-12-15 | Hive backdrop rewritten from SVG cells to a canvas honeycomb with the pointer ramp, trail and ripple | match the user's reference effect
 2026-12-15 | Hive follows acesso (1).html: opening sweep, per-cell randomness, slow fade, outlined cells, ring on press | the user's final reference
 2026-12-15 | sign-in layout: centred card over a full-screen Hive, logo in the card, no Z in the canvas | the effect covered the logo
+2026-12-15 | sign-up hides its sign-in link while the server has no owner (GET /auth/state); card gets a translucent blurred panel | /login only bounced back; user asked for blur

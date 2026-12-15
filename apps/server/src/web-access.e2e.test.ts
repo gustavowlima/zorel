@@ -178,6 +178,7 @@ test("static: no path leaves the folder (dots, encodings, NUL, backslash, hidden
 test("join: no open registration; an invitation, a name, an address and a strong password; one use; bound to an address", async () => {
   const bare = await fetch(`${base}/login`, { redirect: "manual" })
   expect([bare.status, bare.headers.get("location")]).toEqual([303, "/join"]) // no owner yet: nobody to sign in, so the sign-up
+  expect(await (await fetch(`${base}/auth/state`)).json()).toEqual({ firstRun: true })
   for (const kind of ["join", "reset"]) {
     const page = await fetch(`${base}/${kind}`) // the app's own routes: index.html with the normal headers
     expect(page.status).toBe(200)
