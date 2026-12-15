@@ -62,7 +62,7 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
 
     // The approver of the turn each session is running now (a session outlives turns; approvals go to the current one).
     const approvers = new Map<string, Approver>()
-    const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void) =>
+    const engineStream = (row: TurnRow, turn: EngineTurn, account: AccountRow | undefined, effort: Effort | null, access: Access, web: boolean, nativeSkills: boolean, hosts: ReadonlyArray<string>, onSeen: (set: (at: number) => void) => void, continuation?: string) =>
       Effect.gen(function* () {
         const key = sessionKey(row)
         const provider = splitModel(row.model).provider
@@ -78,6 +78,13 @@ export const makeSessions = ({ engines, gateway, dataDir }: RuntimeBase) =>
         // fresh start does), it grew past SESSION_MAX_CONTEXT (tool outputs pile up in it; a fresh start carries the
         // summary and the history within HISTORY_CHARS), or the memory changes outgrew a note.
         const stale = live && (Date.now() - live.used > SESSION_IDLE_MS || live.context > SESSION_MAX_CONTEXT || (note?.length ?? 0) > MEMORY_NOTE_MAX)
+        // A continuation (spec 046) goes on in the session that dropped: it never closes or reopens one (a new one would start
+        // from the checkpoint, not from where the reply stopped), and sends only `continuation`, not the transcript.
+        if (continuation !== undefined) {
+          if (!live?.session.alive()) return Stream.make<EngineEvent[]>({ type: "error", message: "The session closed; the reply cannot continue." })
+          live.used = Date.now()
+          return live.session.turn({ model: row.model, prompt: continuation, tools: turn.tools, effort, images: [], command: undefined })
+        }
         if (live && (!live.session.alive() || live.stable !== stable || stale)) {
           yield* closeSession(key)
           live = undefined

@@ -50,6 +50,12 @@ const ERRORS_MAX = 6 // this many failed steps in a row: stuck
 export const RETRY = { max: 2, baseMs: 1_000 } // mutable so tests need not wait
 const RETRYABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout", "rate_limit"])
 export const worthRetrying = (reason: FailureReason): boolean => RETRYABLE.has(reason)
+// A reply the connection cut off after it wrote or acted is finished by asking the same session to go on, once (spec 046).
+// Only a network drop or a timeout qualifies: the other failures are not cured by asking again.
+export const CONTINUE = { max: 1 }
+const CONTINUABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout"])
+export const worthContinuing = (reason: FailureReason): boolean => CONTINUABLE.has(reason)
+export const CONTINUE_PROMPT = "The reply was cut off by a connection error. Continue exactly where it stopped. Do not repeat work that is already finished, and do not redo tool calls whose results you already have."
 /** The wait before retry number `n` (0 first): doubles each time, plus up to half again at random so turns do not retry in step. */
 export const retryDelayMs = (n: number, random: number = Math.random()): number => Math.round(RETRY.baseMs * 2 ** n * (1 + random / 2))
 

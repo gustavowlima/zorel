@@ -807,6 +807,62 @@
       ],
       "additionalProperties": true
     },
+    "SelectionContext": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "sheet",
+            "board",
+            "table",
+            "image",
+            "pdf",
+            "html",
+            "diagram",
+            "file"
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "artifactId",
+        "kind",
+        "version",
+        "label"
+      ],
+      "additionalProperties": true
+    },
     "SendPayload": {
       "type": "object",
       "properties": {
@@ -843,6 +899,16 @@
                 "type": "string"
               },
               "maxItems": 10
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelectionContext"
             },
             {
               "type": "null"
@@ -2951,6 +3017,25 @@
             "_tag": {
               "type": "string",
               "enum": [
+                "continuing"
+              ]
+            },
+            "turnId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "turnId"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
                 "remembered"
               ]
             },
@@ -3217,6 +3302,34 @@
             "tasks",
             "artifacts"
           ]
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3224,8 +3337,54 @@
       ],
       "additionalProperties": true
     },
+    "ThreadsChanged": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "string",
+          "enum": [
+            "threads"
+          ]
+        },
+        "artifact": {
+          "type": "string"
+        },
+        "thread": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "list",
+        "artifact",
+        "thread",
+        "version"
+      ],
+      "additionalProperties": true
+    },
     "ChangesItem": {
-      "$ref": "#/$defs/ListChanged"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ListChanged"
+        },
+        {
+          "$ref": "#/$defs/ThreadsChanged"
+        }
+      ]
     },
     "ChangesError": {
       "not": {}
@@ -3266,6 +3425,7 @@
             "document",
             "sheet",
             "board",
+            "table",
             "image",
             "pdf",
             "html",
@@ -3308,6 +3468,12 @@
               "type": "null"
             }
           ]
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "folderId": {
+          "type": "string"
         },
         "source": {
           "type": "string",
@@ -3358,6 +3524,7 @@
           "type": "string",
           "enum": [
             "view",
+            "comment",
             "edit"
           ]
         },
@@ -3428,7 +3595,8 @@
           "enum": [
             "document",
             "sheet",
-            "board"
+            "board",
+            "table"
           ]
         },
         "title": {
@@ -3442,6 +3610,19 @@
         },
         "projectId": {
           "type": "string"
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "en",
+            "pt-BR"
+          ]
         }
       },
       "required": [
@@ -3461,6 +3642,49 @@
     },
     "ArtifactsRestoreSuccess": {
       "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsRenameSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsRenamePayload": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsMoveSuccess": {
+      "$ref": "#/$defs/ArtifactMeta"
+    },
+    "ArtifactsMovePayload": {
+      "type": "object",
+      "properties": {
+        "folderId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "folderId"
+      ],
+      "additionalProperties": true
     },
     "ArtifactVersion": {
       "type": "object",
@@ -3600,6 +3824,56 @@
     "ArtifactsCopyVersionSuccess": {
       "$ref": "#/$defs/ArtifactMeta"
     },
+    "ArtifactsCopyVersionPayload": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "additionalProperties": true
+    },
+    "InheritedAccess": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "agents",
+            "person",
+            "agent"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "view",
+            "comment",
+            "edit"
+          ]
+        },
+        "folderId": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "level",
+        "folderId",
+        "from"
+      ],
+      "additionalProperties": true
+    },
     "ArtifactShare": {
       "type": "object",
       "properties": {
@@ -3608,6 +3882,7 @@
           "enum": [
             "none",
             "view",
+            "comment",
             "edit"
           ]
         },
@@ -3616,6 +3891,7 @@
           "enum": [
             "none",
             "view",
+            "comment",
             "edit"
           ]
         },
@@ -3638,6 +3914,7 @@
                 "type": "string",
                 "enum": [
                   "view",
+                  "comment",
                   "edit"
                 ]
               }
@@ -3650,6 +3927,12 @@
             "additionalProperties": true
           },
           "maxItems": 200
+        },
+        "inherited": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InheritedAccess"
+          }
         }
       },
       "required": [
@@ -3662,10 +3945,238 @@
     "ArtifactsShareSuccess": {
       "$ref": "#/$defs/ArtifactShare"
     },
+    "ArtifactChat": {
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string"
+        },
+        "usedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "chatId",
+        "usedAt"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactsChatsSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArtifactChat"
+      }
+    },
+    "ArtifactsUseChatSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArtifactChat"
+      }
+    },
     "ArtifactsSetShareSuccess": {
       "$ref": "#/$defs/ArtifactShare"
     },
     "ArtifactsSetSharePayload": {
+      "$ref": "#/$defs/ArtifactShare"
+    },
+    "ArtifactFolder": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "canManage": {
+          "type": "boolean"
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "none",
+            "view",
+            "comment",
+            "edit"
+          ]
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parentId",
+        "createdBy",
+        "canManage",
+        "access",
+        "createdAt",
+        "updatedAt"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactFoldersListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArtifactFolder"
+      }
+    },
+    "ArtifactFoldersCreateSuccess": {
+      "$ref": "#/$defs/ArtifactFolder"
+    },
+    "NewFolder": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "share": {
+          "$ref": "#/$defs/ArtifactShare"
+        }
+      },
+      "required": [
+        "name",
+        "parentId"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactFoldersCreatePayload": {
+      "$ref": "#/$defs/NewFolder"
+    },
+    "ArtifactFoldersRenameSuccess": {
+      "$ref": "#/$defs/ArtifactFolder"
+    },
+    "ArtifactFoldersRenamePayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactFoldersMoveSuccess": {
+      "$ref": "#/$defs/ArtifactFolder"
+    },
+    "ArtifactFoldersMovePayload": {
+      "type": "object",
+      "properties": {
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "parentId"
+      ],
+      "additionalProperties": true
+    },
+    "ArtifactFoldersShareSuccess": {
+      "$ref": "#/$defs/ArtifactShare"
+    },
+    "ArtifactFoldersSetShareSuccess": {
+      "$ref": "#/$defs/ArtifactShare"
+    },
+    "ArtifactFoldersSetSharePayload": {
       "$ref": "#/$defs/ArtifactShare"
     },
     "Project": {
