@@ -228,7 +228,7 @@ export default function Home() {
           // Working and the brief share a row when both are there; everything else has the full width.
           const wide = HALF.has(id) ? (id === "working" || id === "brief") && !pair : true
           const body: Record<Block, () => ReactNode> = {
-            tasks: () => project === null && shell.tasks.length > 0 && <TasksPanel tasks={shell.tasks} agents={shell.agents} />,
+            tasks: () => project === null && <TasksPanel tasks={shell.tasks} agents={shell.agents} />,
             artifacts: () => project === null && <ArtifactsPanel />,
             needsYou: () => shown && <NeedsYou shown={shown} approvals={needs} />,
             working: () => shown && <Working shown={shown} chats={working} />,
@@ -356,17 +356,20 @@ function Row({ size = "row", icon, title, detail, tone, onPress, trailing }: { s
 const TRUNCATE = "overflow-hidden text-ellipsis whitespace-nowrap"
 const RowText = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cx("flex min-w-0 flex-1 flex-col gap-0.5", className)}>{children}</span>
 
+/** A block with nothing in it yet: one muted line in the place the rows will be. */
+const Empty = ({ text }: { text: string }) => <p className="m-0 rounded-card border border-dashed border-border px-4 py-5 text-small text-fg-muted">{text}</p>
+
 /** The open tasks, the latest first: who has each and for how long. */
 function TasksPanel({ tasks, agents }: { tasks: ReturnType<typeof useShell>["tasks"]; agents: readonly Agent[] }) {
   const navigate = useNavigate()
   const latest = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   return (
-    <Section title={t("home.tasks.title")} count={tasks.length} aside={<Button variant="link" onPress={() => navigate("/tasks")}>{t("home.seeAll", { count: tasks.length })}</Button>}>
-      <RowList size="task">
+    <Section title={t("home.tasks.title")} count={tasks.length || undefined} aside={tasks.length > 0 ? <Button variant="link" onPress={() => navigate("/tasks")}>{t("home.seeAll", { count: tasks.length })}</Button> : undefined}>
+      {latest.length === 0 ? <Empty text={t("home.tasks.none")} /> : <RowList size="task">
         {latest.map((task) => (
           <Row key={task.id} size="task" title={task.title} detail={`${agentName(agents, task.agentId)} · ${formatAge(task.createdAt)}`} onPress={() => navigate(paths.chat(task.taskChatId ?? task.chatId))} trailing={<ChevronRight size={16} aria-hidden />} />
         ))}
-      </RowList>
+      </RowList>}
     </Section>
   )
 }
@@ -375,14 +378,15 @@ function TasksPanel({ tasks, agents }: { tasks: ReturnType<typeof useShell>["tas
 function ArtifactsPanel() {
   const navigate = useNavigate()
   const recent = useResource(() => engine.artifacts.list({ trashed: false, limit: 3 }), ["artifacts"])
-  if (recent.state.kind !== "ready" || recent.state.data.length === 0) return null
+  if (recent.state.kind === "loading") return <Section title={t("home.artifacts.title")}><Skeleton rows={2} /></Section>
+  const items = recent.state.kind === "ready" ? recent.state.data.slice(0, 3) : []
   return (
-    <Section title={t("home.artifacts.title")} aside={<Button variant="link" onPress={() => navigate("/artifacts")}>{t("home.artifacts.all")}</Button>}>
-      <RowList size="task">
-        {recent.state.data.slice(0, 3).map((a) => (
+    <Section title={t("home.artifacts.title")} aside={items.length > 0 ? <Button variant="link" onPress={() => navigate("/artifacts")}>{t("home.artifacts.all")}</Button> : undefined}>
+      {items.length === 0 ? <Empty text={t("home.artifacts.none")} /> : <RowList size="task">
+        {items.map((a) => (
           <Row key={a.id} size="task" title={shownOf(a)} detail={formatAge(a.updatedAt)} onPress={() => navigate(`/artifacts/${a.id}`)} trailing={<ChevronRight size={16} aria-hidden />} />
         ))}
-      </RowList>
+      </RowList>}
     </Section>
   )
 }
