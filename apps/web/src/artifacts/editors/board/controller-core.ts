@@ -300,10 +300,10 @@ export class BoardCore {
   commentOn(target: BoardElement | null, p: Point): void {
     if (this.canComment) this.o.onPlacePin?.(anchorFor(target, p))
   }
-  /** A comment on the one selected element (the bar, the menu). */
-  commentOnSelection(): void {
+  /** Comment on the selected element, with the pin where the person asked (the right-click point; else the element's corner). */
+  commentOnSelection(at?: Point): void {
     const [el] = this.selectedElements()
-    if (el && this.selection.size === 1) this.commentOn(el, { x: el.x, y: el.y })
+    if (el && this.selection.size === 1) this.commentOn(el, at ?? { x: el.x, y: el.y })
   }
   /** The anchor of the one selected element, for the shortcut; null with none or several selected. */
   selectionAnchor(): BoardAnchor | null {

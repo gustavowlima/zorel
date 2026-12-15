@@ -21,8 +21,8 @@ const ASSUMED_CHAR = 7.2 // px per character of a frame title at 13 px, for the 
 
 type Shapes = ReadonlyMap<string, BoardElement>
 const TIP: Readonly<Record<"element" | "frame" | "point", (a: BoardAnchor, shapes: Shapes, zoom: number) => Point | null>> = {
-  // The top right corner of the element (a connector: of its box).
-  element: (a, shapes) => { const el = shapes.get(a.element!); const b = el && boundsOf(el, shapes); return b ? { x: b.x + b.w, y: b.y } : null },
+  // Where the comment was placed (the click) while the element is there; else the top right corner of the element (a connector: of its box).
+  element: (a, shapes) => { const el = shapes.get(a.element!); const b = el && boundsOf(el, shapes); return b ? (a.point ? { x: a.point.x, y: a.point.y } : { x: b.x + b.w, y: b.y }) : null },
   // The end of the frame's title tab; a frame without a title has no tab, so its top left corner.
   frame: (a, shapes, zoom) => {
     const el = shapes.get(a.frame!)
@@ -35,7 +35,7 @@ const TIP: Readonly<Record<"element" | "frame" | "point", (a: BoardAnchor, shape
   point: (a) => (a.point ? { x: a.point.x, y: a.point.y } : null)
 }
 
-/** Which part of the anchor says where it points. An element or a frame wins over a point (the point is then only a hint). */
+/** Which part of the anchor says where it points. An element or a frame says whether the pin still has a target; where it is drawn is the point when there is one. */
 const targetOf = (a: BoardAnchor): keyof typeof TIP => (a.element !== undefined ? "element" : a.frame !== undefined ? "frame" : "point")
 
 /** The point a thread points at (where the sharp corner of its pin goes), or null when the element or frame is gone. */

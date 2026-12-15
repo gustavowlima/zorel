@@ -75,7 +75,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
       return <div className={STATE}><EmptyState scene="inbox" compact title={m(emptyTitle)} {...(hint ? { hint } : {})} /></div>
     }
     return (
-      <ul className="m-0 flex list-none flex-col gap-2 p-3">
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-2.5">
         {shown.map((thread) => (
           <li key={thread.id}><ThreadCard thread={thread} host={host} find={find} targets={targets} onShare={onShare} /></li>
         ))}

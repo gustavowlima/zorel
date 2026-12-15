@@ -26,7 +26,7 @@ const clip = {
 
 export const MENU_ACTIONS: Readonly<Record<string, Action>> = {
   ask: (c) => c.select(c.selection), // re-sends the selection to the shell, which holds the chat panel
-  comment: (c) => c.commentOnSelection(),
+  comment: (c, at) => c.commentOnSelection(at),
   "comment-here": (c, at) => c.commentOn(null, at),
   edit: (c) => c.editSelection(),
   "route-reset": (c) => c.resetRoute(),
