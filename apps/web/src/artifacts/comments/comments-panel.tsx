@@ -106,6 +106,7 @@ export function CommentsPanel({ host, find, people, agents, share, ownerType, ow
           anchor={host.draftAt ?? { x: window.innerWidth / 2, y: window.innerHeight / 3 }}
           placement="bottom-start"
           gap={-14}
+          bare
           className="flex w-96 max-w-[90vw] items-start gap-2"
           role="dialog"
           aria-label={draftQuote ? m("composeNew", { quote: draftQuote }) : m("composeNewNoQuote")}
