@@ -100,7 +100,7 @@ test("a draft fills only the fields the person did not edit, and sends theirs as
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Ana")
   expect(calls.find((c) => c[0] === "draft")?.[1]).toMatchObject({ request: "Review my PRs", locked: { name: "Ana" } })
   expect(screen.getAllByText("From the draft").length).toBeGreaterThan(0)
-  expect(screen.getByRole("button", { name: "Redo draft" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Redo draft" })).toBeTruthy()
 })
 
 test("creating by hand works while the draft route fails; a failed draft keeps the text and retries", async () => {

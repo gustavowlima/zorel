@@ -27,7 +27,7 @@ const FILL = "data-[filled]:animate-[na-fill_var(--dur)_var(--ease-out)_both] mo
 export function FormField({ source, half, className, children, ...props }: ComponentProps<"div"> & { source?: { text: string; mine: boolean }; half?: boolean; children: ReactNode }) {
   return (
     <div {...props} className={cx("relative flex flex-col gap-1.5 transition-opacity duration-(--dur-fast) ease-out data-[pending]:opacity-50", FILL, half && "min-w-0 flex-1 basis-0 max-[720px]:w-full", className)}>
-      {source && <span className={cx("absolute top-0 right-0 text-small leading-small", source.mine ? "font-medium text-fg-secondary" : "text-fg-dim")}>{source.text}</span>}
+      {source && <span className={cx("absolute top-0 right-0 text-small leading-small max-[720px]:static max-[720px]:self-end", source.mine ? "font-medium text-fg-secondary" : "text-fg-dim")}>{source.text}</span>}
       {children}
     </div>
   )
