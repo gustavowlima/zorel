@@ -1,6 +1,5 @@
 // One turn: its routes tried in order (failover), each attempt's tools, context and engine stream, and its end saved.
-import type { Access, FileChange, Step, Switch } from "@zorel/contracts"
-import { periodStart } from "@zorel/contracts/budget"
+import type { Access, Agent, FileChange, Step, Switch } from "@zorel/contracts"
 import { ErrorCode, type WorkStep } from "@zorel/contracts/events"
 import { Deferred, Effect, PubSub, Schedule, Stream } from "effect"
 import { answerSetting } from "../chat-model.ts"
@@ -9,22 +8,40 @@ import type { AccountRow, TurnRow } from "../db.ts"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines.ts"
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
-import { type AgentBudget, estimateOf, isLimited, RESERVE_TURNS, release, releaseCount, reserve } from "./budget.ts"
+import type { AgentBudget } from "./budget.ts"
 import type { RuntimeCore } from "./core.ts"
 import { CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
+// The command or target a step shows, as the transcript and the store keep it: an edit names its files, any other step
+// its detail, or its title when it has none.
+const argsOf = (n: NativeStep): string => {
+  if (n.kind === "edit" && n.files.length) return n.files.join(", ")
+  return n.detail || n.title
+}
+// What one attempt on one route ended with: the engine's failure, if any, and whether it acted (changed something).
+type Attempt = { failure: EngineFailure | undefined; acted: boolean }
+
 export const makeTurnRunner = (rt: RuntimeCore) => {
-  const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
-  // Takes the turn's estimate when the agent's budget for the period has room for it. The period's tokens are read,
-  // then the check; if a turn ended meanwhile (its tokens are saved before its release) the reads repeat, so no end is missed.
-  const reserveBudget = (agentId: string, turnId: string, budget: AgentBudget) =>
+  const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run, budgets } = rt
+  // What the turn starts with. A restart put it back in the queue (spec 047): the reply keeps what was saved, and the
+  // engine is told to go on from it (a fresh session, the original request is history). An agent over its token budget
+  // for the period doesn't start: a refusal, and runTurn saves the failure. A budget is made only when it has tokens
+  // (null or 0: none), so an agent without one takes no reservation; the reservation is released when the turn ends.
+  const preflight = (row: TurnRow, agent: Agent | undefined, acc: { text: string; steps: Step[] }) =>
     Effect.gen(function* () {
-      for (;;) {
-        const seen = releaseCount()
-        const spent = yield* store.agentTokensSince(agentId, periodStart(budget.period, Date.now()))
-        const estimate = estimateOf(yield* store.recentTurnTokens(agentId, RESERVE_TURNS))
-        if (releaseCount() === seen) return reserve(agentId, turnId, budget, spent, estimate)
+      let resume: string | undefined
+      if (row.resumes > 0) {
+        const saved = yield* store.stepRowsOf(row.id)
+        resume = resumePrompt(saved, row.partialText)
+        acc.text = row.partialText
+        for (const s of saved) if (s.status !== "running" && s.status !== "waiting") acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
+        yield* rt.publish(row.chatId, ev("resumed", { turnId: row.id }))
+        yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
       }
+      const tokens = agent?.tokenBudget ?? 0
+      const budget: AgentBudget | undefined = agent && tokens > 0 ? { tokens, period: agent.budgetPeriod } : undefined
+      if (!agent || !budget) return { resume, refused: false }
+      return { resume, refused: !(yield* budgets.reserve(agent.id, row.id, budget)) }
     })
   const runTurn = (row: TurnRow) =>
     Effect.gen(function* () {
@@ -78,20 +95,8 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
         })
       const started = yield* store.startTurn(row.id)
       yield* rt.publish(chatId, ev("turn-started", { turn: store.toTurn(started) }))
-      // Put back in the queue by a restart (spec 047): the reply keeps what was saved, and the engine is told to go on
-      // from it (a fresh session, the original request is history).
-      let resume: string | undefined
-      if (row.resumes > 0) {
-        const saved = yield* store.stepRowsOf(row.id)
-        resume = resumePrompt(saved, row.partialText)
-        acc.text = row.partialText
-        for (const s of saved) if (s.status !== "running" && s.status !== "waiting") acc.steps.push({ tool: s.tool ?? s.kind, args: s.args, status: s.status, result: s.output.slice(0, STEP_RESULT_CHARS), title: s.title, detail: s.detail, at: acc.text.length })
-        yield* rt.publish(chatId, ev("resumed", { turnId: row.id }))
-        yield* Effect.logInfo("resumed", { turnId: row.id, resumes: row.resumes })
-      }
-      // Over its token budget for the period (a reservation of this turn's estimate): it doesn't start. Released at the end.
-      const budget: AgentBudget | undefined = agent?.tokenBudget ? { tokens: agent.tokenBudget, period: agent.budgetPeriod } : undefined
-      if (agent && isLimited(budget) && !(yield* reserveBudget(agent.id, row.id, budget))) {
+      const { resume, refused } = yield* preflight(row, agent, acc)
+      if (refused) {
         yield* save("failed", ErrorCode.budgetLimit)
         return undefined
       }
@@ -161,7 +166,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               if (!started) {
                 startedAt.set(n.id, acc.text.length)
                 if (n.kind === "edit" || n.kind === "run") acted = true // failover won't repeat a turn that may have changed something
-                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: n.kind, args: n.kind === "edit" && n.files.length ? n.files.join(", ") : n.detail || n.title, files: n.files, status: "running", ...(n.line !== undefined && { line: n.line }) })
+                const s = yield* store.addStep({ turnId: row.id, kind: n.kind, title: n.title, detail: n.detail, tool: n.kind, args: argsOf(n), files: n.files, status: "running", ...(n.line !== undefined && { line: n.line }) })
                 stepsById.set(n.id, s)
                 yield* rt.publish(chatId, ev("step-started", { step: s }))
                 if (n.status === "running") return
@@ -173,7 +178,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
               watch({ kind: n.kind, title: n.title, detail: n.detail, status: n.status, output: n.output })
               // Every step stays with the reply (reads and searches too), with enough of its output to review later.
               // The transcript keeps the command, not its summary.
-              acc.steps.push({ tool: n.kind, args: n.kind === "edit" && n.files.length ? n.files.join(", ") : n.detail || n.title, status: n.status, result: n.output.slice(0, STEP_RESULT_CHARS), title: n.title, detail: n.detail, ...(done.durationMs != null && { ms: done.durationMs }), at: startedAt.get(n.id) ?? acc.text.length })
+              acc.steps.push({ tool: n.kind, args: argsOf(n), status: n.status, result: n.output.slice(0, STEP_RESULT_CHARS), title: n.title, detail: n.detail, ...(done.durationMs != null && { ms: done.durationMs }), at: startedAt.get(n.id) ?? acc.text.length })
             })
           const opened = yield* Effect.promise(() =>
             rt.openTools(chat, attemptRow, agent, (s) => void acc.steps.push({ ...s, at: acc.text.length }), () => {
@@ -281,6 +286,25 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           return { failure, acted }
         }).pipe(Effect.scoped)
 
+      // Whether the same session can go on from a failed attempt (spec 046). Each part is named, so the reason reads off the code.
+      const canContinue = (model: string, account: AccountRow | undefined, last: boolean, res: Attempt) => {
+        const key = rt.sessionKey({ ...row, model, accountId: account?.id ?? null })
+        const mendable = !!acc.error && !!res.failure && worthContinuing(res.failure.reason) // a failure a continuation can mend
+        const replyStarted = !!acc.text || acc.steps.length > 0 // there is text or steps to go on from
+        const noFailoverLeft = last || res.acted // no route after this one, or it acted: failover would not repeat the turn
+        const sessionKept = (engines.hasSession?.(model) ?? false) && !!rt.sessions.get(key)?.session.alive()
+        return mendable && replyStarted && noFailoverLeft && sessionKept
+      }
+      // The connection dropped after the reply wrote or acted: ask the same session to go on, once. Text, steps and timing stay.
+      const continueAfterDrop = (model: string, account: AccountRow | undefined, last: boolean, res: Attempt) =>
+        Effect.gen(function* () {
+          if (!canContinue(model, account, last, res)) return res
+          yield* Effect.logInfo("continuing", { model, reason: res.failure!.reason })
+          yield* rt.publish(chatId, ev("continuing", { turnId: row.id }))
+          acc.error = undefined
+          return yield* attempt(model, account, CONTINUE_PROMPT)
+        })
+
       yield* Effect.gen(function* () {
         const routes = rt.routesOf(row, agent, parseFailover(yield* store.preference(FAILOVER_KEY)))
         const tried: string[] = []
@@ -305,11 +329,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           let result = yield* attempt(r.model, account)
           // The last route failed in passing and nothing was acted on: wait and try it again, the reply started over each time.
           // The session can go on where the reply stopped (spec 046): the continuation below, not a restart, handles it.
-          const canContinue = (res: typeof result) => {
-            const key = rt.sessionKey({ ...row, model: r.model, accountId: account?.id ?? null })
-            return !!acc.error && !!res.failure && worthContinuing(res.failure.reason) && (!!acc.text || acc.steps.length > 0) && (last || res.acted) && (engines.hasSession?.(r.model) ?? false) && !!rt.sessions.get(key)?.session.alive()
-          }
-          for (let n = 0; last && acc.error && result.failure && !result.acted && !canContinue(result) && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
+          for (let n = 0; last && acc.error && result.failure && !result.acted && !canContinue(r.model, account, last, result) && worthRetrying(result.failure.reason) && n < RETRY.max; n++) {
             yield* Effect.logInfo("retrying", { model: r.model, reason: result.failure.reason, attempt: n + 1 })
             acc.text = ""
             acc.steps.length = 0
@@ -319,15 +339,9 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             acc.error = undefined
             result = yield* attempt(r.model, account)
           }
-          // The connection dropped after the reply wrote or acted: ask the same session to go on, once. Text, steps and timing stay.
-          let actedNow = result.acted
-          if (canContinue(result)) {
-            yield* Effect.logInfo("continuing", { model: r.model, reason: result.failure!.reason })
-            yield* rt.publish(chatId, ev("continuing", { turnId: row.id }))
-            acc.error = undefined
-            result = yield* attempt(r.model, account, CONTINUE_PROMPT)
-            actedNow ||= result.acted
-          }
+          const beforeContinue = result
+          result = yield* continueAfterDrop(r.model, account, last, beforeContinue)
+          const actedNow = beforeContinue.acted || result.acted
           const error = acc.error as string | undefined // set by the attempt's stream
           if (!error) return
           const f = result.failure
@@ -362,9 +376,7 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       return acc.error ? undefined : { text: acc.text, agent, team, passed: passedIn(acc.steps) }
     }).pipe(
       // After the save, so the tokens are counted before the reservation goes (no-op when none was taken).
-      Effect.ensuring(Effect.sync(() => {
-        if (row.agentId) release(row.agentId, row.id)
-      })),
+      Effect.ensuring(row.agentId ? budgets.release(row.agentId, row.id) : Effect.void),
       Effect.withSpan("turn", { attributes: { chatId: row.chatId, turnId: row.id, agentId: row.agentId ?? "", model: row.model } }),
       Effect.annotateLogs({ chatId: row.chatId, turnId: row.id })
     )

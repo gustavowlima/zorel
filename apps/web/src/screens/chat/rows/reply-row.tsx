@@ -121,7 +121,7 @@ export function ReplyRow({ index }: { index: number }) {
   const details = detailsOf(message, ctx)
   const time = formatTime(message.at)
   const copied = ctx.copied === message.id
-  const end = ending(message.error)
+  const end = ending(message.error, ctx.agents.find((a) => a.id === message.agentId)?.budgetPeriod)
   const failed = !!end && end.tone !== "warning"
   const waits = !!message.turnId && ctx.chat.approvals.some((a) => a.turnId === message.turnId && a.kind !== "question")
   const body = (

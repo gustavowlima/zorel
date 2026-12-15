@@ -123,14 +123,14 @@ export function followUpName(messages: ReadonlyArray<Message>, agents: ReadonlyA
 // ---------- a turn's steps (steps.rs) ----------
 
 /** How a turn ended, from its error: stopped, cancelled, restarted, a limit (warning), or a failure (danger). The budget's
- *  message names the agent's period (the column's default, a month, when the agent is not known). */
-export function ending(error: string | null | undefined, period: BudgetPeriod = "month"): { tone: "warning" | "danger"; text: string } | undefined {
+ *  message names the agent's period; when the agent is not known (`period` undefined) it names none. */
+export function ending(error: string | null | undefined, period: BudgetPeriod | undefined): { tone: "warning" | "danger"; text: string } | undefined {
   if (!error) return undefined
   const codes: Record<string, () => string> = {
     cancelled: () => t("chat.cancelled"),
     server_restarted: () => t("chat.serverRestarted"),
     reply_limit: () => t("chat.replyLimit"),
-    budget_limit: () => t("chat.budgetLimit", { period: t(PERIOD_WORD[period]) })
+    budget_limit: () => (period ? t("chat.budgetLimit", { period: t(PERIOD_WORD[period]) }) : t("chat.budgetLimitNoPeriod"))
   }
   const known = codes[error]
   if (known) return { tone: "warning", text: known() }

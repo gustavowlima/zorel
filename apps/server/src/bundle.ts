@@ -3,10 +3,10 @@
 // off and signed out (their keychain entries are keyed by the new id, so nothing is found), routines paused with a
 // fresh webhook address, full access and "no sandbox" turned down, allowed-for-good calls and lent folders dropped,
 // accounts this engine doesn't have dropped. Names that are taken get " (2)", " (3)"…
-import { type Agent, type AgentPermissions, BUNDLE_ITEMS, type BundleItem, type BundleRoutine, type BundleSkip, type FailoverTarget, type FlowGraph, isTeammate, type McpServer, type RoutineWatch, type WorkspaceBundle, type WorkspaceBundleSummary, validateFlow } from "@zorel/contracts"
+import { type Agent, type AgentPermissions, BUNDLE_ITEMS, type BundleItem, type BundleRoutine, type BundleSkip, type FailoverTarget, type FlowGraph, isTeammate, LIMIT_NAMES, LIMITS, type LimitName, type McpServer, type RoutineWatch, type WorkspaceBundle, type WorkspaceBundleSummary, validateFlow } from "@zorel/contracts"
 import { Effect } from "effect"
 import { handleFromName, type Repository } from "./db.ts"
-import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY } from "./runtime.ts"
+import { FAILOVER_KEY, parseFailover, readLimits } from "./runtime.ts"
 import { createRoutineFor } from "./schedule.ts"
 import { profileOf, saveProfile } from "./time-profile.ts"
 
@@ -17,6 +17,13 @@ export function parseItems(raw: string | undefined): ReadonlyArray<BundleItem> |
   if (raw === undefined || raw.trim() === "") return BUNDLE_ITEMS
   const items = [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))]
   return items.every((i): i is BundleItem => (BUNDLE_ITEMS as ReadonlyArray<string>).includes(i)) ? items : undefined
+}
+
+// The limits as the bundle carries them: each clamped to its bounds, so the target's BundleSettings schema accepts the bundle.
+const boundedLimits = (limits: Record<LimitName, number>): Record<LimitName, number> => {
+  const out = { ...limits }
+  for (const name of LIMIT_NAMES) out[name] = Math.min(LIMITS[name].max, Math.max(LIMITS[name].min, limits[name]))
+  return out
 }
 
 // Every serverId of a flow mapped by `to`; undefined when one has no match.
@@ -81,10 +88,7 @@ export const exportBundle = (store: Repository, items: ReadonlyArray<BundleItem>
           const time = yield* profileOf(store)
           return {
             memoryModel: (yield* store.preference(MEMORY_MODEL)) ?? "",
-            maxRunning: Math.min(32, parseMaxRunning(yield* store.preference(MAX_RUNNING_KEY))),
-            maxPerChat: Math.min(8, parseMaxPerChat(yield* store.preference(MAX_PER_CHAT_KEY))),
-            maxAutomaticPerHour: parseMaxAutomatic(yield* store.preference(MAX_AUTOMATIC_KEY)),
-            sessionMaxContext: yield* parseSessionMaxContext(yield* store.preference(SESSION_MAX_CONTEXT_KEY)),
+            ...boundedLimits(yield* readLimits(store)),
             failover: parseFailover(yield* store.preference(FAILOVER_KEY)),
             timeProfile: { timeZone: time.zone, quietHours: time.quiet, dayStartSet: time.dayStart.set }
           }
@@ -209,10 +213,11 @@ export const importBundle = (store: Repository, bundle: WorkspaceBundle, ownerId
       if (bundle.settings) {
         const s = bundle.settings
         yield* store.setPreference(MEMORY_MODEL, s.memoryModel)
-        yield* store.setPreference(MAX_RUNNING_KEY, String(s.maxRunning))
-        yield* store.setPreference(MAX_PER_CHAT_KEY, String(s.maxPerChat))
-        if (s.maxAutomaticPerHour !== undefined) yield* store.setPreference(MAX_AUTOMATIC_KEY, String(s.maxAutomaticPerHour))
-        if (s.sessionMaxContext !== undefined) yield* store.setPreference(SESSION_MAX_CONTEXT_KEY, String(s.sessionMaxContext))
+        // A limit the bundle lacks (made before it existed) keeps the target's own value; the rest are written as text.
+        for (const name of LIMIT_NAMES) {
+          const value = s[name]
+          if (value !== undefined) yield* store.setPreference(name, String(value))
+        }
         yield* store.setPreference(FAILOVER_KEY, JSON.stringify(failover(s.failover)))
         if (!(yield* saveProfile(store, s.timeProfile))) skipped.push({ kind: "settings", name: "timeProfile", reason: "invalid" })
         summary.settings = true

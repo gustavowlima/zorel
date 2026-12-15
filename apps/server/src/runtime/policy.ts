@@ -1,48 +1,14 @@
-// The runtime's pure parts: stored settings parsed, the runaway guard, the reply's timing and the constants turns run by.
-import { type Agent, type FailoverTarget, type FailureReason, MAX_RUNNING_DEFAULT, SESSION_MAX_CONTEXT_RANGE, type Step } from "@zorel/contracts"
+// The runtime's pure parts: the runaway guard, the reply's timing and the constants turns run by. The stored preferences
+// are in preferences.ts and the recovery rules (retry, continue, resume) in recovery.ts; both are re-exported from here, so
+// every importer keeps one path.
+import type { Step } from "@zorel/contracts"
 import type { AgentOverride, ApprovalOutcome, ChatEvent } from "@zorel/contracts/events"
 import { Cause, Duration, Effect } from "effect"
 import { Busy, NotFound } from "../chat.ts"
 
-export const MAX_RUNNING_KEY = "maxRunning"
-// The preference as stored ("" or absent: the default); never negative.
-export const parseMaxRunning = (stored: string | undefined | null): number => {
-  const n = stored === undefined || stored === null || stored === "" ? MAX_RUNNING_DEFAULT : Number(stored)
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_RUNNING_DEFAULT
-}
-// How many of one chat's agents may work at once (Settings › General; 0 = no limit, the default).
-export const MAX_PER_CHAT_KEY = "maxPerChat"
-export const parseMaxPerChat = (stored: string | undefined | null): number => {
-  const n = Number(stored ?? 0)
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0
-}
-// How many automatic turns (webhook, watch, schedule, day start; not "Run now", not a message or a hand-off) one
-// agent's routines may start per rolling hour. Absent: the default; 0 = unlimited. Counted from the turns table, so a
-// restart does not reset it.
-export const MAX_AUTOMATIC_KEY = "maxAutomaticPerHour"
-export const MAX_AUTOMATIC_DEFAULT = 30
-export const AUTOMATIC_WINDOW_MS = 60 * 60_000
-export const parseMaxAutomatic = (stored: string | undefined | null): number => {
-  const n = stored === undefined || stored === null || stored === "" ? MAX_AUTOMATIC_DEFAULT : Number(stored)
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_AUTOMATIC_DEFAULT
-}
-// The reply a routine run gives when there is nothing to report (the prompt asks for it): such a run is quiet, its
-// reply and prompt leave the chat, and nothing is announced.
-export const NOTHING_TO_REPORT = "NOTHING_TO_REPORT"
-// The default backup models (Settings › General, §6.1), as JSON; unreadable or absent: none.
-export const FAILOVER_KEY = "failover"
-export const parseFailover = (stored: string | undefined | null): FailoverTarget[] => {
-  try {
-    const list: unknown = JSON.parse(stored ?? "[]")
-    return Array.isArray(list) ? list.filter((t): t is FailoverTarget => typeof t?.model === "string" && (t.accountId === null || typeof t.accountId === "string")) : []
-  } catch (e) {
-    Effect.runSync(Effect.logWarning("the default backup models are unreadable; using none", { cause: String(e) }))
-    return []
-  }
-}
-// A turn's backups: the agent's own list when it has one, else the default list (empty: no failover).
-export const backupsOf = (agent: Agent | undefined, global: ReadonlyArray<FailoverTarget>): ReadonlyArray<FailoverTarget> =>
-  agent && agent.failover.length > 0 ? agent.failover : global
+export { backupsOf, FAILOVER_KEY, MAX_AUTOMATIC_DEFAULT, MAX_AUTOMATIC_KEY, MAX_PER_CHAT_KEY, MAX_RUNNING_KEY, parseFailover, parseMaxAutomatic, parseMaxPerChat, parseMaxRunning, parseSessionMaxContext, readLimits, SESSION_MAX_CONTEXT, SESSION_MAX_CONTEXT_KEY } from "./preferences.ts"
+export { CONTINUE_PROMPT, RESUME_MAX, RETRY, resumable, resumePrompt, retryDelayMs, worthContinuing, worthRetrying } from "./recovery.ts"
+
 export const WAITING_SLOT = "Waiting for a free slot"
 export const MAX_SESSIONS = 8 // live engine processes; the least recently used one closes first
 // APPROVAL_MS (engines/session.ts): a card expires in 30 min and counts as denial
@@ -52,59 +18,15 @@ export const SKIP_MS = 10 * 60_000 // §6.1: a route that failed (not a limit) i
 export const STALL_MS = 10 * 60_000
 export const QUIET_AFTER = Duration.minutes(10) // a chat this long without a turn learns from its latest messages
 export const SESSION_IDLE_MS = 55 * 60_000 // the provider's prompt cache lasts an hour: past it, going on costs what starting over does
-// Input tokens past which the next turn starts a fresh session from the summary. The default; the preference
-// `sessionMaxContext` (Settings › General, Agents; its bounds are SESSION_MAX_CONTEXT_RANGE in the contracts) overrides it,
-// read once per turn.
-export const SESSION_MAX_CONTEXT = 60_000
-export const SESSION_MAX_CONTEXT_KEY = "sessionMaxContext"
-// The stored value: absent or empty is the default; a number is clamped to the range (fractions floored); anything
-// else is the default, with a warning, so a typo cannot disable the reset or make every turn start over.
-export const parseSessionMaxContext = (stored: string | undefined | null): Effect.Effect<number> => {
-  const text = (stored ?? "").trim()
-  if (text === "") return Effect.succeed(SESSION_MAX_CONTEXT)
-  const n = Number(text)
-  if (!Number.isFinite(n)) return Effect.logWarning("the session context limit is not a number; using the default", { stored: text, default: SESSION_MAX_CONTEXT }).pipe(Effect.as(SESSION_MAX_CONTEXT))
-  return Effect.succeed(Math.min(SESSION_MAX_CONTEXT_RANGE.max, Math.max(SESSION_MAX_CONTEXT_RANGE.min, Math.floor(n))))
-}
+export const AUTOMATIC_WINDOW_MS = 60 * 60_000
+// The reply a routine run gives when there is nothing to report (the prompt asks for it): such a run is quiet, its
+// reply and prompt leave the chat, and nothing is announced.
+export const NOTHING_TO_REPORT = "NOTHING_TO_REPORT"
 export const MEMORY_NOTE_MAX = 2_000 // characters of memory changes carried as a note before the session starts over with them
 const CALL_MAX = 3 // the same call this many times in a row, whatever its output: a loop
 const ERROR_MAX = 3 // the same error signature this many times in a row, even from different calls
 const ERRORS_MAX = 4 // this many failed steps in a row: stuck
 const WINDOW = 8 // steps the A-B-A-B check looks back over
-
-// A passing provider failure (the network dropped, a call timed out, a short rate limit) is tried again on the same route
-// before the turn gives up, but only when no other route is left to move to and nothing was acted on. Not a limit, billing or
-// sign-in problem, and not a stalled engine ("unavailable"): waiting does not fix those.
-export const RETRY = { max: 2, baseMs: 1_000 } // mutable so tests need not wait
-const RETRYABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout", "rate_limit"])
-export const worthRetrying = (reason: FailureReason): boolean => RETRYABLE.has(reason)
-// A reply the connection cut off after it wrote or acted is finished by asking the same session to go on, once (spec 046).
-// Only a network drop or a timeout qualifies: the other failures are not cured by asking again.
-const CONTINUABLE: ReadonlySet<FailureReason> = new Set(["network", "timeout"])
-export const worthContinuing = (reason: FailureReason): boolean => CONTINUABLE.has(reason)
-// Crash resume (spec 047 item 1): a turn that was running when the server died goes back to the queue at most RESUME_MAX times.
-export const RESUME_MAX = 2
-// Kinds whose step may have changed something outside; one of them cut mid-flight (running or waiting) blocks the resume,
-// because nothing says whether the call happened (an MCP tool has no read-only marker).
-const SIDE_EFFECT_KINDS: ReadonlySet<string> = new Set(["edit", "run", "tool", "delegate"])
-const OPEN_STATUSES: ReadonlySet<string> = new Set(["running", "waiting"])
-type SavedStep = { readonly kind: string; readonly status: string; readonly tool: string | null; readonly title: string; readonly args: string; readonly output: string }
-export const resumable = (resumes: number, saved: ReadonlyArray<Pick<SavedStep, "kind" | "status">>): boolean =>
-  resumes < RESUME_MAX && !saved.some((s) => SIDE_EFFECT_KINDS.has(s.kind) && OPEN_STATUSES.has(s.status))
-const RESUME_STEPS_MAX = 40
-/** The message a resumed turn ends with: the server restarted, what already ran (with results) and what was already written. */
-export const resumePrompt = (saved: ReadonlyArray<SavedStep>, partialText: string): string => {
-  const done = saved.slice(-RESUME_STEPS_MAX)
-  const lines = done.map((s) => `- ${s.tool ?? s.kind}: ${s.args || s.title} -> ${s.status}${s.output ? `: ${s.output.slice(0, 500)}` : ""}`)
-  return [
-    "The server restarted while you were answering the request above. Continue exactly where you stopped. Do not repeat finished work, and do not redo tool calls whose results you already have.",
-    lines.length ? `Steps already finished:\n${lines.join("\n")}` : "",
-    partialText ? `What you had already written (do not write it again):\n${partialText}` : ""
-  ].filter(Boolean).join("\n\n")
-}
-export const CONTINUE_PROMPT = "The reply was cut off by a connection error. Continue exactly where it stopped. Do not repeat work that is already finished, and do not redo tool calls whose results you already have."
-/** The wait before retry number `n` (0 first): doubles each time, plus up to half again at random so turns do not retry in step. */
-export const retryDelayMs = (n: number, random: number = Math.random()): number => Math.round(RETRY.baseMs * 2 ** n * (1 + random / 2))
 
 // A decision on an approval card, as its waiter gets it.
 export type Decision = { readonly outcome: ApprovalOutcome; readonly reason: string | null; readonly overrides: ReadonlyArray<AgentOverride> }
@@ -146,7 +68,7 @@ const GUARD_RULES: ReadonlyArray<(s: GuardState, step: GuardStep) => string | un
   (s) => {
     const [a, b, c, d] = s.calls.slice(-4)
     return s.calls.length >= 4 && a === c && b === d && a !== b ? "Stopped: the agent keeps going back and forth between two steps (A-B-A-B)." : undefined
-  },
+  }
 ]
 
 export function runawayGuard() {
