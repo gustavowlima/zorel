@@ -3,7 +3,7 @@
 // person's skills and memories, its routines and the live status of chats), so the screens get plain Promises.
 import {
   Agent,
-  AgentPatch,
+  type AgentPatch,
   AgentRun,
   AgentTeam,
   AgentVersion,

@@ -73,7 +73,9 @@ export function joinRoom(artifactId: string, bridge: LiveBridge, options: JoinOp
   let delay = first
   let retry: ReturnType<typeof setTimeout> | undefined
   let destroyed = false
-  const notify = () => listeners.forEach((l) => l())
+  const notify = () => {
+    for (const l of listeners) l()
+  }
   const setStatus = (next: LiveStatus) => {
     if (status === next) return
     status = next

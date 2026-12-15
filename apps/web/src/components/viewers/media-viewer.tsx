@@ -12,7 +12,13 @@ export function MediaViewer({ source }: ViewerProps) {
   if (state.kind === "failed") return <Failed onRetry={reload} />
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-      {source.mime.startsWith("video/") ? <video src={state.data} controls aria-label={source.name} className="max-h-full max-w-full" /> : <audio src={state.data} controls aria-label={source.name} className="w-[min(100%,--spacing(120))]" />}
+      {source.mime.startsWith("video/") ? (
+        // biome-ignore lint/a11y/useMediaCaption: the user's own files carry no caption track to point at.
+        <video src={state.data} controls aria-label={source.name} className="max-h-full max-w-full" />
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: the user's own files carry no caption track to point at.
+        <audio src={state.data} controls aria-label={source.name} className="w-[min(100%,--spacing(120))]" />
+      )}
     </div>
   )
 }

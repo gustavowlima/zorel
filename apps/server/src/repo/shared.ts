@@ -1,10 +1,10 @@
 // Row mappers and small helpers every repository section shares.
-import { type Agent, type Attachment, type McpServer, type Memory, type Message, type RoutineDelivery, type RoutineRunIn, type RoutineTell } from "@zorel/contracts"
-import { type Approval, type Turn, type WorkStep } from "@zorel/contracts/events"
+import type { Agent, Attachment, McpServer, Memory, Message, RoutineDelivery, RoutineRunIn, RoutineTell } from "@zorel/contracts"
+import type { Approval, Turn, WorkStep } from "@zorel/contracts/events"
 import { and, eq, getTableColumns, inArray, ne, or, sql } from "drizzle-orm"
 import * as Drizzle from "drizzle-orm/effect-sqlite-bun"
-import { Effect } from "effect"
-import { type AgentProfile, type ApprovalWords, agents, pages, routineRuns, routineRunSteps, routines, approvals, attachments, mcpServers, memories, messages, providerAccounts, steps, turns, tasks } from "../schema.ts"
+import type { Effect } from "effect"
+import { type AgentProfile, type ApprovalWords, agents, type pages, type routineRuns, type routineRunSteps, type routines, type approvals, type attachments, type mcpServers, memories, type messages, type providerAccounts, type steps, type turns, type tasks } from "../schema.ts"
 
 // An agent row as the contract has it: the unused project_id column (spec 041, schema.ts HACK) left out.
 const { projectId: _unusedScope, ...agentCols } = getTableColumns(agents)

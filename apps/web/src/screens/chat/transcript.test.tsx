@@ -20,6 +20,7 @@ vi.mock("@legendapp/list/react", async () => {
       scrollToKey: (p: unknown) => (ctl.calls.push(["key", p]), ctl.failKey ? Promise.reject(new Error("no such row")) : Promise.resolve()),
       scrollToEnd: () => (ctl.calls.push(["end"]), Promise.resolve())
     }))
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the mock forwards the role and label the real list receives.
     return <div role={props.role} aria-label={props["aria-label"]}>{props.data.map((item: unknown) => <div key={props.keyExtractor(item)}>{props.renderItem({ item })}</div>)}</div>
   })
   return { LegendList }

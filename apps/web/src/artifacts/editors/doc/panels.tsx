@@ -22,8 +22,11 @@ export function PanelForms({ editor, panel, onPanel }: { editor: Editor; panel: 
  * skip leading spaces and control characters and drop tabs and line breaks inside a scheme ("\tjavascript:", "java\nscript:"),
  * so the test is on the text without them. */
 export const safeHref = (href: string) => {
-  // eslint-disable-next-line no-control-regex
-  const seen = href.replace(/[\u0000-\u0020\u007f-\u009f]/g, "")
+  // Char codes instead of a control-character regex: drops U+0000-U+0020 and U+007F-U+009F.
+  const seen = [...href].filter((c) => {
+    const code = c.charCodeAt(0)
+    return code > 0x20 && (code < 0x7f || code > 0x9f)
+  }).join("")
   return /^(https?:|mailto:)/i.test(seen) || !/^[a-z][a-z0-9+.-]*:/i.test(seen)
 }
 

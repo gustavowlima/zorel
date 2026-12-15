@@ -29,7 +29,7 @@ const colorOf = (color: string | undefined, fallback: () => string): string =>
   color === undefined ? fallback() : isOptionColor(color) ? color : fail("bad_value", `unknown colour "${color}" (use ${OPTION_COLORS.join(", ")})`)
 
 /** A raw value as the field's stored value (`null`: empty the cell). */
-const valueOf = (field: Field, raw: unknown): Value | null => {
+const valueFor = (field: Field, raw: unknown): Value | null => {
   const kind = kindOf(field) ?? fail("bad_type", `field "${field.name}" has an unknown type`)
   const p = kind!.parse(raw, field)
   return p.ok ? p.value : fail("bad_value", `"${field.name}": ${p.reason}`)
@@ -64,7 +64,7 @@ const OPS: { [K in TableOp["op"]]: (c: Ctx, op: Op<K>) => void } = {
   addRecord(c, op) {
     if (c.t.records.length >= LIMITS.records) fail("limit", `a table holds at most ${LIMITS.records} records`)
     if (op.id !== undefined && c.t.records.some((r) => r.id === op.id)) fail("duplicate_id", `record "${op.id}" already exists`)
-    const cells: Array<[Field, Value | null]> = Object.entries(op.cells).map(([ref, raw]) => { const f = fieldOf(c, ref); return [f, valueOf(f, raw)] })
+    const cells: Array<[Field, Value | null]> = Object.entries(op.cells).map(([ref, raw]) => { const f = fieldOf(c, ref); return [f, valueFor(f, raw)] })
     const r: TableRecord = { id: op.id ?? freshId(c.t.records.map((x) => x.id), c.gen), cells: {}, createdAt: c.now, createdBy: c.by }
     for (const [f, v] of cells) put(r, f, v)
     c.t.records.push(r)
@@ -72,7 +72,7 @@ const OPS: { [K in TableOp["op"]]: (c: Ctx, op: Op<K>) => void } = {
   },
   setCell(c, op) {
     const [r, f] = [recordOf(c, op.record), fieldOf(c, op.field)]
-    put(r, f, valueOf(f, op.value))
+    put(r, f, valueFor(f, op.value))
   },
   removeRecord(c, op) {
     const r = recordOf(c, op.record)
@@ -85,7 +85,7 @@ const OPS: { [K in TableOp["op"]]: (c: Ctx, op: Op<K>) => void } = {
     if (op.options && op.type !== "select") fail("bad_type", `options only apply to select fields`)
     const labels = op.options ?? []
     if (new Set(labels.map((o) => o.label.toLowerCase())).size !== labels.length) fail("duplicate_name", "option labels must be different")
-    labels.forEach((o) => colorOf(o.color, () => "gray"))
+    for (const o of labels) colorOf(o.color, () => "gray")
     if (op.id !== undefined && c.t.fields.some((f) => f.id === op.id)) fail("duplicate_id", `field "${op.id}" already exists`)
     const id = op.id ?? freshId(c.t.fields.map((f) => f.id), c.gen)
     c.t.fields.push({ id, name: op.name, type: op.type, ...(op.type === "select" ? { options: makeOptions(labels, c.gen) } : {}) })
@@ -127,7 +127,8 @@ const OPS: { [K in TableOp["op"]]: (c: Ctx, op: Op<K>) => void } = {
   },
   addOption(c, op) {
     const f = selectOf(c, op.field)
-    const options = f.options ?? (f.options = [])
+    if (!f.options) f.options = []
+    const options = f.options
     if (options.length >= LIMITS.options) fail("limit", `a field holds at most ${LIMITS.options} options`)
     if (options.some((o) => same(o.label, op.label))) fail("duplicate_name", `option "${op.label}" already exists`)
     options.push({ id: freshId(options.map((o) => o.id), c.gen), label: op.label, color: colorOf(op.color, () => nextColor(options.length)) })

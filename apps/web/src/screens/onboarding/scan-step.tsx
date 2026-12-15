@@ -80,7 +80,7 @@ function Subscription({ provider, cli, account, loaded, installing, links, onIns
   const engineName = t(`firstRun.engines.${provider}`)
   const status = busy ? t("firstRun.installing") : state === "ready" ? (account?.identity ?? t("accounts.signedIn")) : state === "terminal" ? "" : t(`firstRun.engineState.${state}`)
   const link = links[provider]
-  let action
+  let action: React.ReactNode
   if (state === "ready") action = <OkBadge label={t("firstRun.aisConnected")} />
   else if (state === "missing") action = <Button variant="ghost" size="sm" isDisabled={busy || !account} onPress={() => onInstall(cli, engineName)}>{t("providers.install")}</Button>
   else if (state === "signedOut" || state === "signingIn")
@@ -102,7 +102,7 @@ function Antigravity({ scan, installing, copied, onInstall, onCopy, onAgain }: S
   const engineName = t("firstRun.engines.antigravity")
   // Connected, the badge already says so: the line under the name only says what the badge cannot.
   const status = ready ? undefined : busy ? t("firstRun.installing") : t(`firstRun.engineState.${state}`)
-  let action
+  let action: React.ReactNode
   if (state === "ready") action = <OkBadge label={t("firstRun.aisConnected")} />
   else if (state === "missing") action = <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onInstall("antigravity", engineName)}>{t("providers.install")}</Button>
   else if (state === "terminal")

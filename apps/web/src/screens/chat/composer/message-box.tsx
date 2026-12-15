@@ -111,6 +111,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
   const source = useCallback((trigger: Trigger) => sources?.(trigger) ?? [], [sources])
 
   // The box grows with its text up to 8 lines (the cap is in the CSS).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the effect only needs to re-measure when the text changes; it reads the text through the element.
   useLayoutEffect(() => {
     const el = area.current
     if (!el) return
@@ -125,6 +126,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
     if (autoFocus) area.current?.focus()
   }, [autoFocus])
   useEffect(() => () => filesRef.current.forEach(release), [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `onTextChange` is an unstable callback prop; only a new text must notify.
   useEffect(() => { onTextChange?.(text) }, [text])
 
   const write = (next: string, cursor: number = next.length) => {
@@ -226,7 +228,12 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       if (event.key === "ArrowDown") return void (event.preventDefault(), step(1))
       if (event.key === "ArrowUp") return void (event.preventDefault(), step(-1))
       if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") return void (event.preventDefault(), pick())
-      if (event.key === "Escape") return void (event.preventDefault(), setMenu(null), (forced.current = null))
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setMenu(null)
+        forced.current = null
+        return
+      }
     }
     if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
@@ -305,7 +312,9 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
       {menu && (
         <div className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-(--menu-max-h) w-[min(420px,100%)] overflow-y-auto rounded-menu border border-border-strong bg-float p-1.5 shadow-float" role="listbox" id={listId} aria-label={menu.trigger === "command" ? t("composer.commands") : menu.trigger === "skill" ? t("composer.skills") : t("composer.agents")}>
           {menu.options.map((o, i) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: listbox pattern: focus stays in the text box and aria-activedescendant points at the option.
             <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: option ids can repeat across sources; the list is rebuilt whole on each change.
               key={`${o.id}-${i}`}
               id={`${listId}-${i}`}
               role="option"
@@ -326,6 +335,7 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
           ))}
         </div>
       )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for files: drag events have no keyboard equivalent, the attach button covers it. */}
       <div
         className={cx(
           "relative flex flex-col rounded-row border border-border bg-surface p-1.25 pl-2 focus-within:border-accent-line",
@@ -381,7 +391,10 @@ export function MessageBox({ placeholder, large = false, sources, more = [], blo
         {onStop && <IconButton icon={Rectangle} label={t("composer.stop")} className="flex-none" onPress={onStop} />}
         <IconButton icon={ArrowUp} label={queueing ? t("composer.queue") : t("composer.send")} className="flex-none" variant={canSend ? "primary" : "ghost"} isDisabled={!canSend} onPress={submit} />
         </div>
-        <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => (attach([...(event.target.files ?? [])]), (event.target.value = ""))} />
+        <input ref={picker} type="file" multiple hidden tabIndex={-1} data-testid="composer-file-input" onChange={(event) => {
+          attach([...(event.target.files ?? [])])
+          event.target.value = ""
+        }} />
         {showDrop && <div className="absolute inset-0 flex items-center justify-center rounded-card bg-raised text-body text-fg-secondary">{t("composer.dropHere")}</div>}
       </div>
       {(bar || tools) && <div className="flex flex-wrap items-center gap-2 px-1">{bar}{tools}</div>}

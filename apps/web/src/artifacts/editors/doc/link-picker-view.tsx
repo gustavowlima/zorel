@@ -2,7 +2,7 @@
 import type { SuggestionProps } from "@tiptap/suggestion"
 import { FloatingPanel, MenuList, MenuRow, MenuSection } from "@zorel/ui"
 import { DocumentIcon, Hash } from "@zorel/icons"
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import type { LinkTarget, PickerView } from "./link-picker"
 import { m } from "./messages"
 import { createPopupHost } from "./popup-host"
@@ -17,12 +17,19 @@ function Picker({ props, selected, onActive }: { props: SuggestionProps<LinkTarg
     <FloatingPanel anchor={rect} gap={4} style={{ width: 300, maxHeight: 320 }} onMouseDown={(event) => event.preventDefault()}>
       <MenuList label={m("linkPicker")} role="listbox">
         {props.items.length === 0 && <MenuSection>{m("linkPickerEmpty")}</MenuSection>}
-        {props.items.map((item, at) => (
+        {props.items.map((item, at) => {
+          let heading: ReactNode = null
+          if (item.kind !== group) {
+            group = item.kind
+            heading = <MenuSection key={`g-${item.kind}`}>{m(GROUPS[item.kind])}</MenuSection>
+          }
+          return (
           <Fragment key={item.key}>
-            {item.kind !== group ? ((group = item.kind), <MenuSection key={`g-${item.kind}`}>{m(GROUPS[item.kind])}</MenuSection>) : null}
+            {heading}
             <MenuRow role="option" label={item.text} {...(item.where && { description: item.where })} icon={item.kind === "page" ? DocumentIcon : Hash} active={at === selected} onHover={() => onActive(at)} rowRef={(el) => void (at === selected && el?.scrollIntoView?.({ block: "nearest" }))} onPress={() => props.command(item)} />
           </Fragment>
-        ))}
+          )
+        })}
       </MenuList>
     </FloatingPanel>
   )

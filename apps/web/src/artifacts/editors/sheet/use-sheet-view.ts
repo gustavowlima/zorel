@@ -56,11 +56,12 @@ export function useSheetView(artifact: string, model: SheetModel | null, tab: Ta
   }, [artifact, tabId])
 
   const revision = model?.revision
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision and the row count stand for workbook content the visible rows are computed from, which the body reads through the mutable model
   const rows = useMemo(() => {
     if (!model || !tab) return identityRows(0)
     const shown = visibleRows(tab, readerOf(model.engine, tab), view, locale(), tab.freeze?.rows ?? 0)
     return rowMapOf(shown, tab.rows.length)
-  }, [model, tab, view, revision, tab?.rows.length, tab?.freeze?.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [model, tab, view, revision, tab?.rows.length, tab?.freeze?.rows])
 
   return useMemo<ViewApi>(
     () => ({

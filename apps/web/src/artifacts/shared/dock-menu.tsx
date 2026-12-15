@@ -37,6 +37,7 @@ function Rows({ rows, label, close }: { rows: readonly DockRow[]; label: string;
   return (
     <MenuList label={label} listRef={list} onKeyDown={navigate}>
       {rows.map((row, i) =>
+        // biome-ignore lint/suspicious/noArrayIndexKey: a separator has no id of its own; the row list is positional.
         row.type === "separator" ? <MenuSeparator key={`sep-${i}`} /> : row.type === "section" ? <MenuSection key={`sec-${row.label}`}>{row.label}</MenuSection> : (
           <MenuRow
             key={row.id}

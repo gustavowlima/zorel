@@ -14,14 +14,17 @@ function Lines({ lines }: { lines: PageDiff["lines"] }) {
     <>
       {lines.map((line, at) =>
         line.kind === "add" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional (the same text can repeat) and have no id.
           <ins key={at} className="diff-ins" style={BLOCK}>
             {line.text || " "}
           </ins>
         ) : line.kind === "del" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional (the same text can repeat) and have no id.
           <del key={at} className="diff-del" style={BLOCK}>
             {line.text || " "}
           </del>
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional (the same text can repeat) and have no id.
           <div key={at}>{line.text || " "}</div>
         )
       )}
@@ -36,6 +39,7 @@ export function DocDiff({ from, to }: { from: Snapshot; to: Snapshot }) {
   if (pages.every((page) => page.status === "same")) return <p className="mem-prose">{m("diffNone")}</p>
   const several = pages.length > 1
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a prose container; a fieldset's border, padding and min-width would change the look.
     <div className="mem-prose" role="group" aria-label={`${m("diffRemoved")} / ${m("diffAdded")}`}>
       {pages.filter((page) => page.status !== "same").map((page) => (
         <section key={page.id} aria-label={pageLabel(page)}>

@@ -34,7 +34,7 @@ export class BrowserConnection {
       if (event.kind === "open") {
         this.open = true
         this.tries = 0
-        this.queue.splice(0).forEach((text) => this.handle?.send(text))
+        for (const text of this.queue.splice(0)) this.handle?.send(text)
       } else if (event.kind === "text") {
         try {
           this.handlers.onMessage(JSON.parse(event.text) as Record<string, unknown>)

@@ -38,6 +38,7 @@ export function ProposalEditor({ draft, by, edit, tone, onChange, onClose }: { d
         <div className="flex items-center gap-3 px-6 pb-3.5">
           <AgentFace name={draft.name} position={tone} size={36} />
           <span className="min-w-0 flex-1 truncate text-small text-fg-muted">{draft.title ? `${draft.title} · ${t("builder.proposedBy", { name: by })}` : t("builder.proposedBy", { name: by })}</span>
+          {/* biome-ignore lint/a11y/useValidAriaRole: `role` is the Segmented component's own variant prop, not an ARIA role. */}
           <Segmented
             role="tabs"
             label={draft.name}

@@ -56,7 +56,7 @@ export class TerminalConnection {
       if (this.closed) return
       if (event.kind === "open") {
         this.open = true
-        this.queue.splice(0).forEach((text) => this.handle?.send(text))
+        for (const text of this.queue.splice(0)) this.handle?.send(text)
       } else if (event.kind === "text") {
         const message = safeParse(event.text)
         if (message && typeof message.id === "string") {

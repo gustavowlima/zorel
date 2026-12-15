@@ -45,6 +45,7 @@ export function FactEditor({ initial, label, onSave, onCancel }: { initial: stri
     <textarea
       className="zr-input zr-textarea mem-edit"
       aria-label={label}
+      // biome-ignore lint/a11y/noAutofocus: the editor only mounts after an explicit edit action, so focus follows the user's intent
       autoFocus
       rows={2}
       value={text}

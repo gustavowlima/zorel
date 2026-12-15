@@ -42,6 +42,7 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
   const latest = useRef(0)
   const field = useRef<HTMLInputElement>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `focusSignal` is only a trigger: a new value focuses the field.
   useEffect(() => field.current?.focus(), [focusSignal])
   useEffect(() => {
     const token = ++latest.current
@@ -98,6 +99,7 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
               return (
                 <div key={file.path}>
                   <button
+                    type="button"
                     className={FIND_ROW}
                     aria-expanded={!closed}
                     onClick={() => {
@@ -118,6 +120,7 @@ export function FindView({ chatId, onOpen, focusSignal }: FindViewProps) {
                       const first = line.ranges[0]
                       return (
                         <button
+                          type="button"
                           key={line.line}
                           className={cx(FIND_ROW, "pl-8 text-small")}
                           onClick={() => first && onOpen({ path: file.path, line: line.line, start: line.offset + first.start, end: line.offset + first.end })}
@@ -156,6 +159,7 @@ function Marked({ preview, ranges }: { preview: string; ranges: ReadonlyArray<{ 
   if (at < bytes.length) parts.push({ text: decode(at, bytes.length), hit: false })
   return (
     <>
+      {/* biome-ignore lint/suspicious/noArrayIndexKey: parts are consecutive slices of one string and have no id. */}
       {parts.map((part, i) => (part.hit ? <mark key={i} className="rounded-tag bg-accent-soft text-accent-text">{part.text}</mark> : part.text))}
     </>
   )

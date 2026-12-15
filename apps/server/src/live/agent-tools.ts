@@ -87,11 +87,15 @@ export function agentTools(rooms: Rooms, api?: { reader: ArtifactReaderShape; wr
     })
   const writing = (ctx: TurnToolCtx, id: string) => {
     const held = heldOf(ctx, id)
-    return once(held.writer, (h) => void (held.writer = h), rooms.agent(principalOf(ctx), id, ctx.row.id))
+    return once(held.writer, (h) => {
+      held.writer = h
+    }, rooms.agent(principalOf(ctx), id, ctx.row.id))
   }
   const reading = (ctx: TurnToolCtx, id: string) => {
     const held = heldOf(ctx, id)
-    return once(held.reader, (h) => void (held.reader = h), rooms.reader(principalOf(ctx), id))
+    return once(held.reader, (h) => {
+      held.reader = h
+    }, rooms.reader(principalOf(ctx), id))
   }
   const refusalFor = (ctx: TurnToolCtx, id: string, mode: "read" | "write") =>
     mode === "write" ? Effect.map(rooms.canJoin(principalOf(ctx), id), (canLook) => new ToolRefusal({ message: canLook ? VIEW_ONLY : NOT_FOUND })) : Effect.succeed(new ToolRefusal({ message: NOT_FOUND }))

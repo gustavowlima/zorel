@@ -7,7 +7,8 @@ import type * as Y from "yjs"
 export function usePages(doc: Y.Doc | null) {
   const [version, bump] = useReducer((n: number) => n + 1, 0)
   useEffect(() => (doc ? observePages(doc, bump) : undefined), [doc])
-  const pages = useMemo(() => (doc ? readPages(doc) : []), [doc, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is not read inside; the observer bumps it to re-read the pages from the Y.Doc, which mutates in place.
+  const pages = useMemo(() => (doc ? readPages(doc) : []), [doc, version])
   const [wanted, setActive] = useState<string | null>(null)
   // A page that is gone (deleted here or by someone else) falls back to the first.
   const active = pages.find((page) => page.id === wanted) ?? pages[0] ?? null

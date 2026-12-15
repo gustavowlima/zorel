@@ -1,4 +1,4 @@
-import { type McpServer } from "@zorel/contracts"
+import type { McpServer } from "@zorel/contracts"
 import { and, asc, eq, isNull, or } from "drizzle-orm"
 import { Effect } from "effect"
 import { mcpServers } from "../schema.ts"

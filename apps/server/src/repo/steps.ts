@@ -1,5 +1,5 @@
-import { type FileChange } from "@zorel/contracts"
-import { type ApprovalOutcome, type WorkStep } from "@zorel/contracts/events"
+import type { FileChange } from "@zorel/contracts"
+import type { ApprovalOutcome, WorkStep } from "@zorel/contracts/events"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { agents, approvals, chats, messages, steps, turns } from "../schema.ts"

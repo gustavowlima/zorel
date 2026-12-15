@@ -23,7 +23,7 @@ export function OrbitBackdrop({ step }: { step: Step | "ready" }) {
       <span className="absolute top-44 left-1/2 -mt-112.5 -ml-112.5 size-225 rounded-full bg-radial from-accent/10 via-accent/3 via-35% to-transparent to-65%" />
       {RING_SPECS.map((ring, n) => (
         <span
-          key={n}
+          key={ring.size}
           className={cx("zr-onb-turn absolute top-44 left-1/2 rounded-full border border-fg/6 transition-opacity duration-400 data-[hidden]:opacity-0", ring.size)}
           style={{ animationDuration: ring.turn, animationDirection: "reverse" in ring ? "reverse" : undefined }}
           data-hidden={n >= shown || undefined}

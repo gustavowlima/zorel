@@ -353,6 +353,7 @@ function Versions({ memory: m, onRestored }: { memory: Memory; onRestored: () =>
             {shown && (
               <pre className={cx("m-0 overflow-auto rounded-block bg-code text-small", MONO)} data-testid="version-diff">
                 {lineDiff(v.text, m.text).map((l, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no id and repeat; the list is read-only
                   <div key={i} className={cx("flex gap-2 px-2 whitespace-pre-wrap", DIFF_TONE[l.kind])}>
                     <span className={DIFF_NUMBER}>{l.old ?? ""}</span>
                     <span className={DIFF_NUMBER}>{l.new ?? ""}</span>

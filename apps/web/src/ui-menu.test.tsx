@@ -65,6 +65,7 @@ test("inline input: Enter commits, Escape cancels without bubbling, leaving it e
   const commit = vi.fn()
   const cancel = vi.fn()
   const outer = vi.fn()
+  // biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only observes keys bubbling out of the input, to prove Escape does not reach it.
   render(<div onKeyDown={outer}><InlineInput label="Name" value="Old" onCommit={commit} onCancel={cancel} /></div>)
   const input = screen.getByLabelText("Name") as HTMLInputElement
   fireEvent.change(input, { target: { value: "New" } })

@@ -200,6 +200,7 @@ function Results({ found, query, lit, sections, onLit, onOpen }: { found: Found[
           {g.items.map(({ f, ix }) => {
             const line = f.inHint ? snippet(f.hint, f.inHint, HINT_LEAD) : { text: f.hint, range: null }
             return (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the search field owns the keyboard (arrows move the highlight, Enter opens it); the option itself is never focused
               <div key={ix} role="option" aria-selected={ix === lit} tabIndex={-1} className={cx("flex cursor-default flex-col gap-0.5 rounded-item px-3 py-2.5", (ix === lit) && "bg-control")} onMouseMove={() => ix !== lit && onLit(ix)} onClick={() => onOpen(f)}>
                 <div className="font-medium"><Marked text={f.title} range={f.inTitle} /></div>
                 {line.text && <Hint><Marked text={line.text} range={line.range} /></Hint>}

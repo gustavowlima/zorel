@@ -74,11 +74,12 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
   useEffect(() => { if (!draft && saved) setDraft(saved) }, [draft, saved])
   // A save, a restore or another device changed what is saved: a draft that had no edits follows it.
   const lastSaved = useRef(saved)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only when `saved` changes; `draft` is read as of that moment, and re-running on every edit would overwrite it.
   useEffect(() => {
     const before = lastSaved.current
     lastSaved.current = saved
     if (before && saved && draft && !draftChanged(draft, before) && draftChanged(saved, before)) setDraft(saved)
-  }, [saved]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [saved])
   const changed = draft && saved ? draftChanged(draft, saved) : false
   useEffect(() => {
     if (!draft) return
@@ -178,6 +179,7 @@ function Page({ all, id, params, setParams }: { all: Awaited<ReturnType<typeof e
         </div>
       </div>
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-4">
+        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented role="tabs"
           label={t("agent.tabsLabel", { name: agent?.name ?? t("agent.newTitle") })}
           options={tabsShown(isNew).map((id) => ({ id, label: LABELS[id]() }))}

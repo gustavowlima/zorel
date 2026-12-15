@@ -48,7 +48,7 @@ export function FailoverEditor({ primary, targets, onChange, catalog, accepted, 
             </Hint>
           ) : (
             <>
-              <Chips as="ol" className="m-0 list-none p-0">{targets.map((target, i) => <Tag key={i} as="li">{i + 1}. {modelLabel(target.model, catalog.models)}</Tag>)}</Chips>
+              <Chips as="ol" className="m-0 list-none p-0">{keyed.map(({ target, key }, i) => <Tag key={key} as="li">{i + 1}. {modelLabel(target.model, catalog.models)}</Tag>)}</Chips>
               {full && <Hint as="span">{t("failover.max", { max: MAX_BACKUPS })}</Hint>}
             </>
           )

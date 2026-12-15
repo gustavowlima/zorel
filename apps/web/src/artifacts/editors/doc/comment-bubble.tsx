@@ -19,6 +19,7 @@ export function CommentBubble({ editor, onComment }: { editor: Editor; onComment
       options={{ placement: "top", offset: 8, flip: true, shift: { padding: 8 } }}
       shouldShow={({ editor: current, state: pm }) => !current.isEditable && !pm.selection.empty && !("node" in pm.selection)}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the handler only keeps focus in the editor (preventDefault); the toolbar inside is the interactive part. */}
       <div className="zr-popover doc-bubble" onMouseDown={(event) => event.preventDefault()}>
         <Toolbar label={commentLabel()}>
           <ToolButton icon={CommentPlus} label={commentLabel()} shortcut={keys(COMMENT_CHORD)} onPress={onComment} />

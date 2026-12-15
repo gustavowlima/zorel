@@ -127,6 +127,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         </button>
       </div>
       {/* Focusable so a keyboard can scroll it sideways (no focus ring: the app has none by design). */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a pre cannot become a section; the region role names the scroll area. */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets a keyboard scroll the code sideways. */}
       <pre className={cx("m-0 overflow-x-auto px-3 pt-1.5 pb-2.5 text-small leading-small", MONO)} tabIndex={0} role="region" aria-label={t("common.codeRegion")}>{children}</pre>
     </div>
   )
@@ -153,6 +155,8 @@ const components: Components = {
   pre: CodeBlock,
   img: ({ alt }) => <span>{alt}</span>,
   table: ({ children }) => (
+    // biome-ignore lint/a11y/useSemanticElements: the region role names the scrollable table wrapper.
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: focus lets a keyboard scroll the table sideways.
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("common.tableRegion")}>
       <table className="border-collapse">{children}</table>
     </div>
@@ -183,6 +187,7 @@ export function Markdown({ text, bubble = false }: { text: string; bubble?: bool
   return (
     <div className={cx(MD, bubble && BUBBLE)}>
       {closed.map((block, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional chunks of the stream: the closed list only grows and the text can repeat.
         <Block key={i} text={block} defs={defs} />
       ))}
       {open.trim() ? <Block text={open} defs={defs} /> : null}

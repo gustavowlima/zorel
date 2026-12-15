@@ -1,4 +1,4 @@
-import { type ListChanged } from "@zorel/contracts/events"
+import type { ListChanged } from "@zorel/contracts/events"
 import { changes } from "../changes.ts"
 import { SESSION_BYTES, SESSION_ENV, SESSION_HEADER, SESSION_STDIN_ENV } from "@zorel/contracts/session"
 import { Effect, PubSub } from "effect"

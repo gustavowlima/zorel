@@ -134,6 +134,7 @@ function Canvas(props: FlowCanvasProps) {
   const selection = useCallback(({ nodes }: { nodes: FlowNode[] }) => onSelectionChange?.(nodes.map((n) => n.id)), [onSelectionChange])
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form semantics and its own border and sizing; this only names the canvas.
     <div className="zr-flow" style={{ width: "100%", height: "100%" }} role="group" aria-label={label}>
       <ReactFlow
         nodes={stepFlow ? own : props.nodes}

@@ -21,7 +21,7 @@ const ctx = {
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
   const r = await sheets.handle(ctx, name, args)
-  return { text: (r.content?.[0] as { text: string }).text, error: r.isError === true }
+  return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 const version = async () => Number(/version: (\d+)/.exec((await call("zorel_sheet_read", { artifact: "a1" })).text)![1])
 

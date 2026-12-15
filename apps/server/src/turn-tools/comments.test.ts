@@ -42,7 +42,7 @@ const ctx = {
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
   const r = await comments.handle(ctx, name, args)
-  return { text: (r.content?.[0] as { text: string }).text, error: r.isError === true }
+  return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 
 let w!: { store: typeof Store.Service; svc: ReturnType<typeof buildArtifactService>; agent: string; board: string; sheet: string; table: string; sheetRoom: Y.Doc; tableRoom: Y.Doc; doc: string; foreign: string; elementId: string }

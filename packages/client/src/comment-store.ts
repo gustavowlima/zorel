@@ -79,13 +79,16 @@ export function createCommentStore(api: CommentApi, push?: PushThreads, options:
   }
   const publish = (e: Entry) => {
     e.snapshot = derive(e)
-    e.listeners.forEach((notify) => notify())
+    for (const notify of e.listeners) notify()
   }
 
   const fetchNow = async (artifact: string) => {
     const e = entries.get(artifact)
     if (!e) return
-    if (e.fetching) return void (e.again = true)
+    if (e.fetching) {
+      e.again = true
+      return
+    }
     e.fetching = true
     try {
       const threads = await api.list(artifact)
@@ -94,7 +97,10 @@ export function createCommentStore(api: CommentApi, push?: PushThreads, options:
       e.failed = undefined
     } catch (error) {
       e.failed = error instanceof Error ? error.message : String(error)
-      if (e.retry === undefined && e.listeners.size) e.retry = setTimeout(() => ((e.retry = undefined), void fetchNow(artifact)), retryMs)
+      if (e.retry === undefined && e.listeners.size) e.retry = setTimeout(() => {
+        e.retry = undefined
+        void fetchNow(artifact)
+      }, retryMs)
     } finally {
       e.fetching = false
     }
@@ -107,7 +113,10 @@ export function createCommentStore(api: CommentApi, push?: PushThreads, options:
   const schedule = (artifact: string) => {
     const e = entries.get(artifact)
     if (!e || e.timer !== undefined) return
-    e.timer = setTimeout(() => ((e.timer = undefined), void fetchNow(artifact)), coalesceMs)
+    e.timer = setTimeout(() => {
+      e.timer = undefined
+      void fetchNow(artifact)
+    }, coalesceMs)
   }
 
   const changed = (c: ThreadsChanged) => {

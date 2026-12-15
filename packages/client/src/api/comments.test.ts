@@ -62,7 +62,11 @@ test("ThreadsChanged is its own item on the changes stream and the list stream i
   const seen: unknown[] = []
   const lists: unknown[] = []
   let push!: (raw: unknown) => void
-  const transport: Transport = { request: async () => ({}), rpc: async () => [], stream: (_t, _p, on) => ((push = on), () => {}) }
+  const transport: Transport = { request: async () => ({}), rpc: async () => [], stream: (_t, _p, on) => {
+      push = on
+      return () => {}
+    }
+  }
   const engine = createEngine(transport)
   engine.threadChanges((c) => seen.push(c))
   push({ list: "threads", artifact: "a1", thread: "t1", version: 3 })

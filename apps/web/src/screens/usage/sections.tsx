@@ -5,7 +5,7 @@ import { formatAge, formatPercent, t } from "@zorel/i18n"
 import { AgentFace, Button, ProgressMeter, cx } from "@zorel/ui"
 import { ChevronRight } from "@zorel/icons"
 import type { ReactNode } from "react"
-import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, valueOf, type AgentRow } from "./model"
+import { agentColor, agentLabel, agentPosition, agentRows, type Lookup, type Metric, type TopTurn, seriesColor, showMetric, showOrUnpriced, metricValue, type AgentRow } from "./model"
 import { time } from "./format"
 import { company, groupBy, headWindow, LINES, modelName, owner, providerLabel, ranked, share, splitModel, subscriptionsInOrder, windowLabel, windowsOf, tokensOf , type UsageRow } from "./rules"
 
@@ -60,6 +60,7 @@ function AgentLine({ row, lookup, chosen, onPick }: { row: AgentRow; lookup: Loo
     </>
   )
   // A removed agent or replies with none have no page to filter to: the row only reads.
+  // biome-ignore lint/a11y/useAriaPropsSupportedByRole: keeps the same accessible name as the pickable (button) variant of this row.
   if (row.pick === null) return <div className="zr-usage-agent" aria-label={row.label}>{body}</div>
   const id = row.pick
   return (
@@ -133,7 +134,7 @@ function AccountLine({ account, now, narrow, onOpen }: { account: ProviderAccoun
 
 /** By model: the models' shares as one stacked bar, then each model with its harness, value and share. The colours follow the day chart's by model. */
 export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup }) {
-  const groups = ranked(groupBy(rows, (r) => [r.model, modelName(r.model, lookup.models)], (r) => valueOf(metric, r)))
+  const groups = ranked(groupBy(rows, (r) => [r.model, modelName(r.model, lookup.models)], (r) => metricValue(metric, r)))
   const total = groups.reduce((sum, g) => sum + g.value, 0)
   const color = (n: number) => (n < LINES ? seriesColor(n) : "var(--color-border-strong)")
   return (
@@ -158,7 +159,7 @@ export function ByModel({ rows, metric, lookup }: { rows: readonly UsageRow[]; m
 /** By project: each project of the range with a bar against the biggest and its value ("No project" for the loose chats, "Removed" once a project is gone). */
 export function ByProject({ rows, metric, lookup }: { rows: readonly UsageRow[]; metric: Metric; lookup: Lookup }) {
   const groups = ranked(
-    groupBy(rows, (r) => [r.projectId ?? "", owner(r.projectId, lookup.projects.find((p) => p.id === r.projectId)?.name, t("usage.looseChats"), t("usage.removed"))], (r) => valueOf(metric, r))
+    groupBy(rows, (r) => [r.projectId ?? "", owner(r.projectId, lookup.projects.find((p) => p.id === r.projectId)?.name, t("usage.looseChats"), t("usage.removed"))], (r) => metricValue(metric, r))
   )
   const top = Math.max(groups[0]?.value ?? 1, Number.MIN_VALUE)
   return (

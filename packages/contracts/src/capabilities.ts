@@ -222,8 +222,10 @@ export function canonicalPath(target: string): string | undefined {
   } catch {
     return undefined
   }
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(path)) return undefined
+  for (let i = 0; i < path.length; i++) {
+    const c = path.charCodeAt(i)
+    if (c <= 0x1f || c === 0x7f) return undefined
+  }
   path = path.replace(/\/{2,}/g, "/")
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1)
   return path.split("/").some((s) => s === "." || s === "..") ? undefined : path

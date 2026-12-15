@@ -12,7 +12,7 @@ export interface FieldStore {
 export const newFieldStore = (): FieldStore => ({ facts: {}, views: new Set() })
 export const setFacts = (store: FieldStore, facts: ArtifactFacts) => {
   store.facts = facts
-  store.views.forEach((redraw) => redraw())
+  for (const redraw of store.views) redraw()
 }
 
 export const fieldNodeView = (store: FieldStore) => ({ node }: { node: { attrs: Record<string, unknown> } }) => {

@@ -15,7 +15,7 @@ import { buildArtifactService } from "../artifact-service.ts"
 import { singleBackend } from "../blob-store/blob-store.ts"
 import { diskBlobStore } from "../blob-store/disk.ts"
 import type { Principal } from "../service.ts"
-import { CommentRefused, makeCommentService } from "./service.ts"
+import { type CommentRefused, makeCommentService } from "./service.ts"
 
 const root = mkdtempSync(join(tmpdir(), "zorel-comments-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

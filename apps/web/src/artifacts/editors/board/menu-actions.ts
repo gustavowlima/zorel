@@ -1,5 +1,5 @@
 // What each menu id does: one table, built from the same ids the menus list. A new menu row is a menu entry and one line here.
-import { type ElementType, type Point } from "@zorel/board-core"
+import type { ElementType, Point } from "@zorel/board-core"
 import type { BoardController } from "./controller"
 import { defaultBox, newElement } from "./edit-ops"
 import { writeClipboard } from "./export-image"

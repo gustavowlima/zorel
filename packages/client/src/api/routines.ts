@@ -6,7 +6,7 @@ import {
   Chat,
   FlowGraph,
   McpServer,
-  NewRoutine,
+  type NewRoutine,
   Page,
   Preferences,
   Routine,

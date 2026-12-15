@@ -13,7 +13,7 @@ const GLYPH = 14
 const RADIUS = 10
 
 type Glyph = (ctx: Ctx, x: number, y: number, s: number) => void
-const line = (ctx: Ctx, pts: ReadonlyArray<readonly [number, number]>): void => { ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.stroke() }
+const line = (ctx: Ctx, pts: ReadonlyArray<readonly [number, number]>): void => { ctx.beginPath(); for (const [i, [a, b]] of pts.entries()) { if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b) } ctx.stroke() }
 /** Kind glyphs, drawn as outlines in `s` units from (x, y): a page with lines, a grid, boxes joined, a plain card. */
 const GLYPHS: Readonly<Record<string, Glyph>> = {
   document: (c, x, y, s) => { rounded(c, x + s * 0.15, y, s * 0.7, s, s * 0.1); c.stroke(); line(c, [[x + s * 0.3, y + s * 0.35], [x + s * 0.7, y + s * 0.35]]); line(c, [[x + s * 0.3, y + s * 0.6], [x + s * 0.7, y + s * 0.6]]) },

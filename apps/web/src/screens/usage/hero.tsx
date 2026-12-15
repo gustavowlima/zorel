@@ -3,7 +3,7 @@
 import type { Agent } from "@zorel/client"
 import { formatCompact, formatCost, formatDuration, t } from "@zorel/i18n"
 import { Chart, Segmented, cx } from "@zorel/ui"
-import { type Lookup, contextLine, daysChart, showMetric, showOrUnpriced, valueOf, type Metric } from "./model"
+import { type Lookup, contextLine, daysChart, showMetric, showOrUnpriced, metricValue, type Metric } from "./model"
 import { knownCost, tokensOf, type Range , type UsageRow } from "./rules"
 
 interface HeroProps {
@@ -23,7 +23,7 @@ interface HeroProps {
 const rangeName = (range: Range) => (range === "month" ? t("usage.thisMonth") : t("usage.days", { count: Number(range) }))
 
 export function Hero({ rows, since, now, range, metric, split, agent, lookup, narrow, onSplit }: HeroProps) {
-  const total = rows.reduce((sum, r) => sum + valueOf(metric, r), 0)
+  const total = rows.reduce((sum, r) => sum + metricValue(metric, r), 0)
   const turns = rows.reduce((sum, r) => sum + r.turns, 0)
   const tokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
   const duration = rows.reduce((sum, r) => sum + r.durationMs, 0)

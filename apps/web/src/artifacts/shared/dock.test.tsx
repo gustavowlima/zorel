@@ -25,7 +25,7 @@ const sample = (extra?: { custom?: boolean }) => (
     )}
     <Dock.Overflow label="More" rows={[{ type: "row", id: "x", label: "Extra", onPress: press }]} />
     <Dock.Trailing>
-      <button>Ask</button>
+      <button type="button">Ask</button>
     </Dock.Trailing>
   </Dock>
 )

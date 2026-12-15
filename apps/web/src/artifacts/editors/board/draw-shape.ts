@@ -184,6 +184,9 @@ export const drawImage = (e: Env, el: BoardElement): void => {
   ctx.strokeStyle = p.swatch("default").edge
   ctx.lineWidth = stroke(e.zoom, 2, 1.25)
   ctx.stroke()
-  if (el.artifactId && e.images?.failed(el.artifactId)) return brokenMark(e, el)
+  if (el.artifactId && e.images?.failed(el.artifactId)) {
+    brokenMark(e, el)
+    return
+  }
   drawText(e, { ...el, text: el.text || IMAGE_LOADING }, p.muted)
 }

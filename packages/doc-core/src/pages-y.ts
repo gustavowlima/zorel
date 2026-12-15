@@ -46,7 +46,10 @@ export function writePages(doc: Y.Doc, next: readonly PageEntry[], origin?: unkn
     }
     for (const page of next) {
       let entry = map.get(page.id)
-      if (!entry) map.set(page.id, (entry = new Y.Map()))
+      if (!entry) {
+        entry = new Y.Map()
+        map.set(page.id, entry)
+      }
       if (entry.get("title") !== page.title) entry.set("title", page.title)
       if (page.parent !== undefined && entry.get("parent") !== page.parent) entry.set("parent", page.parent)
     }

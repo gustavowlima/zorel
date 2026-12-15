@@ -12,6 +12,7 @@ import { SlotGhost } from "../slot-ghost"
 import "../motion.css"
 
 export const HOUR_PX = 44
+const HOURS = Array.from({ length: 24 }, (_, h) => h)
 /** A routine's block: one short line. */
 const ROUTINE_PX = 22
 /** A meeting's block is its length, but never shorter than this. */
@@ -168,7 +169,7 @@ function DayColumn({
   const bands = quiet ? (quiet[0] < quiet[1] ? [[quiet[0], quiet[1]]] : [[quiet[0], 24 * 60], [0, quiet[1]]]).filter(([s, e]) => e! > s!) : []
   return (
     <div className={cx("relative min-w-0 flex-1 border-l border-border", nowAt !== null && "bg-hover")} style={{ height: DAY_PX }}>
-      {Array.from({ length: 24 }, (_, h) => (
+      {HOURS.map((h) => (
         <i key={h} className="absolute inset-x-0 -mt-px h-px bg-border" style={{ top: h * HOUR_PX }} />
       ))}
       {bands.map(([s, e]) => (

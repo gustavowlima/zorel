@@ -32,6 +32,7 @@ export const cellKey = (record: string, field: string) => `${record}:${field}`
 /** The others' selected cells and the rows agents are writing. */
 export function useRemote(room: LiveRoom | null): RemoteCells {
   const tick = useAwarenessTick(room)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick (awareness change) is the trigger; the body reads the room's states
   return useMemo(() => {
     const cells = new Map<string, Remote>()
     const rows = new Map<string, Remote>()

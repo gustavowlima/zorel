@@ -190,9 +190,13 @@ export function DiffView({ path, patch, onAddToChat }: { path: string; patch: st
     setText("")
   }
   return (
+    // biome-ignore lint/a11y/useSemanticElements: flex rows of a diff cannot become table elements without restyling.
     <div className={cx("py-1 text-small-sm leading-5 select-none bg-code", MONO)} role="table" aria-label={path}>
       {lines.current.map((line, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no id; the list is built once per file.
         <div key={i}>
+          {/* biome-ignore lint/a11y/useSemanticElements: flex rows of a diff cannot become tr without restyling. */}
+          {/* biome-ignore lint/a11y/useFocusableInteractive: rows are picked by pointer; keyboard commenting goes through the line-comment menu. */}
           <div
             role="row"
             className={cx("flex cursor-pointer break-all whitespace-pre-wrap data-[picked]:bg-accent-faint data-[picked]:shadow-[inset_2px_0_var(--color-accent)]", LINE[line.kind])}
@@ -206,6 +210,7 @@ export function DiffView({ path, patch, onAddToChat }: { path: string; patch: st
           </div>
           {pick?.comment !== null && pick && !pick.dragging && Math.max(pick.from, pick.to) === i && (
             <div className="flex flex-col gap-2 border-y border-border bg-surface p-2 select-auto">
+              {/* biome-ignore lint/a11y/noAutofocus: the box appears after the person chose a line to comment on, so it takes focus. */}
               <textarea className="zr-input zr-textarea" autoFocus aria-label={t("diff.comment")} placeholder={t("diff.commentHint")} value={text} onChange={(e) => setText(e.target.value)} />
               <Actions>
                 <Button size="sm" variant="ghost" onPress={() => setPick(null)}>

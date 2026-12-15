@@ -38,6 +38,7 @@ export default function Audit() {
   const { state, reload } = useResource(() => engine.settings.audit({ kind, q: asked, ...bounds, page }), [])
   // Any filter moved: ask again (the resource keeps the old page while it loads).
   const key = `${kind}|${asked}|${bounds.from}|${bounds.to}|${page}`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: key is a deliberate trigger: any filter change asks again
   useEffect(reload, [key, reload])
 
   const filtered = kind !== "all" || asked.trim() !== "" || days !== null

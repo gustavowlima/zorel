@@ -63,6 +63,7 @@ export default function Home() {
   }, [draftParam, setParams])
 
   // Another place or another asked agent: a fresh scope.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `project` is not read; a change of place must reset the scope.
   useEffect(() => {
     setChosen(agentParam)
     setPicked(null)
@@ -108,6 +109,7 @@ export default function Home() {
   })
 
   const memories = useResource(() => engine.chats.memories())
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `place` is derived from `project` (listed), and a fresh array each render would rebuild the menu on every keystroke.
   const sources = useCallback(
     (trigger: Trigger): MenuOption[] => {
       if (trigger === "mention") return people(shell.agents.map((a) => ({ ...a, placed: place === null || place.includes(a.id) })), shell.teams, project, undefined)
@@ -270,6 +272,7 @@ function Section({ title, count, aside, children }: { title: string; count?: num
 
 const Skeleton = ({ rows }: { rows: number }) => (
   <div className="hm-skeleton flex flex-col gap-2 *:block *:h-14 *:rounded-card *:bg-surface" aria-busy="true">
+    {/* biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder rows with no data. */}
     {Array.from({ length: rows }, (_, i) => <span key={i} />)}
   </div>
 )
@@ -390,6 +393,7 @@ function Brief({ shown, today, routines, nextRun, onRetry }: { shown: "loading" 
           const dot = unreadDot(run)
           return (
             <button key={run.id} type="button" className={BRIEF_ROW} onClick={routine ? () => open(run, routine) : undefined} disabled={!routine}>
+              {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only together with role="img" (an unread dot); otherwise the dot is aria-hidden. */}
               <i className={DOT} data-tone={dot || undefined} role={dot ? "img" : undefined} aria-label={dot ? t("notifications.unread") : undefined} aria-hidden={dot ? undefined : true} />
               <span className={BRIEF_TEXT}>
                 {routine && <b className="font-medium text-fg">{routine.name}</b>} {run.summary || t("routines.runs.outcome.something")}

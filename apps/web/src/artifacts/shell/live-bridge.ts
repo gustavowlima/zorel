@@ -3,7 +3,7 @@
 // `engine_socket_open` streams the frames in (binary ones arrive as base64) and `engine_socket_send_binary` sends one up
 // (raw body, the socket id in `x-socket-id`). Frames sent before the socket's id is known wait for it.
 import { type LiveBridge, webLiveBridge } from "@zorel/client"
-import { type Platform } from "../../platform"
+import type { Platform } from "../../platform"
 import { toBytes } from "../../platform/bytes"
 
 type Event = { kind: string; bytes?: unknown; code?: number | null }

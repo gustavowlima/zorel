@@ -77,7 +77,10 @@ export const makeStorage = (d: StorageDeps): Effect.Effect<StorageShape & { read
     }
     build()
     const save = Effect.flatMap(Effect.sync(() => JSON.stringify(state)), (v) => d.store.setPreference(KEY, v))
-    const set = (next: Partial<Persisted>) => Effect.suspend(() => ((state = { ...state, ...next }), save))
+    const set = (next: Partial<Persisted>) => Effect.suspend(() => {
+        state = { ...state, ...next }
+        return save
+      })
     const backends: Backends = { active: () => state.active, of: (s) => (s === "disk" ? d.disk : (s3 ?? unavailable)), configured: (s) => s === "disk" || s3 !== undefined }
 
     // Who did what, never the endpoint's credentials: the audit entry names the action and the backend only.

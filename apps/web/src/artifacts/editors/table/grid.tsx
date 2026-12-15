@@ -90,6 +90,7 @@ export function Grid({ model, rows, grid, remote, comments, query, onClearSearch
     )
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA grid on CSS-grid divs with a sticky header and windowed rows; native table elements cannot carry this layout
     <div
       ref={scroller}
       role="grid"

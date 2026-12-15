@@ -68,17 +68,17 @@ export function parse(source: string, options: ParseOptions = {}): Document {
           // A field token in the source (`{{updatedAt}}`) is a field; one whose first brace is escaped (`\{{updatedAt}}`) is text.
           const raw = slice(node)
           const escapes = raw !== node.value
-          const unescape = (text: string) => (escapes ? text.replace(/\\([!-/:-@[-`{-~])/g, "$1") : text)
+          const unescapeText = (text: string) => (escapes ? text.replace(/\\([!-/:-@[-`{-~])/g, "$1") : text)
           const source = escapes ? raw : node.value
           let last = 0
           for (const hit of source.matchAll(fieldTokens())) {
             const at = hit.index!
-            plain(unescape(source.slice(last, at)))
-            if (hit[1]) plain(unescape(hit[0]).replace(/^\\/, "")) // an escaped literal
+            plain(unescapeText(source.slice(last, at)))
+            if (hit[1]) plain(unescapeText(hit[0]).replace(/^\\/, "")) // an escaped literal
             else out.push({ text: "", marks: noMarks(), verbatim: false, alt: null, field: hit[2] as FieldKind })
             last = at + hit[0].length
           }
-          plain(unescape(source.slice(last)))
+          plain(unescapeText(source.slice(last)))
           break
         }
         case "emphasis":

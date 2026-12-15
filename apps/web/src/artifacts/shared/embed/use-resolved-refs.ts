@@ -36,7 +36,9 @@ export function createRefStore(resolve: ResolveFn, now: { visible: () => boolean
   let updated = new Set<string>()
   let coalesce: ReturnType<typeof setTimeout> | undefined
 
-  const emit = (entry: Entry) => entry.listeners.forEach((_, notify) => notify())
+  const emit = (entry: Entry) => {
+    for (const notify of entry.listeners.keys()) notify()
+  }
 
   const apply = (key: string, answer: ResolvedSnapshot) => {
     const entry = entries.get(key)
@@ -111,7 +113,10 @@ export function createRefStore(resolve: ResolveFn, now: { visible: () => boolean
     subscribe(ref: ArtifactRef, notify: () => void): () => void {
       const key = refKey(ref)
       let entry = entries.get(key)
-      if (!entry) entries.set(key, (entry = { ref, snapshot: LOADING, pending: false, listeners: new Map() }))
+      if (!entry) {
+        entry = { ref, snapshot: LOADING, pending: false, listeners: new Map() }
+        entries.set(key, entry)
+      }
       const idle = entry.listeners.size === 0
       entry.listeners.set(notify, ref.mode)
       if (subscribers++ === 0) {
@@ -159,9 +164,12 @@ export function useResolvedRef(ref: ArtifactRef, store: RefStore = defaultRefSto
   const key = refKey(ref)
   const current = useRef(ref)
   current.current = ref
-  const subscribe = useCallback((notify: () => void) => store.subscribe(current.current, notify), [store, key, ref.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the callback reads the latest ref from `current`; `key` and `ref.mode` are the triggers that make useSyncExternalStore resubscribe.
+  const subscribe = useCallback((notify: () => void) => store.subscribe(current.current, notify), [store, key, ref.mode])
   const snapshot = useSyncExternalStore(subscribe, () => store.peek(current.current))
-  const retry = useCallback(() => store.retry(current.current), [store, key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const refresh = useCallback(() => store.refresh(current.current), [store, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads the latest ref from `current`; `key` makes the action follow the reference it was made for.
+  const retry = useCallback(() => store.retry(current.current), [store, key])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: same as `retry`.
+  const refresh = useCallback(() => store.refresh(current.current), [store, key])
   return useMemo(() => ({ ...snapshot, retry, refresh }), [snapshot, retry, refresh])
 }

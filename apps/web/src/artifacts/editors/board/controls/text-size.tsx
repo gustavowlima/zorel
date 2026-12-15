@@ -30,7 +30,9 @@ function Panel({ host, close }: { host: ControlHost; close: () => void }) {
   }
   return (
     <div className="flex min-w-28 flex-col gap-1.5">
-      <input ref={field} className="box-border h-8 rounded-inset border border-transparent bg-hover px-2.5 text-small tabular-nums text-fg outline-none [font-family:inherit] focus-visible:border-accent" inputMode="numeric" aria-label={m("barFontSize")} spellCheck={false} maxLength={3} autoFocus defaultValue={typeof size === "number" ? size : ""}
+      <input ref={field} className="box-border h-8 rounded-inset border border-transparent bg-hover px-2.5 text-small tabular-nums text-fg outline-none [font-family:inherit] focus-visible:border-accent" inputMode="numeric" aria-label={m("barFontSize")} spellCheck={false} maxLength={3}
+        // biome-ignore lint/a11y/noAutofocus: the size box opens from the user's own action and takes the typing straight away.
+        autoFocus defaultValue={typeof size === "number" ? size : ""}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit() } else if (e.key !== "Escape") e.stopPropagation() }} />
       <MenuList label={m("barFontSize")}>
         {FIT_TYPES.has(host.type) && <MenuRow label={m("opt:fontSize:auto")} lead="check" checked={size === "auto"} onPress={() => { close(); host.set({ fontPx: undefined, fontSize: "auto" }) }} />}

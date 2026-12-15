@@ -12,7 +12,7 @@ export const WHOLE_TARGET = "whole"
 /** "Whole artifact", then each page and its titled sections; a document with one untitled page offers its sections only. */
 export function docTargets(bytes: Uint8Array): TargetOption[] {
   const out: TargetOption[] = [{ id: WHOLE_TARGET, label: m("targetWhole") }]
-  let model
+  let model: ReturnType<typeof decodeDoc>
   try {
     model = decodeDoc(new TextDecoder().decode(bytes))
   } catch {

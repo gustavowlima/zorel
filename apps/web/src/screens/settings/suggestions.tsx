@@ -18,6 +18,7 @@ export default function Suggestions() {
       console.error("suggestions: read", e)
       setFailed(true)
     })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once on mount; read is a new closure every render
   useEffect(() => void read(), [])
 
   // The switch shows the choice at once; the engine's answer puts it right when the write failed.

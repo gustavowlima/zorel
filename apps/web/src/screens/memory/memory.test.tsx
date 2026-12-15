@@ -36,13 +36,13 @@ const engine = vi.hoisted(() => ({
 }))
 vi.mock("../../engine", () => ({ engine }))
 
-const { default: Memory } = await import("./index")
+const { default: MemoryScreen } = await import("./index")
 
 const open = (path = "/memory") =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="memory/*" element={<Memory />} />
+        <Route path="memory/*" element={<MemoryScreen />} />
       </Routes>
     </MemoryRouter>
   )

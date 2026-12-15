@@ -134,6 +134,7 @@ export function Dock({ label, compactBelow = 640, mode = "absolute", place = "ce
 /** The dock's solid card: its parts with a separator between them. Pressing it must not steal the editor's focus (the selection stays), except in a text field. */
 export function DockCard({ label, compact = false, className, children }: { label: string; compact?: boolean; className?: string; children: ReactNode }) {
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the handler only keeps focus in the editor (preventDefault); the toolbar inside is the interactive part.
     <div className={className ? `fdock ${className}` : "fdock"} data-compact={compact ? "" : undefined} onMouseDown={(event) => event.target instanceof HTMLElement && !event.target.closest("input") && event.preventDefault()}>
       <Toolbar label={label}>
         {Children.toArray(children).map((part, i) => (

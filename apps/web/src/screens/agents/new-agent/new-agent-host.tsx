@@ -8,17 +8,17 @@ import { NewAgentDialog, type Place } from "./new-agent-dialog.tsx"
 const PARAM = "newAgent"
 type PlaceRef = { kind: Place["kind"]; id: string }
 
-const valueOf = (place?: PlaceRef | null) => (place ? `${place.kind}:${place.id}` : "1")
+const placeValue = (place?: PlaceRef | null) => (place ? `${place.kind}:${place.id}` : "1")
 
 /** The address that opens the modal on the Agents page (palette, onboarding). */
-export const newAgentHref = (place?: PlaceRef | null) => `/agents?${PARAM}=${encodeURIComponent(valueOf(place))}`
+export const newAgentHref = (place?: PlaceRef | null) => `/agents?${PARAM}=${encodeURIComponent(placeValue(place))}`
 
 /** Opens the modal over the current screen. */
 export function useOpenNewAgent() {
   const [params, setParams] = useSearchParams()
   return (place?: PlaceRef | null) => {
     const next = new URLSearchParams(params)
-    next.set(PARAM, valueOf(place))
+    next.set(PARAM, placeValue(place))
     setParams(next)
   }
 }

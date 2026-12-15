@@ -180,6 +180,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
     const active = openChat === c.id
     const id = `chat-${c.id}`
     return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see.
+      // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
+      // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
       <div
         key={id}
         {...listsNav.row(id)}
@@ -216,12 +219,18 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
 
   const moreRow = (key: string, g: ReturnType<typeof groupOf>, level: number) =>
     g.total > VISIBLE && (
+      // biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see.
+      // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
+      // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
       <div key={`more-${key}`} {...listsNav.row(`more-${key}`)} aria-level={level} className={rowStyles({ kind: "more" })} onClick={() => setShowAll((a) => flip(a, key))}>
         <RowTitle>{g.all ? t("nav.showLess") : t("nav.showMore", { count: g.hidden })}</RowTitle>
       </div>
     )
 
   const section = (key: string, label: string, open: boolean, waiting: number, add: ReactNode) => (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
     <div key={`section-${key}`} {...listsNav.row(`section-${key}`)} aria-level={1} aria-expanded={open} className={cx(rowStyles({ kind: "section" }), FADE)} onClick={() => fold(`section-${key}`, !open)} title={key === LOOSE ? t("nav.chatsHint") : undefined}>
       <RowTitle>{label}</RowTitle>
       {!open && waiting > 0 && <span className={cx(WAITING, "min-w-0")}>{t("nav.waitingIn", { count: waiting })}</span>}
@@ -248,8 +257,12 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
       </div>
 
       <nav aria-label={t("nav.label")}>
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see. */}
       <div aria-label={t("nav.label")} {...placesNav.tree} className="flex w-full flex-col gap-0.5">
         {folded && (
+          // biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
+          // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
           <div {...placesNav.row("search-rail")} aria-level={1} aria-label={t("nav.searchOrGo")} title={t("nav.searchOrGo")} className={rowStyles({ kind: "place" })} onClick={onPalette}>
             <Search size={18} aria-hidden />
           </div>
@@ -260,6 +273,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
           const Icon = p.icon
           const label = t(p.label)
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see.
+            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer.
+            // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see.
             <div
               key={id}
               {...placesNav.row(id)}
@@ -282,6 +298,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
       </nav>
 
       {!folded && (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `tree` spread of useNavTree, which the rule cannot see.
         <div aria-label={t("nav.listsLabel")} {...listsNav.tree} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {section("projects", t("nav.projects"), projectsOpen, projectsWaiting, <IconButton icon={Plus} label={t("nav.newProject")} className={ADD} excludeFromTabOrder onPress={() => setDialog({ kind: "newProject" })} />)}
           {projectsOpen && (
@@ -293,6 +310,9 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
                 const running = countOf(members, "running")
                 return (
                   <div key={p.id}>
+                    {/* biome-ignore lint/a11y/noStaticElementInteractions: the role (treeitem) and tab stop come from the `row()` spread of useNavTree, which the rule cannot see. */}
+                    {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation (Enter, arrows) is handled on the tree container by useNavTree; the click is for the pointer. */}
+                    {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `row()` spread of useNavTree, which the rule cannot see. */}
                     <div
                       {...listsNav.row(id)}
                       {...reorder.dragProps("projects", p.id)}
@@ -308,6 +328,7 @@ export function Sidebar({ onPalette, folded: foldedProp }: { onPalette: () => vo
                       <Chevron open={expanded} />
                       <RowTitle>{p.name}</RowTitle>
                       {waiting > 0 ? (
+                        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a count badge whose label is read as part of the row it sits in.
                         <span className={WAITING} aria-label={t("nav.waitingIn", { count: waiting })}>{waiting}</span>
                       ) : running > 0 ? (
                         <span className="size-3.5 flex-none animate-[zr-spin_0.9s_linear_infinite] rounded-full border-2 border-border-strong border-t-accent motion-reduce:animate-[zr-spin_3s_linear_infinite]" role="img" aria-label={t("nav.runningIn", { count: running })} />

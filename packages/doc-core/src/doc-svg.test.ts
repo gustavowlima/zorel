@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { type DocModel } from "./doc-model"
+import type { DocModel } from "./doc-model"
 import { docTargetBlocks, docToSvg } from "./doc-svg"
 import type { PMNode } from "./prose"
 

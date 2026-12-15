@@ -136,28 +136,28 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     setCards(false)
   }
   const lastOpen = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new `open` request (guarded by `seq`); `send` changing must not reopen the url.
   useEffect(() => {
     if (!open || open.seq === lastOpen.current) return
     lastOpen.current = open.seq
     send({ t: "open", url: open.url })
     setCards(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   const lastFocus = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new `focus` request (guarded by `seq`); a tab list change alone must not move focus.
   useEffect(() => {
     if (!focus || focus.seq === lastFocus.current) return
     lastFocus.current = focus.seq
     setFull(focus.full)
     if (tabs.some((tab) => tab.owner === focus.owner)) openOwner(focus.owner)
     else setWant(focus.owner)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `openOwner` is recreated each render and only reads `tabs`, which is listed.
   useEffect(() => {
     if (want && tabs.some((tab) => tab.owner === want)) {
       openOwner(want)
       setWant(null)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabs, want])
   const leaveFull = () => {
     if (!full) return
@@ -184,7 +184,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
             const who = isYours(owner) ? null : agentOf(owner) === "assistant" ? null : agentOf(owner)
             const look = agentColor?.(who)
             return (
-              <button key={owner} className="pn-browser-card" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
+              <button key={owner} type="button" className="pn-browser-card" onClick={() => openOwner(owner)} aria-label={`${ownerLabel(owner)}: ${title}`}>
                 <span className="pn-browser-card-head">
                   {!isYours(owner) && <AgentFace name={look?.name} color={look?.color} position={look?.position ?? 0} size={20} />}
                   <strong className="pn-truncate pn-grow">{ownerLabel(owner)}</strong>
@@ -224,6 +224,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
     ) : null
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape bubbling up from the controls inside to leave full screen; it is not a control itself.
     <div className={cx("pn-browser", full && "pn-browser-full")} onKeyDown={(e) => e.key === "Escape" && full && !(e.target as HTMLElement).closest(".pn-page") && leaveFull()}>
       <div className="pn-browser-tabs" role="tablist" aria-label={t("browser.title")}>
         {owners.length > 1 && (
@@ -233,7 +234,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
         )}
         {own.map((tab) => (
           <span key={tab.id} className="pn-term-tab" data-selected={tab.active || undefined}>
-            <button role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
+            <button type="button" role="tab" aria-selected={tab.active} onClick={() => send({ t: "tab", id: tab.id })}>
               <span className="pn-truncate">{tab.title || tab.url || t("browser.newTab")}</span>
             </button>
             <IconButton icon={Close} label={t("browser.closeTab")} onPress={() => send({ t: "close", id: tab.id })} />
@@ -271,6 +272,7 @@ export function BrowserPanel({ chatId, agentName, agentColor, open, focus, onFul
           <div
             ref={page}
             className="pn-page"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: role="application" makes the page a focus target that forwards keys, clicks and wheel to the remote browser.
             tabIndex={0}
             role="application"
             aria-label={t("browser.page", { title: activeTab?.title ?? "" })}

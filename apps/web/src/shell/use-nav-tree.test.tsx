@@ -22,8 +22,10 @@ function Tree({ onReorder, onMenu }: { onReorder?: (id: string, down: boolean) =
   ]
   const nav = useNavTree({ items, current: "plan", onFold: (_, o) => setOpen(o), onReorder, onMenu })
   return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (tree) comes from the `nav.tree` spread, which the rule cannot see.
     <div {...nav.tree} aria-label="lists">
       {items.map((i) => (
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role (treeitem) comes from the `nav.row` spread, which the rule cannot see.
         <div key={i.id} {...nav.row(i.id)} aria-expanded={i.folder?.open}>
           {i.label}
         </div>

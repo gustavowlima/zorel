@@ -32,7 +32,7 @@ const select = async (editor: Editor, from: number, to: number) => {
 beforeEach(() => setLocale("en"))
 afterEach(() => {
   cleanup()
-  made.splice(0).forEach((e) => e.destroy())
+  for (const e of made.splice(0)) e.destroy()
   localStorage.clear()
 })
 

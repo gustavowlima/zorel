@@ -157,7 +157,8 @@ export function DocEditor(props: EditorProps) {
   editorRef.current = editor
   // The fields follow the artifact: new facts (a save moved updatedAt) redraw them; "today" is re-read every minute and on focus.
   const facts = props.facts
-  useEffect(() => setFacts(fields.current, facts ?? {}), [facts?.creator, facts?.lastEditor, facts?.createdAt, facts?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: depends on the four fact fields, not the `facts` object, which is new on every render.
+  useEffect(() => setFacts(fields.current, facts ?? {}), [facts?.creator, facts?.lastEditor, facts?.createdAt, facts?.updatedAt])
   useEffect(() => {
     const refresh = () => setFacts(fields.current, propsRef.current.facts ?? {})
     const timer = setInterval(refresh, 60_000)
@@ -180,7 +181,10 @@ export function DocEditor(props: EditorProps) {
   useDocComments(editor, comments, pages)
   const pendingBlock = useRef<Arrival | null>(null)
   goRef.current = (ref) => {
-    if (ref.artifact !== artifact.id) return void (window.location.hash = `#/artifacts/${ref.artifact}`)
+    if (ref.artifact !== artifact.id) {
+      window.location.hash = `#/artifacts/${ref.artifact}`
+      return
+    }
     const page = ref.page ?? pagesRef.current.pages[0]?.id
     if (page && page !== pagesRef.current.active?.id) {
       pendingBlock.current = ref.block ? { block: ref.block } : null
@@ -188,6 +192,7 @@ export function DocEditor(props: EditorProps) {
     } else if (ref.block && editor) revealHeading(editor, ref.block)
   }
   // After a page switch the editor is new: go to the block the link named, and re-check the links against the pages that exist.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `pages.pages` is a trigger, not read inside: the links are re-checked when the set of pages changes.
   useEffect(() => {
     if (!editor) return
     editor.view.dispatch(editor.state.tr.setMeta(RECHECK, true))
@@ -200,6 +205,7 @@ export function DocEditor(props: EditorProps) {
   // Arrival from a deep link (`?page=&block=&section=`): open the page, then scroll once per distinct focus.
   const arrived = useRef("")
   const focusKey = JSON.stringify(props.focus ?? null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `focusKey` is the serialised `props.focus`, so the effect runs once per distinct focus, not on every new object.
   useEffect(() => {
     const to = props.focus ? arrivalOf(props.focus) : null
     if (!editor || !to || arrived.current === focusKey || pages.pages.length === 0) return
@@ -211,7 +217,7 @@ export function DocEditor(props: EditorProps) {
       const timer = setTimeout(() => reveal(editor, to), 80)
       return () => clearTimeout(timer)
     }
-  }, [editor, focusKey, pages.pages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editor, focusKey, pages.pages])
   const nav: PagesNavProps | null = room
     ? { pages, actions, canEdit: editable, headings, activeHeading, onGo: (page, block) => goRef.current({ artifact: artifact.id, page, block }) }
     : null
@@ -275,6 +281,7 @@ export function DocEditor(props: EditorProps) {
             <PanelForms editor={editor} panel={panel} onPanel={setPanel} />
           </div>
         )}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the context menu is a pointer shortcut; the same block actions are in the dock and the slash menu. */}
         <div className="flex-1" onContextMenu={openMenu}>
           <DataTableContext.Provider value={{ docId: artifact.id, editable }}>
             <EditorContent editor={editor} />

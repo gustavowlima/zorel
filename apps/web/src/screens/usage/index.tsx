@@ -35,6 +35,7 @@ export default function Usage() {
 
   // The most expensive replies follow the range: read again when it changes.
   const first = useRef(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `range` is not read here (loadUsage reads it through a ref); a new range is what triggers the reload.
   useEffect(() => {
     if (first.current) first.current = false
     else reload()

@@ -111,6 +111,7 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
   }, [startDraft])
 
   // A new artifact starts clean.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` is the trigger, not read inside: the reset must run when the artifact changes.
   useEffect(() => {
     setActive(null)
     setDraft(null)
@@ -134,6 +135,7 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
     [id, access]
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `moved` is not read inside; bumping it (refresh) deliberately hands consumers a new host so they re-render.
   const host = useMemo<CommentsHost>(
     () => ({
       artifact: { id, kind, access },
@@ -153,7 +155,10 @@ export function CommentsProvider({ artifact, children, store: given }: Props) {
       draft,
       startDraft,
       cancelDraft: () => setDraft(null),
-      register: (next) => void (editor.current = frozenNow.current ? null : next), // nothing to anchor on while an old version shows
+      // Nothing to anchor on while an old version shows.
+      register: (next) => {
+        editor.current = frozenNow.current ? null : next
+      },
       editor: () => editor.current,
       orphans,
       isOrphan: (thread) => thread.orphaned || gone.has(thread.id),

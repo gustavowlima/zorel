@@ -12,7 +12,9 @@ const fresh = () => {
   dirs.push(d)
   return d
 }
-afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+})
 
 blobStoreContract("disk", () => diskBlobStore(fresh()))
 

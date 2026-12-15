@@ -6,7 +6,7 @@ import { Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { personOf } from "../person.ts"
 import type { Principal } from "../service.ts"
-import { type CommentRefused, type CommentServiceShape } from "./service.ts"
+import type { CommentRefused, CommentServiceShape } from "./service.ts"
 
 const STATUS: Readonly<Record<CommentError, number>> = {
   bad_request: 400, not_found: 404, view_only: 403, forbidden: 403, anchor_invalid: 400, anchor_unsupported: 400, body_invalid: 400, mention_no_access: 400, rate_limited: 429

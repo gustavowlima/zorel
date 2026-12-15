@@ -31,7 +31,7 @@ export function treeOf(files: readonly WorkspaceFile[]): Node[] {
   }
   const sort = (level: Node[]) => {
     level.sort((a, b) => Number(b.children !== null) - Number(a.children !== null) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    level.forEach((node) => node.children && sort(node.children))
+    for (const node of level) if (node.children) sort(node.children)
   }
   for (const file of files) insert(top, file.path.split("/").filter((part) => part !== ""), "", file.status)
   sort(top)

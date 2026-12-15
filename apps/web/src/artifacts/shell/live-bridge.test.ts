@@ -5,9 +5,14 @@ const make = () => {
   let emit: (e: unknown) => void = () => {}
   const call = vi.fn(async () => undefined)
   let resolveId: (id: number) => void = () => {}
-  const id = new Promise<number>((resolve) => (resolveId = resolve))
+  const id = new Promise<number>((resolve) => {
+    resolveId = resolve
+  })
   const mute = vi.fn()
-  const openChannel = vi.fn((_c: string, _a: unknown, on: (e: unknown) => void) => ((emit = on), { id, mute }))
+  const openChannel = vi.fn((_c: string, _a: unknown, on: (e: unknown) => void) => {
+    emit = on
+    return { id, mute }
+  })
   return { bridge: tauriLiveBridge({ call: call as never, openChannel: openChannel as never }), call, openChannel, emit: (e: unknown) => emit(e), resolveId, mute }
 }
 

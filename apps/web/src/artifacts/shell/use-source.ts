@@ -12,18 +12,19 @@ export const viewerName = (a: Pick<ArtifactMeta, "title" | "kind">) => (kindOfFi
 
 /** `fill`: rewrites a text version before it is shown (a document's live fields resolved against that version). */
 export function useSource(a: ArtifactMeta, version: number, fill?: (text: string) => string): ViewerSource {
+  const { id, title, kind } = a
   return useMemo(() => {
-    const name = viewerName(a)
+    const name = viewerName({ title, kind })
     return {
-      key: `${a.id}:${version}`,
+      key: `${id}:${version}`,
       name,
       mime: kindOfFile(name).rule.mime,
-      bytes: () => artifactBytes(a.id, version),
-      sheet: () => engine.artifacts.sheet(a.id, version),
+      bytes: () => artifactBytes(id, version),
+      sheet: () => engine.artifacts.sheet(id, version),
       text: async () => {
-        const text = new TextDecoder().decode(await artifactBytes(a.id, version))
+        const text = new TextDecoder().decode(await artifactBytes(id, version))
         return fill ? fill(text) : text
       }
     }
-  }, [a.id, a.title, a.kind, version, fill])
+  }, [id, title, kind, version, fill])
 }

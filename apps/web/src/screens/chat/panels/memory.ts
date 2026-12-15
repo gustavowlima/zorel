@@ -64,7 +64,7 @@ export function restore(saved: readonly TabLayout[], alive: readonly string[]): 
   const tabs: TabLayout[] = []
   for (const tab of saved) {
     const sessions = tab.sessions.filter((id) => alive.includes(id) && !placed.has(id))
-    sessions.forEach((id) => placed.add(id))
+    for (const id of sessions) placed.add(id)
     if (sessions.length > 0) tabs.push({ split: tab.split, sessions })
   }
   for (const id of alive) if (!placed.has(id)) tabs.push({ split: "row", sessions: [id] })
@@ -85,13 +85,13 @@ const snapshot = () => (current ??= read())
 export function updateMemory(change: (w: Workspace) => Workspace) {
   current = change(snapshot())
   write(KEY, JSON.stringify(current))
-  listeners.forEach((listener) => listener())
+  for (const listener of listeners) listener()
 }
 
 /** Test seam: forget what was read so the next read goes to storage again. */
 export const resetMemory = () => {
   current = undefined
-  listeners.forEach((listener) => listener())
+  for (const listener of listeners) listener()
 }
 
 export function useMemory(): Workspace {

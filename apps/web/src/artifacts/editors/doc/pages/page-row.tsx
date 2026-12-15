@@ -59,17 +59,18 @@ export function PageRow({
 }: Props) {
   return (
     <li role="none">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: drag and context-menu handlers are pointer shortcuts; the row's own buttons and the page actions are the keyboard path. */}
       <div
         data-part="page-row"
         className={cx(ROW, dropMark && DROP[dropMark])}
         data-active={active || undefined}
         data-drop={dropMark ?? undefined}
         draggable={canEdit && !renaming}
-        onDragStart={(event) => (
-          event.dataTransfer.setData("text/plain", page.id),
-          (event.dataTransfer.effectAllowed = "move"),
+        onDragStart={(event) => {
+          event.dataTransfer.setData("text/plain", page.id)
+          event.dataTransfer.effectAllowed = "move"
           onDragStart()
-        )}
+        }}
         onDragOver={(event) => {
           event.preventDefault();
           const box = event.currentTarget.getBoundingClientRect();

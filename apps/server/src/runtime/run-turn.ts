@@ -111,7 +111,9 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
             Effect.repeat(
               // A card of this turn still open (a native approval, or a Zorel tool's question/approval) is not a stall.
               Effect.suspend(() => (approvalsWaiting === 0 && Date.now() - lastActivity > STALL_MS
-                ? Effect.flatMap(store.openApprovals(chatId), (open) => (open.some((a) => a.turnId === row.id) ? Effect.sync(() => void (lastActivity = Date.now())) : Deferred.succeed(stalled, undefined)))
+                ? Effect.flatMap(store.openApprovals(chatId), (open) => (open.some((a) => a.turnId === row.id) ? Effect.sync(() => {
+                lastActivity = Date.now()
+              }) : Deferred.succeed(stalled, undefined)))
                 : Effect.void)),
               Schedule.spaced("15 seconds")
             )

@@ -2,7 +2,7 @@
 // `Session` that follows the pointer until it is released. Tools only talk to the controller.
 import { type ElementType, isLocked, type Point } from "@zorel/board-core"
 import { connectorOf, dragEnd, endAt, endsApart, startGrab } from "./connector-drag"
-import { type BoardController, type Tool } from "./controller"
+import type { BoardController, Tool } from "./controller"
 import { boxOf, defaultBox, moveElements, newElement, rectOf, reparent, resizeElement, strokeOf } from "./edit-ops"
 import { handleAt, resize } from "./handles"
 import { draggedHandle, snapMoved, snapResized } from "./snap-session"

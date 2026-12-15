@@ -25,7 +25,10 @@ export const applyMotion = (on = motionOn()) => { if (on) delete document.docume
 /** Endless motion (orbits, pulses, shimmers) rests while the window is in the background: html[data-away] pauses it. */
 export function pauseWhenAway(): () => void {
   const root = document.documentElement
-  const set = () => (document.hidden || !document.hasFocus() ? (root.dataset.away = "") : delete root.dataset.away)
+  const set = () => {
+    if (document.hidden || !document.hasFocus()) root.dataset.away = ""
+    else delete root.dataset.away
+  }
   const events = ["focus", "blur"] as const
   for (const e of events) window.addEventListener(e, set)
   document.addEventListener("visibilitychange", set)

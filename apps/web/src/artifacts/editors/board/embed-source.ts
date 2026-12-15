@@ -49,7 +49,8 @@ export class EmbedStore implements EmbedSource {
     const wanted = new Map(refs.map((r) => [watchKey(r), r]))
     for (const [key, stop] of this.watched) if (!wanted.has(key)) { stop(); this.watched.delete(key) }
     if (!wanted.size) return
-    const store = (this.store ??= this.stores())
+    this.store ??= this.stores()
+    const store = this.store
     for (const [key, ref] of wanted) if (!this.watched.has(key)) this.watched.set(key, store.subscribe(ref, () => this.onChange()))
   }
 
@@ -86,7 +87,8 @@ export class EmbedStore implements EmbedSource {
     const resolved = this.snapshot(ref).resolved
     const url = resolved?.preview?.url
     if (url) { const key = `${url}|${resolved?.etag ?? ""}`; this.images.delete(key); this.bad.delete(key); this.loading.delete(key) }
-    ;(this.store ??= this.stores()).refresh(ref)
+    this.store ??= this.stores()
+    this.store.refresh(ref)
     this.onChange()
   }
 

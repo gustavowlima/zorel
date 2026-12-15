@@ -115,7 +115,8 @@ function About({ project, onSaved }: { project: Project; onSaved: () => void }) 
     setError(null)
   }
   // The fields hold this project's data: another project, or one saved elsewhere, fills them again.
-  useEffect(reset, [project.id, project.name, project.path, project.brief]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset is a new closure every render; the listed project fields are the real triggers
+  useEffect(reset, [project.id, project.name, project.path, project.brief])
   const dirty = name.trim() !== project.name || path.trim() !== (project.path ?? "") || brief !== project.brief
 
   const save = async () => {

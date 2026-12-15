@@ -39,6 +39,7 @@ export function useDocComments(editor: Editor | null, host: CommentsHost | null,
   const active = host?.active ?? null
 
   // The threads or the active one changed: redraw the marks.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `all`, `active` and `host?.frozen` are triggers, not read inside: the marks are redrawn when any of them changes.
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(REFRESH, true))
   }, [editor, all, active, host?.frozen])
@@ -70,6 +71,7 @@ export function useDocComments(editor: Editor | null, host: CommentsHost | null,
     }
   }, [editor])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `host` is a new object on every render; only its stable `register` callback and the handle should re-run the registration.
   useEffect(() => {
     if (!host || !handle) return
     host.register(handle)
@@ -84,5 +86,5 @@ export function useDocComments(editor: Editor | null, host: CommentsHost | null,
       clearTimeout(timer)
       if (host.editor() === handle) host.register(null)
     }
-  }, [host?.register, handle]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [host?.register, handle])
 }

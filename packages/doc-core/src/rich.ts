@@ -69,7 +69,7 @@ export const spanOpen = (font: Font): string =>
 /** An image address a document may carry: https, or a relative path (an artifact's bytes). No other scheme, no `//host`. */
 export function safeImageUrl(url: string): boolean {
   const text = url.trim()
-  if (text === "" || /[\s\u0000-\u001f]/.test(text) || text.startsWith("//") || text.startsWith("\\")) return false
+  if (text === "" || /\s/.test(text) || [...text].some((ch) => ch.charCodeAt(0) <= 0x1f) || text.startsWith("//") || text.startsWith("\\")) return false
   return /^https:\/\//i.test(text) || !/^[a-z][a-z0-9+.-]*:/i.test(text)
 }
 

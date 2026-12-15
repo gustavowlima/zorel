@@ -39,6 +39,7 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
   const callbacks = useRef({ onAttached, onEnded, onKill })
   callbacks.current = { onAttached, onEnded, onKill }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a pane's shell is chosen once, when it is made; `chatId` and `attach` changing must not reconnect it.
   useEffect(() => {
     const node = host.current
     if (!node) return
@@ -107,7 +108,6 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
       terminal.dispose()
       term.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a pane's shell is chosen once, when it is made
   }, [])
 
   useEffect(() => {
@@ -115,7 +115,9 @@ export function ShellPane({ chatId, attach, active, onAttached, onEnded, onAddTo
   }, [active])
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only tells the pane it was pressed so the tab can take focus; the terminal inside is the real control.
     <div className="relative min-h-0 flex-1 pt-1 pl-2" onMouseDown={onFocus}>
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the host of the terminal canvas; the label names it for tools that read it. */}
       <div ref={host} className="h-full w-full" aria-label={t("workspace.terminal")} />
       {ended && <p className="absolute bottom-2 left-3 m-0 text-small text-fg-muted">{t("workspace.shellEnded")}</p>}
       {selection && onAddToChat && (

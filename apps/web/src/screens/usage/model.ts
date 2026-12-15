@@ -31,7 +31,7 @@ export interface Lookup {
 }
 
 /** The metric of a reply: its known cost (an unknown price counts as nothing in a sum), or its tokens. */
-export const valueOf = (metric: Metric, row: UsageRow): number => (metric === "cost" ? (row.cost ?? 0) : tokensOf(row))
+export const metricValue = (metric: Metric, row: UsageRow): number => (metric === "cost" ? (row.cost ?? 0) : tokensOf(row))
 
 export const showMetric = (metric: Metric, value: number): string => (metric === "cost" ? formatCost(value) : formatCompact(value))
 
@@ -63,7 +63,7 @@ function stackKey(row: UsageRow, byModel: boolean, lookup: Lookup): [string, str
 
 /** The day chart's lines: (key, name, colour) of the biggest few by the metric. By agent, each in its hue; by model, the series colours in rank order. */
 export function stacks(rows: readonly UsageRow[], byModel: boolean, metric: Metric, lookup: Lookup): Array<{ key: string; name: string; color: string }> {
-  const groups = ranked(groupBy(rows, (r) => stackKey(r, byModel, lookup), (r) => valueOf(metric, r)))
+  const groups = ranked(groupBy(rows, (r) => stackKey(r, byModel, lookup), (r) => metricValue(metric, r)))
   return groups.slice(0, LINES).map((g, n) => ({ key: g.key, name: g.label, color: byModel ? seriesColor(n) : agentColor(lookup.agents, g.key === "" ? null : g.key) }))
 }
 
@@ -86,8 +86,8 @@ export function daysChart(rows: readonly UsageRow[], since: number, now: number,
     const i = Math.round((row.day - first) / DAY)
     if (i < 0 || i >= days) continue
     const at = lines.findIndex((l) => l.key === stackKey(row, byModel, lookup)[0])
-    if (at >= 0) series[at]!.values[i]! += valueOf(metric, row)
-    else others[i]! += valueOf(metric, row)
+    if (at >= 0) series[at]!.values[i]! += metricValue(metric, row)
+    else others[i]! += metricValue(metric, row)
   }
   if (others.some((v) => v > 0)) series.push({ name: t("usage.others"), color: "var(--color-border-strong)", values: others })
   const peak = Math.max(0, ...series.flatMap((s) => s.values))
@@ -115,7 +115,7 @@ export interface AgentRow {
 
 /** The agents of the range, biggest first, each with its month pace against its monthly token limit (an agent without one shows its share of the range). */
 export function agentRows(rows: readonly UsageRow[], all: readonly UsageRow[], metric: Metric, now: number, lookup: Lookup): AgentRow[] {
-  const groups = ranked(groupBy(rows, (r) => stackKey(r, false, lookup), (r) => valueOf(metric, r)))
+  const groups = ranked(groupBy(rows, (r) => stackKey(r, false, lookup), (r) => metricValue(metric, r)))
   const rangeTokens = rows.reduce((sum, r) => sum + tokensOf(r), 0)
   const { start: month } = monthOf(now)
   return groups.map((g) => {
@@ -147,7 +147,7 @@ export function contextLine(rows: readonly UsageRow[], metric: Metric, total: nu
   const providers = new Map<string, number>()
   for (const r of rows) {
     const provider = splitModel(r.model)[0]
-    providers.set(provider, (providers.get(provider) ?? 0) + valueOf(metric, r))
+    providers.set(provider, (providers.get(provider) ?? 0) + metricValue(metric, r))
   }
   const sorted = [...providers].sort((a, b) => b[1] - a[1])
   let line = sorted.length === 1 ? t("usage.allFrom", { provider: providerLabel(sorted[0]![0]) }) : sorted.map(([p, v]) => `${providerLabel(p)} ${formatPercent(share(v, total))}`).join(" · ")

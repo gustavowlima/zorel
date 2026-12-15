@@ -17,7 +17,10 @@ const setup = (content = "<p></p>", facts = {}, editable = true) => {
   selected = 0
   const editor = new Editor({
     element: document.createElement("div"),
-    extensions: [...createExtensions(() => "done", { rich: true }), SlashCommand.configure({ panel, facts: () => facts, view: (onActive) => ((hover = onActive), { update: (p, at) => ((shown = p), (selected = at)) }) })],
+    extensions: [...createExtensions(() => "done", { rich: true }), SlashCommand.configure({ panel, facts: () => facts, view: (onActive) => {
+        hover = onActive
+        return { update: (p, at) => { shown = p; selected = at } }
+      } })],
     content,
     editable
   })
@@ -32,7 +35,10 @@ const type = async (editor: Editor, text: string) => (editor.commands.insertCont
 const labels = () => shown?.items.map((i) => i.id)
 
 beforeEach(() => setLocale("en"))
-afterEach(() => (made.splice(0).forEach((e) => e.destroy()), panel.mockClear()))
+afterEach(() => {
+  for (const e of made.splice(0)) e.destroy()
+  panel.mockClear()
+})
 
 test("a slash at the start of a block opens the menu and the query filters it", async () => {
   const editor = setup()
@@ -169,7 +175,7 @@ test("Data table sits beside the simple Table: both answer 'tabela', and picking
   shown = null
   const editor = new Editor({
     element: document.createElement("div"),
-    extensions: [...createExtensions(() => "done", { rich: true }), SlashCommand.configure({ panel, facts: () => ({}), dataTable, view: () => ({ update: (p, at) => ((shown = p), (selected = at)) }) })],
+    extensions: [...createExtensions(() => "done", { rich: true }), SlashCommand.configure({ panel, facts: () => ({}), dataTable, view: () => ({ update: (p, at) => { shown = p; selected = at } }) })],
     content: "<p></p>"
   })
   made.push(editor)

@@ -11,7 +11,8 @@ export function FormulaBar({ sheet }: { sheet: Sheet }) {
   const value = editing ? editing.draft : model.raw(tab, sel.focus.r, sel.focus.c)
   return (
     <div className="flex items-center gap-2 p-2">
-      <span className={cx("inline-flex h-(--control-h-sm) min-w-18 flex-none items-center justify-center bg-field px-2 text-small tabular-nums text-fg-secondary", CORNER)} aria-label={m("cellAddress")}>
+      {/* biome-ignore lint/a11y/useSemanticElements: a one-line label for the address; a <fieldset> would add a frame and legend */}
+      <span className={cx("inline-flex h-(--control-h-sm) min-w-18 flex-none items-center justify-center bg-field px-2 text-small tabular-nums text-fg-secondary", CORNER)} role="group" aria-label={m("cellAddress")}>
         {A1(sel.focus)}
       </span>
       <input

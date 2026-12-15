@@ -14,8 +14,10 @@ export function usePublishPresence(room: LiveRoom | null, where: Where | null) {
     const { cursor: _cursor, selection: _selection, ...rest } = mine
     room.awareness.setLocal({ ...rest, ...next })
   }
-  useEffect(() => write(where), [room, key]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => write(null), [room]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `write` and `where` are new objects every render; `key` (the serialised `where`) and `room` are the real triggers.
+  useEffect(() => write(where), [room, key])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `write` is a fresh closure each render; the cleanup must run only when the room changes or the editor closes.
+  useEffect(() => () => write(null), [room])
 }
 
 /** A counter that changes whenever the room's awareness does (a dependency for what is derived from it). */

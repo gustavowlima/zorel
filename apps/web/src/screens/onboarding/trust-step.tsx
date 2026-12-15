@@ -39,6 +39,7 @@ export function TrustStep({ template, level, onLevel }: { template: Template | n
             const chosen = option === level
             const title = t(`firstRun.trustPick.${option}.title`)
             return (
+              // biome-ignore lint/a11y/useSemanticElements: a custom radio card (a button with its own layout inside a radiogroup); a native radio input cannot hold this content.
               <button key={option} type="button" role="radio" aria-checked={chosen} tabIndex={chosen ? 0 : -1} className={OPTION} onClick={() => onLevel(option)}>
                 <span className="mt-0.5 size-4.5 flex-none rounded-full border-2 border-fg-muted group-aria-checked:border-6 group-aria-checked:border-accent group-aria-checked:bg-on-accent" aria-hidden />
                 <span>

@@ -4,7 +4,9 @@ import { afterEach, expect, test } from "vitest"
 import { nameOf, PALETTE_ROWS, usedColors } from "./colors"
 
 const made: Editor[] = []
-afterEach(() => made.splice(0).forEach((e) => e.destroy()))
+afterEach(() => {
+  for (const e of made.splice(0)) e.destroy()
+})
 const make = (content: object) => {
   const editor = new Editor({ element: document.createElement("div"), extensions: createExtensions(() => "done", { rich: true }), content })
   made.push(editor)

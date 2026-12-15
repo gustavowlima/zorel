@@ -61,7 +61,7 @@ test("the diff shows the board and its counts; the first version says so", () =>
 
 const withClipboard = (data: { text?: string; files?: File[] }) => {
   const set: Record<string, string> = {}
-  const clipboardData = { files: data.files ?? [], getData: (t: string) => (t === "text/plain" ? (data.text ?? "") : ""), setData: (t: string, v: string) => void (set[t] = v) }
+  const clipboardData = { files: data.files ?? [], getData: (t: string) => (t === "text/plain" ? (data.text ?? "") : ""), setData: (t: string, v: string) => { set[t] = v } }
   return { clipboardData, set }
 }
 const fire = (el: Element, type: "copy" | "cut" | "paste", data: ReturnType<typeof withClipboard>) => {

@@ -222,6 +222,7 @@ export default function Onboarding() {
 
   const at = STEPS.indexOf(step)
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a focus-scoped key handler for the step shortcuts (Enter, Escape); the controls inside are what the person operates.
     <div className={ONB} data-onboarding ref={root} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--zr-onb-dir": dir } as React.CSSProperties}>
       <OrbitBackdrop step={step} />
       <Island at={at} />

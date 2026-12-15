@@ -40,7 +40,7 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
   }
   const counter = query === "" ? "" : total === 0 ? m("none") : m("count", { at: at + 1, total })
   return (
-    <div className="flex w-[min(--spacing(105),calc(100%_-_--spacing(8)))] flex-none flex-col gap-1 rounded-menu border border-border-strong bg-float p-1 shadow-float" role="search" aria-label={m("find")}>
+    <search className="flex w-[min(--spacing(105),calc(100%_-_--spacing(8)))] flex-none flex-col gap-1 rounded-menu border border-border-strong bg-float p-1 shadow-float" aria-label={m("find")}>
       <div className={ROW}>
         {replace && <IconButton icon={replacing ? ChevronUp : ChevronDown} label={m("replaceToggle")} onPress={() => setReplacing(!replacing)} />}
         <SearchField
@@ -67,7 +67,7 @@ export function FindBar({ query, onQuery, matchCase, onMatchCase, total, at, onS
           <Button size="sm" className={ACTION} isDisabled={total === 0} onPress={() => replace.onAll(text)}>{m("replaceAll")}</Button>
         </div>
       )}
-    </div>
+    </search>
   )
 }
 

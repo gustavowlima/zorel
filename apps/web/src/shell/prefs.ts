@@ -25,7 +25,7 @@ const listeners = new Set<() => void>()
 export function updatePrefs(change: (prefs: Prefs) => Partial<Prefs>) {
   current = { ...current, ...change(current) }
   write(KEY, JSON.stringify(current))
-  listeners.forEach((l) => l())
+  for (const l of listeners) l()
 }
 
 export const getPrefs = () => current
@@ -33,7 +33,7 @@ export const getPrefs = () => current
 /** Tests start from the defaults (or from a saved copy, read again). */
 export function resetPrefs() {
   current = read()
-  listeners.forEach((l) => l())
+  for (const l of listeners) l()
 }
 
 export function usePrefs(): Prefs {

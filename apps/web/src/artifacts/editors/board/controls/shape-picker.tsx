@@ -18,6 +18,7 @@ export function ShapePicker({ host }: { host: ControlHost }) {
   const toggle = () => (open ? close() : setOpen(true))
   return (
     <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the click only widens the hit area to the arrow; the button inside is the keyboard path. */}
       <span ref={anchor} className="brd-shapes-anchor" onClick={toggle}>
         <ToolButton label={m("barMoreShapes")} icon={shapeIcon(current)} pressed={open} onPress={toggle} />
         <ChevronDown size={12} aria-hidden className="brd-shapes-chev" />

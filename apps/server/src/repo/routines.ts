@@ -1,4 +1,4 @@
-import { type FlowGraph, type RoutineWatch } from "@zorel/contracts"
+import type { FlowGraph, RoutineWatch } from "@zorel/contracts"
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { routineRuns, routineRunSteps, routineVersions, routines, messages } from "../schema.ts"

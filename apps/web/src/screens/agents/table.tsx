@@ -16,6 +16,8 @@ const HIDE = { m: "@max-[1000px]:hidden", s: "@max-[720px]:hidden" } as const
 
 const ROW = "grid grid-cols-(--cols) items-center gap-x-4 border-t border-border px-4 min-h-(--row-h) [content-visibility:auto] transition-colors duration-(--dur-fast) first:border-t-0 hover:bg-hover"
 
+// biome-ignore-start lint/a11y/useSemanticElements: a CSS-grid table shared by every list (columns come from a custom property and cells hide at narrow widths); native table elements would not take that layout.
+// biome-ignore-start lint/a11y/useFocusableInteractive: rows and headers are static; the controls inside the cells are what take focus.
 export function Table({ columns, label, children }: { columns: keyof typeof COLUMNS; label: string; children: React.ReactNode }) {
   return <div role="table" aria-label={label} className={cx("overflow-hidden rounded-card border border-border bg-surface", COLUMNS[columns])}>{children}</div>
 }
@@ -37,6 +39,9 @@ function Col({ hide, end, className, ...props }: Omit<ComponentProps<"span">, "r
 function Cell({ hide, end, className, ...props }: CellProps) {
   return <div role="cell" {...props} className={cx("min-w-0", hide && HIDE[hide], end && "justify-self-end text-right", className)} />
 }
+
+// biome-ignore-end lint/a11y/useFocusableInteractive: see the matching start
+// biome-ignore-end lint/a11y/useSemanticElements: see the matching start
 
 Table.Head = Head
 Table.Row = Row

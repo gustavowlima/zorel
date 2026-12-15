@@ -119,6 +119,7 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
       </label>
       {hint && <Hint>{hint}</Hint>}
       {options.length > 0 && (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("flows.form.json")}>
           {options.map((o) => (
             <Button key={o.label} variant="secondary" size="sm" onPress={() => {
@@ -128,7 +129,10 @@ function ArgsJson({ args, onArgs, schema, omit = "", id }: ArgsProps & { schema:
           ))}
         </div>
       )}
-      {broken ? <Problem>{t("flows.form.badJson")}</Problem> : problems.map((pr, i) => <Problem key={i}>{problemText(pr)}</Problem>)}
+      {broken ? <Problem>{t("flows.form.badJson")}</Problem> : problems.map((pr, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: problems are plain values that may repeat; the list is rebuilt on every edit
+        <Problem key={i}>{problemText(pr)}</Problem>
+      ))}
     </Stack>
   )
 }
@@ -205,6 +209,7 @@ function PathPick({ ed, source, serverId, path, onPath, test }: { ed: FlowEditor
       <Field label={t("flows.form.path")} value={path ?? ""} placeholder={t("flows.form.pathHint")} onChange={onPath} />
       <datalist id={list}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       {suggestions.length > 0 && (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("flows.form.path")}>
           {suggestions.slice(0, 12).map((s) => <Button key={s} variant={s === path ? "primary" : "secondary"} size="sm" onPress={() => onPath(s)}>{s}</Button>)}
         </div>

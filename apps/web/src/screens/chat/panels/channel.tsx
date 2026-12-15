@@ -54,7 +54,7 @@ export function MembersTab({ chatId, ctx, onChanged }: { chatId: string; ctx: Ch
             <Rows>
               {candidates.map((p) => (
                 <li key={p.id}>
-                  <button className={PRESS_ROW} onClick={() => void set(withMember(members, p.id, true))}>
+                  <button type="button" className={PRESS_ROW} onClick={() => void set(withMember(members, p.id, true))}>
                     <Initials>{initials(p.name)}</Initials>
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     <Plus size={16} aria-hidden />

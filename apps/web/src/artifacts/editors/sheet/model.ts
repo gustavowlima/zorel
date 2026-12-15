@@ -301,7 +301,7 @@ export class SheetModel {
         if (!problem) this.wb = readWorkbook(this.doc) // observers only run when the transaction ends
       }
       const grown = this.tab(tab.id) ?? tab
-      grid.forEach((row, dr) =>
+      grid.forEach((row, dr) => {
         row.forEach((value, dc) => {
           const [r, c] = [r0 + dr, c0 + dc]
           if (r >= grown.rows.length || c >= grown.cols.length) return
@@ -313,7 +313,7 @@ export class SheetModel {
           out.push(this.entry(grown, r, c, styles ? (carried !== undefined ? { ...bare, s: carried } : bare) : typed))
           ;[r2, c2] = [Math.max(r2, r), Math.max(c2, c)]
         })
-      )
+      })
       if (out.length) writeCells(this.doc, tab.id, out)
     }, LOCAL)
     return out.length ? { r1: r0, c1: c0, r2, c2 } : null

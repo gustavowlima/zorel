@@ -48,7 +48,7 @@ test("splitter: arrow keys change the width within its limits and are named", ()
 test("drawer: named region, close button, Escape closes, resizes with its splitter", () => {
   const close = vi.fn()
   const resize = vi.fn()
-  render(<Drawer title="History" label="History panel" closeLabel="Close" resizeLabel="Resize" onClose={close} onResize={resize} footer={<button>Restore</button>}>body</Drawer>)
+  render(<Drawer title="History" label="History panel" closeLabel="Close" resizeLabel="Resize" onClose={close} onResize={resize} footer={<button type="button">Restore</button>}>body</Drawer>)
   const region = screen.getByRole("complementary", { name: "History panel" })
   expect(region.style.width).toBe("360px")
   fireEvent.keyDown(screen.getByRole("separator", { name: "Resize" }), { key: "ArrowLeft" })
@@ -65,7 +65,7 @@ test("person avatar and stack: names for assistive tech, overflow bubble", () =>
   cleanup()
   render(<AvatarStack label="Participants" max={2} people={[{ kind: "agent", name: "Zorel" }, { kind: "person", name: "Bia" }, { kind: "person", name: "Caio" }]} />)
   const group = screen.getByRole("group", { name: "Participants" })
-  expect(group.querySelectorAll("[role=img]").length).toBe(2)
+  expect(group.querySelectorAll("[role=img]").length).toBe(3) // two avatars and the +1 bubble, which is an img so its aria-label is valid
   expect(screen.getByLabelText("+1")).toBeTruthy()
 })
 
@@ -121,7 +121,7 @@ test("version history: groups, badges, selection, diff slot and footer", () => {
   render(
     <VersionHistoryDrawer
       title="History" label="History panel" closeLabel="Close" resizeLabel="Resize" onClose={() => {}} rows={rows} selectedId="2" onSelect={select}
-      currentLabel="Current" namedLabel="Named" diff={<p>diff body</p>} footer={<button>Restore</button>}
+      currentLabel="Current" namedLabel="Named" diff={<p>diff body</p>} footer={<button type="button">Restore</button>}
     />
   )
   expect(screen.getByRole("region", { name: "Today" })).toBeTruthy()

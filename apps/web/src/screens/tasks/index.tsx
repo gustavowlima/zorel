@@ -141,6 +141,7 @@ export default function Tasks() {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <TopBar title={t("tasks.title")}>
+        {/* biome-ignore lint/a11y/useValidAriaRole: `role` is Segmented's own variant prop ("tabs" picks the tab-strip rendering), not an ARIA role attribute. */}
         <Segmented role="tabs" label={t("tasks.title")} options={TABS.map((id) => ({ id, label: t(`tasks.tabs.${id}`) }))} value={tab} onChange={(id) => setTab(id as Tab)} />
         {newButton("tasks-new")}
       </TopBar>
@@ -225,6 +226,7 @@ function TasksBoard(p: BoardProps) {
   const count = today && p.suggestions.length > 0 ? `${openCount} · ${t("tasks.suggestionCount", { count: p.suggestions.length })}` : openCount
 
   const filtersBar = (
+    // biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the row of filters.
     <div className="flex flex-none flex-wrap items-center gap-2 pr-(--page-pad) [&_.zr-pill-lead]:text-inherit [&_.zr-pill-trigger]:h-(--control-h) [&_.zr-pill-trigger]:gap-1 [&_.zr-pill-trigger]:px-3.5 [&_.zr-pill-trigger]:text-small" role="group" aria-label={m("filters")}>
       <PillSelect
         label={t("tasks.filter.channel")}
@@ -257,7 +259,7 @@ function TasksBoard(p: BoardProps) {
   const suggestionsBlock = showSuggestions ? <Suggestions suggestions={p.suggestions} failed={p.suggestFailed} onStart={p.onStartSuggestion} onHide={p.onHideSuggestion} now={now} /> : null
   const nothing = open.length === 0 && (tab === "today" || closed.length === 0)
 
-  let list
+  let list: ReactNode
   if (board) {
     list = (
       <Board

@@ -43,6 +43,7 @@ export function useRemote(room: LiveRoom | null, sheet: Sheet | null): Remote[] 
   const tick = useAwarenessTick(room)
   const tab = sheet?.tab
   const revision = sheet?.model.revision
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick (awareness change) and revision (workbook change) are the triggers, the body reads mutable state
   return useMemo(() => {
     if (!room || !tab || !sheet) return []
     const out: Remote[] = []

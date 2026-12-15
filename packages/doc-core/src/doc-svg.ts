@@ -62,7 +62,10 @@ const wrap = (text: string, chars: number): string[] => {
   for (const para of text.split("\n")) {
     let cur = ""
     for (const word of para.split(/\s+/).filter(Boolean)) {
-      if (cur && cur.length + 1 + word.length > chars) (out.push(cur), (cur = word))
+      if (cur && cur.length + 1 + word.length > chars) {
+        out.push(cur)
+        cur = word
+      }
       else cur = cur ? `${cur} ${word}` : word
     }
     out.push(cur)

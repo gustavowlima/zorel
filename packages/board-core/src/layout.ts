@@ -31,8 +31,8 @@ export const arrange = (els: ReadonlyArray<BoardElement>, edges: ReadonlyArray<r
   const n = els.length
   const side = Math.ceil(Math.sqrt(n))
 
-  if (layout === "grid") els.forEach((e, i) => out.set(e.id, { x: box.x + (i % side) * cw, y: box.y + Math.floor(i / side) * ch }))
-  else if (layout === "columns") els.forEach((e, i) => out.set(e.id, { x: box.x + Math.floor(i / side) * cw, y: box.y + (i % side) * ch }))
+  if (layout === "grid") for (const [i, e] of els.entries()) out.set(e.id, { x: box.x + (i % side) * cw, y: box.y + Math.floor(i / side) * ch })
+  else if (layout === "columns") for (const [i, e] of els.entries()) out.set(e.id, { x: box.x + Math.floor(i / side) * cw, y: box.y + (i % side) * ch })
   else {
     const depth = depths(els.map((e) => e.id), edges)
     const layers = new Map<number, BoardElement[]>()

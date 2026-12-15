@@ -1,6 +1,6 @@
 // References between artifacts (specs/044-artifacts/embedded-references.md): resolving what a board or a doc points at, and where
 // an artifact is used. A resolve is one call for many references (the engine caps it); the answer keeps the order of the question.
-import { ArtifactRef, MAX_RESOLVE, RESOLVE_PATH, ResolveAnswer, UsedIn } from "@zorel/contracts/refs"
+import { type ArtifactRef, MAX_RESOLVE, RESOLVE_PATH, ResolveAnswer, UsedIn } from "@zorel/contracts/refs"
 import { Schema } from "effect"
 import type { Client } from "../client.ts"
 

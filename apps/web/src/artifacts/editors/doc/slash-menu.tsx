@@ -2,7 +2,7 @@
 // It is drawn by its own React root on the body, because the suggestion plugin lives outside the editor's React tree.
 import type { SuggestionProps } from "@tiptap/suggestion"
 import { FloatingPanel, MenuList, MenuRow, MenuSection } from "@zorel/ui"
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import { m } from "./messages"
 import { createPopupHost } from "./popup-host"
 import type { SlashItem, SlashView, SlashViewFactory } from "./slash"
@@ -18,7 +18,11 @@ function Menu({ props, selected, onActive }: { props: SuggestionProps<SlashItem>
     <FloatingPanel anchor={rect} gap={4} style={{ width: 280, maxHeight: 320 }} onMouseDown={(event) => event.preventDefault()}>
       <MenuList label={m("slashLabel")} role="listbox">
         {props.items.map((item, at) => {
-          const heading = item.group !== group ? ((group = item.group), <MenuSection key={`g-${item.group}`}>{m(`group.${item.group}` as Key)}</MenuSection>) : null
+          let heading: ReactNode = null
+          if (item.group !== group) {
+            group = item.group
+            heading = <MenuSection key={`g-${item.group}`}>{m(`group.${item.group}` as Key)}</MenuSection>
+          }
           return (
             <Fragment key={item.id}>
               {heading}

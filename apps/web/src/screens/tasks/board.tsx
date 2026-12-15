@@ -69,6 +69,7 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
           {t("tasks.dropRefused")}
         </p>
       )}
+      {/* biome-ignore lint/a11y/useSemanticElements: a `fieldset` brings form styling and sizing; this only names the board. */}
       <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pr-(--page-pad) pb-5.5" role="group" aria-label={t("tasks.view.board")}>
         {columns.map(({ state, tasks }) => {
           const done = state === "done"
@@ -92,6 +93,7 @@ export function Board({ open, closed, crew, onOpen, onClose, onNewPlanned, onSee
               </header>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                 {tasks.slice(0, COLUMN_CAP).map(({ task, state: s }) => (
+                  // biome-ignore lint/a11y/noStaticElementInteractions: a drag source only (pointer drag between columns); the open and close actions inside are real buttons.
                   <div
                     key={refused?.id === task.id ? `${task.id}-${refused.n}` : task.id}
                     className="relative flex-none cursor-grab rounded-tile border border-border bg-surface transition-colors duration-(--dur-fast) hover:bg-hover motion-reduce:transition-none data-[back]:animate-[slide-back_220ms_ease-out] motion-reduce:data-[back]:animate-none"

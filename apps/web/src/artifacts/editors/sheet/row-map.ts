@@ -36,7 +36,9 @@ export const identityRows = (total: number): RowMap => ({
 export function rowMapOf(shown: readonly number[] | null, total: number): RowMap {
   if (!shown) return identityRows(total)
   const place = new Int32Array(total).fill(-1)
-  shown.forEach((r, d) => void (place[r] = d))
+  shown.forEach((r, d) => {
+    place[r] = d
+  })
   const nearest = (r: number) => {
     for (let i = Math.max(0, r); i < total; i++) if (place[i]! >= 0) return place[i]!
     return Math.max(0, shown.length - 1)

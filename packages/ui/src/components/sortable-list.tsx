@@ -54,6 +54,7 @@ export function SortableList<T>({ label, items, getKey, children, gripLabel, onR
     nudge(index, event.key === "ArrowUp" ? -1 : 1)
   }
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only catches Alt+arrow key presses bubbling from the list's rows, which are the interactive items
     <div onKeyDown={onKeyDown}>
     <GridList aria-label={label} items={items.map((item, index) => ({ id: getKey(item), item, index }))} dragAndDropHooks={dragAndDropHooks} className={cx("zr-sort flex flex-col gap-1 outline-none", className)} selectionMode="none">
       {({ id, item, index }) => (

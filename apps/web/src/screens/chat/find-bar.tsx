@@ -15,11 +15,14 @@ export function FindBar({ messages, onMatch, onClose }: { messages: ReadonlyArra
   const current = matches.length === 0 ? undefined : matches[Math.min(at, matches.length - 1)]
 
   useEffect(() => input.current?.focus(), [])
-  useEffect(() => setAt(matches.length === 0 ? 0 : matches.length - 1), [query]) // eslint-disable-line react-hooks/exhaustive-deps -- a new search starts at the latest match
-  useEffect(() => { onMatch(current) }, [current]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new search starts at the latest match; the match count must not move the cursor.
+  useEffect(() => setAt(matches.length === 0 ? 0 : matches.length - 1), [query])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `onMatch` is an unstable callback prop; only a new current match must notify.
+  useEffect(() => { onMatch(current) }, [current])
 
   const step = (by: number) => matches.length > 0 && setAt((now) => (Math.min(now, matches.length - 1) + by + matches.length) % matches.length)
   return (
+    // biome-ignore lint/a11y/useSemanticElements: the box is an absolutely positioned float; the role names it as a search landmark.
     <div className="absolute top-3 right-4 z-20 flex w-[min(380px,calc(100%-32px))] items-center gap-0.5 rounded-control border border-border-strong bg-float p-1 shadow-float" role="search">
       <SearchField
         inputRef={input}

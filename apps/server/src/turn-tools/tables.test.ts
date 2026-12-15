@@ -22,7 +22,7 @@ const ctx = {
 } as unknown as TurnToolCtx
 const call = async (name: string, args: Record<string, unknown>) => {
   const r = await tables.handle(ctx, name, args)
-  return { text: (r.content?.[0] as { text: string }).text, error: r.isError === true }
+  return { text: ((r.content ?? [])[0] as { text: string }).text, error: r.isError === true }
 }
 const read = (extra: Record<string, unknown> = {}) => call("zorel_table_read", { artifact: "a1", ...extra })
 const version = async () => Number(/version: (\d+)/.exec((await read()).text)![1])

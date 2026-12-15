@@ -45,11 +45,14 @@ export default function Inbox() {
 
   // Approvals come and go with chat statuses: the shell reads them again, and so do the requests that expired.
   const first = useRef(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the shell's approvals change; the reload functions are stable and must not be triggers.
   useEffect(() => {
-    if (first.current) return void (first.current = false)
+    if (first.current) {
+      first.current = false
+      return
+    }
     expired.reload()
     uncertain.reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload functions are stable
   }, [shell.approvals])
 
   const decide = (id: string, outcome: "approved" | "always" | "denied", reason?: string) => {
@@ -194,6 +197,7 @@ function PastRow({ past, unread, onOpen }: { past: Past; unread: boolean; onOpen
           <ApCard.Meta className="text-small-sm leading-label">{past.meta}</ApCard.Meta>
         </span>
         <time className="flex-none text-small-sm text-fg-muted tabular-nums">{formatTime(past.at)}</time>
+        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only together with role="img" (an unread dot); otherwise the dot is aria-hidden. */}
         <i className={cx("size-2 flex-none rounded-full", unread && "bg-accent")} role={unread ? "img" : undefined} aria-label={unread ? t("notifications.unread") : undefined} aria-hidden={unread ? undefined : true} data-unread={unread || undefined} />
       </button>
     </>

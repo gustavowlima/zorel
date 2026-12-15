@@ -128,7 +128,7 @@ function useSwatchNav(active: boolean) {
   const rove = (to?: Element | null) => {
     const all = swatches(box.current!).flat()
     const stop = to ?? all.find((s) => s.getAttribute("aria-checked") === "true") ?? all[0]
-    all.forEach((s) => (s.tabIndex = s === stop ? 0 : -1))
+    for (const s of all) s.tabIndex = s === stop ? 0 : -1
   }
   useLayoutEffect(() => { if (active && box.current) rove() })
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -148,7 +148,8 @@ function useSwatchNav(active: boolean) {
 function Panel({ children, placement = "top" }: { children: ReactNode; placement?: "top" | "bottom" }) {
   const c = usePicker()
   const nav = useSwatchNav(c.open)
-  useEffect(() => { if (c.open) nav.box.current?.querySelector<HTMLElement>("[data-swatch][tabindex='0']")?.focus({ preventScroll: true }) }, [c.open]) // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the panel opens only; `nav` is a new object on every render.
+  useEffect(() => { if (c.open) nav.box.current?.querySelector<HTMLElement>("[data-swatch][tabindex='0']")?.focus({ preventScroll: true }) }, [c.open])
   if (!c.open || !c.trigger.current) return null
   return (
     <FloatingPanel anchor={c.trigger.current} placement={placement} gap={8} onDismiss={() => c.setOpen(false)} restoreFocus className="min-w-0 p-3" role="dialog" aria-label={c.labels.color} onKeyDown={nav.onKeyDown} onFocus={nav.onFocus} onMouseDown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()}>
@@ -160,6 +161,7 @@ function Panel({ children, placement = "top" }: { children: ReactNode; placement
 /** Swatches drawn in place (a tool-options bar) with the same keys as the panel. */
 function Inline({ children }: { children: ReactNode }) {
   const nav = useSwatchNav(true)
+  // biome-ignore lint/a11y/noStaticElementInteractions: the handlers are delegated roving-focus keys for the swatch buttons inside; the container itself is not a control.
   return <div ref={nav.box} className="flex items-center gap-1.5" onKeyDown={nav.onKeyDown} onFocus={nav.onFocus}>{children}</div>
 }
 
@@ -169,6 +171,7 @@ function Swatch({ value, onPick }: { value: string; onPick: () => void }) {
   return (
     <Tooltip text={c.nameOf(value)} delay={300}>
       <Focusable>
+        {/* biome-ignore lint/a11y/useSemanticElements: a swatch is a styled button in a radiogroup with roving focus; a native radio input cannot draw the colour dot. */}
         <button type="button" role="radio" className={SWATCH} data-swatch="" data-checked={checked || undefined} aria-label={c.nameOf(value)} aria-checked={checked} onClick={onPick}>
           <Dot value={value} />
         </button>
@@ -194,10 +197,11 @@ function Palette({ rows, label, rainbow = true }: { rows: ReadonlyArray<readonly
   return (
     <div className="flex flex-col gap-1.5">
       {rows.map((values, i) => (
-        <Row key={i} label={label} values={values}>
+        <Row key={values.join()} label={label} values={values}>
           {rainbow && i === rows.length - 1 && (
             <Tooltip text={c.labels.custom} delay={300}>
               <Focusable>
+                {/* biome-ignore lint/a11y/useSemanticElements lint/a11y/useAriaPropsSupportedByRole: the rainbow sits in the swatch radiogroup but also discloses the Custom row, so it keeps aria-expanded; a native radio cannot draw it. */}
                 <button type="button" role="radio" className={SWATCH} data-swatch="" data-rainbow="" aria-label={c.labels.custom} aria-checked={false} aria-expanded={c.customOpen} onClick={() => c.setCustomOpen(!c.customOpen)}>
                   <Rainbow />
                 </button>
@@ -250,7 +254,9 @@ function Custom({ always }: { always?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input ref={native} type="color" className="size-8 cursor-pointer rounded-inset border-0 bg-transparent p-0" aria-label={c.labels.custom} value={parseTyped(text) ?? current} onChange={(e) => setText(e.target.value)} />
-      <input className="h-8 w-24 rounded-inset border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-accent data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text} autoFocus
+      <input className="h-8 w-24 rounded-inset border border-transparent bg-hover px-2.5 text-small text-fg tabular-nums outline-none [font:inherit] focus-visible:border-accent data-[bad]:border-danger" data-bad={bad || undefined} aria-label={c.labels.hex} aria-invalid={bad} aria-describedby={bad ? "cpk-bad" : undefined} spellCheck={false} maxLength={7} value={text}
+        // biome-ignore lint/a11y/noAutofocus: the hex field appears when the person opens Custom, so typing starts there.
+        autoFocus
         onChange={(e) => { setText(e.target.value); setBad(false) }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(text) } else if (e.key !== "Escape") e.stopPropagation() }}
         onBlur={() => parseTyped(text) && !same(text, c.value) && commit(text)} />

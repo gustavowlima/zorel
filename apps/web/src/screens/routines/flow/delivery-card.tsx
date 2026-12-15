@@ -55,6 +55,7 @@ export function DeliveryCard({ ed }: { ed: FlowEditorState }) {
         <Pick label={t("routines.when")} options={TELLS.map((k) => ({ id: k, label: tk(`routines.tell.${k}`) }))} value={d.tell} onChange={(v) => ed.changeDelivery((x) => { x.tell = v as typeof x.tell })} />
         <Stack>
           <span className="zr-field-label">{t("routines.where")}</span>
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("routines.where")}>
             {CHANNELS.map((c) => (
               <Chip key={c} aria-pressed={d.channels.includes(c)} onClick={() => ed.changeDelivery((x) => { x.channels = x.channels.includes(c) ? x.channels.filter((y) => y !== c) : [...x.channels, c] })}>{tk(`routines.channels.${c}`)}</Chip>
@@ -90,6 +91,7 @@ function Destinations({ ed, onAdd }: { ed: FlowEditorState; onAdd: () => void })
       <Heading as="h4">{t("deliver.section")}</Heading>
       <ul className="m-0 list-none p-0">
         {d.connectors.map((c, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: connectors have no id and the same tool can be added twice
           <li key={i} className="flex items-center gap-3 py-2.5">
             <Send size={16} aria-hidden />
             <Lines>

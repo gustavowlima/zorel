@@ -13,7 +13,7 @@ import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/h
 import { addPerson, auditRaw, browserName, checkPassword, dropSessions, endBrowser, emailTaken, hasPlaceholderEmail, normalizeEmail, personOf, roleOf, setCredential, WEB_ABSOLUTE_MS, WEB_AGENT, WEB_IDLE_MS, type ZorelAuth } from "./auth.ts"
 import { MAX_PASSWORD, MIN_PASSWORD, passwordProblem, throttle } from "./passwords.ts"
 import { claimLimit, peerOf } from "./devices.ts"
-import { ENDED, LiveSessions } from "./live-sessions.ts"
+import { ENDED, type LiveSessions } from "./live-sessions.ts"
 import { clip, peekCode, useCode } from "./pairing.ts"
 import type { ServerMode } from "./server-mode.ts"
 

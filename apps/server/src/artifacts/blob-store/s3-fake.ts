@@ -53,7 +53,10 @@ export const startS3Fake = (bucket = "zorel-test"): S3Fake => {
         const ordered = [...parts.entries()].sort((a, c) => a[0] - c[0]).map((p) => p[1])
         const body = new Uint8Array(ordered.reduce((n, p) => n + p.byteLength, 0))
         let at = 0
-        for (const p of ordered) (body.set(p, at), (at += p.byteLength))
+        for (const p of ordered) {
+          body.set(p, at)
+          at += p.byteLength
+        }
         objects.set(key, { body, modified: Date.now() })
         uploads.delete(q.get("uploadId")!)
         return xml(`<CompleteMultipartUploadResult><Key>${esc(key)}</Key><ETag>"x"</ETag></CompleteMultipartUploadResult>`)

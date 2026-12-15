@@ -140,6 +140,7 @@ function ScheduleFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
     <>
       <Stack>
         <span className="zr-field-label">{t("newRoutine.days")}</span>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to a row of buttons; role=group names the row */}
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("newRoutine.days")}>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => {
             const on = days.includes(d)
@@ -243,6 +244,7 @@ function WatchFields({ ed, n }: { ed: FlowEditorState; n: Node }) {
         <>
           <ArgsForm ed={ed} id={n.id} serverId={serverId} tool={tool} args={asArgs(n.config.args)} onArgs={(a) => ed.set(n.id, "args", a)} sources={[]} />
           {more.map((args, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: extra channels have no id; they are removed by index
             <Surface as={Stack} key={i}>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-fg-muted">{t("flows.panel.channel", { n: i + 2 })}</span>

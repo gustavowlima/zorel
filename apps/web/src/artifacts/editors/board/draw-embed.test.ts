@@ -17,7 +17,7 @@ const draw = (el: BoardElement, embeds?: EmbedSource, zoom = 1) => {
   const st: Record<string, unknown> = { measureText: (t: string) => ({ width: t.length * 7 }) }
   const ctx = new Proxy(st, {
     get: (t, k: string) => (k === "fillText" ? (text: string) => texts.push(text) : k === "drawImage" ? (img: unknown) => images.push(img) : k in t ? t[k] : () => {}),
-    set: (t, k: string, v) => ((t[k] = v), true)
+    set: (t, k: string, v) => { t[k] = v; return true }
   }) as unknown as CanvasRenderingContext2D
   const board = { background: "default" as const, elements: [el] }
   drawScene(ctx, board, new SpatialIndex(board).query({ x: -1000, y: -1000, w: 4000, h: 4000 }), { zoom, panX: 0, panY: 0 }, { w: 2000, h: 1600 }, 1, resolvePalette(document.documentElement), undefined, createRouter(), embeds)

@@ -22,6 +22,7 @@ export function QueueTray({ texts, busy, repliesAhead, joins, onSendNow, onEdit,
     <section className="flex flex-col rounded-card border border-border bg-surface px-3" aria-label={t("queue.label")}>
       {busy && repliesAhead > 0 && <div className="flex min-h-(--control-h-sm) items-center text-small text-fg-dim">{t("queue.ahead", { count: repliesAhead })}</div>}
       {texts.map((text, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: queued texts can repeat and have no id; the queue only appends and shifts.
         <div className="flex min-h-(--control-h) items-center gap-2 py-1 text-fg-secondary [&+&]:border-t [&+&]:border-border" key={n}>
           <CornerDownRight size={16} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{text}</span>

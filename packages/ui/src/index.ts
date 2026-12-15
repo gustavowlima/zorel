@@ -7,7 +7,7 @@ export { InlineInput, type InlineInputProps } from "./components/inline-input.ts
 export { PromptDialog, type PromptDialogProps } from "./components/prompt-dialog.tsx"
 export { Field, type FieldProps } from "./components/field.tsx"
 export { EmptyState } from "./components/empty-state.tsx"
-export { type EmptyScene } from "./components/empty-scenes.tsx"
+export type { EmptyScene } from "./components/empty-scenes.tsx"
 export { SearchField, type SearchFieldProps } from "./components/search-field.tsx"
 export type { ControlSize } from "./components/control-size.ts"
 export { Menu, type MenuEntry, type MenuProps } from "./components/menu.tsx"

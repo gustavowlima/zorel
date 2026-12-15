@@ -54,6 +54,7 @@ export function AgentForm(props: AgentFormProps) {
   const text = (key: "name" | "title" | "description", label: string, multiline = false) =>
     slot(
       key,
+      // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps an input or a textarea picked by the conditional below, which the rule cannot follow.
       <label className="zr-field">
         <span className="zr-field-label">{label}</span>
         {multiline ? (

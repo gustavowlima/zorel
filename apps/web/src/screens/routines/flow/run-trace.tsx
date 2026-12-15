@@ -101,6 +101,7 @@ export function RunTrace() {
                   {s.error && s.state !== "uncertain" && <p className="rt-danger">{s.error}</p>}
                   {s.state === "waiting" && <div><Link className="rt-link" to="/inbox">{t("flows.run.waiting")}</Link></div>}
                   {s.state === "uncertain" && (
+                    // biome-ignore lint/a11y/useSemanticElements: a fieldset would add its own border and legend layout to this card; role=group names it
                     <div className="rt-card rt-stack rt-uncertain" role="group" aria-label={t("flows.uncertain.title")}>
                       <strong><ShieldAlert size={16} aria-hidden /> {t("flows.uncertain.title")}</strong>
                       <p>{resolveFailed ? t("flows.uncertain.failed") : t("flows.uncertain.body")}</p>

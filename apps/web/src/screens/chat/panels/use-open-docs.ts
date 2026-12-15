@@ -32,6 +32,7 @@ export function useOpenDocs(chatId: string, version: number, onVersion: () => vo
     if (!docsRef.current[path]) readDoc(path)
   }
   const first = useRef(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new version reads the open files again; the callbacks are re-created each render and `version` is a trigger.
   useEffect(() => {
     if (first.current) {
       first.current = false
@@ -42,7 +43,6 @@ export function useOpenDocs(chatId: string, version: number, onVersion: () => vo
       const doc = docsRef.current[path]
       if (!doc || doc.state === "cant" || (doc.state === "ready" && doc.text === doc.saved)) readDoc(path)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new version reads again
   }, [version])
 
   const closeFile = (path: string) => {

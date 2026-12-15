@@ -70,6 +70,7 @@ export default function Agenda() {
   const reload = useCallback(() => setTick((n) => n + 1), [])
 
   // Reads the shown days; a slow answer for a window the person left never replaces the current one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is not read; bumping it (reload) is what re-runs the read.
   useEffect(() => {
     let live = true
     setLoaded({ kind: "loading" })

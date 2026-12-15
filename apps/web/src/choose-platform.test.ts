@@ -7,7 +7,10 @@ const fake = (kind: Platform["kind"]): Platform => ({ kind, call: () => Promise.
 test("picks the web platform when __TAURI_INTERNALS__ is absent, without loading the Tauri one", async () => {
   let loaded = false
   const web = fake("web")
-  const picked = await choosePlatform({}, () => ((loaded = true), Promise.resolve(fake("tauri"))), () => web)
+  const picked = await choosePlatform({}, () => {
+    loaded = true
+    return Promise.resolve(fake("tauri"))
+  }, () => web)
   expect(picked).toBe(web)
   expect(loaded).toBe(false)
 })

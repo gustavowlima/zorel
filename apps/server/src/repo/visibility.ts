@@ -1,4 +1,4 @@
-import { type Chat, type Switch } from "@zorel/contracts"
+import type { Chat, Switch } from "@zorel/contracts"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { projectMembers, agents, chatPeople, chats, messages, turns } from "../schema.ts"

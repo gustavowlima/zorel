@@ -36,6 +36,8 @@ interface MonthProps {
 export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
   const days = byDay(items)
   return (
+    // biome-ignore-start lint/a11y/useSemanticElements: a CSS grid of divs (cells span the card, items are buttons); a `table` would change the layout, so the ARIA grid roles carry the structure.
+    // biome-ignore-start lint/a11y/useFocusableInteractive: the rows and cells only group the buttons inside them, which are the focusable controls.
     <div className={cx(CARD, "overflow-auto")} role="grid" aria-label={m("grid")}>
       <div className="grid flex-none grid-cols-7 border-b border-border py-2 text-center text-fg-muted" role="row">
         {[1, 2, 3, 4, 5, 6, 0].map((cron) => (
@@ -44,9 +46,10 @@ export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
           </span>
         ))}
       </div>
-      {weeks(month).map((week, row) => (
-        <div key={row} className="grid min-h-0 flex-1 grid-cols-7 not-first:border-t not-first:border-border" role="row">
+      {weeks(month).map((week) => (
+        <div key={week.find(Boolean)} className="grid min-h-0 flex-1 grid-cols-7 not-first:border-t not-first:border-border" role="row">
           {week.map((day, at) => {
+            // biome-ignore lint/suspicious/noArrayIndexKey: an empty padding cell has no id; the week is a fixed seven slots.
             if (!day) return <div key={at} className={CELL} role="gridcell" />
             const list = days.get(day) ?? []
             const number = parseDay(day)!.day
@@ -71,6 +74,8 @@ export function MonthGrid({ month, today, items, onPick, onDay }: MonthProps) {
         </div>
       ))}
     </div>
+    // biome-ignore-end lint/a11y/useFocusableInteractive: see the matching start
+    // biome-ignore-end lint/a11y/useSemanticElements: see the matching start
   )
 }
 
