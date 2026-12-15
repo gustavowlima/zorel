@@ -78,8 +78,9 @@ let hits = 0
 // per-address limits only meet the tests that mean to.
 const ip = () => `10.1.${Math.floor(++hits / 250)}.${hits % 250}`
 const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = ORIGIN, from = ip()) =>
-  fetch(`${base}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": from, ...headers }, body: new URLSearchParams(fields) })
-const alertOf = async (res: Response) => /role="alert">([^<]*)</.exec(await res.text())?.[1]
+  fetch(`${base}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", "x-forwarded-for": from, ...headers }, body: JSON.stringify(fields) })
+// The error code a refused sign-in, sign-up or reset answers with (the app owns the words).
+const errorOf = async (res: Response) => ((await res.json()) as { error?: string }).error
 // What a browser holds after a sign-in: the cookie it was given, and the headers it would send with it.
 function jarOf(res: Response) {
   const set = res.headers.get("set-cookie") ?? ""
@@ -178,10 +179,11 @@ test("join: no open registration; an invitation, a name, an address and a strong
   const bare = await fetch(`${base}/login`, { redirect: "manual" })
   expect([bare.status, bare.headers.get("location")]).toEqual([303, "/join"]) // no owner yet: nobody to sign in, so the sign-up
   for (const kind of ["join", "reset"]) {
-    const page = await fetch(`${base}/${kind}`)
+    const page = await fetch(`${base}/${kind}`) // the app's own routes: index.html with the normal headers
     expect(page.status).toBe(200)
-    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'")
-    expect(page.headers.get("cache-control")).toBe("no-store")
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'self'")
+    expect(page.headers.get("cache-control")).toBe("no-cache")
+    expect(await page.text()).toContain("<title>app</title>")
   }
   expect((await fetch(`${base}/api/auth/sign-up/email`, { method: "POST", headers: { ...ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ name: "E", email: "e@x.test", password: PW }) })).status).toBe(401) // Better Auth's routes aren't mounted
   expect((await post("/join", { code: "AAAA-AAAA-AAAA", person: "Eve", email: "eve@x.test", password: PW })).status).toBe(401) // nothing to redeem
@@ -190,14 +192,20 @@ test("join: no open registration; an invitation, a name, an address and a strong
   const code = ownerCode()
   expect((await post("/join", { code, person: "Owner", email: "owner@x.test", password: PW }, {})).status).toBe(403) // a browser always sends an Origin
   expect((await post("/join", { code, person: "Owner", email: "owner@x.test", password: PW }, { origin: "https://evil.example" })).status).toBe(403)
-  expect(await alertOf(await post("/join", { code, person: "", email: "owner@x.test", password: PW }))).toContain("name")
-  expect(await alertOf(await post("/join", { code, person: "Owner", email: "not-an-address", password: PW }))).toContain("valid e-mail")
-  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "short" }))).toContain("at least 12")
-  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "password1234" }))).toContain("too common")
-  expect(await alertOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "owner@x.test-owner" }))).toContain("e-mail")
+  // The form encoding still works (a plain form post): the same refusals, the same codes.
+  const urlencoded = await fetch(`${base}/join`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": ip(), ...ORIGIN }, body: new URLSearchParams({ code, person: "", email: "owner@x.test", password: PW }) })
+  expect([urlencoded.status, await errorOf(urlencoded)]).toEqual([400, "name_needed"])
+  const notJson = await fetch(`${base}/join`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip(), ...ORIGIN }, body: "{nope" })
+  expect([notJson.status, await errorOf(notJson)]).toEqual([401, "code_invalid"]) // unreadable: every field empty
+  expect(await errorOf(await post("/join", { code, person: "", email: "owner@x.test", password: PW }))).toBe("name_needed")
+  expect(await errorOf(await post("/join", { code, person: "Owner", email: "not-an-address", password: PW }))).toBe("bad_email")
+  expect(await errorOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "short" }))).toBe("too_short")
+  expect(await errorOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "password1234" }))).toBe("too_common")
+  expect(await errorOf(await post("/join", { code, person: "Owner", email: "owner@x.test", password: "owner@x.test-owner" }))).toBe("has_email")
   const owner = await joinWith(code, "Owner", "Owner@X.test") // none of those spent the code
-  expect(owner.res.status).toBe(303)
-  expect(owner.res.headers.get("location")).toBe("/")
+  expect(owner.res.status).toBe(200)
+  expect(await owner.res.json()).toEqual({ ok: true })
+  expect(owner.res.headers.get("cache-control")).toBe("no-store")
   expect(owner.set).toContain("HttpOnly")
   expect(owner.set).toContain("SameSite=Strict")
   expect(owner.set).toContain("Path=/")
@@ -222,27 +230,29 @@ test("join: no open registration; an invitation, a name, an address and a strong
   // An invitation made for one address refuses another, without being spent.
   const made = await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "Bia@X.test" })
   const bound = ((await made.json()) as { code: string }).code
-  expect(await alertOf(await post("/join", { code: bound, person: "Bia", email: "other@x.test", password: PW }))).toContain("another address")
-  expect((await joinWith(bound, "Bia", "bia@x.test")).res.status).toBe(303)
+  expect(await errorOf(await post("/join", { code: bound, person: "Bia", email: "other@x.test", password: PW }))).toBe("wrong_address")
+  expect((await joinWith(bound, "Bia", "bia@x.test")).res.status).toBe(200)
   expect((await api("/api/team/invitations", owner.change, "POST", { role: "member", email: "nope" })).status).toBe(400)
 })
 
 test("sign-in: right and wrong password look the same; a lock keyed on the typed e-mail; a success releases it; failures are audited", async () => {
+  const page = await fetch(`${base}/login`, { redirect: "manual" }) // an owner exists now: the app answers, no redirect
+  expect([page.status, page.headers.get("content-security-policy")?.includes("script-src 'self'"), await page.text()]).toEqual([200, true, expect.stringContaining("<title>app</title>")])
   const bia = await signIn("bia@x.test")
-  expect(bia.res.status).toBe(303)
+  expect(bia.res.status).toBe(200)
   expect(await idOf(bia)).toBeTruthy()
   const wrong = await post("/login", { email: "bia@x.test", password: "not-the-password-1" })
   const unknown = await post("/login", { email: "nobody@x.test", password: "not-the-password-1" })
   expect([wrong.status, unknown.status]).toEqual([401, 401])
-  expect(await alertOf(wrong)).toBe(await alertOf(unknown)) // the same words for an unknown e-mail and a wrong password
+  expect([await errorOf(wrong), await errorOf(unknown)]).toEqual(["bad_login", "bad_login"]) // the same code for an unknown e-mail and a wrong password
   expect(wrong.headers.get("set-cookie")).toBeNull()
   expect((await post("/login", { email: "bia@x.test", password: "x".repeat(500) })).status).toBe(401) // too long is only wrong
 
   // Typos don't lock out the real person: a success releases the count.
   for (let i = 0; i < 3; i++) await post("/login", { email: "bia@x.test", password: "typo-typo-typo" })
-  expect((await signIn("bia@x.test")).res.status).toBe(303)
+  expect((await signIn("bia@x.test")).res.status).toBe(200)
   for (let i = 0; i < 4; i++) await post("/login", { email: "bia@x.test", password: "typo-typo-typo" })
-  expect((await signIn("bia@x.test")).res.status).toBe(303)
+  expect((await signIn("bia@x.test")).res.status).toBe(200)
 
   // Past the free tries the e-mail is locked, even for the right password, and a made-up e-mail locks the same way.
   const before = audited("web.sign_in_failed")
@@ -252,7 +262,7 @@ test("sign-in: right and wrong password look the same; a lock keyed on the typed
   expect((await signIn("bia@x.test")).res.status).toBe(429)
   for (let i = 0; i < 6; i++) last = (await post("/login", { email: "ghost@x.test", password: "typo-typo-typo" })).status
   expect(last).toBe(429)
-  expect((await signIn("owner@x.test")).res.status).toBe(303) // other people unaffected
+  expect((await signIn("owner@x.test")).res.status).toBe(200) // other people unaffected
   expect(audited("web.sign_in_failed")).toBeGreaterThan(before)
   expect(audited("web.locked")).toBe(2)
   expect(JSON.stringify(a.db.query("SELECT * FROM audit_events WHERE action LIKE 'web.%'").all())).not.toContain("typo-typo-typo") // never a password, never the e-mail
@@ -261,7 +271,7 @@ test("sign-in: right and wrong password look the same; a lock keyed on the typed
   const same = ip()
   for (let i = 0; i < 24; i++) last = (await post("/login", { email: `g${i}@x.test`, password: "typo-typo-typo" }, ORIGIN, same)).status
   expect(last).toBe(429)
-  expect((await signIn("owner@x.test", PW, ip())).res.status).toBe(303) // another address is fine
+  expect((await signIn("owner@x.test", PW, ip())).res.status).toBe(200) // another address is fine
 })
 
 test("reset code: an admin makes it, it sets the password, ends every session, and gives a device-only person an e-mail", async () => {
@@ -273,12 +283,13 @@ test("reset code: an admin makes it, it sets the password, ends every session, a
   expect((await post("/reset", { code, password: "weak" })).status).toBe(400)
   expect((await post("/reset", { code: inviteCode(), password: PW })).status).toBe(401) // an invitation isn't a reset code
   const done = await post("/reset", { code, password: "a-brand-new-passphrase-9" })
-  expect(done.status).toBe(303)
-  expect(done.headers.get("location")).toBe("/login")
+  expect(done.status).toBe(200)
+  expect(await done.json()).toEqual({ ok: true })
+  expect(done.headers.get("set-cookie")).toBeNull()
   expect((await post("/reset", { code, password: "a-brand-new-passphrase-9" })).status).toBe(401) // once
   expect(audited("web.password_reset")).toBe(1)
   expect(bia === undefined || (await api("/api/projects", bia.jar)).status === 401).toBe(true)
-  expect((await signIn("bia@x.test", PW, ip())).res.status).not.toBe(303) // the old password is gone (or the e-mail still locked)
+  expect((await signIn("bia@x.test", PW, ip())).res.status).not.toBe(200) // the old password is gone (or the e-mail still locked)
 
   // A person a device brought in has only a placeholder: the reset code gives them an address and a password.
   const devOnly = await addPerson(a, "Dev", "member")
@@ -287,8 +298,8 @@ test("reset code: an admin makes it, it sets the password, ends every session, a
   const dcode = issueCode(a.db, { personId: devOnly }).code
   expect((await post("/reset", { code: dcode, password: PW })).status).toBe(400) // needs the e-mail
   expect((await post("/reset", { code: dcode, email: "owner@x.test", password: PW })).status).toBe(400) // taken
-  expect((await post("/reset", { code: dcode, email: "dev@x.test", password: PW })).status).toBe(303)
-  expect((await signIn("dev@x.test")).res.status).toBe(303)
+  expect((await post("/reset", { code: dcode, email: "dev@x.test", password: PW })).status).toBe(200)
+  expect((await signIn("dev@x.test")).res.status).toBe(200)
 })
 
 test("CSRF: a cookie's change needs our header and this site; a bearer isn't ambient; the Origin list is exact", async () => {
@@ -363,7 +374,7 @@ test("sessions: sign out everywhere, idle and absolute ends, a changed password,
   expect((await api("/api/projects", cat2.jar)).status).toBe(401)
   expect(await catHolds.within()).not.toBe("open")
   expect((await signIn("cat@x.test")).res.status).toBe(401)
-  expect((await signIn("cat@x.test", "another-long-passphrase-1")).res.status).toBe(303)
+  expect((await signIn("cat@x.test", "another-long-passphrase-1")).res.status).toBe(200)
   for (let i = 0; i < 6; i++) await change("wrong-current-pass", "another-long-passphrase-2") // guessing from a stolen session
   expect((await change("another-long-passphrase-1", "another-long-passphrase-2")).status).toBe(429)
 
@@ -407,7 +418,7 @@ test("every browser is a device (spec 037): created at sign-in, listed with the 
   expect((await api("/api/projects", mine.jar)).status).toBe(401) // its session died at once
   expect((await list(admin.jar)).some((d) => d.id === chromeDevice.id)).toBe(false)
   expect(audited("device.revoked")).toBeGreaterThan(0)
-  expect((await signIn("eve@x.test")).res.status).toBe(303) // not locked out of the account: sign in again
+  expect((await signIn("eve@x.test")).res.status).toBe(200) // not locked out of the account: sign in again
 
   // Logout ends this browser's device; sign out everywhere ends all of the person's browsers; key-bound devices stay.
   const b1 = await signIn("gus@x.test")
@@ -417,7 +428,7 @@ test("every browser is a device (spec 037): created at sign-in, listed with the 
   expect((await list(b2.jar)).filter((d) => d.kind === "browser").length).toBe(before - 1)
   expect((await api("/api/web/logout", b2.change, "POST", { all: true })).status).toBe(200)
   const again = await signIn("gus@x.test")
-  expect(again.res.status).toBe(303)
+  expect(again.res.status).toBe(200)
   expect((await list(again.jar)).filter((d) => d.kind === "browser")).toHaveLength(1) // only the new one is left
 })
 
