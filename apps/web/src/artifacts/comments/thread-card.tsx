@@ -133,7 +133,7 @@ export function ThreadCard({ thread, number, host, find, targets, onShare }: Pro
           </li>
         ))}
       </ul>
-      <div className="-mx-3 -mb-1 flex items-center gap-1 border-t border-border px-1.5 py-1 [&_button]:h-(--control-h-xs) [&_button]:px-1.5 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
+      <div className="-mx-3 -mb-2.5 flex items-center gap-1 border-t border-border px-1.5 py-1 [&_button]:h-(--control-h-xs) [&_button]:px-1.5 [&_button]:whitespace-nowrap [&_button_svg]:mr-1">
         {host.canComment && !replying && <Button variant="ghost" size="sm" onPress={() => setReplying(true)}>{m("reply")}</Button>}
         <span className="flex-1" />
         {ui && (!quote || orphan) && (orphan
