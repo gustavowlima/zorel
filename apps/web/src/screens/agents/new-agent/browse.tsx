@@ -3,11 +3,11 @@
 // card by card in order (roving tabindex), ↑ from the first card goes back to the search, Enter opens.
 import { AGENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateCategory } from "@zorel/client"
 import { t, type MessageKey } from "@zorel/i18n"
-import { Button, EmptyState, SearchField, Segmented, buttonStyles, cx } from "@zorel/ui"
-import { Plus } from "@zorel/icons"
+import { Button, EmptyState, SearchField, Segmented } from "@zorel/ui"
+import { Download, Plus } from "@zorel/icons"
 import { type KeyboardEvent, useMemo, useRef, useState } from "react"
 import { CATALOG } from "../../settings/sections-b/rules/connectors"
-import { Body, Group, pickStyles } from "./parts.tsx"
+import { Body, Group } from "./parts.tsx"
 import { groupsOf, type TemplateView } from "./rules.ts"
 import { TemplateCard } from "./template-card.tsx"
 
@@ -31,13 +31,14 @@ export function templateViews(): TemplateView[] {
 /** The arrow keys' step through the cards, in order. */
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
 
-export function Browse({ query, onQuery, category, onCategory, onScratch, onTemplate }: {
+export function Browse({ query, onQuery, category, onCategory, onScratch, onTemplate, onImport }: {
   query: string
   onQuery: (q: string) => void
   category: TemplateCategory | "all"
   onCategory: (c: TemplateCategory | "all") => void
   onScratch: (text: string) => void
   onTemplate: (view: TemplateView) => void
+  onImport: () => void
 }) {
   const views = useMemo(templateViews, [])
   const groups = groupsOf(views, TEMPLATE_CATEGORIES, category, query)
@@ -60,32 +61,28 @@ export function Browse({ query, onQuery, category, onCategory, onScratch, onTemp
     focusAt(active + step)
   }
   const chips = [{ id: "all", label: t("newAgent.all") }, ...TEMPLATE_CATEGORIES.map((c) => ({ id: c, label: t(`templates.cat.${c}`) }))]
-  let index = 0 // the card's place in keyboard order (Do zero is 0)
+  let index = -1 // the card's place in keyboard order
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-border px-6 pb-4 max-[720px]:flex-wrap">
-        <SearchField
-          label={t("newAgent.search")}
-          value={query}
-          onChange={(q) => (onQuery(q), setActive(0))}
-          inputRef={search}
-          autoFocus
-          className="min-w-40 shrink basis-60 grow-0 max-[720px]:basis-full"
-          onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), focusAt(0))}
-        />
-        <div className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&_.zr-segmented]:ml-auto [&_.zr-segmented]:flex-none">
+      <div className="flex flex-col gap-3 border-b border-border px-6 pb-4">
+        <div className="flex items-center gap-2 max-[720px]:flex-wrap">
+          <SearchField
+            label={t("newAgent.search")}
+            value={query}
+            onChange={(q) => (onQuery(q), setActive(0))}
+            inputRef={search}
+            autoFocus
+            className="min-w-40 flex-1 max-[720px]:basis-full"
+            onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), focusAt(0))}
+          />
+          <Button variant="ghost" onPress={onImport}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
+          <Button variant="primary" onPress={() => onScratch(query.trim())} data-testid="scratch"><Plus size={16} aria-hidden />{t("newAgent.scratch.title")}</Button>
+        </div>
+        <div className="-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [&_.zr-segmented]:flex-none">
           <Segmented label={t("newAgent.categories")} value={category} onChange={(id) => (onCategory(id as TemplateCategory | "all"), setActive(0))} options={chips} />
         </div>
       </div>
       <Body ref={grid} onKeyDown={onGridKey}>
-        <button type="button" className={pickStyles("scratch")} tabIndex={active === 0 ? 0 : -1} data-nav onClick={() => onScratch(query.trim())} data-testid="scratch">
-          <span className="grid size-10 flex-none place-items-center rounded-item bg-control" aria-hidden><Plus size={20} /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="font-semibold">{t("newAgent.scratch.title")}</span>
-            <span className="text-body-sm text-fg-secondary">{t("newAgent.scratch.line")}</span>
-          </span>
-          <span className={cx(buttonStyles({ variant: "secondary", size: "sm" }), "pointer-events-none flex-none")} aria-hidden>{t("newAgent.scratch.start")}</span>
-        </button>
         {count === 0 ? (
           <EmptyState
             compact

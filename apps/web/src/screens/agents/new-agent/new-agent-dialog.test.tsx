@@ -44,13 +44,13 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-test("From scratch comes first, filtered and searched too", async () => {
+test("From scratch is the one primary button, beside the search, whatever is filtered or searched", async () => {
   open()
-  expect(firstCard()?.dataset.testid).toBe("scratch")
+  const scratch = () => screen.getByTestId("scratch")
+  expect(scratch().closest("[data-nav]")).toBeNull()
   fireEvent.click(screen.getByRole("radio", { name: "Customers" }))
-  expect(firstCard()?.dataset.testid).toBe("scratch")
   fireEvent.change(screen.getByLabelText("Search templates"), { target: { value: "review" } })
-  expect(firstCard()?.dataset.testid).toBe("scratch")
+  expect(scratch()).toBeTruthy()
 })
 
 test("a search with no template says so, and From scratch carries the text", async () => {
@@ -127,9 +127,9 @@ test("keyboard: the search has the focus, ↓ enters the grid and moves card by 
   const search = screen.getByLabelText("Search templates")
   expect(document.activeElement).toBe(search)
   fireEvent.keyDown(search, { key: "ArrowDown" })
-  expect(document.activeElement).toBe(screen.getByTestId("scratch"))
-  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
   expect(document.activeElement).toBe(screen.getByTestId("template-code-reviewer"))
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+  expect(document.activeElement).not.toBe(screen.getByTestId("template-code-reviewer"))
   fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" })
   fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" })
   expect(document.activeElement).toBe(search)

@@ -5,7 +5,7 @@
 import type { DraftedAgent, TemplateCategory } from "@zorel/client"
 import { t } from "@zorel/i18n"
 import { Button, Dialog, IconButton, Note } from "@zorel/ui"
-import { ChevronLeft, Download, Close } from "@zorel/icons"
+import { ChevronLeft, Close } from "@zorel/icons"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { engine } from "../../../engine"
@@ -45,7 +45,7 @@ const HEAD = {
   scratch: { title: "newAgent.scratch.title", hint: "newAgent.scratch.hint" }
 } as const
 
-export function NewAgentDialog({ place, onClose }: { place: Place | null; onClose: () => void }) {
+export function NewAgentDialog({ place, onClose, isOpen = true }: { place: Place | null; onClose: () => void; /** False while the modal plays its exit; the host unmounts nothing until then. */ isOpen?: boolean }) {
   const navigate = useNavigate()
   const models = useResource(() => engine.agents.models())
   const servers = useResource(() => engine.agents.connectors())
@@ -154,13 +154,12 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
   return (
     <Dialog
       title={t(head.title)}
-      isOpen
+      isOpen={isOpen}
       onClose={onClose}
       width={920}
       className={MODAL}
       header={(title) => (
         <div className="flex items-start gap-3 pt-5 pr-5 pb-4 pl-6">
-          {step.kind !== "browse" && <IconButton icon={ChevronLeft} label={t("nav.back")} onPress={back} />}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {title}
             <p className="m-0 text-body-sm text-fg-secondary">{t(head.hint)}</p>
@@ -170,15 +169,10 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
       )}
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens to the key events bubbling up from the controls inside (dialog shortcuts); it is not a control itself. */}
-      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKey}>
+      <div key={step.kind} className="flex min-h-0 flex-1 animate-float-in flex-col motion-reduce:animate-none" onKeyDown={onKey}>
         {step.kind === "browse" ? (
           <>
-            <Browse query={query} onQuery={setQuery} category={category} onCategory={setCategory} onScratch={openScratch} onTemplate={openTemplate} />
-            <Foot>
-              <Button variant="ghost" onPress={importer.open}><Download size={16} aria-hidden />{t("newAgent.import")}</Button>
-              <Foot.Spacer />
-              <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
-            </Foot>
+            <Browse query={query} onQuery={setQuery} category={category} onCategory={setCategory} onScratch={openScratch} onTemplate={openTemplate} onImport={importer.open} />
           </>
         ) : (
           <>
@@ -244,7 +238,6 @@ export function NewAgentDialog({ place, onClose }: { place: Place | null; onClos
             <Foot>
               <Button variant="ghost" onPress={back}><ChevronLeft size={16} aria-hidden />{t("nav.back")}</Button>
               <Foot.Spacer />
-              <Button variant="ghost" onPress={onClose}>{t("common.cancel")}</Button>
               <Button variant="primary" isDisabled={!ready} onPress={() => void create()}>
                 {creating ? t("newAgent.creating") : name ? t("newAgent.createNamed", { name }) : t("newAgent.create")}
               </Button>
