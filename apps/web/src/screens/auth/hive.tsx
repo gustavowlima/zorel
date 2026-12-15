@@ -1,13 +1,13 @@
 import { cx } from "@zorel/ui"
 import { type PointerEvent, useEffect, useRef } from "react"
-import { type Cell, centre, outline, pitch, power, rowStep, shade, Z_TONES, zCells } from "./hive-rules"
+import { type Cell, centre, dab, FADE_MS, outline, pitch, rowStep, shade, sweep, wave, Z_TONES, zCells } from "./hive-rules"
 
-type Spot = Cell & { t: number }
+type Lit = Cell & { path: Path2D; r: number; v: number; t: number }
+type Ring = Cell & { t: number }
 
 const BG = "#010205"
 const GRID_LINE = "#0c1626"
-const TRAIL_MS = 220
-const PULSE_MS = 230
+const INTRO_MS = 1550
 
 function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
   const [first, ...rest] = outline(cell, s)
@@ -17,7 +17,7 @@ function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
   c.closePath()
 }
 
-/** The dim honeycomb, with the Z lit at its middle and the grid fading out around it. Painted once per size. */
+/** The dim honeycomb, with the Z lit on a coarser lattice and the grid fading out around it. Painted once per size. */
 function paintBase(width: number, height: number, ratio: number, s: number): HTMLCanvasElement {
   const base = document.createElement("canvas")
   base.width = width * ratio
@@ -39,7 +39,6 @@ function paintBase(width: number, height: number, ratio: number, s: number): HTM
   fade.addColorStop(1, "#01020500")
   c.fillStyle = fade
   c.fillRect(0, 0, width, height)
-  // The Z is the logo, drawn on a coarser lattice of its own so it reads as a mark over the fine grid.
   const big = s * 2.6
   const col = Math.round(width / 2 / big) - 1
   const row = Math.round((height * 0.46) / rowStep(big)) - 1
@@ -51,72 +50,111 @@ function paintBase(width: number, height: number, ratio: number, s: number): HTM
   return base
 }
 
+type Api = { move: (x: number, y: number) => void; leave: () => void; press: (x: number, y: number) => void }
+
 /**
- * The backdrop of the sign-in screens: the logo's honeycomb. Cells near the pointer light up on a ramp from deep navy to
- * pale cyan, a short trail follows it and a press sends a ripple. Idle, nothing is drawn but the still base.
+ * The backdrop of the sign-in screens: the logo's honeycomb. On load a stroke of light sweeps across; after that the cells
+ * under the pointer light up on a ramp from deep navy to pale cyan and fade out slowly behind it, some only as outlines;
+ * a press sends a ring across the panel. Idle, nothing is drawn but the still base.
  */
 export function Hive({ className }: { className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const state = useRef<{ tip: Cell | null; trail: Spot[]; pulse: Spot | null; wake: () => void }>({ tip: null, trail: [], pulse: null, wake: () => {} })
+  const api = useRef<Api>({ move: () => {}, leave: () => {}, press: () => {} })
 
   useEffect(() => {
     const el = canvas.current
     const frame = box.current
-    if (!el || !frame) return
-    const c = el.getContext("2d")
-    if (!c) return // no canvas (jsdom): the form works without the backdrop
+    const c = el?.getContext("2d")
+    if (!el || !frame || !c) return // no canvas (jsdom): the form works without the backdrop
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)")
     let base: HTMLCanvasElement | null = null
+    let grid: Lit[][] = []
+    const active = new Set<Lit>()
+    let rings: Ring[] = []
     let s = 14
     let width = 0
     let height = 0
     let ratio = 1
     let queued = 0
+    let demo = true
+    let last: Cell | null = null
+    let tip: Cell | null = null
+    let start = performance.now()
 
-    const draw = (now: number) => {
+    const light = (a: Lit, v: number, t: number) => {
+      if (v < 0.065) return
+      a.v = Math.max(v, a.v * Math.max(0, 1 - (t - a.t) / FADE_MS))
+      a.t = t
+      active.add(a)
+    }
+    const touch = (x: number, y: number, t: number) => {
+      for (let row = Math.floor(y / rowStep(s)) - 5; row <= y / rowStep(s) + 5; row++) {
+        for (let col = Math.floor(x / s) - 5; col <= x / s + 5; col++) {
+          const a = grid[row]?.[col]
+          if (a) light(a, dab(Math.hypot(a.x - x, a.y - y) / s, a.r), t)
+        }
+      }
+    }
+    const drag = (x: number, y: number, t: number) => {
+      const from = last ?? { x, y }
+      const n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / s))
+      for (let i = 1; i <= n; i++) touch(from.x + ((x - from.x) * i) / n, from.y + ((y - from.y) * i) / n, t)
+      last = { x, y }
+    }
+
+    const draw = (t: number) => {
       queued = 0
       if (!base) return
-      const me = state.current
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.clearRect(0, 0, el.width, el.height)
       c.drawImage(base, 0, 0)
       c.setTransform(ratio, 0, 0, ratio, 0, 0)
-      const lit = new Map<string, { cell: Cell; v: number }>()
-      const focus = (p: Cell | null, strength: number, radius: number) => {
-        if (!p) return
-        const row0 = Math.floor(p.y / rowStep(s))
-        const col0 = Math.floor(p.x / s)
-        for (let row = row0 - 7; row <= row0 + 8; row++) {
-          for (let col = col0 - 7; col <= col0 + 8; col++) {
-            const cell = centre(s, col, row)
-            const v = strength * power(Math.hypot(cell.x - p.x, cell.y - p.y) / s, radius)
-            const key = `${col}:${row}`
-            if (v > 0.035) lit.set(key, { cell, v: Math.max(v, lit.get(key)?.v ?? 0) })
-          }
+      c.lineWidth = 0.65
+      if (demo) {
+        const u = reduce.matches ? 1 : Math.min(1, Math.max(0, (t - start) / INTRO_MS))
+        for (let k = 0; k <= 160; k++) {
+          const f = k / 160
+          if (f > u) break
+          const p = sweep(f, width, height)
+          if (!reduce.matches) touch(p.x, p.y, t - (u - f) * 1110)
+        }
+        if (u === 1) {
+          demo = false
+          last = null
         }
       }
-      me.trail = me.trail.filter((p) => now - p.t < TRAIL_MS && (!me.tip || Math.hypot(p.x - me.tip.x, p.y - me.tip.y) < s * 6))
-      for (const p of me.trail) focus(p, 0.55 * (1 - Math.max(0, now - p.t) / TRAIL_MS), 2.25)
-      if (me.pulse) {
-        const u = Math.max(0, now - me.pulse.t) / PULSE_MS
-        if (u >= 1) me.pulse = null
-        else focus(me.pulse, 1 - u, 5.1 + 1.4 * Math.sin(Math.PI * u))
-      }
-      focus(me.tip, 1, 5.1)
-      for (const { cell, v } of lit.values()) {
+      if (tip) touch(tip.x, tip.y, t)
+      rings = rings.filter((o) => {
+        const radius = ((t - o.t) * Math.max(width, height)) / 1050
+        if (radius > Math.hypot(width, height) + 80) return false
+        for (const row of grid) for (const a of row) light(a, wave(Math.hypot(a.x - o.x, a.y - o.y), radius, s, a.r), t)
+        return true
+      })
+      const span = reduce.matches ? 180 : FADE_MS
+      for (const a of active) {
+        const v = a.v * (1 - (t - a.t) / span)
+        if (v <= 0) {
+          a.v = 0
+          active.delete(a)
+          continue
+        }
         const { fill, alpha } = shade(v)
         c.globalAlpha = alpha
-        c.fillStyle = fill
-        trace(c, cell, s)
-        c.fill()
+        if (a.r < 0.29 && v < 0.83) {
+          c.strokeStyle = fill
+          c.stroke(a.path)
+        } else {
+          c.fillStyle = fill
+          c.fill(a.path)
+        }
       }
       c.globalAlpha = 1
-      if (me.trail.length || me.pulse) wake()
+      if (demo || rings.length || (!tip && active.size) || [...active].some((a) => a.t < t && a.t > t - FADE_MS)) wake()
     }
     const wake = () => {
       if (!queued) queued = requestAnimationFrame(draw)
     }
-    state.current.wake = wake
 
     const size = () => {
       const rect = frame.getBoundingClientRect()
@@ -127,8 +165,37 @@ export function Hive({ className }: { className?: string }) {
       el.width = width * ratio
       el.height = height * ratio
       base = paintBase(width, height, ratio, s)
-      state.current.trail = []
+      grid = Array.from({ length: Math.floor(height / rowStep(s)) + 2 }, (_, row) =>
+        Array.from({ length: Math.floor(width / s) + 2 }, (_, col) => {
+          const cell = centre(s, col, row)
+          const path = new Path2D()
+          for (const [x, y] of outline(cell, s)) path.lineTo(x, y)
+          path.closePath()
+          return { ...cell, path, r: Math.random(), v: 0, t: 0 }
+        })
+      )
+      active.clear()
+      rings = []
+      last = tip = null
+      start = performance.now()
       wake()
+    }
+    api.current = {
+      move: (x, y) => {
+        demo = false
+        tip = { x, y }
+        drag(x, y, performance.now())
+        wake()
+      },
+      leave: () => {
+        last = tip = null
+        wake()
+      },
+      press: (x, y) => {
+        if (reduce.matches) return
+        rings = [...rings, { x, y, t: performance.now() }].slice(-3)
+        wake()
+      }
     }
     const watch = new ResizeObserver(size)
     watch.observe(frame)
@@ -139,34 +206,24 @@ export function Hive({ className }: { className?: string }) {
     }
   }, [])
 
-  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
   const at = (e: PointerEvent) => {
     const rect = box.current!.getBoundingClientRect()
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
-  }
-  const move = (e: PointerEvent) => {
-    const me = state.current
-    if (reduced()) return
-    if (me.tip) me.trail.push({ ...me.tip, t: performance.now() })
-    me.tip = at(e)
-    me.wake()
-  }
-  const leave = () => {
-    const me = state.current
-    me.tip = me.pulse = null
-    me.trail = []
-    me.wake()
-  }
-  const press = (e: PointerEvent) => {
-    move(e)
-    if (!reduced()) {
-      state.current.pulse = { ...at(e), t: performance.now() }
-      state.current.wake()
-    }
+    return [e.clientX - rect.left, e.clientY - rect.top] as const
   }
 
   return (
-    <div ref={box} onPointerMove={move} onPointerDown={press} onPointerLeave={leave} onPointerCancel={leave} className={cx("overflow-hidden", className)} aria-hidden>
+    <div
+      ref={box}
+      onPointerMove={(e) => api.current.move(...at(e))}
+      onPointerDown={(e) => {
+        api.current.move(...at(e))
+        api.current.press(...at(e))
+      }}
+      onPointerLeave={() => api.current.leave()}
+      onPointerCancel={() => api.current.leave()}
+      className={cx("overflow-hidden", className)}
+      aria-hidden
+    >
       <canvas ref={canvas} className="size-full" />
     </div>
   )

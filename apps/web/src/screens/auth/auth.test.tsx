@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AuthScreen } from "."
 import { send } from "./api"
 import { FORMS, KINDS, kindOfPath } from "./forms"
-import { centre, pitch, power, RAMP, shade, zCells } from "./hive-rules"
+import { centre, dab, FADE_MS, pitch, RAMP, shade, sweep, wave, zCells } from "./hive-rules"
 
 const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -97,13 +97,17 @@ test("the Z is the logo's seven cells: three on top, the diagonal between, three
   expect(z[0]).toMatchObject(centre(s, 10, 20))
 })
 
-test("the pointer lights cells by distance on one ramp, dark at the edge and pale under it, nothing past the radius", () => {
-  expect(power(5.1, 5.1)).toBe(0)
-  expect(power(0, 5.1)).toBe(1)
-  const steps = [0, 1, 2, 3, 4, 5].map((d) => power(d, 5.1))
+test("a touch lights cells by distance on one ramp, the edge roughened per cell, a ring lights where it passes", () => {
+  const steps = [0, 1, 2, 3, 4].map((d) => dab(d, 0.5))
   expect(steps).toEqual([...steps].sort((a, b) => b - a))
+  expect(dab(0, 1)).toBe(1)
+  expect(dab(1, 0.9)).toBeGreaterThan(dab(1, 0.1))
   expect(shade(1).fill).toBe(RAMP[RAMP.length - 1])
   expect(shade(0.05).fill).toBe(RAMP[0])
+  expect(wave(100, 100, 14, 1)).toBeGreaterThan(wave(100, 130, 14, 1))
+  expect(wave(100, 400, 14, 1)).toBeLessThan(0)
+  expect(sweep(0, 800, 900).x).toBeLessThan(sweep(1, 800, 900).x)
+  expect(FADE_MS).toBeGreaterThan(0)
   expect(pitch(400)).toBe(11)
   expect(pitch(9999)).toBe(18)
 })
