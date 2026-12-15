@@ -17,6 +17,10 @@ function resolve(host: HTMLElement, expr: string): string {
   return color
 }
 const INTRO_MS = 1550
+// The calm variant is nearly the colour of the page: a hairline grid and, where the pointer passes, a faint lift in the
+// text colour. No accent.
+const CALM_LINE = "color-mix(in srgb, var(--color-text) 3.5%, transparent)"
+const CALM_LIT = "color-mix(in srgb, var(--color-text) 14%, transparent)"
 
 function trace(c: CanvasRenderingContext2D, cell: Cell, s: number) {
   const [first, ...rest] = outline(cell, s)
@@ -68,7 +72,9 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
     const c = el?.getContext("2d")
     if (!el || !frame || !c) return // no canvas (jsdom): the form works without the backdrop
     const palette: Palette = { bg: resolve(frame, "var(--color-bg-frame)"),
-      clear: resolve(frame, "color-mix(in srgb, var(--color-bg-frame) 0%, transparent)"), line: resolve(frame, "var(--color-border)"), ramp: RAMP.map((expr) => resolve(frame, expr)) }
+      clear: resolve(frame, "color-mix(in srgb, var(--color-bg-frame) 0%, transparent)"), line: resolve(frame, calm ? CALM_LINE : "var(--color-border)"),
+      ramp: (calm ? RAMP.map(() => CALM_LIT) : RAMP).map((expr) => resolve(frame, expr))
+    }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)")
     let base: HTMLCanvasElement | null = null
     let grid: Lit[][] = []
@@ -143,7 +149,7 @@ export function Hive({ calm = false, className }: { calm?: boolean; className?: 
         }
         const { step, alpha } = shade(v)
         const fill = palette.ramp[step]!
-        c.globalAlpha = calm ? alpha * 0.4 : alpha
+        c.globalAlpha = calm ? alpha * 0.5 : alpha
         if (a.r < 0.29 && v < 0.83) {
           c.strokeStyle = fill
           c.stroke(a.path)
