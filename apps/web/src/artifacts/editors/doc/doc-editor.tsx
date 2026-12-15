@@ -170,6 +170,10 @@ export function DocEditor(props: EditorProps) {
   useEffect(() => {
     editor?.setEditable(editable)
   }, [editor, editable])
+  // A new, empty document takes the caret at once: the first thing to do with it is to write.
+  useEffect(() => {
+    if (editor && editable && editor.isEmpty) editor.commands.focus("end", { scrollIntoView: false })
+  }, [editor, editable])
 
   // Layout: the dock's Pages button is the way in (a reader gets a dock with just it); pinned pages float in the margin where the editor is wide enough.
   const [root, setRoot] = useState<HTMLElement | null>(null)
