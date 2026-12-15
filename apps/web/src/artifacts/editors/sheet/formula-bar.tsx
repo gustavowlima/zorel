@@ -24,12 +24,13 @@ export function FormulaBar({ sheet }: { sheet: Sheet }) {
         aria-label={m("formulaBar")}
         placeholder={m("formulaPlaceholder")}
         aria-invalid={editing?.invalid || undefined}
+        aria-describedby={editing?.invalid ? "formula-error" : undefined}
         onFocus={() => sheet.startEdit(undefined, "bar")}
         onChange={(e) => sheet.setDraft(e.target.value)}
         onKeyDown={(e) => editKeyDown(e, sheet, () => (e.target as HTMLElement).blur())}
       />
       {editing?.invalid && (
-        <span className="text-small-sm text-danger" role="alert">
+        <span id="formula-error" className="text-small-sm text-danger" role="alert">
           {m("badFormula")}
         </span>
       )}

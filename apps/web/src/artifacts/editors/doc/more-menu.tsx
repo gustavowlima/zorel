@@ -83,8 +83,8 @@ export function MoreButton({ editor, facts, wide, onPanel, onWide, above = false
   const run = runnerFor(editor, { onPanel, onWide })
   return (
     <span ref={box} className="inline-flex">
-      <ToolButton icon={More} label={m("more")} onPress={() => setOpen(true)} />
-      {open && box.current && <ContextMenu at={box.current} iconOf={menuIcon} placement={above ? "top-start" : "bottom-start"} label={m("more")} entries={moreEntries(editor, facts(), wide)} onAction={(id) => run[id]?.()} onClose={() => setOpen(false)} />}
+      <ToolButton icon={More} label={m("moreOptions")} onPress={() => setOpen(true)} />
+      {open && box.current && <ContextMenu at={box.current} iconOf={menuIcon} placement={above ? "top-start" : "bottom-start"} label={m("moreOptions")} entries={moreEntries(editor, facts(), wide)} onAction={(id) => run[id]?.()} onClose={() => setOpen(false)} />}
     </span>
   )
 }

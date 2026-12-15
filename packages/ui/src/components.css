@@ -29,9 +29,11 @@
 @keyframes zr-rise { from { opacity: 0; transform: scale(0.96); } }
 @keyframes zr-float-in { from { translate: 0 6px; } }
 @keyframes zr-drawer-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes zr-drawer-out { to { opacity: 0; transform: translateX(16px); } }
 @keyframes zr-rail-in { from { opacity: 0; transform: translate(6px, -50%); } }
 @keyframes zr-set-flash { from { background: var(--color-accent-faint); } to { background: transparent; } }
 
+.zr-leaving .zr-drawer { animation: zr-drawer-out var(--dur) ease-in forwards; pointer-events: none; }
 /* Global motion rules. Reduced motion drops every React Aria enter and exit; "motion off" zeroes durations (the spinners keep turning). */
 @media (prefers-reduced-motion: reduce) { [data-entering], [data-exiting] { animation: none; } }
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }

@@ -21,14 +21,15 @@ import { Crumbs } from "../../shell/crumbs"
 import { TopBar } from "../../shell/top-bar"
 import type { ArtifactFolder, ArtifactMeta, EditableKind, MenuEntry } from "@zorel/client"
 import { ArtifactList, type ViewMode } from "./artifact-list"
+import { ActiveFilters } from "./active-filters"
 import { useFolderDialogs } from "./folder-dialogs"
 import { useFolderFacts } from "./folder-facts"
-import { childrenOf, pathOf, showsFolders } from "./folder-rules"
+import { childrenOf, isFileDrag, pathOf, showsFolders } from "./folder-rules"
 import { useFolders } from "./use-folders"
 import { recall, remember } from "./list-memory"
 import { usePlaces } from "./use-places"
 import { m } from "./messages"
-import { CHIPS, OWNERS, SORTS, entriesOf, filterEntries, sortEntries, type Chip, type OwnerFilter, type Sort } from "./rules"
+import { CHIPS, OWNERS, SORTS, activeFilters, entriesOf, filterEntries, sortEntries, type Chip, type FilterId, type OwnerFilter, type Sort } from "./rules"
 import { uploadArtifact } from "./upload"
 import { useArtifacts, useDebounced } from "./use-artifacts"
 
@@ -72,6 +73,9 @@ export function ArtifactsHome() {
   const [deleting, setDeleting] = useState<ArtifactMeta | null>(null)
   const [problem, setProblem] = useState<string | undefined>()
   const [dragging, setDragging] = useState(false)
+  // Files on their way up, one in-progress card each (name only: the engine reports no progress).
+  const [uploading, setUploading] = useState<readonly { key: number; name: string }[]>([])
+  const uploadKey = useRef(0)
   const picker = useRef<HTMLInputElement>(null)
   const who = useWho()
   const placeOf = usePlaces()
@@ -85,8 +89,13 @@ export function ArtifactsHome() {
   const { state, reload, hasMore, loadMore } = useArtifacts(useDebounced(q), trashed, owned, browsing ? (current?.id ?? "root") : undefined)
   const fail = (key: "uploadFailed" | "createFailed") => (e: Error) => setProblem(m(key, { reason: e.message }))
   const { ask, dialog, moveArtifact } = useFolderDialogs(tree, setProblem)
-  const upload = (files: readonly File[]) => files.forEach((file) => void uploadArtifact(file, current ? { folder: current.id } : {}).then((a) => openFull(a.id), fail("uploadFailed")))
-  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files")
+  const upload = (files: readonly File[], folderId = current?.id) => files.forEach((file) => {
+    const key = ++uploadKey.current
+    const done = () => setUploading((all) => all.filter((u) => u.key !== key))
+    setUploading((all) => [...all, { key, name: file.name }])
+    void uploadArtifact(file, folderId ? { folder: folderId } : {}).then((a) => { done(); openFull(a.id) }, (e: Error) => { done(); fail("uploadFailed")(e) })
+  })
+  const hasFiles = (e: DragEvent) => isFileDrag([...(e.dataTransfer?.types ?? [])])
   // The panel and the folder both live in the address, so back and links work; changing one keeps the other.
   const setOpen = (id: string | null) => setParams((prev) => { const next = new URLSearchParams(prev); if (id) next.set("open", id); else next.delete("open"); return next }, { replace: true })
   const openFolder = (id: string | null) => setParams(id ? { folder: id } : {})
@@ -129,6 +138,8 @@ export function ArtifactsHome() {
   }
   const dropArtifact = (f: ArtifactFolder, id: string) => moveArtifact({ id, title: (state.kind === "ready" ? state.data : []).find((a) => a.id === id)?.title ?? "" }, f.id)
   const showMenu = (next: OpenMenu) => setMenu(next)
+  const filterLabel = (id: FilterId) => ({ q: () => `“${q.trim()}”`, chip: () => (chip ? CHIP_LABEL[chip]() : ""), owner: () => m(OWNER_LABEL[owner]), owned: () => m("ownedTables") })[id]()
+  const clearFilter = (id: FilterId) => ({ q: () => setQ(""), chip: () => setChip(null), owner: () => setOwner("all"), owned: () => setOwned(false) })[id]()
   // Folders list with the artifacts: the current place's children while browsing; a search, a filter or the Folder chip spans every
   // folder (by name); the trash and the document-tables filter have none.
   const needle = q.trim().toLocaleLowerCase()
@@ -137,6 +148,7 @@ export function ArtifactsHome() {
     whoOf: who.find,
     onOpen: (f) => openFolder(f.id),
     onDropArtifact: dropArtifact,
+    onDropFiles: (f, files) => upload(files, f.id),
     onMenu: (f, x, y) => showMenu({ x, y, label: shell("menuFolder"), entries: folderMenu(f), on: (id) => folderActions[id]?.(f) })
   })
 
@@ -187,8 +199,19 @@ export function ArtifactsHome() {
           onContextMenu={(e) => { if (e.target === e.currentTarget && !trashed) { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY, label: shell("menuEmpty"), entries: emptyAreaMenu(), on: newAction }) } }}
           onDragOver={(e) => { if (hasFiles(e.nativeEvent)) { e.preventDefault(); setDragging(true) } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
-          onDrop={(e) => { if (hasFiles(e.nativeEvent)) { e.preventDefault(); setDragging(false); upload([...e.dataTransfer.files]) } }}
+          onDrop={(e) => { if (hasFiles(e.nativeEvent)) { const onFolder = e.defaultPrevented; e.preventDefault(); setDragging(false); if (!onFolder) upload([...e.dataTransfer.files]) } }}
         >
+          <ActiveFilters ids={activeFilters({ q, chip, owner, owned })} labelOf={filterLabel} onClear={clearFilter} />
+          {uploading.length > 0 && (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={m("uploadingLabel")}>
+              {uploading.map((u) => (
+                <li key={u.key} className="flex h-14 items-center gap-3 rounded-card bg-surface px-4 text-small" aria-busy="true">
+                  <span className="min-w-0 flex-1 truncate text-fg">{u.name}</span>
+                  <span className="animate-pulse text-fg-muted">{m("uploading")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {problem && <Banner tone="warning" action={t("common.close")} onAction={() => setProblem(undefined)}>{problem}</Banner>}
           {missing && <EmptyState scene="artifacts" title={m("folderMissing")} hint={m("folderMissingHint")} action={<Button variant="secondary" size="sm" onPress={() => openFolder(null)}>{m("backToRoot")}</Button>} />}
           {!missing && folders.state.kind === "failed" && <Failed onRetry={folders.reload} detail={folders.state.message} />}
@@ -196,6 +219,7 @@ export function ArtifactsHome() {
           {!missing && folders.state.kind !== "failed" && state.kind === "failed" && <Failed onRetry={reload} detail={state.message} />}
           {!missing && folders.state.kind !== "failed" && state.kind === "ready" && (folderParam === null || folders.state.kind === "ready") && ready(state.data)}
           {dragging && <p className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-fg-muted" aria-hidden>{m("dropHere")}</p>}
+          <p className="sr-only" role="status" aria-live="polite">{dragging ? m("dropHere") : ""}</p>
         </div>
         {open && (
           <aside className="flex min-h-0 min-w-90 shrink-0 grow-0 basis-[min(--spacing(140),55%)] flex-col border-l border-border bg-surface" aria-label={shell("open")}>

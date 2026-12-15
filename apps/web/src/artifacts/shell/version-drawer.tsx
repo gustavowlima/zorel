@@ -1,8 +1,8 @@
 // The history drawer of an artifact: the shared drawer with one row per saved version and the actions on the selected one.
 // The selected old version's diff against the one before it is in the drawer's diff slot (editable kinds).
 import type { ArtifactMeta, ArtifactVersion } from "@zorel/client"
-import { t } from "@zorel/i18n"
-import { Button, PromptDialog, VersionHistoryDrawer } from "@zorel/ui"
+import { formatDate, formatTime, t } from "@zorel/i18n"
+import { Button, ConfirmDialog, PromptDialog, VersionHistoryDrawer } from "@zorel/ui"
 import { useMemo, useState } from "react"
 import { engine } from "../../engine"
 import { m } from "./messages"
@@ -27,12 +27,16 @@ interface Props {
 export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, onClose, onDone }: Props) {
   const rows = useMemo(() => versionRows(versions, whoOf), [versions, whoOf])
   const [naming, setNaming] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const newest = Math.max(0, ...versions.map((v) => v.n))
   const n = selected ?? newest
   const canEdit = artifact.access === "edit"
   const run = (work: () => Promise<unknown>, done: () => void) => work().then(done, (e: Error) => setError(e.message))
   const chosen = versions.find((v) => v.n === n)
+  // Why Restore is off, said in words (the button's title and a line under it), not left to guess.
+  const whyNot = !canEdit ? m("restoreWhyView") : n === newest ? m("restoreWhyCurrent") : undefined
+  const author = chosen && whoOf(chosen.authorType, chosen.authorId).name
 
   return (
     <>
@@ -51,13 +55,26 @@ export function VersionDrawer({ artifact, versions, selected, whoOf, onSelect, o
         footer={
           <div className="flex flex-wrap items-center gap-2">
             {error && <ShareError>{error}</ShareError>}
-            <Button variant="primary" size="sm" isDisabled={!canEdit || n === newest} onPress={() => run(() => engine.artifacts.restoreVersion(artifact.id, n), () => onSelect(null))}>
-              {m("restore")}
-            </Button>
+            {chosen && <p className="m-0 w-full text-small text-fg-muted">{m("versionMeta", { author: author ?? "", date: formatDate(chosen.createdAt), time: formatTime(chosen.createdAt) })}</p>}
+            <span title={whyNot} className="inline-flex">
+              <Button variant="primary" size="sm" isDisabled={whyNot !== undefined} aria-describedby={whyNot ? "restore-why" : undefined} onPress={() => setRestoring(true)}>
+                {m("restore")}
+              </Button>
+            </span>
+            {whyNot && <p id="restore-why" className="m-0 w-full text-small text-fg-dim">{whyNot}</p>}
             <Button size="sm" isDisabled={!canEdit} onPress={() => setNaming(true)}>{m("nameVersion")}</Button>
             <Button size="sm" isDisabled={!canEdit} onPress={() => run(() => engine.artifacts.copyVersion(artifact.id, n, m("copyOf", { title: artifact.title })), () => onDone())}>{m("makeCopy")}</Button>
           </div>
         }
+      />
+      <ConfirmDialog
+        isOpen={restoring}
+        title={m("restoreConfirmTitle")}
+        body={m("restoreConfirmBody")}
+        action={m("restoreConfirm")}
+        cancel={t("common.cancel")}
+        onCancel={() => setRestoring(false)}
+        onConfirm={() => { setRestoring(false); void run(() => engine.artifacts.restoreVersion(artifact.id, n), () => onSelect(null)) }}
       />
       {naming && (
         <PromptDialog

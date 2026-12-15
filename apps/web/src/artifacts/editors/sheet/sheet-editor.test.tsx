@@ -53,6 +53,15 @@ describe("sheet editor", () => {
     expect(screen.getAllByRole("row").length).toBeLessThan(41) // header row + the visible rows, not every row
   })
 
+  test("a blank sheet shows the quiet hint, and it goes once a cell has a value", async () => {
+    mount(seeded()[0]!)
+    await screen.findByRole("grid")
+    expect(document.querySelector("[data-part=empty-hint]")?.textContent).toMatch(/Empty sheet/)
+    const input = type("5")
+    fireEvent.keyDown(input, { key: "Enter" })
+    await waitFor(() => expect(document.querySelector("[data-part=empty-hint]")).toBeNull())
+  })
+
   test("typing replaces a cell, Enter writes and moves down, the formula shows computed", async () => {
     mount(seeded()[0]!)
     await screen.findByRole("grid")
@@ -73,6 +82,9 @@ describe("sheet editor", () => {
     const input = type("=SUM(")
     fireEvent.keyDown(input, { key: "Enter" })
     expect(screen.getByRole("alert").textContent).toMatch(/formula/i)
+    const bar = document.querySelector<HTMLInputElement>("[data-part=formula-input]")!
+    expect(bar.getAttribute("aria-invalid")).toBe("true")
+    expect(document.getElementById(bar.getAttribute("aria-describedby")!)?.getAttribute("role")).toBe("alert")
     expect(cell(0, 0).textContent).toBe("")
     fireEvent.keyDown(input, { key: "Escape" })
     expect(document.querySelector("[data-sheet-hook=editor]")).toBeNull()

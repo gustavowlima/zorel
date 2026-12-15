@@ -15,7 +15,18 @@ export const m = defineMessages({
     truncated: "Showing the first {rows} rows",
     truncatedCols: "Showing the first {cols} columns",
     truncatedTabs: "Showing the first {tabs} sheets",
-    grid: "Spreadsheet {name}"
+    grid: "Spreadsheet {name}",
+    download: "Download",
+    preview: "Preview",
+    pdfFallback: "This browser can't show the PDF here.",
+    htmlPreview: "Preview of {name}",
+    imageTools: "Image tools",
+    fit: "Fit",
+    actualSize: "100%",
+    zoomOut: "Zoom out",
+    zoomIn: "Zoom in",
+    zoomLevel: "Zoom {percent}%",
+    imageInfo: "{width} × {height} px"
   },
   "pt-BR": {
     cantShow: "Não dá para mostrar isto aqui",
@@ -30,6 +41,17 @@ export const m = defineMessages({
     truncated: "Mostrando as primeiras {rows} linhas",
     truncatedCols: "Mostrando as primeiras {cols} colunas",
     truncatedTabs: "Mostrando as primeiras {tabs} planilhas",
-    grid: "Planilha {name}"
+    grid: "Planilha {name}",
+    download: "Baixar",
+    preview: "Pré-visualização",
+    pdfFallback: "Este navegador não consegue mostrar o PDF aqui.",
+    htmlPreview: "Pré-visualização de {name}",
+    imageTools: "Ferramentas da imagem",
+    fit: "Ajustar",
+    actualSize: "100%",
+    zoomOut: "Diminuir zoom",
+    zoomIn: "Aumentar zoom",
+    zoomLevel: "Zoom {percent}%",
+    imageInfo: "{width} × {height} px"
   }
 })

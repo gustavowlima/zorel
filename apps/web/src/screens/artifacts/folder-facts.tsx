@@ -5,7 +5,7 @@ import { formatAge } from "@zorel/i18n"
 import { PersonAvatar, type FolderItemProps } from "@zorel/ui"
 import { useState } from "react"
 import type { Who } from "../../artifacts/shell/use-who"
-import { ARTIFACT_DRAG, isArtifactDrag } from "./folder-rules"
+import { ARTIFACT_DRAG, isArtifactDrag, isFileDrag } from "./folder-rules"
 import { m } from "./messages"
 
 export interface FolderHandlers {
@@ -14,13 +14,15 @@ export interface FolderHandlers {
   onMenu: (f: ArtifactFolder, x: number, y: number) => void
   /** An artifact (by id) was dropped on a folder. */
   onDropArtifact: (f: ArtifactFolder, artifactId: string) => void
+  /** Files dragged in from the desktop were dropped on a folder. */
+  onDropFiles: (f: ArtifactFolder, files: readonly File[]) => void
 }
 
 /** "1 item" / "N items"; a folder the caller only sees because of something inside it has no count. */
 export const countText = (f: ArtifactFolder) =>
   f.access === "none" || f.count === undefined ? m("folderMetaRestricted") : m(f.count === 1 ? "folderItemsOne" : "folderItemsMany", { n: f.count })
 
-export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact }: FolderHandlers) {
+export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact, onDropFiles }: FolderHandlers) {
   const [over, setOver] = useState<string | null>(null)
   return (f: ArtifactFolder): FolderItemProps => {
     const who = whoOf("person", f.createdBy)
@@ -40,16 +42,19 @@ export function useFolderFacts({ whoOf, onOpen, onMenu, onDropArtifact }: Folder
       onMenu: (x, y) => onMenu(f, x, y),
       dropProps: {
         onDragOver: (e) => {
-          if (!isArtifactDrag(e.dataTransfer.types)) return
+          const files = isFileDrag(e.dataTransfer.types)
+          if (!files && !isArtifactDrag(e.dataTransfer.types)) return
           e.preventDefault()
-          e.dataTransfer.dropEffect = "move"
+          e.dataTransfer.dropEffect = files ? "copy" : "move"
           setOver(f.id)
         },
         onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null) },
         onDrop: (e) => {
-          if (!isArtifactDrag(e.dataTransfer.types)) return
+          const files = isFileDrag(e.dataTransfer.types)
+          if (!files && !isArtifactDrag(e.dataTransfer.types)) return
           e.preventDefault()
           setOver(null)
+          if (files) return onDropFiles(f, [...e.dataTransfer.files])
           const id = e.dataTransfer.getData(ARTIFACT_DRAG)
           if (id) onDropArtifact(f, id)
         }

@@ -13,6 +13,7 @@ import { ArtifactBody, isEditable } from "./artifact-body"
 import { downloadArtifact } from "./bytes"
 import { ExportDialog } from "./export-dialog"
 import { CommentsPanel } from "../comments/comments-panel"
+import { DraftBox } from "../comments/draft-box"
 import { CommentsProvider, useCommentsHost } from "../comments/use-comments"
 import { menuIcon } from "../shared/menu-icons"
 import { togglePagesOpen } from "../shared/pages-open"
@@ -94,6 +95,8 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
     if (id === "history") openHistory()
     else if (id === "share") setSharing(true)
     else if (id === "pages") togglePagesOpen()
+    else if (id === "chat") openChat(!chat)
+    else if (id === "expand") onExpand?.()
     else if (id === "copy") run(engine.artifacts.copyVersion(artifact.id, artifact.currentVersion, m("copyOf", { title: artifact.title })))
     else if (id === "as-sheet") run(engine.artifacts.openAsSheet(artifact.id).then((made) => navigate(`${ARTIFACTS}/${made.id}`)))
     else if (id === "download" && artifact.kind === "board") setExporting(true)
@@ -130,6 +133,18 @@ function Frame({ artifact, mode, onExpand, onClose, focus, chatPanel = (c) => <S
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           <ArtifactBody artifact={artifact} facts={facts} focus={focus} versions={list} viewing={viewing} onSelection={setSelection} onAsk={(mode) => openChat(mode === "open" ? true : !chat)} chatOpen={chat} />
         </div>
+        {comments?.draft && (
+          <DraftBox
+            host={comments}
+            find={who.find}
+            people={who.people}
+            agents={who.agents}
+            share={share.state.kind === "ready" ? share.state.data : undefined}
+            ownerType={artifact.ownerType}
+            ownerId={artifact.ownerId}
+            onShare={artifact.access === "edit" ? () => setSharing(true) : undefined}
+          />
+        )}
         {comments?.panelOpen && (
           <CommentsPanel
             host={comments}

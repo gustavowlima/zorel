@@ -57,6 +57,8 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
   const nameOf = (t: Target) => (t.kind === "column" ? colName(t.c) : t.kind === "row" ? String(t.r + 1) : t.kind === "tab" ? (sheet.model.wb.tabs[t.id]?.name ?? "") : A1(sheet.sel.focus)) + (sheet.canComment ? "+comment" : "")
   const open = (at: { x: number; y: number }, target: Target) =>
     onMenu({ ...at, menu: target.kind, target: nameOf(target), label: m("grid"), onAction: (id) => void ACTIONS[id]?.(sheet, target) })
+  // A blank tab: no cell holds a value or a formula (a style alone does not count).
+  const blank = Object.values(sheet.tab.cells).every((cell) => cell.f === undefined && (cell.v === undefined || cell.v === null || cell.v === ""))
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-canvas text-fg" ref={setRoot}>
       <FormulaBar sheet={sheet} />
@@ -68,6 +70,7 @@ function LoadedSheet({ sheet, remote, marks, gridApi, comments, readOnly, chatOp
           </FindPlace>
         )}
         <Grid sheet={sheet} remote={remote} onMenu={open} marks={marks} onMark={(id) => comments?.openThread(id)} api={gridApi} finds={find.finds} />
+        {blank && <p data-part="empty-hint" className="pointer-events-none absolute inset-x-0 top-16 z-1 m-0 px-4 text-center text-small text-fg-dim">{m("emptySheet")}</p>}
         {readOnly ? <FindOnlyDock onPress={find.show} /> : <SheetDock sheet={sheet} chatOpen={chatOpen} onAsk={() => ask(sheet.context())} onFind={find.show} />}
       </div>
       <TabsBar sheet={sheet} onMenu={open} onAdd={() => void ACTIONS["tab-add"]?.(sheet, { kind: "cell" })} />

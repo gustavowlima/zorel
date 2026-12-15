@@ -20,11 +20,11 @@ export default function SheetViewer({ source }: ViewerProps) {
   const { state, reload } = useResource(async () => (source.sheet ? await source.sheet() : null))
   const [at, setAt] = useState(0)
   if (state.kind === "loading") return <CenterSpinner label={t("common.loading")} />
-  if (state.kind === "failed") return <Failed onRetry={reload} />
-  if (!state.data) return <Unsupported source={source} title={m("cantShow")} />
+  if (state.kind === "failed") return <Failed onRetry={reload} detail={state.message} />
+  if (!state.data) return <Unsupported source={source} reason="cantShow" />
   const { tabs, truncatedTabs } = state.data
   const tab = tabs[Math.min(at, tabs.length - 1)]
-  if (!tab) return <Unsupported source={source} title={m("emptySheet")} />
+  if (!tab) return <Unsupported source={source} reason="empty" />
   const cols = Math.max(1, ...tab.rows.map((r) => r.length))
   const labels = Array.from({ length: cols }, (_, c) => colLabel(c))
   const template = { gridTemplateColumns: `48px repeat(${cols}, minmax(96px, 240px))` }
@@ -45,7 +45,7 @@ export default function SheetViewer({ source }: ViewerProps) {
         </div>
       )}
       {tab.rows.length === 0 ? (
-        <Unsupported source={source} title={m("emptySheet")} />
+        <Unsupported source={source} reason="empty" />
       ) : (
         // biome-ignore-start lint/a11y/useSemanticElements: a windowed grid of divs: a `table` cannot be virtualised, so the ARIA grid roles carry the structure.
         // biome-ignore-start lint/a11y/useFocusableInteractive: rows and cells are read-only; the grid itself takes focus (tabIndex 0) and the keyboard scrolls it.

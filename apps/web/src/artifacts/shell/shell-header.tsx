@@ -2,12 +2,12 @@
 import type { ArtifactMeta } from "@zorel/client"
 import { formatAge, t } from "@zorel/i18n"
 import { AvatarStack, Button, IconButton, Menu, type Participant, Tooltip } from "@zorel/ui"
-import { More, Maximize, PanelRight, Close } from "@zorel/icons"
+import { More, Close } from "@zorel/icons"
 import { shownOf } from "../shared/shown-title"
 import { ArtifactTitle } from "./artifact-title"
 import { TopBar, TopBarEnd, TopBarRow } from "../../shell/top-bar"
 import { menuIcon } from "../shared/menu-icons"
-import { togglePagesOpen, usePagesOpen } from "../shared/pages-open"
+import { usePagesOpen } from "../shared/pages-open"
 import { dropdownItems, headerMenu } from "./menus"
 import { m as cm } from "../comments/messages"
 import { m } from "./messages"
@@ -36,10 +36,10 @@ interface Props {
 export function ShellHeader({ findRef, artifact, mode, participants, onExpand, onClose, onList, onShare, onAvatars, onChat, chatOpen, comments, onMenu }: Props) {
   const canShare = artifact.access === "edit"
   const pagesOpen = usePagesOpen()
-  // A document's pages sidebar (on the right of the editor) is toggled from the header's right side.
-  const pagesToggle = artifact.kind === "document" && (
-    <Tooltip text={m("pages")}><IconButton icon={PanelRight} label={m("pages")} aria-pressed={pagesOpen} onPress={togglePagesOpen} /></Tooltip>
-  )
+  // Pages, Chat and Expand live in the "…" (their state is the check); the header keeps people, Comments, Share and Close.
+  const checked: Readonly<Record<string, boolean>> = { pages: pagesOpen, chat: chatOpen }
+  const moreItems = dropdownItems(headerMenu(artifact, { chat: onChat !== undefined, expand: mode === "panel" && onExpand !== undefined }), menuIcon).map((item) => (checked[item.id] ? { ...item, checked: true } : item))
+  const others = participants.length - 1
   const title = (heading: "h1" | "h2") => <ArtifactTitle id={artifact.id} title={artifact.title} shown={shownOf(artifact)} canRename={artifact.source === "own" && artifact.access === "edit"} onList={onList} heading={heading} compact={mode === "panel"} parentId={artifact.parentId} />
   const status = (
     <>
@@ -63,17 +63,14 @@ export function ShellHeader({ findRef, artifact, mode, participants, onExpand, o
           <AvatarStack people={participants} label={m("participants")} size={24} />
         </button>
       )}
-      {pagesToggle}
       {comments && (
-        <Button size="sm" variant={comments.open ? "primary" : "secondary"} aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
+        <Button size="sm" variant="ghost" className="aria-pressed:bg-accent-soft aria-pressed:text-accent-text" aria-pressed={comments.open} aria-label={comments.count > 0 ? cm("buttonCount", { n: comments.count }) : cm("button")} onPress={comments.onToggle}>
           {cm("button")}
           {comments.count > 0 && <span className="ml-1.5 min-w-4.5 rounded-control bg-accent-soft px-1.5 text-center text-label leading-label text-accent-text" aria-hidden>{comments.count}</span>}
         </Button>
       )}
-      {canShare && <Button size="sm" onPress={onShare}>{m("share")}</Button>}
-      {onChat && <Button size="sm" variant={chatOpen ? "primary" : "secondary"} aria-pressed={chatOpen} onPress={onChat}>{m("chat")}</Button>}
-      {mode === "panel" && onExpand && <Tooltip text={m("expand")}><IconButton icon={Maximize} label={m("expand")} onPress={onExpand} /></Tooltip>}
-      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={dropdownItems(headerMenu(artifact), menuIcon)} onAction={onMenu} />
+      {canShare && <Button size="sm" variant="primary" onPress={onShare}>{others > 0 ? m("sharedWith", { n: others }) : m("share")}</Button>}
+      <Menu trigger={<Tooltip text={t("common.more")}><IconButton icon={More} label={t("common.more")} /></Tooltip>} lead="icon" items={moreItems} onAction={onMenu} />
       {mode === "panel" && onClose && <Tooltip text={m("closePanel")}><IconButton icon={Close} label={m("closePanel")} onPress={onClose} /></Tooltip>}
     </>
   )

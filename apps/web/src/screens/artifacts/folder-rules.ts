@@ -74,6 +74,7 @@ export const folderErrorKey = (error: unknown): FolderErrorKey | undefined => {
 /** The drag payload of an artifact card or row: its id under this type (a file dragged in from the desktop has none). */
 export const ARTIFACT_DRAG = "application/x-zorel-artifact"
 export const isArtifactDrag = (types: readonly string[] | undefined) => (types ?? []).includes(ARTIFACT_DRAG)
+export const isFileDrag = (types: readonly string[] | undefined) => (types ?? []).includes("Files")
 
 /** Folders show only while browsing: a search, a filter or the trash looks at artifacts across every folder. */
 export const showsFolders = (state: { q: string; trashed: boolean; chip: unknown; owner: string; owned: boolean }) =>

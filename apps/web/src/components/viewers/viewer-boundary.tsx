@@ -8,15 +8,15 @@ interface Props {
   onRetry: () => void
 }
 
-export class ViewerBoundary extends Component<Props, { failed: boolean }> {
-  override state = { failed: false }
-  static getDerivedStateFromError() {
-    return { failed: true }
+export class ViewerBoundary extends Component<Props, { failed: boolean; reason?: string }> {
+  override state: { failed: boolean; reason?: string } = { failed: false }
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, reason: error instanceof Error ? error.message : undefined }
   }
   override componentDidCatch(error: unknown) {
     console.error("viewer", error)
   }
   override render() {
-    return this.state.failed ? <Failed onRetry={this.props.onRetry} /> : this.props.children
+    return this.state.failed ? <Failed onRetry={this.props.onRetry} {...(this.state.reason ? { detail: this.state.reason } : {})} /> : this.props.children
   }
 }
