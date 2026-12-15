@@ -29,6 +29,9 @@ export const stepsRepo = ({ db, first, chat, keep }: Core) => ({
       yield* db.update(steps).set({ status: done.status, output: done.output, changes: JSON.stringify(done.changes), durationMs: done.durationMs }).where(eq(steps.id, step.id))
       return done
     }).pipe(Effect.orDie),
+  // Boot recovery of a resumed turn: rows still open (running/waiting) end as `error` with the given output.
+  closeOpenSteps: (turnId: string, output: string) =>
+    Effect.orDie(db.update(steps).set({ status: "error", output }).where(and(eq(steps.turnId, turnId), inArray(steps.status, ["running", "waiting"]))).pipe(Effect.asVoid)),
   // Commands the agents ran in a chat (terminal panel), oldest first.
   runsOf: (chatId: string, limit = 200) =>
     Effect.orDie(
