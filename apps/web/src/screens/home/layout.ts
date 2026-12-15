@@ -8,15 +8,5 @@ export function orderOf(saved: readonly string[]): Block[] {
   return [...new Set([...known, ...BLOCKS])]
 }
 
-/** Moves a block one place up (-1) or down (1); the ends stay put. */
-export function move(order: readonly Block[], id: Block, by: -1 | 1): Block[] {
-  const from = order.indexOf(id)
-  const to = from + by
-  if (from < 0 || to < 0 || to >= order.length) return [...order]
-  const next = [...order]
-  next.splice(to, 0, ...next.splice(from, 1))
-  return next
-}
-
 /** The blocks to show, in order. */
 export const visible = (saved: readonly string[], hidden: readonly string[]): Block[] => orderOf(saved).filter((id) => !hidden.includes(id))

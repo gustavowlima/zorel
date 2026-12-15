@@ -1,10 +1,9 @@
 // "Customize Home": which blocks show and in what order, and where a new chat starts. Saved on this computer.
 import { t, type MessageKey } from "@zorel/i18n"
-import { ChevronDown, ChevronUp } from "@zorel/icons"
-import { Button, Dialog, DialogActions, IconButton, Select, Switch } from "@zorel/ui"
+import { Button, Dialog, DialogActions, Select, SortableList, Switch } from "@zorel/ui"
 import { updatePrefs, usePrefs } from "../../shell/prefs"
 import { useShell } from "../../shell/store"
-import { type Block, move, orderOf } from "./layout"
+import { type Block, orderOf } from "./layout"
 
 const LABEL: Record<Block, MessageKey> = {
   tasks: "home.tasks.title",
@@ -33,16 +32,15 @@ export function CustomizeHome({ isOpen, onClose }: { isOpen: boolean; onClose: (
         </div>
       </div>
       <h3 className="m-0 mt-2 text-body-xs font-semibold text-fg-secondary">{t("home.customize.blocks")}</h3>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {order.map((id, i) => (
-          <li key={id} className="flex items-center gap-2">
-            <Switch isSelected={!home.hidden.includes(id)} onChange={(on) => toggle(id, on)}>{t(LABEL[id])}</Switch>
-            <span className="flex-1" />
-            <IconButton label={t("home.customize.up")} icon={ChevronUp} iconSize={16} isDisabled={i === 0} onPress={() => save({ order: move(order, id, -1) })} />
-            <IconButton label={t("home.customize.down")} icon={ChevronDown} iconSize={16} isDisabled={i === order.length - 1} onPress={() => save({ order: move(order, id, 1) })} />
-          </li>
-        ))}
-      </ul>
+      <SortableList
+        label={t("home.customize.blocks")}
+        items={order}
+        getKey={(id) => id}
+        gripLabel={(id) => t("home.customize.move", { name: t(LABEL[id]) })}
+        onReorder={(keys) => save({ order: keys })}
+      >
+        {(id) => <Switch isSelected={!home.hidden.includes(id)} onChange={(on) => toggle(id, on)}>{t(LABEL[id])}</Switch>}
+      </SortableList>
       <DialogActions><Button variant="primary" onPress={onClose}>{t("home.customize.done")}</Button></DialogActions>
     </Dialog>
   )

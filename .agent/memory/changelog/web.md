@@ -75,3 +75,4 @@
 2026-12-15 | Home: live overview cards replace own shortcuts | user wanted useful live info that opens, not shortcuts
 2026-12-15 | Home: overview stat cards replaced by Tasks and Latest artifacts row panels | user wants summarized useful content, not counts
 2026-12-15 | Start ideas gain a next-meeting agenda suggestion | user asked for contextual suggestions like preparing the agenda
+2026-12-15 | Home customize reorders by drag (SortableList); 'nobody is in this chat' line removed | user asked

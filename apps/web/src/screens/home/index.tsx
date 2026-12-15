@@ -135,7 +135,8 @@ export default function Home() {
     },
     [shell.agents, shell.teams, project, memories.state, members]
   )
-  const blocked = (text: string) => (nobody(lists, project, chosen, text) ? t("home.nobody") : null)
+  // An empty reason still blocks Send but shows no line: the "Who" picker beside the box already says who can answer.
+  const blocked = (text: string) => (nobody(lists, project, chosen, text) ? "" : null)
   // The model of the new chat: the person's pick, else Automatic (each agent with its own); the lead's, or the first named's.
   const choiceFor = (named: readonly string[]): ModelChoice => {
     if (picked) return picked
