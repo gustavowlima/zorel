@@ -57,8 +57,8 @@ export const FORMS: Record<Kind, Form> = {
     lead: "auth.reset.lead",
     button: "auth.reset.button",
     fields: [
-      { name: "code", label: "auth.field.resetCode", hint: "auth.hint.resetCode", auto: "off", required: true, max: 32 },
-      { ...EMAIL, hint: "auth.hint.emailOptional", required: false },
+      { name: "code", label: "auth.field.resetCode", auto: "off", required: true, max: 32 },
+      { ...EMAIL, label: "auth.field.emailOptional", required: false },
       NEW_PASSWORD
     ],
     links: [{ href: "/login", text: "auth.reset.back" }]

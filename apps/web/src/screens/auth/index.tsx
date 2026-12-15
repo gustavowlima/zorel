@@ -86,7 +86,7 @@ export function AuthScreen({ kind }: { kind: Kind }) {
                       maxLength={f.max}
                       value={values[f.name] ?? ""}
                       onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
-                      description={hintOf(f)}
+                      description={problem?.field === f.name ? undefined : hintOf(f)}
                       error={problem?.field === f.name ? problem.text : undefined}
                       inputClassName={secret ? "pr-20" : undefined}
                     />
