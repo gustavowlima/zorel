@@ -3,6 +3,7 @@
 import type { ArtifactShare } from "@zorel/client"
 import { FloatingPanel } from "@zorel/ui"
 import { useMemo } from "react"
+import { uploadArtifact } from "../../screens/artifacts/upload"
 import type { Who } from "../shell/use-who"
 import { anchorUi } from "./anchor-ui"
 import { Composer } from "./composer"
@@ -24,21 +25,21 @@ interface Props {
 export function DraftBox({ host, find, people, agents, share, ownerType, ownerId, onShare }: Props) {
   const targets = useMemo<MentionTarget[]>(() => mentionTargets({ ownerType, ownerId }, share, people, agents), [ownerType, ownerId, share, people, agents])
   if (!host.draft || !host.canComment) return null
+  // Only a board or a document can own the picture (it stays out of the library and follows them).
+  const canAttach = host.artifact.kind === "board" || host.artifact.kind === "document"
   const quote = anchorUi(host.draft.kind)?.quote(host.draft, host.editor())
   return (
     <FloatingPanel
       anchor={host.draftAt ?? { x: window.innerWidth / 2, y: window.innerHeight / 3 }}
       placement="bottom-start"
-      gap={-14}
+      gap={8}
       bare
       closeOnBlur={false}
       onDismiss={host.cancelDraft}
-      className="flex w-96 max-w-[90vw] items-start gap-2"
+      className="flex w-96 max-w-[90vw] items-start"
       role="dialog"
       aria-label={quote ? m("composeNew", { quote }) : m("composeNewNoQuote")}
     >
-      {/* The pin: the comment's marker, where the box was opened. */}
-      <span className="mt-1 size-8 flex-none rounded-t-full rounded-br-full bg-accent shadow-float" aria-hidden />
       <div className="min-w-0 flex-1">
         <Composer
           pill
@@ -49,6 +50,7 @@ export function DraftBox({ host, find, people, agents, share, ownerType, ownerId
           find={find}
           autoFocus
           onShare={onShare}
+          onAttach={canAttach ? async (file) => ({ id: (await uploadArtifact(file, { parent: host.artifact.id })).id, name: file.name }) : undefined}
           onCancel={host.cancelDraft}
           onSubmit={(text) => host.store.add(host.draft!, text, host.me).then(() => host.cancelDraft())}
         />
