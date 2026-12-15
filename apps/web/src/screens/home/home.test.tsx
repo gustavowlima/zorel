@@ -8,7 +8,8 @@ const engine = vi.hoisted(() => ({
   workspaces: { today: vi.fn(), routines: vi.fn(), activity: vi.fn(), createChat: vi.fn(), setChatAgents: vi.fn(), markRunsRead: vi.fn() },
   composer: { send: vi.fn(), models: vi.fn(), accounts: vi.fn() },
   chats: { memories: vi.fn() },
-  artifacts: { list: vi.fn() }
+  artifacts: { list: vi.fn() },
+  agenda: { list: vi.fn() }
 }))
 vi.mock("../../engine", () => ({ engine }))
 const uploadFile = vi.hoisted(() => vi.fn())
@@ -23,12 +24,13 @@ setLocale("en")
 afterEach(cleanup)
 const quiet = { from: 1, needs: [], found: [], quiet: 0 }
 beforeEach(() => {
-  for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts]) for (const fn of Object.values(group)) fn.mockReset()
+  for (const group of [engine.workspaces, engine.composer, engine.chats, engine.artifacts, engine.agenda]) for (const fn of Object.values(group)) fn.mockReset()
   uploadFile.mockReset()
   engine.composer.models.mockResolvedValue([])
   engine.composer.accounts.mockResolvedValue([])
   engine.chats.memories.mockResolvedValue([])
   engine.artifacts.list.mockResolvedValue([])
+  engine.agenda.list.mockResolvedValue({ account: null, items: [] })
   engine.workspaces.today.mockResolvedValue(quiet)
   engine.workspaces.routines.mockResolvedValue([])
   engine.workspaces.activity.mockResolvedValue(undefined)
@@ -183,4 +185,11 @@ test("tasks and artifacts: the latest open ones show with a way into each", asyn
   show()
   fireEvent.click(await screen.findByRole("button", { name: /Q4 plan/ }))
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/artifacts/ar1"))
+})
+
+test("a meeting soon offers its agenda as the first idea, filling the box", async () => {
+  engine.agenda.list.mockResolvedValue({ account: null, items: [{ id: "m1", kind: "meeting", title: "Planning", start: Date.now() + 3_600_000, end: Date.now() + 7_200_000 }] })
+  show()
+  fireEvent.click(await screen.findByRole("button", { name: "Prepare the agenda for Planning" }))
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLElement).textContent).toContain("Planning"))
 })
