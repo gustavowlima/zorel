@@ -38,6 +38,8 @@ const LOOK: Record<Look, string> = {
 const halfAt = (offsetY: number) => Math.min(47, Math.max(0, Math.floor((offsetY / HOUR_PX) * 2)))
 
 type Look = "needs" | "something" | "nothing" | "planned"
+// A quiet run looks like a run that found nothing: the week shows what happened, not what was said.
+const LOOK_OF: Record<"nothing" | "quiet" | "something" | "needs", Look> ={ nothing: "nothing", quiet: "nothing", something: "something", needs: "needs" }
 interface Block {
   key: string
   day: number
@@ -74,7 +76,7 @@ export function blocksOf(week: Week, routines: readonly Routine[], from: number)
   const runs = week.runs.flatMap((run): Block[] => {
     const r = routine(run.routineId)
     if (!r || !run.outcome) return []
-    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: run.outcome, agent: r.agentId, routine: r.id, lane: 0, movable: false }]
+    return [{ key: run.id, run: run.id, day: day(run.createdAt), minutes: minutesOf(run.createdAt), title: r.name, meta: run.summary || tk(`routines.runs.outcome.${run.outcome}`), look: LOOK_OF[run.outcome], agent: r.agentId, routine: r.id, lane: 0, movable: false }]
   })
   const planned = week.planned.flatMap((p, i): Block[] => {
     const r = routine(p.routineId)

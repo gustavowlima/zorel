@@ -5,6 +5,7 @@ import { Cron } from "croner"
 import { Effect } from "effect"
 import type { Agent, RoutineDelivery, RoutineRunIn, RoutineTell, RoutineWatch } from "@zorel/contracts"
 import type { Repository } from "./db.ts"
+import { NOTHING_TO_REPORT } from "./runtime/policy.ts"
 const MAX_PAYLOAD = 20_000 // characters of a webhook's body that go into the message
 
 // The next time a pattern fires after `from`, in the person's zone (spec 012), or a reason it isn't a pattern.
@@ -24,9 +25,8 @@ const clip = (payload: unknown, max: number) => {
   return body.length > max ? `${body.slice(0, max)}\n[…cut]` : body
 }
 // Spec 012: how a run ends (the last line, read by routine-runs.ts outcomeOf) and how it compares with the last one.
-export const OUTCOME_RULE =
-  "This is a routine run: the person may not be looking. Start with one sentence that sums up the result. End with exactly one last line: \"Outcome: nothing new\" when there is nothing worth their time, \"Outcome: something new\" when there is, or \"Outcome: needs you\" when they must decide or answer."
-export const DELTA_RULE = "Report only what changed since then. If nothing did, say so in one line and end with \"Outcome: nothing new\"."
+export const OUTCOME_RULE = `This is a routine run: the person may not be looking. If there is nothing worth their time, reply with exactly ${NOTHING_TO_REPORT} and nothing else. Otherwise start with one sentence that sums up the result and end with exactly one last line: "Outcome: something new" when there is something new, or "Outcome: needs you" when they must decide or answer.`
+export const DELTA_RULE = `Report only what changed since then. If nothing did, reply with exactly ${NOTHING_TO_REPORT} and nothing else.`
 
 // What the agent receives: the routine's prompt, with the webhook's body (or what's new on a connector) when there is
 // one, the previous run's report (so it says what changed) and how to end.

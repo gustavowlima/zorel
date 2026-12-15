@@ -17,7 +17,7 @@ import { Engines, type EngineEvent } from "./engines.ts"
 import { backupsOf, parseFailover, quietly, Runtime, replyTiming, RETRY, retryDelayMs, runawayGuard, worthContinuing, worthRetrying } from "./runtime.ts"
 
 RETRY.baseMs = 0 // a retry waits no time in tests
-import { CONTINUE_PROMPT, STEP_RESULT_CHARS } from "./runtime/policy.ts"
+import { agentBudgetKey, CONTINUE_PROMPT, parseSessionMaxContext, SESSION_MAX_CONTEXT_KEY, STEP_RESULT_CHARS } from "./runtime/policy.ts"
 import { Secrets } from "./secrets.ts"
 import { ASK_TOOL } from "./team.ts"
 import { Tools } from "./tools.ts"
@@ -376,6 +376,47 @@ test("native session: opens once, later turns send only what is new, a stable-co
     expect(sessionLog.opened).toHaveLength(3)
     expect(sessionLog.opened[2]).toContain("Style guide")
   })))
+
+test("session max context: a preference changes the limit from the next turn on", () =>
+  runWith(":memory:", Sessions, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const chat = yield* store.createChat({ projectId: null, agentIds: [(yield* plainAgent(store)).id], model: "claude-cli/haiku" })
+    const turnOnce = (text: string) =>
+      Effect.gen(function* () {
+        const c = yield* collect(chat.id, (e) => e._tag === "turn-completed")
+        yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text })
+        yield* c.done
+      })
+    const before = sessionLog.opened.length
+    // The fake reports 70 000 input tokens for a prompt with "big" in it.
+    yield* store.setPreference(SESSION_MAX_CONTEXT_KEY, "100000")
+    yield* turnOnce("big")
+    yield* turnOnce("small") // 70 000 is under 100 000: the same session goes on
+    expect(sessionLog.opened.length - before).toBe(1)
+    yield* turnOnce("big")
+    yield* store.setPreference(SESSION_MAX_CONTEXT_KEY, "50000")
+    yield* turnOnce("small") // now 70 000 is past 50 000: the next turn starts a fresh session
+    expect(sessionLog.opened.length - before).toBe(2)
+  })))
+
+test("session max context: the default is 60 000, the range is 8 000 to 400 000, a bad value falls back with a warning", async () => {
+  const lines: string[] = []
+  const capture = Logger.formatLogFmt.pipe(Logger.map((l) => lines.push(l)))
+  const at = (stored: string | undefined) => Effect.runPromise(parseSessionMaxContext(stored).pipe(Effect.provide(Logger.layer([capture]))))
+  expect(await at(undefined)).toBe(60_000)
+  expect(await at("")).toBe(60_000)
+  expect(await at(" 90000 ")).toBe(90_000)
+  expect(await at("150000.9")).toBe(150_000)
+  expect(await at("1")).toBe(8_000)
+  expect(await at("-5")).toBe(8_000)
+  expect(await at("9000000")).toBe(400_000)
+  expect(lines).toEqual([]) // numbers, even out of range, are not warned about
+  expect(await at("lots")).toBe(60_000)
+  expect(await at("Infinity")).toBe(60_000)
+  expect(lines).toHaveLength(2)
+  expect(lines[0]).toContain("session context limit")
+})
 
 test("native session: interrupting stops the turn but keeps the session", () =>
   runWith(":memory:", Sessions, Effect.gen(function* () {
@@ -2039,6 +2080,66 @@ test("an agent over its month's tokens doesn't start, and says so", () =>
     yield* runtime.send({ chatId: chat.id, clientId: crypto.randomUUID(), text: "two" })
     const all = yield* nthReply(chat.id, 2)
     expect(all.at(-1)).toMatchObject({ error: ErrorCode.monthlyLimit, text: "" })
+  })))
+
+// Token budget per period (preference agentBudget:<agent id>). With no history a turn reserves 2000; a running turn holds
+// its reservation until it ends, and the tokens it used count from the store after that.
+test("a token budget: running turns hold their reservation; one that doesn't fit is refused until a running turn ends", () =>
+  runWith(":memory:", Hanging, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
+    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 5000, period: "month" }))
+    const newChat = () => store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    const running = (chatId: string) => store.activeTurns(chatId).pipe(Effect.map((ts) => ts.some((t) => t.state === "running")))
+    const send = (chatId: string) => runtime.send({ chatId, clientId: crypto.randomUUID(), text: "work" })
+    const first = yield* newChat()
+    const second = yield* newChat()
+    const third = yield* newChat()
+    const fourth = yield* newChat()
+    yield* send(first.id)
+    yield* waitFor(() => running(first.id))
+    yield* send(second.id) // 2000 + 2000 fits 5000
+    yield* waitFor(() => running(second.id))
+    yield* send(third.id) // 4000 held + 2000 is over 5000: it doesn't start
+    expect((yield* replies(third.id))[0]).toMatchObject({ error: ErrorCode.budgetLimit, text: "" })
+    expect(yield* running(third.id)).toBe(false)
+    yield* runtime.interrupt(first.id) // its reservation goes back
+    yield* waitFor(() => running(first.id).pipe(Effect.map((r) => !r)))
+    yield* send(fourth.id)
+    yield* waitFor(() => running(fourth.id))
+    yield* runtime.interrupt(second.id)
+    yield* runtime.interrupt(fourth.id)
+  })))
+
+// The tokens a turn used count against the budget once it has ended (Spends: 1500 a turn).
+test("a token budget counts what the turns used: the next turn doesn't fit once they use up the room", () =>
+  runWith(":memory:", Spends, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
+    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 2000, period: "day" }))
+    const first = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    const second = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    yield* runtime.send({ chatId: first.id, clientId: crypto.randomUUID(), text: "one" }) // reserves 2000: fits
+    yield* nthReply(first.id, 1)
+    yield* runtime.send({ chatId: second.id, clientId: crypto.randomUUID(), text: "two" }) // 1500 used + 2000 is over 2000
+    expect((yield* replies(second.id))[0]).toMatchObject({ error: ErrorCode.budgetLimit })
+  })))
+
+// A failed turn gives its reservation back: the next turn of the agent fits the same budget again.
+test("a token budget: a turn that fails releases its reservation", () =>
+  runWith(":memory:", Failing, Effect.gen(function* () {
+    const store = yield* Store
+    const runtime = yield* Runtime
+    const a = yield* store.createAgent({ name: "Budgeted", instructions: "", model: "x/y" })
+    yield* store.setPreference(agentBudgetKey(a.id), JSON.stringify({ tokens: 2000, period: "month" }))
+    const first = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    const second = yield* store.createChat({ projectId: null, agentIds: [a.id], model: "x/y" })
+    yield* runtime.send({ chatId: first.id, clientId: crypto.randomUUID(), text: "one" })
+    expect((yield* nthReply(first.id, 1))[0]?.error).toBe("upstream timed out")
+    yield* runtime.send({ chatId: second.id, clientId: crypto.randomUUID(), text: "two" })
+    expect((yield* nthReply(second.id, 1))[0]?.error).toBe("upstream timed out") // not refused: the first gave its 2000 back
   })))
 
 test("an archived agent answers no one in its chats, and nothing answers in its place (spec 015)", () =>

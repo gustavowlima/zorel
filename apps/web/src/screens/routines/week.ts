@@ -77,7 +77,7 @@ export function landing(day: number, minutes: number, dxDays: number, dyMinutes:
 
 export interface RunLike {
   state: "queued" | "running" | "done"
-  outcome: "nothing" | "something" | "needs" | null
+  outcome: "nothing" | "quiet" | "something" | "needs" | null
   deliveredAt: number | null
   readAt: number | null
   deliveryNote: string | null

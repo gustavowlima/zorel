@@ -20,6 +20,11 @@ export const messagesRepo = ({ db, first, withFiles }: Core) => ({
   },
   // "Edit from here": the message at `at` and everything after it go.
   deleteMessagesFrom: (chatId: string, at: number) => Effect.orDie(db.delete(messages).where(and(eq(messages.chatId, chatId), sql`${messages.at} >= ${at}`)).pipe(Effect.asVoid)),
+  // Exact messages by id (a quiet routine run's reply and prompt; nothing else in the chat is touched).
+  deleteMessages: (ids: ReadonlyArray<string>) => (ids.length ? Effect.orDie(db.delete(messages).where(inArray(messages.id, [...ids])).pipe(Effect.asVoid)) : Effect.void),
+  // The newest user message of a chat written at or before `at`: the prompt a turn queued at `at` answers.
+  userMessageAt: (chatId: string, at: number) =>
+    Effect.orDie(db.select({ id: messages.id }).from(messages).where(and(eq(messages.chatId, chatId), eq(messages.role, "user"), lte(messages.at, at))).orderBy(desc(messages.at)).limit(1)).pipe(Effect.map((r) => r[0]?.id)),
   messages: (chatId: string) => withFiles(db.select().from(messages).where(eq(messages.chatId, chatId)).orderBy(asc(messages.at))),
   // The chat's last n messages, oldest first.
   recentMessages: (chatId: string, n: number) =>

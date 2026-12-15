@@ -8,11 +8,23 @@ import type { AccountRow, TurnRow } from "../db.ts"
 import { engineLabel, type EngineFailure, type NativeStep, type Usage } from "../engines.ts"
 import { permissionsOf } from "../permissions.ts"
 import { ownedStore } from "../visibility.ts"
+import { type AgentBudget, estimateOf, isLimited, periodStart, RESERVE_TURNS, release, releaseCount, reserve } from "./budget.ts"
 import type { RuntimeCore } from "./core.ts"
-import { CONTINUE_PROMPT, ev, FAILOVER_KEY, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
+import { agentBudgetKey, CONTINUE_PROMPT, ev, FAILOVER_KEY, parseAgentBudget, parseFailover, replyTiming, RETRY, resumePrompt, retryDelayMs, runawayGuard, SKIP_MS, STALL_MS, STEP_RESULT_CHARS, TEXT_BATCH, TURN_END_EVENT, worthContinuing, worthRetrying } from "./policy.ts"
 
 export const makeTurnRunner = (rt: RuntimeCore) => {
   const { store, workspace, pricing, engines, accounts, dataDir, nameOf, turnAccess, passedIn, run } = rt
+  // Takes the turn's estimate when the agent's budget for the period has room for it. The period's tokens are read,
+  // then the check; if a turn ended meanwhile (its tokens are saved before its release) the reads repeat, so no end is missed.
+  const reserveBudget = (agentId: string, turnId: string, budget: AgentBudget) =>
+    Effect.gen(function* () {
+      for (;;) {
+        const seen = releaseCount()
+        const spent = yield* store.agentTokensSince(agentId, periodStart(budget.period, Date.now()))
+        const estimate = estimateOf(yield* store.recentTurnTokens(agentId, RESERVE_TURNS))
+        if (releaseCount() === seen) return reserve(agentId, turnId, budget, spent, estimate)
+      }
+    })
   const runTurn = (row: TurnRow) =>
     Effect.gen(function* () {
       const chatId = row.chatId
@@ -84,6 +96,12 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
           yield* save("failed", ErrorCode.monthlyLimit)
           return undefined
         }
+      }
+      // Over its token budget for the period (a reservation of this turn's estimate): it doesn't start. Released at the end.
+      const budget = agent ? parseAgentBudget(yield* store.preference(agentBudgetKey(agent.id))) : undefined
+      if (agent && isLimited(budget) && !(yield* reserveBudget(agent.id, row.id, budget))) {
+        yield* save("failed", ErrorCode.budgetLimit)
+        return undefined
       }
       yield* rt.setStatus(chatId, "running", agent?.id ?? null, `${nameOf(agent)} is working`)
 
@@ -351,6 +369,10 @@ export const makeTurnRunner = (rt: RuntimeCore) => {
       yield* save(acc.error ? "failed" : "completed", acc.error ?? null)
       return acc.error ? undefined : { text: acc.text, agent, team, passed: passedIn(acc.steps) }
     }).pipe(
+      // After the save, so the tokens are counted before the reservation goes (no-op when none was taken).
+      Effect.ensuring(Effect.sync(() => {
+        if (row.agentId) release(row.agentId, row.id)
+      })),
       Effect.withSpan("turn", { attributes: { chatId: row.chatId, turnId: row.id, agentId: row.agentId ?? "", model: row.model } }),
       Effect.annotateLogs({ chatId: row.chatId, turnId: row.id })
     )

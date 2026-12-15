@@ -246,7 +246,8 @@ export const RoutineDelivery = Schema.Struct({ channels: Schema.Array(RoutineCha
 export type RoutineDelivery = typeof RoutineDelivery.Type
 export const RoutineTell = Schema.Literals(["every", "something", "brief"]) // every run, when there's something, only in the brief
 export type RoutineTell = typeof RoutineTell.Type
-export const RoutineOutcome = Schema.Literals(["nothing", "something", "needs"])
+// quiet: the reply was NOTHING_TO_REPORT; nothing is announced and its chat messages are gone (the run stays in history).
+export const RoutineOutcome = Schema.Literals(["nothing", "something", "needs", "quiet"])
 export type RoutineOutcome = typeof RoutineOutcome.Type
 const RoutineTrigger = Schema.Literals(["schedule", "day_start", "now", "webhook", "watch"])
 // One run: when, what started it, how it ended, and what the person was told. `report` only on the routine's history.

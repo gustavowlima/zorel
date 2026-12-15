@@ -48,6 +48,17 @@ export const turnsRepo = ({ db, first, REF_QUERIES, chat, project, agent }: Core
       db.select({ text: messages.text }).from(messages).where(and(eq(messages.chatId, chatId), eq(messages.agentId, agentId), eq(messages.role, "assistant"))).orderBy(desc(messages.at)).limit(n)
         .pipe(Effect.map((r) => r.map((x) => x.text).reverse()))
     ),
+  // An agent's last n finished turns' tokens (input + output), newest first: what a new turn's token reservation is based on.
+  recentTurnTokens: (agentId: string, n: number) =>
+    Effect.orDie(
+      db
+        .select({ tokens: sql<number>`${turns.inputTokens} + ${turns.outputTokens}` })
+        .from(turns)
+        .where(and(eq(turns.agentId, agentId), inArray(turns.state, ["completed", "failed", "interrupted"])))
+        .orderBy(desc(turns.createdAt))
+        .limit(n)
+        .pipe(Effect.map((r) => r.map((x) => Number(x.tokens))))
+    ),
   // Your message: the chain's budget and stall count start again.
   chainReset: (chatId: string) => Effect.orDie(db.update(chats).set({ chainSpent: 0, chainStall: 0, chainSince: now() }).where(eq(chats.id, chatId)).pipe(Effect.asVoid)),
   openRound: (turnId: string) => Effect.orDie(db.update(turns).set({ roundState: "open" }).where(eq(turns.id, turnId)).pipe(Effect.asVoid)),
