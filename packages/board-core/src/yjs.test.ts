@@ -65,3 +65,15 @@ test("an image element keeps its artifact id in the doc", () => {
   writeBoard(doc, emptyBoard(), board, "t")
   expect(readBoard(doc).elements[0]!.artifactId).toBe("art-9")
 })
+
+test("a manual route (`via`) is written to the doc, changed and removed like any field", () => {
+  const doc = new Y.Doc()
+  const el = { id: "a", type: "arrow" as const, x: 0, y: 0, w: 0, h: 0, rotation: 0, frameId: null, style: { color: "default" }, text: "", from: { x: 0, y: 0 }, to: { x: 100, y: 50 }, route: "elbow" as const }
+  const plain: Board = { background: "default", elements: [el] }
+  const routed: Board = { background: "default", elements: [{ ...el, via: [50, 0, 50, 50] }] }
+  writeBoard(doc, emptyBoard(), plain, "t")
+  writeBoard(doc, plain, routed, "t")
+  expect(readBoard(doc)).toEqual(routed)
+  writeBoard(doc, routed, plain, "t")
+  expect(readBoard(doc)).toEqual(plain)
+})

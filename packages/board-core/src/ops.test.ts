@@ -40,7 +40,9 @@ describe("update", () => {
   test("changes text and color, rejects an unknown color or alias", () => {
     const b = run(demo(), [{ op: "update", id: "n1", text: "Novo", color: "blue" }])
     expect(b.elements.find((e) => e.text === "Novo")?.style.color).toBe("blue")
-    expect(applyOps(demo(), [{ op: "update", id: "n1", color: "#ff0000" }])).toMatchObject({ ok: false, error: { code: "unknown_color" } })
+    expect(applyOps(demo(), [{ op: "update", id: "n1", color: "#12" }])).toMatchObject({ ok: false, error: { code: "unknown_color" } })
+    expect(applyOps(demo(), [{ op: "update", id: "n1", color: "nope" }])).toMatchObject({ ok: false, error: { code: "unknown_color" } })
+    expect(run(demo(), [{ op: "update", id: "n1", color: "#F00" }]).elements.find((e) => e.text === "Login social")?.style.color).toBe("#ff0000")
     expect(applyOps(demo(), [{ op: "update", id: "zz9", text: "x" }])).toMatchObject({ ok: false, error: { code: "unknown_alias" } })
   })
 })
@@ -135,5 +137,27 @@ describe("batch", () => {
     const a = aliasesOf(demo())
     const b = aliasesOf(run(demo(), [{ op: "add", type: "note", text: "x" }]))
     for (const [alias, id] of a.toId) expect(b.toId.get(alias)).toBe(id)
+  })
+})
+
+describe("bend", () => {
+  const base = () => run(demo(), [{ op: "update", id: "a1", route: "curved", bend: 0.8 }])
+  const arrowOf = (b: ReturnType<typeof demo>) => b.elements.find((e) => e.type === "arrow")!
+
+  test("update stores a bend, and the default 0.5 is stored as absence", () => {
+    const b = base()
+    expect(arrowOf(b)).toMatchObject({ route: "curved", bend: 0.8 })
+    expect(arrowOf(run(b, [{ op: "update", id: "a1", bend: 0.5 }])).bend).toBeUndefined()
+  })
+  test("connect takes a bend too", () => {
+    const b = run(demo(), [{ op: "connect", from: "n2", to: "n3", route: "curved", bend: 0.2 }])
+    expect(b.elements.filter((e) => e.type === "arrow").at(-1)).toMatchObject({ route: "curved", bend: 0.2 })
+  })
+  test("a bend outside 0..1 or on a non-connector is refused", () => {
+    for (const op of [{ op: "update", id: "a1", bend: 1.5 }, { op: "update", id: "n1", bend: 0.3 }] as BoardOp[]) {
+      const r = applyOps(demo(), [op], ids("x"))
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.error.code).toBe("bad_op")
+    }
   })
 })

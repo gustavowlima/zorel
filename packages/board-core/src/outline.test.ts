@@ -7,7 +7,7 @@ test("outline snapshot", () => {
 "board "Roadmap" v12 · 6 elements · frames 2
 [f1 "Ideias" 2 items]  n1 note(yellow) "Login social"  n2 note(yellow) "Exportar PDF"
 [f2 "Fazendo" 1 items]  n3 note(yellow) "Quadro ao vivo"
-arrows: n1 -> n3 "depende""
+arrows: a1: n1 -> n3 elbow "depende""
 `)
 })
 

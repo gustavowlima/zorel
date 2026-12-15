@@ -2,7 +2,7 @@
 // shape here. A page goes Markdown → document (markdown.ts) → this tree on open, and tree → document → canonical
 // Markdown on save, so what the editor writes is what crates/zorel-markdown writes.
 import { type Align, type Block, type Document, type Item, type Marks, type Run, noMarks, normalize, parse, run, tableMarkdown } from "./markdown"
-import { familyOf, safeImageUrl, sizeOf } from "./rich"
+import { colorOf, familyOf, type FieldKind, isFieldKind, safeImageUrl, sizeOf } from "./rich"
 
 export interface PMNode {
   type: string
@@ -22,7 +22,7 @@ function markList(marks: Marks): NonNullable<PMNode["marks"]> {
   if (marks.strike) out.push({ type: "strike" })
   if (marks.code) out.push({ type: "code" })
   if (marks.underline) out.push({ type: "underline" })
-  if (marks.font) out.push({ type: "textStyle", attrs: { fontFamily: marks.font.family ?? null, fontSize: marks.font.size === undefined ? null : `${marks.font.size}px` } })
+  if (marks.font) out.push({ type: "textStyle", attrs: { fontFamily: marks.font.family ?? null, fontSize: marks.font.size === undefined ? null : `${marks.font.size}px`, ...(marks.font.color ? { color: marks.font.color } : {}), ...(marks.font.background ? { backgroundColor: marks.font.background } : {}) } })
   return out
 }
 
@@ -31,6 +31,10 @@ function inlineNodes(runs: Run[]): PMNode[] {
   for (const each of runs) {
     if (each.image) {
       out.push({ type: "image", attrs: { src: each.image.url, alt: each.image.alt, title: each.image.title || null } })
+      continue
+    }
+    if (each.field) {
+      out.push({ type: "field", attrs: { kind: each.field } })
       continue
     }
     if (each.verbatim) {
@@ -64,7 +68,9 @@ function blockNode(block: Block, rich: boolean): PMNode {
     case "paragraph":
       return withContent("paragraph", inlineNodes(block.runs))
     case "heading":
-      return withContent("heading", inlineNodes(block.runs), { level: block.level })
+      return withContent("heading", inlineNodes(block.runs), { level: block.level, ...(block.id ? { id: block.id } : {}) })
+    case "details":
+      return { type: "details", content: [withContent("detailsSummary", inlineNodes(block.summary)), ...blocksOrEmpty(block.blocks, rich)] }
     case "quote":
       return { type: "blockquote", content: blocksOrEmpty(block.blocks, rich) }
     case "list":
@@ -77,6 +83,10 @@ function blockNode(block: Block, rich: boolean): PMNode {
       return withContent("codeBlock", block.text === "" ? [] : [{ type: "text", text: block.text }], { language: block.info || null })
     case "rule":
       return { type: "horizontalRule" }
+    case "embed":
+      return { type: "embed", attrs: { ref: block.ref } }
+    case "dataTable":
+      return { type: "dataTable", attrs: { ref: block.ref } }
     case "table":
       if (rich) return { type: "table", attrs: { source: block.source, align: JSON.stringify(block.align ?? []) }, content: [rowNode("tableHeader", block.header), ...block.rows.map((row) => rowNode("tableCell", row))] }
     // falls through: a plain document keeps a table as its source
@@ -103,7 +113,9 @@ function marksOf(list: PMNode["marks"] = []): Marks {
     else if (mark.type === "textStyle") {
       const family = familyOf(String(mark.attrs?.fontFamily ?? ""))
       const size = sizeOf(String(mark.attrs?.fontSize ?? ""))
-      if (family || size) marks.font = { ...(family ? { family } : {}), ...(size ? { size } : {}) }
+      const color = colorOf(mark.attrs?.color)
+      const background = colorOf(mark.attrs?.backgroundColor)
+      if (family || size || color || background) marks.font = { ...(family ? { family } : {}), ...(size ? { size } : {}), ...(color ? { color } : {}), ...(background ? { background } : {}) }
     } else if (mark.type === "link") marks.link = { url: String(mark.attrs?.href ?? ""), title: String(mark.attrs?.title ?? "") }
   }
   return marks
@@ -114,6 +126,7 @@ function runsOf(nodes: PMNode[] = []): Run[] {
     if (node.type === "hardBreak") return run("\n")
     // An image whose address a document may not carry is dropped (the editor schema refuses it too).
     if (node.type === "image") return { text: "", marks: noMarks(), verbatim: false, alt: null, ...(safeImageUrl(String(node.attrs?.src ?? "")) ? { image: { url: String(node.attrs?.src), alt: String(node.attrs?.alt ?? ""), title: String(node.attrs?.title ?? "") } } : {}) }
+    if (node.type === "field") return { text: "", marks: noMarks(), verbatim: false, alt: null, ...(isFieldKind(String(node.attrs?.kind ?? "")) ? { field: String(node.attrs?.kind) as FieldKind } : {}) }
     if (node.type === "verbatim") return { text: String(node.attrs?.text ?? ""), marks: noMarks(), verbatim: true, alt: node.attrs?.alt === null || node.attrs?.alt === undefined ? null : String(node.attrs.alt) }
     return run(node.text ?? "", marksOf(node.marks))
   })
@@ -123,7 +136,11 @@ function runsOf(nodes: PMNode[] = []): Run[] {
 function blockOf(node: PMNode): Block {
   switch (node.type) {
     case "heading":
-      return { kind: "heading", level: Number(node.attrs?.level ?? 1), runs: runsOf(node.content) }
+      return { kind: "heading", level: Number(node.attrs?.level ?? 1), runs: runsOf(node.content), ...(typeof node.attrs?.id === "string" && node.attrs.id ? { id: node.attrs.id } : {}) }
+    case "details": {
+      const [summary, ...body] = node.content ?? []
+      return { kind: "details", summary: runsOf(summary?.content), blocks: body.map(blockOf) }
+    }
     case "blockquote":
       return { kind: "quote", blocks: (node.content ?? []).map(blockOf) }
     case "bulletList":
@@ -139,6 +156,10 @@ function blockOf(node: PMNode): Block {
       return { kind: "code", info: String(node.attrs?.language ?? ""), text: (node.content ?? []).map((child) => child.text ?? "").join("") }
     case "horizontalRule":
       return { kind: "rule" }
+    case "embed":
+      return { kind: "embed", ref: (node.attrs?.ref ?? {}) as Record<string, unknown> }
+    case "dataTable":
+      return { kind: "dataTable", ref: (node.attrs?.ref ?? {}) as Record<string, unknown> }
     case "table":
       return tableOf(node)
     case "rawBlock":

@@ -123,6 +123,15 @@ describe("underline, font family and size", () => {
     }
     expect(write(fromTree(tree))).toBe('<span style="font-family:Verdana;font-size:32px"><u>ok</u></span>bad\n')
   })
+  test("a text colour and a highlight (#rrggbb) round trip, become textStyle attrs, and a short hex is canonicalised", () => {
+    const source = '<span style="color:#ff8800;background-color:#ffe680">hot</span> and <span style="font-size:18px;color:#00aaff">blue</span>\n'
+    expect(roundTrip(source)).toBe(source)
+    expect(roundTrip(roundTrip(source))).toBe(source)
+    const [text] = find(richTree('<span style="color:#F80">x</span>'), "text")
+    expect(text!.marks).toEqual([{ type: "textStyle", attrs: { fontFamily: null, fontSize: null, color: "#ff8800" } }])
+    const tree: PMNode = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ok", marks: [{ type: "textStyle", attrs: { color: "#ABCDEF", backgroundColor: "#ffe680" } }] }, { type: "text", text: "bad", marks: [{ type: "textStyle", attrs: { color: "red", backgroundColor: "#12345" } }] }] }] }
+    expect(write(fromTree(tree))).toBe('<span style="color:#abcdef;background-color:#ffe680">ok</span>bad\n')
+  })
   test("markers keep flanking: emphasis next to a letter still reads back", () => {
     const source = "a**<u>b</u>**c\n"
     const text = roundTrip(source)
@@ -130,7 +139,7 @@ describe("underline, font family and size", () => {
     expect(text).toContain("<u>")
   })
   test("any other HTML stays source text, never a mark", () => {
-    for (const html of ['<span style="color:red">x</span>', '<span style="font-family:evil">x</span>', '<span onclick="x()">x</span>', "<u class=\"a\">x</u>", '<span style="font-size:9999px">x</span>']) {
+    for (const html of ['<span style="color:red">x</span>', '<span style="color:#12345">x</span>', '<span style="background-color:rgb(1,2,3)">x</span>', '<span style="font-family:evil">x</span>', '<span onclick="x()">x</span>', "<u class=\"a\">x</u>", '<span style="font-size:9999px">x</span>']) {
       const tree = richTree(html)
       expect(find(tree, "verbatim").length).toBeGreaterThan(0)
       expect(JSON.stringify(tree)).not.toContain("textStyle")
@@ -157,5 +166,36 @@ describe("underline, font family and size", () => {
     expect(htmlTag('<span style="font-family:Arial">')?.font).toEqual({ family: "Arial" })
     expect(htmlTag('<span style="font-family:Arial;color:red">')).toBeNull()
     expect(htmlTag("<script>")).toBeNull()
+  })
+})
+
+describe("live fields", () => {
+  const trip = (md: string, rich = true) => write(parse(md, { rich })).trimEnd()
+  test.each([
+    ["Updated {{updatedAt}} by {{lastEditor}}.", "Updated {{updatedAt}} by {{lastEditor}}."],
+    ["{{today}}", "{{today}}"],
+    ["{{unknown}} stays text", "{{unknown}} stays text"],
+    ["literal \\{{today}} and real {{today}}", "literal \\{{today}} and real {{today}}"],
+    ["braces {not a field} {{}}", "braces {not a field} {{}}"]
+  ])("rich round trip: %s", (md, out) => expect(trip(md)).toBe(out))
+  test("a token is a field node in the tree, an escaped one is text", () => {
+    const content = richTree("a {{creator}} \\{{today}}").content![0]!.content!
+    expect(content.map((n) => n.type)).toEqual(["text", "field", "text"])
+    expect(content[1]!.attrs).toEqual({ kind: "creator" })
+    expect(content[2]!.text).toBe(" {{today}}")
+  })
+  test("plain (memory) mode keeps the token as text", () => {
+    expect(toTree(parse("a {{creator}}")).content![0]!.content!.map((n) => n.type)).toEqual(["text"])
+    // The writer is one for both modes: a literal token is written escaped, which both readers take as text.
+    expect(trip("a {{creator}}", false)).toBe("a \\{{creator}}")
+  })
+  test("a literal token typed as text is written escaped and reads back as text", () => {
+    const md = trip("\\{{today}}")
+    expect(md).toBe("\\{{today}}")
+    expect(richTree(md).content![0]!.content!.map((n) => n.type)).toEqual(["text"])
+  })
+  test("the editor schema has the field node in rich mode only", () => {
+    expect("field" in getSchema(createExtensions(undefined, { rich: true })).nodes).toBe(true)
+    expect("field" in getSchema(createExtensions()).nodes).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+import { polylineOf, routeArrow } from "./route.ts"
 import type { Board, BoardElement, Point, Rect, Side } from "./types.ts"
 
 export const GAP = 24
@@ -9,7 +10,8 @@ export const SIZES: Readonly<Record<string, { w: number; h: number }>> = {
   ellipse: { w: 160, h: 100 },
   diamond: { w: 160, h: 100 },
   frame: { w: 480, h: 360 },
-  image: { w: 240, h: 180 }
+  image: { w: 240, h: 180 },
+  embed: { w: 320, h: 240 }
 }
 
 export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -45,19 +47,10 @@ export const anchor = (end: BoardElement["from"], shapes: ReadonlyMap<string, Bo
   return at[side]
 }
 
-const endCenter = (end: BoardElement["from"], shapes: ReadonlyMap<string, BoardElement>): Point | null => {
-  if (!end) return null
-  if (!("shape" in end)) return end
-  const s = shapes.get(end.shape)
-  return s ? center(s) : null
-}
-
-/** The polyline of an arrow. ponytail: straight segment, no elbow routing; add orthogonal routing when needed. */
+/** The polyline of an arrow (curves flattened); null when an end is gone. Straight for every v1 arrow. */
 export const route = (arrow: BoardElement, shapes: ReadonlyMap<string, BoardElement>): Point[] | null => {
-  const a = endCenter(arrow.from, shapes), b = endCenter(arrow.to, shapes)
-  if (!a || !b) return null
-  const p = anchor(arrow.from, shapes, b), q = anchor(arrow.to, shapes, a)
-  return p && q ? [p, q] : null
+  const r = routeArrow(arrow, shapes)
+  return r ? polylineOf(r) : null
 }
 
 /** The box of an element; arrows and freehand derive it. Null for an arrow whose ends no longer exist. */

@@ -1,6 +1,7 @@
 // What Markdown cannot say but an artifact document keeps (spec 044, "doc schema decision"): underline, font family and
-// font size live as marks in the live document; in the Markdown snapshot they are inline HTML (`<u>`, `<span style>`) that
+// font size, text colour and highlight live as marks in the live document; in the Markdown snapshot they are inline HTML (`<u>`, `<span style>`) that
 // the reader (rich mode only) parses back. Everything here is an allow-list: a tag outside it stays plain source text.
+import { normalizeHexColor } from "@zorel/contracts/hex-color"
 import type { Font } from "./markdown"
 
 /** The families the toolbar offers; the only ones the snapshot writes and reads. */
@@ -23,6 +24,9 @@ export const sizeOf = (value: string): number | undefined => {
   return size >= MIN_SIZE && size <= MAX_SIZE ? size : undefined
 }
 
+/** The canonical "#rrggbb" of a text colour or highlight (a "#rgb" or "#RRGGBB" too), or undefined: names and functions never pass. */
+export const colorOf = (value: unknown): string | undefined => normalizeHexColor(value) ?? undefined
+
 export interface HtmlTag {
   name: "u" | "span"
   close: boolean
@@ -44,20 +48,47 @@ export function htmlTag(html: string): HtmlTag | null {
     const key = name.trim().toLowerCase()
     const family = key === "font-family" ? familyOf(text) : undefined
     const size = key === "font-size" ? sizeOf(text) : undefined
+    const color = key === "color" ? colorOf(text) : undefined
+    const background = key === "background-color" ? colorOf(text) : undefined
     if (family) font.family = family
     else if (size) font.size = size
+    else if (color) font.color = color
+    else if (background) font.background = background
     else return null
   }
-  return font.family || font.size ? { name: "span", close: false, font } : null
+  return font.family || font.size || font.color || font.background ? { name: "span", close: false, font } : null
 }
 
-/** The opening tag of a font span (family and size already allow-listed). */
+/** Whether a font carries anything the span writes. */
+export const hasFont = (font: Font | undefined): font is Font => !!(font?.family || font?.size || font?.color || font?.background)
+
+/** The opening tag of a font span (family, size and colours already allow-listed). */
 export const spanOpen = (font: Font): string =>
-  `<span style="${[font.family && `font-family:${font.family}`, font.size && `font-size:${font.size}px`].filter(Boolean).join(";")}">`
+  `<span style="${[font.family && `font-family:${font.family}`, font.size && `font-size:${font.size}px`, font.color && `color:${font.color}`, font.background && `background-color:${font.background}`].filter(Boolean).join(";")}">`
 
 /** An image address a document may carry: https, or a relative path (an artifact's bytes). No other scheme, no `//host`. */
 export function safeImageUrl(url: string): boolean {
   const text = url.trim()
   if (text === "" || /[\s\u0000-\u001f]/.test(text) || text.startsWith("//") || text.startsWith("\\")) return false
   return /^https:\/\//i.test(text) || !/^[a-z][a-z0-9+.-]*:/i.test(text)
+}
+
+/** The live fields a document may hold (rich mode): written in Markdown as `{{kind}}`, drawn by the editor from the artifact's facts. */
+export const FIELD_KINDS = ["updatedAt", "createdAt", "creator", "lastEditor", "today"] as const
+export type FieldKind = (typeof FIELD_KINDS)[number]
+export const isFieldKind = (value: string): value is FieldKind => (FIELD_KINDS as readonly string[]).includes(value)
+const FIELD_NAMES = FIELD_KINDS.join("|")
+/** A token in text: an optional backslash (a literal, escaped brace) then `{{kind}}`. A kind outside the list never matches. */
+export const fieldTokens = () => new RegExp(`(\\\\)?\\{\\{(${FIELD_NAMES})\\}\\}`, "g")
+/** Whether the text at the start of `text` is a field token (the writer escapes the first brace of a literal one). */
+export const startsField = (text: string) => new RegExp(`^\\{\\{(${FIELD_NAMES})\\}\\}`).test(text)
+
+/** A stable block id: short, lower-case, so it is safe in a URL fragment and in an HTML comment. */
+export const isBlockId = (value: string): boolean => /^[a-z0-9]{4,16}$/.test(value)
+/** The comment a heading carries in the snapshot when it is a link target (invisible when the Markdown is rendered). */
+export const idComment = (id: string): string => `<!--zid:${id}-->`
+/** The id inside such a comment, or undefined for any other inline HTML. */
+export const idOfComment = (html: string): string | undefined => {
+  const id = /^<!--zid:([a-z0-9]+)-->$/.exec(html)?.[1]
+  return id && isBlockId(id) ? id : undefined
 }

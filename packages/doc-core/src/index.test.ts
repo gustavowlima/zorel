@@ -55,3 +55,15 @@ test("textDiff marks added, removed and unchanged lines", () => {
   expect(textDiff("", "a")).toEqual([{ kind: "add", text: "a" }])
   expect(textDiff("same", "same")).toEqual([{ kind: "same", text: "same" }])
 })
+
+test("data_table puts a table block after a section and remove_data_table takes it off; a missing one fails the batch", () => {
+  const added = run({ op: "data_table", table: "t1", after: "s1" })
+  expect(added).toContain('<!--zref:{"artifact":"t1","as":"table"}-->')
+  expect(added.indexOf("zref")).toBeLessThan(added.indexOf("# Two"))
+  const first = applyOps(tree(), [{ op: "data_table", table: "t1" }])
+  if (!first.ok) throw new Error(first.error)
+  const removed = applyOps(first.doc, [{ op: "remove_data_table", table: "t1" }])
+  expect(removed.ok && text(removed.doc)).not.toContain("zref")
+  const missing = applyOps(first.doc, [{ op: "remove_data_table", table: "nope" }])
+  expect(!missing.ok && missing.error).toContain("No data table")
+})

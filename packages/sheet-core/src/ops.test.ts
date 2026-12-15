@@ -22,7 +22,7 @@ describe("ops", () => {
   })
   test("set null and clear remove cells but keep the format", () => {
     const wb = applyOps(book({ A1: 5 }), [{ op: "format", range: "A1", format: "currency" }, { op: "clear", range: "A1" }]).workbook
-    expect(first(wb).cells[cellKey(first(wb).rows[0]!, first(wb).cols[0]!)]).toEqual({ s: "f:currency" })
+    expect(first(wb).cells[cellKey(first(wb).rows[0]!, first(wb).cols[0]!)]).toEqual({ s: "f=currency" })
     expect(Object.keys(applyOps(book({ A1: 5 }), [{ op: "set", range: "A1", value: null }]).workbook.tabs[book().tabOrder[0]!]?.cells ?? {})).toEqual([])
   })
   test("format sets the display format", () => {
@@ -152,4 +152,9 @@ describe("snapshots, csv, outline and diff", () => {
     expect(d.tabsAdded).toEqual(["New"])
     expect(d.changes).toEqual([{ tab: "Sheet1", a1: "B3", after: { v: 5 } }])
   })
+})
+
+test("parseInput: a leading apostrophe forces text", () => {
+  expect(parseInput("'05", "pt-BR")).toEqual({ value: "05" })
+  expect(parseInput("'=1+1", "en")).toEqual({ value: "=1+1" })
 })

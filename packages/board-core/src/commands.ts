@@ -1,3 +1,4 @@
+import { normalize } from "./json.ts"
 import type { Board, BoardElement } from "./types.ts"
 
 /** One element change. `index` is the element's position in the board where it exists (after for adds, before for removals). */
@@ -6,6 +7,9 @@ export interface Change { id: string; before: BoardElement | null; after: BoardE
 export interface Command { label: string; changes: Change[] }
 
 export const isEmpty = (c: Command): boolean => c.changes.length === 0
+
+/** Equal by value, on the stored form (a default written out equals an absent field). */
+export const sameElement = (a: BoardElement, b: BoardElement): boolean => a === b || JSON.stringify(normalize(a)) === JSON.stringify(normalize(b))
 
 /** The command that records how `after` differs from `before` (elements compared by value). */
 export const diffBoards = (label: string, before: Board, after: Board): Command => {
@@ -16,7 +20,7 @@ export const diffBoards = (label: string, before: Board, after: Board): Command 
   after.elements.forEach((e, i) => {
     const prev = old.get(e.id)
     if (!prev) changes.push({ id: e.id, before: null, after: e, index: i })
-    else if (JSON.stringify(prev.e) !== JSON.stringify(e)) changes.push({ id: e.id, before: prev.e, after: e, index: i })
+    else if (!sameElement(prev.e, e)) changes.push({ id: e.id, before: prev.e, after: e, index: i })
   })
   return { label, changes }
 }

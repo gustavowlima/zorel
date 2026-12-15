@@ -31,8 +31,18 @@ function replaceText(blocks: PMNode[], find: string, replace: string): PMNode[] 
   return blocks.map(swap)
 }
 
-type Of<N extends DocOp["op"]> = Extract<DocOp, { op: N }>
-type Steps = { [N in DocOp["op"]]: (tree: PMNode, op: Of<N>) => PMNode }
+/** A block after the section `after` (default: the end of the page, replacing a lone empty paragraph). */
+const placed = (tree: PMNode, block: PMNode, after: string | undefined): PMNode => {
+  const blocks = blocksOf(tree)
+  if (!after) return withBlocks(tree, [...(blocks.length === 1 && blocks[0]!.type === "paragraph" && !blocks[0]!.content ? [] : blocks), block])
+  const at = sectionOf(tree, after)
+  return withBlocks(tree, [...blocks.slice(0, at.end), block, ...blocks.slice(at.end)])
+}
+
+// The ops on the text of one page; the page ops (add, rename, delete, reorder) belong to the document (doc-model.ts).
+type TreeOp = Exclude<DocOp, { op: "add_page" | "rename_page" | "delete_page" | "reorder_pages" }>
+type Of<N extends TreeOp["op"]> = Extract<DocOp, { op: N }>
+type Steps = { [N in TreeOp["op"]]: (tree: PMNode, op: Of<N>) => PMNode }
 // One entry per op: a new op is a new row, no chain of conditions.
 const STEPS: Steps = {
   replace_section: (tree, op) => {
@@ -51,6 +61,14 @@ const STEPS: Steps = {
     const scoped = replaceText(blocks.slice(at.start, at.end), op.find, op.replace)
     return withBlocks(tree, [...blocks.slice(0, at.start), ...scoped, ...blocks.slice(at.end)])
   },
+  embed: (tree, op) => placed(tree, { type: "embed", attrs: { ref: op.ref } }, op.after),
+  data_table: (tree, op) => placed(tree, { type: "dataTable", attrs: { ref: { artifact: op.table } } }, op.after),
+  remove_data_table: (tree, op) => {
+    const blocks = blocksOf(tree)
+    const kept = blocks.filter((b) => !(b.type === "dataTable" && (b.attrs?.ref as { artifact?: string } | undefined)?.artifact === op.table))
+    if (kept.length === blocks.length) throw new Error(`No data table "${op.table}" on this page. Read the document again.`)
+    return withBlocks(tree, kept)
+  },
   append: (tree, op) => {
     const blocks = blocksOf(tree)
     const last = blocks[blocks.length - 1]
@@ -59,7 +77,11 @@ const STEPS: Steps = {
   }
 }
 
-const step = (tree: PMNode, op: DocOp): PMNode => (STEPS[op.op] as (tree: PMNode, op: DocOp) => PMNode)(tree, op)
+const step = (tree: PMNode, op: DocOp): PMNode => {
+  const run = (STEPS as Record<string, ((tree: PMNode, op: DocOp) => PMNode) | undefined>)[op.op]
+  if (!run) throw new Error(`"${op.op}" changes the pages, not one page's text.`)
+  return run(tree, op)
+}
 
 export function applyOps(tree: PMNode, ops: ReadonlyArray<DocOp>): OpResult {
   try {
@@ -69,3 +91,6 @@ export function applyOps(tree: PMNode, ops: ReadonlyArray<DocOp>): OpResult {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
+
+/** One content op on one page's tree (the page and page ops are `applyDocOps`'s). */
+export const treeStep = step

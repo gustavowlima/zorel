@@ -35,3 +35,10 @@ test("svg is deterministic and escapes text", () => {
   expect(svg.startsWith("<svg")).toBe(true)
   expect(toSvg(emptyBoard())).toContain("<svg")
 })
+
+test("svg writes a note's author line", () => {
+  const b = demo()
+  const note = b.elements.find((e) => e.type === "note")!
+  note.author = "Rita <3"
+  expect(toSvg(b)).toContain(">Rita &lt;3</text>")
+})

@@ -2,6 +2,7 @@
 // A section is a heading plus the blocks after it up to the next heading of the same or a higher level; its id is its
 // position among the headings ("s1", "s2", ...), so ids are valid against the document that was read.
 import { parse, write } from "./markdown"
+import { pruneIds } from "./block-ids"
 import { fromTree, type PMNode, toTree } from "./prose"
 
 export interface Section {
@@ -40,7 +41,7 @@ export function sections(tree: PMNode): Section[] {
   return out
 }
 
-export const markdownOfBlocks = (blocks: PMNode[]): string => write(fromTree({ type: "doc", content: blocks }))
+export const markdownOfBlocks = (blocks: PMNode[]): string => write(fromTree(pruneIds({ type: "doc", content: blocks }, new Set())))
 
 /** Markdown (a fragment) as top-level blocks of an artifact document (rich: tables, images, underline and fonts). */
 export const blocksFromMarkdown = (markdown: string): PMNode[] => {

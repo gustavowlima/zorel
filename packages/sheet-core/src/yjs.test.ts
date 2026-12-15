@@ -72,3 +72,12 @@ test("writeCells with null empties a cell and versionOf grows", () => {
   writeCells(doc, tab.id, [[key, null]])
   expect(readWorkbook(doc).tabs[tab.id]!.cells[key]).toBeUndefined()
 })
+
+test("a styled cell survives the Y.Doc round trip", () => {
+  const doc = new Y.Doc()
+  const wb = createWorkbook({ rows: 3, cols: 3 })
+  const tab = wb.tabs[wb.tabOrder[0]!]!
+  tab.cells[`${tab.rows[0]}:${tab.cols[0]}`] = { v: 1, s: "b;tc=red" }
+  writeWorkbook(doc, wb)
+  expect(readWorkbook(doc).tabs[tab.id]!.cells[`${tab.rows[0]}:${tab.cols[0]}`]).toEqual({ v: 1, s: "b;tc=red" })
+})

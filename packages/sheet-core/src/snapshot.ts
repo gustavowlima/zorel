@@ -3,6 +3,7 @@
 import type { SheetSnapshot } from "@zorel/contracts/sheet"
 import { Engine } from "./formula/engine.ts"
 import { usedRange } from "./outline.ts"
+import { parseStyle, styleId } from "./style.ts"
 import { cellKey, isError, LIMITS, SheetError, type CellValue, type Workbook } from "./types.ts"
 import { makeTab, randomId, checkLimits, type IdGen } from "./workbook.ts"
 
@@ -18,6 +19,13 @@ export function fromSnapshot(snap: SheetSnapshot, o: { idGen?: IdGen } = {}): Wo
     t.rows.forEach((row, r) => row.forEach((v, c) => {
       if (v !== null) tab.cells[cellKey(tab.rows[r]!, tab.cols[c]!)] = { v }
     }))
+    for (const [at, id] of Object.entries(t.styles ?? {})) {
+      const [r, c] = at.split(",").map(Number) as [number, number]
+      const rowId = tab.rows[r], colId = tab.cols[c], s = styleId(parseStyle(id)) // an id is re-read: only a valid style is kept
+      if (rowId === undefined || colId === undefined || s === undefined) continue
+      const key = cellKey(rowId, colId)
+      tab.cells[key] = { ...tab.cells[key], s }
+    }
     wb.tabs[tab.id] = tab
     wb.tabOrder.push(tab.id)
   }
@@ -42,7 +50,14 @@ export function toSnapshot(wb: Workbook, engine: Engine = new Engine(wb)): Sheet
           rows.push(row)
         }
       }
-      return { name: tab.name, rows }
+      const styles: Record<string, string> = {}
+      for (const [k, cell] of Object.entries(tab.cells)) {
+        if (cell.s === undefined) continue
+        const [rowId, colId] = k.split(":") as [string, string]
+        const [r, c] = [tab.rows.indexOf(rowId), tab.cols.indexOf(colId)]
+        if (r >= 0 && c >= 0) styles[`${r},${c}`] = cell.s
+      }
+      return { name: tab.name, rows, ...(Object.keys(styles).length ? { styles } : {}) }
     })
   }
 }
