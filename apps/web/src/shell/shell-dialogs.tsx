@@ -4,6 +4,7 @@ import { Button, Dialog, Field, IconButton, Note, Segmented, Skeleton } from "@z
 import { ArrowUp, FolderOpen, House } from "@zorel/icons"
 import { useEffect, useRef, useState } from "react"
 import { engine } from "../engine"
+import { platform } from "../platform"
 import { DialogForm } from "./dialog-form"
 import { follows, projectRequest, suggestedName, type Where } from "./project-form"
 
@@ -82,6 +83,8 @@ const MISSING = { name: undefined, folder: "project.needsFolder", repository: "p
 
 /** Add project: its name, and where its files live: nowhere yet, a folder, or a git repository the engine clones. */
 export function NewProjectDialog({ onClose, onCreated, start = "none" }: { onClose: () => void; onCreated: (projectId: string) => void; /** Where the project starts from when the dialog opens (the empty Projects page offers a folder). */ start?: Where }) {
+  // In a browser the folder is one of the server's, not of this computer.
+  const web = platform.kind === "web"
   const [where, setWhere] = useState<Where>(start)
   const [name, setName] = useState("")
   const [folder, setFolder] = useState("")
@@ -156,9 +159,10 @@ export function NewProjectDialog({ onClose, onCreated, start = "none" }: { onClo
         {where === "folder" && (
           <>
             <DialogForm.Row>
-              <Field label={t("project.pathLabel")} placeholder={t("project.pathPlaceholder")} value={folder} onChange={(v) => (setFolder(v), follow({ where, folder: v, repo }))} />
+              <Field label={web ? t("project.pathLabelServer") : t("project.pathLabel")} placeholder={t("project.pathPlaceholder")} value={folder} onChange={(v) => (setFolder(v), follow({ where, folder: v, repo }))} />
               {browse}
             </DialogForm.Row>
+            {web && <p className="zr-field-hint">{t("project.pathServerHint")}</p>}
             {browsing && <FolderBrowser start={folder} onPick={(dir) => (setFolder(dir), follow({ where, folder: dir, repo }), setBrowsing(false))} />}
           </>
         )}
