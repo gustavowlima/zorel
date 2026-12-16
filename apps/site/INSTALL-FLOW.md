@@ -11,7 +11,7 @@ Este documento descreve cada tela do instalador, os textos em pt-BR e em inglês
 > **Estado (2026-12-16):** o assistente do servidor (`zorel-server setup`) já segue este roteiro em acesso, token,
 > resumo e "nada muda antes da confirmação". Duas decisões do dono mudaram o texto abaixo: **"Como instalar?" continua
 > sendo uma pergunta, com o Docker marcado** (e instalado pelo assistente quando falta), e há um passo opcional para
-> entrar na conta de IA. O comando único `install` (tela M1) ainda não existe: o servidor usa `zorel.dev/server`.
+> entrar na conta de IA. O comando único `install` (tela M1) ainda não existe: o servidor usa `zorel.dev/server`. O app tem o seu: `zorel.dev/install` (`apps/site/install`, macOS e Linux) e `zorel.dev/install.ps1` (Windows), sem perguntas, com `--plan`.
 
 ## Princípios
 

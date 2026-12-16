@@ -126,9 +126,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, files: "target/release/bundle/dmg/*.dmg" }
-          - { os: windows-latest, files: "target/release/bundle/nsis/*.exe" }
-          - { os: ubuntu-24.04, files: "target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage" }
+          # `pack`: <file the build wrote>=<the name the release keeps, the one https://zorel.dev/install fetches>
+          - { os: macos-latest, pack: "dmg/*.dmg=Zorel-mac-arm64.dmg" }
+          - { os: windows-latest, pack: "nsis/*.exe=Zorel-win-x64-Setup.exe" }
+          - { os: ubuntu-24.04, pack: "deb/*.deb=Zorel-linux-x64.deb appimage/*.AppImage=Zorel-linux-x64.AppImage" }
     runs-on: ${{ matrix.os }}
     environment: release
     permissions:
@@ -147,8 +148,16 @@ jobs:
         env:
           ZOREL_GOOGLE_CLIENT_ID: ${{ secrets.ZOREL_GOOGLE_CLIENT_ID }} # Zorel's Desktop client; unset, Connect asks for the person's own
           ZOREL_GOOGLE_CLIENT_SECRET: ${{ secrets.ZOREL_GOOGLE_CLIENT_SECRET }}
+      # Each file under a name that does not change with the version, with the .sha256 the install scripts check it against.
       - shell: bash
-        run: gh release upload "$TAG" ${{ matrix.files }} --clobber
+        run: |
+          mkdir out
+          for pair in $PACK; do
+            cp target/release/bundle/${pair%%=*} "out/${pair##*=}"
+            if command -v sha256sum >/dev/null; then (cd out && sha256sum "${pair##*=}" > "${pair##*=}.sha256"); else (cd out && shasum -a 256 "${pair##*=}" > "${pair##*=}.sha256"); fi
+          done
+          gh release upload "$TAG" out/* --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }} # through env, never pasted into the script
+          PACK: ${{ matrix.pack }}
