@@ -82,27 +82,26 @@ export function AuthScreen({ kind }: { kind: Kind }) {
               {form.fields.map((f) => {
                 const secret = f.type === "password"
                 return (
-                  <div key={f.name} className="relative">
-                    <Field
-                      id={`auth-${f.name}`}
-                      name={f.name}
-                      label={t(f.label)}
-                      type={secret && shown ? "text" : f.type ?? "text"}
-                      autoComplete={f.auto}
-                      maxLength={f.max}
-                      value={values[f.name] ?? ""}
-                      onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
-                      description={problem?.field === f.name ? undefined : hintOf(f)}
-                      error={problem?.field === f.name ? problem.text : undefined}
-                      shake={problem?.field === f.name ? refused : undefined}
-                      inputClassName={secret ? "pr-20" : undefined}
-                    />
-                    {secret && (
-                      <Button variant="ghost" size="xs" className="absolute top-8 right-1.5" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
+                  <Field
+                    key={f.name}
+                    id={`auth-${f.name}`}
+                    name={f.name}
+                    label={t(f.label)}
+                    type={secret && shown ? "text" : f.type ?? "text"}
+                    autoComplete={f.auto}
+                    maxLength={f.max}
+                    value={values[f.name] ?? ""}
+                    onChange={(v) => setValues((all) => ({ ...all, [f.name]: v }))}
+                    description={problem?.field === f.name ? undefined : hintOf(f)}
+                    error={problem?.field === f.name ? problem.text : undefined}
+                    shake={problem?.field === f.name ? refused : undefined}
+                    inputClassName={secret ? "pr-20" : undefined}
+                    action={secret && (
+                      <Button variant="ghost" size="xs" onPress={() => setShown((s) => !s)} aria-pressed={shown}>
                         {shown ? t("auth.ui.hide") : t("auth.ui.show")}
                       </Button>
                     )}
-                  </div>
+                  />
                 )
               })}
             </div>
