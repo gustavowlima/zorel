@@ -9,7 +9,6 @@ import { answerSetting } from "../chat-model.ts"
 import { ask, consolidate, members, projectFor } from "../chat.ts"
 import { handleOf } from "../context.ts"
 import type { TurnRow } from "../db.ts"
-import * as Git from "../git.ts"
 import { reachOf } from "../permissions.ts"
 import { parseRoute, ROUTER_MESSAGES, routerModel, routerPrompt } from "../router.ts"
 import type { RuntimeCore } from "./core.ts"
@@ -162,12 +161,11 @@ export const makeWorker = (rt: RuntimeCore) =>
           return true
         }
         const other = nameOf((yield* members(store, chat)).find((a) => a.id === runs.get(holder)?.agentId))
-        const own = agent && (yield* Effect.promise(() => Git.isRepo(folder)))
-          ? yield* Effect.tryPromise(async () => {
+        const own = agent && (yield* rt.git.isRepo(folder))
+          ? yield* Effect.suspend(() => {
               const handle = handleOf(agent)
               const wt = { path: join(dataDir, "worktrees", project.id, `${chat.id}-${handle}`), branch: `zorel/${chat.id.slice(0, 8)}-${handle}` }
-              await Git.addWorktree(folder, wt.path, wt.branch)
-              return wt
+              return Effect.as(rt.git.addWorktree(folder, wt.path, wt.branch), wt)
             }).pipe(Effect.tapError((e) => Effect.logWarning("agent worktree not created; the turn waits", { chatId: chat.id, agentId: agent.id, error: String(e) })), Effect.option)
           : undefined
         if (own?._tag === "Some" && agent) {
@@ -191,9 +189,9 @@ export const makeWorker = (rt: RuntimeCore) =>
         const project = chat?.projectId ? yield* store.project(chat.projectId) : undefined
         if (!chat || !wt || !project?.path) return
         const repo = project.path
-        const holds = yield* Effect.promise(() => Git.copyHoldsWork(repo, wt.path, wt.branch))
+        const holds = yield* rt.git.copyHoldsWork(repo, wt.path, wt.branch)
         if (holds) return
-        const removed = yield* Effect.tryPromise(() => Git.discardWorktree(repo, wt.path, wt.branch)).pipe(
+        const removed = yield* rt.git.discardWorktree(repo, wt.path, wt.branch).pipe(
           Effect.as(true),
           Effect.tapError((e) => Effect.logWarning("empty agent worktree not removed", { chatId, agentId, error: String(e) })),
           Effect.orElseSucceed(() => false)

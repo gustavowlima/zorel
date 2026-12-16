@@ -68,7 +68,7 @@ Each release publishes the image (amd64 and arm64) to `ghcr.io/gustavowlima/zore
 
 ```sh
 docker pull ghcr.io/gustavowlima/zorel:latest
-docker run -d --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 \
+docker run -d --init --name zorel --restart unless-stopped -p 127.0.0.1:4317:4317 \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
   -v zorel-data:/data -v zorel-home:/home/bun \
   -e ZOREL_PUBLIC_URL=https://zorel.example.com \

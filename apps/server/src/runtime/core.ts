@@ -22,6 +22,7 @@ import { Secrets } from "../secrets.ts"
 import { effectiveAccess } from "../team.ts"
 import { type GatewayHandle, Tools } from "../tools.ts"
 import { Workspace } from "../workspace.ts"
+import { Git } from "../git.ts"
 import type { ArtifactPorts } from "../turn-tools/context.ts"
 import type { Budgets } from "./budget.ts"
 import type { Events } from "./events.ts"
@@ -48,6 +49,7 @@ export const makeBase = Effect.gen(function* () {
     gateway,
     accounts: yield* Accounts,
     workspace: yield* Workspace,
+    git: yield* Git,
     pricing: yield* Pricing,
     audit: yield* Audit,
     engines: yield* Engines,
