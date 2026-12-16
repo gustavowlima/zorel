@@ -20,7 +20,8 @@ RUN bun install --filter ./apps/web && bun run build:web
 FROM oven/bun:1.4.4
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-# git for the projects' history; bubblewrap and socat for the agents' sandbox; the headless Chromium and the system
+# git for the projects' history; bubblewrap and socat for the agents' sandbox; iproute2 (ss) to find the port a
+# preview or a chat's server listens on; the headless Chromium and the system
 # libraries it needs.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bubblewrap socat iproute2 && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app ./
