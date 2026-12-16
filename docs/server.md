@@ -60,6 +60,8 @@ you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
 The releases publish `zorel-server-linux-x64.tar.gz`, `zorel-server-linux-arm64.tar.gz` and `SHA256SUMS`
 (`apps/server/scripts/release-linux.ts`, CI job `server-bundle`). To try a bundle before a release:
 `ZOREL_BUNDLE=/path/to/zorel-server-linux-<arch>.tar.gz sh server` (the script is `apps/site/server`).
+`sh -s -- --plan` (or `--dry-run`) prints what it would download and run, and stops: nothing is fetched or changed. The whole
+script is one function called on its last line, so a download cut short runs nothing.
 
 ## Run it by hand (Docker)
 

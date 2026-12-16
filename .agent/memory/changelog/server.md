@@ -300,3 +300,4 @@
 2026-12-16 | runForkIn removed (scopedFork), accounts' model reading uses sharedRun, reasonOf in tools, secrets and auth | over-engineering review of the whole conversion
 2026-12-16 | imports carry no .ts/.tsx extension, everywhere; the type check refuses one; mobile markdown.tsx is markdown-view.tsx | the web had none and the rest had it: one way
 2026-12-16 | Google Calendar connects with Zorel's own client in the desktop app, the person's own if pasted; a hosted server brings its own | owner's decision: pasting a Client ID first stopped people
+2026-12-16 | the install script (apps/site/server) has --plan/--dry-run and runs only once downloaded whole (everything inside main, called on the last line) | a cut download could run half a script; no way to see the plan first
