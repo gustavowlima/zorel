@@ -44,6 +44,11 @@ export const CAPABILITY_ROUTES: ReadonlyArray<Rule> = [
   ["POST", "/api/suggestions/:id/start", "work"], // one's own suggestion becomes a private channel and a task (spec 030)
   ["POST", "/api/suggestions/:id/hide", "work"],
   ["PUT", "/api/suggestions/setting", "work"], // the person's own choice about their own accounts (asked in the phone's pairing, unsigned)
+  // The person's own logins (spec 048): what an agent may sign in as is a decision, signed like an approval.
+  ["POST", "/api/vault", "decide"],
+  ["PATCH", "/api/vault/:id", "decide"],
+  ["DELETE", "/api/vault/:id", "decide"],
+  ["POST", "/api/vault/:id/sign-out", "decide"],
   ["PUT", "/api/chats/:id/people", "work"], // a channel's members; the handler checks it's an owner (or a member leaving)
   ["POST", "/api/agenda/meetings", "decide"], // writes to the person's calendar and invites other people (spec 031)
   ["PATCH", "/api/agenda/meetings/:id", "decide"],

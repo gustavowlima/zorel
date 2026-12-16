@@ -35,6 +35,7 @@ import { Pricing } from "./pricing.ts"
 import { Workspace } from "./workspace.ts"
 import { DRAFT_INTRO, IMPROVE_INTRO } from "./agent-draft.ts"
 import { serverReady } from "./server-ready.ts"
+import { loginOrigin } from "./vault.ts"
 
 // Zorel's own tools (the chat's browser, the team), always offered next to the MCP ones.
 const zorelOwn = (n: string) => n.startsWith("browser_") || n.startsWith("zorel_")
@@ -1786,3 +1787,92 @@ test("a task by hand: started gets its chat, the person's message and a turn; pl
   expect((await post("/api/tasks", { title: "x", agentId: foreign.id, chatId: origin.id, start: false })).status).toBe(404)
   expect((await post(`/api/tasks/${crypto.randomUUID()}/start`, {})).status).toBe(404)
 })
+
+// ---------- the vault (spec 048) ----------
+test("vault: a login is for one exact address, https except on this computer", () => {
+  expect(loginOrigin("github.com")).toBe("https://github.com")
+  expect(loginOrigin(" https://GitHub.com/login?x=1 ")).toBe("https://github.com")
+  expect(loginOrigin("http://localhost:3000/in")).toBe("http://localhost:3000")
+  for (const bad of ["http://github.com", "ftp://github.com", "https://user:pass@github.com", "javascript:alert(1)", "file:///etc/hosts", ""]) expect(loginOrigin(bad)).toBeUndefined()
+})
+
+const SAVED = "planted-Secret & 9"
+test("vault: the API never gives a password back; a new address needs it again", async () => {
+  const item = await api((c) => c.vault.create({ payload: { name: "Shop", site: "shop.example/login", username: "ana", password: SAVED, agentIds: [], unattended: false } }))
+  expect(item).toMatchObject({ origin: "https://shop.example", hasPassword: true, lastUsedAt: null })
+  const update = (payload: Parameters<HttpApiClient.ForApi<typeof Api>["vault"]["update"]>[0]["payload"]) => api((c) => c.vault.update({ params: { id: item.id }, payload }))
+  await expect(update({ site: "evil.example" })).rejects.toThrow()
+  expect((await update({ name: "The shop" })).origin).toBe("https://shop.example")
+  expect((await update({ site: "https://new.example", password: `${SAVED}2` })).origin).toBe("https://new.example")
+  await expect(api((c) => c.vault.create({ payload: { name: "Bad", site: "http://shop.example", username: "", password: SAVED, agentIds: [], unattended: false } }))).rejects.toThrow()
+  expect(JSON.stringify([await api((c) => c.vault.list()), await api((c) => c.settings.audit({ query: {} }))])).not.toContain("planted-Secret")
+  await api((c) => c.vault.remove({ params: { id: item.id } }))
+  expect(await api((c) => c.vault.list())).toEqual([])
+  await expect(api((c) => c.vault.uses({ params: { id: item.id } }))).rejects.toThrow()
+})
+
+test("vault: only the agents on the list, only while they are on it; the request card answers with what was saved", async () => {
+  const [yes, no] = await Promise.all(["Yes", "No"].map((name) => api((c) => c.agents.create({ payload: { name, instructions: "", model: "claude-cli/sonnet" } }))))
+  const chatOf = (id: string) => api((c) => c.chats.create({ payload: { projectId: null, agentIds: [id], model: "claude-cli/sonnet" } }))
+  const [a, b] = [await chatOf(yes!.id), await chatOf(no!.id)]
+  const said = async (chatId: string, text: string, decide?: (a: Approval) => boolean | Promise<boolean>) => dones((await send(chatId, { text }, decide)).events)[0]!.text
+  const item = await api((c) => c.vault.create({ payload: { name: "Site", site: "https://site.example", username: "ana", password: SAVED, agentIds: [yes!.id], unattended: false } }))
+  expect(await said(a.id, "tool:zorel_vault_list {}")).toContain(`Site [${item.id}]: https://site.example, username ana`)
+  expect(await said(b.id, "tool:zorel_vault_list {}")).toContain("No saved login for you")
+  expect(await said(b.id, `tool:zorel_vault_login {"item":"${item.id}","password_ref":"e1"}`)).toContain("no login with that id")
+  await api((c) => c.vault.update({ params: { id: item.id }, payload: { agentIds: [] } }))
+  expect(await said(a.id, "tool:zorel_vault_list {}")).toContain("No saved login for you")
+
+  // Approved without saving one: nothing was saved, whatever the card said.
+  const ask = 'tool:zorel_vault_request {"site":"https://new.example/in","reason":"read the bill"}'
+  expect(await said(a.id, ask, () => true)).toContain("didn't save a login")
+  const saved = await said(a.id, ask, async (card) => {
+    expect(card).toMatchObject({ tool: "zorel_vault_request", summary: "https://new.example" })
+    await api((c) => c.vault.create({ payload: { name: "New", site: card.summary, username: "", password: SAVED, agentIds: [yes!.id], unattended: false } }))
+    return true
+  })
+  expect(saved).toContain("The user saved it")
+  expect(saved).not.toContain("planted-Secret")
+  for (const i of await api((c) => c.vault.list())) await api((c) => c.vault.remove({ params: { id: i.id } }))
+})
+
+const chromium = existsSync("/Applications/Google Chrome.app") || !!process.env.PLAYWRIGHT_BROWSERS_PATH
+test.skipIf(!chromium)("vault: an agent signs in and the password is in no reply, event, step, card, history or audit entry, even when the site shows it", async () => {
+  const got: string[] = []
+  const shop = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    fetch: (req) => {
+      const p = new URL(req.url).searchParams.get("p")
+      if (p) got.push(p)
+      return new Response(`<title>Shop</title>${p ? `Your password is ${p}.` : `<form><label>User <input name="u"></label><label>Password <input name="p" type="password"></label><button>Enter</button></form>`}`, { headers: { "content-type": "text/html" } })
+    }
+  })
+  try {
+    const agent = await api((c) => c.agents.create({ payload: { name: "Buyer", instructions: "", model: "claude-cli/sonnet", access: "ask" } }))
+    const chat = await api((c) => c.chats.create({ payload: { projectId: null, agentIds: [agent.id], model: "claude-cli/sonnet" } }))
+    const item = await api((c) => c.vault.create({ payload: { name: "Shop", site: `http://127.0.0.1:${shop.port}`, username: "ana", password: SAVED, agentIds: [agent.id], unattended: false } }))
+    const seen: unknown[] = []
+    const say = async (text: string, decide: boolean | "always" = true) => {
+      const r = await send(chat.id, { text }, (card) => (seen.push(card), decide))
+      seen.push(r)
+      return dones(r.events)[0]!.text
+    }
+    await say(`tool:browser_navigate {"url":"http://127.0.0.1:${shop.port}/"}`)
+    const snap = await say("tool:browser_snapshot {}")
+    const ref = (name: string) => new RegExp(`textbox "${name}"[^\\n]*\\[ref=([^\\]]+)\\]`).exec(snap)![1]!
+    const signIn = `tool:zorel_vault_login {"item":"${item.id}","username_ref":"${ref("User")}","password_ref":"${ref("Password")}","submit":true}`
+    expect(await say(signIn, false)).toContain("declined") // access "ask": a card first
+    expect(got).toEqual([])
+    const done = await say(signIn, "always")
+    expect(got).toEqual([SAVED])
+    expect(done).toContain("Typed and submitted")
+    expect((await api((c) => c.agents.list())).find((x) => x.id === agent.id)!.permissions.always).toContain(`vault:${item.id}`)
+    expect(await say("tool:browser_snapshot {}")).toContain("Your password is ***.")
+    expect((await api((c) => c.vault.uses({ params: { id: item.id } }))).map((u) => [u.ok, u.agentId])).toEqual([[true, agent.id], [false, agent.id]])
+    seen.push(await api((c) => c.chats.messages({ params: { id: chat.id }, query: {} } as never)), await api((c) => c.vault.list()), await api((c) => c.settings.audit({ query: {} })))
+    for (const form of [SAVED, encodeURIComponent(SAVED), "planted-Secret"]) expect(JSON.stringify(seen)).not.toContain(form)
+    await api((c) => c.vault.remove({ params: { id: item.id } }))
+  } finally {
+    shop.stop(true)
+  }
+}, 60_000)

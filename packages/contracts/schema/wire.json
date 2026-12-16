@@ -5369,6 +5369,41 @@
       },
       "additionalProperties": true
     },
+    "AgentsImproveInstructionsSuccess": {
+      "type": "object",
+      "properties": {
+        "instructions": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "instructions"
+      ],
+      "additionalProperties": true
+    },
+    "AgentsImproveInstructionsPayload": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "instructions": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "model",
+        "instructions"
+      ],
+      "additionalProperties": true
+    },
     "DraftedAgent": {
       "type": "object",
       "properties": {
@@ -12816,6 +12851,308 @@
       "required": [
         "tool",
         "args"
+      ],
+      "additionalProperties": true
+    },
+    "VaultItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "agentIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unattended": {
+          "type": "boolean"
+        },
+        "hasPassword": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "origin",
+        "username",
+        "agentIds",
+        "unattended",
+        "hasPassword",
+        "createdAt",
+        "updatedAt",
+        "lastUsedAt"
+      ],
+      "additionalProperties": true
+    },
+    "VaultListSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/VaultItem"
+      }
+    },
+    "VaultCreateSuccess": {
+      "$ref": "#/$defs/VaultItem"
+    },
+    "NewVaultItem": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "site": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+          "maxLength": 200
+        },
+        "password": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "agentIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100
+        },
+        "unattended": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "site",
+        "username",
+        "password",
+        "agentIds",
+        "unattended"
+      ],
+      "additionalProperties": true
+    },
+    "VaultCreatePayload": {
+      "$ref": "#/$defs/NewVaultItem"
+    },
+    "VaultUpdateSuccess": {
+      "$ref": "#/$defs/VaultItem"
+    },
+    "VaultItemPatch": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "site": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agentIds": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unattended": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "VaultUpdatePayload": {
+      "$ref": "#/$defs/VaultItemPatch"
+    },
+    "VaultUse": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ]
+            }
+          ]
+        },
+        "agentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "agentId",
+        "ok",
+        "reason"
+      ],
+      "additionalProperties": true
+    },
+    "VaultUsesSuccess": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/VaultUse"
+      }
+    },
+    "VaultSignOutPayload": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentId"
       ],
       "additionalProperties": true
     },

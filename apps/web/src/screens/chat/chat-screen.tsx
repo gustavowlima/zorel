@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from "react-router"
 import { engine } from "../../engine"
 import { ApprovalCard, type QuestionDraft } from "../inbox/approval-card"
 import { isPage } from "./rows/page-card"
-import { approvalTitle, isConnect, isQuestion } from "../../shell/rules"
+import { approvalTitle, isConnect, isLoginRequest, isQuestion } from "../../shell/rules"
 import { ResumeNotice, Waits } from "./bottom"
 import { ChatProvider, toneOf, type ChatActions, type ChatCtxValue, type SendState } from "./chat-context"
 import { ContextMeter, useContextUsage } from "./context-meter"
@@ -255,7 +255,7 @@ export function ChatScreen({ chatId, embedded = false, onOpenTask, bar, artifact
   const waitingQuestion = findLast(waitingOn, (a) => isQuestion(a) && chat.lives.some((l) => l.turnId === a.turnId))
   const asking = waitingQuestion?.turnId ? { id: waitingQuestion.id, key: waitingQuestion.turnId } : undefined
   const decisions = waitingOn
-    .filter((a) => !isQuestion(a) && !isConnect(a) && !isPage(a))
+    .filter((a) => !isQuestion(a) && !isConnect(a) && !isLoginRequest(a) && !isPage(a))
     .map((a) => ({ id: a.id, agentName: agentName(data.agents, a.agentId), title: approvalTitle(a, agentName(data.agents, a.agentId)), canAlways: a.alwaysKey !== null }))
   const turns: ChangedTurn[] = chat.messages.flatMap((x) =>
     x.turnId && x.changes.length > 0 ? [{ turnId: x.turnId, agentId: x.agentId, agentName: agentName(data.agents, x.agentId), at: x.at, revertedAt: x.revertedAt, changes: x.changes.map((c) => ({ path: c.path, status: c.status, added: c.added, removed: c.removed })) }] : []

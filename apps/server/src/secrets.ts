@@ -30,7 +30,8 @@ export class Secrets extends Context.Service<Secrets, SecretStore>()("Secrets") 
     Effect.gen(function* () {
       const store = yield* Store
       const servers = yield* store.mcpServers()
-      const names = [...API_KEYS, BROWSER_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
+      const logins = yield* store.vaultIds()
+      const names = [...API_KEYS, ...logins.map(vaultKey), BROWSER_KEY, ARTIFACTS_S3_KEY, ...servers.map((s) => mcpEnvName(s.id)), ...servers.filter((s) => s.auth === "oauth").map((s) => oauthKey(s.id, LOCAL_ACTOR.id)), googleKey(LOCAL_ACTOR.id), GOOGLE_CLIENT_KEY]
       return yield* Effect.promise(async () => {
         const cache = new Map<string, string>()
         await Promise.all(
@@ -106,6 +107,8 @@ function memoryStore(cache: Map<string, string>, persist: (name: string, value: 
   }
 }
 
+// The password of a vault item (spec 048).
+export const vaultKey = (itemId: string) => `vault:${itemId}`
 // An MCP server's variables, stored together as JSON.
 export const mcpEnvName = (serverId: string) => `mcp:${serverId}`
 // One person's account on a connector (spec 030, D12): each signs in with their own. The one local person keeps the

@@ -21,6 +21,7 @@ const SHARED = [
   "GET /api/skills/files", "GET /api/channels/telegram", "GET /api/computer", "GET /api/computer/:id/state", "POST /api/computer/:id/open",
   "POST /api/computer/:id/start", "POST /api/computer/:id/restart", "PUT /api/projects/order", "PUT /api/chats/order", "GET /api/tasks", "POST /api/tasks",
   // Spec 030: a suggestion is checked against its owner in the handler (anyone else: not found).
+  "GET /api/vault", "POST /api/vault", "PATCH /api/vault/:id", "DELETE /api/vault/:id", "GET /api/vault/:id/uses", "POST /api/vault/:id/sign-out", // each checks its owner
   "GET /api/suggestions", "POST /api/suggestions/:id/start", "POST /api/suggestions/:id/hide",
   "GET /api/suggestions/setting", "PUT /api/suggestions/setting",
   // Spec 031: the agenda reads and writes only the caller's own calendar sign-in; routines are filtered per person.

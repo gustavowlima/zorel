@@ -1,11 +1,12 @@
 // An approval, a question or a routine's "Ask me" step as a card (GPUI screens/approval.rs). Shared by the inbox and the
 // chat: `onDecide` sends the decision (the caller owns the engine call), `onOpenChat` adds "Open the chat" when given.
+import { LoginRequestActions, siteName } from "../../components/vault/login-request"
 import { formatAge, t } from "@zorel/i18n"
 import { AgentFace, Button, Field, Collapse, cx } from "@zorel/ui"
 import { Check, ChevronDown, ChevronUp } from "@zorel/icons"
 import { type ReactNode, useState } from "react"
 import { agentName, chatTitle } from "../../shell/labels"
-import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isQuestion, optionsOf } from "../../shell/rules"
+import { actionOf, approvalTitle, capitalized, contextLine, isAskMe, isConnect, isLoginRequest, isQuestion, optionsOf } from "../../shell/rules"
 import { useShell } from "../../shell/store"
 import { useNavigate } from "react-router"
 import { ApCard } from "./approval-parts"
@@ -204,11 +205,27 @@ function ConnectApproval({ a, onDecide, onOpenChat, list }: { a: Approval; onDec
   )
 }
 
+/** A login to save for a site an agent needs: the same row as a service to connect, with the dialog that saves it. */
+function LoginApproval({ a, onDecide, onOpenChat, list }: { a: Approval; onDecide: ApprovalCardProps["onDecide"]; onOpenChat?: (chatId: string) => void; list: boolean }) {
+  const ctx = useCardContext(a)
+  const size = list ? "xs" : "sm"
+  return (
+    <Shell face={ctx.face} title={t("chat.connect.asks", { agent: ctx.name, name: siteName(a) })} meta={onOpenChat ? ctx.context : undefined} list={list}>
+      <ApCard.Actions>
+        {onOpenChat && <Button variant="ghost" size={size} onPress={() => onOpenChat(a.chatId)}>{t("inbox.openChat")}</Button>}
+        <span className="flex-1" />
+        <LoginRequestActions approval={a} size={size} onDecide={(outcome) => onDecide(a.id, outcome)} />
+      </ApCard.Actions>
+    </Shell>
+  )
+}
+
 export function ApprovalCard({ approval: a, onDecide, onOpenChat, focus = true, face = true, draft, onDraft, list = false }: ApprovalCardProps) {
   const ctx = useCardContext(a)
   if (isAskMe(a)) return <AskCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} face={face} list={list} />
   if (isQuestion(a)) return <QuestionCard a={a} onDecide={onDecide} onOpenChat={onOpenChat} draft={draft} {...(onDraft ? { onDraft } : {})} />
   if (isConnect(a)) return <ConnectApproval a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
+  if (isLoginRequest(a)) return <LoginApproval a={a} onDecide={onDecide} onOpenChat={onOpenChat} list={list} />
   // With "Open the chat" the card says where it came from: the action first, who and where under it.
   const action = onOpenChat && !a.proposal && a.title ? capitalized(actionOf(a.title)) : undefined
   const head = action ?? ctx.name

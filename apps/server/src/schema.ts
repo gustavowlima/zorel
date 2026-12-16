@@ -720,6 +720,25 @@ export const signals = sqliteTable(
   (t) => [unique("signals_item").on(t.personId, t.source, t.kind, t.key), index("signals_by_person").on(t.personId, t.at)]
 )
 
+// Spec 048: a person's site logins and which agents may sign in with each. The password is never here: it is in Secrets
+// (vaultKey), so a copy of the database gives nothing away.
+export const vaultItems = sqliteTable(
+  "vault_items",
+  {
+    id: text().primaryKey(),
+    ownerId: text("owner_id").notNull(), // only this person sees it, and only their turns use it
+    name: text().notNull(),
+    origin: text().notNull(), // the exact address the password may be typed at
+    username: text().notNull(),
+    agentIds: text("agent_ids", { mode: "json" }).$type<ReadonlyArray<string>>().notNull().default([]),
+    unattended: integer({ mode: "boolean" }).notNull().default(false), // also when no person asked (routines, webhooks)
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    lastUsedAt: integer("last_used_at")
+  },
+  (t) => [index("vault_by_owner").on(t.ownerId)]
+)
+
 // Spec 044/045: the artifacts and live-editing tables live in ./schema/ and are part of the one schema.
 export * from "./schema/artifacts.ts"
 export * from "./schema/live.ts"

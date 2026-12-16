@@ -45,7 +45,7 @@ export const RpcHandlers = ZorelRpc.toLayer(
     })
     return {
       send: (p) => reach(p.chatId).pipe(Effect.tap(() => noteActivity(store)), Effect.flatMap((personId) => runtime.send(p, { personId }))), // the person is here (spec 012)
-      steer: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.steer(p.chatId, p.text, p.attachmentIds))),
+      steer: (p) => reach(p.chatId).pipe(Effect.flatMap((personId) => runtime.steer(p.chatId, p.text, p.attachmentIds, personId))),
       interrupt: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.interrupt(p.chatId, p.turnId)), Effect.ignore({ log: "Warn" })),
       retry: (p) => reach(p.chatId).pipe(Effect.andThen(runtime.retry(p.chatId, p.messageId))),
       decide: (p) =>

@@ -96,6 +96,9 @@ const FOCUS_SCRIPT = `(() => {
   const secret = (e) => { const yes = isSecret(e); if (yes) seen.add(e); return yes }
   addEventListener("focusin", (e) => window.__zorelFocus?.(secret(e.composedPath()[0])), true)
   addEventListener("focusout", () => window.__zorelFocus?.(false), true)
+  // A password shown as plain text can't be copied into another field or site.
+  const keep = (e) => { if (secret(e.composedPath()[0])) { e.preventDefault(); e.stopImmediatePropagation() } }
+  for (const type of ["copy", "cut", "dragstart"]) addEventListener(type, keep, true)
 })()`
 
 // A context's name from an agent id (YOU for the person, "assistant" without an agent): also its file name. On a team
@@ -239,6 +242,22 @@ export class Browsers {
     const tmp = `${this.file(profile)}.${randomBytes(4).toString("hex")}.tmp`
     writeFileSync(tmp, seal(this.key, state), { mode: 0o600 })
     renameSync(tmp, this.file(profile))
+  }
+
+  /** Signs a profile out of one site: the cookies sent to it and what it stored. Its open pages there load again, signed out. */
+  async forgetSite(profile: string, origin: string) {
+    if (!this.contexts.has(profile) && !existsSync(this.file(profile))) return // never used: nothing to forget
+    this.lastUse = Date.now()
+    const ctx = await this.context(profile)
+    for (const { name, domain, path } of await ctx.cookies(origin)) await ctx.clearCookies({ name, domain, path })
+    const open = ctx.pages().filter((p) => URL.parse(p.url())?.origin === origin)
+    const page = open[0] ?? (await ctx.newPage())
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" })
+    await cdp.detach()
+    if (!open.length) await page.close()
+    await Promise.all(open.map((p) => p.reload({ timeout: NAV_MS, waitUntil: "domcontentloaded" }).catch(() => undefined)))
+    await this.save(profile)
   }
 
   private chat(chatId: string): ChatBrowser {

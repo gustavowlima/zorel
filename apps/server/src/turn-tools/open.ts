@@ -41,8 +41,9 @@ import { SHEET_TOOLS, sheets } from "./sheets.ts"
 import { TABLE_TOOLS, tables } from "./tables.ts"
 import { tasks } from "./tasks.ts"
 import { team } from "./team.ts"
+import { vault, VAULT_TOOLS } from "./vault.ts"
 
-const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
+const MODULES: ReadonlyArray<TurnToolModule> = [ask, preview, tasks, team, remote, memory, skills, routines, knowledge, access, computer, desktopApps, browser, vault, connectorTools, readResults, artifacts, docs, sheets, boards, tables, comments]
 // Tool name → its family's handler. A name in none of them is a connector's tool (routeCall).
 const HANDLERS: Readonly<Record<string, TurnToolHandler>> = Object.fromEntries(MODULES.flatMap((m) => m.defs.map((d) => [d.name, m.handle])))
 
@@ -110,7 +111,7 @@ export const makeOpenTools = (rt: RuntimeCore) => {
     else defs.push(...mcpDefs)
     // The chat's browser: Zorel's own tools, always there. Reading never asks; acting asks when the agent's
     // access is "ask", like any tool that writes.
-    if (perms.browser) for (const t of BROWSER_TOOLS) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
+    if (perms.browser) for (const t of [...BROWSER_TOOLS, ...(agent ? VAULT_TOOLS : [])]) defs.push({ name: t.name, description: t.description, inputSchema: t.inputSchema })
     // Its own Linux computer (spec 009): tools that run there, never on this machine.
     if (perms.computer === "container") defs.push(...COMPUTER_TOOLS)
     // The person's computer apps given to this agent (spec 008), once agent-desktop is installed.

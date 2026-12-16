@@ -7,4 +7,5 @@ export { WorkspaceInvalid, MAX_FOLDERS, Folder, FolderListing, FileDiff, TraceCa
 export { TaskClosed, TaskOutcome, Task, TasksQuery, TaskPatch, NewTask, Suggestion, SuggestionStart, SuggestionsSetting, AgendaPerson, AgendaItem, Agenda, NewMeeting, MeetingPatch, AgendaQuery, GoogleClientInfo, GoogleClientInput, GoogleAccount, AgendaFailed, Api } from "./api.ts"
 
 export * from "./agent-rings.ts"
+export { VAULT_PASSWORD_MIN, VAULT_REQUEST_TOOL, VaultItem, VaultUse, NewVaultItem, VaultItemPatch } from "./vault.ts"
 export * from "./agent-templates.ts"

@@ -20,6 +20,7 @@ export type ApprovalAbout =
   | { readonly what: "host"; readonly host: string } // another computer over SSH: trusting its key, or a command there
   | { readonly what: "task"; readonly target: string } // a teammate with wider access gets a task
   | { readonly what: "routine"; readonly action: "create" | "remove" }
+  | { readonly what: "vault"; readonly ask: "use" | "add"; readonly login: string; readonly host: string } // a saved login, named by the person (spec 048)
 export type ZorelTool = "agents" | "preview" | "page" | "access" | "desktop" | "browser"
 
 export type ApprovalRequest = Pick<NativeApproval, "kind" | "tool" | "summary" | "args"> & {
@@ -61,6 +62,11 @@ const words =(title: MessageKey, consequence?: MessageKey, actionLabel?: Message
   ...(actionLabel && { actionLabel: phrase(actionLabel) })
 })
 
+const VAULT_WORDS = {
+  use: (login: string, host: string) => words("approval.titles.vaultUse", "approval.consequences.vaultUse", "approval.actions.allow", { login, host }),
+  add: (_: string, host: string) => words("approval.titles.vaultAdd", "approval.consequences.vaultAdd", undefined, { host })
+} as const
+
 // Zorel's own tools, by the runtime's marker.
 function zorelWords(tool: ZorelTool, proposal: ProposalOf | null | undefined): ApprovalWords {
   switch (tool) {
@@ -86,6 +92,7 @@ export function wordsFor(req: ApprovalRequest): ApprovalWords {
   if (kind === "question") return words("approval.titles.question")
   if (about?.what === "zorel" && about.tool === "access" && about.change)
     return { title: phrase(about.change.key, about.change.params), consequence: phrase("approval.consequences.access"), actionLabel: phrase("approval.actions.allow") }
+  if (about?.what === "vault") return VAULT_WORDS[about.ask](about.login, about.host)
   if (about?.what === "zorel") return zorelWords(about.tool, proposal)
   // A connector (S9): it names its own tools and Zorel can't check what they do (name, description and hints all come
   // from it), so the title quotes the action as the connector's name for it and the button stays the plain approve

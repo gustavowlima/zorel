@@ -229,6 +229,53 @@ async function readPage(page: Page): Promise<string> {
   return values.flat().reduce((text, value) => (value.length < SECRET_MIN ? text : text.replaceAll(value, HIDDEN)), out.join("\n"))
 }
 
+/** A saved login to type (spec 048). The refs are from the agent; everything else from the vault. */
+export interface Login {
+  readonly origin: string
+  readonly username: string
+  readonly password: string
+  readonly passwordRef: string
+  readonly usernameRef: string // "": the username is already there
+  readonly submit: boolean
+}
+
+const isPassword = (el: Node) => el instanceof HTMLInputElement && el.type === "password"
+const isUsername = (el: Node) => el instanceof HTMLInputElement && ["text", "email", "tel"].includes(el.type)
+
+/**
+ * Types a saved login into the page. The password goes only into a password field of a frame that is at the login's
+ * exact origin. The field is held from the check to the typing: if the frame goes elsewhere meanwhile, its element is
+ * gone and nothing is typed. What it throws besides BrowserError may quote the password: the caller never shows it.
+ */
+export async function fillLogin(b: Browsers, chatId: string, login: Login, profile: string, agentId: string): Promise<string> {
+  b.guard(chatId)
+  b.setActor(chatId, agentId)
+  try {
+    const page = await b.page(chatId, undefined, profile)
+    const hold = async (ref: string, fits: (el: Node) => boolean, what: string) => {
+      const field = await (await aim(b, chatId, page, ref, "browser_type")).elementHandle({ timeout: ACTION_MS }).catch(() => null)
+      if (!field || !(await field.evaluate(fits))) throw new BrowserError(`${ref} isn't a ${what} field. Read the page again.`)
+      const frame = await field.ownerFrame()
+      const at = frame ? (URL.parse(frame.url())?.origin ?? "another page") : "another page"
+      if (at !== login.origin) throw new BrowserError(`This login is for ${login.origin} and the field is at ${at}: nothing was typed. If that is the right sign-in page, ask the user to save a login for it.`)
+      return { field, frame }
+    }
+    const password = await hold(login.passwordRef, isPassword, "password")
+    const username = login.usernameRef ? await hold(login.usernameRef, isUsername, "username") : undefined
+    if (username && username.frame !== password.frame) throw new BrowserError("The two fields are in different parts of the page: nothing was typed.")
+    b.guard(chatId) // the person may have taken over meanwhile
+    await username?.field.fill(login.username, { timeout: ACTION_MS })
+    await password.field.fill(login.password, { timeout: ACTION_MS })
+    if (!login.submit) return "Typed."
+    await password.field.press("Enter", { timeout: ACTION_MS })
+    await page.waitForLoadState("domcontentloaded", { timeout: ACTION_MS }).catch(() => undefined)
+    return `Typed and submitted. Now: ${await pageLine(page)}`
+  } finally {
+    b.act(chatId, { tool: "browser_type", done: true })
+    void b.save(profile)
+  }
+}
+
 async function browserStep(b: Browsers, chatId: string, name: BrowserToolName, args: Record<string, unknown>, root?: string, profile?: string): Promise<string> {
   const page_ = () => b.page(chatId, undefined, profile)
   b.act(chatId, { tool: name, target: ABOUT[name]?.(args) })

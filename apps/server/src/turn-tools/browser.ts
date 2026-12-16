@@ -3,6 +3,7 @@
 import { projectFor } from "../chat.ts"
 import { actionNames, BROWSER_TOOLS, type BrowserToolName, runBrowserTool } from "../browser-tools.ts"
 import { cardText, TOO_LARGE } from "../engines/policy.ts"
+import { mask } from "../observability.ts"
 import { browserRoute } from "../permissions.ts"
 import { STEP_RESULT_CHARS } from "../runtime/policy.ts"
 import { compact, guarded, resultText, textResult } from "../tools.ts"
@@ -31,8 +32,9 @@ const browserCall = async ({ rt, chat, row, agent, perms, askFirst, browserProfi
   const root = workspace.cwdOf(chat.id, projectFor(chat, chat.projectId ? await run(store.project(chat.projectId)) : undefined, agent?.id))
   const r = guarded(
     await runBrowserTool(browsers, chat.id, name as BrowserToolName, args, root, browserProfile, agent?.id ?? null).then(
-      (text) => textResult(text),
-      (e: unknown) => textResult(e instanceof Error ? e.message.split("\n")[0]! : String(e), true)
+      // A page may show a saved password back (an echo, its address after a form): the agent reads it masked.
+      (text) => textResult(mask(text)),
+      (e: unknown) => textResult(mask(e instanceof Error ? e.message.split("\n")[0]! : String(e)), true)
     ),
     `the browser (${name})`
   ) // the warning, if any, shows in the step too

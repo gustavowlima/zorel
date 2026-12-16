@@ -57,6 +57,32 @@ export function useUsedBy(initial: readonly string[], team: readonly Agent[]): U
   }
 }
 
+interface AgentRow {
+  id: string
+  /** None: an agent that was removed. */
+  agent: Agent | undefined
+  position: number
+}
+
+/** The agents as rows with a switch each. `note`: a warning under a row (by default, the agent's title). */
+export function AgentSwitches({ rows, ids, onToggle, note }: { rows: readonly AgentRow[]; ids: readonly string[]; onToggle: (id: string, on: boolean) => void; note?: (agent: Agent, on: boolean) => string | undefined }) {
+  return rows.map(({ id, agent, position }) => {
+    const on = ids.includes(id)
+    const warning = agent && note?.(agent, on)
+    const name = agent ? agent.name : t("usedBy.removedAgent")
+    return (
+      <SettingRow
+        key={id}
+        lead={agent ? <AgentFace name={agent.name} color={agent.color} position={position} size={24} /> : <span className="w-6" />}
+        title={name}
+        hint={warning ?? (agent ? (agent.archivedAt ? t("usedBy.archived") : agent.title) : t("usedBy.removed"))}
+        {...(warning && { tone: "warning" as const })}
+        control={<Switch isSelected={on} onChange={(next) => onToggle(id, next)} aria-label={name}>{""}</Switch>}
+      />
+    )
+  })
+}
+
 export function UsedByField({ state, team }: { state: UsedByState; team: readonly Agent[] }) {
   const [query, setQuery] = useState("")
   const mates = team.filter(isTeammate)
@@ -86,19 +112,7 @@ export function UsedByField({ state, team }: { state: UsedByState; team: readonl
             <SearchField fill label={t("usedBy.search")} value={query} onChange={setQuery} />
           )}
           <RowCard>
-            {shown.map(({ id, agent, position }) => (
-              <SettingRow
-                key={id}
-                lead={agent ? <AgentFace name={agent.name} color={agent.color} position={position} size={24} /> : <span className="w-6" />}
-                title={agent ? agent.name : t("usedBy.removedAgent")}
-                hint={agent ? (agent.archivedAt ? t("usedBy.archived") : agent.title) : t("usedBy.removed")}
-                control={
-                  <Switch isSelected={state.ids.includes(id)} onChange={(on) => state.toggle(id, on)} aria-label={agent ? agent.name : t("usedBy.removedAgent")}>
-                    {""}
-                  </Switch>
-                }
-              />
-            ))}
+            <AgentSwitches rows={shown} ids={state.ids} onToggle={state.toggle} />
           </RowCard>
           {q !== "" && rows.every((r) => !(r.agent?.name.toLowerCase().includes(q) ?? false)) && <Muted>{t("usedBy.noMatch")}</Muted>}
         </>

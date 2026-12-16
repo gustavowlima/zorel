@@ -30,7 +30,7 @@ export interface RuntimeService {
   // Server-only: no RPC field sets it. opts.run: a routine run's message (see TurnMark).
   readonly send: (input: SendInput, opts?: { readonly outside?: boolean; readonly personId?: string; readonly run?: Omit<TurnMark, "promptId"> }) => Effect.Effect<{ turnId: string }, ChatNotFound | ChatNeedsAgent>
   // Corrects the agent mid-turn when the engine supports it (Codex); otherwise queues it like `send`.
-  readonly steer: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>) => Effect.Effect<{ readonly joined: boolean }, ChatNotFound>
+  readonly steer: (chatId: string, text: string, attachmentIds?: ReadonlyArray<string>, personId?: string) => Effect.Effect<{ readonly joined: boolean }, ChatNotFound>
   readonly interrupt: (chatId: string, turnId?: string) => Effect.Effect<void>
   readonly retry: (chatId: string, messageId: string) => Effect.Effect<void, ChatNotFound>
   // The chat's Run: the person starts the project's server (as zorel_preview does, with no approval: it's theirs).

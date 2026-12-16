@@ -2,7 +2,7 @@
 // a centred column. Part A's sections (General, Providers, Suggestions, Storage, Audit) live in this folder; part B's come
 // from ./sections-b. The search finds a setting by its title or description and opens it washed and in view.
 import { t } from "@zorel/i18n"
-import { Bell, Brain, Gauge, Key, ListCheck, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package, Close } from "@zorel/icons"
+import { Bell, Brain, Gauge, Key, ListCheck, Lock, Plug, Puzzle, Shield, Laptop, Sliders, Smartphone, Sun, People, Package, Close } from "@zorel/icons"
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router"
 import { IconButton, SearchField, cx } from "@zorel/ui"
@@ -38,7 +38,7 @@ interface SectionEntry {
 }
 
 const ICONS: Record<string, SectionEntry["Icon"]> = {
-  general: Sliders, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, suggestions: ListCheck,
+  general: Sliders, notifications: Bell, team: People, devices: Laptop, phone: Smartphone, providers: Key, connectors: Plug, vault: Lock, suggestions: ListCheck,
   skills: Puzzle, processes: Gauge, storage: Package, audit: Shield, appearance: Sun
 }
 
