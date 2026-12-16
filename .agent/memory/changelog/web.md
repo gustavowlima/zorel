@@ -149,3 +149,4 @@
 2026-12-16 | Agenda: no skeleton over the calendar; the grid stays, a small ring by "Routines" says it is loading, and what was read stays while another window loads | four grey bars pushed the calendar down on every change of week
 2026-12-16 | Settings › Your accounts uses the Agenda's Google sign-in and client dialog | it was a second copy, and it locked the fields when a default client existed
 2026-12-16 | macOS: the sidebar's mark, search, pause and fold sit below the window controls (top padding), not beside them | the head shared a row with the controls and the 76px left gap read as crowded
+2026-12-16 | onboarding first-agent step: a placeholder where the face goes until one is picked, the describe field wears the blue ring only on focus, the ready-made cards are opaque over the rings | the step opened with an empty gap and a field that looked focused and in error beside the cards
