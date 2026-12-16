@@ -8,8 +8,7 @@ import { Git } from "../git.ts"
 import { MAX_AFTER, snippet } from "../context.ts"
 import { Store } from "../db.ts"
 import { pinnedAfter } from "../chat-model.ts"
-import { type Engines, splitModel } from "../engines.ts"
-import { claudeCommands } from "../engines/claude-sdk.ts"
+import { Engines, splitModel } from "../engines.ts"
 import { channelPolicy, ownedStore } from "../visibility.ts"
 import { ENDED, OpenSockets } from "../live-sessions.ts"
 import { Actor, People } from "../access.ts"
@@ -35,6 +34,7 @@ const ChatCore = Effect.gen(function* () {
   const audit = yield* Audit
   const pricing = yield* Pricing
   const services = yield* Effect.context<Store | Engines | DataDir>()
+  const engines = yield* Engines
   const runtime = yield* Runtime
   const terminals = yield* Terminals
   const git = yield* Git
@@ -148,7 +148,7 @@ const ChatCore = Effect.gen(function* () {
         if (splitModel(chat.model).provider !== "claude-cli") return []
         const project = chat.projectId ? yield* store.project(chat.projectId) : undefined
         const account = yield* store.account(chat.accountId ?? "claude-default")
-        return yield* Effect.promise(() => claudeCommands(account?.home ?? undefined, workspace.cwdOf(chat.id, projectFor(chat, project))))
+        return yield* engines.commands?.(account?.home ?? undefined, workspace.cwdOf(chat.id, projectFor(chat, project))) ?? Effect.succeed([])
       })
     ,
     // The next turn as the lead would get it, measured part by part.

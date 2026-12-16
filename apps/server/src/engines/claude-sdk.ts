@@ -7,7 +7,7 @@
 // used and never shipped, and Zorel never reads the CLI login (CLAUDE_CONFIG_DIR only picks the account).
 import { type CanUseTool, type HookInput, type HookJSONOutput, type Query, query, type SDKMessage, type SDKUserMessage, type SpawnedProcess } from "@anthropic-ai/claude-agent-sdk"
 import type { Access, AccountWindow } from "@zorel/contracts"
-import { Effect, Queue, Stream } from "effect"
+import { Cache, Duration, Effect, Exit, Queue, Stream } from "effect"
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, relative, resolve } from "node:path"
@@ -15,8 +15,9 @@ import { type CliModel, claudeParser, classifyMessage, type EngineEvent, type Na
 import { bwrapPath } from "#server/engines/bwrap.ts"
 import { confinement, ensureReach, type Reach } from "#server/engines/fs-scope.ts"
 import { approvalFor, decideCommand, decideEdit, decideRead, globRoot, sandboxBlock, sandboxNoticeText } from "#server/engines/policy.ts"
-import { type Approver, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
+import { type Approver, CliUnread, type EngineSession, GATEWAY_TOOL_TIMEOUT_MS, INTERRUPT_GRACE_MS, type NativeApproval, withoutAppEnv } from "#server/engines/session.ts"
 import { which } from "../cli/index.ts"
+import { staysRunning } from "../scoped-run.ts"
 
 const GATEWAY = "zorel"
 // Claude Code's own tools Zorel turns on: files and shell, plus web search and fetch when the agent may use the web.
@@ -622,46 +623,39 @@ export function openClaudeSession(o: ClaudeSessionOptions): EngineSession | stri
 // marks it experimental: any failure just means "no reading now" (the passive rate_limit_event remains).
 const CLAUDE_WINDOWS = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"] as const
 // A Claude Code session that only answers control requests (usage, models); closed afterwards.
-async function withControl<A>(configDir: string | undefined, read: (q: Query) => Promise<A>, cwd?: string): Promise<A> {
-  const bin = which("claude")
-  if (!bin) throw new Error("claude isn't installed or isn't on the PATH.")
-  const box = inbox() // never gets a message
-  // With a folder: that project's settings load too (its commands); without, none (limits, models).
-  const settings = cwd ? { ...SETTINGS, cwd } : { settingSources: [] }
-  const q = query({ prompt: box, options: { pathToClaudeCodeExecutable: bin, tools: [], persistSession: false, env: childEnv(configDir), ...settings } })
-  try {
-    return await Promise.race([
-      read(q),
-      Bun.sleep(20_000).then(() => {
-        throw new Error("Claude Code didn't answer.")
-      })
-    ])
-  } finally {
-    box.close()
-    q.close()
-  }
-}
+const withControl = <A>(configDir: string | undefined, read: (q: Query) => Promise<A>, cwd?: string) =>
+  Effect.gen(function* () {
+    const bin = which("claude")
+    if (!bin) return yield* new CliUnread({ message: "claude isn't installed or isn't on the PATH." })
+    // With a folder: that project's settings load too (its commands); without, none (limits, models).
+    const settings = cwd ? { ...SETTINGS, cwd } : { settingSources: [] }
+    const q = yield* Effect.acquireRelease(
+      Effect.sync(() => query({ prompt: Stream.toAsyncIterable(Stream.never), options: { pathToClaudeCodeExecutable: bin, tools: [], persistSession: false, env: childEnv(configDir), ...settings } })),
+      (q) => Effect.sync(() => q.close())
+    )
+    return yield* Effect.tryPromise({ try: () => read(q), catch: (e) => new CliUnread({ message: e instanceof Error ? e.message : String(e) }) })
+  }).pipe(Effect.scoped, Effect.timeoutOrElse({ duration: "20 seconds", orElse: () => Effect.fail(new CliUnread({ message: "Claude Code didn't answer." })) }))
 
-export const readClaudeLimits = (configDir: string | undefined): Promise<AccountWindow[]> =>
-  withControl(configDir, async (q) => {
-    const usage = await q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
-    const limits = usage.rate_limits
-    if (!usage.rate_limits_available || !limits) return []
-    const at = (iso: string | null) => (iso ? Date.parse(iso) : null)
-    const windows: AccountWindow[] = []
-    for (const id of CLAUDE_WINDOWS) {
-      const w = limits[id]
-      if (w?.utilization !== null && w?.utilization !== undefined) windows.push({ id, usedPercent: w.utilization, resetsAt: at(w.resets_at) })
+export const readClaudeLimits = (configDir: string | undefined) =>
+  Effect.map(
+    withControl(configDir, (q) => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })),
+    (usage): AccountWindow[] => {
+      const limits = usage.rate_limits
+      if (!usage.rate_limits_available || !limits) return []
+      const at = (iso: string | null) => (iso ? Date.parse(iso) : null)
+      const windows: AccountWindow[] = []
+      for (const id of CLAUDE_WINDOWS) {
+        const w = limits[id]
+        if (w?.utilization !== null && w?.utilization !== undefined) windows.push({ id, usedPercent: w.utilization, resetsAt: at(w.resets_at) })
+      }
+      for (const w of limits.model_scoped ?? []) if (w.utilization !== null) windows.push({ id: `model:${w.display_name}`, usedPercent: w.utilization, resetsAt: at(w.resets_at) })
+      return windows
     }
-    for (const w of limits.model_scoped ?? []) if (w.utilization !== null) windows.push({ id: `model:${w.display_name}`, usedPercent: w.utilization, resetsAt: at(w.resets_at) })
-    return windows
-  })
+  )
 
 // The aliases this login offers ("opus" → "Opus 5.5"); "default" is left out, Zorel picks a model explicitly.
-export const readClaudeModels = (configDir: string | undefined): Promise<CliModel[]> =>
-  withControl(configDir, async (q) =>
-    (await q.supportedModels()).filter((m) => m.value !== "default").map((m) => ({ id: m.value, name: m.displayName, note: m.description }))
-  )
+export const readClaudeModels = (configDir: string | undefined) =>
+  Effect.map(withControl(configDir, (q) => q.supportedModels()), (models) => models.filter((m) => m.value !== "default").map((m): CliModel => ({ id: m.value, name: m.displayName, note: m.description })))
 
 // The slash commands Claude Code offers in a folder (built-in and the user's, the project's and plugins').
 // Commands Zorel does itself are left out: it compacts, switches models and measures context on its own terms.
@@ -671,27 +665,25 @@ export interface EngineCommand {
   readonly argumentHint: string | null
 }
 const ZOREL_HANDLES = new Set(["compact", "clear", "context", "cost", "model", "resume", "exit", "login", "logout", "config"])
-const COMMANDS_TTL_MS = 10 * 60_000
-const commandCache = new Map<string, { at: number; list: Promise<EngineCommand[]> }>()
 
-export function claudeCommands(configDir: string | undefined, cwd: string): Promise<EngineCommand[]> {
-  const key = `${configDir ?? "-"}|${cwd}`
-  const hit = commandCache.get(key)
-  if (hit && Date.now() - hit.at < COMMANDS_TTL_MS) return hit.list
-  const list = withControl(
-    configDir,
-    async (q) =>
-      (await q.supportedCommands())
-        .filter((c) => !ZOREL_HANDLES.has(c.name))
-        .map((c) => ({ name: c.name, description: c.description ?? "", argumentHint: c.argumentHint || null })),
-    cwd
-  ).catch(() => {
-    commandCache.delete(key) // not cached: the next look tries again
-    return [] as EngineCommand[]
-  })
-  commandCache.set(key, { at: Date.now(), list })
-  return list
-}
+// Read at most every 10 min per login and folder; a reading that failed isn't kept (the next look tries again) and
+// offers none. One reading serves everyone who asks meanwhile, so it doesn't stop with the first of them.
+export const makeClaudeCommands = Effect.gen(function* () {
+  const stays = yield* staysRunning
+  const read = yield* Cache.makeWith(
+    (key: string) => {
+      const [configDir, cwd] = JSON.parse(key) as [string | null, string]
+      return Effect.map(withControl(configDir ?? undefined, (q) => q.supportedCommands(), cwd), (commands) =>
+        commands.filter((c) => !ZOREL_HANDLES.has(c.name)).map((c): EngineCommand => ({ name: c.name, description: c.description ?? "", argumentHint: c.argumentHint || null }))
+      )
+    },
+    { capacity: 200, timeToLive: (exit) => (Exit.isSuccess(exit) ? "10 minutes" : Duration.zero) }
+  )
+  return (configDir: string | undefined, cwd: string): Effect.Effect<ReadonlyArray<EngineCommand>> =>
+    stays(Cache.get(read, JSON.stringify([configDir ?? null, cwd]))).pipe(
+      Effect.catch((e) => Effect.as(Effect.logWarning("claude: couldn't read its commands", e.message), []))
+    )
+})
 
 // The command a message runs, when it opens with one the CLI offers ("/review the auth module" → review).
 export const commandOf = (text: string, commands: ReadonlyArray<EngineCommand>) => {
