@@ -360,7 +360,9 @@ test("a sign-in at a service connects only once whoever agreed there says they a
     expect(text).not.toContain("Connected")
   }
   expect(await (await fetch(`${base}/api/agenda/google`, { headers: owner })).json()).toMatchObject({ connected: false })
-  expect((await fetch(`${base}/api/oauth/google/callback?code=c&state=made-up`, { method: "POST" })).status).toBe(400)
+  // Their yes is the form's own post, from this site only; a state nobody started connects nothing.
+  const say = (origin: string) => fetch(`${base}/api/oauth/google/callback?code=c&state=made-up`, { method: "POST", headers: { origin } })
+  expect([(await say(base)).status, (await say("https://evil.example")).status]).toEqual([400, 403])
 })
 
 test("SC-004 (M3): another person's memory by its id answers as missing; the server machine is admins' only", async () => {
