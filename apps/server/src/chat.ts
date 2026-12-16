@@ -99,7 +99,7 @@ export const recall = (store: Repository, scopes: ReadonlyArray<string>, query: 
     }
     // By meaning (vectors.ts): only once the local model is ready; facts not processed yet are queued, not awaited.
     const facts = vectorsReady() ? (yield* store.activeMemories(scopes)).filter((m) => !exclude.includes(m.id)) : []
-    const byMeaning = facts.length ? yield* Effect.promise(() => nearest(query, facts, STREAM, MEANING_MIN)) : []
+    const byMeaning = facts.length ? yield* nearest(query, facts, STREAM, MEANING_MIN) : []
     const excerpts = messages ? yield* pastMessages(store, scopes, query, messages, [...byAssociation, ...byWords, ...byMeaning]) : []
     // Reciprocal rank fusion (k = 60): an item found by several sources outranks one found by one at the same place.
     type Item = { kind: "fact"; memory: Memory } | { kind: "message"; excerpt: Excerpt }

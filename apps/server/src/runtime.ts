@@ -201,7 +201,7 @@ const makeRuntime = Effect.gen(function* () {
   // Facts kept before the memory's map existed are filed on it in the background, a little after start.
   yield* inBackground(Effect.sleep("20 seconds").pipe(Effect.andThen(mapEarlierFacts()), Effect.provide(services), quietly("memory map backfill")))
   // Recall by meaning: the local model loads (and downloads once) in the background; turns never wait for it.
-  if (process.env.NODE_ENV !== "test") yield* Effect.forkDetach(Effect.promise(() => startVectors(dataDir))) // tests never download it
+  if (process.env.NODE_ENV !== "test") yield* inBackground(startVectors(dataDir)) // tests never download it
   // The map sleeps once a day (and a little after start): orphan points go, twins merge. A failed night is logged and
   // the next one still comes (sleepMap dies on a database error, which would otherwise end the repeat).
   const sleep = store.sleepMap().pipe(Effect.catchCause((cause) => Effect.logWarning("memory map sleep failed", { cause: String(cause) })))

@@ -177,9 +177,9 @@ const bench = (total: number, r: Repository, dataDir: string) =>
 
     // --vectors: the local model (spec 003) gives every fact its vector before the questions.
     if (VECTORS) {
-      yield* Effect.promise(() => startVectors(join(homedir(), ".cache", "zorel")))
-      ensure(yield* r.activeMemories(scopes))
-      yield* Effect.promise(settled)
+      yield* startVectors(join(homedir(), ".cache", "zorel"))
+      yield* ensure(yield* r.activeMemories(scopes))
+      yield* settled
     }
         // Pinned set is the same for every query (recency only): compute once, as prepare does.
     const active = yield* r.activeMemories(scopes)
