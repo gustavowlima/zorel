@@ -7,7 +7,7 @@ import type { ElementType, ReactNode } from "react"
 export const crumbButtonStyles = "inline-flex h-(--control-h-sm) min-w-0 cursor-default items-center rounded-control bg-transparent px-1.5 font-[family-name:inherit] text-[length:inherit] leading-[inherit]"
 
 function Root({ children }: { children: ReactNode }) {
-  return <span className="ml-0.5 flex min-w-0 items-center gap-1 text-body">{children}</span>
+  return <span className="relative -top-px ml-0.5 flex min-w-0 items-center gap-1 text-body">{children}</span>
 }
 
 /** A step back: a quiet button followed by its separator. */
