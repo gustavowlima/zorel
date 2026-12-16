@@ -5,6 +5,7 @@
 // checked before anything is exchanged.
 import { auth, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js"
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js"
+import { Clock, Data, Effect } from "effect"
 import { oauthKey, type SecretStore } from "./secrets.ts"
 
 type Stored = { client?: OAuthClientInformationMixed | undefined; tokens?: OAuthTokens | undefined; verifier?: string | undefined }
@@ -95,24 +96,28 @@ export function accountOf(secrets: SecretStore, serverId: string, personId: stri
 export const forgetsTokens = (before: { url: string; auth: "none" | "oauth" }, after: { url: string; auth: "none" | "oauth" }) =>
   after.url !== before.url || (before.auth === "oauth" && after.auth !== "oauth")
 
-// Start (or refresh) the sign-in: the URL to open, or null when Zorel already holds a working token.
-export async function startSignIn(secrets: SecretStore, serverId: string, serverUrl: string, personId: string): Promise<string | null> {
+/** A sign-in that didn't go through, in words for the person. */
+export class SignInFailed extends Data.TaggedError("SignInFailed")<{ readonly message: string }> {}
+const authorize = (provider: McpOAuth, options: Parameters<typeof auth>[1]) =>
+  Effect.tryPromise({ try: () => auth(provider, options), catch: (e) => new SignInFailed({ message: e instanceof Error ? e.message : String(e) }) })
+
+/** Starts (or refreshes) the sign-in: the URL to open, or null when Zorel already holds a working token. */
+export const startSignIn = Effect.fn("oauth.start")(function* (secrets: SecretStore, serverId: string, serverUrl: string, personId: string) {
   const provider = new McpOAuth(secrets, serverId, personId)
-  const result = await auth(provider, { serverUrl })
-  return result === "REDIRECT" ? (provider.authorizeUrl ?? null) : null
-}
+  return (yield* authorize(provider, { serverUrl })) === "REDIRECT" ? (provider.authorizeUrl ?? null) : null
+})
 
 /** Whose sign-in a state is, while it waits. */
 export const startedBy = (state: string): string | undefined => pending.get(state)?.personId
 
-// The service sent the person back: check the state, exchange the code. Returns the server id it was for.
-export async function finishSignIn(secrets: SecretStore, state: string, code: string, urlOf: (serverId: string) => Promise<string | undefined>): Promise<{ serverId: string; personId: string }> {
+/** The service sent the person back: check the state, exchange the code. Whose sign-in it was, and for which connector. */
+export const finishSignIn = Effect.fn("oauth.finish")(function* (secrets: SecretStore, state: string, code: string, urlOf: (serverId: string) => Effect.Effect<string | undefined>) {
   const p = pending.get(state)
   pending.delete(state)
-  if (!p || Date.now() - p.at > PENDING_MS) throw new Error("This sign-in link expired or was already used. Connect again from Zorel.")
-  const serverUrl = await urlOf(p.serverId)
-  if (!serverUrl) throw new Error("That connector no longer exists.")
-  const result = await auth(new McpOAuth(secrets, p.serverId, p.personId), { serverUrl, authorizationCode: code })
-  if (result !== "AUTHORIZED") throw new Error("The service didn't authorize Zorel.")
+  if (!p || (yield* Clock.currentTimeMillis) - p.at > PENDING_MS) return yield* new SignInFailed({ message: "This sign-in link expired or was already used. Connect again from Zorel." })
+  const serverUrl = yield* urlOf(p.serverId)
+  if (!serverUrl) return yield* new SignInFailed({ message: "That connector no longer exists." })
+  const result = yield* authorize(new McpOAuth(secrets, p.serverId, p.personId), { serverUrl, authorizationCode: code })
+  if (result !== "AUTHORIZED") return yield* new SignInFailed({ message: "The service didn't authorize Zorel." })
   return { serverId: p.serverId, personId: p.personId }
-}
+})

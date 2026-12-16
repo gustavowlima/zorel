@@ -6,18 +6,16 @@ import { Api, ChatNeedsAgentError } from "@zorel/contracts"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Actor } from "./access.ts"
-import { GOOGLE_CONNECTOR, readerFor } from "./agenda.ts"
+import { Agenda, GOOGLE_CONNECTOR } from "./agenda.ts"
 import { tasksChanged } from "./changes.ts"
 import { type Repository, Store } from "./db.ts"
 import { meetingEnded } from "./detectors/meeting-ended.ts"
 import { meetingSoon } from "./detectors/meeting-soon.ts"
 import { type Detector, HOUR, type Meeting } from "./detectors/types.ts"
-import { googleFor } from "./google.ts"
+import { GoogleCalendar } from "./google.ts"
 import { notFound, projectOk, validAgents } from "./route-helpers.ts"
 import { Runtime } from "./runtime.ts"
-import { Secrets } from "./secrets.ts"
 import { profileOf } from "./time-profile.ts"
-import { Tools } from "./tools.ts"
 
 // The person's choice (onboarding, Ajustes › Sugestões; absent until they answer). On: the runner looks for them.
 const settingKey = (me: string) => `suggestions:${me}`
@@ -41,7 +39,7 @@ export function calendarSignals(items: ReadonlyArray<AgendaItem>, own: string | 
   })
 }
 
-type Calendar = { status: (p: string) => { connected: boolean; email: string | null }; meetings: (p: string, from: number, to: number) => Promise<{ account: { error?: string } | null; items: AgendaItem[] }> }
+type Calendar = { status: (p: string) => { connected: boolean; email: string | null }; meetings: (p: string, from: number, to: number) => Effect.Effect<{ account: { error?: string } | null; items: ReadonlyArray<AgendaItem> }> }
 
 // One pass for one person: read their calendar window into the signals, then run the detectors. Answers whether a
 // suggestion was made.
@@ -49,7 +47,7 @@ export const scanPerson = (store: Repository, cal: Calendar, personId: string, n
   Effect.gen(function* () {
     const status = cal.status(personId)
     if (!status.connected) return false
-    const { account, items } = yield* Effect.promise(() => cal.meetings(personId, now - 2 * HOUR, now + 2 * HOUR))
+    const { account, items } = yield* cal.meetings(personId, now - 2 * HOUR, now + 2 * HOUR)
     if (account?.error) return yield* Effect.logWarning("suggestions: calendar read failed", account.error).pipe(Effect.as(false))
     for (const sig of calendarSignals(items, status.email, now)) yield* store.recordSignal({ personId, ...sig })
     const ctx = { now, zone: (yield* profileOf(store)).zone }
@@ -68,11 +66,7 @@ export const scanAll = (store: Repository, cal: Calendar, now: number) =>
     if (fresh) yield* tasksChanged // the clients read the Hoje list (suggestions ride on "tasks") again
   })
 
-const calendarOf = Effect.gen(function* () {
-  const google = googleFor(yield* Secrets)
-  const reader = readerFor((yield* Tools).hub, google)
-  return { status: (p: string) => google.status(p), meetings: (p: string, from: number, to: number) => reader.meetings([], p, from, to) } satisfies Calendar
-})
+const calendarOf = Effect.map(Effect.all([GoogleCalendar, Agenda]), ([google, agenda]) => ({ status: google.status, meetings: agenda.meetings }) satisfies Calendar)
 
 // Iniciar's first message: the title, then the brief (facts + what to do) or, without one, the detail.
 export const startText = (s: { title: string; detail: string; brief: string }) => `${s.title}\n\n${s.brief || s.detail}`.trim()

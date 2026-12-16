@@ -4,9 +4,11 @@
 // Calendar API v3 directly. Locally the Desktop client is used (loopback redirect); a team server (a public origin)
 // uses the Web client. Nothing here runs without ZOREL_GOOGLE_CLIENT_ID (or the Web pair on a server).
 import { createHash, randomBytes } from "node:crypto"
-import type { AgendaItem, MeetingPatch } from "@zorel/contracts"
-import { toItem, zone } from "./agenda.ts"
-import type { SecretStore } from "./secrets.ts"
+import type { MeetingPatch } from "@zorel/contracts"
+import { Clock, Context, Data, Effect, Layer, Schema, Semaphore } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
+import { toItem, zone } from "./agenda-event.ts"
+import { GOOGLE_CLIENT_KEY, googleKey, Secrets, type SecretStore } from "./secrets.ts"
 
 const GOOGLE_SCOPES = "openid email https://www.googleapis.com/auth/calendar.events"
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -14,12 +16,10 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token"
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 export const GOOGLE_CALLBACK = "/api/oauth/google/callback"
 
-export const googleKey = (personId: string) => `google-calendar:${personId}`
 type Stored = { access_token: string; refresh_token?: string; expires_at: number; email: string | null }
 
 type Client = { id: string; secret?: string | undefined; redirect: string; fromEnv: boolean }
 // The client the person (or a team server's admin) pasted in the app (spec 032), kept in the secrets; one per Zorel.
-export const GOOGLE_CLIENT_KEY = "google-client"
 type Pasted = { id: string; secret?: string }
 const pastedOf = (secrets: SecretStore): Pasted | undefined => {
   try {
@@ -54,131 +54,144 @@ const emailOf = (idToken: unknown): string | null => {
   }
 }
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 const PENDING_MS = 10 * 60_000
 
-export function googleCalendar(secrets: SecretStore, opts: { fetch?: Fetch; env?: Record<string, string | undefined>; now?: () => number } = {}) {
-  const f = opts.fetch ?? ((url, init) => fetch(url, init))
-  const now = opts.now ?? Date.now
-  const client = () => googleClient(opts.env, secrets)
-  // state → the person signing in and their PKCE verifier, for sign-ins started and not yet finished.
-  const pending = new Map<string, { personId: string; verifier: string; redirect: string; at: number }>()
+/** What the calendar couldn't do, in Google's own words when it has any. */
+export class CalendarFailed extends Data.TaggedError("CalendarFailed")<{ readonly message: string }> {}
+const failed = (message: string) => new CalendarFailed({ message })
 
-  const read = (personId: string): Stored | undefined => {
-    try {
-      const s = JSON.parse(secrets.get(googleKey(personId)) ?? "null") as Stored | null
-      return s?.access_token ? s : undefined
-    } catch {
-      return undefined
+const Token = Schema.Struct({
+  access_token: Schema.optional(Schema.String),
+  refresh_token: Schema.optional(Schema.String),
+  expires_in: Schema.optional(Schema.Number),
+  id_token: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+  error_description: Schema.optional(Schema.String)
+})
+const Events = Schema.Struct({ items: Schema.optional(Schema.Array(Schema.Unknown)) })
+const Refusal = Schema.Struct({ error: Schema.Struct({ message: Schema.String }) })
+
+export const makeGoogleCalendar = (env: Record<string, string | undefined> = process.env) =>
+  Effect.gen(function* () {
+    const secrets = yield* Secrets
+    const http = yield* HttpClient.HttpClient
+    const client = () => googleClient(env, secrets)
+    // state → the person signing in and their PKCE verifier, for sign-ins started and not yet finished.
+    const pending = new Map<string, { personId: string; verifier: string; redirect: string; at: number }>()
+
+    const read = (personId: string): Stored | undefined => {
+      try {
+        const s = JSON.parse(secrets.get(googleKey(personId)) ?? "null") as Stored | null
+        return s?.access_token ? s : undefined
+      } catch {
+        return undefined
+      }
     }
-  }
-  const save = (personId: string, s: Stored) => secrets.set(googleKey(personId), JSON.stringify(s))
+    const save = (personId: string, s: Stored) => Effect.promise(async () => secrets.set(googleKey(personId), JSON.stringify(s)))
 
-  async function token(body: Record<string, string>): Promise<Record<string, unknown>> {
-    const c = client()
-    if (!c) throw new Error("Google Calendar isn't configured on this Zorel.")
-    const r = await f(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: c.id, ...(c.secret && { client_secret: c.secret }), ...body }) })
-    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
-    if (!r.ok || typeof j.access_token !== "string") throw new Error(String(j.error_description ?? j.error ?? `Google answered ${r.status}`))
-    return j
-  }
-  // Google sends a refresh_token only on the first consent; a refresh keeps the one already stored.
-  const stored = (j: Record<string, unknown>, before?: Stored): Stored => {
-    const refresh = typeof j.refresh_token === "string" ? j.refresh_token : before?.refresh_token
-    return { access_token: j.access_token as string, ...(refresh && { refresh_token: refresh }), expires_at: now() + Number(j.expires_in ?? 3600) * 1000, email: emailOf(j.id_token) ?? before?.email ?? null }
-  }
+    // An answer's body in the shape asked for; undefined when it has another (an error page, nothing).
+    const bodyAs = <A>(res: HttpClientResponse.HttpClientResponse, shape: Schema.Codec<A, unknown>) => Effect.orElseSucceed(Effect.flatMap(res.json, Schema.decodeUnknownEffect(shape)), () => undefined)
+    const send = (request: HttpClientRequest.HttpClientRequest) => http.execute(request).pipe(Effect.timeout("30 seconds"), Effect.mapError((e) => failed(e.message)))
 
-  // A working access token: refreshed a minute before it expires.
-  async function access(personId: string): Promise<string> {
-    const s = read(personId)
-    if (!s) throw new Error("Google Calendar isn't connected.")
-    if (s.expires_at - 60_000 > now()) return s.access_token
-    if (!s.refresh_token) throw new Error("Google Calendar sign-in expired. Connect again.")
-    const next = stored(await token({ grant_type: "refresh_token", refresh_token: s.refresh_token }), s)
-    await save(personId, next)
-    return next.access_token
-  }
-
-  async function api(personId: string, url: string, init: RequestInit = {}): Promise<unknown> {
-    const r = await f(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${await access(personId)}`, "content-type": "application/json" } })
-    const j = (await r.json().catch(() => ({}))) as { error?: { message?: string } }
-    if (!r.ok) throw new Error(j.error?.message ?? `Google Calendar answered ${r.status}`)
-    return j
-  }
-
-  const eventBody = (m: MeetingPatch) => ({
-    ...(m.title !== undefined && { summary: m.title }),
-    ...(m.start !== undefined && { start: { dateTime: new Date(m.start).toISOString(), timeZone: zone() } }),
-    ...(m.end !== undefined && { end: { dateTime: new Date(m.end).toISOString(), timeZone: zone() } }),
-    ...(m.people !== undefined && { attendees: m.people.map((email) => ({ email })) }),
-    ...(m.link !== undefined && { location: m.link })
-  })
-
-  return {
-    configured: () => !!client(),
-    // What the settings show: never the secret.
-    clientInfo: () => {
+    // Google sends a refresh_token only on the first consent; a refresh keeps the one already stored.
+    const token = Effect.fnUntraced(function* (body: Record<string, string>, before?: Stored) {
       const c = client()
-      return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(opts.env), fromEnv: c?.fromEnv ?? false }
-    },
-    setClient: (id: string, secret?: string) => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) })),
-    clearClient: () => secrets.set(GOOGLE_CLIENT_KEY, ""),
+      if (!c) return yield* failed("Google Calendar isn't configured on this Zorel.")
+      const res = yield* send(HttpClientRequest.post(TOKEN_URL).pipe(HttpClientRequest.bodyUrlParams({ client_id: c.id, ...(c.secret && { client_secret: c.secret }), ...body })))
+      const j = yield* bodyAs(res, Token)
+      if (res.status >= 300 || !j?.access_token) return yield* failed(j?.error_description ?? j?.error ?? `Google answered ${res.status}`)
+      const refresh = j.refresh_token ?? before?.refresh_token
+      const now = yield* Clock.currentTimeMillis
+      return { access_token: j.access_token, ...(refresh && { refresh_token: refresh }), expires_at: now + (j.expires_in ?? 3600) * 1000, email: emailOf(j.id_token) ?? before?.email ?? null } satisfies Stored
+    })
+
+    // A working access token: refreshed a minute before it expires, once for all who ask meanwhile.
+    const refreshing = yield* Semaphore.make(1)
+    const access = Effect.fnUntraced(function* (personId: string) {
+      const s = read(personId)
+      if (!s) return yield* failed("Google Calendar isn't connected.")
+      if (s.expires_at - 60_000 > (yield* Clock.currentTimeMillis)) return s.access_token
+      if (!s.refresh_token) return yield* failed("Google Calendar sign-in expired. Connect again.")
+      const next = yield* token({ grant_type: "refresh_token", refresh_token: s.refresh_token }, s)
+      yield* save(personId, next)
+      return next.access_token
+    }, Semaphore.withPermit(refreshing))
+
+    const api = Effect.fnUntraced(function* (personId: string, request: HttpClientRequest.HttpClientRequest) {
+      const res = yield* send(HttpClientRequest.bearerToken(request, yield* access(personId)))
+      if (res.status < 300) return res
+      return yield* failed((yield* bodyAs(res, Refusal))?.error.message ?? `Google Calendar answered ${res.status}`)
+    })
+
+    const eventBody = (m: MeetingPatch) => ({
+      ...(m.title !== undefined && { summary: m.title }),
+      ...(m.start !== undefined && { start: { dateTime: new Date(m.start).toISOString(), timeZone: zone() } }),
+      ...(m.end !== undefined && { end: { dateTime: new Date(m.end).toISOString(), timeZone: zone() } }),
+      ...(m.people !== undefined && { attendees: m.people.map((email) => ({ email })) }),
+      ...(m.link !== undefined && { location: m.link })
+    })
+
     // The connected account's e-mail ("" when Google sent none); undefined when not connected.
-    account: (personId: string): string | undefined => {
+    const account = (personId: string): string | undefined => {
       const s = read(personId)
       return s ? (s.email ?? "") : undefined
-    },
-    // What the app shows for a person: is it set up, are they connected, with which e-mail.
-    status(personId: string) {
-      const email = this.account(personId)
-      return { configured: !!client(), connected: email !== undefined, email: email || null }
-    },
-    start(personId: string): string {
-      const c = client()
-      if (!c) throw new Error("Google Calendar isn't configured on this Zorel: add your Google client in Settings › Connectors.")
-      for (const [k, p] of pending) if (now() - p.at > PENDING_MS) pending.delete(k)
-      const state = randomBytes(16).toString("base64url")
-      const verifier = randomBytes(32).toString("base64url")
-      pending.set(state, { personId, verifier, redirect: c.redirect, at: now() })
-      const q = new URLSearchParams({
-        client_id: c.id, redirect_uri: c.redirect, response_type: "code", scope: GOOGLE_SCOPES, state, access_type: "offline", prompt: "consent",
-        code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256"
-      })
-      return `${AUTH_URL}?${q}`
-    },
-    startedBy: (state: string): string | undefined => pending.get(state)?.personId,
-    // Google sent the person back: check the state, exchange the code. Returns whose account it is.
-    async finish(state: string, code: string): Promise<{ personId: string; email: string | null }> {
-      const p = pending.get(state)
-      pending.delete(state)
-      if (!p || now() - p.at > PENDING_MS) throw new Error("This sign-in link expired or was already used. Connect again from Zorel.")
-      const s = stored(await token({ grant_type: "authorization_code", code, code_verifier: p.verifier, redirect_uri: p.redirect }), read(p.personId))
-      await save(p.personId, s)
-      return { personId: p.personId, email: s.email }
-    },
-    disconnect: (personId: string) => secrets.set(googleKey(personId), ""),
-    async list(personId: string, from: number, to: number): Promise<AgendaItem[]> {
-      const q = new URLSearchParams({ timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", timeZone: zone(), maxResults: "250" })
-      const j = (await api(personId, `${CALENDAR}?${q}`)) as { items?: unknown[] }
-      return (j.items ?? []).flatMap((e) => toItem(e) ?? [])
-    },
-    async write(personId: string, m: MeetingPatch, eventId?: string): Promise<AgendaItem> {
-      const url = eventId === undefined ? CALENDAR : `${CALENDAR}/${encodeURIComponent(eventId)}`
-      const j = await api(personId, url, { method: eventId === undefined ? "POST" : "PATCH", body: JSON.stringify(eventBody(m)) })
-      const item = toItem(j)
-      if (!item) throw new Error("Google Calendar didn't return the event.")
-      return item
     }
-  }
-}
-export type GoogleCalendar = ReturnType<typeof googleCalendar>
 
-// One per secret store, so the agenda's connect and the callback share the pending sign-ins.
-const instances = new WeakMap<SecretStore, GoogleCalendar>()
-export const googleFor = (secrets: SecretStore): GoogleCalendar => {
-  const kept = instances.get(secrets)
-  if (kept) return kept
-  const g = googleCalendar(secrets)
-  instances.set(secrets, g)
-  return g
+    return {
+      account,
+      configured: () => !!client(),
+      /** What the settings show: never the secret. */
+      clientInfo: () => {
+        const c = client()
+        return { configured: !!c, clientId: c?.id ?? null, redirectUri: c?.redirect ?? googleRedirect(env), fromEnv: c?.fromEnv ?? false }
+      },
+      setClient: (id: string, secret?: string) => Effect.promise(async () => secrets.set(GOOGLE_CLIENT_KEY, JSON.stringify({ id: id.trim(), ...(secret?.trim() && { secret: secret.trim() }) }))),
+      clearClient: Effect.promise(async () => secrets.set(GOOGLE_CLIENT_KEY, "")),
+      /** What the app shows for a person: is it set up, are they connected, with which e-mail. */
+      status: (personId: string) => {
+        const email = account(personId)
+        return { configured: !!client(), connected: email !== undefined, email: email || null }
+      },
+      /** Where the person agrees, with a state only this sign-in has. */
+      start: Effect.fn("google.start")(function* (personId: string) {
+        const c = client()
+        if (!c) return yield* failed("Google Calendar isn't configured on this Zorel: add your Google client in Settings › Connectors.")
+        const now = yield* Clock.currentTimeMillis
+        for (const [k, p] of pending) if (now - p.at > PENDING_MS) pending.delete(k)
+        const state = randomBytes(16).toString("base64url")
+        const verifier = randomBytes(32).toString("base64url")
+        pending.set(state, { personId, verifier, redirect: c.redirect, at: now })
+        const q = new URLSearchParams({
+          client_id: c.id, redirect_uri: c.redirect, response_type: "code", scope: GOOGLE_SCOPES, state, access_type: "offline", prompt: "consent",
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256"
+        })
+        return `${AUTH_URL}?${q}`
+      }),
+      startedBy: (state: string): string | undefined => pending.get(state)?.personId,
+      /** Google sent the person back: check the state, exchange the code. Whose account it is. */
+      finish: Effect.fn("google.finish")(function* (state: string, code: string) {
+        const p = pending.get(state)
+        pending.delete(state)
+        if (!p || (yield* Clock.currentTimeMillis) - p.at > PENDING_MS) return yield* failed("This sign-in link expired or was already used. Connect again from Zorel.")
+        const s = yield* token({ grant_type: "authorization_code", code, code_verifier: p.verifier, redirect_uri: p.redirect }, read(p.personId))
+        yield* save(p.personId, s)
+        return { personId: p.personId, email: s.email }
+      }),
+      disconnect: (personId: string) => Effect.promise(async () => secrets.set(googleKey(personId), "")),
+      list: Effect.fn("google.list")(function* (personId: string, from: number, to: number) {
+        const urlParams = { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", timeZone: zone(), maxResults: "250" }
+        const res = yield* api(personId, HttpClientRequest.get(CALENDAR, { urlParams }))
+        return ((yield* bodyAs(res, Events))?.items ?? []).flatMap((e) => toItem(e) ?? [])
+      }),
+      write: Effect.fn("google.write")(function* (personId: string, m: MeetingPatch, eventId?: string) {
+        const request = eventId === undefined ? HttpClientRequest.post(CALENDAR) : HttpClientRequest.patch(`${CALENDAR}/${encodeURIComponent(eventId)}`)
+        const res = yield* api(personId, HttpClientRequest.bodyJsonUnsafe(request, eventBody(m)))
+        return toItem(yield* bodyAs(res, Schema.Unknown)) ?? (yield* failed("Google Calendar didn't return the event."))
+      })
+    } as const
+  })
+
+/** Google Calendar, one for the server: the routes and the callback share the sign-ins under way. */
+export class GoogleCalendar extends Context.Service<GoogleCalendar, Effect.Success<ReturnType<typeof makeGoogleCalendar>>>()("GoogleCalendar") {
+  static layer = Layer.effect(GoogleCalendar, makeGoogleCalendar()).pipe(Layer.provide(FetchHttpClient.layer))
 }

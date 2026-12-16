@@ -1,9 +1,10 @@
-import { GOOGLE_CALLBACK, googleFor } from "../google.ts"
+import { Agenda } from "../agenda.ts"
+import { GOOGLE_CALLBACK, GoogleCalendar } from "../google.ts"
 import { finishSignIn, startedBy } from "../oauth.ts"
 import { LOCAL_ACTOR, People } from "../access.ts"
 import { MAX_ATTACHMENT_BYTES } from "@zorel/contracts"
 import { ATTACHMENT_NAME_HEADER, type WorkspaceImport as WorkspaceImportState } from "@zorel/contracts/routes"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -86,7 +87,7 @@ const confirmPage = (service: string, name: string) =>
 
 // Shared by both callbacks: the page for an error, a missing code, the question, or the finished sign-in. `startedBy`:
 // the person whose sign-in a state is (undefined: expired or made up, which `run` says).
-export const callbackPage = <R, R2>(path: `/${string}`, service: string, startedBy: (state: string) => Effect.Effect<string | undefined, never, R2>, run: (state: string, code: string) => Effect.Effect<unknown, { readonly cause?: unknown }, R>) =>
+export const callbackPage = <R, R2>(path: `/${string}`, service: string, startedBy: (state: string) => Effect.Effect<string | undefined, never, R2>, run: (state: string, code: string) => Effect.Effect<unknown, { readonly message: string }, R>) =>
   HttpRouter.add(
     "*",
     path,
@@ -101,7 +102,7 @@ export const callbackPage = <R, R2>(path: `/${string}`, service: string, started
       if (req.method === "GET" && person && person !== LOCAL_ACTOR.id) return confirmPage(service, (yield* People).name?.(person) ?? "someone")
       return yield* run(state, code).pipe(
         Effect.map(() => page("Connected", "You can close this tab and go back to Zorel.")),
-        Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.cause instanceof Error ? e.cause.message : "Sign-in failed.", 400))))
+        Effect.catch((e) => Effect.logWarning("oauth callback failed", e).pipe(Effect.as(page("Not connected", e.message, 400))))
       )
     })
   )
@@ -111,18 +112,17 @@ export const OAuthCallback = callbackPage("/api/oauth/callback", "the service", 
     const store = yield* Store
     const secrets = yield* Secrets
     const { hub } = yield* Tools
-    return yield* Effect.tryPromise(() => finishSignIn(secrets, state, code, (id) => Effect.runPromise(store.mcpServer(id)).then((s) => s?.url ?? undefined))).pipe(
+    return yield* finishSignIn(secrets, state, code, (id) => Effect.map(store.mcpServer(id), (s) => s?.url ?? undefined)).pipe(
       Effect.tap(({ serverId, personId }) => Effect.promise(() => hub.close(serverId, personId)))
     )
   })
 )
 
 // Spec 032: Google sends the person back here after they allow Zorel's own Google sign-in (google.ts).
-export const GoogleCallback = callbackPage(GOOGLE_CALLBACK, "Google", (state) => Effect.map(Secrets, (s) => googleFor(s).startedBy(state)), (state, code) =>
-  Effect.gen(function* () {
-    const google = googleFor(yield* Secrets)
-    return yield* Effect.tryPromise(() => google.finish(state, code))
-  })
+export const GoogleCallback = Layer.unwrap(
+  Effect.map(Effect.all([GoogleCalendar, Agenda]), ([google, agenda]) =>
+    callbackPage(GOOGLE_CALLBACK, "Google", (state) => Effect.sync(() => google.startedBy(state)), (state, code) => Effect.flatMap(google.finish(state, code), ({ personId }) => agenda.forget(personId)))
+  )
 )
 
 // A team server has no web app: people use the Zorel app, with the server's address and a code.

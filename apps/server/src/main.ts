@@ -31,7 +31,9 @@ import { LoggerLive } from "./observability.ts"
 import { Runtime } from "./runtime.ts"
 import { RoutineScheduler } from "./routines.ts"
 import { Tools } from "./tools.ts"
+import { Agenda } from "./agenda.ts"
 import { AgendaGroup } from "./agenda-routes.ts"
+import { GoogleCalendar } from "./google.ts"
 import { ArtifactsRoutes } from "./artifacts/routes.ts"
 import { SuggestionRunner, SuggestionsGroup } from "./suggestions.ts"
 import { Pricing } from "./pricing.ts"
@@ -83,7 +85,7 @@ export const AppLive = (server?: ReturnType<typeof serverRoutes>) =>
     ...(server && !server.ui ? [AppOnly] : []),
     // Settings › Phone on this computer: the phone link's code and phones (phone-routes.ts). Desktop mode only.
     ...(server ? [] : [PhonePairing, PhoneDevices, PhoneRevoke])
-  ).pipe(Layer.provide([Git.layer, Computers.layer]))
+  ).pipe(Layer.provide([Git.layer, Computers.layer, GoogleCalendar.layer, Agenda.layer]))
 
 // Services with real dependencies (system keychain). Tests build their own with Secrets.memory.
 export const services = (dbPath: string, dataDir: string, secrets?: Layer.Layer<Secrets, never, Store>) => {
