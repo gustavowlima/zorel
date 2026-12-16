@@ -27,7 +27,7 @@ let store!: typeof Store.Service
 let disk!: ReturnType<typeof diskBlobStore>
 let storage!: Awaited<ReturnType<typeof boot>>
 const kept = new Map<string, string>()
-const boot = () => run(makeStorage({ store, disk, secrets: { get: (n) => kept.get(n), fromEnv: () => false, set: (n, v) => Effect.sync(() => void (v ? kept.set(n, v) : kept.delete(n))) } }).pipe(Effect.provideService(Scope.Scope, scope)))
+const boot = () => run(makeStorage({ store, disk, secrets: { get: (n) => kept.get(n), fromEnv: () => false, names: () => [...kept.keys()], set: (n, v) => Effect.sync(() => void (v ? kept.set(n, v) : kept.delete(n))) } }).pipe(Effect.provideService(Scope.Scope, scope)))
 let svc!: ReturnType<typeof buildArtifactService>
 
 beforeAll(async () => {
