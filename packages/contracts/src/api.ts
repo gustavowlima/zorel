@@ -3,7 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } f
 import { ArtifactFoldersGroup } from "./artifact-folders.ts"
 import { ArtifactsGroup } from "./artifacts.ts"
 import { FlowGraph, TriggerConfig } from "./flow.ts"
-import { AccountPatch, AdminsOnly, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
+import { AccountPatch, AdminsOnly, Agent, AgentRun, AgentVersion, AuditPage, AuditQuery, CatalogTool, ChannelWorktree, Chat, ChatNeedsAgentError, ChatOrder, CliIdSchema, CliInstallFailed, CliState, ComputerState, ComputerStatus, ConnectorDestination, ContextUsage, CronInvalid, DesktopInstallFailed, DesktopStatus, EngineCommand, FailoverList, FileSkill, FlowConflict, FlowInvalid, FsOp, Id, InstalledApp, KeyInfo, LastAgent, LocalServer, LoginStarted, McpServer, Memory, MemoryMap, MemoryVersion, Message, Millis, ModelId, ModelInfo, NewAccount, NewPage, NewRoutine, OpenFile, Page, PagePatch, PageVersion, ProcessList, Project, ProjectOrder, ProjectScript, ProviderAccount, RelPath, Routine, RoutineFlow, RoutineInvalid, RoutinePatch, RoutineQueueFull, RoutineRun, RoutineWeek, RunDetail, SearchHit, ServerVersion, Short, StepTest, StorageCleanup, StorageReport, TeamHandleTaken, TeamInvalid, TelegramStatus, TerminalSession, TimeProfileInput, Today, ToolInfo, TopTurn, TriggerTest, UsageRow, UsageSample, WorkStep } from "./entities.ts"
 import { AgentPatch, AgentTeam, AgentTeamPatch, ApprovalDecision, DraftAgentInput, DraftAgentOutput, DraftFailed, ImproveInstructionsInput, ImproveInstructionsOutput, ChatPatch, ChatPeoplePut, KeyInput, McpServerPatch, MemoryPatch, NewAgent, NewAgentTeam, NewChat, NewMcpServer, NewMemory, NewProject, Preferences, ProjectPatch } from "./inputs.ts"
 import { LIMITS } from "./limits.ts"
 import { VaultGroup } from "./vault.ts"
@@ -195,7 +195,7 @@ export const Api = HttpApi.make("zorel")
   .add(
     HttpApiGroup.make("pages")
       .add(HttpApiEndpoint.get("list", "/api/pages", { success: Schema.Array(Page) }))
-      .add(HttpApiEndpoint.post("create", "/api/pages", { payload: NewPage, success: Page }))
+      .add(HttpApiEndpoint.post("create", "/api/pages", { payload: NewPage, success: Page, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.patch("update", "/api/pages/:id", { params: idParam, payload: PagePatch, success: Page, error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.delete("remove", "/api/pages/:id", { params: idParam }))
       .add(HttpApiEndpoint.get("versions", "/api/pages/:id/versions", { params: idParam, success: Schema.Array(PageVersion), error: HttpApiError.NotFound }))
@@ -296,7 +296,7 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.get("map", "/api/memories/map", { query: Schema.Struct({ scope: Schema.optional(Schema.String) }), success: MemoryMap }))
       // A bridge between two maps ("related to"): recall in either crosses it, to that point and its own facts only.
       .add(HttpApiEndpoint.post("connect", "/api/memories/map/links", { payload: Schema.Struct({ a: Id, b: Id }), error: [HttpApiError.NotFound, HttpApiError.BadRequest] }))
-      .add(HttpApiEndpoint.post("disconnect", "/api/memories/map/links/remove", { payload: Schema.Struct({ a: Id, b: Id }) }))
+      .add(HttpApiEndpoint.post("disconnect", "/api/memories/map/links/remove", { payload: Schema.Struct({ a: Id, b: Id }), error: HttpApiError.NotFound }))
       .add(HttpApiEndpoint.post("create", "/api/memories", { payload: NewMemory, success: Memory, error: HttpApiError.BadRequest }))
       .add(HttpApiEndpoint.patch("update", "/api/memories/:id", { params: idParam, payload: MemoryPatch, success: Memory, error: [HttpApiError.NotFound, HttpApiError.BadRequest, HttpApiError.Conflict] }))
       // Delete for good: only a forgotten one (the record that kept it from being learned again goes too).
@@ -385,6 +385,8 @@ export const Api = HttpApi.make("zorel")
       .add(HttpApiEndpoint.post("installCli", "/api/cli/:id/install", { params: { id: CliIdSchema }, error: CliInstallFailed }))
       // The CLIs' versions against the latest (read at most every few hours; `fresh` reads the sources now).
       .add(HttpApiEndpoint.get("cliStatus", "/api/cli", { query: { fresh: Schema.optionalKey(Schema.Literals(["1"])) }, success: Schema.Array(CliState) }))
+      // A hosted server's version against the latest release (admins).
+      .add(HttpApiEndpoint.get("serverVersion", "/api/version", { success: ServerVersion }))
       .add(HttpApiEndpoint.post("desktopGuide", "/api/desktop/guide"))
       .add(HttpApiEndpoint.get("desktopRunning", "/api/desktop/running", { success: Schema.Array(Schema.String) }))
       // The apps installed on this computer (names), for picking which an agent may use.

@@ -53,8 +53,9 @@ asks; `sh -s -- --lang pt-BR` forces it):
 6. It prints the **first owner's code** with the address: in the Zorel app, **Add a server…**, type both and your name,
    or open the link it shows in a browser. That makes the owner (the code works once, for an hour).
 
-Run it again to **update** (the data stays), get **a new code** (the first owner's while there's none, else one for the
-owner's new computer), or **uninstall** (the data stays unless you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
+Run it again to **update** (below), **go back to the previous version** (when an update left one), get **a new code**
+(the first owner's while there's none, else one for the owner's new computer), or **uninstall** (the data stays unless
+you say otherwise). Logs: `journalctl -u zorel` (or `docker logs zorel`).
 
 The releases publish `zorel-server-linux-x64.tar.gz`, `zorel-server-linux-arm64.tar.gz` and `SHA256SUMS`
 (`apps/server/scripts/release-linux.ts`, CI job `server-bundle`). To try a bundle before a release:
@@ -257,6 +258,20 @@ API keys and connector tokens. Without it, every device must pair again with a n
 To restore, put the folder back in place (same `vault.key`) and start the server.
 
 ## Updating
+
+Owners and admins see a notice in Zorel when a newer version is out (also in Settings › General). It gives the command
+to paste in the server's terminal: the same as the install, then **Update**. Zorel never updates a server by itself.
+
+The new version is fetched while the current one still works. Then Zorel stops, and the program (or container), its
+settings and a copy of the database are set aside; the new version starts and must answer. If it doesn't, the previous
+one comes back as it was, by itself, and the installer shows what the new one said. Zorel is down for those seconds
+(up to three minutes when the new version hangs). It is not blue-green: two versions would write the same database.
+
+The previous version stays aside until the next update (in Docker, its image too). To return to it later, run the
+command and choose **Go back to the previous version**: the database goes back to that moment too, and a copy of the
+current one is kept in `/var/backups/zorel/before-going-back`.
+
+By hand, with Docker only:
 
 Pull the new image and run it again on the same volume; database changes apply at start:
 

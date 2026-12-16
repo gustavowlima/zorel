@@ -1,7 +1,7 @@
 // What the setup wizard does to the machine (setup/main.ts asks, this acts): commands, downloads, files, services.
 // Every step either finishes or throws with what went wrong; nothing is left half-written on purpose (a direct install
 // swaps the new program in with one rename).
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { capture } from "../proc.ts"
 import {
@@ -44,7 +44,7 @@ export async function run(cmd: string[], opts: { show?: boolean; env?: Record<st
   return { ok: r.code === 0, out: (r.out + r.err).trim() }
 }
 
-async function must(cmd: string[], opts?: Parameters<typeof run>[1]): Promise<string> {
+export async function must(cmd: string[], opts?: Parameters<typeof run>[1]): Promise<string> {
   const r = await run(cmd, opts)
   if (!r.ok) throw new Error(`${cmd.join(" ")}: ${r.out.split("\n").slice(-3).join(" ") || "failed"}`)
   return r.out
@@ -117,20 +117,22 @@ export async function fetchBundle(arch: string, from: string | undefined, work: 
   return to
 }
 
-/** Puts the bundle (a folder or a .tar.gz) in /opt/zorel with one rename; the old one stays aside until then. */
-export async function installProgram(bundle: string) {
-  const fresh = `${OPT}.new`
-  rmSync(fresh, { recursive: true, force: true })
-  mkdirSync(fresh, { recursive: true })
-  if (statSync(bundle).isDirectory()) await must(["cp", "-a", `${bundle}/.`, fresh])
-  else await must(["tar", "-xzf", bundle, "-C", fresh, "--strip-components=1"])
-  if (!existsSync(join(fresh, "zorel-server"))) throw new Error("the bundle has no zorel-server")
-  if (existsSync(join(OPT, "caddy"))) renameSync(join(OPT, "caddy"), join(fresh, "caddy")) // installed apart, kept
-  const old = `${OPT}.old`
-  rmSync(old, { recursive: true, force: true })
-  if (existsSync(OPT)) renameSync(OPT, old)
-  renameSync(fresh, OPT)
-  rmSync(old, { recursive: true, force: true })
+const FRESH = `${OPT}.new`
+/** Unpacks the bundle (a folder or a .tar.gz) beside the program in use, which keeps running. */
+export async function unpackProgram(bundle: string) {
+  rmSync(FRESH, { recursive: true, force: true })
+  mkdirSync(FRESH, { recursive: true })
+  if (statSync(bundle).isDirectory()) await must(["cp", "-a", `${bundle}/.`, FRESH])
+  else await must(["tar", "-xzf", bundle, "-C", FRESH, "--strip-components=1"])
+  if (!existsSync(join(FRESH, "zorel-server"))) throw new Error("the bundle has no zorel-server")
+  await must(["chown", "-R", "root:root", FRESH]) // never whoever built the bundle: that number may be a person here
+}
+
+/** Puts the unpacked program in /opt/zorel with one rename, with the Caddy (installed apart) found in `from`. */
+export function placeProgram(from: string = OPT) {
+  if (existsSync(join(from, "caddy"))) cpSync(join(from, "caddy"), join(FRESH, "caddy"))
+  rmSync(OPT, { recursive: true, force: true })
+  renameSync(FRESH, OPT)
 }
 
 /** The `zorel` system user, whose home is the data folder. */
@@ -150,6 +152,15 @@ export async function browserDeps(): Promise<Ran> {
 export async function sandboxDeps(): Promise<Ran> {
   const manager = ["apt-get", "dnf", "zypper"].find((m) => Bun.which(m))
   return manager ? run([manager, "install", "-y", "bubblewrap", "socat"]) : { ok: false, out: "bubblewrap, socat" }
+}
+
+/** Removes a container and, when it came from the registry, its image: gigabytes a version. One built here stays. */
+export async function dropContainer(name: string) {
+  const image = await run(["docker", "inspect", "-f", "{{.Image}}", name])
+  await run(["docker", "rm", "-f", name])
+  if (!image.ok) return
+  const from = await run(["docker", "image", "inspect", "-f", "{{.RepoDigests}}", image.out])
+  if (from.out.includes(IMAGE.split(":")[0]!)) await run(["docker", "rmi", image.out]) // refused while another container uses it
 }
 
 /** Whether the agents' sandbox starts here. In a direct install AppArmor may be what stops it: allowed, and tried again. */
@@ -176,21 +187,29 @@ async function dropProfile() {
   rmSync(APPARMOR, { force: true })
 }
 
+/** `pair` and `signin` run as zorel and read the settings; only root changes them. */
+export async function ownEnv() {
+  chmodSync(join(ETC, "zorel.env"), 0o640)
+  await must(["chown", "root:zorel", join(ETC, "zorel.env")])
+}
+
 /** The env file, the unit, and the service on. */
 export async function startDirect(url: string, language: Installed["language"]) {
   mkdirSync(ETC, { recursive: true })
   writeFileSync(join(ETC, "zorel.env"), envFile(url, "direct", language))
-  chmodSync(join(ETC, "zorel.env"), 0o640)
-  await must(["chown", "root:zorel", join(ETC, "zorel.env")]) // `pair` and `signin` run as zorel and read it
+  await ownEnv()
   writeFileSync(UNIT, unitFile())
   await must(["systemctl", "daemon-reload"])
   await must(["systemctl", "enable", "zorel"])
   await must(["systemctl", "restart", "zorel"])
 }
 
-export async function startDocker(url: string, image: string, language: Installed["language"]) {
-  // Another image (--image) may be one built on this machine: used as it is.
+/** The image on this machine. One given by hand (--image) may have been built here: used as it is. */
+export async function pullImage(image: string = IMAGE) {
   if (image === IMAGE || !(await run(["docker", "image", "inspect", image])).ok) await must(["docker", "pull", image])
+}
+
+export async function runContainer(url: string, image: string = IMAGE, language: Installed["language"]) {
   const profile = (await loadProfile("docker")) ? PROFILE : undefined // before the container: it starts inside it
   await run(["docker", "rm", "-f", CONTAINER])
   await must(["docker", ...dockerRunArgs(url, image, language, profile)])
@@ -248,19 +267,31 @@ export async function setupAccess(access: Access, a: { token?: string | undefine
   if (access === "domain") await setupCaddy(a.host!, a.arch)
 }
 
-/** Waits for Zorel's /api/server; its answer (whether it still needs an owner), or undefined after `seconds`. */
-export async function waitUp(seconds = 90): Promise<{ needsOwner: boolean } | undefined> {
-  for (let i = 0; i < seconds; i++) {
+const RESTARTS: Record<Method, string[]> = {
+  direct: ["systemctl", "show", "zorel", "-p", "NRestarts", "--value"],
+  docker: ["docker", "inspect", "-f", "{{.RestartCount}}", CONTAINER]
+}
+/** Waits for Zorel's /api/server: its answer (whether it still needs an owner), or undefined after `seconds`, or once `method`'s service keeps failing. */
+export async function waitUp(seconds = 90, method?: Method): Promise<{ needsOwner: boolean } | undefined> {
+  const end = Date.now() + seconds * 1000
+  while (Date.now() < end) {
     const info = await fetch(`http://127.0.0.1:${PORT}/api/server`, { signal: AbortSignal.timeout(2000) })
       .then((r) => (r.ok ? (r.json() as Promise<{ needsOwner: boolean }>) : undefined))
       .catch(() => undefined)
     if (info) return info
+    if (method && Number((await run(RESTARTS[method])).out) >= 3) return undefined
     await Bun.sleep(1000)
   }
   return undefined
 }
 
 export const logsCommand = (method: Method) => (method === "docker" ? `docker logs ${CONTAINER}` : "journalctl -u zorel")
+
+/** The last lines the service wrote: why it didn't start. */
+export async function lastLogs(method: Method): Promise<string> {
+  const r = await run(method === "docker" ? ["docker", "logs", "--tail", "15", CONTAINER] : ["journalctl", "-u", "zorel", "-n", "15", "--no-pager", "-o", "cat"])
+  return r.out
+}
 
 export function saveInstall(i: Installed) {
   remember(i)
@@ -271,7 +302,7 @@ export async function uninstall(i: Installed, deleteData: boolean) {
   if (i.access === "cloudflare") await run(["cloudflared", "service", "uninstall"])
   if (i.access === "tailscale") await run(["tailscale", "serve", "reset"])
   if (i.method === "docker") {
-    await run(["docker", "rm", "-f", CONTAINER])
+    await dropContainer(CONTAINER)
     if (deleteData) await run(["docker", "volume", "rm", VOLUME, HOME_VOLUME])
   }
   await dropProfile()

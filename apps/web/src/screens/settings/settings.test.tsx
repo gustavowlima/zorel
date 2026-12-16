@@ -8,7 +8,7 @@ const settings = vi.hoisted(() => ({
   accounts: vi.fn(), addAccount: vi.fn(), removeAccount: vi.fn(), signIn: vi.fn(), sendLoginCode: vi.fn(),
   keys: vi.fn(), setKey: vi.fn(), clis: vi.fn(), installCli: vi.fn(), audit: vi.fn(), storage: vi.fn(), cleanStorage: vi.fn(), importState: vi.fn(), cancelImport: vi.fn(),
   computer: vi.fn(), computerState: vi.fn(), startComputer: vi.fn(), restartComputer: vi.fn(), openComputerFolder: vi.fn(), eraseComputer: vi.fn(),
-  desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn()
+  desktop: vi.fn(), installDesktop: vi.fn(), openDesktopGuide: vi.fn(), runningApps: vi.fn(), installedApps: vi.fn(), suggestions: vi.fn(), setSuggestions: vi.fn(), serverVersion: vi.fn(async () => ({ current: null, latest: null, behind: false }))
 }))
 // The team section reads its members from settingsB.team; this file only checks where the route lands, so that read stays pending.
 vi.mock("../../engine.ts", () => ({ engine: { settings, settingsB: { team: () => new Promise(() => {}), devices: () => new Promise(() => {}) }, agents: { list: vi.fn(async () => []) }, changes: () => () => {} } }))

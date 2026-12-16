@@ -685,6 +685,9 @@ export type DesktopStatus = typeof DesktopStatus.Type
 export const CliIdSchema = Schema.Literals(["claude", "codex", "antigravity", "opencode"])
 export const CliState = Schema.Struct({ id: CliIdSchema, name: Schema.String, version: Schema.NullOr(Schema.String), latest: Schema.NullOr(Schema.String), keeper: Schema.Literals(["self", "zorel", "you"]), behind: Schema.Boolean, update: Schema.Boolean }).annotate({ identifier: "CliState" })
 export type CliState = typeof CliState.Type
+/** A hosted server's version (null: not a hosted release) and the latest released (null: couldn't be read). */
+export const ServerVersion = Schema.Struct({ current: Schema.NullOr(Schema.String), latest: Schema.NullOr(Schema.String), behind: Schema.Boolean }).annotate({ identifier: "ServerVersion" })
+export type ServerVersion = typeof ServerVersion.Type
 export class CliInstallFailed extends Schema.Error<CliInstallFailed>("zorel/CliInstallFailed")({ _tag: Schema.tag("CliInstallFailed"), message: Schema.String }, { httpApiStatus: 400 }) {}
 // A team's handle (from its name) is taken by an agent or another team the same chats can see; or an agent's name
 // would take a team's handle.

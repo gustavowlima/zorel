@@ -7,6 +7,7 @@ export const PORT = 4317
 export const OPT = "/opt/zorel" // the program and what ships with it
 export const HOME = "/var/lib/zorel" // the `zorel` user's home: the agent CLIs' sign-ins and project folders (~/…)
 export const DATA = `${HOME}/data` // Zorel's data, apart from the home: a project folder may never be inside the data
+export const BACKUP = "/var/backups/zorel" // the database before an update; only root reads it
 export const ETC = "/etc/zorel" // zorel.env and setup.json
 export const UNIT = "/etc/systemd/system/zorel.service"
 export const CADDY_UNIT = "/etc/systemd/system/zorel-caddy.service"
@@ -21,7 +22,8 @@ export const IMAGE = `ghcr.io/${REPO}:latest`
 export type Access = "cloudflare" | "tailscale" | "domain" | "proxy"
 export type Method = "direct" | "docker"
 /** What an install was made with: setup.json, read again to update it the same way. */
-export type Installed = { method: Method; access: Access; url: string; language: Language }
+export type Installed = { method: Method; access: Access; url: string; language: Language; image?: string; previous?: { at: number; image?: string } }
+// image: another than the published one (--image). previous: the version set aside by the last update (when, and its image)
 
 /** The language of `LC_ALL`, `LC_MESSAGES` or `LANG` (POSIX order); undefined when unset, C/POSIX, or one Zorel lacks. */
 export function languageOf(env: Record<string, string | undefined>): Language | undefined {

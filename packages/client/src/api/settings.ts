@@ -10,6 +10,7 @@ import {
   ModelInfo,
   Preferences,
   ProviderAccount,
+  ServerVersion,
   StorageReport,
   SuggestionsSetting
 } from "@zorel/contracts"
@@ -84,6 +85,8 @@ export const settingsApi = (client: Client) => ({
   /** An empty value deletes the key. The engine keeps it in the system keychain. */
   setKey: (name: string, value: string) => client.put(`/api/keys/${encodeURIComponent(name)}`, { value }, Nothing),
 
+  /** A hosted server's version and the latest one (admins only: a member is refused). */
+  serverVersion: () => client.get("/api/version", ServerVersion),
   clis: (fresh = false) => client.get(`/api/cli${fresh ? "?fresh=1" : ""}`, Schema.Array(CliState)),
   installCli: (id: CliId) => client.post(`/api/cli/${id}/install`, {}, Nothing),
 

@@ -114,5 +114,8 @@ test("lists match any case and the terminals are admins'", () => {
   expect(adminCheck("GET", "/API/Workspace/Export", { role: "member" })).toBe("admins_only")
   expect(adminCheck("GET", "/api/terminals", { role: "member" })).toBe("admins_only")
   expect(adminCheck("GET", "/api/terminals", { role: "admin" })).toBeUndefined()
+  expect(adminCheck("POST", "/API/Chats/c1/Preview", { role: "member" })).toBe("admins_only") // it runs a command
+  expect(adminCheck("POST", "/api/chats/c1/preview", { role: "owner" })).toBeUndefined()
+  expect(adminCheck("GET", "/api/version", { role: "member" })).toBe("admins_only")
   expect(ruleOf("GET", "/API/TERMINALS")).toBeDefined()
 })

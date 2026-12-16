@@ -286,7 +286,7 @@ export const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 // pausing everything, importing. Every session is one a device's key signed for in the last hour, so there's no
 // separate "confirm it's you" step.
 // The server machine itself (its processes, folders, desktop, spending) is for admins: a member sees the team's work.
-const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals"]
+const ADMIN_READ = ["/api/audit", "/api/keys", "/api/workspace/export", "/api/workspace/bundle", "/api/processes", "/api/folders", "/api/desktop", "/api/usage", "/api/storage", "/api/cli", "/api/terminals", "/api/version"]
 const ADMIN_WRITE = ["/api/agenda/google/client", "/api/installer", "/api/accounts", "/api/keys", "/api/mcp", "/api/desktop", "/api/cli/", "/api/storage", "/api/preferences", "/api/skills/files", "/api/channels/", "/api/pause", "/api/workspace/", "/api/processes", "/api/computer/erase"]
 export const under = (path: string, prefixes: ReadonlyArray<string>) => {
   const lower = path.toLowerCase()
@@ -294,9 +294,12 @@ export const under = (path: string, prefixes: ReadonlyArray<string>) => {
 }
 // A member may still list a connector's options for a routine step they build (read-only).
 const memberMay = (method: string, path: string) => method === "POST" && /^\/api\/mcp\/[^/]+\/options$/.test(path)
+// A chat's preview types a command into a shell of the server, as its terminals do: the same people.
+const PREVIEW = /^\/api\/chats\/[^/]+\/preview$/i
 export function adminCheck(method: string, path: string, p: { role: string }): "admins_only" | undefined {
   const write = !SAFE_METHODS.has(method)
-  if (!(write ? under(path, ADMIN_WRITE) : under(path, ADMIN_READ)) || memberMay(method, path)) return undefined
+  const admins = write ? under(path, ADMIN_WRITE) || PREVIEW.test(path) : under(path, ADMIN_READ)
+  if (!admins || memberMay(method, path)) return undefined
   return p.role === "member" ? "admins_only" : undefined
 }
 

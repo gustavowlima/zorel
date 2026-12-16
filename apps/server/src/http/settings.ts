@@ -10,11 +10,13 @@ import { listModels } from "../engines.ts"
 import { API_KEYS, Secrets } from "../secrets.ts"
 import { cliName, cliStates, installCli } from "../cli/index.ts"
 import { desktopCli, desktopStatus, installDesktop } from "../desktop.ts"
+import { serverVersion } from "../server-version.ts"
 import { installedApps } from "../installed-apps.ts"
 import { checkFolder, computersFor } from "../computer.ts"
 import { isZorel } from "../desktop-apps.ts"
 import { channelAgent, newPairingCode, pairingCode, TELEGRAM_AGENT, TELEGRAM_KEY, telegramUsers, unpairTelegram } from "../telegram.ts"
 import { Accounts } from "../accounts.ts"
+import { Actor } from "../access.ts"
 import { Actions, Audit } from "../audit.ts"
 import { FAILOVER_KEY, MAX_AUTOMATIC_KEY, parseFailover, readLimits, Runtime, SESSION_MAX_CONTEXT_KEY } from "../runtime.ts"
 import { permissionsOf } from "../permissions.ts"
@@ -72,7 +74,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
       const users = yield* telegramUsers.pipe(Effect.provideService(Store, store))
       const chosen = yield* store.preference(TELEGRAM_AGENT)
       const agent = yield* channelAgent(store, chosen)
-      return { tokenSet: !!secrets.get(TELEGRAM_KEY), fromEnv: secrets.fromEnv(TELEGRAM_KEY), users: users.length, agentId: agent?.id ?? null, chosen: !!agent && agent.id === chosen, pairing: pairingCode() ?? null }
+      return { tokenSet: !!secrets.get(TELEGRAM_KEY), fromEnv: secrets.fromEnv(TELEGRAM_KEY), users: users.length, agentId: agent?.id ?? null, chosen: !!agent && agent.id === chosen, pairing: (yield* Actor).role === "member" ? null : (pairingCode() ?? null) } // whoever types the code becomes the paired person
     })
     const { hub } = yield* Tools
     const workspace = yield* Workspace
@@ -261,6 +263,7 @@ export const Settings = HttpApiBuilder.group(Api, "settings", (h) =>
           Effect.tap(() => audit.record(Actions.desktopInstalled, { target: { id: "agent-desktop", name: "agent-desktop" } }))
         )
       )
+      .handle("serverVersion", () => Effect.promise(() => serverVersion()))
       .handle("cliStatus", ({ query }) => Effect.promise(() => cliStates(query.fresh === "1")))
       .handle("installCli", ({ params }) =>
         Effect.promise(() => installCli(params.id)).pipe(
